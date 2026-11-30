@@ -19,6 +19,9 @@ from alembic import command
 from alembic.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from cryptography.hazmat.primitives.asymmetric import rsa
+from hypothesis import HealthCheck
+from hypothesis import settings as hypothesis_settings
+from hypothesis.database import DirectoryBasedExampleDatabase
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,6 +64,24 @@ if TYPE_CHECKING:
 # own databases on it, so suites in separate worktrees run at once without touching each other.
 POSTGRES_ADMIN_URL = "postgresql://crosstune:crosstune@localhost:5433/postgres"
 TEST_DATABASE_PREFIX = "crosstune_test_"
+
+# Every example signs in as a new account through the test's one client, so a function-scoped
+# fixture is shared on purpose, and an example's many requests may run slow.
+_HYPOTHESIS_DEFAULTS = {
+    "deadline": None,
+    "suppress_health_check": [HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
+    "database": DirectoryBasedExampleDatabase(".cache/hypothesis"),
+    "print_blob": True,
+}
+# A derandomized run replays the same examples every time, so Hypothesis forbids it a database.
+hypothesis_settings.register_profile(
+    "ci", max_examples=20, derandomize=True, **{**_HYPOTHESIS_DEFAULTS, "database": None}
+)
+hypothesis_settings.register_profile("dev", max_examples=50, **_HYPOTHESIS_DEFAULTS)
+hypothesis_settings.register_profile("deep", max_examples=500, **_HYPOTHESIS_DEFAULTS)
+hypothesis_settings.load_profile(
+    os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev")
+)
 
 FIXTURE_ENCODERS: dict[str, list[str]] = {
     "m4a": ["-c:a", "aac", "-b:a", "64k", "-f", "mp4"],
