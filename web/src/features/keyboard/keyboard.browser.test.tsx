@@ -252,7 +252,13 @@ it('runs letter shortcuts with focus on a sidebar link', async () => {
 
   await userEvent.keyboard('n')
   await expect.poll(() => router.state.location.pathname).toBe(NEW_TUNE_PATH)
+  // The router's location moves before the page renders. The new tune page focuses its title
+  // field when it mounts, so the link is clicked only after that, and the keys wait for the
+  // page to unmount.
+  const title = page.getByRole('textbox', { name: TUNE_TITLE_LABEL })
+  await expect.element(title).toHaveFocus()
   await link.click()
+  await expect.element(title).not.toBeInTheDocument()
   await expect.element(link).toHaveFocus()
   await userEvent.keyboard('gl')
   await expect.poll(() => router.state.location.pathname).toBe('/lists')
