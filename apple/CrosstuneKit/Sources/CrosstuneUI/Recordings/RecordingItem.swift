@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 import SwiftUI
 
 /// The one row every list of recordings shows: a press on it opens the recording's page, and its
@@ -130,9 +131,11 @@ public enum RecordingRowActions {
     /// Opens an imported recording on the site it came from.
     public static func openOn(_ site: String) -> String { "Open on \(site)" }
 
-    /// The page an imported recording opens, when it has a web address.
+    /// The page an imported recording opens, when it has a web address. A delete writes
+    /// `Vocabulary.tombstoneURL` over the page, and a recording brought back keeps it, as do the
+    /// pieces split from it, until an edit replaces it.
     static func originPage(_ recording: Recording) -> URL? {
-        guard let text = recording.originURL, let url = URL(string: text),
+        guard let text = recording.originURL, text != Vocabulary.tombstoneURL, let url = URL(string: text),
             ["http", "https"].contains(url.scheme?.lowercased())
         else { return nil }
         return url

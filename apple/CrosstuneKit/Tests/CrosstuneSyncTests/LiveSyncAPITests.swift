@@ -52,6 +52,27 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
 }
 
 @Suite(.timeLimit(.minutes(1))) struct LiveSyncAPITests {
+    /// The server reads an empty list as a client that deleted no rows with the tune, and a
+    /// missing one as a client that names none, which deletes every recording under it.
+    @Test func sendsAnEmptyCascadedList() async throws {
+        let transport = RecordingTransport(
+            body: """
+                {"results": [{"table": "tunes", "id": "t1", "status": "invalid", "reason": "not found"}]}
+                """)
+        let updatedAt = try #require(Timestamp(iso: "2026-09-25T12:00:00.007Z"))
+
+        _ = try await liveSyncAPI(transport).push([
+            Change(table: .tunes, op: .delete, id: "t1", updatedAt: updatedAt, data: nil, cascaded: [])
+        ])
+
+        let sent = try json(transport.requests.first?.body)
+        guard case .array(let changes) = sent["changes"], case .object(let change) = changes.first else {
+            Issue.record("unexpected request body: \(sent)")
+            return
+        }
+        #expect(change["cascaded"] == .array([]))
+    }
+
     @Test func sendsChangesAndReadsTheServersRows() async throws {
         let transport = RecordingTransport(
             body: """
@@ -68,7 +89,9 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
 
         let results = try await liveSyncAPI(transport).push([
             Change(table: .tunes, op: .upsert, id: "t1", updatedAt: updatedAt, data: ["title": .string("Mine")]),
-            Change(table: .userTunes, op: .delete, id: "ut1", updatedAt: updatedAt, data: nil),
+            Change(
+                table: .userTunes, op: .delete, id: "ut1", updatedAt: updatedAt, data: nil,
+                cascaded: [RowRef(table: .listItems, id: "i1")]),
         ])
 
         let sent = try json(transport.requests.first?.body)
@@ -84,6 +107,8 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(first["data"] == .object(["title": .string("Mine")]))
         #expect(second["op"] == .string("delete"))
         #expect(second["data"] == nil)
+        #expect(first["cascaded"] == nil)
+        #expect(second["cascaded"] == .array([.object(["table": .string("list_items"), "id": .string("i1")])]))
 
         #expect(results.map(\.status) == [.stale, .invalid])
         #expect(results[1].reason == "not found")

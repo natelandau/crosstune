@@ -24,9 +24,11 @@ public final class TemporaryRoot {
         return url
     }
 
-    public func open(_ userID: String = "user_a") throws -> CrosstuneStore {
+    public func open(
+        _ userID: String = "user_a", onCascadedRowsCut: @escaping @Sendable (CascadedRowsCut) -> Void = { _ in }
+    ) throws -> CrosstuneStore {
         try StoreTemplate.copyMigrated(userID: userID, into: url)
-        return try CrosstuneStore.open(userID: userID, root: url)
+        return try CrosstuneStore.open(userID: userID, root: url, onCascadedRowsCut: onCascadedRowsCut)
     }
 
     /// Opens a store with `migrator` in place of the app's, for tests that simulate a newer or

@@ -94,11 +94,11 @@ extension StoreWriter {
         try tombstone(RecordingLoop.self, id: id, at: time)
     }
 
-    /// Tombstones every loop of a recording. A recording's own delete already covers them on the
-    /// server, so a cascade passes `enqueueDelete: false`.
-    func tombstoneLoops(recordingID: String, at time: Timestamp, enqueueDelete: Bool = true) throws {
+    /// Tombstones every loop of a recording as dependents of its delete, which covers them on
+    /// the server, adding a ref to each to `cascaded`.
+    func tombstoneLoops(recordingID: String, at time: Timestamp, cascaded: inout [RowRef]) throws {
         for loop in try liveLoops(recordingID: recordingID, db: db) {
-            try tombstone(RecordingLoop.self, id: loop.id, at: time, enqueueDelete: enqueueDelete)
+            try tombstoneDependent(RecordingLoop.self, id: loop.id, at: time, cascaded: &cascaded)
         }
     }
 }

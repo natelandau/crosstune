@@ -294,6 +294,7 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         let ids = try await commands.addScans(tuneID: tuneID, scans: [scan(1), scan(2)], at: noon)
         let otherTune = try await makeTune(store)
         let other = try await commands.addScans(tuneID: otherTune, scans: [scan(3)], at: noon)
+        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
         let deleteTime = later(60 * 60 * 1000)
 
         try await commands.deleteTune(tuneID, at: deleteTime)

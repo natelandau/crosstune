@@ -65,6 +65,22 @@ struct SentrySink: DiagnosticsSink {
         crumb.message = event.rawValue
         SentrySDK.addBreadcrumb(crumb)
     }
+
+    func warn(_ warning: DiagnosticWarning) {
+        SentrySDK.capture(event: Self.event(for: warning))
+    }
+
+    /// The Sentry event for `warning`, in the same message and fields as the web client's.
+    static func event(for warning: DiagnosticWarning) -> Event {
+        let event = Event(level: .warning)
+        switch warning {
+        case .cascadedRowsCut(let table, let rowID, let count):
+            event.message = SentryMessage(formatted: "sync: cascaded rows cut")
+            event.extra = ["table": table, "id": rowID, "count": count]
+            event.tags = ["area": DiagnosticArea.sync.rawValue]
+        }
+        return event
+    }
 }
 
 /// `event` with every URL query and fragment and home folder name cut, and every user field but

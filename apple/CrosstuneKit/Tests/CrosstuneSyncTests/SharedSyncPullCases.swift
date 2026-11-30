@@ -10,7 +10,7 @@ import Testing
 /// through the same wire decoding and store apply as a live pull.
 @Suite struct SharedSyncPullCases {
     fileprivate static let cases: [SharedCase<SyncPageCaseInput, SyncPageCaseExpected>] = SharedCases.loadOrTrap(
-        "sync-pull", platform: .apple, minimum: 9)
+        "sync-pull", platform: .apple, minimum: 12)
 
     @Test(arguments: cases)
     fileprivate func appliesLikeTheSharedCase(

@@ -40,6 +40,8 @@ public enum DiagnosticEvent: String, Sendable, CaseIterable {
     func breadcrumb(screen: Screen)
     /// Notes `event`, so a later crash shows what led up to it.
     func breadcrumb(event: DiagnosticEvent)
+    /// Sends `warning` on its own, for a problem that left no error to report.
+    func warn(_ warning: DiagnosticWarning)
 }
 
 /// Drops every call.
@@ -47,6 +49,7 @@ struct NoopDiagnosticsSink: DiagnosticsSink {
     func report(_ error: any Error, area: DiagnosticArea) {}
     func breadcrumb(screen: Screen) {}
     func breadcrumb(event: DiagnosticEvent) {}
+    func warn(_ warning: DiagnosticWarning) {}
 }
 
 /// The app's one way to report an error that left a feature failed. The app makes one with
@@ -71,6 +74,11 @@ public struct DiagnosticsClient: Sendable {
 
     public func note(_ event: DiagnosticEvent) {
         sink.breadcrumb(event: event)
+    }
+
+    /// Reports `warning`, for a problem worth a look that failed no feature.
+    public func warn(_ warning: DiagnosticWarning) {
+        sink.warn(warning)
     }
 
     /// Whether this client reports nothing, for tests of `Diagnostics.start`.

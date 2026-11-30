@@ -40,7 +40,7 @@ struct PushResultsCaseExpected: Decodable, Sendable {
 /// go through the same wire decoding and store apply as a live push.
 @Suite struct SharedSyncPushResultsCases {
     fileprivate static let cases: [SharedCase<PushResultsCaseInput, PushResultsCaseExpected>] = SharedCases.loadOrTrap(
-        "sync-push-results", platform: .apple, minimum: 11)
+        "sync-push-results", platform: .apple, minimum: 12)
 
     @Test(arguments: cases)
     fileprivate func appliesLikeTheSharedCase(
@@ -82,6 +82,7 @@ struct PushResultsCaseExpected: Decodable, Sendable {
         var sent = queued
         sent.updatedAt = try #require(Timestamp(iso: entry.updatedAt), "updated_at \(entry.updatedAt)")
         sent.data = entry.data
+        sent.cascaded = entry.cascaded == nil ? nil : try entry.rowRefs()
         return sent
     }
 }

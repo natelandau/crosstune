@@ -15,7 +15,7 @@ private struct Expected: Decodable, Sendable {
 /// Reads fixtures/outbox, which the web client's outbox also reads.
 @Suite struct SharedOutboxCases {
     fileprivate static let cases: [SharedCase<Input, Expected>] = SharedCases.loadOrTrap(
-        "outbox", platform: .apple, minimum: 5)
+        "outbox", platform: .apple, minimum: 7)
 
     @Test(arguments: cases)
     fileprivate func queuesLikeTheSharedCase(sharedCase: SharedCase<Input, Expected>) async throws {

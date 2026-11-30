@@ -23,6 +23,7 @@ public final class CrosstuneStore: Sendable {
     public let database: DatabasePool
     private let closed = Mutex(false)
     private let writesLocked = Mutex(false)
+    private let onCascadedRowsCut: @Sendable (CascadedRowsCut) -> Void
 
     public var audioFolder: URL { folder.appending(path: "audio", directoryHint: .isDirectory) }
     public var scansFolder: URL { folder.appending(path: "scans", directoryHint: .isDirectory) }
@@ -38,10 +39,14 @@ public final class CrosstuneStore: Sendable {
     private let audioAtOpen: Set<String>
     private let scansAtOpen: Set<String>
 
-    private init(userID: String, folder: URL, database: DatabasePool) {
+    private init(
+        userID: String, folder: URL, database: DatabasePool,
+        onCascadedRowsCut: @escaping @Sendable (CascadedRowsCut) -> Void
+    ) {
         self.userID = userID
         self.folder = folder
         self.database = database
+        self.onCascadedRowsCut = onCascadedRowsCut
         audioAtOpen = Self.fileNames(in: folder.appending(path: "audio", directoryHint: .isDirectory))
         scansAtOpen = Self.fileNames(in: folder.appending(path: "scans", directoryHint: .isDirectory))
     }
@@ -61,11 +66,20 @@ public final class CrosstuneStore: Sendable {
     /// A store from a newer build, as after installing an older TestFlight build, is deleted
     /// with its folder and the next sync pulls everything again. One from an older build is
     /// migrated in place, as ``Schema`` describes.
-    public static func open(userID: String, root: URL = defaultRoot) throws -> CrosstuneStore {
-        try open(userID: userID, root: root, migrator: Schema.migrator)
+    ///
+    /// - Parameter onCascadedRowsCut: Called when a write cuts a queued change's `cascaded`
+    ///   list, so the app can report it: this module has no crash reporter of its own.
+    public static func open(
+        userID: String, root: URL = defaultRoot,
+        onCascadedRowsCut: @escaping @Sendable (CascadedRowsCut) -> Void = { _ in }
+    ) throws -> CrosstuneStore {
+        try open(userID: userID, root: root, migrator: Schema.migrator, onCascadedRowsCut: onCascadedRowsCut)
     }
 
-    static func open(userID: String, root: URL, migrator: DatabaseMigrator) throws -> CrosstuneStore {
+    static func open(
+        userID: String, root: URL, migrator: DatabaseMigrator,
+        onCascadedRowsCut: @escaping @Sendable (CascadedRowsCut) -> Void = { _ in }
+    ) throws -> CrosstuneStore {
         let folder = try folder(for: userID, in: root)
         var database = try openDatabase(in: folder)
         do {
@@ -79,7 +93,8 @@ public final class CrosstuneStore: Sendable {
             try? database.close()
             throw error
         }
-        return CrosstuneStore(userID: userID, folder: folder, database: database)
+        return CrosstuneStore(
+            userID: userID, folder: folder, database: database, onCascadedRowsCut: onCascadedRowsCut)
     }
 
     /// Deletes every audio file no recording file row names and every scan image no scan file
@@ -230,7 +245,7 @@ public final class CrosstuneStore: Sendable {
     {
         try await database.write { [self] db in
             try ensureWritable()
-            return try body(StoreWriter(db: db))
+            return try body(StoreWriter(db: db, onCascadedRowsCut: onCascadedRowsCut))
         }
     }
 
@@ -336,6 +351,7 @@ public final class CrosstuneStore: Sendable {
 /// The one way to change synced rows, handed to ``CrosstuneStore/write(_:)``.
 public struct StoreWriter {
     public let db: Database
+    let onCascadedRowsCut: @Sendable (CascadedRowsCut) -> Void
 
     /// Stores a row and queues its upsert.
     ///
@@ -389,20 +405,68 @@ public struct StoreWriter {
             data: event.changeData())
     }
 
-    /// Soft-deletes a row and queues its delete. A row a cascading parent's delete already
-    /// covers passes `enqueueDelete: false`, which drops any pending change for it instead.
+    /// Soft-deletes a row and queues its delete. A pending change for the row always becomes a
+    /// delete at the tombstone's stamp, never a dropped entry: the server may still hold the row
+    /// under another parent, where a parent's cascade never reaches it. Returns whether the row
+    /// was live and is now tombstoned.
+    ///
+    /// - Parameter enqueueDelete: False for a dependent that a cascading parent's delete covers
+    ///   on the server: such a row with no pending change queues nothing.
+    @discardableResult
     public func tombstone<Record: SyncedRecord>(
         _ type: Record.Type, id: String, at time: Timestamp = .now, enqueueDelete: Bool = true
-    ) throws {
-        guard var row = try Record.fetchOne(db, key: id), row.deletedAt == nil else { return }
+    ) throws -> Bool {
+        guard var row = try Record.fetchOne(db, key: id), row.deletedAt == nil else { return false }
         let stamp = time.stamped(after: row.updatedAt)
         row.updatedAt = stamp
         row.deletedAt = stamp
         try row.update(db)
-        if enqueueDelete {
+        if try enqueueDelete || Outbox.hasEntry(db, table: Record.table, rowID: id) {
             try Outbox.enqueue(db, table: Record.table, rowID: id, op: .delete, updatedAt: stamp, data: nil)
+        }
+        return true
+    }
+
+    /// Tombstones a dependent that a cascading parent's delete covers on the server, queuing its
+    /// own delete only when it has a pending change, and adds a ref to `cascaded` when it was
+    /// live. Hand `cascaded` to ``nameCascaded(_:on:id:)`` once the cascade is done.
+    public func tombstoneDependent<Record: SyncedRecord>(
+        _ type: Record.Type, id: String, at time: Timestamp, cascaded: inout [RowRef]
+    ) throws {
+        if try tombstone(type, id: id, at: time, enqueueDelete: false) {
+            cascaded.append(RowRef(table: Record.table, id: id))
+        }
+    }
+
+    /// Names the dependents a delete tombstoned locally on the deleted row's queued change, so
+    /// the server sends back any of them it still holds live: the local cascade guesses the
+    /// server's, and another device's write can make that guess wrong. Call after the dependents
+    /// are tombstoned, in the same write.
+    ///
+    /// - Throws: ``CascadeRootNotDeleted`` when the row has no queued change and is not
+    ///   deleted locally.
+    public func nameCascaded<Record: SyncedRecord>(_ cascaded: [RowRef], on _: Record.Type, id: String) throws {
+        guard !cascaded.isEmpty else { return }
+        let change: (op: OutboxEntry.Operation, updatedAt: Timestamp, data: JSONObject?)
+        if let pending = try Outbox.entry(db, table: Record.table, rowID: id) {
+            change = (pending.op, pending.updatedAt, pending.data)
         } else {
-            try Outbox.drop(db, table: Record.table, rowID: id)
+            // A row already deleted and pushed has no queued change. A delete at its stored
+            // stamp changes nothing on the server and still carries the refs.
+            let row = try Record.fetchOne(db, key: id)
+            guard let row, row.deletedAt != nil else {
+                throw CascadeRootNotDeleted(table: Record.table, id: id, rowExists: row != nil)
+            }
+            change = (.delete, row.updatedAt, nil)
+        }
+        let cut = try Outbox.enqueue(
+            db, table: Record.table, rowID: id, op: change.op, updatedAt: change.updatedAt, data: change.data,
+            cascaded: cascaded)
+        if let cut {
+            // Only a committed cut is reported: a rolled-back write would report a change that
+            // never landed, and its retry would report the same row again.
+            let report = onCascadedRowsCut
+            db.afterNextTransaction(onCommit: { _ in report(cut) })
         }
     }
     public func meta<Value: Decodable>(_ key: MetaKey, as _: Value.Type = Value.self) throws -> Value? {

@@ -2,6 +2,7 @@ import CrosstuneStore
 import CrosstuneTestSupport
 import CrosstuneVocabulary
 import Foundation
+import GRDB
 import Testing
 
 @testable import CrosstuneCommands
@@ -280,6 +281,7 @@ struct DefaultRecordingLabelTests {
         try await store.write { writer in
             try writer.put(Recording(id: "r1", tuneID: tuneID, source: "microphone", addedAt: .now))
             try RecordingFile(id: "r1", localState: .captured).insert(writer.db)
+            try OutboxEntry.deleteAll(writer.db)
         }
 
         try await commands.deleteTune(tuneID)

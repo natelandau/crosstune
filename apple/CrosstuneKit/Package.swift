@@ -179,7 +179,10 @@ let package = Package(
         ),
         .testTarget(
             name: "CrosstuneStoreTests",
-            dependencies: ["CrosstuneStore", "CrosstuneTestSupport", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: [
+                "CrosstuneStore", "CrosstuneTestSupport", "CrosstuneVocabulary",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
         ),
         .testTarget(
             name: "CrosstuneAudioTests",

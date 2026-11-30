@@ -415,6 +415,7 @@ enum WireFormat {
 
     static func change(_ change: Change) throws -> Components.Schemas.Change {
         Components.Schemas.Change(
+            cascaded: change.cascaded?.map { Components.Schemas.RowRef(id: $0.id, table: $0.table.rawValue) },
             data: try change.data.map {
                 try JSONDecoder().decode(Components.Schemas.Change.DataPayload.self, from: JSONEncoder().encode($0))
             },

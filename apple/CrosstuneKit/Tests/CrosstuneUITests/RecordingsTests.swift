@@ -313,6 +313,7 @@ struct RecordingsFilterTests {
         #expect(page("https://example.com/a") != nil)
         #expect(page("HTTPS://example.com/a") != nil)
         #expect(page("javascript:alert(1)") == nil)
+        #expect(page(Vocabulary.tombstoneURL) == nil)
         #expect(page("file:///etc/passwd") == nil)
         #expect(page("not a url") == nil)
         #expect(page(nil) == nil)

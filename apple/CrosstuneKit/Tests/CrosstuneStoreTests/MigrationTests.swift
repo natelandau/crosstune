@@ -1441,3 +1441,22 @@ private let v16Schema = """
         #expect(unknownMono == "null")
     }
 }
+
+@Test func v26KeepsQueuedChangesAndReadsThemAsNamingNoRows() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v25")
+    try queue.write { db in
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('tunes', 't-1', 'delete', '2026-11-28T12:00:00.000Z', NULL)
+                """)
+    }
+
+    try Schema.migrator.migrate(queue, upTo: "v26")
+
+    let entry = try queue.read { db in try OutboxEntry.fetchOne(db) }
+    #expect(entry?.rowID == "t-1")
+    #expect(entry?.op == .delete)
+    #expect(entry?.cascaded == nil)
+}

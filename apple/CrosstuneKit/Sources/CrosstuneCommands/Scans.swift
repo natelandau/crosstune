@@ -60,11 +60,11 @@ extension StoreWriter {
 
     /// Tombstones every scan of a tune and lets go of their files, a captured scan's included,
     /// as the tune it belonged to is gone. Called from a tune's own delete, whose push covers
-    /// the scans.
-    func tombstoneTuneScans(tuneID: String, at time: Timestamp) throws {
+    /// the scans, adding a ref to each scan it tombstones to `cascaded`.
+    func tombstoneTuneScans(tuneID: String, at time: Timestamp, cascaded: inout [RowRef]) throws {
         let scans = try ScanRecord.filter(ScanRecord.CodingKeys.tuneID == tuneID).fetchAll(db)
         for scan in scans {
-            try tombstone(ScanRecord.self, id: scan.id, at: time, enqueueDelete: false)
+            try tombstoneDependent(ScanRecord.self, id: scan.id, at: time, cascaded: &cascaded)
             try ScanFile.deleteOne(db, key: scan.id)
         }
         try releaseLocalOnlyRows(scans.map(\.id))
