@@ -514,6 +514,10 @@ enum Schema {
         migrator.registerMigration("v25") { db in
             try db.alter(table: "recording_files") { t in t.add(column: "handoff", .jsonText) }
         }
+        migrator.registerMigration("v26") { db in
+            // A change queued before the column names no rows, which reads as nil.
+            try db.alter(table: "outbox") { t in t.add(column: "cascaded", .jsonText) }
+        }
         return migrator
     }()
 

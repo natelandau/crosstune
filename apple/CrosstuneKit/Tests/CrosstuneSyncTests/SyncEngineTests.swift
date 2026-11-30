@@ -76,6 +76,35 @@ import Testing
         #expect(engine.status == .idle)
     }
 
+    @Test func sendsTheRowsADeleteRemovedLocallyWithItsChange() async throws {
+        let tune = try await createTune(store, title: "X")
+        try await store.write { writer in
+            try OutboxEntry.deleteAll(writer.db)
+            try writer.tombstone(Tune.self, id: tune.id, at: later(1))
+            try writer.nameCascaded([RowRef(table: .userTunes, id: "ut1")], on: Tune.self, id: tune.id)
+        }
+
+        await engine().sync()
+
+        let sent = try #require(api.pushes.first?.first)
+        #expect(sent.id == tune.id)
+        #expect(sent.cascaded == [RowRef(table: .userTunes, id: "ut1")])
+    }
+
+    @Test func sendsAnEmptyListWithADeleteThatRemovedNoRowsLocally() async throws {
+        let tune = try await createTune(store, title: "X")
+        try await store.write { writer in
+            try OutboxEntry.deleteAll(writer.db)
+            try writer.tombstone(Tune.self, id: tune.id, at: later(1))
+        }
+
+        await engine().sync()
+
+        let sent = try #require(api.pushes.first?.first)
+        #expect(sent.id == tune.id)
+        #expect(sent.cascaded == [])
+    }
+
     @Test func keepsAnEntryWrittenWhileItsBatchWasInFlightAndPushesItNext() async throws {
         let tune = try await createTune(store, title: "v1")
         let store = store
@@ -916,10 +945,10 @@ import Testing
         #expect(try await localOnlyRows().isEmpty)
     }
 
-    /// A tune's delete drops its recordings' queued changes rather than queuing their deletes,
-    /// as the server's cascade covers them.
+    /// A cascade turns a held recording's queued upsert into a delete, which goes out while the
+    /// recording is still held.
     @Test(arguments: [nil, "comp"])
-    func aLocalOnlyRecordingDroppedByACascadeLetsItsRowsSettle(source: String?) async throws {
+    func aLocalOnlyRecordingTombstonedByACascadeLetsItsRowsSettle(source: String?) async throws {
         try await storeEntitlement(store, source: source)
         try await putRecording("r1")
         try await recordPlay(store, id: "e1")

@@ -14,7 +14,7 @@ const cases = loadSharedCases<SyncPageCase, { local: LocalState }>(
   'web',
 )
 
-describeSharedCases('applyPullPage shared cases', cases, 9, async ({ input, expected }) => {
+describeSharedCases('applyPullPage shared cases', cases, 12, async ({ input, expected }) => {
   const db = openTestDb()
   await seedLocalState(db, input.local)
 

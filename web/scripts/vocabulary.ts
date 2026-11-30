@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 /** The parts of an OpenAPI schema object this script reads. */
 interface Schema {
   type?: string
+  const?: unknown
   enum?: unknown[]
   minimum?: number
   maximum?: number
@@ -81,6 +82,15 @@ const RANGE_OBJECTS: Record<string, { schema: string; fields: string[] }> = {
   USER_SETTINGS_RANGES: { schema: 'UserSettingsRow', fields: ['tuner_a4_hz'] },
 }
 
+// Constant schema name -> exported constant name, for a fixed value the client compares
+// against: a string, an integer, or a list of strings. A schema missing from the document
+// fails the run, so a renamed schema cannot leave the client without its value.
+const CONSTANT_NAMES: Record<string, string> = {
+  TombstoneUrl: 'TOMBSTONE_URL',
+  MaxCascadedRows: 'MAX_CASCADED_ROWS',
+  CascadingTables: 'CASCADING_TABLES',
+}
+
 /** A number field's minimum and/or maximum, directly or under anyOf. */
 function rangeOf(property: Schema): { min?: number; max?: number } {
   const candidates = [property, ...(property.anyOf ?? [])]
@@ -113,6 +123,16 @@ function quote(value: unknown): string {
   return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 }
 
+/** A constant schema's value as TypeScript source, or undefined for a value of another kind. */
+function constantSource(value: unknown): string | undefined {
+  if (typeof value === 'string') return quote(value)
+  if (Number.isInteger(value)) return String(value)
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+    return `[${value.map(quote).join(', ')}] as const`
+  }
+  return undefined
+}
+
 export function render(doc: OpenApiDocument): string {
   const schemas = doc.components?.schemas ?? {}
   const lines = [
@@ -129,6 +149,13 @@ export function render(doc: OpenApiDocument): string {
       `export type ${name} = (typeof ${arrayName})[number]`,
       '',
     )
+  }
+  for (const [schemaName, constantName] of Object.entries(CONSTANT_NAMES)) {
+    const source = constantSource(schemas[schemaName]?.const)
+    if (source === undefined) {
+      throw new Error(`No constant schema ${schemaName}; update CONSTANT_NAMES`)
+    }
+    lines.push(`export const ${constantName} = ${source}`, '')
   }
   for (const [objectName, rows] of Object.entries(LIMIT_OBJECTS)) {
     lines.push(`export const ${objectName} = {`)

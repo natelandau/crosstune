@@ -7,6 +7,7 @@ import pytest
 from crosstune import vocabulary
 from crosstune.main import create_app
 from crosstune.ops import openapi
+from crosstune.schemas.common import MAX_CASCADED_ROWS
 
 
 def test_openapi_lists_every_public_route() -> None:
@@ -199,3 +200,16 @@ def test_export_is_the_openapi_document_with_a_trailing_newline() -> None:
     exported = openapi.render()
     assert exported.endswith("}\n")
     assert json.loads(exported) == create_app().openapi()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("TombstoneUrl", vocabulary.TOMBSTONE_URL),
+        ("MaxCascadedRows", MAX_CASCADED_ROWS),
+        ("CascadingTables", ["tunes", "user_tunes", "lists", "recordings"]),
+    ],
+)
+def test_openapi_publishes_each_constant(name: str, value: object) -> None:
+    schema = create_app().openapi()["components"]["schemas"][name]
+    assert schema["const"] == value

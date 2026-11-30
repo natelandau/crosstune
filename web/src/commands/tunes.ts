@@ -1,12 +1,14 @@
 import type { Mode, TuneStatus, TimeSignature } from '../api/vocabulary'
 import { releaseLocalOnlyRows } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
+import type { RowRef } from '../db/types'
 import type { PlayerItem } from '../domain/playerItem'
 import type { TuningsMap } from '../domain/instruments'
 import { TUNE_NOT_FOUND } from './messages'
 import { tombstoneTuneRecordings } from './recordings'
 import {
   defined,
+  nameCascaded,
   newId,
   now,
   putRow,
@@ -171,14 +173,18 @@ export async function setPlaySource(
  */
 export async function tombstoneTune(db: CrosstuneDb, tuneId: string, at: string): Promise<void> {
   await tombstone(db, 'tunes', tuneId, at)
+  const cascaded: RowRef[] = []
   const userTuneIds = await db.user_tunes.where('tune_id').equals(tuneId).primaryKeys()
   for (const userTuneId of userTuneIds) {
-    await tombstoneWhere(db, 'list_items', 'user_tune_id', userTuneId, at)
-    await tombstone(db, 'user_tunes', userTuneId, at, { enqueueDelete: false })
+    await tombstoneWhere(db, 'list_items', 'user_tune_id', userTuneId, at, cascaded)
+    if (await tombstone(db, 'user_tunes', userTuneId, at, { enqueueDelete: false })) {
+      cascaded.push({ table: 'user_tunes', id: userTuneId })
+    }
   }
-  await tombstoneWhere(db, 'recording_links', 'tune_id', tuneId, at)
-  const scanIds = await tombstoneWhere(db, 'scans', 'tune_id', tuneId, at)
+  await tombstoneWhere(db, 'recording_links', 'tune_id', tuneId, at, cascaded)
+  const scanIds = await tombstoneWhere(db, 'scans', 'tune_id', tuneId, at, cascaded)
   await releaseLocalOnlyRows(db, scanIds)
+  await nameCascaded(db, 'tunes', tuneId, cascaded)
 }
 
 export async function deleteTune(db: CrosstuneDb, tuneId: string): Promise<void> {

@@ -132,6 +132,31 @@
         "CrosstuneStoreTests/SharedOutboxCases"
       ]
     },
+    "delete-cascade": {
+      "sources": [
+        "web/src/commands/write.ts",
+        "web/src/commands/tunes.ts",
+        "web/src/commands/lists.ts",
+        "web/src/commands/recordings.ts",
+        "web/src/db/outbox.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneStore/CrosstuneStore.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneStore/Outbox.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Tunes.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Lists.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Recordings.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Loops.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Scans.swift"
+      ],
+      "readers": [
+        "web/src/test/syncCases.ts",
+        "web/src/commands/deleteCascade.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneTestSupport/SyncCaseDatabase.swift",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedDeleteCascadeCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedDeleteCascadeCases"
+      ]
+    },
     "loader-checks": {
       "sources": [
         "web/src/test/sharedCases.ts",
@@ -160,6 +185,7 @@
       "readers": [
         "web/src/test/syncCases.ts",
         "web/src/sync/applyPull.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneTestSupport/SyncCaseDatabase.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncCaseSupport.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncPullCases.swift"
       ],
@@ -181,6 +207,7 @@
       "readers": [
         "web/src/test/syncCases.ts",
         "web/src/sync/applyEvents.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneTestSupport/SyncCaseDatabase.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncCaseSupport.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncEventsCases.swift"
       ],
@@ -203,7 +230,7 @@
       "readers": [
         "web/src/test/syncCases.ts",
         "web/src/sync/applyPush.shared.test.ts",
-        "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncCaseSupport.swift",
+        "apple/CrosstuneKit/Tests/CrosstuneTestSupport/SyncCaseDatabase.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncPushResultsCases.swift"
       ],
       "apple_suites": [
@@ -264,7 +291,7 @@
         "web/src/test/syncCases.ts",
         "web/src/test/scriptedFetch.ts",
         "web/src/sync/engine.shared.test.ts",
-        "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncCaseSupport.swift",
+        "apple/CrosstuneKit/Tests/CrosstuneTestSupport/SyncCaseDatabase.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/ScriptedTransport.swift",
         "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedSyncEngineCases.swift"
       ],

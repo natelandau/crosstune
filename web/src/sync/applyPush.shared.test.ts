@@ -39,7 +39,7 @@ async function withQueuedSeq(
   return { ...entry, seq: queued!.seq }
 }
 
-describeSharedCases('applyPushResults shared cases', cases, 11, async ({ input, expected }) => {
+describeSharedCases('applyPushResults shared cases', cases, 12, async ({ input, expected }) => {
   const db = openTestDb()
   await seedLocalState(db, input.local)
   const sent: OutboxEntry[] = []

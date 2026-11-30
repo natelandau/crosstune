@@ -18,6 +18,7 @@ from crosstune.models import (
     RecordingLoop,
     Scan,
     StatusChange,
+    Tune,
     User,
     UserSettings,
     UserTune,
@@ -37,13 +38,22 @@ from crosstune.recordings.loops import (
     loop_bounds,
     reclamp_recording_loops,
 )
-from crosstune.recordings.service import ensure_place_job, ensure_trim_job, start_import
+from crosstune.recordings.service import (
+    ensure_place_job,
+    ensure_split_jobs,
+    ensure_trim_job,
+    start_import,
+)
 from crosstune.recordings.split_rules import (
+    fail_pieces,
+    holds_original,
     latest_split_pieces,
     split_first_cut,
     unfinished_pieces,
+    waiting_pieces,
 )
 from crosstune.recordings.trim_rules import clamp_trim, original_range
+from crosstune.sync.tables import TABLES, scrub_values
 from crosstune.vocabulary import (
     MAX_LOOPS_PER_RECORDING,
     MAX_SCANS_PER_TUNE,
@@ -51,7 +61,7 @@ from crosstune.vocabulary import (
     MIN_LOOP_MS,
     PREMIUM_REQUIRED,
     SPLIT_FULL,
-    SPLIT_MISMATCH,
+    SPLIT_REPLACED,
     SPLIT_UNNAMED,
     PlaceOrigin,
     RecordingSource,
@@ -61,6 +71,7 @@ from crosstune.vocabulary import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from sqlalchemy import ColumnElement
     from sqlalchemy.ext.asyncio import AsyncSession
     from sqlalchemy.orm import InstrumentedAttribute
 
@@ -138,6 +149,10 @@ class RowRules:
         """Act on the row in place after a change that applied, written now or before."""
         return
 
+    async def stale(self, row: Any, data: dict[str, Any]) -> None:  # noqa: ARG002 -- a hook the subclasses fill in
+        """Act on the stored row after an upsert that lost to it, given the change's fields."""
+        return
+
     async def deleting(self, row: Any) -> None:  # noqa: ARG002 -- the row's model varies by table
         """Act on a live row a delete change is about to delete, before the delete writes."""
         return
@@ -145,6 +160,34 @@ class RowRules:
     async def deleted(self, row: Any) -> None:  # noqa: ARG002 -- the row's model varies by table
         """Act on a row a delete change left deleted, written now or before."""
         return
+
+    def revives_unfiled(self, stored: Any, data: dict[str, Any]) -> bool:  # noqa: ARG002 -- a hook the subclasses fill in
+        """Whether the change brings back, unfiled, a stored row its parent's cascade deleted.
+
+        Read only for a change that names, in one of the table's unfiled columns, the
+        deleted parent whose cascade reached the stored row.
+        """
+        return False
+
+    def stays_deleted(self, stored: Any, data: dict[str, Any]) -> bool:  # noqa: ARG002 -- a hook the subclasses fill in
+        """Whether a change newer than its parent's delete still leaves the stored row deleted.
+
+        Read only for a change that names, in one of the table's unfiled columns, the
+        deleted parent whose cascade reached the stored row.
+        """
+        return False
+
+    async def answered(self, row: Any) -> None:  # noqa: ARG002 -- the row's schema varies by table
+        """Act on the row an upsert's result returns, for every result but an invalid one."""
+        return
+
+    @classmethod
+    def kept_by_cascade(cls) -> ColumnElement[bool] | None:
+        """Match the rows a parent's cascade unfiles instead of deleting, or None for none.
+
+        Read only for rows the parent names in one of the table's unfiled columns.
+        """
+        return None
 
     @classmethod
     async def settle(cls, session: AsyncSession, user_id: uuid.UUID) -> None:  # noqa: ARG003 -- a hook the subclasses fill in
@@ -291,6 +334,13 @@ class PlaceRules(RowRules):
         )
 
 
+# Where a push's recording rules keep each parent's count of live pieces failed as replaced,
+# until the recordings group ends.
+_REPLACED_PIECE_COUNTS = "crosstune.replaced_piece_counts"
+# Where a push's recording rules gather each recording an upsert reached, and the recording
+# it was split from, until the recordings group ends.
+_SPLIT_PARENTS = "crosstune.split_parents"
+
 # Splitting is Premium, and a split's size raises the recording's upload and duration caps.
 _PREMIUM_RECORDING_COLUMNS = ("trim_start_ms", "trim_end_ms", "split_id", "split_size")
 
@@ -309,6 +359,10 @@ class RecordingRules(RowRules):
     parent: Recording | None = None
     # The stored place as it was before the upsert, which refreshes `stored` in place.
     stored_place: tuple[float | None, float | None, str | None] | None = None
+    # The stored split as it was before the upsert, for the same reason.
+    stored_split_id: uuid.UUID | None = None
+    # Whether a piece this push creates belongs to a split its parent no longer carries.
+    split_replaced: bool = False
 
     async def prepare(self, data: dict[str, Any]) -> str | None:
         """Refuse a free plan's new recording or an over-quota revive, then settle the pushed trim.
@@ -323,12 +377,13 @@ class RecordingRules(RowRules):
         """
         self.stored = await self._owned(self.change.id)
         if self.stored is not None:
+            self.stored_split_id = self.stored.split_id
             self.stored_place = (
                 self.stored.place_lat,
                 self.stored.place_lon,
                 self.stored.place_name,
             )
-        if await self._revive_over_quota():
+        if await self._revive_over_quota(data):
             return OVER_QUOTA
         free = not self.access.premium
         # Refused before the saved location match, so a refused change does no matching work.
@@ -369,10 +424,22 @@ class RecordingRules(RowRules):
         recording = await self.session.get(Recording, recording_id)
         return recording if recording is not None and recording.user_id == self.user_id else None
 
-    async def _revive_over_quota(self) -> bool:
-        """Whether the upsert would revive a deleted recording past the account's quota."""
+    async def _revive_over_quota(self, data: dict[str, Any]) -> bool:
+        """Whether the upsert would revive a deleted recording past the account's quota.
+
+        A split that reaches a parent its tune's cascade deleted is never refused: had it
+        arrived first, the cascade would have unfiled the parent with no quota check, and
+        once a piece waits on the parent its files count anyway.
+        """
         stored = self.stored
         if stored is None or stored.deleted_at is None or not self._upsert_writes(stored):
+            return False
+        if (
+            self.access.premium
+            and data["split_id"] is not None
+            and data["split_id"] != stored.split_id
+            and await removed_by_tune_delete(self.session, stored)
+        ):
             return False
         return await revive_exceeds_quota(self.session, stored, self.access.quota_bytes)
 
@@ -392,12 +459,88 @@ class RecordingRules(RowRules):
             return start, end
         first_cut = await split_first_cut(self.session, stored)
         high = first_cut if first_cut is not None else stored.trim_end_ms
-        if high is not None and (end is None or end > high):
-            end = high
-        return clamp_trim(start, end, low=stored.trim_start_ms, high=high)
+        return _held_inside_split(start, end, low=stored.trim_start_ms, high=high)
+
+    async def stale(self, row: Recording, data: dict[str, Any]) -> None:
+        """Store a split that lost to a newer edit of its parent, when the parent has no split.
+
+        A device that has not pulled the split pushes the parent without it. Were that edit
+        to win the split columns, the split's pieces would be stored with no split on their
+        parent, and the parent's trim would cover their audio. The split columns and the
+        held trim are written as `_hold_split_parent` holds an applied push, and
+        `updated_at` stays, so the newer edit keeps every other field. A stored split is
+        never replaced here: only a newer push replaces it.
+        """
+        if row.split_id is not None or data["split_id"] is None or not self.access.premium:
+            return
+        row.split_id, row.split_size = data["split_id"], data["split_size"]
+        first_cut = await split_first_cut(self.session, row)
+        high = first_cut if first_cut is not None else data["trim_end_ms"]
+        row.trim_start_ms, row.trim_end_ms = _held_inside_split(
+            row.trim_start_ms, row.trim_end_ms, low=data["trim_start_ms"], high=high
+        )
+        bump_server_seq(row)
+        # The result is serialized from this row, and server_seq is still a SQL expression.
+        await self.session.flush()
+        await self.session.refresh(row)
+        # The held trim is a trim change like an applied one, so its file and loops follow.
+        await ensure_trim_job(self.session, row)
+        await reclamp_recording_loops(self.session, row, row.updated_at)
+
+    async def _fail_pieces_of_a_replaced_split(self, row: Recording) -> None:
+        """Fail every waiting piece of a split the push replaced on its recording.
+
+        The split job cuts only the recording's latest split, so those pieces would wait
+        for a cut that never comes. The push fails a split's waiting pieces when a newer
+        split replaces it on the parent, and stores a piece of it that arrives later
+        already failed, so none of them is still waiting.
+        """
+        replaced = self.stored_split_id
+        if replaced is None or row.split_id == replaced:
+            return
+        self._forget_replaced_counts()
+        await fail_pieces(
+            self.session,
+            select(Recording).where(
+                waiting_pieces(row.id),
+                Recording.user_id == self.user_id,
+                Recording.created_by_split_id.is_distinct_from(row.split_id),
+            ),
+            SPLIT_REPLACED,
+        )
+
+    async def _revive_parent_a_tune_delete_removed(self, parent: Recording) -> bool:
+        """Bring back, unfiled, a parent its tune's cascade deleted before this piece arrived.
+
+        A tune delete unfiles a parent whose waiting piece needs its original, so a piece
+        that arrives after the delete must leave the parent the same way. Only `deleted_at`
+        and `tune_id` change: content the delete scrubbed comes back only with a push that
+        carries it. A parent deleted on its own stays deleted. The caller flushes.
+
+        Returns:
+            bool: True when the parent was revived.
+        """
+        if not await removed_by_tune_delete(self.session, parent):
+            return False
+        parent.deleted_at = None
+        parent.tune_id = None
+        bump_server_seq(parent)
+        self._forget_replaced_counts()
+        return True
+
+    def _replaced_counts(self) -> dict[uuid.UUID, int]:
+        """Return each parent's live pieces failed as replaced, as counted earlier in this push."""
+        return self.session.info.setdefault(_REPLACED_PIECE_COUNTS, {})
+
+    def _forget_replaced_counts(self) -> None:
+        """Drop the counted pieces, after a write that may change how many are live or failed."""
+        self.session.info.pop(_REPLACED_PIECE_COUNTS, None)
 
     async def _piece_parent(self, data: dict[str, Any]) -> Recording | str | None:
         """Check a new piece against the recording it was split from.
+
+        A piece of a split other than the parent's latest is stored failed, not refused, so
+        it ends the same as one stored before the newer split replaced its own.
 
         Returns:
             Recording | str | None: The parent recording; the reason to refuse the piece;
@@ -411,7 +554,7 @@ class RecordingRules(RowRules):
         if parent is None:
             return None
         if parent.split_id is not None and created_by != parent.split_id:
-            return SPLIT_MISMATCH
+            return await self._replaced_piece_parent(parent)
         # The parent's split when it has one, which the check above makes the same.
         held, unfinished = (
             await self.session.execute(
@@ -429,6 +572,37 @@ class RecordingRules(RowRules):
         # arrives before its parent's split.
         if unfinished >= MAX_SPLIT_PIECES - 1:
             return SPLIT_FULL
+        self.parent = parent
+        return parent
+
+    async def _replaced_piece_parent(self, parent: Recording) -> Recording | str:
+        """Accept a piece of a split the parent no longer carries, to be stored failed.
+
+        Replaced pieces are finished, so the unfinished ceiling never counts them, and a
+        cap on the parent's live pieces failed as replaced bounds them instead. Pieces cut
+        from earlier splits and deleted pieces never count, so splitting a recording again
+        and again in normal use never reaches the cap.
+
+        The count is read once per parent in a push, and each replaced piece stored after it
+        adds one, so a batch of many such pieces reads it once.
+
+        Returns:
+            Recording | str: The parent recording, or the reason to refuse the piece.
+        """
+        counts = self._replaced_counts()
+        replaced = counts.get(parent.id)
+        if replaced is None:
+            replaced = await self.session.scalar(
+                select(func.count()).where(
+                    Recording.split_from_id == parent.id,
+                    Recording.deleted_at.is_(None),
+                    Recording.error == SPLIT_REPLACED,
+                )
+            )
+            replaced = counts[parent.id] = replaced or 0
+        if replaced >= MAX_SPLIT_PIECES - 1:
+            return SPLIT_FULL
+        self.split_replaced = True
         self.parent = parent
         return parent
 
@@ -546,18 +720,30 @@ class RecordingRules(RowRules):
 
         The push queues split jobs once for its whole batch.
         """
+        await self._fail_pieces_of_a_replaced_split(row)
         created_piece = self.stored is None and row.split_from_id is not None
         if created_piece:
             parent = self.parent
             if parent is not None and parent.state == "failed":
                 # A failed parent has nothing to cut the piece from.
                 row.state, row.error = "failed", parent.error
+            elif self.split_replaced:
+                row.state, row.error = "failed", SPLIT_REPLACED
             else:
                 row.state = "processing"
             bump_server_seq(row)
-            # The result is serialized from this row, and server_seq is still a SQL expression.
+            revived = (
+                parent is not None
+                and row.state == "processing"
+                and await self._revive_parent_a_tune_delete_removed(parent)
+            )
+            # The result is serialized from these rows, and server_seq is still a SQL
+            # expression.
             await self.session.flush()
             await self.session.refresh(row)
+            if revived and parent is not None:
+                await self.session.refresh(parent)
+                await reclamp_recording_loops(self.session, parent, parent.updated_at)
         # Queued from the row as committed by the upsert, in the same transaction as the push.
         await ensure_trim_job(self.session, row)
         if self._place_may_need_name(row):
@@ -570,6 +756,100 @@ class RecordingRules(RowRules):
             # The result is serialized from this row, and server_seq is still a SQL expression.
             await self.session.flush()
             await self.session.refresh(row)
+        counts = self._replaced_counts()
+        if (
+            created_piece
+            and row.split_from_id in counts
+            and row.deleted_at is None
+            and row.error == SPLIT_REPLACED
+        ):
+            counts[row.split_from_id] += 1
+
+    async def written(self, row: Recording) -> None:  # noqa: ARG002 -- the hook's signature
+        """Drop the counted replaced pieces when the upsert rewrote a stored recording."""
+        if self.stored is not None:
+            self._forget_replaced_counts()
+
+    async def deleting(self, row: Recording) -> None:  # noqa: ARG002 -- the hook's signature
+        """Drop the counted replaced pieces, since the recording may be one of them."""
+        self._forget_replaced_counts()
+
+    def revives_unfiled(self, stored: Recording, data: dict[str, Any]) -> bool:
+        """Whether the change carries a split its stored row lacks, on a plan that may split.
+
+        A row with no audio left to cut a piece from is never brought back for a split.
+        """
+        return (
+            self.access.premium
+            and has_audio_to_cut(stored)
+            and data.get("split_id") is not None
+            and data["split_id"] != stored.split_id
+        )
+
+    def stays_deleted(self, stored: Recording, data: dict[str, Any]) -> bool:
+        """Whether a newer split leaves a recording its tune's cascade deleted still deleted.
+
+        A failed recording follows the newer write like any other row and comes back
+        unfiled, since the split-first order unfiles it too. A purged one stays deleted:
+        the purge removed its files and no client uploads them again, so its pieces could
+        never be cut, and only the delete-first order can reach a purged row.
+        """
+        purged = stored.state == "pending_upload"
+        return purged and data.get("split_id") is not None
+
+    async def answered(self, row: Any) -> None:
+        """Gather the recording and the one it was split from, for the push's split jobs.
+
+        A stale result counts too, since it can still store a split on its parent.
+        """
+        parents: set[uuid.UUID | None] = self.session.info.setdefault(_SPLIT_PARENTS, set())
+        parents.update((row.id, row.split_from_id))
+
+    @classmethod
+    def kept_by_cascade(cls) -> ColumnElement[bool]:
+        """Match a recording whose original a waiting piece still needs, so it can be cut."""
+        return holds_original()
+
+    @classmethod
+    async def settle(cls, session: AsyncSession, user_id: uuid.UUID) -> None:  # noqa: ARG003 -- the hook's signature
+        """Queue the split jobs the push's recordings need, and drop the counted pieces."""
+        session.info.pop(_REPLACED_PIECE_COUNTS, None)
+        await ensure_split_jobs(session, session.info.pop(_SPLIT_PARENTS, set()))
+
+
+def has_audio_to_cut(recording: Recording) -> bool:
+    """Whether a deleted recording still has audio a piece can be cut from.
+
+    Call this before reviving a deleted recording for a split. A failed recording, or one
+    the purge reset to wait for an upload, has none, as `holds_original` judges.
+    """
+    return recording.state not in ("failed", "pending_upload")
+
+
+async def removed_by_tune_delete(session: AsyncSession, recording: Recording) -> bool:
+    """Whether a tune's cascade deleted the recording while it still had audio to cut from.
+
+    Call this before reviving a deleted recording for a split. The cascade stamps the
+    tune's `deleted_at` on the recording, so equal stamps mean the cascade reached it.
+    """
+    if recording.deleted_at is None or recording.tune_id is None:
+        return False
+    if not has_audio_to_cut(recording):
+        return False
+    tune = await session.get(Tune, recording.tune_id)
+    return tune is not None and tune.deleted_at == recording.deleted_at
+
+
+def _held_inside_split(
+    start: int, end: int | None, *, low: int, high: int | None
+) -> tuple[int, int | None]:
+    """Narrow a split parent's trim to `[low, high]`, where `high` is its split's first cut.
+
+    A null end means the source end, which lies past the first cut, so it moves to `high`.
+    """
+    if high is not None and (end is None or end > high):
+        end = high
+    return clamp_trim(start, end, low=low, high=high)
 
 
 class RecordingLoopRules(RowRules):
@@ -596,10 +876,12 @@ class RecordingLoopRules(RowRules):
     async def prepare(self, data: dict[str, Any]) -> str | None:
         """Clamp the loop and enforce the cap in place.
 
-        A loop that no longer fits gets `deleted_at` set in `data`, so it is stored deleted.
+        A loop that no longer fits gets `deleted_at` and the delete's scrub values set in
+        `data`, so it is stored as a tombstone with no content.
         """
         if not await self._clamp(data):
             data["deleted_at"] = self.change.updated_at
+            data.update(scrub_values(TABLES["recording_loops"]))
             return None
         if not await self._write_keeps_live_count(data["recording_id"]) and (
             await self.live_siblings(RecordingLoop.recording_id, data["recording_id"])

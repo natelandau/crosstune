@@ -1,0 +1,57 @@
+{
+  "description": "Deleting a tune names in cascaded every recording filed under it that the delete tombstones, with their loops, including a recording that gets its own queued delete, and leaves out a recording already deleted.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "recordings": [
+          {"id": "rec-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 0},
+          {"id": "rec-2", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T10:00:00.000Z", "deleted_at": null, "server_seq": 3, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": "Moved here", "split_from_id": null, "position": 1},
+          {"id": "rec-3", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T09:00:00.000Z", "deleted_at": "2026-11-02T09:00:00.000Z", "server_seq": 4, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 2}
+        ],
+        "recording_loops": [
+          {"id": "loop-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 5, "recording_id": "rec-1", "label": null, "start_ms": 1000, "end_ms": 5000, "color": 0}
+        ]
+      },
+      "outbox": [
+        {"table": "recordings", "row_id": "rec-2", "op": "upsert", "updated_at": "2026-11-02T10:00:00.000Z", "data": {"tune_id": "tune-1", "label": "Moved here"}}
+      ],
+      "pull_cursor": 5,
+      "events_cursor": 0
+    },
+    "delete": {"table": "tunes", "id": "tune-1"},
+    "at": "2026-11-03T08:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [{"id": "tune-1", "deleted_at": "2026-11-03T08:00:00.000Z"}],
+        "recordings": [
+          {"id": "rec-1", "deleted_at": "2026-11-03T08:00:00.000Z"},
+          {"id": "rec-2", "deleted_at": "2026-11-03T08:00:00.000Z"},
+          {"id": "rec-3", "deleted_at": "2026-11-02T09:00:00.000Z"}
+        ],
+        "recording_loops": [{"id": "loop-1", "deleted_at": "2026-11-03T08:00:00.000Z"}]
+      },
+      "outbox": [
+        {"table": "recordings", "row_id": "rec-2", "op": "delete", "updated_at": "2026-11-03T08:00:00.000Z", "data": null, "cascaded": []},
+        {
+          "table": "tunes",
+          "row_id": "tune-1",
+          "op": "delete",
+          "updated_at": "2026-11-03T08:00:00.000Z",
+          "data": null,
+          "cascaded": [
+            {"table": "recording_loops", "id": "loop-1"},
+            {"table": "recordings", "id": "rec-1"},
+            {"table": "recordings", "id": "rec-2"}
+          ]
+        }
+      ],
+      "pull_cursor": 5,
+      "events_cursor": 0
+    }
+  }
+}

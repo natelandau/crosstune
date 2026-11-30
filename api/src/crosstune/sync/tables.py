@@ -57,6 +57,7 @@ from crosstune.schemas.rows import (
     UserTuneData,
     UserTuneRow,
 )
+from crosstune.vocabulary import TOMBSTONE_URL
 
 if TYPE_CHECKING:
     import uuid
@@ -72,13 +73,13 @@ if TYPE_CHECKING:
 
 # Columns that must hold text or a URL scrub to these, so a tombstone still passes its row schema.
 TOMBSTONE_TEXT = "deleted"
-TOMBSTONE_URL = "https://crosstune.app/deleted"
 
 
 class SyncedRow(Protocol):
     """What the sync engine reads on a stored row of any synced table."""
 
     id: uuid.UUID
+    created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None
     server_seq: int
@@ -101,6 +102,9 @@ class TableSpec:
     absent_parents names the columns that may name a row the server does not hold, such as a
     recording kept on the device until the user subscribes. Code that reads one checks that
     the row exists and is the caller's, since another account may store that id later.
+    unfiled_parents names the columns a push that names a deleted parent stores as null
+    instead of refusing, for rows that outlive their parent's delete. A push whose stored
+    row already names that parent is refused as usual: the delete reached that row.
     append_only marks an event table: a row is written once and never edited or deleted.
     pulled is False for a table the main pull leaves out.
     children lists (child table, foreign key column on the child) pairs a delete of this
@@ -122,6 +126,7 @@ class TableSpec:
     sticky: frozenset[str] = frozenset()
     deleted_parents: frozenset[str] = frozenset()
     absent_parents: frozenset[str] = frozenset()
+    unfiled_parents: frozenset[str] = frozenset()
     append_only: bool = False
     pulled: bool = True
     children: tuple[tuple[TableName, str], ...] = ()
@@ -271,6 +276,9 @@ TABLES: dict[TableName, TableSpec] = {
         sticky=frozenset({"split_id", "split_size", "is_mono"}),
         # A device can push a piece after another device deleted its parent recording.
         deleted_parents=frozenset({"split_from_id"}),
+        # A recording holds audio, so one a device moved into a tune that another device
+        # deleted stays, unfiled.
+        unfiled_parents=frozenset({"tune_id"}),
         children=(("recording_loops", "recording_id"),),
         owns_files=True,
         scrub={
@@ -366,7 +374,9 @@ TABLES: dict[TableName, TableSpec] = {
 
 assert set(TABLES) == set(DATA_SCHEMAS) == set(ROW_SCHEMAS)  # noqa: S101
 assert all(  # noqa: S101
-    spec.deleted_parents | spec.absent_parents <= {column for column, _ in spec.parents}
+    spec.deleted_parents | spec.absent_parents | spec.unfiled_parents
+    <= {column for column, _ in spec.parents}
+    and not spec.deleted_parents & spec.unfiled_parents
     for spec in TABLES.values()
 )
 

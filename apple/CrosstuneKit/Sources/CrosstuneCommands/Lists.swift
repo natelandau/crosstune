@@ -30,13 +30,16 @@ extension StoreWriter {
         try put(list, at: time)
     }
 
-    /// Tombstones a list and its items, queuing only the list's own delete.
+    /// Tombstones a list and its items, queuing only the list's own delete, which names the
+    /// items it took with it.
     public func deleteList(_ listID: String, at time: Timestamp = .now) throws {
         try tombstone(TuneList.self, id: listID, at: time)
+        var cascaded: [RowRef] = []
         let items = try ListItem.filter(Column("list_id") == listID).fetchAll(db)
         for item in items {
-            try tombstone(ListItem.self, id: item.id, at: time, enqueueDelete: false)
+            try tombstoneDependent(ListItem.self, id: item.id, at: time, cascaded: &cascaded)
         }
+        try nameCascaded(cascaded, on: TuneList.self, id: listID)
     }
 
     /// Adds a tune to a list past its other items, or returns the item already there.

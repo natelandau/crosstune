@@ -221,27 +221,31 @@ extension StoreWriter {
     }
 
     /// Tombstones a tune and everything that hangs off it: its user tune, that user tune's list
-    /// items, its recording links, its scans, and its recordings. Only the tune's own delete and
-    /// the unfiling of a recording it keeps are queued; the rest go with the tune's delete, as the
-    /// server's own cascade does.
+    /// items, its recording links, its scans, and its recordings. The tune's own delete and the
+    /// unfiling of a recording it keeps are queued. A dependent queues its own delete only when it
+    /// has a pending change; the rest go with the tune's delete, as the server's own cascade does.
+    /// The tune's delete names every dependent tombstoned here.
     public func tombstoneTune(
         _ tuneID: String, at time: Timestamp = .now, deletedTuneIDs: Set<String>? = nil
     ) throws {
         try tombstone(Tune.self, id: tuneID, at: time)
+        var cascaded: [RowRef] = []
         let userTunes = try UserTune.filter(Column("tune_id") == tuneID).fetchAll(db)
         for userTune in userTunes {
             let items = try ListItem.filter(Column("user_tune_id") == userTune.id).fetchAll(db)
             for item in items {
-                try tombstone(ListItem.self, id: item.id, at: time, enqueueDelete: false)
+                try tombstoneDependent(ListItem.self, id: item.id, at: time, cascaded: &cascaded)
             }
-            try tombstone(UserTune.self, id: userTune.id, at: time, enqueueDelete: false)
+            try tombstoneDependent(UserTune.self, id: userTune.id, at: time, cascaded: &cascaded)
         }
         let links = try RecordingLink.filter(Column("tune_id") == tuneID).fetchAll(db)
         for link in links {
-            try tombstone(RecordingLink.self, id: link.id, at: time, enqueueDelete: false)
+            try tombstoneDependent(RecordingLink.self, id: link.id, at: time, cascaded: &cascaded)
         }
-        try tombstoneTuneScans(tuneID: tuneID, at: time)
-        try tombstoneTuneRecordings(tuneID: tuneID, at: time, deletedTuneIDs: deletedTuneIDs)
+        try tombstoneTuneScans(tuneID: tuneID, at: time, cascaded: &cascaded)
+        try tombstoneTuneRecordings(
+            tuneID: tuneID, at: time, deletedTuneIDs: deletedTuneIDs, cascaded: &cascaded)
+        try nameCascaded(cascaded, on: Tune.self, id: tuneID)
     }
 
     /// Tombstones every recording linked to a tune and drops its local audio file entry. Called
@@ -249,9 +253,9 @@ extension StoreWriter {
     /// recording whose waiting piece still plays from its audio is kept and left unfiled instead,
     /// as the server's cascade does. `deletedTuneIDs` names every tune the same delete removes
     /// (by default this one), so a waiting piece filed under any of them holds no parent whichever
-    /// tune is deleted first.
-    public func tombstoneTuneRecordings(
-        tuneID: String, at time: Timestamp = .now, deletedTuneIDs: Set<String>? = nil
+    /// tune is deleted first. Adds a ref to each recording and loop it tombstones to `cascaded`.
+    func tombstoneTuneRecordings(
+        tuneID: String, at time: Timestamp, deletedTuneIDs: Set<String>?, cascaded: inout [RowRef]
     ) throws {
         let kept = try RecordingLimits.keptByTuneDelete(db, tuneIDs: deletedTuneIDs ?? [tuneID])
         let recordings = try Recording.filter(Column("tune_id") == tuneID).fetchAll(db)
@@ -263,8 +267,10 @@ extension StoreWriter {
                 try put(unfiled, at: time)
                 continue
             }
-            try tombstone(Recording.self, id: recording.id, at: time, enqueueDelete: false)
-            try tombstoneLoops(recordingID: recording.id, at: time, enqueueDelete: false)
+            let tombstoned = try tombstone(Recording.self, id: recording.id, at: time, enqueueDelete: false)
+            try tombstoneLoops(recordingID: recording.id, at: time, cascaded: &cascaded)
+            // Loops before their recording, as on the web, so a cut keeps the same refs on both.
+            if tombstoned { cascaded.append(RowRef(table: .recordings, id: recording.id)) }
             try RecordingFile.deleteOne(db, key: recording.id)
             deleted.append(recording.id)
         }

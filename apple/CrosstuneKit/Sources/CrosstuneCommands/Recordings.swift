@@ -348,10 +348,13 @@ extension StoreWriter {
         Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Tombstones the recording and its loops and forgets its local file.
+    /// Tombstones the recording and its loops, naming the loops on its delete, and forgets its
+    /// local file.
     private func dropRecording(_ recordingID: String, at time: Timestamp) throws {
         try tombstone(Recording.self, id: recordingID, at: time)
-        try tombstoneLoops(recordingID: recordingID, at: time, enqueueDelete: false)
+        var cascaded: [RowRef] = []
+        try tombstoneLoops(recordingID: recordingID, at: time, cascaded: &cascaded)
+        try nameCascaded(cascaded, on: Recording.self, id: recordingID)
         try RecordingFile.deleteOne(db, key: recordingID)
     }
 }

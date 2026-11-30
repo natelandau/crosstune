@@ -14,10 +14,24 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/AudioQuality`.
         public typealias AudioQuality = Swift.String
+        /// The tables whose deletes cascade to rows of other tables. A delete of one of their rows names the rows it deleted locally in `cascaded`, an empty list when none.
+        ///
+        /// - Remark: Generated from `#/components/schemas/CascadingTables`.
+        public typealias CascadingTables = [Swift.String]
         /// One client change. updated_at is the client's clock and decides last-write-wins.
+        ///
+        /// cascaded names the rows the client deleted locally because it deleted this row. The
+        /// server sends each one still live again, since a device that guessed the cascade wrong
+        /// would otherwise keep it deleted. None comes from a client that does not name them; a
+        /// list, even an empty one, names every row the client deleted locally. A tune delete
+        /// with a list unfiles each recording under the tune that the list leaves out, since the
+        /// deleting device never saw it there, unless the list holds the most refs allowed, which a
+        /// client may have cut.
         ///
         /// - Remark: Generated from `#/components/schemas/Change`.
         public struct Change: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Change/cascaded`.
+            public var cascaded: [Components.Schemas.RowRef]?
             /// - Remark: Generated from `#/components/schemas/Change/data`.
             public struct DataPayload: Codable, Hashable, Sendable {
                 /// A container of undocumented properties.
@@ -49,18 +63,21 @@ extension Components {
             /// Creates a new `Change`.
             ///
             /// - Parameters:
+            ///   - cascaded:
             ///   - data:
             ///   - id:
             ///   - op:
             ///   - table:
             ///   - updatedAt:
             public init(
+                cascaded: [Components.Schemas.RowRef]? = nil,
                 data: Components.Schemas.Change.DataPayload? = nil,
                 id: Swift.String,
                 op: Swift.String,
                 table: Swift.String,
                 updatedAt: Foundation.Date
             ) {
+                self.cascaded = cascaded
                 self.data = data
                 self.id = id
                 self.op = op
@@ -68,6 +85,7 @@ extension Components {
                 self.updatedAt = updatedAt
             }
             public enum CodingKeys: String, CodingKey {
+                case cascaded
                 case data
                 case id
                 case op
@@ -934,6 +952,12 @@ extension Components {
                 case expiresAt = "expires_at"
                 case token
             }
+        }
+        /// The most rows one change may name in `cascaded`. A push that holds a change over it is refused whole.
+        ///
+        /// - Remark: Generated from `#/components/schemas/MaxCascadedRows`.
+        @frozen public enum MaxCascadedRows: Int, Codable, Hashable, Sendable, CaseIterable {
+            case _500 = 500
         }
         /// The calling user's public profile.
         ///
@@ -4058,6 +4082,31 @@ extension Components {
                 case name
             }
         }
+        /// A synced row named by its table and id.
+        ///
+        /// - Remark: Generated from `#/components/schemas/RowRef`.
+        public struct RowRef: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RowRef/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RowRef/table`.
+            public var table: Swift.String
+            /// Creates a new `RowRef`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - table:
+            public init(
+                id: Swift.String,
+                table: Swift.String
+            ) {
+                self.id = id
+                self.table = table
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case table
+            }
+        }
         /// The outcome of one change to a scan.
         ///
         /// - Remark: Generated from `#/components/schemas/ScanChangeResult`.
@@ -4809,6 +4858,12 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/TimeSignature`.
         public typealias TimeSignature = Swift.String
+        /// The URL a delete writes over a link's or an imported recording's address. It names no page.
+        ///
+        /// - Remark: Generated from `#/components/schemas/TombstoneUrl`.
+        @frozen public enum TombstoneUrl: String, Codable, Hashable, Sendable, CaseIterable {
+            case https_colon_Crosstune_appDeleted = "https://crosstune.app/deleted"
+        }
         /// The outcome of one change to a tune.
         ///
         /// - Remark: Generated from `#/components/schemas/TuneChangeResult`.

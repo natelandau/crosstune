@@ -31,16 +31,34 @@ Op = Literal["upsert", "delete"]
 Status = Literal["applied", "stale", "invalid"]
 
 MAX_CHANGES_PER_PUSH = 500
+MAX_CASCADED_ROWS = 500
+
+
+class RowRef(BaseModel):
+    """A synced row named by its table and id."""
+
+    table: TableName
+    id: uuid.UUID
 
 
 class Change(BaseModel):
-    """One client change. updated_at is the client's clock and decides last-write-wins."""
+    """One client change. updated_at is the client's clock and decides last-write-wins.
+
+    cascaded names the rows the client deleted locally because it deleted this row. The
+    server sends each one still live again, since a device that guessed the cascade wrong
+    would otherwise keep it deleted. None comes from a client that does not name them; a
+    list, even an empty one, names every row the client deleted locally. A tune delete
+    with a list unfiles each recording under the tune that the list leaves out, since the
+    deleting device never saw it there, unless the list holds the most refs allowed, which a
+    client may have cut.
+    """
 
     table: TableName
     op: Op
     id: uuid.UUID
     updated_at: datetime
     data: dict[str, Any] | None = None
+    cascaded: list[RowRef] | None = Field(default=None, max_length=MAX_CASCADED_ROWS)
 
     @field_validator("updated_at")
     @classmethod

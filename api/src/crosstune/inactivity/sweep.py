@@ -377,8 +377,11 @@ async def _apply_under_lock(
 async def _delete_files(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
     """Tombstone every live recording and scan, and what a client delete of each cascades to.
 
-    Each row takes the same columns a pushed delete writes, so devices pull the deletes
-    like any other, and the runner's purge removes the files.
+    Each recording and scan takes the columns a pushed delete writes, except `updated_at`,
+    so devices pull the deletes like any other, and the runner's purge removes the files.
+    Its `updated_at` is the later of `now` and its last edit, so an older edit cannot
+    revive it and a replay of the last edit stays a no-op. Their dependents follow
+    `cascade_delete`.
     """
     for name in _FILE_TABLES:
         spec = TABLES[name]
@@ -389,7 +392,7 @@ async def _delete_files(session: AsyncSession, user_id: uuid.UUID, now: datetime
                 .where(spec.owned_by(user_id), model.deleted_at.is_(None))
                 .values(
                     deleted_at=now,
-                    updated_at=now,
+                    updated_at=func.greatest(model.updated_at, now),
                     server_seq=next_server_seq(),
                     **scrub_values(spec),
                 )

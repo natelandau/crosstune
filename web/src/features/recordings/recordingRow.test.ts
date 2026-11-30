@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TOMBSTONE_URL } from '../../api/vocabulary'
 import { PROVIDER_LABELS } from '../../constants'
 import type { StorageUsage } from '../../db/meta'
 import type { RecordingFile } from '../../db/recordings'
@@ -176,6 +177,7 @@ describe('originLink', () => {
   })
 
   it('offers no link for a script, a page that is not a URL, none, or an own recording', () => {
+    expect(originLink({ origin: 'slippery_hill', origin_url: TOMBSTONE_URL })).toBeNull()
     expect(originLink({ origin: 'slippery_hill', origin_url: 'javascript:alert(1)' })).toBeNull()
     expect(originLink({ origin: 'slippery_hill', origin_url: 'garbage' })).toBeNull()
     expect(originLink({ origin: 'slippery_hill', origin_url: null })).toBeNull()

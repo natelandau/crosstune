@@ -13,15 +13,16 @@ import type { OutboxEntry } from '../db/types'
 import { expectSameInstant, ISO_TIMESTAMP } from './sharedCases'
 
 type WireRow = Record<string, unknown> & { id: string }
+type QueuedEntry = Omit<OutboxEntry, 'seq'>
 
 /**
  * A local database as the fixtures/sync-pull, fixtures/sync-events, fixtures/sync-push-results,
- * and fixtures/sync-engine cases state it, with the recordings and scans kept local until
- * subscribed and the fields no stored row of a table may carry.
+ * fixtures/sync-engine, and fixtures/delete-cascade cases state it, with the recordings and
+ * scans kept local until subscribed and the fields no stored row of a table may carry.
  */
 export interface LocalState {
   rows: Record<string, WireRow[]>
-  outbox: Omit<OutboxEntry, 'seq'>[]
+  outbox: QueuedEntry[]
   pull_cursor: number
   events_cursor: number
   local_only?: string[]
@@ -37,6 +38,23 @@ export interface SyncPage {
 export interface SyncPageCase {
   local: LocalState
   page: SyncPage
+}
+
+/** The entry with its `cascaded` refs in table, then id, order, the order a case lists them
+ * in, since the refs compare as a set. An empty list and an absent one differ. */
+export function withSortedCascaded(entry: QueuedEntry): QueuedEntry {
+  if (entry.cascaded === undefined) return entry
+  const key = (ref: { table: string; id: string }) => `${ref.table}\u0000${ref.id}`
+  const sorted = [...entry.cascaded].sort((a, b) =>
+    key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0,
+  )
+  return { ...entry, cascaded: sorted }
+}
+
+/** The queued changes in queue order, without their `seq`, as a case states them. */
+export async function queuedEntries(db: CrosstuneDb): Promise<QueuedEntry[]> {
+  const queued = await db.outbox.orderBy('seq').toArray()
+  return queued.map(({ seq: _seq, ...entry }) => withSortedCascaded(entry))
 }
 
 /** Store a case's starting database: its rows, queued changes, holds, and cursors. */
@@ -85,8 +103,7 @@ export async function expectLocalState(db: CrosstuneDb, expected: LocalState): P
       }
     }
   }
-  const queued = await db.outbox.orderBy('seq').toArray()
-  expect(queued.map(({ seq: _seq, ...entry }) => entry)).toEqual(expected.outbox)
+  expect(await queuedEntries(db)).toEqual(expected.outbox.map(withSortedCascaded))
   if (expected.local_only !== undefined) {
     expect([...(await getLocalOnlyRows(db))].sort(), 'local_only').toEqual(
       [...expected.local_only].sort(),

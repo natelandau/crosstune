@@ -35,6 +35,25 @@ import Testing
     #expect(sink.events == [.sceneBackground, .playerClosed])
 }
 
+@Test func clientForwardsWarnings() {
+    let sink = RecordingDiagnosticsSink()
+
+    sink.client.warn(.cascadedRowsCut(table: "tunes", rowID: "t1", count: 2002))
+
+    #expect(sink.warnings == [.cascadedRowsCut(table: "tunes", rowID: "t1", count: 2002)])
+}
+
+@Test func aCascadedRowsCutGoesToSentryAsAWarningNamingTheRowAndCount() {
+    let event = SentrySink.event(for: .cascadedRowsCut(table: "tunes", rowID: "t1", count: 2002))
+
+    #expect(event.level == .warning)
+    #expect(event.message?.formatted == "sync: cascaded rows cut")
+    #expect(event.extra?["table"] as? String == "tunes")
+    #expect(event.extra?["id"] as? String == "t1")
+    #expect(event.extra?["count"] as? Int == 2002)
+    #expect(event.tags?["area"] == DiagnosticArea.sync.rawValue)
+}
+
 @Test func scenesFileAsAppLifecycleAndThePlayersMomentsAsPlayer() {
     #expect(DiagnosticEvent.sceneBackground.category == "app.lifecycle")
     #expect(DiagnosticEvent.playbackEnded.category == "player")

@@ -1,21 +1,92 @@
+import * as Sentry from '@sentry/react'
+import Dexie from 'dexie'
+import { CASCADING_TABLES, MAX_CASCADED_ROWS } from '../api/vocabulary'
 import { getLocalOnlyRows } from './meta'
 import type { CrosstuneDb } from './schema'
-import { isEventTable, isPremiumTable, type OutboxEntry, type TableName } from './types'
+import {
+  isEventTable,
+  isPremiumTable,
+  rowKey,
+  type OutboxEntry,
+  type RowRef,
+  type TableName,
+} from './types'
 
 export const PUSH_BATCH_SIZE = 500
 
-/** Queue a change. A row has at most one entry: the newest write carries the whole row. */
+/**
+ * Queue a change. A row has at most one entry: the newest write carries the whole row, and
+ * keeps every `cascaded` ref the entry it replaces carried, since those rows stay deleted
+ * locally whatever the new change is.
+ */
 export async function enqueue(db: CrosstuneDb, entry: Omit<OutboxEntry, 'seq'>): Promise<void> {
   // The read and write must share a transaction: otherwise two concurrent enqueues for the
   // same row can both see no existing entry and collide on the unique [table+row_id] index.
   await db.transaction('rw', db.outbox, async () => {
-    const existing = await pendingFor(db, entry.table, entry.row_id)
-    if (existing?.seq !== undefined) {
-      await db.outbox.put({ ...entry, seq: existing.seq })
-    } else {
-      await db.outbox.add(entry)
-    }
+    await queueOver(db, entry, await pendingFor(db, entry.table, entry.row_id))
   })
+}
+
+/** Add refs to `pending`'s `cascaded`, as an `enqueue` of the same change naming them does.
+ * Call with the row's queued change, read in the caller's transaction. */
+export async function addCascaded(
+  db: CrosstuneDb,
+  pending: OutboxEntry,
+  cascaded: readonly RowRef[],
+): Promise<void> {
+  const { table, row_id, op, updated_at, data } = pending
+  await db.transaction('rw', db.outbox, async () => {
+    await queueOver(db, { table, row_id, op, updated_at, data, cascaded: [...cascaded] }, pending)
+  })
+}
+
+/** Write `entry` as the row's one queued change, in place of `existing` when there is one. */
+async function queueOver(
+  db: CrosstuneDb,
+  entry: Omit<OutboxEntry, 'seq'>,
+  existing: OutboxEntry | undefined,
+): Promise<void> {
+  const { cascaded: added = [], ...change } = entry
+  const cascaded = mergeCascaded(entry, existing?.cascaded ?? [], added)
+  // A cascading table's delete always carries `cascaded`, even an empty list, since the server
+  // reads a list as every row the device deleted and a missing one as a client that names none.
+  const namesRows =
+    cascaded.length > 0 ||
+    (entry.op === 'delete' && (CASCADING_TABLES as readonly string[]).includes(entry.table))
+  const queued = namesRows ? { ...change, cascaded } : change
+  if (existing?.seq !== undefined) {
+    await db.outbox.put({ ...queued, seq: existing.seq })
+  } else {
+    await db.outbox.add(queued)
+  }
+}
+
+/** The refs of both lists without duplicates, earlier ones first, cut to `MAX_CASCADED_ROWS`,
+ * since the API refuses a whole push that holds a change over it. Reports the first cut of an
+ * entry only, once the write commits: an entry already at the cap was reported. Call inside a
+ * transaction. */
+function mergeCascaded(
+  { table, row_id: id }: Pick<OutboxEntry, 'table' | 'row_id'>,
+  earlier: readonly RowRef[],
+  later: readonly RowRef[],
+): RowRef[] {
+  const byKey = new Map<string, RowRef>()
+  for (const ref of [...earlier, ...later]) byKey.set(rowKey(ref.table, ref.id), ref)
+  const merged = [...byKey.values()]
+  if (merged.length <= MAX_CASCADED_ROWS) return merged
+  // A cut ref is a row this device may keep deleted while the server holds it live.
+  if (earlier.length < MAX_CASCADED_ROWS) {
+    const report = () =>
+      Sentry.captureMessage('sync: cascaded rows cut', {
+        level: 'warning',
+        extra: { table, id, count: merged.length },
+      })
+    // Only a committed cut is reported: a rolled-back write would report a change that never
+    // landed, and its retry would report the same row again. An outer transaction shares this
+    // IndexedDB transaction, so its commit is the one that counts.
+    Dexie.currentTransaction.idbtrans.addEventListener('complete', report, { once: true })
+  }
+  return merged.slice(0, MAX_CASCADED_ROWS)
 }
 
 /** The row's queued change, if any; a file transfer waits while its row still has one. */
@@ -67,14 +138,6 @@ export async function pendingBatch(
       .limit(limit)
       .toArray()
   })
-}
-
-/**
- * Discards a row's queued change without sending it, for a dependent whose own entry a
- * cascading parent delete makes redundant.
- */
-export async function dropPending(db: CrosstuneDb, table: TableName, rowId: string): Promise<void> {
-  await db.outbox.where('[table+row_id]').equals([table, rowId]).delete()
 }
 
 /** Queued changes other than events such as plays: the ones worth a sync of their own. */

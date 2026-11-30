@@ -1,5 +1,7 @@
 import CrosstuneTestSupport
+import CrosstuneVocabulary
 import Foundation
+import GRDB
 import Testing
 
 @testable import CrosstuneStore
@@ -145,8 +147,8 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         let root = TemporaryRoot()
         let store = try root.open()
         let (tune, userTune) = try await createTune(store, title: "X")
-        // A cascading delete drops the user tune's own entry instead of queuing its delete.
         try await store.write { writer in
+            try OutboxEntry.deleteAll(writer.db)
             try writer.tombstone(UserTune.self, id: userTune.id, at: noon, enqueueDelete: false)
             try writer.tombstone(Tune.self, id: tune.id, at: noon)
         }
@@ -590,7 +592,7 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
     @Test func appliesAScrubbedTombstone() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        let placeholder = "https://crosstune.app/deleted"
+        let placeholder = Vocabulary.tombstoneURL
         let tune = serverTune(id: "gone", title: "deleted", serverSeq: 6).merging([
             "deleted_at": .string(noon.iso), "alternate_titles": .array([]), "genre": .null,
             "tune_type": .null, "composer": .null, "lyrics": .null, "key": .null,

@@ -13,9 +13,11 @@ import {
   isEventTable,
   isPremiumTable,
   isSyncTable,
+  rowKey,
   stripOwnership,
   type LocalRow,
   type OutboxEntry,
+  type RowRef,
   type StoredTableName,
   type TableName,
 } from '../db/types'
@@ -42,10 +44,6 @@ function storeFor(db: CrosstuneDb, table: StoredTableName): Table<object, string
   return isSyncTable(table) ? rowsTable(db, table) : db[table]
 }
 
-function rowKey(table: string, id: string): string {
-  return `${table}:${id}`
-}
-
 /** The whole outbox keyed by row. Call inside the transaction that acts on it. */
 async function pendingByRow(db: CrosstuneDb): Promise<Map<string, OutboxEntry>> {
   const entries = await db.outbox.toArray()
@@ -61,6 +59,15 @@ function isLocalUntilSubscribed(entry: OutboxEntry, result: ChangeResult): boole
     isPremiumTable(entry.table) &&
     entry.op !== 'delete'
   )
+}
+
+/** Whether two `cascaded` lists name the same rows. For this in-flight check alone an absent
+ * list and an empty one count as the same, since no write turns one into the other at the same
+ * `updated_at`. */
+function sameRefs(a: readonly RowRef[] = [], b: readonly RowRef[] = []): boolean {
+  if (a.length !== b.length) return false
+  const named = new Set(a.map((ref) => rowKey(ref.table, ref.id)))
+  return b.every((ref) => named.has(rowKey(ref.table, ref.id)))
 }
 
 /** The recording a refused row waits on: one that names a recording the server lacks. */
@@ -121,11 +128,13 @@ export async function applyPushResults(
       const result = byKey.get(rowKey(entry.table, entry.row_id))
       if (!result) continue
       const current = pending[i]
-      // A write queued after the batch left keeps its entry; the next push settles it.
+      // A write queued after the batch left keeps its entry; the next push settles it. Refs
+      // named after the batch left change the entry without moving its updated_at.
       const unchanged =
         current !== undefined &&
         current.seq === entry.seq &&
-        current.updated_at === entry.updated_at
+        current.updated_at === entry.updated_at &&
+        sameRefs(current.cascaded, entry.cascaded)
       if (!unchanged) continue
       if (isLocalUntilSubscribed(entry, result)) {
         keptLocal.push(entry.row_id)
@@ -160,6 +169,14 @@ export async function applyPushResults(
   return { invalid, settled, keptLocal }
 }
 
+/**
+ * Store one page of the main pull and advance the pull cursor past it, together. A pulled row
+ * overwrites the local one unless a newer local write is queued for it. A queued upsert it
+ * overwrites leaves the outbox, since the pull carries what that upsert would have pushed. A
+ * queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
+ * server to judge: it carries rows tombstoned locally that only the server's answer to it
+ * restores.
+ */
 export async function applyPullPage(
   db: CrosstuneDb,
   rows: PullRow[],
@@ -178,7 +195,7 @@ export async function applyPullPage(
       const stored = stores.get(pulled.table) ?? []
       stored.push(row)
       stores.set(pulled.table, stored)
-      if (entry?.seq !== undefined) {
+      if (entry?.seq !== undefined && entry.op !== 'delete' && !entry.cascaded?.length) {
         supersededSeqs.push(entry.seq)
         if (isPremiumTable(pulled.table)) supersededHolds.push(row.id)
         pending.delete(key)

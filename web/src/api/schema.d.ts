@@ -517,10 +517,31 @@ export interface components {
          */
         AudioQuality: "low" | "standard" | "high" | "highest";
         /**
+         * CascadingTables
+         * @description The tables whose deletes cascade to rows of other tables. A delete of one of their rows names the rows it deleted locally in `cascaded`, an empty list when none.
+         * @constant
+         */
+        CascadingTables: [
+            "tunes",
+            "user_tunes",
+            "lists",
+            "recordings"
+        ];
+        /**
          * Change
          * @description One client change. updated_at is the client's clock and decides last-write-wins.
+         *
+         *     cascaded names the rows the client deleted locally because it deleted this row. The
+         *     server sends each one still live again, since a device that guessed the cascade wrong
+         *     would otherwise keep it deleted. None comes from a client that does not name them; a
+         *     list, even an empty one, names every row the client deleted locally. A tune delete
+         *     with a list unfiles each recording under the tune that the list leaves out, since the
+         *     deleting device never saw it there, unless the list holds the most refs allowed, which a
+         *     client may have cut.
          */
         Change: {
+            /** Cascaded */
+            cascaded?: components["schemas"]["RowRef"][] | null;
             /** Data */
             data?: {
                 [key: string]: unknown;
@@ -886,6 +907,12 @@ export interface components {
             /** Token */
             token: string;
         };
+        /**
+         * MaxCascadedRows
+         * @description The most rows one change may name in `cascaded`. A push that holds a change over it is refused whole.
+         * @constant
+         */
+        MaxCascadedRows: 500;
         /**
          * MeResponse
          * @description The calling user's public profile.
@@ -1921,6 +1948,22 @@ export interface components {
             name: string;
         };
         /**
+         * RowRef
+         * @description A synced row named by its table and id.
+         */
+        RowRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Table
+             * @enum {string}
+             */
+            table: "tunes" | "user_tunes" | "lists" | "list_items" | "recording_links" | "places" | "recordings" | "scans" | "recording_loops" | "user_settings" | "play_events" | "practice_sessions" | "scan_views" | "entitlements";
+        };
+        /**
          * ScanChangeResult
          * @description The outcome of one change to a scan.
          */
@@ -2262,6 +2305,12 @@ export interface components {
          * @enum {string}
          */
         TimeSignature: "4/4" | "2/4" | "2/2" | "3/4" | "3/2" | "6/8" | "9/8" | "12/8" | "other";
+        /**
+         * TombstoneUrl
+         * @description The URL a delete writes over a link's or an imported recording's address. It names no page.
+         * @constant
+         */
+        TombstoneUrl: "https://crosstune.app/deleted";
         /**
          * TuneChangeResult
          * @description The outcome of one change to a tune.

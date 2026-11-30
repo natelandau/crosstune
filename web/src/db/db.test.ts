@@ -30,7 +30,7 @@ import {
   setMeta,
   setPullCursor,
 } from './meta'
-import { dropPending, enqueue, pendingBatch, pendingFor } from './outbox'
+import { enqueue, pendingBatch, pendingFor } from './outbox'
 import { SCAN_STORAGE_FULL_ERROR } from './scans'
 import {
   CrosstuneDb,
@@ -1584,8 +1584,6 @@ describe('outbox', () => {
     const two = await pendingBatch(db, 2)
     expect(two.map((e) => e.row_id)).toEqual(['list-0', 'list-1'])
     expect(await pendingFor(db, 'lists', 'list-2')).toBeDefined()
-    await dropPending(db, 'lists', 'list-2')
-    expect(await pendingFor(db, 'lists', 'list-2')).toBeUndefined()
   })
 })
 

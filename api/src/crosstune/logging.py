@@ -111,6 +111,9 @@ def configure_logging(*, debug: bool) -> None:
         )
     root.handlers[:] = [handler]
     root.setLevel(logging.DEBUG if debug else logging.INFO)
+    # asyncio's DEBUG records are event loop internals, and a loop made outside any request,
+    # such as at test worker shutdown, would print them to stdout.
+    logging.getLogger("asyncio").setLevel(logging.INFO)
     for name in _UVICORN_LOGGERS:
         logger = logging.getLogger(name)
         logger.handlers.clear()

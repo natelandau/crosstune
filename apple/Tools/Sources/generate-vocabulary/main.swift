@@ -32,6 +32,15 @@ let arrayNames: [(schema: String, swift: String)] = [
 /// listed but absent from the document fails the run.
 let enumTypes: [String] = ["IsolateEffect", "PlayContext", "ScanViewContext"]
 
+/// Constant schema name to the Swift name of its value, for a fixed value the client compares
+/// against: a string, an integer, or a list of strings. A schema missing from the document
+/// fails the run, so a renamed schema cannot leave the client without its value.
+let constantNames: [(schema: String, swift: String)] = [
+    ("TombstoneUrl", "tombstoneURL"),
+    ("MaxCascadedRows", "maxCascadedRows"),
+    ("CascadingTables", "cascadingTables"),
+]
+
 /// A limits namespace to the row schemas it gathers string and array limits from, in the
 /// order they are emitted. A tune and its user row are one form to the client, so their
 /// limits are one namespace. A row missing here fails the run, so a renamed schema cannot
@@ -106,7 +115,21 @@ func range(of property: [String: Any]) -> (min: Int, max: Int)? {
 }
 
 func quote(_ value: String) -> String {
-    "\"\(value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
+    "\"\(value.replacing("\\", with: "\\\\").replacing("\"", with: "\\\""))\""
+}
+
+/// A constant schema's value as the Swift text after its name, or nil for a value of another
+/// kind.
+func constantSource(_ value: Any?) -> String? {
+    if let text = value as? String { return " = \(quote(text))" }
+    // JSONSerialization reads a JSON number as NSNumber, which also casts to Bool and Double.
+    if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+        let integer = Int(exactly: number.doubleValue)
+    {
+        return " = \(integer)"
+    }
+    if let texts = value as? [String] { return ": [String] = [\(texts.map(quote).joined(separator: ", "))]" }
+    return nil
 }
 
 func render(_ document: [String: Any]) throws -> String {
@@ -132,6 +155,18 @@ func render(_ document: [String: Any]) throws -> String {
         }
         let values = enumValues.map(quote).joined(separator: ", ")
         lines.append("    public static let \(swiftName): [String] = [\(values)]")
+    }
+
+    for (schemaName, swiftName) in constantNames {
+        guard let schema = schemas[schemaName] as? [String: Any] else {
+            throw GenerationError(description: "no constant schema named \(schemaName); update constantNames")
+        }
+        guard let source = constantSource(schema["const"]) else {
+            throw GenerationError(
+                description: "constant schema \(schemaName) has const \(String(describing: schema["const"] ?? "nil")); "
+                    + "expected a string, an integer, or a list of strings")
+        }
+        lines.append("    public static let \(swiftName)\(source)")
     }
 
     for schemaName in enumTypes {

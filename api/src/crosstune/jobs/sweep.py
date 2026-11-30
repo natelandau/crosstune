@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from sqlalchemy import ARRAY, Uuid, and_, any_, delete, exists, func, literal, not_, or_, select
+from sqlalchemy import and_, delete, exists, func, not_, or_, select
 from sqlalchemy.orm import aliased
 
-from crosstune.db.base import bump_server_seq, utc_now
+from crosstune.db.base import any_uuid, bump_server_seq, utc_now
 from crosstune.db.locks import advisory_lock_key, lock_user
 from crosstune.models import Job, Recording, Scan, UploadSlot, User
 from crosstune.recordings.service import ensure_split_job
@@ -59,11 +59,6 @@ def live_pending_scan_slot() -> ColumnElement[bool]:
         Scan.deleted_at.is_(None),
         Scan.state == ScanState.PENDING_UPLOAD.value,
     )
-
-
-def _any_uuid(ids: Iterable[uuid.UUID]) -> ColumnElement[Any]:
-    """Match against a whole id set bound as one array, since asyncpg caps bind parameters."""
-    return any_(literal(list(ids), ARRAY(Uuid())))
 
 
 def _as_uuid(segment: str) -> uuid.UUID | None:
@@ -168,21 +163,21 @@ async def sweep_orphans(
     if not users:
         return 0
     async with sessionmaker() as session:
-        live = set(await session.scalars(select(User.id).where(User.id == _any_uuid(users))))
+        live = set(await session.scalars(select(User.id).where(User.id == any_uuid(users))))
         candidates = {pair: prefix for pair, prefix in recordings.items() if pair[0] in live}
         scan_candidates = {prefix: pair for prefix, pair in scans.items() if pair[0] in live}
         known: set[tuple[uuid.UUID, uuid.UUID]] = set()
         known_scans: set[tuple[uuid.UUID, uuid.UUID]] = set()
         named: set[str] = set(
             await session.scalars(
-                select(UploadSlot.object_key).where(UploadSlot.user_id == _any_uuid(live))
+                select(UploadSlot.object_key).where(UploadSlot.user_id == any_uuid(live))
             )
         )
         if candidates:
             rows = await session.execute(
                 select(
                     Recording.user_id, Recording.id, Recording.playback_key, Recording.peaks_key
-                ).where(Recording.id == _any_uuid(recording_id for _, recording_id in candidates))
+                ).where(Recording.id == any_uuid(recording_id for _, recording_id in candidates))
             )
             for user_id, recording_id, playback, peaks in rows.tuples():
                 known.add((user_id, recording_id))
@@ -190,7 +185,7 @@ async def sweep_orphans(
         if scan_candidates:
             scan_rows = await session.execute(
                 select(Scan.user_id, Scan.id).where(
-                    Scan.id == _any_uuid({scan_id for _, scan_id in scan_candidates.values()})
+                    Scan.id == any_uuid({scan_id for _, scan_id in scan_candidates.values()})
                 )
             )
             known_scans.update(scan_rows.tuples())

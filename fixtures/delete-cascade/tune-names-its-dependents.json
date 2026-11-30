@@ -1,0 +1,63 @@
+{
+  "description": "Deleting a tune queues its delete naming in cascaded every dependent the delete tombstoned locally, at any depth and with or without its own queued change, and leaves out a dependent already deleted.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": null, "play_link_id": null, "play_recording_id": null}
+        ],
+        "lists": [
+          {"id": "list-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 3, "name": "Reels", "position": 0}
+        ],
+        "list_items": [
+          {"id": "item-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 4, "list_id": "list-1", "user_tune_id": "user-tune-1", "position": 0},
+          {"id": "item-2", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T09:00:00.000Z", "deleted_at": "2026-11-02T09:00:00.000Z", "server_seq": 6, "list_id": "list-1", "user_tune_id": "user-tune-1", "position": 1}
+        ],
+        "recording_links": [
+          {"id": "link-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T10:00:00.000Z", "deleted_at": null, "server_seq": 5, "tune_id": "tune-1", "url": "https://youtu.be/abc", "provider": "youtube", "provider_ref": "abc", "title": "Cooley's live", "artwork_url": null, "position": 0}
+        ]
+      },
+      "outbox": [
+        {"table": "recording_links", "row_id": "link-1", "op": "upsert", "updated_at": "2026-11-02T10:00:00.000Z", "data": {"title": "Cooley's live"}}
+      ],
+      "pull_cursor": 6,
+      "events_cursor": 0
+    },
+    "delete": {"table": "tunes", "id": "tune-1"},
+    "at": "2026-11-03T08:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [{"id": "tune-1", "deleted_at": "2026-11-03T08:00:00.000Z"}],
+        "user_tunes": [{"id": "user-tune-1", "deleted_at": "2026-11-03T08:00:00.000Z"}],
+        "lists": [{"id": "list-1", "deleted_at": null}],
+        "list_items": [
+          {"id": "item-1", "deleted_at": "2026-11-03T08:00:00.000Z"},
+          {"id": "item-2", "deleted_at": "2026-11-02T09:00:00.000Z"}
+        ],
+        "recording_links": [{"id": "link-1", "deleted_at": "2026-11-03T08:00:00.000Z"}]
+      },
+      "outbox": [
+        {"table": "recording_links", "row_id": "link-1", "op": "delete", "updated_at": "2026-11-03T08:00:00.000Z", "data": null},
+        {
+          "table": "tunes",
+          "row_id": "tune-1",
+          "op": "delete",
+          "updated_at": "2026-11-03T08:00:00.000Z",
+          "data": null,
+          "cascaded": [
+            {"table": "list_items", "id": "item-1"},
+            {"table": "recording_links", "id": "link-1"},
+            {"table": "user_tunes", "id": "user-tune-1"}
+          ]
+        }
+      ],
+      "pull_cursor": 6,
+      "events_cursor": 0
+    }
+  }
+}

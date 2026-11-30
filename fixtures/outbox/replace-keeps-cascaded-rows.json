@@ -1,0 +1,56 @@
+{
+  "description": "A write that replaces a queued change keeps the rows the old change named in cascaded, merged with its own and with no duplicates.",
+  "input": {
+    "outbox": [
+      {
+        "table": "tunes",
+        "row_id": "t1",
+        "op": "delete",
+        "updated_at": "2026-09-25T12:00:00.000Z",
+        "data": null,
+        "cascaded": [
+          {"table": "user_tunes", "id": "u1"},
+          {"table": "list_items", "id": "i1"}
+        ]
+      }
+    ],
+    "enqueue": [
+      {
+        "table": "tunes",
+        "row_id": "t1",
+        "op": "upsert",
+        "updated_at": "2026-09-25T12:05:00.000Z",
+        "data": {
+          "title": "Cooley's"
+        }
+      },
+      {
+        "table": "tunes",
+        "row_id": "t1",
+        "op": "delete",
+        "updated_at": "2026-09-25T12:10:00.000Z",
+        "data": null,
+        "cascaded": [
+          {"table": "list_items", "id": "i1"},
+          {"table": "recording_links", "id": "k1"}
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "outbox": [
+      {
+        "table": "tunes",
+        "row_id": "t1",
+        "op": "delete",
+        "updated_at": "2026-09-25T12:10:00.000Z",
+        "data": null,
+        "cascaded": [
+          {"table": "list_items", "id": "i1"},
+          {"table": "recording_links", "id": "k1"},
+          {"table": "user_tunes", "id": "u1"}
+        ]
+      }
+    ]
+  }
+}

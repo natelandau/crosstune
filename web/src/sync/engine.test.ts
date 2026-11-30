@@ -6,6 +6,7 @@ import type { Problem } from '../api/types'
 import { ApiError, NetworkError, NoTokenError, TransferError } from '../api/client'
 import { recordEvent } from '../commands/events'
 import { createTune, deleteTune, setPlaySource, updateTune } from '../commands/tunes'
+import { createList, deleteList } from '../commands/lists'
 import { addLoop } from '../commands/loops'
 import { deleteRecording } from '../commands/recordings'
 import { addScans } from '../commands/scans'
@@ -155,6 +156,47 @@ describe('createSyncEngine', () => {
     expect(await db.tunes.count()).toBe(3)
     expect(await pendingBatch(db)).toHaveLength(0)
     expect(seen).toEqual(['syncing', 'idle'])
+  })
+
+  it('sends the rows a delete removed locally with its change', async () => {
+    const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    await db.outbox.clear()
+    await deleteTune(db, tuneId)
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+
+    await engine.sync()
+
+    expect(fake.pushes[0]).toEqual([
+      expect.objectContaining({
+        table: 'tunes',
+        id: tuneId,
+        op: 'delete',
+        cascaded: [{ table: 'user_tunes', id: userTuneId }],
+      }),
+    ])
+  })
+
+  it('sends an empty cascaded list with a delete that removed nothing else', async () => {
+    const listId = await createList(db, 'Tuesday')
+    await db.outbox.clear()
+    await deleteList(db, listId)
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+
+    await engine.sync()
+
+    expect(fake.pushes[0]).toEqual([
+      expect.objectContaining({ table: 'lists', id: listId, op: 'delete', cascaded: [] }),
+    ])
   })
 
   it('keeps an entry written while its batch was in flight and pushes it next', async () => {

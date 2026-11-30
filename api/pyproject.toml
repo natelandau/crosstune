@@ -29,6 +29,7 @@
     # Lint, hooks, and release tools live in the repository root's tooling project.
     dev = [
         "anyio>=4.15.1",
+        "hypothesis>=6.170.23",
         "pytest-cov>=7.1.0",
         "pytest-env>=1.7.1",
         "pytest-mock>=3.15.1",

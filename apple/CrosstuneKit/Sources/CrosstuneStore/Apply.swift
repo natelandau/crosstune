@@ -49,19 +49,24 @@ extension StoreWriter {
         var seq: Int64?
         var tableName: SyncTable
         var rowID: String
+        var op: OutboxEntry.Operation
         var updatedAt: Timestamp
+        var cascaded: [RowRef]?
 
         enum CodingKeys: String, CodingKey {
             case seq
             case tableName = "table_name"
             case rowID = "row_id"
+            case op
             case updatedAt = "updated_at"
+            case cascaded
         }
     }
 
     /// The whole outbox keyed by row. Read once per apply, inside the transaction it acts in.
     private func pendingByRow() throws -> [RowKey: PendingEntry] {
-        let entries = try PendingEntry.fetchAll(db, sql: "SELECT seq, table_name, row_id, updated_at FROM outbox")
+        let entries = try PendingEntry.fetchAll(
+            db, sql: "SELECT seq, table_name, row_id, op, updated_at, cascaded FROM outbox")
         return Dictionary(uniqueKeysWithValues: entries.map { (RowKey(table: $0.tableName, id: $0.rowID), $0) })
     }
 
@@ -105,7 +110,8 @@ extension StoreWriter {
     /// an invalid event is deleted without a report, an applied or stale row overwrites the local
     /// one with the server's own (no re-enqueue, no re-stamping), and every entry that has not
     /// changed since it was sent leaves the outbox. A write queued after the batch left, or
-    /// replaced meanwhile, keeps its entry for the next push.
+    /// replaced meanwhile, or one that names other `cascaded` rows than the sent one, keeps its
+    /// entry for the next push.
     ///
     /// A recording or scan refused as Premium only is neither reported nor settled: its entry
     /// stays and its id is kept local until a later result for it settles. A row refused because its
@@ -150,7 +156,12 @@ extension StoreWriter {
             let key = RowKey(table: entry.tableName, id: entry.rowID)
             guard let result = byKey[key] else { continue }
             let current = pending[key]
-            let unchanged = current?.seq == entry.seq && current?.updatedAt == entry.updatedAt
+            // Refs named after the batch left change the entry without moving its updated_at.
+            // For this in-flight check alone an absent list and an empty one count as the same,
+            // since no write turns one into the other at the same updated_at.
+            let unchanged =
+                current?.seq == entry.seq && current?.updatedAt == entry.updatedAt
+                && Set(current?.cascaded ?? []) == Set(entry.cascaded ?? [])
             guard unchanged else { continue }
 
             if result.status == .invalid, SyncTable.premiumOnly.contains(entry.tableName), entry.op != .delete,
@@ -195,9 +206,11 @@ extension StoreWriter {
     }
 
     /// Applies one page of pulled rows: a row with no newer local write pending overwrites the
-    /// local one with the server's (no re-enqueue, no re-stamping), its pending entry, if any, is
-    /// dropped since the pull carries what that write would have pushed, and the cursor advances
-    /// to `nextSince` regardless.
+    /// local one with the server's (no re-enqueue, no re-stamping), and the cursor advances to
+    /// `nextSince` regardless. A pending upsert it overwrites is dropped, since the pull carries
+    /// what that upsert would have pushed. A pending delete, or a pending upsert that names rows
+    /// in `cascaded`, always stays queued for the server to judge: it carries rows tombstoned
+    /// locally that only the server's answer to it restores.
     public func applyPullPage(rows: [(SyncTable, JSONObject)], nextSince: Int64) throws {
         var pending = try pendingByRow()
         var supersededSeqs: [Int64] = []
@@ -208,7 +221,7 @@ extension StoreWriter {
             let key = RowKey(table: table, id: pulled.id)
             if let entry = pending[key], entry.updatedAt > pulled.updatedAt { continue }
             try pulled.save()
-            if let seq = pending[key]?.seq {
+            if let entry = pending[key], entry.op != .delete, entry.cascaded?.isEmpty ?? true, let seq = entry.seq {
                 supersededSeqs.append(seq)
                 if SyncTable.premiumOnly.contains(table) { supersededHolds.append(pulled.id) }
                 pending.removeValue(forKey: key)

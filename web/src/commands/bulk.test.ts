@@ -209,9 +209,24 @@ describe('deleteTunes', () => {
 
   it('queues one delete per tune and none for the rows that go with it', async () => {
     const a = await tune('Say Old Man')
+    await db.outbox.clear()
     await deleteTunes(db, [a.userTuneId])
     expect(await pendingFor(db, 'tunes', a.tuneId)).toMatchObject({ op: 'delete' })
     expect(await pendingFor(db, 'user_tunes', a.userTuneId)).toBeUndefined()
+  })
+
+  it('names each recording in the delete of the tune it was filed under', async () => {
+    const a = await tune('Say Old Man')
+    const b = await tune('Lost Indian')
+    await db.recordings.put(recordingRow('r1', { tune_id: a.tuneId }))
+    await db.recordings.put(recordingRow('r2', { tune_id: b.tuneId }))
+
+    await deleteTunes(db, [a.userTuneId, b.userTuneId])
+
+    const named = async (tuneId: string) =>
+      ((await pendingFor(db, 'tunes', tuneId))?.cascaded ?? []).map((ref) => ref.id).sort()
+    expect(await named(a.tuneId)).toEqual(['r1', a.userTuneId].sort())
+    expect(await named(b.tuneId)).toEqual(['r2', b.userTuneId].sort())
   })
 
   it('counts two selected user tunes of one tune once', async () => {

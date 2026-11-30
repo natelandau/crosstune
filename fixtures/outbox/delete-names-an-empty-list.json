@@ -1,0 +1,24 @@
+{
+  "description": "A delete of a tune, list, user tune, or recording carries cascaded even when it names no rows; a delete in another table and an upsert with no refs leave the field out.",
+  "input": {
+    "outbox": [],
+    "enqueue": [
+      {"table": "tunes", "row_id": "t1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null},
+      {"table": "lists", "row_id": "l1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null},
+      {"table": "user_tunes", "row_id": "u1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null},
+      {"table": "recordings", "row_id": "r1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null},
+      {"table": "recording_links", "row_id": "k1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null},
+      {"table": "tunes", "row_id": "t2", "op": "upsert", "updated_at": "2026-09-25T12:00:00.000Z", "data": {"title": "Cooley's"}}
+    ]
+  },
+  "expected": {
+    "outbox": [
+      {"table": "tunes", "row_id": "t1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null, "cascaded": []},
+      {"table": "lists", "row_id": "l1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null, "cascaded": []},
+      {"table": "user_tunes", "row_id": "u1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null, "cascaded": []},
+      {"table": "recordings", "row_id": "r1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null, "cascaded": []},
+      {"table": "recording_links", "row_id": "k1", "op": "delete", "updated_at": "2026-09-25T12:00:00.000Z", "data": null},
+      {"table": "tunes", "row_id": "t2", "op": "upsert", "updated_at": "2026-09-25T12:00:00.000Z", "data": {"title": "Cooley's"}}
+    ]
+  }
+}

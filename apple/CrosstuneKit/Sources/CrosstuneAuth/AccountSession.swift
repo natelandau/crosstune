@@ -809,6 +809,7 @@ public final class AccountSession {
     private func openStore(for userID: String) {
         let previous = [closing[userID], opens[userID]?.task].compactMap(\.self)
         let root = storeRoot
+        let diagnostics = diagnostics
         opening = userID
         openCount += 1
         let number = openCount
@@ -818,7 +819,7 @@ public final class AccountSession {
                 self?.finishOpen(userID, number: number)
                 return
             }
-            let result = await Self.openStore(userID: userID, root: root)
+            let result = await Self.openStore(userID: userID, root: root, diagnostics: diagnostics)
             guard let self else {
                 try? result.get().close()
                 return
@@ -850,8 +851,14 @@ public final class AccountSession {
     }
 
     @concurrent
-    private nonisolated static func openStore(userID: String, root: URL) async -> Result<CrosstuneStore, any Error> {
-        Result { try CrosstuneStore.open(userID: userID, root: root) }
+    private nonisolated static func openStore(
+        userID: String, root: URL, diagnostics: DiagnosticsClient
+    ) async -> Result<CrosstuneStore, any Error> {
+        Result {
+            try CrosstuneStore.open(userID: userID, root: root) { cut in
+                diagnostics.warn(.cascadedRowsCut(table: cut.table.rawValue, rowID: cut.rowID, count: cut.count))
+            }
+        }
     }
 
     private func adopt(_ opened: CrosstuneStore) {

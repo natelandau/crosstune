@@ -186,20 +186,6 @@ import Testing
     #expect(change.updatedAt == later(1))
 }
 
-@Test(.timeLimit(.minutes(1))) func aCascadedTombstoneDropsThePendingChange() async throws {
-    let root = TemporaryRoot()
-    let store = try root.open()
-    let item = ListItem(listID: newID(), userTuneID: newID())
-    try await store.write { writer in try writer.put(item) }
-
-    try await store.write { writer in
-        try writer.tombstone(ListItem.self, id: item.id, enqueueDelete: false)
-    }
-
-    #expect(try await store.read { db in try ListItem.fetchOne(db, key: item.id) }?.deletedAt != nil)
-    #expect(try await store.pendingChangeCount() == 0)
-}
-
 @Test(.timeLimit(.minutes(1))) func aRecordingFileRoundTripsItsBlobAndPeaksFields() async throws {
     let root = TemporaryRoot()
     let store = try root.open()

@@ -12,9 +12,38 @@
         "title": "AudioQuality",
         "type": "string"
       },
+      "CascadingTables": {
+        "const": [
+          "tunes",
+          "user_tunes",
+          "lists",
+          "recordings"
+        ],
+        "description": "The tables whose deletes cascade to rows of other tables. A delete of one of their rows names the rows it deleted locally in `cascaded`, an empty list when none.",
+        "items": {
+          "type": "string"
+        },
+        "title": "CascadingTables",
+        "type": "array"
+      },
       "Change": {
-        "description": "One client change. updated_at is the client's clock and decides last-write-wins.",
+        "description": "One client change. updated_at is the client's clock and decides last-write-wins.\n\ncascaded names the rows the client deleted locally because it deleted this row. The\nserver sends each one still live again, since a device that guessed the cascade wrong\nwould otherwise keep it deleted. None comes from a client that does not name them; a\nlist, even an empty one, names every row the client deleted locally. A tune delete\nwith a list unfiles each recording under the tune that the list leaves out, since the\ndeleting device never saw it there, unless the list holds the most refs allowed, which a\nclient may have cut.",
         "properties": {
+          "cascaded": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RowRef"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cascaded"
+          },
           "data": {
             "anyOf": [
               {
@@ -824,6 +853,12 @@
         ],
         "title": "MapKitTokenResponse",
         "type": "object"
+      },
+      "MaxCascadedRows": {
+        "const": 500,
+        "description": "The most rows one change may name in `cascaded`. A push that holds a change over it is refused whole.",
+        "title": "MaxCascadedRows",
+        "type": "integer"
       },
       "MeResponse": {
         "description": "The calling user's public profile.",
@@ -3361,6 +3396,42 @@
         "title": "ReversePlaceResponse",
         "type": "object"
       },
+      "RowRef": {
+        "description": "A synced row named by its table and id.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "table": {
+            "enum": [
+              "tunes",
+              "user_tunes",
+              "lists",
+              "list_items",
+              "recording_links",
+              "places",
+              "recordings",
+              "scans",
+              "recording_loops",
+              "user_settings",
+              "play_events",
+              "practice_sessions",
+              "scan_views",
+              "entitlements"
+            ],
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "id"
+        ],
+        "title": "RowRef",
+        "type": "object"
+      },
       "ScanChangeResult": {
         "description": "The outcome of one change to a scan.",
         "properties": {
@@ -4037,6 +4108,12 @@
           "other"
         ],
         "title": "TimeSignature",
+        "type": "string"
+      },
+      "TombstoneUrl": {
+        "const": "https://crosstune.app/deleted",
+        "description": "The URL a delete writes over a link's or an imported recording's address. It names no page.",
+        "title": "TombstoneUrl",
         "type": "string"
       },
       "TuneChangeResult": {

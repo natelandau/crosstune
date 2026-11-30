@@ -282,7 +282,7 @@ import Testing
 }
 
 @Suite(.timeLimit(.minutes(1))) struct DeleteTuneTests {
-    @Test func tombstonesTheTuneAndItsDependentsLocallyQueuingOnlyTheTuneDelete() async throws {
+    @Test func tombstonesTheTuneAndItsDependentsTurningTheirQueuedChangesIntoDeletes() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
@@ -319,7 +319,13 @@ import Testing
         #expect(try await store.meta(.localOnlyRows, as: [String].self) == [])
 
         let queued = try await store.pendingChanges(limit: 10)
-        #expect(queued.queuedOps == [QueuedOp(table: .tunes, op: .delete), QueuedOp(table: .lists, op: .upsert)])
+        #expect(
+            queued.queuedOps == [
+                QueuedOp(table: .tunes, op: .delete), QueuedOp(table: .userTunes, op: .delete),
+                QueuedOp(table: .recordingLinks, op: .delete), QueuedOp(table: .lists, op: .upsert),
+                QueuedOp(table: .listItems, op: .delete), QueuedOp(table: .recordings, op: .delete),
+            ])
+        #expect(queued.filter { $0.op == .delete }.allSatisfy { $0.updatedAt == deleteTime })
     }
 }
 

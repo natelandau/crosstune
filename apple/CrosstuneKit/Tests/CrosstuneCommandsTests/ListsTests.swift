@@ -185,9 +185,12 @@ private func threeTunes(_ commands: Commands) async throws -> (a: String, b: Str
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
-        let (a, _, _) = try await threeTunes(commands)
+        let (a, b, _) = try await threeTunes(commands)
         let listID = try await commands.createList("L")
         let item = try await commands.addToList(listID, userTuneID: a)
+        let removed = try await commands.addToList(listID, userTuneID: b)
+        try await commands.removeFromList(removed)
+        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
 
         try await commands.deleteList(listID)
 
@@ -197,6 +200,8 @@ private func threeTunes(_ commands: Commands) async throws -> (a: String, b: Str
             $0.tableName != .tunes && $0.tableName != .userTunes
         }
         #expect(ops.map { ($0.tableName, $0.op) }.map(QueuedOp.init) == [QueuedOp(table: .lists, op: .delete)])
+        // The list's delete names the live item it took with it, not the one already removed.
+        #expect(ops.first?.cascaded == [RowRef(table: .listItems, id: item)])
     }
 
     @Test func givesANewItemAPositionPastARemovedItemWithNoCollisions() async throws {

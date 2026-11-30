@@ -247,11 +247,17 @@ import Testing
     @Test func deletingARecordingTombstonesItsLoopsWithoutQueuingThem() async throws {
         let (store, commands, recordingID) = try await seeded()
         let created = try await commands.addLoop(recordingID: recordingID, startMs: 0, endMs: 1000, label: nil)
+        let removed = try await commands.addLoop(recordingID: recordingID, startMs: 2000, endMs: 3000, label: nil)
+        try await commands.removeLoop(removed.id)
+        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
 
         try await commands.deleteRecording(recordingID)
 
         #expect(try await loop(store, created.id)?.deletedAt != nil)
-        #expect(try await store.pendingChanges(limit: 10).contains { $0.rowID == created.id } == false)
+        let queued = try await store.pendingChanges(limit: 10)
+        #expect(queued.contains { $0.rowID == created.id } == false)
+        let recordingChange = queued.first { $0.rowID == recordingID }
+        #expect(recordingChange?.cascaded == [RowRef(table: .recordingLoops, id: created.id)])
     }
 
     @Test func deletingATuneTombstonesItsRecordingsLoops() async throws {
@@ -262,10 +268,16 @@ import Testing
             try writer.put(Recording(id: "r1", tuneID: tuneID, source: "microphone", addedAt: .now))
         }
         let created = try await commands.addLoop(recordingID: "r1", startMs: 0, endMs: 1000, label: nil)
+        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
 
         try await commands.deleteTune(tuneID)
 
         #expect(try await loop(store, created.id)?.deletedAt != nil)
-        #expect(try await store.pendingChanges(limit: 10).contains { $0.rowID == created.id } == false)
+        let queued = try await store.pendingChanges(limit: 10)
+        #expect(queued.contains { $0.rowID == created.id } == false)
+        let named = Set(queued.first { $0.rowID == tuneID }?.cascaded ?? [])
+        #expect(
+            named.isSuperset(of: [RowRef(table: .recordings, id: "r1"), RowRef(table: .recordingLoops, id: created.id)])
+        )
     }
 }

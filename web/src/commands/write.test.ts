@@ -3,7 +3,7 @@ import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { createTune, deleteTune, updateTune } from './tunes'
-import { nextUpdatedAt, writeTx } from './write'
+import { nameCascaded, nextUpdatedAt, writeTx } from './write'
 
 describe('nextUpdatedAt', () => {
   it('keeps the requested time for a new row or one stamped earlier', () => {
@@ -58,5 +58,21 @@ describe('writeTx', () => {
     await writeTx(db, () => db.scan_files.put({ id: 's1' } as never), [db.scan_files])
 
     expect(await db.scan_files.get('s1')).toBeDefined()
+  })
+})
+
+describe('nameCascaded', () => {
+  it.each([
+    ['a live row with no queued change', true],
+    ['no stored row', false],
+  ])('refuses %s, naming the table and id', async (_case, stored) => {
+    const db = openTestDb()
+    const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+    await db.outbox.clear()
+    const id = stored ? tuneId : 'missing-tune'
+
+    await expect(
+      nameCascaded(db, 'tunes', id, [{ table: 'user_tunes', id: 'u1' }]),
+    ).rejects.toThrow(`tunes ${id}`)
   })
 })

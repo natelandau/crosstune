@@ -72,6 +72,20 @@ describe('lists', () => {
     expect(await db.list_items.count()).toBe(0)
   })
 
+  it('names the items a list delete tombstones in the list delete', async () => {
+    const [a, b] = await threeTunes()
+    const listId = await createList(db, 'L')
+    const itemA = await addToList(db, listId, a)
+    const itemB = await addToList(db, listId, b)
+    await removeFromList(db, itemB)
+
+    await deleteList(db, listId)
+
+    expect((await pendingFor(db, 'lists', listId))?.cascaded).toEqual([
+      { table: 'list_items', id: itemA },
+    ])
+  })
+
   it('moves an item by rewriting only the positions that changed', async () => {
     const [a, b, c] = await threeTunes()
     const listId = await createList(db, 'L')
@@ -135,6 +149,7 @@ describe('lists', () => {
     const [a] = await threeTunes()
     const listId = await createList(db, 'L')
     const item = await addToList(db, listId, a)
+    await db.outbox.clear()
     await deleteList(db, listId)
     expect((await db.lists.get(listId))?.deleted_at).not.toBeNull()
     expect((await db.list_items.get(item))?.deleted_at).not.toBeNull()

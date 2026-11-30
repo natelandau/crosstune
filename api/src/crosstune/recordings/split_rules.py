@@ -9,7 +9,7 @@ from sqlalchemy.orm import aliased
 
 from crosstune.db.base import bump_server_seq
 from crosstune.models import Recording
-from crosstune.vocabulary import SPLIT_FAILED
+from crosstune.vocabulary import SPLIT_FAILED, SPLIT_REPLACED
 
 if TYPE_CHECKING:
     import uuid
@@ -53,13 +53,18 @@ def unfinished_pieces(parent_id: Any, *, piece: Any = Recording) -> ColumnElemen
 
     Waiting pieces and failed ones alike, whichever split created them, so neither a new
     `created_by_split_id` nor a replaced `split_id` makes room for more. A client never
-    splits a row while a piece of its latest split is not ready.
+    splits a row while a piece of its latest split is not ready. A piece failed because a
+    newer split replaced its own is finished: it never blocks the parent's later splits.
 
     Args:
         parent_id: The recording the pieces were split from, a value or an outer column.
         piece: The entity the filter reads, `Recording` or an alias of it.
     """
-    return and_(_live_pieces(parent_id, piece), piece.state != "ready")
+    return and_(
+        _live_pieces(parent_id, piece),
+        piece.state != "ready",
+        piece.error.is_distinct_from(SPLIT_REPLACED),
+    )
 
 
 async def split_pieces_start(session: AsyncSession, parent: Recording) -> int | None:
@@ -145,9 +150,9 @@ def _never_cut(parent: Any) -> ColumnElement[bool]:
 
     The job runs only for a parent that carries a split, and a deleted parent still
     waiting for its upload never gets the file to cut from. A waiting piece of another
-    split than the parent's latest is not one a client makes: a client splits a row only
-    once every piece of its latest split is ready, and the push refuses such a piece once
-    the parent carries a split.
+    split than the parent's latest is never cut: the push fails such a piece when a newer
+    split replaces its own, and stores one that arrives later already failed. Only a piece
+    stored before its parent carried any split can still be one.
     """
     return or_(
         parent.split_id.is_(None),

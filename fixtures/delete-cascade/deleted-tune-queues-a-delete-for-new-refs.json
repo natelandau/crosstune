@@ -1,0 +1,40 @@
+{
+  "description": "Deleting a tune that is already deleted and pushed, with a live dependent left under it, queues a delete of the tune at its stored updated_at that names the dependent.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T09:00:00.000Z", "deleted_at": "2026-11-02T09:00:00.000Z", "server_seq": 5, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "recording_links": [
+          {"id": "link-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-02T10:00:00.000Z", "deleted_at": null, "server_seq": 6, "tune_id": "tune-1", "url": "https://youtu.be/abc", "provider": "youtube", "provider_ref": "abc", "title": "Cooley's live", "artwork_url": null, "position": 0}
+        ]
+      },
+      "outbox": [],
+      "pull_cursor": 6,
+      "events_cursor": 0
+    },
+    "delete": {"table": "tunes", "id": "tune-1"},
+    "at": "2026-11-03T08:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [{"id": "tune-1", "updated_at": "2026-11-02T09:00:00.000Z", "deleted_at": "2026-11-02T09:00:00.000Z"}],
+        "recording_links": [{"id": "link-1", "deleted_at": "2026-11-03T08:00:00.000Z"}]
+      },
+      "outbox": [
+        {
+          "table": "tunes",
+          "row_id": "tune-1",
+          "op": "delete",
+          "updated_at": "2026-11-02T09:00:00.000Z",
+          "data": null,
+          "cascaded": [{"table": "recording_links", "id": "link-1"}]
+        }
+      ],
+      "pull_cursor": 6,
+      "events_cursor": 0
+    }
+  }
+}

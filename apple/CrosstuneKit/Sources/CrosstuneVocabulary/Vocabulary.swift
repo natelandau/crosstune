@@ -19,6 +19,9 @@ public enum Vocabulary {
     public static let searchStatuses: [String] = ["results", "unavailable", "search_only"]
     public static let timeSignatures: [String] = ["4/4", "2/4", "2/2", "3/4", "3/2", "6/8", "9/8", "12/8", "other"]
     public static let statuses: [String] = ["known", "learning", "want_to_learn"]
+    public static let tombstoneURL = "https://crosstune.app/deleted"
+    public static let maxCascadedRows = 500
+    public static let cascadingTables: [String] = ["tunes", "user_tunes", "lists", "recordings"]
 
     public enum IsolateEffect: String, CaseIterable, Sendable {
         case solo
