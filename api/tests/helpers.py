@@ -19,7 +19,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crosstune.billing.grants import PaidSubscription
+from crosstune.billing.access import refresh_entitlement
+from crosstune.billing.grants import PaidSubscription, set_trial_end
 from crosstune.config import Settings
 from crosstune.db.base import utc_now
 from crosstune.db.locks import lock_user
@@ -255,3 +256,26 @@ async def unhandled_error_response(path: str, *, debug: bool = False) -> httpx2.
     transport = httpx2.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx2.AsyncClient(transport=transport, base_url="http://testclient") as client:
         return await client.get(path)
+
+
+async def fetch_user_id(client: httpx2.AsyncClient, headers: dict) -> uuid.UUID:
+    """Return the signed-in account's user id, for a test that writes to its rows directly."""
+    response = await client.get("/v1/me", headers=headers)
+    assert response.status_code == 200, response.text
+    return uuid.UUID(response.json()["id"])
+
+
+async def end_trial(
+    client: httpx2.AsyncClient, headers: dict, verify_session: AsyncSession, settings: Settings
+) -> uuid.UUID:
+    """End the account's trial now, so a test sees what a free account may push.
+
+    Returns:
+        uuid.UUID: The account's user id.
+    """
+    user_id = await fetch_user_id(client, headers)
+    now = utc_now()
+    await set_trial_end(verify_session, user_id, now - timedelta(seconds=1))
+    await refresh_entitlement(verify_session, user_id, settings, now)
+    await verify_session.commit()
+    return user_id

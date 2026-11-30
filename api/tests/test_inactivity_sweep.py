@@ -198,9 +198,15 @@ async def test_warns_then_deletes(
     await verify_session.execute(
         update(RecordingLoop).where(RecordingLoop.id == seeded.loop.id).values(label="B part")
     )
+    # An edit from a device whose clock runs ahead of the pass.
+    scan_edited_at = DELETE_AT + timedelta(minutes=1)
+    await verify_session.execute(
+        update(Scan).where(Scan.id == seeded.scan.id).values(updated_at=scan_edited_at)
+    )
     await verify_session.commit()
-    await refreshed(verify_session, seeded.recording, seeded.loop)
+    await refreshed(verify_session, seeded.recording, seeded.loop, seeded.scan)
     seqs = (seeded.recording.server_seq, seeded.loop.server_seq, seeded.scan.server_seq)
+    loop_edited_at = seeded.loop.updated_at
 
     assert await run_inactivity(sessionmaker, mailer, clerk, settings, NOW, clock=fixed(NOW)) == 1
     notice = await notice_of(verify_session, seeded.user)
@@ -249,8 +255,11 @@ async def test_warns_then_deletes(
     )
     for row, before in zip((seeded.recording, seeded.loop, seeded.scan), seqs, strict=True):
         assert row.deleted_at == DELETE_AT
-        assert row.updated_at == DELETE_AT
         assert row.server_seq > before
+    assert seeded.recording.updated_at == DELETE_AT
+    # The pass deletes the loop only as a dependent of its recording, so it keeps its time.
+    assert seeded.loop.updated_at == loop_edited_at
+    assert seeded.scan.updated_at == scan_edited_at
     assert seeded.recording.label is None
     assert seeded.loop.label is None
     assert seeded.tune.deleted_at is None

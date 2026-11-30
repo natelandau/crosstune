@@ -40,6 +40,7 @@ from crosstune.ratelimit import ConcurrencyLimiter, RateLimiter
 from crosstune.recordings.router import router as recordings_router
 from crosstune.region import router as region_router
 from crosstune.scans.router import router as scans_router
+from crosstune.schemas.common import MAX_CASCADED_ROWS
 from crosstune.schemas.rows import (
     PlayEventData,
     PracticeSessionData,
@@ -49,10 +50,12 @@ from crosstune.schemas.rows import (
 from crosstune.storage.prefixed import PrefixedStore
 from crosstune.storage.r2 import R2Store
 from crosstune.sync.router import router as sync_router
+from crosstune.sync.tables import TABLE_ORDER, TABLES
 from crosstune.users.apple import AppleRestSignIn
 from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
 from crosstune.version_gate import VersionGate
+from crosstune.vocabulary import TOMBSTONE_URL
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -185,6 +188,47 @@ def _publish_push_data_schemas(app: FastAPI) -> None:
         return schema
 
     # Replacing the generator on the instance is FastAPI's documented extension point.
+    app.openapi = openapi
+
+
+def _publish_constants(app: FastAPI) -> None:
+    """Add the fixed values a client compares against to the document, one schema each.
+
+    No route's model carries these, so the client generators would otherwise have no
+    source for them and each client would keep a hand copy.
+    """
+    generate = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        first_build = app.openapi_schema is None
+        schema = generate()
+        if first_build:
+            schemas = schema["components"]["schemas"]
+            schemas["TombstoneUrl"] = {
+                "type": "string",
+                "const": TOMBSTONE_URL,
+                "title": "TombstoneUrl",
+                "description": "The URL a delete writes over a link's or an imported "
+                "recording's address. It names no page.",
+            }
+            schemas["MaxCascadedRows"] = {
+                "type": "integer",
+                "const": MAX_CASCADED_ROWS,
+                "title": "MaxCascadedRows",
+                "description": "The most rows one change may name in `cascaded`. A push that "
+                "holds a change over it is refused whole.",
+            }
+            schemas["CascadingTables"] = {
+                "type": "array",
+                "items": {"type": "string"},
+                "const": [table for table in TABLE_ORDER if TABLES[table].children],
+                "title": "CascadingTables",
+                "description": "The tables whose deletes cascade to rows of other tables. "
+                "A delete of one of their rows names the rows it deleted locally in "
+                "`cascaded`, an empty list when none.",
+            }
+        return schema
+
     app.openapi = openapi
 
 
@@ -349,6 +393,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(scans_router)
     app.include_router(region_router)
     _publish_push_data_schemas(app)
+    _publish_constants(app)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

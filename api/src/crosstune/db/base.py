@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import BigInteger, DateTime, Sequence
+from sqlalchemy import ARRAY, BigInteger, DateTime, Sequence, Uuid, all_, any_, literal
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from uuid_utils import uuid7
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from sqlalchemy import ColumnElement
 
 # One global sequence across every synced table. Clients pull rows with a
 # server_seq above the last one they saw, so the ordering must be total.
@@ -17,6 +23,19 @@ sync_seq = Sequence("sync_seq", start=1)
 def next_server_seq():  # noqa: ANN201 -- a SQL expression, typed by SQLAlchemy at the call site
     """The expression that takes the next server_seq for a row the server changes."""
     return sync_seq.next_value()
+
+
+def any_uuid(ids: Iterable[uuid.UUID]) -> ColumnElement[Any]:
+    """Match against a whole id set bound as one array, since asyncpg caps bind parameters."""
+    return any_(literal(list(ids), ARRAY(Uuid())))
+
+
+def all_uuid(ids: Iterable[uuid.UUID]) -> ColumnElement[Any]:
+    """Compare against every id of a set bound as one array, so `!=` excludes the whole set.
+
+    An empty set leaves `!=` true for every row, as no id is excluded.
+    """
+    return all_(literal(list(ids), ARRAY(Uuid())))
 
 
 def utc_now() -> datetime:

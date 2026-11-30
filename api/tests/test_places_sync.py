@@ -8,8 +8,7 @@ from sqlalchemy import event
 from crosstune.db.base import new_uuid7, utc_now
 from crosstune.models import Place
 from crosstune.places.matching import MAX_PLACES_PER_AREA, distance_m
-from tests.helpers import T0, T1, T2, change, pull, push, recording, uid
-from tests.test_enforcement import _end_trial, _user_id
+from tests.helpers import T0, T1, T2, change, end_trial, fetch_user_id, pull, push, recording, uid
 from tests.test_place_matching import east
 
 pytestmark = pytest.mark.anyio
@@ -657,9 +656,9 @@ async def test_a_push_over_a_place_cluster_runs_statements_linear_in_its_changes
 async def _crowd_box_corner(client, headers, verify_session, settings, plan: str) -> None:
     """Store 1,500 saved locations in a corner of the Galax point's match box, beyond its radius."""
     if plan == "free":
-        user_id = await _end_trial(client, headers, verify_session, settings)
+        user_id = await end_trial(client, headers, verify_session, settings)
     else:
-        user_id = await _user_id(client, headers)
+        user_id = await fetch_user_id(client, headers)
     now = utc_now()
     verify_session.add_all(
         Place(

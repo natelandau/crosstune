@@ -298,6 +298,12 @@ TUNER_A4_HZ_MAX: Final[int] = 450
 """The tuner's reference pitch for A4, in whole hertz: its default and the bounds a user may set."""
 LOOP_COLOR_COUNT: Final[int] = 6
 """How many palette colors a loop can name; a loop stores an index below this."""
+TOMBSTONE_URL: Final = "https://crosstune.app/deleted"
+"""The URL a delete writes over a link's or an imported recording's address.
+
+It names no page, so a client never shows it as a link. Published as the `TombstoneUrl`
+schema.
+"""
 
 
 TableName = Literal[
@@ -321,16 +327,14 @@ SERVER_WRITTEN: Final = "server-written"
 """The push reason for a change to a table only the server writes."""
 PREMIUM_REQUIRED: Final = "premium required"
 """The push reason for an addition only Premium allows: a new recording or scan."""
-SPLIT_MISMATCH: Final = (
-    "created_by_split_id does not match the split of the recording it was split from"
-)
-"""The push reason for a piece whose split differs from its parent's latest split."""
 SPLIT_UNNAMED: Final = "a piece with split_from_id needs created_by_split_id"
 """The push reason for a new piece that does not say which split created it."""
 SPLIT_FULL: Final = "the split already holds all of its pieces"
 """The push reason for a new piece beyond its split's size or its parent's unfinished pieces."""
 SPLIT_FAILED: Final = "The piece could not be split."
 """The error a piece shows once the split job gives up on cutting it."""
+SPLIT_REPLACED: Final = "The recording was split again on another device."
+"""The error a piece shows when a different split of its recording replaced the one that made it."""
 
 # Maximum lengths, by table then field. A column with a width takes it from here, the
 # row schema publishes it, and the client stops input at it.

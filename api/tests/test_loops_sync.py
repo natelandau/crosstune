@@ -103,6 +103,7 @@ async def test_push_stores_too_short_loop_as_deleted(client, auth_headers) -> No
     )
     assert result["status"] == "applied"
     assert result["row"]["deleted_at"] is not None
+    assert result["row"]["label"] is None
 
 
 async def test_101st_live_loop_is_invalid(client, auth_headers) -> None:
@@ -303,13 +304,26 @@ async def test_newer_restore_at_the_cap_is_invalid(client, auth_headers) -> None
 
 
 async def test_loop_for_a_deleted_recording_is_stored_deleted(client, auth_headers) -> None:
-    rec, loop_id = uid(), uid()
+    rec, new_loop, edited_loop = uid(), uid(), uid()
     headers = auth_headers("user_a")
-    await push(client, headers, recording(rec))
+    await push(client, headers, recording(rec), loop(edited_loop, rec))
     await push(client, headers, change("recordings", rec, T1, op="delete"))
-    [result] = await push(client, headers, loop(loop_id, rec))
-    assert result["status"] == "applied"
-    assert result["row"]["deleted_at"] is not None
+    edit = change(
+        "recording_loops",
+        edited_loop,
+        T2,
+        recording_id=rec,
+        label="Edited",
+        start_ms=1000,
+        end_ms=5000,
+        color=2,
+    )
+    results = await push(client, headers, loop(new_loop, rec), edit)
+    for result in results:
+        assert result["status"] == "applied"
+        # A tombstone holds no content.
+        assert result["row"]["deleted_at"] is not None
+        assert result["row"]["label"] is None
 
 
 async def test_push_cuts_an_overlapping_loop_to_the_free_stretch(client, auth_headers) -> None:

@@ -141,8 +141,9 @@ async def _next_waiting(session: AsyncSession, parent: Recording) -> Recording |
 
     Re-read each time, so a piece pushed or deleted while an earlier one was cut is seen.
     A piece of an earlier split counts too: the parent's original still covers it until
-    the latest split completes, and the push refuses that split's pieces once a new
-    split replaced it, so none can arrive after.
+    the latest split completes. The push fails a split's waiting pieces when a newer split
+    replaces it on the parent, and stores a piece of it that arrives later already failed,
+    so none of them is still waiting.
     """
     async with session.begin():
         await session.refresh(

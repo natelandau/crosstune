@@ -62,6 +62,10 @@
 - Both clients' types, and their copies of every validated value and
   length, are generated from the contract by `just contract`. Run it after
   any API change. CI fails on a stale copy.
+- A fixed value a client compares against, such as the URL a delete
+  writes over an address, is published in the contract as its own schema
+  and reaches each client through the generated vocabulary. Never a hand
+  copy in a client.
 - Display labels stay in each client, typed against the generated unions,
   so a new server value fails the build until it has a label.
 
@@ -161,8 +165,9 @@
   - `applied`: new, or a newer timestamp. An equal timestamp is a no-op
     that reports `applied`, so a replay is safe. The client stamps each
     write to a row strictly after the last.
-  - `stale`: the stored row is newer. The response carries it, and the
-    client overwrites its copy.
+  - `stale`: the stored row wins: it is newer, or a parent the change
+    names is deleted. The response carries it, and the client overwrites
+    its copy, whatever the timestamps.
   - `invalid`: only that change is refused. The client drops it and
     reports to Sentry.
 - A row with an unknown field, or with a required field missing, is
@@ -174,19 +179,40 @@
   that predates the field resets it.
 - A field the server protects from older clients keeps its stored value
   when a push omits it: `tuner_a4_hz`, `place_id`, `place_origin`.
+- Every client command that deletes dependents locally lists each one in
+  the root row's change, `cascaded`. A change that replaces a queued one
+  keeps its `cascaded` refs. The server sends every listed row it holds
+  live again, so a device whose local cascade guessed wrong gets that row
+  back.
+- A delete of a row in a `CascadingTables` table (generated vocabulary)
+  always sends `cascaded`, even empty. A missing list reads as a client
+  that names no rows, which costs extra pull traffic.
+- Recordings hold audio, so a tune delete never removes a recording the
+  deleting device did not see under that tune. A tune delete's `cascaded`
+  names every recording the command deletes, including one with its own
+  queued delete: the server unfiles each recording the list leaves out.
 - History rows are accepted against a soft-deleted parent, so a device
   that played something another device deleted still lands its history.
 - A column that can name a row only the device holds goes in
   `TableSpec.absent_parents`, never in `parents` alone. Server code that
   reads one checks that the row exists and is the caller's: another
   account can store that ID later.
+- A new push rule that reads the stored row adds an action for it to
+  the sync scenarios, `api/tests/sync_scenarios.py`. A rule that makes
+  live rows depend on push order adds its table to
+  `ORDER_DEPENDENT_TABLES` with a comment giving the reason, or a
+  row-level skip beside the existing ones in that file. Never a skip of a
+  whole merge.
 - How to release a shape change: `operations.md`.
 
 ### Server writes and locks
 
-- A server-side write to a synced row (a job, a sweep, a relink) bumps
-  `server_seq`, leaves `updated_at` alone, and holds `lock_user` through
-  commit.
+- A server-side write to a synced row (a job, a sweep, a relink, a
+  cascade) bumps `server_seq`, leaves `updated_at` alone, and holds
+  `lock_user` through commit. A cascade leaves it alone so an edit that
+  moved a dependent before the delete still applies. One exception: a row
+  the server itself deletes, such as the inactivity sweep's, takes the
+  later of the delete's time and its own `updated_at`.
 - A job that calls a service does so outside any transaction, then writes
   only if the row is unchanged.
 - A waiting request holds a pooled connection, so an unbounded wait lets
