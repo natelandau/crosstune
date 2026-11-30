@@ -1,4 +1,4 @@
-import { RECORDING_ORIGINS } from '../../api/vocabulary'
+import { RECORDING_ORIGINS, TOMBSTONE_URL } from '../../api/vocabulary'
 import type { StorageUsage } from '../../db/meta'
 import { isNotUploaded } from '../../db/recordings'
 import {
@@ -103,14 +103,18 @@ export function isWebUrl(value: string): boolean {
   }
 }
 
-/** The site an imported recording came from and its page there, when that page can be opened. */
+/**
+ * The site an imported recording came from and its page there, when that page can be opened. A
+ * delete writes `TOMBSTONE_URL` over the page, and a recording brought back keeps it, as do the
+ * pieces split from it, until an edit replaces it.
+ */
 export function originLink(recording: {
   origin: string
   origin_url?: string | null
 }): { site: string; url: string } | null {
   const site = originLabel(recording.origin)
   const url = recording.origin_url
-  return site && url && isWebUrl(url) ? { site, url } : null
+  return site && url && url !== TOMBSTONE_URL && isWebUrl(url) ? { site, url } : null
 }
 
 /** Vocabulary order; an origin the client predates sorts last. */

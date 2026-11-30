@@ -222,6 +222,7 @@ export function createSyncEngine({
         id: entry.row_id,
         updated_at: entry.updated_at,
         data: entry.data,
+        ...(entry.cascaded && { cascaded: entry.cascaded }),
       }))
       const response = await api.push(changes)
       // The outbox keeps the batch for the next push.

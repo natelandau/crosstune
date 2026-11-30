@@ -14,7 +14,7 @@ import {
 } from '../db/recordings'
 import { releaseLocalOnlyRows } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
-import type { LocalRecording } from '../db/types'
+import type { LocalRecording, RowRef } from '../db/types'
 import type { Undo } from './bulk'
 import { holdsSplitAudio, waitsForCut } from '../domain/recordingLimits'
 import { isQuotaError } from '../platform/storage'
@@ -32,6 +32,7 @@ import {
 import {
   activeByPosition,
   defined,
+  nameCascaded,
   newId,
   nextPosition,
   now,
@@ -484,17 +485,30 @@ export async function retryUpload(db: CrosstuneDb, id: string): Promise<void> {
   })
 }
 
-/** Tombstone a recording with its loops, which the server cascades, and drop its local audio. */
+/**
+ * Tombstone a recording with its loops, which the server cascades, and drop its local audio.
+ * Adds a ref to each loop it tombstones to `cascaded`, and returns whether the recording
+ * itself was live and is now tombstoned.
+ */
 async function tombstoneRecording(
   db: CrosstuneDb,
   id: string,
   at: string,
   options: { enqueueDelete: boolean },
-): Promise<void> {
-  await tombstone(db, 'recordings', id, at, options)
-  await tombstoneWhere(db, 'recording_loops', 'recording_id', id, at)
+  cascaded: RowRef[],
+): Promise<boolean> {
+  const tombstoned = await tombstone(db, 'recordings', id, at, options)
+  await tombstoneWhere(db, 'recording_loops', 'recording_id', id, at, cascaded)
   await db.recording_files.delete(id)
   await deleteChunks(db, id)
+  return tombstoned
+}
+
+/** Delete one recording the musician chose, naming its loops on its queued delete. */
+async function deleteOneRecording(db: CrosstuneDb, id: string, at: string): Promise<void> {
+  const cascaded: RowRef[] = []
+  await tombstoneRecording(db, id, at, { enqueueDelete: true }, cascaded)
+  await nameCascaded(db, 'recordings', id, cascaded)
 }
 
 /** Delete a recording, refused while a piece split from it still plays from its audio. */
@@ -504,7 +518,7 @@ export async function deleteRecording(db: CrosstuneDb, id: string): Promise<void
     if (row && holdsSplitAudio(row, await waitingParentIds(db))) {
       throw new Error(RECORDING_HELD)
     }
-    await tombstoneRecording(db, id, now(), { enqueueDelete: true })
+    await deleteOneRecording(db, id, now())
   })
 }
 
@@ -528,7 +542,7 @@ export async function deleteRecordings(
         held.push(row.id)
         continue
       }
-      await tombstoneRecording(db, row.id, at, { enqueueDelete: true })
+      await deleteOneRecording(db, row.id, at)
       deleted.push(row.id)
     }
   })
@@ -595,12 +609,29 @@ export async function tombstoneTuneRecordings(
     await putRow(db, 'recordings', { ...row, tune_id: null, updated_at: at })
   }
   // Every row still filed under the tunes, tombstones included, so their local audio goes too.
-  const ids = await db.recordings
+  // Read from the index alone: only each row's id and tune are needed.
+  const filed: { id: string; tuneId: string }[] = []
+  await db.recordings
     .where('tune_id')
     .anyOf([...tuneIds])
-    .primaryKeys()
-  for (const id of ids) await tombstoneRecording(db, id, at, { enqueueDelete: false })
-  await releaseLocalOnlyRows(db, ids)
+    .eachKey((tuneId, cursor) => {
+      filed.push({ id: String(cursor.primaryKey), tuneId: String(tuneId) })
+    })
+  const cascadedByTune = new Map<string, RowRef[]>()
+  for (const { id, tuneId } of filed) {
+    const cascaded = cascadedByTune.get(tuneId) ?? []
+    cascadedByTune.set(tuneId, cascaded)
+    if (await tombstoneRecording(db, id, at, { enqueueDelete: false }, cascaded)) {
+      cascaded.push({ table: 'recordings', id })
+    }
+  }
+  await releaseLocalOnlyRows(
+    db,
+    filed.map(({ id }) => id),
+  )
+  for (const [tuneId, cascaded] of cascadedByTune) {
+    await nameCascaded(db, 'tunes', tuneId, cascaded)
+  }
 }
 
 export async function setFileState(

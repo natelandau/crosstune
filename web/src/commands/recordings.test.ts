@@ -662,9 +662,15 @@ describe('uploads and edits', () => {
   it('deleting a recording tombstones its loops without enqueueing their deletes', async () => {
     const id = await captured()
     await db.recording_loops.put(loopRow({ id: 'lp', recording_id: id }))
+    await db.recording_loops.put(
+      loopRow({ id: 'gone', recording_id: id, deleted_at: AT, updated_at: AT }),
+    )
     await deleteRecording(db, id)
     expect((await db.recording_loops.get('lp'))?.deleted_at).not.toBeNull()
     expect(await pendingFor(db, 'recording_loops', 'lp')).toBeUndefined()
+    expect((await pendingFor(db, 'recordings', id))?.cascaded).toEqual([
+      { table: 'recording_loops', id: 'lp' },
+    ])
   })
 
   it('deleting a tune tombstones its recordings loops without enqueueing their deletes', async () => {
@@ -674,6 +680,12 @@ describe('uploads and edits', () => {
     await deleteTune(db, tuneId)
     expect((await db.recording_loops.get('lp'))?.deleted_at).not.toBeNull()
     expect(await pendingFor(db, 'recording_loops', 'lp')).toBeUndefined()
+    expect((await pendingFor(db, 'tunes', tuneId))?.cascaded).toEqual(
+      expect.arrayContaining([
+        { table: 'recordings', id },
+        { table: 'recording_loops', id: 'lp' },
+      ]),
+    )
   })
 
   it('deleting a tune keeps a split parent whose piece waits for its cut, unfiled', async () => {
@@ -754,6 +766,7 @@ describe('uploads and edits', () => {
   it('deleting a tune tombstones its recordings without a second delete change', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
     const id = await captured(tuneId)
+    await db.outbox.clear()
     await deleteTune(db, tuneId)
     expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
     expect(await pendingFor(db, 'recordings', id)).toBeUndefined()

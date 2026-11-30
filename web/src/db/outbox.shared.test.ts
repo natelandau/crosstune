@@ -1,6 +1,7 @@
 import { expect } from 'vitest'
 import { openTestDb } from '../test/db'
 import { describeSharedCases, loadSharedCases } from '../test/sharedCases'
+import { queuedEntries, withSortedCascaded } from '../test/syncCases'
 import { enqueue } from './outbox'
 import type { OutboxEntry } from './types'
 
@@ -11,10 +12,9 @@ const cases = loadSharedCases<{ outbox: Entry[]; enqueue: Entry[] }, { outbox: E
   'web',
 )
 
-describeSharedCases('enqueue shared cases', cases, 5, async ({ input, expected }) => {
+describeSharedCases('enqueue shared cases', cases, 7, async ({ input, expected }) => {
   const db = openTestDb()
   for (const entry of [...input.outbox, ...input.enqueue]) await enqueue(db, entry)
 
-  const queued = await db.outbox.orderBy('seq').toArray()
-  expect(queued.map(({ seq: _seq, ...entry }) => entry)).toEqual(expected.outbox)
+  expect(await queuedEntries(db)).toEqual(expected.outbox.map(withSortedCascaded))
 })

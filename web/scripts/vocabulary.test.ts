@@ -58,6 +58,9 @@ const ROWS = {
   UserSettingsRow: {
     properties: { tuner_a4_hz: { type: 'integer', minimum: 430, maximum: 450 } },
   },
+  TombstoneUrl: { type: 'string', const: 'https://example.test/deleted' },
+  MaxCascadedRows: { type: 'integer', const: 7 },
+  CascadingTables: { type: 'array', items: { type: 'string' }, const: ['tunes', 'lists'] },
   PlaceRow: {
     properties: { name: { type: 'string', maxLength: 200 } },
   },
@@ -140,6 +143,22 @@ describe('vocabulary generator', () => {
       IsolateEffect: { type: 'string', enum: ['solo', 'mute'] },
     })
     expect(text).toContain("export const ISOLATE_EFFECTS = ['solo', 'mute'] as const")
+  })
+
+  it('emits each constant schema as a named value', () => {
+    const { text } = generate({ ...ROWS, Mode: { type: 'string', enum: ['major'] } })
+    expect(text).toContain("export const TOMBSTONE_URL = 'https://example.test/deleted'")
+    expect(text).toContain('export const MAX_CASCADED_ROWS = 7')
+    expect(text).toContain("export const CASCADING_TABLES = ['tunes', 'lists'] as const")
+  })
+
+  it('fails on a constant schema the document lacks', () => {
+    const rows = Object.fromEntries(
+      Object.entries(ROWS).filter(([name]) => name !== 'TombstoneUrl'),
+    )
+    const { status, stderr } = generate({ ...rows, Mode: { type: 'string', enum: ['major'] } })
+    expect(status).toBe(1)
+    expect(stderr).toContain('TombstoneUrl')
   })
 
   it('fails on an enum the name map does not know', () => {

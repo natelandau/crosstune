@@ -5,6 +5,7 @@ type Schemas = components['schemas']
 
 export type Change = Schemas['Change']
 export type TableName = Change['table']
+export type RowRef = Schemas['RowRef']
 export type PushResponse = Schemas['PushResponse']
 export type PullResponse = Schemas['PullResponse']
 export type ChangeResult = PushResponse['results'][number]

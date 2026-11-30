@@ -99,6 +99,12 @@ export const WITHDRAWAL_REFUSALS = [
 ] as const
 export type WithdrawalRefusal = (typeof WITHDRAWAL_REFUSALS)[number]
 
+export const TOMBSTONE_URL = 'https://crosstune.app/deleted'
+
+export const MAX_CASCADED_ROWS = 500
+
+export const CASCADING_TABLES = ['tunes', 'user_tunes', 'lists', 'recordings'] as const
+
 export const TUNE_LIMITS = {
   alternate_titles: 200,
   alternate_titles_count: 50,

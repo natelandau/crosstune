@@ -1,9 +1,10 @@
 import type { CrosstuneDb } from '../db/schema'
-import type { LocalListItem } from '../db/types'
+import type { LocalListItem, RowRef } from '../db/types'
 import { moveBeside } from '../domain/order'
 import { LIST_NAME_REQUIRED, LIST_NOT_FOUND } from './messages'
 import {
   activeByPosition,
+  nameCascaded,
   newId,
   nextPosition,
   now,
@@ -52,7 +53,9 @@ export async function deleteList(db: CrosstuneDb, listId: string): Promise<void>
   const at = now()
   await writeTx(db, async () => {
     await tombstone(db, 'lists', listId, at)
-    await tombstoneWhere(db, 'list_items', 'list_id', listId, at)
+    const cascaded: RowRef[] = []
+    await tombstoneWhere(db, 'list_items', 'list_id', listId, at, cascaded)
+    await nameCascaded(db, 'lists', listId, cascaded)
   })
 }
 

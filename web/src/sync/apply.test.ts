@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOMBSTONE_URL } from '../api/vocabulary'
 import { recordEvent } from '../commands/events'
 import { createTune, deleteTune, updateTune } from '../commands/tunes'
 import { deleteRecording } from '../commands/recordings'
@@ -11,7 +12,7 @@ import {
   getPullCursor,
   keepLocalUntilSubscribed,
 } from '../db/meta'
-import { dropPending, enqueue, pendingBatch, pendingFor } from '../db/outbox'
+import { enqueue, pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { serverRecording, serverTune, serverUserTune } from '../test/fakeApi'
@@ -79,6 +80,7 @@ describe('applyPushResults', () => {
 
   it('settles a rejected delete without reporting it', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    await db.outbox.clear()
     await deleteTune(db, tuneId)
     const sent = await pendingBatch(db)
     const { invalid, settled } = await applyPushResults(db, sent, [
@@ -271,7 +273,7 @@ describe('applyPushResults under the plan', () => {
   it('sends a loop while free when its recording is held with no upsert queued', async () => {
     const id = await captureRecording(db)
     const loopId = await addLoop(db, id, { start_ms: 1_000, end_ms: 5_000 })
-    await dropPending(db, 'recordings', id)
+    await db.outbox.where('[table+row_id]').equals(['recordings', id]).delete()
     await keepLocalUntilSubscribed(db, [id])
     const sent = await pendingBatch(db, undefined, { premium: false })
     expect(sent.map((entry) => entry.row_id)).toEqual([loopId])
@@ -363,7 +365,7 @@ describe('applyPullPage', () => {
       server_seq: 7,
       added_by_user_id: 'server-user',
       tune_id: 'gone',
-      url: 'https://crosstune.app/deleted',
+      url: TOMBSTONE_URL,
       provider: 'other',
       provider_ref: null,
       title: null,
@@ -398,7 +400,7 @@ describe('applyPullPage', () => {
             id: 'gone-recording',
             source: 'import',
             origin: 'slippery_hill',
-            origin_url: 'https://crosstune.app/deleted',
+            origin_url: TOMBSTONE_URL,
             label: null,
             error: null,
             deleted_at: deletedAt,
@@ -422,14 +424,14 @@ describe('applyPullPage', () => {
       deleted_at: deletedAt,
     })
     expect(await db.recording_links.get('gone-link')).toMatchObject({
-      url: 'https://crosstune.app/deleted',
+      url: TOMBSTONE_URL,
       provider_ref: null,
       title: null,
       artwork_url: null,
       deleted_at: deletedAt,
     })
     expect(await db.recordings.get('gone-recording')).toMatchObject({
-      origin_url: 'https://crosstune.app/deleted',
+      origin_url: TOMBSTONE_URL,
       label: null,
       error: null,
       deleted_at: deletedAt,

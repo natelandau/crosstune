@@ -1,8 +1,8 @@
 import type { Table } from 'dexie'
 import { v7 as uuidv7 } from 'uuid'
-import { dropPending, enqueue } from '../db/outbox'
+import { addCascaded, enqueue, pendingFor } from '../db/outbox'
 import { rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
-import { toChangeData, type LocalRows, type SyncTableName } from '../db/types'
+import { toChangeData, type LocalRows, type RowRef, type SyncTableName } from '../db/types'
 
 export function now(): string {
   return new Date().toISOString()
@@ -82,36 +82,104 @@ export async function putRow<T extends SyncTableName>(
   return stamped.updated_at
 }
 
-/** Soft-delete a row. Dependents of a cascading parent pass enqueueDelete: false. */
+/**
+ * Soft-delete a row and queue its delete. A queued change for the row always becomes a delete
+ * at the tombstone's stamp, never a dropped entry: the server may still hold the row under
+ * another parent, where a parent's cascade never reaches it. Returns whether the row was live
+ * and is now tombstoned.
+ *
+ * @param options.enqueueDelete - False for a dependent that a cascading parent's delete covers
+ *   on the server: such a row with no queued change queues nothing.
+ */
 export async function tombstone<T extends SyncTableName>(
   db: CrosstuneDb,
   table: T,
   id: string,
   at: string,
   { enqueueDelete = true }: { enqueueDelete?: boolean } = {},
+): Promise<boolean> {
+  const row = await rowsTable(db, table).get(id)
+  if (!row || row.deleted_at) return false
+  const queueDelete = enqueueDelete || (await pendingFor(db, table, id)) !== undefined
+  await markDeleted(db, table, row, at, queueDelete)
+  return true
+}
+
+/** Soft-delete a live row, and queue its delete when `queueDelete`. */
+async function markDeleted<T extends SyncTableName>(
+  db: CrosstuneDb,
+  table: T,
+  row: LocalRows[T],
+  at: string,
+  queueDelete: boolean,
 ): Promise<void> {
-  const rows = rowsTable(db, table)
-  const row = await rows.get(id)
-  if (!row || row.deleted_at) return
   const stamp = nextUpdatedAt(row.updated_at, at)
-  await rows.put({ ...row, deleted_at: stamp, updated_at: stamp } as LocalRows[T])
-  if (enqueueDelete) {
-    await enqueue(db, { table, row_id: id, op: 'delete', updated_at: stamp, data: null })
-  } else {
-    await dropPending(db, table, id)
+  await rowsTable(db, table).put({ ...row, deleted_at: stamp, updated_at: stamp } as LocalRows[T])
+  if (queueDelete) {
+    await enqueue(db, { table, row_id: row.id, op: 'delete', updated_at: stamp, data: null })
   }
 }
 
-/** Soft-delete every row whose `index` equals `value`: the dependents of a cascading parent,
- * so no delete is queued for them. Returns the ids of every row the index matched. */
+/**
+ * Soft-delete every row whose `index` equals `value`: the dependents of a cascading parent,
+ * so a delete is queued only for a row that has a queued change. Adds a ref to each row it
+ * tombstones to `cascaded`, for `nameCascaded` to put on the parent's change. Returns the ids
+ * of every row the index matched.
+ */
 export async function tombstoneWhere<T extends SyncTableName>(
   db: CrosstuneDb,
   table: T,
   index: string,
   value: string,
   at: string,
+  cascaded: RowRef[],
 ): Promise<string[]> {
-  const ids = await rowsTable(db, table).where(index).equals(value).primaryKeys()
-  for (const id of ids) await tombstone(db, table, id, at, { enqueueDelete: false })
+  const rows = await rowsTable(db, table).where(index).equals(value).toArray()
+  const ids = rows.map((row) => row.id)
+  const queued = await db.outbox
+    .where('[table+row_id]')
+    .anyOf(ids.map((id) => [table, id]))
+    .toArray()
+  const pending = new Set(queued.map((entry) => entry.row_id))
+  for (const row of rows) {
+    if (row.deleted_at) continue
+    await markDeleted(db, table, row, at, pending.has(row.id))
+    cascaded.push({ table, id: row.id })
+  }
   return ids
+}
+
+/**
+ * Name the dependents a delete tombstoned locally on the deleted row's queued change, so the
+ * server sends back any of them it still holds live: the local cascade guesses the server's,
+ * and another device's write can make that guess wrong. Call after the dependents are
+ * tombstoned, inside the same `writeTx`.
+ */
+export async function nameCascaded(
+  db: CrosstuneDb,
+  table: SyncTableName,
+  id: string,
+  cascaded: readonly RowRef[],
+): Promise<void> {
+  if (cascaded.length === 0) return
+  const pending = await pendingFor(db, table, id)
+  if (pending) {
+    await addCascaded(db, pending, cascaded)
+    return
+  }
+  // A row already deleted and pushed has no queued change. A delete at its stored stamp
+  // changes nothing on the server and still carries the refs.
+  const row = await rowsTable(db, table).get(id)
+  if (!row?.deleted_at) {
+    const found = row ? 'a live row' : 'no row'
+    throw new Error(`Expected ${table} ${id} to be deleted locally, got ${found}`)
+  }
+  await enqueue(db, {
+    table,
+    row_id: id,
+    op: 'delete',
+    updated_at: row.updated_at,
+    data: null,
+    cascaded: [...cascaded],
+  })
 }

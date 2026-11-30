@@ -16,7 +16,9 @@ The cases pin these rules:
 
 - A pulled row with no queued local edit replaces the local row, without its ownership keys.
 - A queued local edit with a newer `updated_at` than the pulled row keeps the local row and its outbox entry.
-- A pulled row with an equal or newer `updated_at` replaces the local row and removes the queued entry for that row only.
+- A pulled row with an equal or newer `updated_at` replaces the local row and removes the queued upsert for that row only, unless the upsert names rows in `cascaded`.
+- A queued delete stays queued when a pulled row replaces the local row, so the server judges it.
+- A queued upsert that names rows in `cascaded` stays queued like a delete when a pulled row replaces the local row, so the server sends those rows back.
 - A pulled recording or scan that removes a queued upsert also ends its hold, since the server already has the row.
 - A tombstone (`deleted_at` set) is stored like any other row.
 - A row from a table this client has no store for is skipped.

@@ -38,7 +38,8 @@
         "row_id": "t1",
         "op": "delete",
         "updated_at": "2026-09-25T12:10:00.000Z",
-        "data": null
+        "data": null,
+        "cascaded": []
       },
       {
         "table": "tunes",

@@ -156,7 +156,7 @@ describe('updateTuneEntry', () => {
 })
 
 describe('deleteTune', () => {
-  it('tombstones the tune and its dependents locally, queuing only the tune delete', async () => {
+  it('tombstones the tune and its dependents, turning their queued changes into deletes', async () => {
     const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
     const linkId = await addLink(db, tuneId, { url: 'https://youtu.be/abc', provider: 'youtube' })
     const [scanId] = await addScans(db, tuneId, [
@@ -188,9 +188,14 @@ describe('deleteTune', () => {
       expect(row?.deleted_at).toBe('2026-09-11T11:00:00.000Z')
     }
     const queued = await pendingBatch(db)
-    expect(queued.map((e) => [e.table, e.op])).toEqual([
-      ['tunes', 'delete'],
-      ['lists', 'upsert'],
+    expect(queued.map((e) => [e.table, e.op, e.op === 'delete' ? e.updated_at : null])).toEqual([
+      ['tunes', 'delete', '2026-09-11T11:00:00.000Z'],
+      ['user_tunes', 'delete', '2026-09-11T11:00:00.000Z'],
+      ['recording_links', 'delete', '2026-09-11T11:00:00.000Z'],
+      ['scans', 'delete', '2026-09-11T11:00:00.000Z'],
+      ['lists', 'upsert', null],
+      ['list_items', 'delete', '2026-09-11T11:00:00.000Z'],
+      ['recordings', 'delete', '2026-09-11T11:00:00.000Z'],
     ])
   })
 

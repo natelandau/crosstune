@@ -8,6 +8,7 @@ import type {
   RecordingLinkRow,
   RecordingLoopRow,
   RecordingRow,
+  RowRef,
   ScanRow,
   ScanViewRow,
   StatusChangeRow,
@@ -29,7 +30,7 @@ import {
   USER_SETTINGS_RANGES,
 } from '../api/vocabulary'
 
-export type { TableName }
+export type { RowRef, TableName }
 
 /** The tables the main pull syncs and the device stores row by row. The event tables
  * arrive through their own pull and are written only by inserts. Entitlements arrive in
@@ -73,6 +74,11 @@ export const PREMIUM_TABLES = ['recordings', 'scans'] as const satisfies readonl
 
 export function isPremiumTable(name: TableName): boolean {
   return (PREMIUM_TABLES as readonly string[]).includes(name)
+}
+
+/** One string per row of one table, to key a map or set of rows across tables. */
+export function rowKey(table: string, id: string): string {
+  return `${table}:${id}`
 }
 
 /** Every table this device stores: the synced ones, the event stores, and entitlements. */
@@ -238,6 +244,9 @@ export interface OutboxEntry {
   op: 'upsert' | 'delete'
   updated_at: string
   data: Record<string, unknown> | null
+  /** The rows the device deleted locally because it deleted this row, so the server can send
+   * back any of them it still holds live. Left out when there are none. */
+  cascaded?: RowRef[]
 }
 
 export interface MetaEntry {
