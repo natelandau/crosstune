@@ -43,6 +43,7 @@ Action = Literal[
     "create_tune",
     "edit_tune",
     "delete_tune",
+    "delete_tune_with_recordings",
     "create_user_tune",
     "set_status",
     "delete_user_tune",
@@ -336,55 +337,335 @@ async def run_offline_edits(
         dict[RowKey, dict[str, Any]]: A copy of the rows every device held before the offline
             edits, to tell which offline edits moved a row.
     """
-    now = T0
     for edit in merge.shared:
-        apply_edit(devices[0], edit, now)
+        apply_edit(devices[0], edit, log.now)
     await log.push(devices[0], client, headers)
     for device in devices[1:]:
         await log.pull(device, client, headers)
     shared = {key: dict(row) for key, row in devices[0].rows.items()}
     for edit in merge.offline:
-        now += OFFLINE_EDIT_GAP
-        apply_edit(devices[edit.device], edit, now)
+        log.now += OFFLINE_EDIT_GAP
+        apply_edit(devices[edit.device], edit, log.now)
+    # The pushes come later than every offline edit, so a change a push result queues never
+    # ties with one.
+    log.now += OFFLINE_EDIT_GAP
     return shared
 
 
-def rows_raced_by_delete_and_newer_edit(
-    devices: list[SimulatedDevice], orders: tuple[tuple[int, ...], tuple[int, ...]]
-) -> frozenset[tuple[str, str]]:
-    """Return the rows whose dependents depend on push order, for the order property to skip.
+@dataclass(frozen=True)
+class RacedRows:
+    """The rows a delete and a newer edit of one row leave to push order, for the order property.
 
-    A delete that arrives first cascades to the row's dependents, and a newer edit that follows
-    revives only the row. Which dependents then survive depends on arrival order: the cascaded
-    ones stay deleted, and a child pushed while the row is deleted is refused. Pushed edit
-    first, the delete is stale and deletes nothing. The row itself ends the same either way.
+    `roots` are rows other than tunes, whose cascaded dependents stay deleted when the delete
+    arrives first, so every dependent of a root is skipped. `added_under_revived_tunes` are rows
+    another device, the deleting one included, added or moved under a tune that a delete and a
+    newer edit race over. A revival sends again only the rows the reviving device holds, so one
+    pushed while the tune is deleted is refused, unfiled, or kept by arrival order.
+    """
+
+    roots: frozenset[tuple[str, str]]
+    added_under_revived_tunes: frozenset[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class _RacedDelete:
+    """A queued delete that a newer edit on another device races, with an order pushing it first."""
+
+    row: RowKey
+    deleter: int
+    stamp: datetime
+    editors: frozenset[int]
+
+
+def _raced_deletes(
+    devices: list[SimulatedDevice], orders: tuple[tuple[int, ...], tuple[int, ...]]
+) -> list[_RacedDelete]:
+    """Return each queued tune delete, and other delete naming rows, that a newer upsert races.
+
+    A newer upsert of the row races its delete, and for a tune so does a newer upsert of one of
+    its user tunes, which brings the tune back. A tune delete counts even when its dependents
+    were already deleted and `cascaded` is empty, since a revival still sends the reviving
+    device's rows under it again. Only an order that pushes the delete before the edit counts:
+    pushed edit first, the delete is stale and deletes nothing.
+    """
+    raced: list[_RacedDelete] = []
+    for deleter, deleting in enumerate(devices):
+        for key, change in deleting.outbox.items():
+            if change["op"] != "delete" or not (change.get("cascaded") or key[0] == "tunes"):
+                continue
+            stamp = parse_stamp(change["updated_at"])
+            editors = frozenset(
+                editor
+                for editor, editing in enumerate(devices)
+                if editor != deleter
+                and any(order.index(deleter) < order.index(editor) for order in orders)
+                and _edits_newer(device=editing, root=key, stamp=stamp)
+            )
+            if editors:
+                raced.append(_RacedDelete(row=key, deleter=deleter, stamp=stamp, editors=editors))
+    return raced
+
+
+def rows_raced_by_delete_and_newer_edit(
+    devices: list[SimulatedDevice],
+    orders: tuple[tuple[int, ...], tuple[int, ...]],
+    shared: dict[RowKey, dict[str, Any]],
+) -> RacedRows:
+    """Return the rows whose state depends on whether a delete or a newer edit arrives first.
+
+    Args:
+        devices: The devices, with their offline changes still queued.
+        orders: The two push orders, as permutations of the device indexes.
+        shared: The rows every device held before the offline edits, from `run_offline_edits`.
+
+    Returns:
+        RacedRows: The raced roots other than tunes, and the rows a device other than the
+            reviving one added or moved under a raced tune, each as `(table, readable name)`.
+    """
+    names = devices[0].ids
+    roots: set[tuple[str, str]] = set()
+    added: set[RowKey] = set()
+    for raced in _raced_deletes(devices, orders):
+        key = raced.row
+        if key[0] != "tunes":
+            roots.add((key[0], names.logical(key[1]) or key[1]))
+            continue
+        for adder, adding in enumerate(devices):
+            if adder in raced.editors:
+                continue
+            under = _rows_under(device=adding, root=key) | {key}
+            added |= {
+                row
+                for row, change in adding.outbox.items()
+                if change["op"] == "upsert"
+                and _names_a_parent_in(table=row[0], row=change["data"], parents=under)
+                and (row not in shared or _moves(change=change, before=shared[row]))
+            }
+    return RacedRows(
+        roots=frozenset(roots),
+        added_under_revived_tunes=frozenset(
+            (table, names.logical(id_) or id_) for table, id_ in added
+        ),
+    )
+
+
+def rows_a_revival_resend_overwrites(
+    devices: list[SimulatedDevice],
+    orders: tuple[tuple[int, ...], tuple[int, ...]],
+) -> frozenset[tuple[str, str]]:
+    """Return the rows under a raced tune whose newer offline edit a reviving device overwrites.
+
+    A reviving device sends its own live copy of each row under the tune again, stamped at
+    least at the reviving change's stamp, and of the tune itself when a user tune edit brings
+    it back. When the tune's delete arrives first, that copy overwrites another device's
+    offline edit of the row that is newer than the reviving device's copy but older than the
+    reviving change, the deleting device's or another reviving one's included. Pushed edit
+    first, the delete is stale, nothing is sent again, and the edit stands.
 
     Args:
         devices: The devices, with their offline changes still queued.
         orders: The two push orders, as permutations of the device indexes.
 
     Returns:
-        frozenset[tuple[str, str]]: The `(table, readable name)` of every row with a delete
-            queued on one device that names rows in `cascaded`, a newer upsert queued on
-            another device, and an order that pushes the delete first.
+        frozenset[tuple[str, str]]: The `(table, readable name)` of each such row.
     """
-    raced: set[tuple[str, str]] = set()
-    for deleter, deleting in enumerate(devices):
-        for key, change in deleting.outbox.items():
-            if change["op"] != "delete" or not change.get("cascaded"):
+    names = devices[0].ids
+    overwritten: set[RowKey] = set()
+    for raced in _raced_deletes(devices, orders):
+        if raced.row[0] != "tunes":
+            continue
+        for editor in raced.editors:
+            reviving = devices[editor]
+            revived_at = _revival_stamp(device=reviving, tune=raced.row, deleted_at=raced.stamp)
+            held = {
+                row
+                for row in _rows_under(device=reviving, root=raced.row) | {raced.row}
+                if reviving.rows[row].get("deleted_at") is None
+            }
+            for writer, writing in enumerate(devices):
+                if writer == editor:
+                    continue
+                overwritten |= {
+                    row
+                    for row in held
+                    if (change := writing.outbox.get(row)) is not None
+                    and change["op"] == "upsert"
+                    and parse_stamp(reviving.rows[row]["updated_at"])
+                    < parse_stamp(change["updated_at"])
+                    < revived_at
+                }
+    return frozenset((table, names.logical(id_) or id_) for table, id_ in overwritten)
+
+
+def _revival_stamp(device: SimulatedDevice, tune: RowKey, deleted_at: datetime) -> datetime:
+    """Return the latest stamp the device's queued upserts could bring `tune` back at.
+
+    The tune's own upsert brings it back at its stamp, and a user tune edit at the edit's.
+    Only an upsert newer than the tune's delete brings it back. The latest one is taken to
+    widen the exemption it bounds. A tune another device brought back first can still carry a
+    later stamp, which this does not see.
+    """
+    keys = [tune, *_storable_user_tunes(device=device, tune=tune)]
+    stamps = [
+        stamp
+        for key in keys
+        if (change := device.outbox.get(key)) is not None
+        and change["op"] == "upsert"
+        and (stamp := parse_stamp(change["updated_at"])) > deleted_at
+    ]
+    if not stamps:
+        msg = f"expected device {device.name} to queue an upsert reviving {tune}, got none"
+        raise ValueError(msg)
+    return max(stamps)
+
+
+# The tables whose rows a revival's resend brings back even when another device deleted them
+# directly, since the server cannot tell that delete from the tune's cascade.
+_RESENT_OVER_A_DIRECT_DELETE = frozenset({"recording_links", "list_items"})
+
+
+def rows_a_resend_brings_back_after_a_direct_delete(
+    devices: list[SimulatedDevice],
+    orders: tuple[tuple[int, ...], tuple[int, ...]],
+) -> frozenset[tuple[str, str]]:
+    """Return the links and list entries under a raced tune that another device deletes directly.
+
+    A reviving device sends each link and list entry it holds under the tune again, stamped at
+    least at the reviving change's stamp. When the tune's delete arrives first, that copy is
+    newer than another device's direct delete of the row made before the reviving change, and
+    brings it back. Pushed edit first, nothing is sent again and the delete stands. Recordings
+    and user tunes are left out: the server keeps a directly deleted one deleted against a
+    resend.
+
+    Args:
+        devices: The devices, with their offline changes still queued.
+        orders: The two push orders, as permutations of the device indexes.
+
+    Returns:
+        frozenset[tuple[str, str]]: The `(table, readable name)` of each such row.
+    """
+    names = devices[0].ids
+    brought_back: set[RowKey] = set()
+    for raced in _raced_deletes(devices, orders):
+        if raced.row[0] != "tunes":
+            continue
+        for writer, writing in enumerate(devices):
+            reviving = raced.editors - {writer}
+            if not reviving:
                 continue
-            stamp = parse_stamp(change["updated_at"])
-            for editor, editing in enumerate(devices):
-                edit = editing.outbox.get(key)
-                if (
-                    editor != deleter
-                    and edit is not None
-                    and edit["op"] == "upsert"
-                    and parse_stamp(edit["updated_at"]) > stamp
-                    and any(order.index(deleter) < order.index(editor) for order in orders)
-                ):
-                    raced.add((key[0], deleting.ids.logical(key[1]) or key[1]))
-    return frozenset(raced)
+            revived_at = max(
+                _revival_stamp(device=devices[editor], tune=raced.row, deleted_at=raced.stamp)
+                for editor in reviving
+            )
+            brought_back |= {
+                row
+                for row in _rows_under(device=writing, root=raced.row)
+                if row[0] in _RESENT_OVER_A_DIRECT_DELETE
+                and (change := writing.outbox.get(row)) is not None
+                and change["op"] == "delete"
+                and parse_stamp(change["updated_at"]) < revived_at
+            }
+    return frozenset((table, names.logical(id_) or id_) for table, id_ in brought_back)
+
+
+def tunes_a_bring_back_keeps_after_a_direct_user_tune_delete(
+    devices: list[SimulatedDevice],
+    orders: tuple[tuple[int, ...], tuple[int, ...]],
+) -> frozenset[tuple[str, str]]:
+    """Return the raced tunes whose bring-back another device's direct user tune delete follows.
+
+    A user tune edit newer than the tune's delete brings the tune back by sending the tune
+    stamped with the edit's time. When the tune's delete arrives first, that tune row outlasts
+    another device's later direct delete of the same user tune. Pushed edit first, the user tune
+    protects the tune only while it is live, so once it is deleted the older tune delete applies.
+
+    Args:
+        devices: The devices, with their offline changes still queued.
+        orders: The two push orders, as permutations of the device indexes.
+
+    Returns:
+        frozenset[tuple[str, str]]: The `(table, readable name)` of each such tune.
+    """
+    names = devices[0].ids
+    tunes: set[RowKey] = set()
+    for raced in _raced_deletes(devices, orders):
+        if raced.row[0] != "tunes":
+            continue
+        for editor in raced.editors:
+            edited = {
+                key
+                for key, change in devices[editor].outbox.items()
+                if key[0] == "user_tunes"
+                and change["op"] == "upsert"
+                and parse_stamp(change["updated_at"]) > raced.stamp
+                and devices[editor].rows.get(key, {}).get("tune_id") == raced.row[1]
+            }
+            if any(
+                (change := deleting.outbox.get(key)) is not None and change["op"] == "delete"
+                for remover, deleting in enumerate(devices)
+                if remover != editor
+                for key in edited
+            ):
+                tunes.add(raced.row)
+    return frozenset((table, names.logical(id_) or id_) for table, id_ in tunes)
+
+
+def _edits_newer(device: SimulatedDevice, root: RowKey, stamp: datetime) -> bool:
+    """Return whether the device queues an upsert newer than `stamp` that brings `root` back.
+
+    For a tune, an edit of one of its user tunes brings it back too.
+    """
+    keys = [root]
+    if root[0] == "tunes":
+        keys += _storable_user_tunes(device=device, tune=root)
+    return any(
+        (change := device.outbox.get(key)) is not None
+        and change["op"] == "upsert"
+        and parse_stamp(change["updated_at"]) > stamp
+        for key in keys
+    )
+
+
+def _storable_user_tunes(device: SimulatedDevice, tune: RowKey) -> list[RowKey]:
+    """Return the device's user tune of `tune` that the server can store, tombstones included.
+
+    An account holds one user tune per tune, so a user tune made after another of the same tune
+    is refused and never brings the tune back. The earliest made is the one the server keeps.
+    """
+    held = [
+        (row["created_at"], key)
+        for key, row in device.rows.items()
+        if key[0] == "user_tunes" and row.get("tune_id") == tune[1]
+    ]
+    return [min(held)[1]] if held else []
+
+
+def _names_a_parent_in(table: str, row: dict[str, Any], parents: set[RowKey]) -> bool:
+    """Return whether one of the row's parent columns names a row in `parents`."""
+    return any(
+        (parent_table, row.get(column)) in parents for column, parent_table in TABLES[table].parents
+    )
+
+
+def _rows_under(device: SimulatedDevice, root: RowKey) -> set[RowKey]:
+    """Return every row the device holds, tombstones included, that names `root` transitively."""
+    under: set[RowKey] = set()
+    parents = {root}
+    while True:
+        found = {
+            key
+            for key, row in device.rows.items()
+            if key not in under
+            and any(
+                (parent_table, row.get(column)) in parents
+                for column, parent_table in TABLES[key[0]].parents
+            )
+        }
+        if not found:
+            break
+        under |= found
+        parents |= found
+    return under
 
 
 # The fewest devices whose offline changes to one row the order property leaves uncompared.
@@ -455,45 +736,6 @@ def _moves(change: dict[str, Any], before: dict[str, Any] | None) -> bool:
         change["data"].get(column) != before.get(column)
         for column, _ in TABLES[change["table"]].parents
     )
-
-
-def split_parents_reached_by_tune_delete(
-    devices: list[SimulatedDevice], shared: dict[RowKey, dict[str, Any]]
-) -> frozenset[tuple[str, str]]:
-    """Return the recordings one device splits offline while another deletes their tune.
-
-    The tune delete reaches the recording when the shared row, the splitting device's upsert,
-    or the delete's `cascaded` names it under that tune. A recording still waiting for its
-    first upload has no audio to cut, so a split that arrives after the cascade does not bring
-    it back, while one that arrives first keeps it. The order property leaves such a parent and
-    its pieces out, once a server state shows it is still waiting for its upload.
-
-    Args:
-        devices: The devices, with their offline changes still queued.
-        shared: The rows every device held before the offline edits, from `run_offline_edits`.
-
-    Returns:
-        frozenset[tuple[str, str]]: The `(table, readable name)` of each such recording.
-    """
-    reached: set[tuple[str, str]] = set()
-    for deleter, deleting in enumerate(devices):
-        for (table, tune), change in deleting.outbox.items():
-            if table != "tunes" or change["op"] != "delete":
-                continue
-            cascaded = {
-                ref["id"] for ref in change.get("cascaded", []) if ref["table"] == "recordings"
-            }
-            for splitter, splitting in enumerate(devices):
-                if splitter == deleter:
-                    continue
-                for (row_table, id_), split in splitting.outbox.items():
-                    before = shared.get((row_table, id_), {})
-                    if row_table != "recordings" or not _splits(change=split, before=before):
-                        continue
-                    filed = (before.get("tune_id"), split["data"].get("tune_id"))
-                    if tune in filed or id_ in cascaded:
-                        reached.add((row_table, splitting.ids.logical(id_) or id_))
-    return frozenset(reached)
 
 
 def _splits(change: dict[str, Any], before: dict[str, Any]) -> bool:
@@ -704,6 +946,12 @@ def _refile_recording(device: SimulatedDevice, edit: Edit, now: datetime) -> Non
     if tune is not None and tune != row["tune_id"]:
         position = _next_position(device, tune)
     device.upsert("recordings", recording, now, tune_id=tune, position=position)
+
+
+def _delete_tune_with_recordings(device: SimulatedDevice, edit: Edit, now: datetime) -> None:
+    tune = _pick_live(device, "tunes", edit.pick)
+    if tune is not None:
+        device.delete_tune_with_recordings(tune, now)
 
 
 def _delete_recording(device: SimulatedDevice, edit: Edit, now: datetime) -> None:
@@ -949,6 +1197,7 @@ _WRITERS: dict[Action, Callable[[SimulatedDevice, Edit, datetime], None]] = {
     "refile_recording": _refile_recording,
     "split_recording": _split_recording,
     "delete_recording": _delete_recording,
+    "delete_tune_with_recordings": _delete_tune_with_recordings,
     "create_loop": _create_loop,
     "move_loop": _move_loop,
     "play": _play,
@@ -969,6 +1218,8 @@ class SyncLog:
     stamp, so a resend gets a fresh judgment and may apply. Both are left out.
     """
 
+    # The true time, which a push passes on to stamp the changes its results queue.
+    now: datetime = T0
     batches: list[list[dict[str, Any]]] = field(default_factory=list)
     replayable: list[list[dict[str, Any]]] = field(default_factory=list)
     # Each applied write of a row: the device, the batch index, and the stamp it sent.
@@ -999,7 +1250,7 @@ class SyncLog:
             self._note_sent(device=device.name, change=change)
         index = len(self.batches)
         self.batches.append(batch)
-        results = await device.push(client, headers)
+        results = await device.push(client, headers, now=self.now)
         for change, result in zip(batch, results, strict=True):
             self._note_result(device=device.name, index=index, change=change, result=result)
         await self._note_cascaded(client=client, headers=headers, batch=batch, results=results)
@@ -1129,20 +1380,19 @@ async def run_scenario(
     headers: dict[str, str],
     log: SyncLog,
 ) -> None:
-    """Run each step in order, with true time starting at `T0` and moving only on a tick.
+    """Run each step in order, with true time starting at `log.now` and moving only on a tick.
 
     Args:
         steps: The scenario.
         devices: The devices the steps address by index.
         client: The API client.
         headers: The account's auth headers.
-        log: Records every push and pull.
+        log: Records every push and pull, and holds the true time.
     """
-    now = T0
     for step in steps:
         match step:
             case Edit():
-                apply_edit(devices[step.device], step, now)
+                apply_edit(devices[step.device], step, log.now)
             case Push():
                 await log.push(devices[step.device], client, headers)
             case Pull():
@@ -1151,7 +1401,12 @@ async def run_scenario(
                 await log.push(devices[step.device], client, headers)
                 await log.pull(devices[step.device], client, headers)
             case Tick():
-                now += timedelta(seconds=step.seconds)
+                log.now += timedelta(seconds=step.seconds)
+
+
+# A user tune edit queues its tune, whose revival queues the tune's rows, so three rounds empty
+# every outbox. One more catches a revival that keeps queuing.
+MAX_SETTLE_ROUNDS = 4
 
 
 async def settle(
@@ -1160,15 +1415,33 @@ async def settle(
     headers: dict[str, str],
     log: SyncLog,
 ) -> None:
-    """Push every device, then pull every device, so each has seen every other's writes.
+    """Push every device until no outbox is left, then pull every device.
+
+    A push result can queue more changes, such as a revived tune's rows. A device sends those
+    in the same sync, as the client does, before the next device pushes. The devices then push
+    again, in the same order, until every outbox is empty. Each device then has seen every
+    other's writes.
 
     Args:
         devices: The devices to settle.
         client: The API client.
         headers: The account's auth headers.
         log: Records every push and pull.
+
+    Raises:
+        AssertionError: When an outbox is still not empty after `MAX_SETTLE_ROUNDS` rounds.
     """
-    for device in devices:
-        await log.push(device, client, headers)
+    for _ in range(MAX_SETTLE_ROUNDS):
+        for device in devices:
+            for _push_in_one_sync in range(MAX_SETTLE_ROUNDS):
+                await log.push(device, client, headers)
+                if not device.outbox:
+                    break
+        if not any(device.outbox for device in devices):
+            break
+    else:
+        waiting = {device.name: list(device.outbox) for device in devices if device.outbox}
+        msg = f"expected every outbox empty after {MAX_SETTLE_ROUNDS} push rounds, got {waiting}"
+        raise AssertionError(msg)
     for device in devices:
         await log.pull(device, client, headers)

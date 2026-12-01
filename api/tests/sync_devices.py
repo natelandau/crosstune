@@ -1,13 +1,14 @@
 """Simulated client devices that write offline, push, and pull, for sync convergence tests.
 
-Each device mirrors the current web client: it keeps local JSON copies of its rows, queues one
-pending change per row, tombstones a deleted row's dependents as `tombstoneTune`,
-`tombstoneTuneRecordings`, `deleteRecording`, and `deleteList` do, keeps a split parent whose
-pieces wait for their cut as those commands do, applies push results as
-`applyPushResults` does, and stores pulled rows as `applyPullPage` does. A delete names every
-dependent it tombstoned in the deleted row's queued change, as `nameCascaded` does, so the
-server re-sends any of them it still holds live. History rows, such as
-plays, wait in the outbox and are kept apart from the synced rows once the server stores them.
+Each device mirrors the current clients: it keeps local JSON copies of its rows, queues one
+pending change per row, deletes a row along the published cascade edges as `deleteCascading`
+does, tombstoning the dependents the edges delete and unfiling the ones they keep, applies push
+results as `applyPushResults` does, and stores pulled rows as `applyPullPage` does. A delete
+names every dependent it tombstoned in the deleted row's queued change, as `nameCascaded` does,
+so the server re-sends any of them it still holds live. A device keeps a tune's rows through a
+pull while a queued edit brings the tune back, and sends them again once the edit lands, as
+`fixtures/revival` states. History rows, such as plays, wait in the outbox and are kept apart
+from the synced rows once the server stores them.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from crosstune.schemas.common import MAX_CASCADED_ROWS
-from crosstune.sync.tables import TABLES
+from crosstune.sync.tables import TABLE_ORDER, TABLES, cascade_edges
 from tests import helpers
 
 if TYPE_CHECKING:
@@ -29,19 +30,10 @@ RowKey = tuple[str, str]
 
 _MIN_STEP = timedelta(milliseconds=1)
 
-# The dependents the web client tombstones with a deleted row, as (child table, foreign key)
-# pairs. It queues a delete only for one with a queued change, and names every one on the
-# deleted row's change, since the server's own cascade may miss one another device moved.
-LOCAL_CASCADES: dict[str, tuple[tuple[str, str], ...]] = {
-    "tunes": (
-        ("user_tunes", "tune_id"),
-        ("recording_links", "tune_id"),
-        ("recordings", "tune_id"),
-    ),
-    "user_tunes": (("list_items", "user_tune_id"),),
-    "lists": (("list_items", "list_id"),),
-    "recordings": (("recording_loops", "recording_id"),),
-}
+CASCADE_EDGES = cascade_edges()
+
+# The tables whose delete walks cascade edges, so its queued delete always carries `cascaded`.
+_CASCADING_TABLES = frozenset(edge["parent"] for edge in CASCADE_EDGES)
 
 
 def parse_stamp(stamp: str) -> datetime:
@@ -152,6 +144,21 @@ class SimulatedDevice:
         # and knows its length before any upload, so only this device can trim or split such a
         # recording while its end is open.
         self.local_durations: dict[str, int] = {}
+        # The tunes a queued edit brings back, whose rows pulls keep live until the tune's push
+        # result arrives, as the client's `revival_holds`.
+        self.revival_holds: set[str] = set()
+        # Each row whose queued change a revival or bring-back wrote, so its `updated_at` depends
+        # on push order: a resend takes the current time, and a bring-back of a tune the time of
+        # the user tune edit that started it. A later write of the musician's clears the mark.
+        self.resent: set[RowKey] = set()
+        # Each row the device holds as a tombstone it stamped itself, while a pull skipped the
+        # server's tombstone during a revival: a kept row a failed revival deleted, or a row the
+        # device deleted itself while its tune was held. No later pull carries the server's
+        # tombstone, since the pull cursor is past it.
+        self.own_tombstones: set[RowKey] = set()
+        # The rows of each held tune whose pulled tombstone or unfiling a pull skipped, until the
+        # server confirms them or the revival ends.
+        self.kept_copies: dict[str, set[RowKey]] = {}
         self.since = 0
         self._created = 0
 
@@ -301,10 +308,65 @@ class SimulatedDevice:
             at: The stamp this device writes, already read from its clock.
         """
         key = (table, id_)
+        at = self._past_rows_it_deletes(table=table, id_=id_, at=at)
         stamp = self._tombstone(key=key, at=at)
         self._enqueue({"table": table, "op": "delete", "id": id_, "updated_at": stamp})
         cascaded = self._tombstone_dependents(table=table, id_=id_, at=at)
         self._name_cascaded(key=key, cascaded=cascaded)
+        if table == "tunes":
+            # A local delete of a held tune ends its revival.
+            self._end_hold(id_)
+
+    def _past_rows_it_deletes(self, table: str, id_: str, at: datetime) -> datetime:
+        """Return `at`, or 1 ms after the newest stamp of the row or a row its cascade deletes.
+
+        A device's wall clock runs past every row it has seen, so its delete is newer than each
+        row the delete removes. The model's clocks tie and run on true time, so this keeps a
+        delete from losing to a dependent stamped a moment later by another device, a clock skew
+        last-write-wins does not settle. The device's clock moves up to the stamp it writes.
+        """
+        stamps: list[datetime] = []
+        pending = [(table, id_)]
+        while pending:
+            parent_table, parent_id = pending.pop()
+            row = self.rows.get((parent_table, parent_id), {})
+            if row.get("updated_at") is not None:
+                stamps.append(parse_stamp(row["updated_at"]))
+            pending += [
+                (edge["child"], key[1])
+                for edge in CASCADE_EDGES
+                if edge["parent"] == parent_table and edge["action"] == "delete"
+                for key, child in self.rows.items()
+                if key[0] == edge["child"]
+                and child.get(edge["column"]) == parent_id
+                and child.get("deleted_at") is None
+            ]
+        stamped = _strictly_after(max(stamps, default=None), at)
+        self.clock.last = stamped if self.clock.last is None else max(self.clock.last, stamped)
+        return stamped
+
+    def delete_tune_with_recordings(self, tune: str, now: datetime) -> None:
+        """Delete a live tune and the recordings filed under it, as `deleteTune` with the option.
+
+        Each recording the delete can remove gets its own delete, naming its loops, ahead of the
+        tune's. A split parent that a piece outside the delete still plays from stays, unfiled
+        by the tune's delete.
+
+        Args:
+            tune: The tune id.
+            now: The true time of the write.
+        """
+        at = self.clock.stamp(now)
+        filed = [
+            id_
+            for id_ in self.live("recordings")
+            if self.rows["recordings", id_].get("tune_id") == tune
+        ]
+        waiting = self.waiting_split_parents(excluded=frozenset(filed))
+        for recording in filed:
+            if not self.holds_split_audio(recording, waiting):
+                self.delete_at("recordings", recording, at)
+        self.delete_at("tunes", tune, at)
 
     def _tombstone(self, key: RowKey, at: datetime) -> str:
         row = self.rows.setdefault(key, {"id": key[1]})
@@ -314,14 +376,25 @@ class SimulatedDevice:
         return stamp
 
     def _tombstone_dependents(self, table: str, id_: str, at: datetime) -> list[dict[str, str]]:
-        """Tombstone the row's live dependents, grandchildren too, and return a ref to each."""
+        """Walk the cascade edges below the row, grandchildren too, as `deleteCascading` does.
+
+        A dependent the edge keeps is unfiled in place to the state the server writes: the
+        column cleared, `updated_at` unchanged, and no queued change. Every other live
+        dependent is tombstoned. Return a ref to each tombstoned one.
+        """
         cascaded: list[dict[str, str]] = []
-        for child, column in LOCAL_CASCADES.get(table, ()):
-            if (table, child) == ("tunes", "recordings"):
-                self._unfile_held_split_parents(tune=id_, at=at)
+        for edge in CASCADE_EDGES:
+            if edge["parent"] != table:
+                continue
+            child, column = edge["child"], edge["column"]
             matched = [
                 key for key, row in self.rows.items() if key[0] == child and row.get(column) == id_
             ]
+            if edge["action"] == "unfile":
+                for key in matched:
+                    if self.rows[key].get("deleted_at") is None:
+                        self.rows[key][column] = None
+                continue
             for key in matched:
                 was_live = self.rows[key].get("deleted_at") is None
                 if was_live:
@@ -333,8 +406,7 @@ class SimulatedDevice:
                             {"table": child, "op": "delete", "id": key[1], "updated_at": stamp}
                         )
                 cascaded.extend(self._tombstone_dependents(table=child, id_=key[1], at=at))
-                # A dependent's ref follows its own children's, as `tombstoneTune` and
-                # `tombstoneTuneRecordings` list them.
+                # A dependent's ref follows its own children's, as `deleteCascading` lists them.
                 if was_live:
                     cascaded.append({"table": child, "id": key[1]})
         return cascaded
@@ -371,21 +443,6 @@ class SimulatedDevice:
             bool: True when the recording has not failed and a waiting piece plays from it.
         """
         return self.rows["recordings", recording].get("state") != "failed" and recording in waiting
-
-    def _unfile_held_split_parents(self, tune: str, at: datetime) -> None:
-        """Unfile the tune's live recordings a waiting piece plays from, as `tombstoneTuneRecordings`.
-
-        A piece filed under the same tune goes with it, so it holds no parent.
-        """
-        filed = [
-            id_
-            for id_ in self.live("recordings")
-            if self.rows["recordings", id_].get("tune_id") == tune
-        ]
-        waiting = self.waiting_split_parents(excluded=frozenset(filed))
-        for id_ in filed:
-            if self.holds_split_audio(id_, waiting):
-                self.upsert_at("recordings", id_, at, tune_id=None)
 
     def _name_cascaded(self, key: RowKey, cascaded: list[dict[str, str]]) -> None:
         """Put `cascaded` on the deleted row's queued change, as the web client's `nameCascaded`.
@@ -427,20 +484,27 @@ class SimulatedDevice:
         names none.
         """
         key = (change["table"], change["id"])
+        self.resent.discard(key)
         earlier = self.outbox.get(key, {}).get("cascaded", [])
         merged: dict[tuple[str, str], dict[str, str]] = {}
         for ref in [*earlier, *change.pop("cascaded", [])]:
             merged[ref["table"], ref["id"]] = ref
         refs = list(merged.values())[:MAX_CASCADED_ROWS]
-        names_rows = refs or (change["op"] == "delete" and change["table"] in LOCAL_CASCADES)
+        names_rows = refs or (change["op"] == "delete" and change["table"] in _CASCADING_TABLES)
         self.outbox[key] = {**change, "cascaded": refs} if names_rows else change
 
-    async def push(self, client: httpx2.AsyncClient, headers: dict[str, str]) -> list[dict]:
+    async def push(
+        self, client: httpx2.AsyncClient, headers: dict[str, str], now: datetime
+    ) -> list[dict]:
         """Send the outbox as one batch and apply each result as the web client does.
+
+        Every change a result queues, such as a failed revival's tombstones, takes one clock
+        reading. A revival's resends take the revived tune's stamp instead.
 
         Args:
             client: The API client.
             headers: The account's auth headers.
+            now: The true time the results arrive.
 
         Returns:
             list[dict]: The push results, in batch order.
@@ -448,21 +512,170 @@ class SimulatedDevice:
         batch = list(self.outbox.values())
         self.outbox.clear()
         results = await helpers.push(client, headers, *batch)
-        for sent, result in zip(batch, results, strict=True):
+        at = self.clock.stamp(now)
+        # Only the musician's own user tune edit brings a tune back: a resend that meets a newer
+        # delete starts no second revival, and counts as stale. So does an edit under a tune the
+        # device holds deleted, as the clients bring a tune back only from a live local copy.
+        live_tunes = set(self.live("tunes"))
+        revivable = [
+            (sent, result["revivable_tune_id"])
+            for sent, result in zip(batch, results, strict=True)
+            if result.get("revivable_tune_id") is not None
+            and not sent.get("resent")
+            and result["revivable_tune_id"] in live_tunes
+        ]
+        # A tune is brought back from the device's own copy, so these results go before a stale
+        # result of the tune in the same batch replaces that copy with the server's tombstone.
+        for sent, tune in revivable:
+            self._bring_back_tune_of_user_tune(sent=sent, tune=tune)
+        brought_back = {id(sent) for sent, _ in revivable}
+        offered = {tune for _, tune in revivable}
+        # In the server's table order, so a tune's revival settles before its recordings'
+        # results are stored, as the client applies revivals before it stores any row.
+        answered = sorted(
+            zip(batch, results, strict=True), key=lambda pair: TABLE_ORDER.index(pair[0]["table"])
+        )
+        for sent, result in answered:
             key = (sent["table"], sent["id"])
             if TABLES[sent["table"]].append_only:
                 # A refused event is dropped: the server keeps no copy of it, so the local one
                 # would count only on this device.
                 if result["status"] == "applied":
                     self.events[sent["id"]] = {"id": sent["id"], **sent["data"]}
+            elif id(sent) in brought_back:
+                continue
             elif result["status"] != "invalid":
                 # The result restores only the pushed row: dependents it named in `cascaded`
                 # come back live through the pull, if the server still holds them live.
-                self._store(key=key, row=result["row"])
+                self._store(
+                    key=key, row=self._kept_filed(key=key, row=result["row"], offered=offered)
+                )
             elif sent["op"] == "upsert":
                 self.refused.add(key)
             # A refused delete names a row the server never stored, so nothing is lost.
+            if sent["table"] == "tunes" and sent["op"] == "upsert":
+                self._finish_revival(tune=sent["id"], result=result, at=at)
         return results
+
+    def _kept_filed(self, key: RowKey, row: dict[str, Any], offered: set[str]) -> dict[str, Any]:
+        """Return a recording result's row, still filed under a tune this device brings back.
+
+        A result that unfiles the recording keeps the local tune when that tune is held, or
+        when this push's results offer to bring it back, as the client does. The revival's
+        re-send then files the recording there again.
+        """
+        if key[0] != "recordings" or row.get("tune_id") is not None:
+            return row
+        tune = self.rows.get(key, {}).get("tune_id")
+        if tune is None or (tune not in self.revival_holds and tune not in offered):
+            return row
+        return {**row, "tune_id": tune}
+
+    def _bring_back_tune_of_user_tune(self, sent: dict[str, Any], tune: str) -> None:
+        """Keep a user tune edit the tune's delete refused, and queue the tune to bring it back.
+
+        As a user tune result with `revivable_tune_id`: the user tune's queued edit and local
+        row stay, the local tune is queued stamped with that edit's own `updated_at`, so a newer
+        tune delete from another device still wins, and the tune is held. A later
+        stale result of the tune in the same batch stores the server's tombstone, while the
+        queued upsert keeps the device's content and a later push brings the tune back.
+        """
+        self._enqueue(dict(sent))
+        self._write_upsert(
+            table="tunes", id_=tune, stamped=parse_stamp(sent["updated_at"]), fields={}
+        )
+        self.resent.add(("tunes", tune))
+        self.revival_holds.add(tune)
+
+    def _finish_revival(self, tune: str, result: dict[str, Any], at: datetime) -> None:
+        """Apply a tune upsert's result to its revival, as the client's revival rules do.
+
+        The tune is back when the result is applied with `revived`, or, while the tune is held,
+        when the result returns the tune live, applied or stale. Then the tune's rows are sent
+        again and the hold ends. A held tune whose result returns it deleted, or is refused,
+        drops the kept copies and ends the hold, unless an upsert of the tune is still queued
+        to bring it back.
+        """
+        held = tune in self.revival_holds
+        row = result.get("row")
+        live = result["status"] != "invalid" and row is not None and row["deleted_at"] is None
+        if (result["status"] == "applied" and result.get("revived")) or (held and live):
+            self._end_hold(tune)
+            self._resend_rows_of_revived_tune(tune=tune, revived_at=parse_stamp(row["updated_at"]))
+        elif held:
+            self._end_failed_revival(tune=tune, at=at)
+
+    def _end_failed_revival(self, tune: str, at: datetime) -> None:
+        """Drop a held tune's kept copies and end its hold, unless an upsert of it is still queued."""
+        if tune in self.revival_holds and ("tunes", tune) not in self.outbox:
+            self._drop_kept_copies(tune=tune, at=at)
+            self._end_hold(tune)
+
+    def _end_hold(self, tune: str) -> None:
+        self.revival_holds.discard(tune)
+        self.kept_copies.pop(tune, None)
+
+    def _rows_under_tune(self, tune: str) -> list[RowKey]:
+        """Return the tune's live user tunes, each followed by its list entries, links, recordings.
+
+        The order of the published cascade edges, a row's own children right after it, rows of
+        one table by id.
+        """
+        found: list[RowKey] = []
+
+        def visit(table: str, id_: str) -> None:
+            for edge in CASCADE_EDGES:
+                if edge["parent"] != table or edge["child"] == "scans":
+                    continue
+                children = sorted(
+                    key[1]
+                    for key, row in self.rows.items()
+                    if key[0] == edge["child"]
+                    and row.get(edge["column"]) == id_
+                    and row.get("deleted_at") is None
+                )
+                for child in children:
+                    found.append((edge["child"], child))
+                    if edge["action"] == "delete":
+                        visit(edge["child"], child)
+
+        visit("tunes", tune)
+        return found
+
+    def _resend_rows_of_revived_tune(self, tune: str, revived_at: datetime) -> None:
+        """Queue each live row under a revived tune, as the client resends them.
+
+        Each row is stamped as `nextUpdatedAt` stamps it from the reviving tune's stamp: at
+        least that stamp, which is past the tune's delete that tombstoned or unfiled the row,
+        and past the row's own stored stamp. A delete or edit made after the revival still
+        wins over the resend.
+        """
+        for table, id_ in self._rows_under_tune(tune):
+            self.upsert_at(table, id_, revived_at)
+            # Marked as a resend, so the server keeps a recording deleted since deleted, and a
+            # later write of the musician's, which replaces the queued change, clears the mark.
+            self.outbox[table, id_]["resent"] = True
+            self.resent.add((table, id_))
+
+    def _drop_kept_copies(self, tune: str, at: datetime) -> None:
+        """Delete the rows a held tune kept, with nothing queued, as a failed revival does.
+
+        The caller drops only when no upsert of the tune that could still bring it back is
+        queued. Then a kept row is dropped only when it is unchanged and unconfirmed: it has no
+        queued change, is still live locally, and the server has not sent it since the pull
+        kept it. A kept recording is unfiled with its `updated_at` unchanged, as the server's
+        delete left it. Every other kept row is deleted locally at `at`.
+        """
+        for key in sorted(self.kept_copies.get(tune, set())):
+            row = self.rows[key]
+            if key in self.outbox or row.get("deleted_at") is not None:
+                continue
+            if key[0] == "recordings":
+                if row.get("tune_id") == tune:
+                    row["tune_id"] = None
+                continue
+            self._tombstone(key=key, at=at)
+            self.own_tombstones.add(key)
 
     async def pull(self, client: httpx2.AsyncClient, headers: dict[str, str]) -> None:
         """Page the pull from this device's cursor until no page is left, as `applyPullPage` does.
@@ -470,7 +683,8 @@ class SimulatedDevice:
         A pulled row replaces the local copy and drops a pending upsert, unless that change is
         newer than the pulled row, which then waits for the next push. A pending delete, or a
         pending upsert that names rows in `cascaded`, always stays queued: it carries rows
-        tombstoned locally that only the server's answer to it restores.
+        tombstoned locally that only the server's answer to it restores. While a tune is held,
+        its rows stay as `_held_tune_kept_by` says.
 
         Args:
             client: The API client.
@@ -478,6 +692,7 @@ class SimulatedDevice:
         """
         while True:
             page = await helpers.pull(client=client, headers=headers, since=self.since)
+            held = self._held_tunes_for_pull(page["rows"])
             for entry in page["rows"]:
                 key = (entry["table"], entry["row"]["id"])
                 pending = self.outbox.get(key)
@@ -485,21 +700,96 @@ class SimulatedDevice:
                     entry["row"]["updated_at"]
                 ):
                     continue
-                self._store(key=key, row=entry["row"])
+                row = entry["row"]
+                kept_for = self._held_tune_kept_by(held=held, table=entry["table"], row=row)
+                if kept_for is not None and entry["table"] != "recordings":
+                    if self.rows.get(key, {}).get("deleted_at") is not None:
+                        self.own_tombstones.add(key)
+                    elif entry["table"] != "tunes":
+                        self.kept_copies.setdefault(kept_for, set()).add(key)
+                    continue
+                self._store(key=key, row=row if kept_for is None else {**row, "tune_id": kept_for})
+                if kept_for is not None:
+                    self.kept_copies.setdefault(kept_for, set()).add(key)
                 if (
                     pending is not None
                     and pending["op"] != "delete"
                     and not pending.get("cascaded")
                 ):
                     del self.outbox[key]
+            self.revival_holds = held
             self.since = page["next_since"]
             if not page["has_more"]:
                 return
+
+    def _newer_edit_queued(self, key: RowKey, pulled_updated_at: str) -> bool:
+        """Return whether the musician's own upsert of the row, newer than the pulled row, is queued.
+
+        A resend is not the musician's edit, so it never starts a hold.
+        """
+        pending = self.outbox.get(key)
+        return (
+            pending is not None
+            and pending["op"] == "upsert"
+            and not pending.get("resent")
+            and parse_stamp(pending["updated_at"]) > parse_stamp(pulled_updated_at)
+        )
+
+    def _held_tunes_for_pull(self, rows: list[dict[str, Any]]) -> set[str]:
+        """Return the tunes a pull page keeps live, as the client's `heldTuneIdsForPull`.
+
+        Those already held, and each tune whose pulled tombstone is older than a queued upsert of
+        the tune or of one of its user tunes.
+        """
+        held = set(self.revival_holds)
+        for entry in rows:
+            if entry["table"] != "tunes" or entry["row"]["deleted_at"] is None:
+                continue
+            tune, deleted_at = entry["row"]["id"], entry["row"]["updated_at"]
+            user_tunes = [
+                key
+                for key, row in self.rows.items()
+                if key[0] == "user_tunes" and row.get("tune_id") == tune
+            ]
+            if any(
+                self._newer_edit_queued(key, deleted_at) for key in [("tunes", tune), *user_tunes]
+            ):
+                held.add(tune)
+        return held
+
+    def _held_tune_kept_by(self, held: set[str], table: str, row: dict[str, Any]) -> str | None:
+        """Return the held tune a pulled row would take a kept row from, or None to store it.
+
+        As the client's `rowKeptForRevival`: a pull skips the tombstone of a held tune, and
+        those of its user tunes, their list entries, and its links, and stores a live recording
+        the delete unfiled still filed under the held tune.
+        """
+        if not held:
+            return None
+        local = self.rows.get((table, row["id"]), {})
+        match table:
+            case "tunes":
+                tune = row["id"]
+            case "user_tunes" | "recording_links":
+                tune = local.get("tune_id")
+            case "list_items":
+                user_tune = self.rows.get(("user_tunes", local.get("user_tune_id")), {})
+                tune = user_tune.get("tune_id")
+            case "recordings":
+                tune = local.get("tune_id")
+                unfiled = row["tune_id"] is None and row["deleted_at"] is None
+                return tune if unfiled and tune in held else None
+            case _:
+                return None
+        return tune if row["deleted_at"] is not None and tune in held else None
 
     def _store(self, key: RowKey, row: dict[str, Any]) -> None:
         # The server now holds this row, so an earlier refusal no longer explains a copy of it.
         self.rows[key] = row
         self.refused.discard(key)
+        self.own_tombstones.discard(key)
+        for kept in self.kept_copies.values():
+            kept.discard(key)
 
     def _write_upsert(
         self, table: str, id_: str, stamped: datetime, fields: dict[str, Any]
@@ -551,19 +841,24 @@ _ACCOUNT_FIELDS = frozenset({"server_seq", "user_id", "owner_user_id", "added_by
 
 
 def comparable(
-    rows: dict[RowKey, dict[str, Any]], ids: IdFactory, account: str
+    rows: dict[RowKey, dict[str, Any]],
+    ids: IdFactory,
+    account: str,
+    resent: frozenset[tuple[str, str]] = frozenset(),
 ) -> dict[tuple[str, str], dict[str, Any]]:
     """Return the live `rows` with every id named by origin, to compare two accounts' runs.
 
     Each id `ids` made becomes its readable name, in keys and in field values, lists included.
     The account's settings id becomes `"settings"`. Fields that name the account, and
-    `server_seq`, are dropped. Deleted rows are left out, so a tombstone and a missing row
-    compare equal.
+    `server_seq`, are dropped. So is `updated_at` of each row in `resent`, which a revival
+    stamped when it ran. Deleted rows are left out, so a tombstone and a missing row compare
+    equal.
 
     Args:
         rows: Rows by table and id, such as from `server_rows`.
         ids: The factory that made the run's ids.
         account: The run's Clerk user id.
+        resent: The `(table, readable name)` of each row a revival sent again, in either run.
 
     Returns:
         dict[tuple[str, str], dict[str, Any]]: Each live row by table and readable name.
@@ -579,10 +874,12 @@ def comparable(
             return "settings"
         return ids.logical(value) or value
 
+    def fields(key: tuple[str, str], row: dict[str, Any]) -> dict[str, Any]:
+        dropped = _ACCOUNT_FIELDS | {"updated_at"} if key in resent else _ACCOUNT_FIELDS
+        return {name: named(value) for name, value in row.items() if name not in dropped}
+
     return {
-        (table, named(id_)): {
-            name: named(value) for name, value in row.items() if name not in _ACCOUNT_FIELDS
-        }
+        (table, named(id_)): fields((table, named(id_)), row)
         for (table, id_), row in rows.items()
         # Users see only live rows, and the agreement property already checks every device
         # against the server's tombstones, so a tombstone's stamps and fields are not compared.
@@ -661,7 +958,8 @@ def assert_devices_match_server(
     """Assert each device holds every server row as the server does, and nothing else it kept.
 
     A device may keep a row the server lacks only when the server refused that row's upsert,
-    or as a tombstone of a row deleted before any push reached the server.
+    or as a tombstone of a row deleted before any push reached the server. A tombstone in
+    `own_tombstones` the device stamped itself, so it matches any server tombstone.
 
     Args:
         devices: The devices to check.
@@ -673,6 +971,8 @@ def assert_devices_match_server(
     for device in devices:
         for key, expected in server.items():
             local = device.rows.get(key)
+            if key in device.own_tombstones and expected.get("deleted_at") is not None:
+                continue
             if local != expected:
                 msg = (
                     f"device {device.name} row {key}: device has {local!r}, server has {expected!r}"

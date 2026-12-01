@@ -19,15 +19,26 @@ from crosstune.db.base import all_uuid, any_uuid, next_server_seq, utc_now
 from crosstune.db.locks import lock_user
 from crosstune.db.session import request_runner_wake
 from crosstune.models import List, ListItem
-from crosstune.schemas.common import CHANGE_RESULTS, MAX_CASCADED_ROWS, Change, ChangeResult
-from crosstune.sync.rules import RULES, RowRules
+from crosstune.schemas.common import CHANGE_RESULTS, Change, ChangeResult
+from crosstune.sync.rules import RULES, RowRules, delete_applies
 from crosstune.sync.tables import (
     TABLE_ORDER,
     TABLES,
     SyncedRow,
     TableSpec,
+    cascade_edges,
+    cascade_values,
+    delete_judged_at,
+    direct_delete_values,
+    live_values,
+    refile_values,
+    resent_update_values,
     row_to_dict,
     scrub_values,
+    stale_upsert_values,
+    stamp_values,
+    stored_unfiled_values,
+    unfile_values,
 )
 from crosstune.vocabulary import SERVER_WRITTEN
 
@@ -95,6 +106,7 @@ async def apply_push(
         # Held for the group: the identity map keeps rows only while something refers to them.
         _held = await _prefetch(session, spec, [change for _, change in entries])
         rules = RULES.get(table, RowRules)
+        await rules.prepare_group(session, user_id, [change for _, change in entries], changes)
         if rules.defers_overlaps:
             await _apply_deferring_overlaps(session, spec, user_id, entries, results, access)
         else:
@@ -107,10 +119,10 @@ async def apply_push(
                     )
                 else:
                     results[index] = await _delete(session, spec, user_id, change, access)
+        await _refile_under_live_parents(session, spec, entries, results, user_id)
         await rules.settle(session, user_id)
     ordered = [results[i] for i in range(len(changes))]
-    await _resend_live_descendants(session, user_id, changes, ordered)
-    await _resend_cascaded(session, user_id, changes, ordered)
+    await _resend_related(session, user_id, changes, ordered)
     return ordered
 
 
@@ -213,15 +225,28 @@ def _invalid(change: Change, reason: str) -> ChangeResult:
     return result(table=change.table, id=change.id, status="invalid", reason=reason)
 
 
-def _result(spec: TableSpec, change: Change, status: str, current: SyncedRow) -> ChangeResult:
+def _result(
+    spec: TableSpec,
+    change: Change,
+    status: str,
+    current: SyncedRow,
+    *,
+    revived: bool = False,
+    revivable_tune_id: uuid.UUID | None = None,
+) -> ChangeResult:
     # The result and row types vary by table at runtime, so their fields aren't statically known.
     row_schema: Any = spec.row_schema
     result: Any = CHANGE_RESULTS[change.table]
+    # Only the tunes result has a revived field, and only the user_tunes result a revivable one.
+    extra: dict[str, Any] = {"revived": True} if revived else {}
+    if revivable_tune_id is not None:
+        extra["revivable_tune_id"] = revivable_tune_id
     return result(
         table=change.table,
         id=change.id,
         status=status,
         row=row_schema.model_validate(row_to_dict(current)),
+        **extra,
     )
 
 
@@ -234,7 +259,7 @@ async def _fetch_owned(
     if row is None:
         return None
     if spec.owner_column is not None:
-        return row if getattr(row, spec.owner_column) == user_id else None
+        return row if spec.row_owned_by(row, user_id) else None
     # list_items: owned when its list is owned.
     parent = await session.get(List, cast("ListItem", row).list_id)
     return row if parent is not None and parent.user_id == user_id else None
@@ -244,12 +269,15 @@ async def _fetch_owned(
 class _ParentRefusal:
     """Why a change's parents refuse it, in which column, and when the parent was deleted.
 
-    parent_deleted_at is None when the parent is missing or not the caller's.
+    parent_deleted_at is the parent's first delete, which its cascade stamped on the rows it
+    reached. parent_latest_delete_at is the parent tombstone's updated_at, which a repeated
+    delete moves. Both are None when the parent is missing or not the caller's.
     """
 
     reason: str
     column: str
     parent_deleted_at: datetime | None
+    parent_latest_delete_at: datetime | None = None
 
     @property
     def parent_deleted(self) -> bool:
@@ -277,14 +305,18 @@ async def _parents_owned(
             if column in spec.absent_parents and key not in session.identity_map:
                 continue
             parent = await _fetch_owned(session, target, parent_id, user_id)
-            parent_deleted_at = parent.deleted_at if parent is not None else None
-            if parent is None or (
-                parent_deleted_at is not None and column not in spec.deleted_parents
-            ):
+            if parent is None:
                 return _ParentRefusal(
                     reason=f"{column} does not reference one of your {parent_table}",
                     column=column,
-                    parent_deleted_at=parent_deleted_at,
+                    parent_deleted_at=None,
+                )
+            if parent.deleted_at is not None and column not in spec.deleted_parents:
+                return _ParentRefusal(
+                    reason=f"{column} does not reference one of your {parent_table}",
+                    column=column,
+                    parent_deleted_at=parent.deleted_at,
+                    parent_latest_delete_at=parent.updated_at,
                 )
     return None
 
@@ -304,9 +336,22 @@ def _validated(spec: TableSpec, change: Change) -> tuple[dict[str, Any], ChangeR
         return {}, _invalid(change, f"invalid fields: {fields}")
 
 
+@dataclass(frozen=True)
+class _CheckedChange:
+    """A change's validated fields, or why it is refused, and the server-only values it writes.
+
+    unfiled_from holds the values naming each deleted parent the fields were cleared of,
+    for a write stored unfiled under it.
+    """
+
+    data: dict[str, Any]
+    rejection: ChangeResult | None
+    unfiled_from: dict[str, Any]
+
+
 async def _checked(
-    session: AsyncSession, spec: TableSpec, user_id: uuid.UUID, change: Change, access: Access
-) -> tuple[dict[str, Any], ChangeResult | None]:
+    session: AsyncSession, spec: TableSpec, user_id: uuid.UUID, change: Change, rules: RowRules
+) -> _CheckedChange:
     """The change's validated fields, or a rejection when they or their parents fail.
 
     A write to a row the server holds, refused only because its parent is deleted, comes
@@ -316,22 +361,33 @@ async def _checked(
     stored row and the change brings no split to it.
     """
     data, rejection = _validated(spec, change)
+    unfiled_from: dict[str, Any] = {}
     if rejection:
-        return data, rejection
+        return _CheckedChange(data, rejection, unfiled_from)
     refusal = await _parents_owned(session, spec, data, user_id)
     while refusal is not None and await _stores_unfiled(
-        session, spec, user_id, change, data, refusal, access
+        session, spec, user_id, change, data, refusal, rules
     ):
+        unfiled_from.update(stored_unfiled_values(spec, refusal.column, data[refusal.column]))
         data[refusal.column] = None
         refusal = await _parents_owned(session, spec, data, user_id)
     if refusal is None:
-        return data, None
+        return _CheckedChange(data, None, unfiled_from)
     if refusal.parent_deleted:
         current = await _fetch_owned(session, spec, change.id, user_id)
         if current is not None:
             await session.refresh(current)
-            return data, _result(spec, change, "stale", current)
-    return data, _invalid(change, refusal.reason)
+            stale = _result(
+                spec,
+                change,
+                "stale",
+                current,
+                revivable_tune_id=rules.revivable_parent(
+                    refusal.column, data, refusal.parent_latest_delete_at
+                ),
+            )
+            return _CheckedChange(data, stale, unfiled_from)
+    return _CheckedChange(data, _invalid(change, refusal.reason), unfiled_from)
 
 
 async def _restamp(
@@ -356,27 +412,56 @@ async def _restamp(
     ).scalar_one()
 
 
+@dataclass(frozen=True)
+class _RowOutcome:
+    """A change's result, and whether the row's stamp must stay where the result left it.
+
+    keeps_stamp is true only for a stale change whose stamp would decide a later write the
+    wrong way if it moved the row's updated_at: an edit the client resends once it brings
+    its parent back, an upsert a deleted row refuses to revive on, and a delete the table's
+    rules refuse.
+    """
+
+    result: ChangeResult
+    keeps_stamp: bool = False
+
+
 async def _with_newest_stamp(
     session: AsyncSession,
     spec: TableSpec,
     user_id: uuid.UUID,
     change: Change,
-    result: ChangeResult,
+    outcome: _RowOutcome,
 ) -> ChangeResult:
-    """Move the row's updated_at up to the change's, for every change not refused as invalid.
+    """Move the row's updated_at up to the change's, unless the outcome keeps the stamp.
 
-    Call this last for every upsert and delete. A stale or repeated change newer than the
-    stored row, such as an edit under a deleted parent or a second delete, leaves the row's
-    state as it is, and later writes are judged against the newest write the server
-    received, whichever order they arrive in. Only a moved stamp takes a new server_seq.
+    Call this on every upsert and delete outcome, before the result is answered. A stale or
+    repeated change newer than the stored row, such as an edit under a deleted parent or a
+    second delete, leaves the row's state as it is, and later writes are judged against the
+    newest write the server received, whichever order they arrive in. Only a moved stamp
+    takes a new server_seq.
+
+    Raises:
+        LookupError: If the row the result names is no longer stored.
     """
-    if result.status == "invalid" or cast("Any", result).row.updated_at >= change.updated_at:
+    result = outcome.result
+    if (
+        outcome.keeps_stamp
+        or result.status == "invalid"
+        or cast("Any", result).row.updated_at >= change.updated_at
+    ):
         return result
     current = await _fetch_owned(session, spec, change.id, user_id)
     if current is None:
         msg = f"expected {spec.name} row {change.id} to be stored, got none for {result.status}"
         raise LookupError(msg)
-    current = await _restamp(session, spec, current, updated_at=change.updated_at)
+    current = await _restamp(
+        session,
+        spec,
+        current,
+        updated_at=change.updated_at,
+        **stamp_values(spec, resent=change.resent),
+    )
     return _result(spec, change, result.status, current)
 
 
@@ -387,7 +472,7 @@ async def _stores_unfiled(
     change: Change,
     data: dict[str, Any],
     refusal: _ParentRefusal,
-    access: Access,
+    rules: RowRules,
 ) -> bool:
     """Whether a change refused for a deleted parent is stored with that column null instead.
 
@@ -411,7 +496,6 @@ async def _stores_unfiled(
     )
     if not reached_by_parent_delete:
         return True
-    rules = _rules(session, spec.name, user_id, change, None, access)
     if change.updated_at <= refusal.parent_deleted_at:
         return rules.revives_unfiled(stored, data)
     return not rules.stays_deleted(stored, data)
@@ -465,10 +549,10 @@ async def _upsert(
     resolved_links: Mapping[str, ResolvedLink] | None,
     access: Access,
 ) -> ChangeResult:
-    result = await _upsert_row(session, spec, user_id, change, resolved_links, access)
-    result = await _with_newest_stamp(session, spec, user_id, change, result)
+    rules = _rules(session, spec.name, user_id, change, resolved_links, access)
+    outcome = await _upsert_row(session, spec, user_id, change, rules)
+    result = await _with_newest_stamp(session, spec, user_id, change, outcome)
     if result.status != "invalid":
-        rules = _rules(session, spec.name, user_id, change, resolved_links, access)
         await rules.answered(cast("Any", result).row)
     return result
 
@@ -478,17 +562,17 @@ async def _upsert_row(
     spec: TableSpec,
     user_id: uuid.UUID,
     change: Change,
-    resolved_links: Mapping[str, ResolvedLink] | None,
-    access: Access,
-) -> ChangeResult:
-    data, rejection = await _checked(session, spec, user_id, change, access)
-    if rejection:
-        return rejection
+    rules: RowRules,
+) -> _RowOutcome:
+    checked = await _checked(session, spec, user_id, change, rules)
+    data = checked.data
+    refused = await _refused_upsert(session, spec, user_id, change, rules, checked.rejection)
+    if refused is not None:
+        return refused
     await _keep_sticky(session, spec, user_id, change, data)
-    rules = _rules(session, spec.name, user_id, change, resolved_links, access)
     reason = await rules.prepare(data)
     if reason:
-        return _invalid(change, reason)
+        return _RowOutcome(_invalid(change, reason))
 
     values = {
         "deleted_at": None,
@@ -496,12 +580,84 @@ async def _upsert_row(
         "id": change.id,
         "updated_at": change.updated_at,
         **_owner(spec, user_id),
+        **live_values(spec),
+        **checked.unfiled_from,
     }
 
     model: Any = spec.model
     stmt = insert(model).values(**values, server_seq=next_server_seq())
     excluded = stmt.excluded
-    set_ = {
+    # Strictly newer wins, and only over a stored row the caller owns: for list_items that
+    # is the stored row's list, since _parents_owned only checked the incoming parents.
+    # Equal timestamps fall through to the no-op branch below.
+    condition = (model.updated_at < excluded.updated_at) & spec.owned_by(user_id)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[model.id],
+        set_=_conflict_updates(spec, excluded=excluded, values=values, resent=change.resent),
+        where=condition,
+    ).returning(model)
+
+    # populate_existing, so a copy of the row already in the session takes the write.
+    written, rejection = await _write(session, change, stmt, populate_existing=True)
+    if rejection:
+        return _RowOutcome(rejection)
+
+    if written is not None:
+        await rules.written(written)
+
+    resolved = await _current_and_status(session, spec, user_id, change, written)
+    if resolved is None:
+        return _RowOutcome(_invalid(change, "id is not yours"))
+    current, status = resolved
+    pushed_created_at: datetime = data["created_at"]
+    if written is None and current.created_at > pushed_created_at:
+        # A stale or equal upsert's earlier creation, so devices agree on the earliest one.
+        current = await _restamp(session, spec, current, created_at=pushed_created_at)
+
+    if status == "applied":
+        await rules.applied(current)
+    elif status == "stale":
+        current = await _keep_stale_edit(session, spec, change, current)
+        await rules.stale(current, data)
+
+    revived = status == "applied" and rules.revived(current, wrote=written is not None)
+    return _RowOutcome(_result(spec, change, status, current, revived=revived))
+
+
+async def _keep_stale_edit(
+    session: AsyncSession, spec: TableSpec, change: Change, current: SyncedRow
+) -> SyncedRow:
+    """Write the server-only values a stale upsert leaves on the stored row, and return the row.
+
+    Only server-only columns change, so the row keeps its server_seq.
+    """
+    values = stale_upsert_values(
+        spec=spec, row=current, change_at=change.updated_at, resent=change.resent
+    )
+    if not values:
+        return current
+    model: Any = spec.model
+    return (
+        await session.execute(
+            update(model).where(model.id == current.id).values(**values).returning(model),
+            execution_options={"populate_existing": True},
+        )
+    ).scalar_one()
+
+
+def _conflict_updates(
+    spec: TableSpec, *, excluded: Any, values: dict[str, Any], resent: bool
+) -> dict[str, Any]:
+    """The column values an upsert writes over a stored row it is newer than.
+
+    Args:
+        spec: The upserted table.
+        excluded: The insert's excluded row, which holds the pushed values.
+        values: The values the insert writes.
+        resent: Whether the change is a re-send.
+    """
+    model: Any = spec.model
+    set_: dict[str, Any] = {
         k: getattr(excluded, k)
         for k in values
         if k not in ("id", "created_at") and k not in spec.insert_only
@@ -515,39 +671,57 @@ async def _upsert_row(
     # Devices that each create a row under one shared id, such as the derived settings id,
     # agree on the earliest creation whatever order their pushes arrive in.
     set_["created_at"] = func.least(model.created_at, excluded.created_at)
+    if resent:
+        set_.update(resent_update_values(spec))
     # The value the insert already drew, so an update spends one sequence value, not two.
     set_["server_seq"] = excluded.server_seq
-    # Strictly newer wins, and only over a stored row the caller owns: for list_items that
-    # is the stored row's list, since _parents_owned only checked the incoming parents.
-    # Equal timestamps fall through to the no-op branch below.
-    condition = (model.updated_at < excluded.updated_at) & spec.owned_by(user_id)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[model.id], set_=set_, where=condition
-    ).returning(model)
+    return set_
 
-    # populate_existing, so a copy of the row already in the session takes the write.
-    written, rejection = await _write(session, change, stmt, populate_existing=True)
-    if rejection:
-        return rejection
 
-    if written is not None:
-        await rules.written(written)
+async def _refused_upsert(
+    session: AsyncSession,
+    spec: TableSpec,
+    user_id: uuid.UUID,
+    change: Change,
+    rules: RowRules,
+    rejection: ChangeResult | None,
+) -> _RowOutcome | None:
+    """Answer an upsert that never writes, and decide whether it keeps the stored stamp.
 
-    resolved = await _current_and_status(session, spec, user_id, change, written)
-    if resolved is None:
-        return _invalid(change, "id is not yours")
-    current, status = resolved
-    pushed_created_at: datetime = data["created_at"]
-    if written is None and current.created_at > pushed_created_at:
-        # A stale or equal upsert's earlier creation, so devices agree on the earliest one.
-        current = await _restamp(session, spec, current, created_at=pushed_created_at)
+    Returns:
+        _RowOutcome | None: The outcome for a change `_checked` rejected or a deleted row
+            refuses to revive on, or None for a change the upsert goes on to write.
+    """
+    # A tombstone that refuses a revive keeps the delete's stamp, so an edit made after the
+    # delete still revives the row, whichever of the two arrives first.
+    tombstone = (
+        await _refused_revive(session, spec, user_id, change, rules)
+        if rejection is None or rejection.status == "stale"
+        else None
+    )
+    if rejection is None:
+        if tombstone is None:
+            return None
+        return _RowOutcome(_result(spec, change, "stale", tombstone), keeps_stamp=True)
+    # The client keeps an edit under a revivable parent queued and resends it once it brings
+    # the parent back, so the stored row must stay older than the edit for that to apply.
+    revivable = getattr(rejection, "revivable_tune_id", None) is not None
+    return _RowOutcome(rejection, keeps_stamp=revivable or tombstone is not None)
 
-    if status == "applied":
-        await rules.applied(current)
-    elif status == "stale":
-        await rules.stale(current, data)
 
-    return _result(spec, change, status, current)
+async def _refused_revive(
+    session: AsyncSession, spec: TableSpec, user_id: uuid.UUID, change: Change, rules: RowRules
+) -> SyncedRow | None:
+    """The stored tombstone when the rules keep the deleted row deleted, else None."""
+    if not rules.may_refuse_revive():
+        return None
+    stored = await _fetch_owned(session, spec, change.id, user_id)
+    if stored is None or stored.deleted_at is None:
+        return None
+    await session.refresh(stored)
+    if not rules.refuses_revive(stored):
+        return None
+    return stored
 
 
 async def _keep_sticky(
@@ -570,9 +744,11 @@ async def _insert(
     """Store an event row once; a replay of a stored id is applied and changes nothing."""
     if change.op != "upsert":
         return _invalid(change, f"{spec.name} are insert-only")
-    data, rejection = await _checked(session, spec, user_id, change, access)
-    if rejection:
-        return rejection
+    rules = _rules(session, spec.name, user_id, change, None, access)
+    checked = await _checked(session, spec, user_id, change, rules)
+    data = checked.data
+    if checked.rejection:
+        return checked.rejection
 
     model: Any = spec.model
     stmt = (
@@ -612,26 +788,45 @@ async def _current_and_status(
 
 
 async def _delete(
-    session: AsyncSession, spec: TableSpec, user_id: uuid.UUID, change: Change, access: Access
+    session: AsyncSession,
+    spec: TableSpec,
+    user_id: uuid.UUID,
+    change: Change,
+    access: Access,
 ) -> ChangeResult:
-    result = await _delete_row(session, spec, user_id, change, access)
-    return await _with_newest_stamp(session, spec, user_id, change, result)
+    outcome = await _delete_row(session, spec, user_id, change, access)
+    return await _with_newest_stamp(session, spec, user_id, change, outcome)
 
 
 async def _delete_row(
-    session: AsyncSession, spec: TableSpec, user_id: uuid.UUID, change: Change, access: Access
-) -> ChangeResult:
+    session: AsyncSession,
+    spec: TableSpec,
+    user_id: uuid.UUID,
+    change: Change,
+    access: Access,
+) -> _RowOutcome:
     current = await _fetch_owned(session, spec, change.id, user_id)
     if current is None:
-        return _invalid(change, "not found")
+        return _RowOutcome(_invalid(change, "not found"))
     rules = _rules(session, spec.name, user_id, change, None, access)
     model: Any = spec.model
     if current.deleted_at is not None:
+        # A newer repeated delete rewrites the server-only values, so the latest delete
+        # decides whether the parent removed the row and clears a re-send's stamp.
+        own_delete = direct_delete_values(spec)
+        if own_delete and change.updated_at > current.updated_at:
+            current = await _restamp(
+                session, spec, current, updated_at=change.updated_at, **own_delete
+            )
         # The cascade already ran at the first delete, so it does not run again.
         await rules.deleted(current)
-        return _result(spec, change, "applied", current)
-    if current.updated_at > change.updated_at:
-        return _result(spec, change, "stale", current)
+        return _RowOutcome(_result(spec, change, "applied", current))
+    if not delete_applies(
+        delete_at=change.updated_at, stored_updated_at=delete_judged_at(spec=spec, row=current)
+    ):
+        return _RowOutcome(_result(spec, change, "stale", current))
+    if rules.refuses_delete(current):
+        return _RowOutcome(_result(spec, change, "stale", current), keeps_stamp=True)
 
     await rules.deleting(current)
     # populate_existing, so the copy of the row already in the session takes the write.
@@ -644,6 +839,7 @@ async def _delete_row(
                 updated_at=change.updated_at,
                 server_seq=next_server_seq(),
                 **scrub_values(spec),
+                **direct_delete_values(spec),
             )
             .returning(model),
             execution_options={"populate_existing": True},
@@ -662,17 +858,16 @@ async def _delete_row(
         # A deleted row that owns files, or one the cascade reached, has files only the
         # runner's purge removes, and a purge has no due time to wake it.
         request_runner_wake(session)
-    return _result(spec, change, "applied", current)
+    return _RowOutcome(_result(spec, change, "applied", current))
 
 
 def _deleted_locally(change: Change) -> dict[TableName, frozenset[uuid.UUID]] | None:
     """The rows a delete's client deleted locally along with it, by table, or None when it does not say.
 
-    A list at `MAX_CASCADED_ROWS` counts as not saying: a client cuts a longer list to the
-    cap, and a row cut from it would read as one the client never saw, so the cascade would
-    keep it.
+    Only unfile edges read the list, so a list a client cut to `MAX_CASCADED_ROWS` still
+    counts: a row cut from it is unfiled, which keeps more data than deleting it would.
     """
-    if change.cascaded is None or len(change.cascaded) >= MAX_CASCADED_ROWS:
+    if change.cascaded is None:
         return None
     named: dict[TableName, set[uuid.UUID]] = defaultdict(set)
     for ref in change.cascaded:
@@ -744,15 +939,17 @@ async def cascade_delete(
 ) -> None:
     """Soft-delete every dependent of the deleted parents, so no live row names a deleted one.
 
-    Each dependent takes `deleted_at = at` and a new `server_seq`, and keeps its own
-    `updated_at`. A dependent's later edits are judged against its own last edit, not the
-    parent's delete: an edit that moved it to a live parent before the delete applies and
-    brings it back, and a replay of a write it already holds stays a no-op.
+    Each dependent takes `deleted_at = at`, a new `server_seq`, and its table's
+    `cascade_values`, and keeps its own `updated_at`. A dependent's later edits are judged
+    against its own last edit, not the parent's delete: an edit that moved it to a live
+    parent before the delete applies and brings it back, and a replay of a write it already
+    holds stays a no-op.
 
     Grandchildren are marked before their parents. A dependent the parent names in one of
     its table's unfiled columns is unfiled instead, with its own dependents, when its
     table's rules keep it, such as a recording whose original a waiting piece still needs,
-    or when its own last edit is newer than the delete.
+    or when its own last edit is newer than the delete. An unfiled row remembers the parent
+    in its table's unfiled-from columns, so the parent's revival files it back.
     Unfiling runs before any row is marked, so an unfiled row's dependents drop out of the
     walk.
 
@@ -765,7 +962,7 @@ async def cascade_delete(
         deleted_locally: The rows the deleting client deleted along with the parents, by
             table, or None to delete every one. A row directly under a parent in an unfiled
             column that it leaves out is unfiled with its dependents, since the client never
-            saw it there.
+            saw it there. Rows under every other column are deleted whatever it holds.
     """
     links = _descendant_links(spec, parent_ids, user_id)
     for link in links:
@@ -791,7 +988,7 @@ async def cascade_delete(
                 model.deleted_at.is_(None),
                 or_(*conditions),
             )
-            .values({link.fk_column: None, "server_seq": next_server_seq()})
+            .values(**unfile_values(link.spec, link.fk_column), server_seq=next_server_seq())
         )
     for link in links:
         model: Any = link.spec.model
@@ -802,7 +999,68 @@ async def cascade_delete(
                 deleted_at=at,
                 server_seq=next_server_seq(),
                 **scrub_values(link.spec),
+                **cascade_values(link.spec),
             )
+        )
+
+
+def _left_live(
+    entries: list[tuple[int, Change]], results: Mapping[int, ChangeResult]
+) -> list[uuid.UUID]:
+    """The rows a push group's changes name that its results leave live.
+
+    A row's latest state is the one its group wrote last, the result with the highest
+    server_seq, so a later change to the same row in the group decides it.
+    """
+    latest: dict[uuid.UUID, Any] = {}
+    for index, change in entries:
+        result = results[index]
+        if result.status == "invalid":
+            continue
+        row: Any = cast("Any", result).row
+        held = latest.get(change.id)
+        if held is None or row.server_seq >= held.server_seq:
+            latest[change.id] = row
+    return [row_id for row_id, row in latest.items() if row.deleted_at is None]
+
+
+async def _refile_under_live_parents(
+    session: AsyncSession,
+    spec: TableSpec,
+    entries: list[tuple[int, Change]],
+    results: Mapping[int, ChangeResult],
+    user_id: uuid.UUID,
+) -> None:
+    """File each live row back under the parent whose delete unfiled it, now that it is live.
+
+    Call this after a push group's changes apply, with their results. A parent that comes
+    back leaves it live, and a row whose unfiled-from column still names it has taken no
+    write since the unfile but one stored unfiled under that same deleted parent: every
+    other write clears that column. The rows take a new server_seq so every device
+    pulls them filed, and keep their updated_at, since the refile is no device's edit.
+    """
+    refiled = [
+        (TABLES[edge["child"]], edge["column"])
+        for edge in cascade_edges()
+        if edge["parent"] == spec.name
+        and edge["action"] == "unfile"
+        and edge["column"] in TABLES[edge["child"]].unfiled_from
+    ]
+    parent_ids = _left_live(entries, results) if refiled else []
+    if not parent_ids:
+        return
+    for child, column in refiled:
+        refile = refile_values(child, column)
+        model: Any = child.model
+        await session.execute(
+            update(model)
+            .where(
+                refile[column] == any_uuid(parent_ids),
+                getattr(model, column).is_(None),
+                model.deleted_at.is_(None),
+                child.owned_by(user_id),
+            )
+            .values(**refile, server_seq=next_server_seq())
         )
 
 
@@ -830,49 +1088,94 @@ def _left_out(
     return model.id != all_uuid(deleted_locally.get(link.spec.name, frozenset()))
 
 
-async def _resend_live_descendants(
+async def _resend_related(
     session: AsyncSession, user_id: uuid.UUID, changes: list[Change], results: list[ChangeResult]
 ) -> None:
-    """Bump server_seq on every live descendant of a row whose delete came back stale.
+    """Bump server_seq on the live rows a client holds wrongly after its own changes.
+
+    A client's local cascade guesses the server's, and no pull sends a row back until its
+    server_seq moves. A change that came back invalid wrote nothing, so it resends nothing.
+    Each table's rows are bumped in one statement.
+    """
+    answered = [
+        (change, result)
+        for change, result in zip(changes, results, strict=True)
+        if result.status != "invalid"
+    ]
+    matches: dict[TableName, list[ColumnElement[bool]]] = defaultdict(list)
+    for found in (
+        _stale_delete_descendants(answered, user_id),
+        _named_cascaded_rows(answered),
+        _rows_filed_under_kept(answered),
+    ):
+        for table, condition in found:
+            matches[table].append(condition)
+    for table in TABLE_ORDER:
+        if conditions := matches.get(table):
+            await _resend_live(session, TABLES[table], or_(*conditions), user_id)
+
+
+def _stale_delete_descendants(
+    answered: list[tuple[Change, ChangeResult]], user_id: uuid.UUID
+) -> list[tuple[TableName, ColumnElement[bool]]]:
+    """Match every descendant of a row whose delete came back stale, by table.
 
     Only a delete from a client that names no cascaded rows counts: that client tombstoned
-    every descendant along with the row, and pulls them live again only when their
-    server_seq moves. A client that names them gets exactly those back from
-    `_resend_cascaded`.
+    every descendant along with the row.
     """
-    stale: dict[TableName, set[uuid.UUID]] = defaultdict(set)
-    for change, result in zip(changes, results, strict=True):
+    parents: dict[TableName, set[uuid.UUID]] = defaultdict(set)
+    for change, result in answered:
         if change.op == "delete" and result.status == "stale" and change.cascaded is None:
-            stale[change.table].add(change.id)
-    for table in TABLE_ORDER:
-        if parent_ids := stale.get(table):
-            for link in _descendant_links(TABLES[table], parent_ids, user_id):
-                model: Any = link.spec.model
-                await _resend_live(session, link.spec, model.id.in_(link.ids), user_id)
+            parents[change.table].add(change.id)
+    found: list[tuple[TableName, ColumnElement[bool]]] = []
+    for table, parent_ids in parents.items():
+        for link in _descendant_links(TABLES[table], parent_ids, user_id):
+            model: Any = link.spec.model
+            found.append((link.spec.name, model.id.in_(link.ids)))
+    return found
 
 
-async def _resend_cascaded(
-    session: AsyncSession, user_id: uuid.UUID, changes: list[Change], results: list[ChangeResult]
-) -> None:
-    """Bump server_seq on each live row a change names as deleted locally along with it.
+def _named_cascaded_rows(
+    answered: list[tuple[Change, ChangeResult]],
+) -> list[tuple[TableName, ColumnElement[bool]]]:
+    """Match each row a change names as deleted locally along with it, by table.
 
-    A device's local cascade guesses the server's. When another device has moved a row
-    out of the deleted tree, the server keeps it live while the device holds it deleted,
-    and no pull would send it back. A change that came back invalid wrote nothing, so its
-    refs are ignored, as are refs to tables a device neither pushes nor pulls as live rows.
+    Another device may have moved the row out of the deleted tree, so the server keeps it
+    live. Tables a device neither pushes nor pulls as live rows are skipped.
     """
     named: dict[TableName, set[uuid.UUID]] = defaultdict(set)
-    for change, result in zip(changes, results, strict=True):
-        if result.status != "invalid":
-            for ref in change.cascaded or ():
-                named[ref.table].add(ref.id)
-    for table in TABLE_ORDER:
+    for change, _ in answered:
+        for ref in change.cascaded or ():
+            named[ref.table].add(ref.id)
+    found: list[tuple[TableName, ColumnElement[bool]]] = []
+    for table, ids in named.items():
         spec = TABLES[table]
-        ids = named.get(table)
-        if not ids or not spec.pushable or not spec.pulled or spec.append_only:
-            continue
-        model: Any = spec.model
-        await _resend_live(session, spec, model.id == any_uuid(ids), user_id)
+        if spec.pushable and spec.pulled and not spec.append_only:
+            model: Any = spec.model
+            found.append((table, model.id == any_uuid(ids)))
+    return found
+
+
+def _rows_filed_under_kept(
+    answered: list[tuple[Change, ChangeResult]],
+) -> list[tuple[TableName, ColumnElement[bool]]]:
+    """Match the rows filed, in an unfiled column, under a row a cascading change left live.
+
+    A client that sends `cascaded` unfiled these rows locally without queuing a change. When
+    its change leaves the row live, such as a stale delete or an upsert in place of a queued
+    delete, the server keeps them filed.
+    """
+    kept: dict[TableName, set[uuid.UUID]] = defaultdict(set)
+    for change, result in answered:
+        if change.cascaded is not None and cast("Any", result).row.deleted_at is None:
+            kept[change.table].add(change.id)
+    found: list[tuple[TableName, ColumnElement[bool]]] = []
+    for edge in cascade_edges():
+        parent_ids = kept.get(edge["parent"])
+        if parent_ids and edge["action"] == "unfile":
+            model: Any = TABLES[edge["child"]].model
+            found.append((edge["child"], getattr(model, edge["column"]) == any_uuid(parent_ids)))
+    return found
 
 
 async def _resend_live(

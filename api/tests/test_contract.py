@@ -213,3 +213,26 @@ def test_export_is_the_openapi_document_with_a_trailing_newline() -> None:
 def test_openapi_publishes_each_constant(name: str, value: object) -> None:
     schema = create_app().openapi()["components"]["schemas"][name]
     assert schema["const"] == value
+
+
+def test_openapi_publishes_the_cascade_edges_with_recordings_unfiled_under_a_tune() -> None:
+    edges = create_app().openapi()["components"]["schemas"]["CascadeEdges"]["const"]
+    assert {
+        "parent": "tunes",
+        "child": "recordings",
+        "column": "tune_id",
+        "action": "unfile",
+    } in edges
+    assert {"parent": "tunes", "child": "scans", "column": "tune_id", "action": "delete"} in edges
+    assert {
+        "parent": "recordings",
+        "child": "recording_loops",
+        "column": "recording_id",
+        "action": "delete",
+    } in edges
+    assert {
+        "parent": "user_tunes",
+        "child": "list_items",
+        "column": "user_tune_id",
+        "action": "delete",
+    } in edges

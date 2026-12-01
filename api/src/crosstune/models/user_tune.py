@@ -9,6 +9,7 @@ from datetime import (
 )
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -59,3 +61,13 @@ class UserTune(SyncColumns, Base):
     # No foreign keys: clients ignore a pin whose row is missing, deleted, or under another tune.
     play_recording_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     play_link_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # Server-only: true while the row is deleted by its tune's delete, so a later tune edit
+    # brings back only a user tune the tune's delete removed, never one removed on its own.
+    deleted_with_tune: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Server-only: the row's updated_at from before the first re-send that wrote it, raised
+    # by a stale edit over the live row, and null after an applied edit, a direct delete, or
+    # a stamp move by a change that is not a re-send. A delete of the user tune by its own
+    # id is judged against it, so a re-send for a tune's revival never outlasts that delete.
+    resent_over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

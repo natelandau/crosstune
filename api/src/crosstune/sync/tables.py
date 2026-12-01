@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict
 
-from sqlalchemy import case, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import object_mapper
 
 from crosstune.models import (
@@ -71,6 +71,22 @@ if TYPE_CHECKING:
     from crosstune.vocabulary import TableName
 
 
+CascadeAction = Literal["delete", "unfile"]
+
+
+class CascadeEdge(TypedDict):
+    """One parent-to-child step a client's delete walks.
+
+    action is "delete" when the delete tombstones the child, or "unfile" when it keeps the
+    child and clears `column` in place.
+    """
+
+    parent: TableName
+    child: TableName
+    column: str
+    action: CascadeAction
+
+
 # Columns that must hold text or a URL scrub to these, so a tombstone still passes its row schema.
 TOMBSTONE_TEXT = "deleted"
 
@@ -114,6 +130,22 @@ class TableSpec:
     pushable is False for a table only the server writes; a push to it is refused.
     scrub maps each content column to the value a delete writes over it, in the same update
     that sets the tombstone. A value may be a SQL expression.
+    deleted_by_parent_column names a server-only boolean column that a parent's cascade sets
+    true and every live write or direct delete sets false, which tells a row its parent's
+    delete removed from one deleted on its own.
+    resent_over_column names a server-only timestamp column that holds, while set, the
+    newest stamp of a write other than a re-send that the row reflects or outlasted. An
+    applied re-send sets it to the row's updated_at from before the first re-send. A stale
+    upsert that is not a re-send raises it to its own stamp over a live row. An applied
+    upsert that is not a re-send, a direct delete, and a stamp move by a change that is not
+    a re-send clear it. A delete of the row by its own id is judged against it while it is
+    set, so a re-send never outlasts a delete the musician made before it.
+    unfiled_from maps one of the table's unfiled columns to the server-only column that
+    names the parent whose delete unfiled the row. A parent's cascade and a push stored
+    unfiled under a deleted parent set them. Every other applied write, a delete, and the
+    refile clear them. When the parent comes back live, every live row still unfiled from
+    it is filed under it again, so the musician's filing survives the delete in every push
+    order.
     """
 
     name: TableName
@@ -133,6 +165,9 @@ class TableSpec:
     owns_files: bool = False
     pushable: bool = True
     scrub: Mapping[str, Any] = field(default_factory=dict)
+    deleted_by_parent_column: str | None = None
+    resent_over_column: str | None = None
+    unfiled_from: Mapping[str, str] = field(default_factory=dict)
 
     def owned_by(self, user_id: uuid.UUID) -> ColumnElement[bool]:
         """A filter matching the stored rows of this table that `user_id` owns."""
@@ -143,10 +178,160 @@ class TableSpec:
         # list_items carry no owner; scope through the owning list.
         return model.list_id.in_(select(List.id).where(List.user_id == user_id))
 
+    def row_owned_by(self, row: object, user_id: uuid.UUID) -> bool:
+        """Whether a loaded row of this table names `user_id` in its owner column.
+
+        Call this on a row read by id, which a caller must not act on for another account.
+
+        Raises:
+            ValueError: If the table has no owner column, so ownership needs its parent.
+        """
+        if self.owner_column is None:
+            msg = f"{self.name} has no owner column; check ownership through its parent"
+            raise ValueError(msg)
+        return getattr(row, self.owner_column) == user_id
+
 
 def scrub_values(spec: TableSpec) -> dict[str, Any]:
     """The column values a delete of `spec`'s rows writes over their content."""
     return dict(spec.scrub)
+
+
+def live_values(spec: TableSpec) -> dict[str, Any]:
+    """The server-only column values every write that leaves one of `spec`'s rows live sets.
+
+    A re-send's update writes `resent_update_values` over these.
+    """
+    values: dict[str, Any] = {}
+    if spec.deleted_by_parent_column is not None:
+        values[spec.deleted_by_parent_column] = False
+    if spec.resent_over_column is not None:
+        values[spec.resent_over_column] = None
+    values.update(_cleared_unfiled_from(spec))
+    return values
+
+
+def _cleared_unfiled_from(spec: TableSpec) -> dict[str, Any]:
+    """The values that forget which parent's delete unfiled a row of `spec`."""
+    return dict.fromkeys(spec.unfiled_from.values())
+
+
+def unfile_values(spec: TableSpec, column: str) -> dict[str, Any]:
+    """The values a parent's cascade writes on a row it unfiles from `column`.
+
+    The unfiled-from parent reads the column as stored before the update clears it.
+    """
+    values: dict[str, Any] = {column: None}
+    parent_column = spec.unfiled_from.get(column)
+    if parent_column is not None:
+        # The model varies by table, so its columns aren't statically known here.
+        model: Any = spec.model
+        values[parent_column] = getattr(model, column)
+    return values
+
+
+def stored_unfiled_values(spec: TableSpec, column: str, parent_id: uuid.UUID) -> dict[str, Any]:
+    """The values a push writes when it stores `column` null because `parent_id` is deleted.
+
+    Args:
+        spec: The pushed table.
+        column: The unfiled column the push named the deleted parent in.
+        parent_id: The deleted parent.
+    """
+    parent_column = spec.unfiled_from.get(column)
+    return {} if parent_column is None else {parent_column: parent_id}
+
+
+def refile_values(spec: TableSpec, column: str) -> dict[str, Any]:
+    """The values that file a row back under the parent its unfiled-from column names.
+
+    Empty when `column` remembers no parent.
+    """
+    parent_column = spec.unfiled_from.get(column)
+    if parent_column is None:
+        return {}
+    # The model varies by table, so its columns aren't statically known here.
+    model: Any = spec.model
+    return {column: getattr(model, parent_column), parent_column: None}
+
+
+def resent_update_values(spec: TableSpec) -> dict[str, Any]:
+    """The server-only column values a re-send's upsert writes when it updates a stored row.
+
+    Each is a SQL expression over the stored row, so it reads the row as it was before the
+    update. A second re-send keeps the stamp the first one stored.
+    """
+    column = spec.resent_over_column
+    if column is None:
+        return {}
+    # The model varies by table, so its columns aren't statically known here.
+    model: Any = spec.model
+    return {column: func.coalesce(getattr(model, column), model.updated_at)}
+
+
+def stale_upsert_values(
+    spec: TableSpec, row: SyncedRow, *, change_at: datetime, resent: bool
+) -> dict[str, Any]:
+    """The server-only column values a stale upsert writes over the stored `row`.
+
+    An edit that loses to a re-sent copy still counts against later deletes, so it raises
+    the stamp a delete is judged against to its own. Empty when there is nothing to write.
+
+    Args:
+        spec: The upserted table.
+        row: The stored row the upsert lost to.
+        change_at: The upsert's updated_at.
+        resent: Whether the upsert is a re-send.
+    """
+    column = spec.resent_over_column
+    if column is None or resent or row.deleted_at is not None:
+        return {}
+    resent_over_at: datetime | None = getattr(row, column)
+    if resent_over_at is None or resent_over_at >= change_at:
+        return {}
+    return {column: change_at}
+
+
+def stamp_values(spec: TableSpec, *, resent: bool) -> dict[str, Any]:
+    """The server-only column values a change writes when it moves a row's stamp forward.
+
+    The moved stamp is newer than every write the row reflects, so a change that is not a
+    re-send clears the re-send stamp, and a re-send records the stamp from before it, as
+    its write would.
+    """
+    if resent:
+        return resent_update_values(spec)
+    column = spec.resent_over_column
+    return {} if column is None else {column: None}
+
+
+def delete_judged_at(spec: TableSpec, row: SyncedRow) -> datetime:
+    """The stamp a delete of the live `row` by its own id must not be older than to apply.
+
+    The row's updated_at, or the stamp from before a re-send wrote the row while the
+    table's resent column holds one.
+    """
+    column = spec.resent_over_column
+    resent_over_at: datetime | None = None if column is None else getattr(row, column)
+    return row.updated_at if resent_over_at is None else resent_over_at
+
+
+def direct_delete_values(spec: TableSpec) -> dict[str, Any]:
+    """The server-only column values a delete of one of `spec`'s rows by its own id writes.
+
+    A direct delete newer than the stored row writes them over a row already deleted too,
+    so the latest delete decides whether the row's parent removed it and clears a re-send's
+    stamp.
+    """
+    return live_values(spec)
+
+
+def cascade_values(spec: TableSpec) -> dict[str, Any]:
+    """The server-only column values a parent's cascade writes on `spec`'s rows it deletes."""
+    values = _cleared_unfiled_from(spec)
+    if spec.deleted_by_parent_column is not None:
+        values[spec.deleted_by_parent_column] = True
+    return values
 
 
 # Parents before children, so a batch that creates a tune and its links applies in one pass.
@@ -214,6 +399,8 @@ TABLES: dict[TableName, TableSpec] = {
         absent_parents=frozenset({"play_recording_id", "play_link_id"}),
         children=(("list_items", "user_tune_id"),),
         scrub={"learned_from": None, "notes": None},
+        deleted_by_parent_column="deleted_with_tune",
+        resent_over_column="resent_over_at",
     ),
     "lists": TableSpec(
         "lists",
@@ -295,6 +482,8 @@ TABLES: dict[TableName, TableSpec] = {
             # An imported recording keeps a URL so ck_recordings_origin_url still holds.
             "origin_url": case((Recording.origin_url.is_(None), None), else_=TOMBSTONE_URL),
         },
+        resent_over_column="resent_over_at",
+        unfiled_from={"tune_id": "unfiled_from_tune_id"},
     ),
     "scans": TableSpec(
         "scans",
@@ -377,6 +566,7 @@ assert all(  # noqa: S101
     spec.deleted_parents | spec.absent_parents | spec.unfiled_parents
     <= {column for column, _ in spec.parents}
     and not spec.deleted_parents & spec.unfiled_parents
+    and spec.unfiled_from.keys() <= spec.unfiled_parents
     for spec in TABLES.values()
 )
 
@@ -384,3 +574,21 @@ assert all(  # noqa: S101
 def row_to_dict(obj: object) -> dict[str, Any]:
     """Every mapped column of an ORM row, ready for jsonable_encoder."""
     return {attr.key: getattr(obj, attr.key) for attr in object_mapper(obj).column_attrs}
+
+
+def cascade_edges() -> list[CascadeEdge]:
+    """List the steps a client's delete walks, parents first, for the client to cascade from.
+
+    A child whose column is in its `unfiled_parents` outlives the parent's delete, so the
+    edge to it unfiles instead of deleting.
+    """
+    return [
+        CascadeEdge(
+            parent=table,
+            child=child,
+            column=column,
+            action="unfile" if column in TABLES[child].unfiled_parents else "delete",
+        )
+        for table in TABLE_ORDER
+        for child, column in TABLES[table].children
+    ]
