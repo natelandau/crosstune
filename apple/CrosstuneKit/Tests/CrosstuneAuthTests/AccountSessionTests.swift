@@ -1,9 +1,10 @@
 import AuthenticationServices
 import CrosstuneAPI
 import CrosstuneAnalytics
+import CrosstuneDiagnostics
 import CrosstuneStore
 import CrosstuneSync
-import CrosstuneTestSupport
+@_spi(Testing) import CrosstuneTestSupport
 import Foundation
 import GRDB
 import HTTPTypes
@@ -1373,6 +1374,30 @@ private struct FixedToken: TokenProvider {
     _ = try await client.deleteMeV1MeDelete()
 
     #expect(sink.calls == [.capture("account_created", ["trial": .bool(true)])])
+}
+
+/// Answers every request with a 500 that names its trace.
+private struct ServerErrorTransport: ClientTransport {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var fields = HTTPFields()
+        fields[HTTPField.Name("X-Trace-ID")!] = "trace-1"
+        return (HTTPResponse(status: .internalServerError, headerFields: fields), nil)
+    }
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func notesAServerErrorAndItsTraceForDiagnostics() async throws {
+    let sink = RecordingDiagnosticsSink()
+    let client = AccountSession.makeClient(
+        origin: URL(string: "https://api.example.com")!, tokens: FixedToken(), clientVersion: "0.7.0",
+        analytics: .noop, diagnostics: sink.client, transport: ServerErrorTransport(), onUnauthorized: {},
+        onAccountDeleted: {}, onUpdateRequired: {})
+
+    _ = try? await client.deleteMeV1MeDelete()
+
+    #expect(sink.serverErrors == [ServerErrorNote(status: 500, traceID: "trace-1")])
 }
 
 /// Answers every request with a 426, counting them.

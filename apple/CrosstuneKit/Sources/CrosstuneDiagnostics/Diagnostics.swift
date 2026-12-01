@@ -42,6 +42,9 @@ public enum DiagnosticEvent: String, Sendable, CaseIterable {
     func breadcrumb(event: DiagnosticEvent)
     /// Sends `warning` on its own, for a problem that left no error to report.
     func warn(_ warning: DiagnosticWarning)
+    /// Notes an API answer of 500 or above and the API's trace for it, so a later error report
+    /// points at the API's event.
+    func breadcrumb(serverError status: Int, traceID: String?)
 }
 
 /// Drops every call.
@@ -50,6 +53,7 @@ struct NoopDiagnosticsSink: DiagnosticsSink {
     func breadcrumb(screen: Screen) {}
     func breadcrumb(event: DiagnosticEvent) {}
     func warn(_ warning: DiagnosticWarning) {}
+    func breadcrumb(serverError status: Int, traceID: String?) {}
 }
 
 /// The app's one way to report an error that left a feature failed. The app makes one with
@@ -79,6 +83,11 @@ public struct DiagnosticsClient: Sendable {
     /// Reports `warning`, for a problem worth a look that failed no feature.
     public func warn(_ warning: DiagnosticWarning) {
         sink.warn(warning)
+    }
+
+    /// Notes an API answer of 500 or above, with the API's trace ID from its `X-Trace-ID` header.
+    public func serverError(status: Int, traceID: String?) {
+        sink.breadcrumb(serverError: status, traceID: traceID)
     }
 
     /// Whether this client reports nothing, for tests of `Diagnostics.start`.

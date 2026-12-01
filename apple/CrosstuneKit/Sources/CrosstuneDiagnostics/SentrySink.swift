@@ -66,6 +66,18 @@ struct SentrySink: DiagnosticsSink {
         SentrySDK.addBreadcrumb(crumb)
     }
 
+    func breadcrumb(serverError status: Int, traceID: String?) {
+        SentrySDK.addBreadcrumb(Self.breadcrumb(serverError: status, traceID: traceID))
+    }
+
+    /// The breadcrumb for an API answer of `status`, naming the API's trace so its event can be
+    /// found from this report. It carries no URL.
+    static func breadcrumb(serverError status: Int, traceID: String?) -> Breadcrumb {
+        let crumb = Breadcrumb(level: .error, category: "api")
+        crumb.message = traceID.map { "API \(status), trace \($0)" } ?? "API \(status)"
+        return crumb
+    }
+
     func warn(_ warning: DiagnosticWarning) {
         SentrySDK.capture(event: Self.event(for: warning))
     }
