@@ -37,7 +37,6 @@ from tests.sync_scenarios import (
     offline_merges,
     rows_a_resend_brings_back_after_a_direct_delete,
     rows_a_revival_resend_overwrites,
-    rows_changed_structurally_on_many_devices,
     rows_raced_by_delete_and_newer_edit,
     run_offline_edits,
     run_scenario,
@@ -45,6 +44,7 @@ from tests.sync_scenarios import (
     settle,
     shared_edits,
     shared_rows,
+    split_parents_raced_on_many_devices,
     tunes_a_bring_back_keeps_after_a_direct_user_tune_delete,
 )
 
@@ -500,8 +500,7 @@ THREE_DEVICES_CHANGE_ONE_ROW = OfflineMerge(
 
 # Devices b and c each split the shared trimmed recording, and a, which pulled neither split,
 # trims it later. a's newer trim lands first in both orders, so both splits arrive stale, and
-# the parent keeps whichever arrives first while the other's piece fails. All three change the
-# split recording, so the property skips it and its pieces.
+# the parent keeps c's later split in either order while b's piece fails.
 THREE_DEVICES_SPLIT_ONE_ROW = OfflineMerge(
     shared=shared_edits(),
     offline=[
@@ -510,6 +509,53 @@ THREE_DEVICES_SPLIT_ONE_ROW = OfflineMerge(
         Edit(device=0, action="trim_recording", pick=1, value=1),
     ],
     orders=((0, 1, 2), (0, 2, 1)),
+)
+
+# As above, but a's trim ends past b's first cut and before c's. When b's split arrives first
+# it narrows the parent to its own cut, and c's later split cannot restore a's end.
+TWO_SPLITS_AND_A_WIDER_TRIM = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=1, action="split_recording", pick=1, value=1),
+        Edit(device=2, action="split_recording", pick=1, value=0),
+        Edit(device=0, action="trim_recording", pick=1, value=6),
+    ],
+    orders=((0, 1, 2), (0, 2, 1)),
+)
+
+# Devices b and c move the second shared recording, to the first tune and out of every tune,
+# and a trims it later. The newest write decides it in every order.
+TWO_MOVES_AND_A_TRIM = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=1, action="refile_recording", pick=1, value=0),
+        Edit(device=2, action="refile_recording", pick=1, value=2),
+        Edit(device=0, action="trim_recording", pick=1, value=1),
+    ],
+    orders=((0, 1, 2), (2, 1, 0)),
+)
+
+# Three devices move one recording to three places. The newest move wins in every order.
+THREE_MOVES_OF_ONE_ROW = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="refile_recording", pick=1, value=0),
+        Edit(device=1, action="refile_recording", pick=1, value=2),
+        Edit(device=2, action="refile_recording", pick=1, value=1),
+    ],
+    orders=((0, 1, 2), (1, 2, 0)),
+)
+
+# Device b moves a recording, a trims it, and c deletes it. The delete is newest, so the
+# recording ends deleted in every order.
+MOVE_TRIM_AND_DELETE_OF_ONE_ROW = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=1, action="refile_recording", pick=1, value=0),
+        Edit(device=0, action="trim_recording", pick=1, value=1),
+        Edit(device=2, action="delete_recording", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
 )
 
 # Device a deletes both shared tunes, unfiling the second tune's recording; b deletes that
@@ -575,7 +621,7 @@ class MergeResults:
     first: ComparableRows
     second: ComparableRows
     raced_dependents: frozenset[tuple[str, str]]
-    structural_on_many_devices: frozenset[tuple[str, str]]
+    trim_of_raced_split_parents: frozenset[tuple[str, str]]
     overwritten_by_resend: frozenset[tuple[str, str]]
     brought_back_after_direct_delete: frozenset[tuple[str, str]]
     kept_by_bring_back_after_direct_delete: frozenset[tuple[str, str]]
@@ -591,18 +637,29 @@ async def _merge_in_both_orders(client, auth_headers, merge: OfflineMerge) -> Me
     overwritten = rows_a_revival_resend_overwrites(run.devices, merge.orders)
     brought_back = rows_a_resend_brings_back_after_a_direct_delete(run.devices, merge.orders)
     kept_tunes = tunes_a_bring_back_keeps_after_a_direct_user_tune_delete(run.devices, merge.orders)
-    structural_on_many_devices = rows_changed_structurally_on_many_devices(run.devices, shared)
+    raced_split_parents = split_parents_raced_on_many_devices(run.devices, shared)
     first_run = await _settled_run(client, run, log, first_order)
     run, log, _ = await _edit_offline(client, auth_headers, merge)
     second_run = await _settled_run(client, run, log, second_order)
     resent = first_run.resent | second_run.resent
     first, second = first_run.comparable(resent), second_run.comparable(resent)
+    trimmed_split_parents = frozenset(
+        key
+        for key in raced_split_parents
+        if _differing_fields(first.get(key), second.get(key)) <= _TRIM_FIELDS
+    )
     return MergeResults(
         first=first,
         second=second,
         raced_dependents=_dependents(roots=raced.roots, states=(first, second))
         | raced.added_under_revived_tunes,
-        structural_on_many_devices=structural_on_many_devices,
+        # The server clamps a recording's loops to its trim, so they follow the trim.
+        trim_of_raced_split_parents=trimmed_split_parents
+        | frozenset(
+            key
+            for key in _dependents(roots=trimmed_split_parents, states=(first, second))
+            if key[0] == "recording_loops"
+        ),
         overwritten_by_resend=overwritten,
         brought_back_after_direct_delete=brought_back,
         kept_by_bring_back_after_direct_delete=kept_tunes
@@ -683,6 +740,17 @@ def _names(value: Any) -> list[Any]:
     return value if isinstance(value, list) else [value]
 
 
+_TRIM_FIELDS = frozenset({"trim_start_ms", "trim_end_ms"})
+
+
+def _differing_fields(first: dict[str, Any] | None, second: dict[str, Any] | None) -> set[str]:
+    if first is None or second is None:
+        return {"row"}
+    return {
+        field for field in first.keys() | second.keys() if first.get(field) != second.get(field)
+    }
+
+
 def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str, str]]:
     return sorted(key for key in first.keys() | second.keys() if first.get(key) != second.get(key))
 
@@ -693,6 +761,10 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
 @example(merge=CHILD_OF_A_REVIVED_TUNE)
 @example(merge=THREE_DEVICES_CHANGE_ONE_ROW)
 @example(merge=THREE_DEVICES_SPLIT_ONE_ROW)
+@example(merge=TWO_SPLITS_AND_A_WIDER_TRIM)
+@example(merge=TWO_MOVES_AND_A_TRIM)
+@example(merge=THREE_MOVES_OF_ONE_ROW)
+@example(merge=MOVE_TRIM_AND_DELETE_OF_ONE_ROW)
 @example(merge=THREE_DEVICES_DELETE_AND_EDIT_ONE_ROW)
 @example(merge=SPLIT_OF_A_WAITING_PIECE)
 @example(merge=TRIM_OF_AN_UNPULLED_SPLIT)
@@ -737,13 +809,13 @@ async def test_offline_edits_merge_the_same_in_any_push_order(
         "tunes a bring-back keeps after a direct user tune delete",
         results.kept_by_bring_back_after_direct_delete,
     )
-    # Three devices writing one row offline, one of them moving, splitting, or deleting it, or
-    # deleting a recording or loop by cascade, leave a result that depends on which writes each
-    # later one is judged against. A known gap, which the agreement property still covers.
-    _count_skips("rows three devices changed, one structurally", results.structural_on_many_devices)
+    # Two splits of one recording among three writers: a losing split that arrives first narrows
+    # the parent's trim, and the trim it replaced is not kept. Only the trim, and the loops it
+    # clamps, may differ.
+    _count_skips("trims of split parents three devices raced", results.trim_of_raced_split_parents)
     skipped = (
         results.raced_dependents
-        | results.structural_on_many_devices
+        | results.trim_of_raced_split_parents
         | results.overwritten_by_resend
         | results.brought_back_after_direct_delete
         | results.kept_by_bring_back_after_direct_delete
@@ -769,16 +841,16 @@ def _count_skips(reason: str, skipped: frozenset[tuple[str, str]]) -> None:
     ("merge", "exemption", "skipped_rows"),
     [
         pytest.param(
+            TWO_SPLITS_AND_A_WIDER_TRIM,
+            "trim_of_raced_split_parents",
+            "the split recording's trim",
+            id="two-splits-and-a-wider-trim",
+        ),
+        pytest.param(
             CHILD_OF_A_REVIVED_TUNE,
             "raced_dependents",
             "the link a third device added",
             id="child-of-a-revived-tune",
-        ),
-        pytest.param(
-            THREE_DEVICES_SPLIT_ONE_ROW,
-            "structural_on_many_devices",
-            "the split recording and its pieces",
-            id="three-devices-split",
         ),
         pytest.param(
             RESEND_OVER_A_NEWER_EDIT,

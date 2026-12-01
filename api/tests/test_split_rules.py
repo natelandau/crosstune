@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,11 +12,12 @@ from sqlalchemy import select
 from crosstune.models import Recording, User
 from crosstune.recordings.split_rules import (
     keeps_files,
+    later_split,
     latest_split_pieces,
     split_holds_original,
     split_ready_to_complete,
 )
-from tests.helpers import T0, uid
+from tests.helpers import T0, T1, uid, uuid7_at
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -196,3 +198,66 @@ async def test_the_hold_and_the_kept_files_agree(session, state, deleted, holds)
     )
     assert await split_holds_original(session, parent) is holds
     assert (kept is not None) is (holds or not deleted)
+
+
+_LOW, _HIGH = bytes(10), b"\xff" * 10
+
+
+@pytest.mark.parametrize(
+    ("pushed", "pushed_by", "stored", "stored_by", "pushed_wins"),
+    [
+        pytest.param(uuid7_at(T1), T1, uuid7_at(T0), T0, True, id="pushed made later"),
+        pytest.param(uuid7_at(T0), T0, uuid7_at(T1), T1, False, id="stored made later"),
+        pytest.param(
+            uuid7_at(T0, _HIGH), T0, uuid7_at(T0, _LOW), T0, True, id="tie, larger pushed"
+        ),
+        pytest.param(
+            uuid7_at(T0, _LOW), T0, uuid7_at(T0, _HIGH), T0, False, id="tie, larger stored"
+        ),
+        # Web stamps the ID a millisecond after the row, and a later edit sends the same ID.
+        pytest.param(
+            uuid7_at(T0 + timedelta(milliseconds=1), _LOW),
+            T1,
+            uuid7_at(T0 + timedelta(milliseconds=1), _LOW),
+            T0,
+            False,
+            id="same split",
+        ),
+        # A device a day ahead split near T0 server time, so its row's stamp was capped near T0.
+        pytest.param(
+            uuid7_at(T0 + timedelta(minutes=1)),
+            T0 + timedelta(minutes=1),
+            uuid7_at(T0 + timedelta(days=1)),
+            T0,
+            True,
+            id="stored clock ahead",
+        ),
+        pytest.param(
+            uuid7_at(T0 + timedelta(days=1)),
+            T0,
+            uuid7_at(T0 + timedelta(minutes=1)),
+            T0 + timedelta(minutes=1),
+            False,
+            id="pushed clock ahead",
+        ),
+        pytest.param(uuid7_at(T0), T0, uuid.uuid4(), T1, True, id="stored id has no time"),
+        pytest.param(
+            uuid.UUID(int=(0xFFFFFFFFFFFF << 80) | (0x7 << 76) | (0b10 << 62)),
+            T0,
+            uuid7_at(T1),
+            T1,
+            False,
+            id="pushed time past the calendar",
+        ),
+    ],
+)
+def test_later_split_keeps_the_split_made_later(
+    pushed: uuid.UUID,
+    pushed_by: datetime,
+    stored: uuid.UUID,
+    stored_by: datetime,
+    *,
+    pushed_wins: bool,
+) -> None:
+    won = later_split(pushed, pushed_by=pushed_by, stored=stored, stored_by=stored_by)
+    assert won is pushed_wins

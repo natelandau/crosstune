@@ -87,6 +87,20 @@ class IdFactory:
         self._logical[value] = logical
         return value
 
+    def new_split(self, logical: str, at: datetime) -> str:
+        """Return the split ID for `logical`, a UUIDv7 made at `at`, the same ID every time.
+
+        Args:
+            logical: A readable name for the split, such as `"a:split:<stamp>"`.
+            at: When the device made the split.
+
+        Returns:
+            str: A UUIDv7 whose time is `at` and whose random bits come from `logical`.
+        """
+        value = str(helpers.uuid7_at(at, uuid.uuid5(self._namespace, logical).bytes))
+        self._logical[value] = logical
+        return value
+
     def logical(self, value: str) -> str | None:
         """Return the readable name behind an id this factory made, to label failure output.
 

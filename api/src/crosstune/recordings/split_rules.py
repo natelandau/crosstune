@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+import uuid_utils
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import aliased
 
@@ -16,6 +18,55 @@ if TYPE_CHECKING:
 
     from sqlalchemy import ColumnElement, Select
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+# The UUID version whose first 48 bits are the time it was made, in milliseconds.
+_TIMED_UUID_VERSION = 7
+
+
+def is_timed_split_id(split_id: uuid.UUID) -> bool:
+    """Whether a split ID carries the time the split was made, so splits can be ordered.
+
+    Clients create a split's ID as a UUIDv7 at the moment of the split.
+    """
+    return split_id.version == _TIMED_UUID_VERSION
+
+
+def _split_made_at(split_id: uuid.UUID, *, ceiling: datetime) -> datetime:
+    # Capped in milliseconds first: a crafted ID can name a time past what datetime holds.
+    made_ms = min(uuid_utils.UUID(int=split_id.int).timestamp, int(ceiling.timestamp() * 1000))
+    return datetime.fromtimestamp(made_ms / 1000, tz=UTC)
+
+
+def later_split(
+    pushed: uuid.UUID, *, pushed_by: datetime, stored: uuid.UUID, stored_by: datetime
+) -> bool:
+    """Whether a pushed split replaces the stored split of the same recording.
+
+    The split made later wins. Splits made in the same millisecond fall to the larger ID, so
+    every push order keeps the same one. Each split's time is capped at its row's
+    `updated_at`, which the push already capped at server time and which a client stamps no
+    earlier than the split, so a split from a device whose clock runs ahead counts as made no
+    later than its row's latest write. A later edit of the row raises that cap, so such a
+    split can still win or lose by push order. A stored ID with no time loses to any pushed
+    split, which the push requires to be timed.
+
+    Args:
+        pushed: The split a push carries, a UUIDv7.
+        pushed_by: The push's `updated_at`.
+        stored: The split the recording holds.
+        stored_by: The stored recording's `updated_at`.
+
+    Returns:
+        bool: True when `pushed` wins. False for the same split.
+    """
+    if pushed == stored:
+        return False
+    if not is_timed_split_id(stored):
+        return True
+    pushed_at = _split_made_at(pushed, ceiling=pushed_by)
+    stored_at = _split_made_at(stored, ceiling=stored_by)
+    return (pushed_at, pushed) > (stored_at, stored)
 
 
 def latest_split_pieces(
@@ -150,9 +201,10 @@ def _never_cut(parent: Any) -> ColumnElement[bool]:
 
     The job runs only for a parent that carries a split, and a deleted parent still
     waiting for its upload never gets the file to cut from. A waiting piece of another
-    split than the parent's latest is never cut: the push fails such a piece when a newer
-    split replaces its own, and stores one that arrives later already failed. Only a piece
-    stored before its parent carried any split can still be one.
+    split than the parent's latest is never cut: the push fails such a piece when a later
+    split lands on the parent, and stores one of an earlier split already failed. Only a
+    piece of a split made after the parent's latest, whose parent push never arrived, can
+    still be one.
     """
     return or_(
         parent.split_id.is_(None),

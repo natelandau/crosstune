@@ -105,6 +105,28 @@ def uid() -> str:
     return str(uuid.uuid4())
 
 
+def uuid7_at(at: datetime, random_bits: bytes | None = None) -> uuid.UUID:
+    """Build a UUIDv7 whose time is `at`, as clients stamp a split ID at the moment of the split.
+
+    Args:
+        at: The time to put in the ID's first 48 bits, to the millisecond.
+        random_bits: Ten or more bytes for the random fields. Defaults to fresh random bytes.
+
+    Returns:
+        uuid.UUID: The version 7 UUID.
+    """
+    rand = int.from_bytes((random_bits or uuid.uuid4().bytes)[:10])
+    millis = int(at.timestamp() * 1000)
+    rand_a = (rand >> 68) & 0xFFF
+    rand_b = rand & ((1 << 62) - 1)
+    return uuid.UUID(int=(millis << 80) | (0x7 << 76) | (rand_a << 64) | (0b10 << 62) | rand_b)
+
+
+def split_uid(at: datetime) -> str:
+    """Return a random split ID made at `at`."""
+    return str(uuid7_at(at))
+
+
 def settings_uid(clerk_user_id: str) -> str:
     return str(settings_id(clerk_user_id))
 
