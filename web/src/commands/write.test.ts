@@ -43,7 +43,7 @@ describe('writes to one row in one millisecond', () => {
     expect(updated?.updated_at).toBe('2026-09-11T10:00:00.001Z')
     expect((await pendingFor(db, 'tunes', tuneId))?.updated_at).toBe(updated?.updated_at)
 
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     const deleted = await db.tunes.get(tuneId)
     expect(deleted?.updated_at).toBe('2026-09-11T10:00:00.002Z')
     expect(deleted?.deleted_at).toBe(deleted?.updated_at)

@@ -4,6 +4,7 @@ import { readPlan } from '../billing/entitlement'
 import type { SyncApi } from '../api/types'
 import { getStorage } from '../db/meta'
 import { SCAN_REFUSED_ERROR, SCAN_STORAGE_FULL_ERROR, type ScanFile, scansLive } from '../db/scans'
+import { forgetFileDeletes, readFileDeleteStates } from '../db/fileDeletes'
 import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { isAuthFailure, isPlanRefusal, isRetryableRefusal } from './errors'
@@ -108,13 +109,16 @@ async function uploadOne(db: CrosstuneDb, api: SyncApi, id: string): Promise<voi
 
 /** Remove every scan file whose scan, or its tune, was deleted here or elsewhere, or is not here.
  * A captured file goes too: a deleted scan has no tune to come back to, unlike an unfiled
- * recording. */
+ * recording. A scan this device deleted before its image uploaded keeps its file until the
+ * server confirms the delete. */
 export async function dropTombstonedScanFiles(db: CrosstuneDb): Promise<void> {
-  await db.transaction('rw', db.tunes, db.scans, db.scan_files, async () => {
+  await db.transaction('rw', db.tunes, db.scans, db.scan_files, db.outbox, db.meta, async () => {
+    const deletes = await readFileDeleteStates(db, 'scans')
     // Keys only: a file row carries its image.
     const ids = await db.scan_files.toCollection().primaryKeys()
     const live = await scansLive(db, await db.scans.bulkGet(ids))
-    await db.scan_files.bulkDelete(ids.filter((_, i) => !live[i]))
+    await db.scan_files.bulkDelete(ids.filter((id, i) => !live[i] && !deletes.waiting.has(id)))
+    await forgetFileDeletes(db, 'scans', [...deletes.live, ...deletes.confirmed])
   })
 }
 

@@ -31,7 +31,7 @@ export function AddTuneProvider({ children }: { children: ReactNode }) {
         const tune = await db.tunes.get(id)
         if (!tune || tune.deleted_at) return false
         if (await tuneHasWork(db, id)) return true
-        await tuneActions.remove(id)
+        await tuneActions.remove(id, { deleteRecordings: false })
         return false
       })
       if (kept) toast.show(keptMessage(title))

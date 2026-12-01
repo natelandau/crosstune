@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { getMeta, keepLocalUntilSubscribed, META_LOCAL_ONLY_ROWS } from '../db/meta'
 import { pendingFor } from '../db/outbox'
 import { sortScans } from '../db/scans'
 import type { CrosstuneDb } from '../db/schema'
@@ -85,12 +86,14 @@ describe('scan commands', () => {
     expect(await db.scans.bulkGet(others)).toEqual(before)
   })
 
-  it('delete queues a tombstone and keeps the file until the transfer pass drops it', async () => {
+  it('delete queues a tombstone, keeps the unsent file, and releases the local-only hold', async () => {
     const [a, b] = await addScans(db, TUNE, scans(2))
+    await keepLocalUntilSubscribed(db, [a!, b!])
     await deleteScan(db, a!)
     expect((await db.scans.get(a!))?.deleted_at).not.toBeNull()
     expect(await pendingFor(db, 'scans', a!)).toMatchObject({ op: 'delete' })
     expect(await db.scan_files.get(a!)).toBeDefined()
+    expect(await getMeta<string[]>(db, META_LOCAL_ONLY_ROWS, [])).toEqual([b])
     expect(await order()).toEqual([b])
   })
 

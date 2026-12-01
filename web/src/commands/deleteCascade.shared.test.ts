@@ -1,22 +1,23 @@
-import { afterEach, beforeEach, vi } from 'vitest'
-import type { CrosstuneDb } from '../db/schema'
+import { afterEach, vi } from 'vitest'
+import type { SyncTableName } from '../db/types'
 import { openTestDb } from '../test/db'
 import { describeSharedCases, loadSharedCases } from '../test/sharedCases'
 import { expectLocalState, seedLocalState, type LocalState } from '../test/syncCases'
-import { deleteList } from './lists'
-import { deleteRecording } from './recordings'
+import { deleteCascading } from './cascade'
 import { deleteTune } from './tunes'
+import { recordingTx } from './write'
 
 interface DeleteCascadeInput {
   local: LocalState
-  delete: { table: string; id: string }
+  /** `delete_recordings` is the tune delete's opt-in to delete its recordings too. */
+  delete: { table: string; id: string; delete_recordings?: boolean }
   at: string
 }
 
-const DELETE_COMMANDS: Record<string, (db: CrosstuneDb, id: string) => Promise<void>> = {
-  tunes: deleteTune,
-  lists: deleteList,
-  recordings: deleteRecording,
+const DELETED_TABLES = ['tunes', 'lists', 'recordings'] as const satisfies readonly SyncTableName[]
+
+function isDeletedTable(table: string): table is (typeof DELETED_TABLES)[number] {
+  return (DELETED_TABLES as readonly string[]).includes(table)
 }
 
 const cases = loadSharedCases<DeleteCascadeInput, { local: LocalState }>(
@@ -24,26 +25,29 @@ const cases = loadSharedCases<DeleteCascadeInput, { local: LocalState }>(
   'web',
 )
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-})
-
 afterEach(() => {
   vi.useRealTimers()
 })
 
 describeSharedCases('delete cascade shared cases', cases, 3, async ({ input, expected }) => {
-  const remove = DELETE_COMMANDS[input.delete.table]
-  if (!remove) {
-    throw new Error(
-      `delete.table must be one of ${Object.keys(DELETE_COMMANDS).join(', ')}, got ${input.delete.table}`,
-    )
+  const { table, id, delete_recordings: deleteRecordings } = input.delete
+  if (!isDeletedTable(table)) {
+    throw new Error(`delete.table must be one of ${DELETED_TABLES.join(', ')}, got ${table}`)
   }
   const db = openTestDb()
   await seedLocalState(db, input.local)
-  vi.setSystemTime(new Date(input.at))
 
-  await remove(db, input.delete.id)
+  if (deleteRecordings !== undefined) {
+    if (table !== 'tunes') {
+      throw new Error(`delete.delete_recordings applies only to tunes, got table ${table}`)
+    }
+    // The tune delete command reads its own clock.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(input.at))
+    await deleteTune(db, id, { deleteRecordings })
+  } else {
+    await recordingTx(db, async () => deleteCascading(db, table, id, input.at))
+  }
 
   await expectLocalState(db, expected.local)
 })

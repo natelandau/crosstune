@@ -47,7 +47,7 @@ describe('updateTunes', () => {
   it('writes nothing when one tune is missing', async () => {
     const a = await tune('Say Old Man')
     const b = await tune('Lost Indian')
-    await deleteTune(db, b.tuneId)
+    await deleteTune(db, b.tuneId, { deleteRecordings: false })
     await expect(
       updateTunes(db, [a.userTuneId, b.userTuneId], { userTune: { status: 'known' } }),
     ).rejects.toThrow(TUNE_NOT_FOUND)
@@ -155,7 +155,7 @@ describe('updateTunes', () => {
     const a = await tune('Say Old Man')
     const b = await tune('Lost Indian')
     const undo = await updateTunes(db, [a.userTuneId, b.userTuneId], { tune: { key: 'A' } })
-    await deleteTune(db, b.tuneId)
+    await deleteTune(db, b.tuneId, { deleteRecordings: false })
     await undo()
     expect((await db.tunes.get(a.tuneId))?.key).toBeNull()
     expect((await db.tunes.get(b.tuneId))?.deleted_at).not.toBeNull()
@@ -188,7 +188,7 @@ describe('setArchivedMany', () => {
 })
 
 describe('deleteTunes', () => {
-  it('tombstones each selected tune with its user tune, list entries, and recordings', async () => {
+  it('tombstones each selected tune with its user tune and list entries, and unfiles its recordings', async () => {
     const a = await tune('Say Old Man')
     const b = await tune('Lost Indian')
     const kept = await tune('Ducks on the Millpond')
@@ -197,47 +197,68 @@ describe('deleteTunes', () => {
     await db.recordings.put(recordingRow('r1', { tune_id: a.tuneId }))
     await db.recording_files.put(recordingFile('r1'))
 
-    expect(await deleteTunes(db, [a.userTuneId, b.userTuneId])).toBe(2)
+    expect(await deleteTunes(db, [a.userTuneId, b.userTuneId], { deleteRecordings: false })).toBe(2)
     expect((await db.tunes.get(a.tuneId))?.deleted_at).not.toBeNull()
     expect((await db.user_tunes.get(a.userTuneId))?.deleted_at).not.toBeNull()
     expect((await db.tunes.get(b.tuneId))?.deleted_at).not.toBeNull()
     expect((await db.tunes.get(kept.tuneId))?.deleted_at).toBeNull()
     expect(await activeItems(db, listId)).toEqual([])
-    expect((await db.recordings.get('r1'))?.deleted_at).not.toBeNull()
-    expect(await db.recording_files.get('r1')).toBeUndefined()
+    expect(await db.recordings.get('r1')).toMatchObject({ tune_id: null, deleted_at: null })
+    expect(await db.recording_files.get('r1')).toBeDefined()
   })
 
   it('queues one delete per tune and none for the rows that go with it', async () => {
     const a = await tune('Say Old Man')
     await db.outbox.clear()
-    await deleteTunes(db, [a.userTuneId])
+    await deleteTunes(db, [a.userTuneId], { deleteRecordings: false })
     expect(await pendingFor(db, 'tunes', a.tuneId)).toMatchObject({ op: 'delete' })
     expect(await pendingFor(db, 'user_tunes', a.userTuneId)).toBeUndefined()
   })
 
-  it('names each recording in the delete of the tune it was filed under', async () => {
+  it("names each tune's dependents in its own delete, and none of its recordings", async () => {
     const a = await tune('Say Old Man')
     const b = await tune('Lost Indian')
     await db.recordings.put(recordingRow('r1', { tune_id: a.tuneId }))
     await db.recordings.put(recordingRow('r2', { tune_id: b.tuneId }))
 
-    await deleteTunes(db, [a.userTuneId, b.userTuneId])
+    await deleteTunes(db, [a.userTuneId, b.userTuneId], { deleteRecordings: false })
 
     const named = async (tuneId: string) =>
       ((await pendingFor(db, 'tunes', tuneId))?.cascaded ?? []).map((ref) => ref.id).sort()
-    expect(await named(a.tuneId)).toEqual(['r1', a.userTuneId].sort())
-    expect(await named(b.tuneId)).toEqual(['r2', b.userTuneId].sort())
+    expect(await named(a.tuneId)).toEqual([a.userTuneId])
+    expect(await named(b.tuneId)).toEqual([b.userTuneId])
+  })
+
+  it("with deleteRecordings deletes every selected tune's recordings except a held parent", async () => {
+    const a = await tune('Say Old Man')
+    const b = await tune('Lost Indian')
+    await db.recordings.bulkPut([
+      recordingRow('r1', { tune_id: a.tuneId }),
+      recordingRow('r2', { tune_id: b.tuneId }),
+      recordingRow('parent', { tune_id: b.tuneId, position: 1 }),
+      recordingRow('piece', { state: 'processing', split_from_id: 'parent' }),
+    ])
+
+    await deleteTunes(db, [a.userTuneId, b.userTuneId], { deleteRecordings: true })
+
+    for (const id of ['r1', 'r2']) {
+      expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
+      expect(await pendingFor(db, 'recordings', id)).toMatchObject({ op: 'delete' })
+    }
+    expect(await db.recordings.get('parent')).toMatchObject({ tune_id: null, deleted_at: null })
   })
 
   it('counts two selected user tunes of one tune once', async () => {
     const a = await tune('Say Old Man')
-    expect(await deleteTunes(db, [a.userTuneId, a.userTuneId])).toBe(1)
+    expect(await deleteTunes(db, [a.userTuneId, a.userTuneId], { deleteRecordings: false })).toBe(1)
   })
 
   it('rejects when a selected tune is already gone', async () => {
     const a = await tune('Say Old Man')
-    await deleteTune(db, a.tuneId)
-    await expect(deleteTunes(db, [a.userTuneId])).rejects.toThrow(TUNE_NOT_FOUND)
+    await deleteTune(db, a.tuneId, { deleteRecordings: false })
+    await expect(deleteTunes(db, [a.userTuneId], { deleteRecordings: false })).rejects.toThrow(
+      TUNE_NOT_FOUND,
+    )
   })
 })
 
@@ -339,7 +360,7 @@ describe('removeTunesFromList', () => {
     const listId = await createList(db, 'Tuesday jam')
     const ia = await addToList(db, listId, a.userTuneId)
     const undo = await removeTunesFromList(db, [ia])
-    await deleteTune(db, a.tuneId)
+    await deleteTune(db, a.tuneId, { deleteRecordings: false })
     await undo()
     expect(await activeItems(db, listId)).toEqual([])
   })

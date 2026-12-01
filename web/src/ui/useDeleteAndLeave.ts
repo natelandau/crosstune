@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ConfirmQuestion } from './confirmQuestion'
+import type { ConfirmAnswer, ConfirmQuestion } from './confirmQuestion'
 import { messageFor } from './useAction'
 import { useLatest } from './useLatest'
 import { useResetOnChange } from './useResetOnChange'
@@ -24,8 +24,10 @@ export function useDeleteAndLeave({
   onError,
   subject,
 }: {
-  confirm: (question: ConfirmQuestion) => Promise<boolean>
-  remove: () => Promise<void>
+  /** Says whether the question was confirmed and whether its option was checked. */
+  confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
+  /** Receives whether the question's option was checked. */
+  remove: (choice: { optionSelected: boolean }) => Promise<void>
   leave: () => void
   /** Runs once the delete is confirmed, for a page that clears its own error line. */
   onStart?: () => void
@@ -69,9 +71,9 @@ export function useDeleteAndLeave({
       }
       const controller = new AbortController()
       asking.current = controller
-      const ok = await latest.current.confirm({ ...question, signal: controller.signal })
+      const answer = await latest.current.confirm({ ...question, signal: controller.signal })
       if (asking.current === controller) asking.current = null
-      if (!ok) {
+      if (!answer.confirmed) {
         release()
         return
       }
@@ -84,7 +86,7 @@ export function useDeleteAndLeave({
       onStart?.()
       setDeletingName(name)
       try {
-        await remove()
+        await remove({ optionSelected: answer.optionSelected })
       } catch (caught) {
         release()
         if (!same()) return

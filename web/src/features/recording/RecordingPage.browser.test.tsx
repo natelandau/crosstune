@@ -705,7 +705,11 @@ it.each(LAYOUTS)('a store that cannot answer says so on the overlay (%s)', async
 })
 
 it.each(LAYOUTS)('a failed delete shows its error over the overlay (%s)', async (_, frame) => {
-  const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), frame, { lapsed: true })
+  const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), frame, {
+    lapsed: true,
+    // A delete keeps audio the server does not have, so only an uploaded file is removed.
+    before: (db) => db.recording_files.update('rA', { local_state: 'uploaded' }),
+  })
   await expect.element(overlayHeading()).toBeVisible()
   // Only a delete removes audio, so no background read or write can take this failure.
   vi.spyOn(db.recording_files, 'delete').mockRejectedValueOnce(new Error('Disk full'))

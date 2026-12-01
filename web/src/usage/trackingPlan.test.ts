@@ -91,6 +91,7 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   tune_unarchived: { tune_id: ID_1 },
   tune_deleted: {
     recordings_count: '1-9',
+    recordings_deleted: true,
     links_count: '0',
     scans_count: '10-49',
     tune_id: ID_1,

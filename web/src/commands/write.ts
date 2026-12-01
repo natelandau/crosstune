@@ -32,10 +32,10 @@ export function writeTx<T>(
   return db.transaction('rw', [...syncTables(db), db.outbox, ...local], fn)
 }
 
-/** A write that touches the local audio tables and the Premium holds as well as the synced
- * ones. */
+/** A write that touches the local audio and scan files and the Premium holds as well as the
+ * synced ones, such as a delete that cascades to recordings or scans. */
 export function recordingTx<T>(db: CrosstuneDb, fn: () => Promise<T>): Promise<T> {
-  return writeTx(db, fn, [db.recording_files, db.recording_chunks, db.meta])
+  return writeTx(db, fn, [db.recording_files, db.recording_chunks, db.scan_files, db.meta])
 }
 
 /** Rows that have not been tombstoned, in position order. */
@@ -61,12 +61,18 @@ export function nextUpdatedAt(stored: string | undefined, requested: string): st
   return Date.parse(requested) >= floor ? requested : new Date(floor).toISOString()
 }
 
-/** Store a row and queue its upsert, returning the updated_at it was stored with. Call inside
- * writeTx. */
+/**
+ * Store a row and queue its upsert, returning the updated_at it was stored with. Call inside
+ * writeTx.
+ *
+ * @param options.resend - True to mark the upsert as a revival's re-send of a row the musician
+ *   did not change.
+ */
 export async function putRow<T extends SyncTableName>(
   db: CrosstuneDb,
   table: T,
   row: LocalRows[T],
+  { resend = false }: { resend?: boolean } = {},
 ): Promise<string> {
   const rows = rowsTable(db, table)
   const stored = await rows.get(row.id)
@@ -78,6 +84,7 @@ export async function putRow<T extends SyncTableName>(
     op: 'upsert',
     updated_at: stamped.updated_at,
     data: toChangeData(stamped, table),
+    ...(resend && { resend: true }),
   })
   return stamped.updated_at
 }
@@ -85,8 +92,8 @@ export async function putRow<T extends SyncTableName>(
 /**
  * Soft-delete a row and queue its delete. A queued change for the row always becomes a delete
  * at the tombstone's stamp, never a dropped entry: the server may still hold the row under
- * another parent, where a parent's cascade never reaches it. Returns whether the row was live
- * and is now tombstoned.
+ * another parent, where a parent's cascade never reaches it. Returns the stamp the tombstone
+ * carries, or null when the row was missing or already deleted.
  *
  * @param options.enqueueDelete - False for a dependent that a cascading parent's delete covers
  *   on the server: such a row with no queued change queues nothing.
@@ -97,56 +104,17 @@ export async function tombstone<T extends SyncTableName>(
   id: string,
   at: string,
   { enqueueDelete = true }: { enqueueDelete?: boolean } = {},
-): Promise<boolean> {
-  const row = await rowsTable(db, table).get(id)
-  if (!row || row.deleted_at) return false
+): Promise<string | null> {
+  const rows = rowsTable(db, table)
+  const row = await rows.get(id)
+  if (!row || row.deleted_at) return null
   const queueDelete = enqueueDelete || (await pendingFor(db, table, id)) !== undefined
-  await markDeleted(db, table, row, at, queueDelete)
-  return true
-}
-
-/** Soft-delete a live row, and queue its delete when `queueDelete`. */
-async function markDeleted<T extends SyncTableName>(
-  db: CrosstuneDb,
-  table: T,
-  row: LocalRows[T],
-  at: string,
-  queueDelete: boolean,
-): Promise<void> {
   const stamp = nextUpdatedAt(row.updated_at, at)
-  await rowsTable(db, table).put({ ...row, deleted_at: stamp, updated_at: stamp } as LocalRows[T])
+  await rows.put({ ...row, deleted_at: stamp, updated_at: stamp } as LocalRows[T])
   if (queueDelete) {
-    await enqueue(db, { table, row_id: row.id, op: 'delete', updated_at: stamp, data: null })
+    await enqueue(db, { table, row_id: id, op: 'delete', updated_at: stamp, data: null })
   }
-}
-
-/**
- * Soft-delete every row whose `index` equals `value`: the dependents of a cascading parent,
- * so a delete is queued only for a row that has a queued change. Adds a ref to each row it
- * tombstones to `cascaded`, for `nameCascaded` to put on the parent's change. Returns the ids
- * of every row the index matched.
- */
-export async function tombstoneWhere<T extends SyncTableName>(
-  db: CrosstuneDb,
-  table: T,
-  index: string,
-  value: string,
-  at: string,
-  cascaded: RowRef[],
-): Promise<string[]> {
-  const rows = await rowsTable(db, table).where(index).equals(value).toArray()
-  const ids = rows.map((row) => row.id)
-  const queued = await db.outbox
-    .where('[table+row_id]')
-    .anyOf(ids.map((id) => [table, id]))
-    .toArray()
-  const pending = new Set(queued.map((entry) => entry.row_id))
-  for (const row of rows) {
-    if (row.deleted_at) continue
-    await markDeleted(db, table, row, at, pending.has(row.id))
-    cascaded.push({ table, id: row.id })
-  }
-  return ids
+  return stamp
 }
 
 /**

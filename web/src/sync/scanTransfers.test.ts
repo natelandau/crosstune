@@ -15,7 +15,7 @@ import { openTestDb } from '../test/db'
 import { transfersSettled } from '../test/transfers'
 import { createFakeApi, serverTune } from '../test/fakeApi'
 import { entitlementRow } from '../test/rows'
-import { applyPullPage } from './apply'
+import { applyPullPage, applyPushResults } from './apply'
 import { createSyncEngine } from './engine'
 import { PREMIUM_REQUIRED_PROBLEM, PREMIUM_REQUIRED_REASON } from './errors'
 import { dropTombstonedScanFiles, scanDownloadPass, scanUploadPass } from './scanTransfers'
@@ -466,15 +466,163 @@ describe('dropTombstonedScanFiles', () => {
     expect(await db.scan_files.get(scanId)).toBeUndefined()
   })
 
-  it('drops the file of a scan deleted or whose tune was deleted on this device', async () => {
+  it('keeps the unsent image of a scan whose tune delete the server refused', async () => {
     const { tuneId, scanId } = await capturedScan()
-    const [other] = await addScans(db, tuneId, [{ blob: new Blob(['x']), width: 1, height: 1 }])
-    await deleteScan(db, other!)
+    await pushedEverything()
+    await deleteTune(db, tuneId, { deleteRecordings: false })
+    // A newer notes edit from another device keeps the tune.
+    const editedAt = new Date(Date.now() + 60_000).toISOString()
+    await applyPushResults(db, await db.outbox.toArray(), [
+      {
+        table: 'tunes',
+        id: tuneId,
+        status: 'stale',
+        row: serverTune({ id: tuneId, updated_at: editedAt, server_seq: 8 }),
+      },
+    ])
     await dropTombstonedScanFiles(db)
-    expect(await db.scan_files.get(other!)).toBeUndefined()
+    expect(await db.scan_files.get(scanId)).toMatchObject({ origin: 'captured' })
+
+    // The server sends the scan it still holds live, which brings it back here.
+    await applyPullPage(
+      db,
+      [
+        {
+          table: 'scans',
+          row: serverScan({ id: scanId, tune_id: tuneId, state: 'pending_upload', server_seq: 9 }),
+        },
+      ],
+      9,
+    )
+    await dropTombstonedScanFiles(db)
+    expect((await db.scans.get(scanId))?.deleted_at).toBeNull()
+    expect(await db.scan_files.get(scanId)).toMatchObject({ origin: 'captured' })
+  })
+
+  it('keeps the unsent image of a scan pulled live while its tune delete is queued', async () => {
+    const { tuneId, scanId } = await capturedScan()
+    await pushedEverything()
+    await deleteTune(db, tuneId, { deleteRecordings: false })
+    // Another device moved the scan, so the pull brings a live copy under the deleted tune.
+    await applyPullPage(
+      db,
+      [
+        {
+          table: 'scans',
+          row: serverScan({ id: scanId, tune_id: tuneId, state: 'pending_upload', server_seq: 9 }),
+        },
+      ],
+      9,
+    )
+    await dropTombstonedScanFiles(db)
+    expect(await db.scan_files.get(scanId)).toMatchObject({ origin: 'captured' })
+  })
+
+  /** As if a pull brought the scan's tombstone, with a server write newer than any so far. */
+  async function pulledScanTombstone(tuneId: string, scanId: string, serverSeq: number) {
+    const deletedAt = new Date(Date.now() + 60_000).toISOString()
+    await applyPullPage(
+      db,
+      [
+        {
+          table: 'scans',
+          row: serverScan({
+            id: scanId,
+            tune_id: tuneId,
+            state: 'pending_upload',
+            deleted_at: deletedAt,
+            updated_at: deletedAt,
+            server_seq: serverSeq,
+          }),
+        },
+      ],
+      serverSeq,
+    )
+  }
+
+  it.each([
+    {
+      name: 'its tune is deleted here after a pull deleted the scan',
+      remove: async (tuneId: string, scanId: string) => {
+        await pulledScanTombstone(tuneId, scanId, 9)
+        await deleteTune(db, tuneId, { deleteRecordings: false })
+      },
+    },
+    {
+      name: 'it is deleted here after a pull deleted it',
+      remove: async (tuneId: string, scanId: string) => {
+        await pulledScanTombstone(tuneId, scanId, 9)
+        await deleteScan(db, scanId)
+      },
+    },
+    {
+      name: 'a later delete reaches it after a pull confirmed an earlier one',
+      remove: async (tuneId: string, scanId: string) => {
+        await deleteTune(db, tuneId, { deleteRecordings: false })
+        const sent = await db.outbox.toArray()
+        await applyPushResults(
+          db,
+          sent,
+          sent.map((change) => ({ table: change.table, id: change.row_id, status: 'applied' })),
+        )
+        await pulledScanTombstone(tuneId, scanId, 9)
+        await deleteScan(db, scanId)
+      },
+    },
+  ])('drops the unsent image of a scan already deleted when $name', async ({ remove }) => {
+    const { tuneId, scanId } = await capturedScan()
+    await pushedEverything()
+    await remove(tuneId, scanId)
+    await dropTombstonedScanFiles(db)
+    expect(await db.scan_files.get(scanId)).toBeUndefined()
+  })
+
+  it.each([
+    {
+      name: 'its own delete applies',
+      remove: async (_tuneId: string, scanId: string) => deleteScan(db, scanId),
+      pulled: false,
+    },
+    {
+      name: 'its tune delete applies and a pull brings its tombstone',
+      remove: async (tuneId: string) => deleteTune(db, tuneId, { deleteRecordings: false }),
+      pulled: true,
+    },
+  ])('drops the unsent image of a deleted scan once $name', async ({ remove, pulled }) => {
+    const { tuneId, scanId } = await capturedScan()
+    await pushedEverything()
+    await remove(tuneId, scanId)
+    await dropTombstonedScanFiles(db)
     expect(await db.scan_files.get(scanId)).toBeDefined()
 
-    await deleteTune(db, tuneId)
+    const sent = await db.outbox.toArray()
+    await applyPushResults(
+      db,
+      sent,
+      sent.map((change) => ({ table: change.table, id: change.row_id, status: 'applied' })),
+    )
+    if (pulled) {
+      await dropTombstonedScanFiles(db)
+      expect(await db.scan_files.get(scanId)).toBeDefined()
+      const deletedAt = new Date(Date.now() + 60_000).toISOString()
+      await applyPullPage(
+        db,
+        [
+          {
+            table: 'scans',
+            row: serverScan({
+              id: scanId,
+              tune_id: tuneId,
+              state: 'pending_upload',
+              deleted_at: deletedAt,
+              updated_at: deletedAt,
+              server_seq: 9,
+            }),
+          },
+        ],
+        9,
+      )
+    }
     await dropTombstonedScanFiles(db)
     expect(await db.scan_files.get(scanId)).toBeUndefined()
   })

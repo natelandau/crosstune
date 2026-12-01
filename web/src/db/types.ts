@@ -247,6 +247,10 @@ export interface OutboxEntry {
   /** The rows the device deleted locally because it deleted this row, so the server can send
    * back any of them it still holds live. Left out when there are none. */
   cascaded?: RowRef[]
+  /** True on an upsert a tune's revival queued to send a row again, not the musician's own
+   * edit: it never brings a tune back, and a refusal of it is no lost edit. Sent as `resent`.
+   * Any later write of the row replaces the entry and drops it. */
+  resend?: boolean
 }
 
 export interface MetaEntry {

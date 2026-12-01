@@ -1,5 +1,6 @@
 import { formatDuration } from '../text/format'
 import { clamp } from '../math'
+import { compareIds } from '../text/compareIds'
 
 export const MIN_LOOP_MS = 500
 export const MAX_LOOPS = 100
@@ -76,7 +77,7 @@ export function snapMs(ms: number, targets: readonly number[], msPerPx: number):
 }
 
 const byPosition = (a: PlacedLoop, b: PlacedLoop) =>
-  a.startMs - b.startMs || a.endMs - b.endMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  a.startMs - b.startMs || a.endMs - b.endMs || compareIds(a.id, b.id)
 
 /** The color slot least used among nearby loops, then across all loops, then first in LOOP_COLOR_ORDER. */
 export function pickColor(span: Span, loops: readonly PlacedLoop[]): number {

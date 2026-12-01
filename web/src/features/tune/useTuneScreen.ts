@@ -4,7 +4,7 @@ import type { Instrument } from '../../api/vocabulary'
 import type { MenuItem } from '../../ui/menuTypes'
 import { DELETE } from '../../ui/confirmCopy'
 import { useAction } from '../../ui/useAction'
-import type { ConfirmQuestion } from '../../ui/confirmQuestion'
+import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import { useDeleteAndLeave } from '../../ui/useDeleteAndLeave'
 import { useLatest } from '../../ui/useLatest'
 import { useResetOnChange } from '../../ui/useResetOnChange'
@@ -76,7 +76,7 @@ export function useTuneScreen(
     confirm,
     leave,
   }: {
-    confirm: (question: ConfirmQuestion) => Promise<boolean>
+    confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
     leave: () => void
   },
 ): TuneScreenData {
@@ -93,7 +93,8 @@ export function useTuneScreen(
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const deletion = useDeleteAndLeave({
     confirm,
-    remove: () => tuneActions.remove(tuneId),
+    remove: ({ optionSelected }) =>
+      tuneActions.remove(tuneId, { deleteRecordings: optionSelected }),
     leave,
     onStart: () => {
       setDeleteError(null)
@@ -161,7 +162,7 @@ export function useTuneScreen(
         tone: 'error',
         onPress: () =>
           void deleteTunesQuestion(db, [view]).then((question) =>
-            deletion.start(view.tune.title, { ...question, action: DELETE }),
+            deletion.start(view.tune.title, question),
           ),
       },
     ]

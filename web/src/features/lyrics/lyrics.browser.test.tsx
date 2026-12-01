@@ -152,7 +152,7 @@ it('holds a step at one size whatever the text size setting', async () => {
 
 it('closes once its tune is deleted while it reads', async () => {
   const db = await openReader()
-  await deleteTune(db, 't1')
+  await deleteTune(db, 't1', { deleteRecordings: false })
   await expect.element(reader()).not.toBeInTheDocument()
 })
 

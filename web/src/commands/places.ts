@@ -4,7 +4,8 @@ import type { LocalPlace } from '../db/types'
 import { byDistance, isPrecise, MATCH_RADIUS_M, metersFrom } from '../domain/placeDistances'
 import { PLACE_NAME_REQUIRED, PLACE_NOT_FOUND, RECORDING_NOT_FOUND } from './messages'
 import { requeueFailedUpload, updateRecording, type RecordingPlace } from './recordings'
-import { newId, now, putRow, recordingTx, tombstone, writeTx } from './write'
+import { deleteCascading } from './cascade'
+import { newId, now, putRow, recordingTx, writeTx } from './write'
 
 /** How a recording's place is chosen. */
 export type PlacePick =
@@ -82,7 +83,7 @@ export async function renameSavedPlace(db: CrosstuneDb, id: string, name: string
 export async function deleteSavedPlace(db: CrosstuneDb, id: string): Promise<void> {
   await writeTx(db, async () => {
     await livePlace(db, id)
-    await tombstone(db, 'places', id, now())
+    await deleteCascading(db, 'places', id, now())
   })
 }
 

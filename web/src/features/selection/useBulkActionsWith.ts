@@ -14,9 +14,8 @@ import {
 } from '../../commands/bulk'
 import { STATUS_LABELS } from '../../constants'
 import { useDb } from '../../db/DbProvider'
-import { DELETE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
-import type { ConfirmQuestion } from '../../ui/confirmQuestion'
+import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { MenuItem } from '../../ui/menuTypes'
 import { useAction, type Action } from '../../ui/useAction'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
@@ -57,7 +56,7 @@ export interface BulkActionsOptions {
   entries: readonly CatalogEntry[]
   context: SelectionContext
   onExit: () => void
-  confirm: (question: ConfirmQuestion) => Promise<boolean>
+  confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
   toast: (message: string, undo?: () => void) => void
 }
 
@@ -87,7 +86,7 @@ export interface BulkActionsState {
  * The one place a bulk action is defined: what it is called, what it writes, what its toast
  * says, and how it is undone. A write applies to the whole selection at once and ends the
  * mode, while a failure keeps both the mode and the selection so it can be tried again.
- * Delete alone asks first and raises no toast, because it takes recordings with it that no
+ * Delete alone asks first and raises no toast, because it can take recordings with it that no
  * undo can bring back. The caller supplies the confirmation and the toast.
  */
 export function useBulkActionsWith({
@@ -171,11 +170,11 @@ export function useBulkActionsWith({
   }
 
   const confirmDelete = async () => {
-    const ok = await confirm({ ...(await deleteTunesQuestion(db, entries)), action: DELETE })
-    if (!ok) return
+    const { confirmed, optionSelected } = await confirm(await deleteTunesQuestion(db, entries))
+    if (!confirmed) return
     // No toast: this is the one bulk action with nothing to undo.
     void bar.attempt(async () => {
-      await deleteTunes(db, ids)
+      await deleteTunes(db, ids, { deleteRecordings: optionSelected })
       analytics.send('bulk_edit_applied', {
         count_bucket: countBucket(ids.length),
         action: 'delete',

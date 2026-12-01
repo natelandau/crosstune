@@ -19,6 +19,7 @@ import {
   waitingParentIds,
 } from '../commands/recordings'
 import { now, putRow, recordingTx } from '../commands/write'
+import { forgetFileDeletes, readFileDeleteStates } from '../db/fileDeletes'
 import {
   baseContentType,
   CHUNK_MS,
@@ -330,16 +331,26 @@ async function uploadOne(
       expires_at: Date.parse(slot.expires_at),
       attempts: 0,
     }
-    // The worker owns the upload now, so earlier page failures no longer describe it.
-    await db.recording_files.update(id, {
-      local_state: 'uploading',
-      handoff,
-      error: null,
-      upload_attempts: 0,
-      next_attempt_at: null,
+    // The worker sends a hand-off without reading the row, so a delete made while the slot
+    // was requested must stop it here.
+    const handedOff = await db.transaction('rw', db.recordings, db.recording_files, async () => {
+      const current = await db.recordings.get(id)
+      if (!current || current.deleted_at) {
+        await db.recording_files.update(id, { local_state: 'captured' })
+        return false
+      }
+      // The worker owns the upload now, so earlier page failures no longer describe it.
+      await db.recording_files.update(id, {
+        local_state: 'uploading',
+        handoff,
+        error: null,
+        upload_attempts: 0,
+        next_attempt_at: null,
+      })
+      return true
     })
     reports.ended(id)
-    return handoff
+    return handedOff ? handoff : undefined
   }
 
   try {
@@ -376,25 +387,30 @@ async function requeueRecording(db: CrosstuneDb, id: string): Promise<void> {
   })
 }
 
-/** Remove a file row (and its chunks) whose recording was tombstoned elsewhere, and any
- * chunk left with no file row or one whose file holds no chunked audio. A capture still in
- * progress is left alone: it has no server row to check against yet, and still needs its chunks.
- * A tombstoned recording that never uploaded is restored as unfiled instead: the server takes a
- * newer upsert over its tombstone, and this blob is the only copy of the audio. */
+/** Remove a file row (and its chunks) whose recording was tombstoned, and any chunk left with
+ * no file row or one whose file holds no chunked audio. A capture still in progress is left
+ * alone: it has no server row to check against yet, and still needs its chunks. A recording this
+ * device deleted before its audio uploaded keeps its file until the server confirms the delete.
+ * One tombstoned elsewhere that never uploaded is restored as unfiled instead: the server takes
+ * a newer upsert over its tombstone, and this blob is the only copy of the audio. */
 async function dropTombstonedFiles(db: CrosstuneDb, reports: UploadReports): Promise<void> {
   await recordingTx(db, async () => {
+    const deletes = await readFileDeleteStates(db, 'recordings')
+    const settled = new Set(deletes.live)
     // Keys only: a file row carries its audio and peaks, and only an orphan needs them read.
     const ids = await db.recording_files.where('local_state').noneOf(['capturing']).primaryKeys()
     const rows = await db.recordings.bulkGet(ids)
     const orphans = ids.flatMap((id, i) => {
       const row = rows[i]
-      return row && !row.deleted_at ? [] : [{ id, row }]
+      if ((row && !row.deleted_at) || deletes.waiting.has(id)) return []
+      return [{ id, row }]
     })
     const files = await db.recording_files.bulkGet(orphans.map((o) => o.id))
     const waiting = orphans.length > 0 ? await waitingParentIds(db) : new Set<string>()
     for (const [i, { id, row }] of orphans.entries()) {
       const file = files[i]
-      if (row && hasLocalAudio(file) && isNotUploaded(file)) {
+      const deletedHere = deletes.confirmed.has(id)
+      if (!deletedHere && row && hasLocalAudio(file) && isNotUploaded(file)) {
         await putRow(db, 'recordings', {
           ...row,
           deleted_at: null,
@@ -410,7 +426,11 @@ async function dropTombstonedFiles(db: CrosstuneDb, reports: UploadReports): Pro
       await db.recording_files.delete(id)
       await deleteChunks(db, id)
       reports.ended(id)
+      settled.add(id)
     }
+    const filed = new Set(ids)
+    for (const id of deletes.confirmed) if (!filed.has(id)) settled.add(id)
+    await forgetFileDeletes(db, 'recordings', [...settled])
 
     // Read the owners off the primary keys rather than a unique-direction index cursor,
     // which Safari's IndexedDB refuses to open ("Unable to open cursor").

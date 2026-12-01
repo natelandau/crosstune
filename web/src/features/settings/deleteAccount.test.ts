@@ -252,7 +252,7 @@ describe('countAccountData', () => {
     const { db } = freshUser()
     await createTune(db, { title: 'Keep' }, { status: 'known' })
     const { tuneId: goneTune } = await createTune(db, { title: 'Gone' }, { status: 'known' })
-    await deleteTune(db, goneTune)
+    await deleteTune(db, goneTune, { deleteRecordings: false })
 
     await createList(db, 'Keep')
     const goneList = await createList(db, 'Gone')

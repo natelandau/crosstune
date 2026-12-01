@@ -1,18 +1,9 @@
 import type { CrosstuneDb } from '../db/schema'
-import type { LocalListItem, RowRef } from '../db/types'
+import type { LocalListItem } from '../db/types'
 import { moveBeside } from '../domain/order'
 import { LIST_NAME_REQUIRED, LIST_NOT_FOUND } from './messages'
-import {
-  activeByPosition,
-  nameCascaded,
-  newId,
-  nextPosition,
-  now,
-  putRow,
-  tombstone,
-  tombstoneWhere,
-  writeTx,
-} from './write'
+import { deleteCascading } from './cascade'
+import { activeByPosition, newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 export async function activeItems(db: CrosstuneDb, listId: string): Promise<LocalListItem[]> {
   return activeByPosition(await db.list_items.where('list_id').equals(listId).toArray())
@@ -51,11 +42,8 @@ export async function renameList(db: CrosstuneDb, listId: string, name: string):
 
 export async function deleteList(db: CrosstuneDb, listId: string): Promise<void> {
   const at = now()
-  await writeTx(db, async () => {
-    await tombstone(db, 'lists', listId, at)
-    const cascaded: RowRef[] = []
-    await tombstoneWhere(db, 'list_items', 'list_id', listId, at, cascaded)
-    await nameCascaded(db, 'lists', listId, cascaded)
+  await recordingTx(db, async () => {
+    await deleteCascading(db, 'lists', listId, at)
   })
 }
 
@@ -101,7 +89,10 @@ export async function removeFromList(
   db: CrosstuneDb,
   itemId: string,
 ): Promise<() => Promise<void>> {
-  await writeTx(db, () => tombstone(db, 'list_items', itemId, now()))
+  const at = now()
+  await writeTx(db, async () => {
+    await deleteCascading(db, 'list_items', itemId, at)
+  })
   return () => restoreListItems(db, [itemId])
 }
 
@@ -120,7 +111,7 @@ export async function setTuneInList(
     const items = await activeItems(db, listId)
     const item = items.find((candidate) => candidate.user_tune_id === userTuneId)
     if (inList === (item !== undefined)) return false
-    if (item) await tombstone(db, 'list_items', item.id, at)
+    if (item) await deleteCascading(db, 'list_items', item.id, at)
     else await appendItem(db, listId, userTuneId, items, at)
     return true
   })

@@ -3,7 +3,7 @@ import { addToList } from '../../commands/lists'
 import { useDb } from '../../db/DbProvider'
 import type { LocalList } from '../../db/types'
 import { DELETE } from '../../ui/confirmCopy'
-import type { ConfirmQuestion } from '../../ui/confirmQuestion'
+import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { MenuItem } from '../../ui/menuTypes'
 import { messageFor } from '../../ui/useAction'
 import { useDeleteAndLeave } from '../../ui/useDeleteAndLeave'
@@ -58,7 +58,7 @@ export function useListScreen(
     confirm,
     leave,
   }: {
-    confirm: (question: ConfirmQuestion) => Promise<boolean>
+    confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
     leave: () => void
   },
 ): ListScreen {
