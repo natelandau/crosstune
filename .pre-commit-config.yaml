@@ -61,7 +61,7 @@ repos:
       - id: actionlint
 
   - repo: "https://github.com/zizmorcore/zizmor-pre-commit"
-    rev: v1.32.0
+    rev: v1.33.1
     hooks:
       # The config is named outright because discovery from a git worktree stops at the
       # main checkout.
