@@ -868,7 +868,7 @@ struct SearchIntentTests {
         #expect(question.id == entry.id)
         #expect(question.title == DeleteTuneMessage.title(for: entry.tune.title))
 
-        #expect(await model.delete(question))
+        #expect(await model.delete(question, deleteRecordings: false))
         try await eventually { model.results?.entries.contains { $0.tune.id == entry.tune.id } == false }
         #expect(model.actionError == nil)
     }

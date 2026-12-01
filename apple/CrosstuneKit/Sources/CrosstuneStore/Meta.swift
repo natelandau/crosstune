@@ -26,15 +26,36 @@ public enum MetaKey: String, Sendable {
     /// The recordings and scans whose upsert the server refused as Premium only. Their changes
     /// stay queued and wait out a free plan, so they reach the server once the account subscribes.
     case localOnlyRows = "premium_holds"
+    /// The tunes this device keeps live through pulls while a queued edit that brings them back
+    /// waits, each with the rows a pull kept for it. Stored, not kept in memory, because a tune's
+    /// tombstone and its dependents' tombstones can arrive on different pages or across a restart.
+    case revivalHolds = "revival_holds"
     /// The one-time notices dismissed on this device that the pulled entitlements row does not
     /// carry yet. Each is posted after push, and dropped once a pull brings the row that has it.
     case seenNotices = "seen_notices"
     /// The seen notices whose post the server refused for good. They stay seen here and are
     /// never posted again.
     case refusedNotices = "refused_notices"
+    /// The recordings and scans this device deleted while their file was not uploaded yet, each
+    /// with the `server_seq` the row held at the delete, or null when the row queued its own
+    /// delete. The file stays until the server confirms the delete: see
+    /// ``StoreWriter/fileDeleteStates(_:in:)``.
+    case filesAwaitingDelete = "files_awaiting_delete"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)
+    }
+}
+
+/// A stored meta value that does not decode as the type its key holds.
+public struct MetaValueUnreadable: Error, CustomStringConvertible {
+    public let key: String
+    public let storedText: String
+    public let expectedType: String
+    public let underlying: DecodingError
+
+    public var description: String {
+        "expected meta \(key) to decode as \(expectedType), got \(storedText): \(underlying)"
     }
 }
 
@@ -44,7 +65,12 @@ enum Meta {
     {
         guard let text = try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key.rawValue])
         else { return nil }
-        return try JSONDecoder().decode(Value.self, from: Data(text.utf8))
+        do {
+            return try JSONDecoder().decode(Value.self, from: Data(text.utf8))
+        } catch let error as DecodingError {
+            throw MetaValueUnreadable(
+                key: key.rawValue, storedText: text, expectedType: "\(Value.self)", underlying: error)
+        }
     }
 
     static func set(_ db: Database, _ key: MetaKey, to value: some Encodable) throws {

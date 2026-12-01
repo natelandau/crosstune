@@ -690,19 +690,60 @@ struct BulkActionTextTests {
         try await eventually { try await store.read { try ListSummary.fetchAll($0).count } == 2 }
     }
 
-    @Test func asksBeforeDeletingAndNamesTheRecordingsThatGo() async throws {
+    @Test func asksBeforeDeletingAndCountsTheRecordingsItCanDelete() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let bulk = BulkActions(store: store)
         let many = try #require(await bulk.deleteQuestion([sample("Soldier's Joy"), sample("Cluck Old Hen")]))
-        #expect(many.title == "Delete 2 tunes?")
-        #expect(many.message == "This removes their links, list entries, and 2 recordings.")
+        #expect(many.deletableRecordings == 2)
+        #expect(many.optionButton != nil)
         let one = try #require(await bulk.deleteQuestion([sample("Tam Lin")]))
         #expect(one.title == DeleteTuneMessage.title(for: "Tam Lin"))
-        #expect(one.message == "This removes its links and list entries.")
+        #expect(one.deletableRecordings == 0)
+        #expect(one.optionButton == nil)
 
-        #expect(await bulk.delete(many))
+        #expect(await bulk.delete(many, deleteRecordings: false))
         #expect(bulk.undoBannerItem == nil, "a delete has nothing to undo")
         let deletedID = sample("Soldier's Joy").tune.id
         #expect(try await store.read { try Tune.fetchOne($0, key: deletedID)?.deletedAt } != nil)
+    }
+
+    /// The musician's choice decides whether the selected tunes' recordings go or stay unfiled.
+    @Test(arguments: [false, true])
+    func deletesTheRecordingsOnlyWhenChosen(deleteRecordings: Bool) async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let bulk = BulkActions(store: store)
+        let entries = [sample("Soldier's Joy"), sample("Cluck Old Hen")]
+        let tuneIDs = entries.map(\.tune.id)
+        let recordingIDs = try await store.read { db in
+            try Recording.filter(tuneIDs.contains(Recording.CodingKeys.tuneID)).fetchAll(db).map(\.id)
+        }
+        let question = try #require(await bulk.deleteQuestion(entries))
+
+        #expect(await bulk.delete(question, deleteRecordings: deleteRecordings))
+
+        let recordings = try await store.read { db in try Recording.fetchAll(db, keys: recordingIDs) }
+        #expect(recordings.count == 2)
+        #expect(recordings.allSatisfy { ($0.deletedAt != nil) == deleteRecordings })
+        #expect(recordings.allSatisfy { $0.tuneID == nil || $0.deletedAt != nil })
+    }
+
+    @Test func offersOnlyTheKeepActionWhenEveryRecordingIsHeld() async throws {
+        let store = try root.open()
+        let held = entry("Old Joe Clark")
+        try await store.write { writer in
+            try writer.put(held.tune)
+            try writer.put(held.userTune)
+            try writer.put(Recording(id: "parent", tuneID: held.tune.id, source: "microphone", state: "ready"))
+            try writer.put(
+                Recording(
+                    id: "piece", tuneID: nil, source: "microphone", state: "processing", splitFromID: "parent",
+                    createdBySplitID: "s1"))
+        }
+        let bulk = BulkActions(store: store)
+
+        let question = try #require(await bulk.deleteQuestion([held]))
+
+        #expect(question.deletableRecordings == 0)
+        #expect(question.optionButton == nil)
     }
 }

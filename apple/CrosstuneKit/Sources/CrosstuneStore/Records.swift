@@ -34,6 +34,25 @@ public enum SyncTable: String, CaseIterable, Codable, Sendable {
 
     public static let eventTables = allCases.filter(\.isEvent)
 
+    /// The record type that stores this table's rows, for code that reads or writes a row named
+    /// only by its table. Nil for an event table, whose rows are never edited or deleted.
+    public var recordType: (any SyncedRecord.Type)? {
+        switch self {
+        case .tunes: Tune.self
+        case .userTunes: UserTune.self
+        case .lists: TuneList.self
+        case .listItems: ListItem.self
+        case .recordingLinks: RecordingLink.self
+        case .places: SavedPlace.self
+        case .recordings: Recording.self
+        case .scans: ScanRecord.self
+        case .recordingLoops: RecordingLoop.self
+        case .userSettings: UserSettings.self
+        case .entitlements: Entitlement.self
+        case .playEvents, .practiceSessions, .scanViews: nil
+        }
+    }
+
     /// The tables whose new rows the server takes only from a Premium account. A refused upsert
     /// is kept local until subscribed rather than reported.
     public static let premiumOnly: Set<SyncTable> = [.recordings, .scans]

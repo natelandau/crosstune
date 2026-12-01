@@ -327,35 +327,26 @@ extension StoreWriter {
         for id in ids {
             // Taken out as it is read, so an id listed twice is deleted once.
             guard let row = rows.removeValue(forKey: id), row.deletedAt == nil, !kept.contains(id) else { continue }
-            try dropRecording(id, at: time)
+            try deleteCascading(.recordings, id: id, at: time)
             deleted.append(id)
         }
         return deleted
     }
 
     /// Tombstones a recording and drops its local audio file entry, refused while a piece split
-    /// from it still plays from its audio.
+    /// from it still plays from its audio. Audio not yet uploaded stays until the server confirms
+    /// the delete.
     public func deleteRecording(_ recordingID: String, at time: Timestamp = .now) throws {
         if let row = try Recording.fetchOne(db, key: recordingID),
             RecordingLimits.holdsSplitAudio(row, waitingParentIDs: try RecordingLimits.waitingParentIDs(db))
         {
             throw SplitError.openSplit
         }
-        try dropRecording(recordingID, at: time)
+        try deleteCascading(.recordings, id: recordingID, at: time)
     }
 
     private static func byID(_ rows: [Recording]) -> [String: Recording] {
         Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    }
-
-    /// Tombstones the recording and its loops, naming the loops on its delete, and forgets its
-    /// local file.
-    private func dropRecording(_ recordingID: String, at time: Timestamp) throws {
-        try tombstone(Recording.self, id: recordingID, at: time)
-        var cascaded: [RowRef] = []
-        try tombstoneLoops(recordingID: recordingID, at: time, cascaded: &cascaded)
-        try nameCascaded(cascaded, on: Recording.self, id: recordingID)
-        try RecordingFile.deleteOne(db, key: recordingID)
     }
 }
 
@@ -472,12 +463,14 @@ extension Commands {
     }
 
     /// Deletes the recordings, their local file rows, and their audio on this device, keeping
-    /// each split parent a waiting piece still plays from.
+    /// each split parent a waiting piece still plays from. Audio not yet uploaded stays until the
+    /// server confirms the delete.
     public func deleteRecordings(_ ids: [String], at time: Timestamp = .now) async throws -> [String] {
         try await store.writeDroppingFiles { writer in try writer.deleteRecordings(ids, at: time) }
     }
 
-    /// Deletes a recording, its local file row, and its audio on this device.
+    /// Deletes a recording, its local file row, and its audio on this device. Audio not yet
+    /// uploaded stays until the server confirms the delete.
     public func deleteRecording(_ recordingID: String, at time: Timestamp = .now) async throws {
         try await store.writeDroppingFiles { writer in try writer.deleteRecording(recordingID, at: time) }
     }

@@ -259,25 +259,4 @@ import Testing
         let recordingChange = queued.first { $0.rowID == recordingID }
         #expect(recordingChange?.cascaded == [RowRef(table: .recordingLoops, id: created.id)])
     }
-
-    @Test func deletingATuneTombstonesItsRecordingsLoops() async throws {
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
-        try await store.write { writer in
-            try writer.put(Recording(id: "r1", tuneID: tuneID, source: "microphone", addedAt: .now))
-        }
-        let created = try await commands.addLoop(recordingID: "r1", startMs: 0, endMs: 1000, label: nil)
-        try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
-
-        try await commands.deleteTune(tuneID)
-
-        #expect(try await loop(store, created.id)?.deletedAt != nil)
-        let queued = try await store.pendingChanges(limit: 10)
-        #expect(queued.contains { $0.rowID == created.id } == false)
-        let named = Set(queued.first { $0.rowID == tuneID }?.cascaded ?? [])
-        #expect(
-            named.isSuperset(of: [RowRef(table: .recordings, id: "r1"), RowRef(table: .recordingLoops, id: created.id)])
-        )
-    }
 }

@@ -194,11 +194,16 @@ struct ScanTransfers {
 
     /// Removes the image and file row of every scan whose scan or tune was deleted, here or
     /// elsewhere, or is not here at all. A captured image goes too: unlike an unfiled recording, a
-    /// deleted scan has no tune to come back to.
+    /// deleted scan has no tune to come back to. A scan this device deleted before its image
+    /// uploaded keeps its file until the server confirms the delete.
     func dropTombstonedFiles() async throws {
         try await store.writeDroppingFiles { writer in
-            try writer.db.execute(
-                sql: "DELETE FROM scan_files WHERE scan_id NOT IN (\(ScanRecord.liveIDsSQL))")
+            let deletes = try StoreWriter.fileDeleteStates(.scans, in: writer.db)
+            try ScanFile
+                .filter(sql: "scan_id NOT IN (\(ScanRecord.liveIDsSQL))")
+                .filter(!deletes.waiting.contains(ScanFile.CodingKeys.scanID))
+                .deleteAll(writer.db)
+            try writer.forgetFileDeletes(.scans, ids: deletes.live.union(deletes.confirmed))
         }
     }
 

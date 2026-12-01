@@ -124,8 +124,19 @@ public struct TuneDetail: Hashable, Sendable {
 
     /// The delete confirmation's message.
     public var deleteMessage: String {
-        DeleteTuneMessage.one(files: recordings.filter { !$0.keptByTuneDelete }.map(\.file))
+        DeleteTuneMessage.message(tuneCount: 1, recordingFiles: deletableRecordings.map(\.file))
     }
+
+    /// How many recordings a delete can remove when the musician chooses: every one but a split
+    /// parent a waiting piece still plays from.
+    public var deletableRecordingCount: Int { deletableRecordings.count }
+
+    /// The confirmation's button that also deletes the recordings, nil when none can go.
+    public var deleteRecordingsButton: String? {
+        DeleteTuneMessage.deleteRecordingsButton(tuneCount: 1, recordingCount: deletableRecordingCount)
+    }
+
+    private var deletableRecordings: [TuneRecording] { recordings.filter { !$0.keptByTuneDelete } }
 
     /// A tune's rows with the musician's own before imported ones, each in the order given.
     nonisolated static func ownFirst(_ recordings: [TuneRecording]) -> [TuneRecording] {
@@ -169,34 +180,43 @@ public struct TuneDetail: Hashable, Sendable {
     }
 }
 
-/// The delete confirmation's words, which list what else goes with the tune and warn when a
-/// recording that goes has not reached the server.
+/// The delete confirmation's words. The tunes' recordings stay, unfiled, unless the musician
+/// picks the second button, and the message warns when one of those has not reached the server.
 public enum DeleteTuneMessage {
     /// The title of one tune's confirmation: `Delete "Soldier's Joy"?`, the tune as stored.
     public static func title(for tune: String) -> String { "Delete \"\(tune)\"?" }
+    /// The menu item that asks the question.
     public static let delete = "Delete"
     public static let deleting = "Deleting…"
-    static let notUploaded = "Some recordings have not uploaded, so they cannot be recovered."
+    static let notUploaded = "If you delete the recordings, some have not uploaded and cannot be recovered."
 
-    /// `This removes its links and list entries.` `files` holds each recording's local file, nil
-    /// where this device has none.
-    public static func one(files: [RecordingFile?]) -> String {
-        message(possessive: "its", files: files)
+    /// `This removes its links and list entries.`, then where the recordings the delete can
+    /// remove stay. `recordingFiles` holds each such recording's local file, nil where this
+    /// device has none.
+    public static func message(tuneCount: Int, recordingFiles: [RecordingFile?]) -> String {
+        let (possessive, capitalized) = tuneCount == 1 ? ("its", "Its") : ("their", "Their")
+        let removed = "This removes \(possessive) links and list entries."
+        let count = recordingFiles.count
+        guard count > 0 else { return removed }
+        let kept =
+            count == 1
+            ? "\(capitalized) recording is kept under Unfiled in Recordings."
+            : "\(capitalized) \(count) recordings are kept under Unfiled in Recordings."
+        let text = "\(removed) \(kept)"
+        return recordingFiles.contains(where: { $0?.localState.isNotUploaded == true })
+            ? "\(text) \(notUploaded)" : text
     }
 
-    /// The same for a selection: "This removes their…"
-    public static func many(files: [RecordingFile?]) -> String {
-        message(possessive: "their", files: files)
+    /// The button that deletes the tunes and keeps their recordings: `Delete tune`.
+    public static func keepButton(tuneCount: Int) -> String {
+        tuneCount == 1 ? "Delete tune" : "Delete \(tuneCount) tunes"
     }
 
-    private static func message(possessive: String, files: [RecordingFile?]) -> String {
-        let count = files.count
-        let removed =
-            count == 0
-            ? "\(possessive) links and list entries"
-            : "\(possessive) links, list entries, and \(count) \(count == 1 ? "recording" : "recordings")"
-        let text = "This removes \(removed)."
-        return files.contains(where: { $0?.localState.isNotUploaded == true }) ? "\(text) \(notUploaded)" : text
+    /// The button that also deletes the recordings, nil when the delete can remove none.
+    public static func deleteRecordingsButton(tuneCount: Int, recordingCount: Int) -> String? {
+        guard recordingCount > 0 else { return nil }
+        let recordings = recordingCount == 1 ? "recording" : "\(recordingCount) recordings"
+        return "\(keepButton(tuneCount: tuneCount)) and \(recordings)"
     }
 }
 

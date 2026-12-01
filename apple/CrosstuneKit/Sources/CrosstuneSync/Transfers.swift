@@ -50,10 +50,14 @@ struct Transfers {
         // result to the row by the time the row is read, or is still in this list.
         let running = await uploads.runningRecordingIDs(userID: userID)
         let waiting: [LocalFileState] = [.captured, .blockedQuota, .uploading]
-        let (files, rows) = try await store.read { db in
+        let (files, rows, handedOff) = try await store.read { db in
             let files = try RecordingFile.filter(waiting.contains(RecordingFile.CodingKeys.localState)).fetchAll(db)
             let rows = try Recording.fetchAll(db, keys: files.map(\.id))
-            return (files, Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+            let handedOff = try String.fetchSet(
+                db,
+                RecordingFile.filter(keys: running).filter(RecordingFile.CodingKeys.handoff != nil)
+                    .select(RecordingFile.CodingKeys.id))
+            return (files, Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), handedOff)
         }
         let storage = try await store.meta(.storage, as: StorageUsage.self)
         let now = Timestamp.now
@@ -63,9 +67,14 @@ struct Transfers {
                 guard let handoff = file.handoff else { return false }
                 return running.contains(file.id) && handoffStatus(handoff, now: now) != .live
             }.map(\.id))
-        if !lapsed.isEmpty { await uploads.cancel(recordingIDs: lapsed, userID: userID) }
+        // A task whose file no longer holds a hand-off, as after a delete, belongs to no upload.
+        let unowned = running.subtracting(handedOff)
+        let cancelled = lapsed.union(unowned)
+        if !cancelled.isEmpty { await uploads.cancel(recordingIDs: cancelled, userID: userID) }
         var firstError: (any Error)?
         for file in files {
+            // A file kept while its recording's delete waits for the server sends nothing.
+            if rows[file.id]?.deletedAt != nil { continue }
             do {
                 if let handoff = file.handoff {
                     let settlement = try await settleHandoff(
@@ -213,7 +222,13 @@ struct Transfers {
         try checkStopped()
         let handoff = UploadHandoff(
             url: slot.url, confirmToken: slot.confirmToken, contentType: contentType, expiresAt: slot.expiresAt)
-        try await store.write { writer in
+        let handedOff = try await store.write { writer -> Bool in
+            // A background task sends a hand-off without reading the row, so a delete made while
+            // the slot was requested stops the upload here.
+            guard try Recording.fetchOne(writer.db, key: id)?.deletedAt == nil else {
+                try writer.updateFile(id) { $0.localState = .captured }
+                return false
+            }
             try writer.updateFile(id) { stored in
                 stored.handoff = handoff
                 stored.localState = .uploading
@@ -222,7 +237,9 @@ struct Transfers {
                 stored.error = nil
                 stored.nextAttemptAt = nil
             }
+            return true
         }
+        guard handedOff else { return }
         // A stop during the write leaves a hand-off with no task, which the next pass starts.
         try checkStopped()
         uploads.startPut(tag(id, .put, handoff), file: url, contentType: contentType)
@@ -283,20 +300,29 @@ struct Transfers {
         }
     }
 
-    /// Removes the file and file row of a recording tombstoned elsewhere, or one with no
-    /// recording row at all. A capture still in progress is left alone: it has no recording row
-    /// yet. A tombstoned recording whose audio never uploaded is restored unfiled instead, since
-    /// the server takes a newer upsert over its tombstone and this file is the only copy. One
-    /// whose audio is gone from disk has no copy to save, so its delete is kept.
+    /// Removes the file and file row of a recording tombstoned, or one with no recording row at
+    /// all. A capture still in progress is left alone: it has no recording row yet. A recording
+    /// this device deleted before its audio uploaded keeps its file until the server confirms the
+    /// delete. One tombstoned elsewhere whose audio never uploaded is restored unfiled instead,
+    /// since the server takes a newer upsert over its tombstone and this file is the only copy.
+    /// One whose audio is gone from disk has no copy to save, so its delete is kept.
     func dropTombstonedFiles() async throws {
         let audioFolder = store.audioFolder
-        // Read first so a pass with nothing to drop never takes the write lock.
-        guard try await store.read({ db in try Self.orphanedFiles(db).isEmpty == false }) else { return }
+        // Read first so a pass with nothing to drop or forget never takes the write lock.
+        let needed = try await store.read { db in
+            let deletes = try StoreWriter.fileDeleteStates(.recordings, in: db)
+            let orphans = try Self.orphanedFiles(db).filter { !deletes.waiting.contains($0.id) }
+            return !orphans.isEmpty || !deletes.live.isEmpty || !deletes.confirmed.isEmpty
+        }
+        guard needed else { return }
         try await store.writeDroppingFiles { writer in
+            let deletes = try StoreWriter.fileDeleteStates(.recordings, in: writer.db)
             let waiting = try RecordingLimits.waitingParentIDs(writer.db)
-            for file in try Self.orphanedFiles(writer.db) {
+            var settled = deletes.live
+            for file in try Self.orphanedFiles(writer.db) where !deletes.waiting.contains(file.id) {
                 let row = try Recording.fetchOne(writer.db, key: file.id)
-                if var row, let fileName = file.fileName, file.localState.isNotUploaded,
+                if var row, !deletes.confirmed.contains(file.id), let fileName = file.fileName,
+                    file.localState.isNotUploaded,
                     FileManager.default.fileExists(
                         atPath: audioFolder.appending(path: fileName).path(percentEncoded: false))
                 {
@@ -313,7 +339,12 @@ struct Transfers {
                 // A piece waiting for its cut plays from this audio; a later pass drops it.
                 if let row, RecordingLimits.holdsSplitAudio(row, waitingParentIDs: waiting) { continue }
                 try file.delete(writer.db)
+                settled.insert(file.id)
             }
+            let filed = try String.fetchSet(
+                writer.db, RecordingFile.filter(keys: deletes.confirmed).select(RecordingFile.CodingKeys.id))
+            settled.formUnion(deletes.confirmed.subtracting(filed))
+            try writer.forgetFileDeletes(.recordings, ids: settled)
         }
     }
 

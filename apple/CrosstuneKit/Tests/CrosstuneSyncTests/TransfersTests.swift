@@ -1,4 +1,5 @@
 import CrosstuneAnalytics
+import CrosstuneCommands
 import CrosstuneDiagnostics
 import CrosstuneStore
 import CrosstuneTestSupport
@@ -684,6 +685,89 @@ import Testing
         #expect(try await recording("r1")?.deletedAt != nil)
         #expect(try await file("r1") == nil)
         #expect(try await store.pendingChanges(limit: 10).isEmpty)
+    }
+
+    @Test func aRefusedRecordingDeleteKeepsAudioNotYetUploaded() async throws {
+        let audio = try await captured("r1")
+        try await Commands(store: store).deleteRecording("r1", at: later(1_000))
+        let sent = try await store.pendingChanges(limit: 10)
+        let engine = engine()
+
+        await engine.transfer()
+        #expect(try await file("r1")?.localState == .captured)
+        #expect(exists(audio))
+        #expect(try await recording("r1")?.deletedAt != nil)
+        #expect(try await store.pendingChanges(limit: 10).map(\.op) == [.delete])
+        #expect(api.transfers.isEmpty)
+
+        // A newer edit from another device keeps the recording on the server.
+        var kept = Self.tombstone("r1")
+        kept["updated_at"] = .string(later(2_000).iso)
+        kept["deleted_at"] = .null
+        kept["state"] = .string("pending_upload")
+        let refusal = PushResult(table: .recordings, id: "r1", status: .stale, row: kept)
+        try await store.writeDroppingFiles { writer in
+            try writer.applyPushResults(sent: sent, results: [refusal])
+        }
+        #expect(try await store.notUploadedRecordingCount() == 1, "the live recording's audio is unsent")
+        await engine.transfer()
+
+        #expect(try await recording("r1")?.deletedAt == nil)
+        #expect(api.transfers == ["slot r1"])
+        #expect(transport.puts.first?.file == audio)
+        engine.stop()
+    }
+
+    @Test func aConfirmedRecordingDeleteDropsAudioNotYetUploaded() async throws {
+        let audio = try await captured("r1")
+        try await Commands(store: store).deleteRecording("r1", at: later(1_000))
+        let sent = try await store.pendingChanges(limit: 10)
+
+        try await store.writeDroppingFiles { writer in
+            try writer.applyPushResults(
+                sent: sent, results: [PushResult(table: .recordings, id: "r1", status: .applied)])
+        }
+        #expect(try await store.notUploadedRecordingCount() == 0, "a confirmed delete holds up no sign-out")
+
+        await engine().transfer()
+
+        #expect(try await file("r1") == nil)
+        #expect(exists(audio) == false)
+        #expect(try await recording("r1")?.deletedAt != nil)
+    }
+
+    @Test func aDeleteStopsTheBackgroundUploadOfAudioNotYetUploaded() async throws {
+        let handoff = liveHandoff("r1")
+        try await insertHandedOffFile(store, "r1", handoff: handoff)
+        transport.running = [UploadTaskTag(recordingID: "r1", userID: store.userID, step: .put, url: handoff.url)]
+
+        try await Commands(store: store).deleteRecording("r1", at: later(1_000))
+
+        let file = try #require(try await file("r1"))
+        #expect(file.handoff == nil)
+        #expect(file.localState == .captured)
+
+        await engine().transfer()
+        #expect(transport.running.isEmpty)
+        #expect(transport.startedPuts.isEmpty)
+    }
+
+    @Test func deletingARecordingDeletedElsewhereLeavesItToTheNextPass() async throws {
+        let audio = try await captured("r1", state: .failedUpload)
+        try await store.write { writer in
+            try writer.applyPullPage(rows: [(.recordings, Self.tombstone("r1"))], nextSince: 5)
+        }
+        try await Commands(store: store).deleteRecording("r1", at: later(120_000))
+        api.transferFailures["slot r1"] = APIStatusError(status: 500)
+        let engine = engine()
+
+        await engine.transfer()
+
+        // Restored unfiled as any recording deleted elsewhere before its audio uploaded.
+        #expect(try await recording("r1")?.deletedAt == nil)
+        #expect(try await file("r1")?.localState == .captured)
+        #expect(exists(audio))
+        engine.stop()
     }
 
     @Test func dropsAFileWithNoRecordingRow() async throws {

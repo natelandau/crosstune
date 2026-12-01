@@ -43,7 +43,7 @@ extension StoreWriter {
     }
 
     public func removeLink(_ linkID: String, at time: Timestamp = .now) throws {
-        try tombstone(RecordingLink.self, id: linkID, at: time)
+        try deleteCascading(.recordingLinks, id: linkID, at: time)
     }
 }
 

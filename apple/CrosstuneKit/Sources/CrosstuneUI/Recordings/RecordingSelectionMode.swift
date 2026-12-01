@@ -62,7 +62,7 @@ private struct RecordingSelectionMode: ViewModifier {
                 }
             }
             #if os(macOS)
-                .confirmsSelectionDelete($deleting, button: RecordingRowActions.delete, delete: delete)
+                .confirmsSelectionDelete($deleting) { question, _ in await delete(question) }
             #endif
     }
 
@@ -90,7 +90,7 @@ private struct RecordingSelectionMode: ViewModifier {
             // VoiceOver reads the reason, which the bar has no room to show.
             .accessibilityHint(deleteDisabledReason ?? "", isEnabled: deleteDisabledReason != nil)
             // On Delete, so the question points at it.
-            .confirmsSelectionDelete($deleting, button: RecordingRowActions.delete, delete: delete)
+            .confirmsSelectionDelete($deleting) { question, _ in await delete(question) }
         }
     #else
         private func actions(_ bulk: RecordingBulkActions) -> [MacSelectionMenuItem] {

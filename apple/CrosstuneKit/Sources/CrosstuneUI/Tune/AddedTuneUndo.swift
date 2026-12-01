@@ -251,7 +251,8 @@ public final class AddedTuneUndo {
             case .deleted:
                 undone = tuneID
                 // Deleted only with nothing attached, so it took no recording, link, or scan.
-                analytics.send(.tuneDeleted(tuneID: tuneID, recordings: 0, links: 0, scans: 0))
+                analytics.send(
+                    .tuneDeleted(tuneID: tuneID, recordings: 0, links: 0, scans: 0, recordingsDeleted: false))
             case .gone:
                 // Deleted already, here or elsewhere, which reported it then.
                 break

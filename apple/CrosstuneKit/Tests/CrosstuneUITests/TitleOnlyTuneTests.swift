@@ -204,7 +204,7 @@ import Testing
         #expect(
             sink.captures.last?.properties["recordings_count"]
                 == AnalyticsEvent.tuneDeleted(
-                    tuneID: tuneID, recordings: 0, links: 0, scans: 0
+                    tuneID: tuneID, recordings: 0, links: 0, scans: 0, recordingsDeleted: false
                 ).properties["recordings_count"])
     }
 
@@ -318,7 +318,7 @@ import Testing
         added.undoManager = undoManager
         let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
 
-        try await Commands(store: store).deleteTune(tuneID)
+        try await Commands(store: store).deleteTune(tuneID, deleteRecordings: false)
 
         try await eventually { added.undoBannerItem != nil && added.undoBannerItem?.undo == nil }
         #expect(undoManager.canUndo == false)

@@ -19,6 +19,8 @@ public struct SharedCaseOutboxEntry: Codable, Hashable, Sendable {
     public let updatedAt: String
     public let data: JSONObject?
     public let cascaded: [Ref]?
+    /// True for an entry a revival queued to send a row again; nil otherwise, never false.
+    public let resent: Bool?
 
     enum CodingKeys: String, CodingKey {
         case table
@@ -27,6 +29,7 @@ public struct SharedCaseOutboxEntry: Codable, Hashable, Sendable {
         case updatedAt = "updated_at"
         case data
         case cascaded
+        case resent
     }
 
     public init(from decoder: any Decoder) throws {
@@ -37,6 +40,7 @@ public struct SharedCaseOutboxEntry: Codable, Hashable, Sendable {
         updatedAt = try container.decode(String.self, forKey: .updatedAt)
         data = try container.decodeIfPresent(JSONObject.self, forKey: .data)
         cascaded = Self.sorted(try container.decodeIfPresent([Ref].self, forKey: .cascaded))
+        resent = try container.decodeIfPresent(Bool.self, forKey: .resent)
     }
 
     public init(_ entry: OutboxEntry) {
@@ -46,6 +50,7 @@ public struct SharedCaseOutboxEntry: Codable, Hashable, Sendable {
         updatedAt = entry.updatedAt.iso
         data = entry.data
         cascaded = Self.sorted(entry.cascaded?.map { Ref(table: $0.table.rawValue, id: $0.id) })
+        resent = entry.isRevivalResend ? true : nil
     }
 
     private static func sorted(_ refs: [Ref]?) -> [Ref]? {
@@ -73,7 +78,7 @@ public struct SharedCaseOutboxEntry: Codable, Hashable, Sendable {
             let updatedAt = try #require(Timestamp(iso: entry.updatedAt), "updated_at \(entry.updatedAt)")
             try Outbox.enqueue(
                 db, table: table, rowID: entry.rowID, op: op, updatedAt: updatedAt, data: entry.data,
-                cascaded: try entry.rowRefs())
+                cascaded: try entry.rowRefs(), isRevivalResend: entry.resent == true)
         }
     }
 

@@ -371,6 +371,13 @@ enum WireFormat {
             var status: String
             var reason: String?
             var row: JSONObject?
+            var revived: Bool?
+            var revivableTuneID: String?
+
+            enum CodingKeys: String, CodingKey {
+                case table, id, status, reason, row, revived
+                case revivableTuneID = "revivable_tune_id"
+            }
         }
     }
 
@@ -421,6 +428,7 @@ enum WireFormat {
             },
             id: change.id,
             op: change.op.rawValue,
+            resent: change.isRevivalResend ? true : nil,
             table: change.table.rawValue,
             updatedAt: change.updatedAt.date
         )
@@ -432,7 +440,8 @@ enum WireFormat {
                 throw UnknownPushStatus(status: result.status)
             }
             return PushResult(
-                table: result.table, id: result.id, status: status, reason: result.reason, row: result.row)
+                table: result.table, id: result.id, status: status, reason: result.reason, row: result.row,
+                revived: result.revived ?? false, revivableTuneID: result.revivableTuneID)
         }
     }
 

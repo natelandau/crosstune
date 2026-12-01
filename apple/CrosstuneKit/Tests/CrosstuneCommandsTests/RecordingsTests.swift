@@ -174,7 +174,7 @@ struct DefaultRecordingLabelTests {
         let store = try root.open()
         let commands = Commands(store: store)
         let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
-        try await commands.deleteTune(tuneID)
+        try await commands.deleteTune(tuneID, deleteRecordings: false)
         try await store.write { writer in
             try writer.put(Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: .now))
         }
@@ -262,7 +262,7 @@ struct DefaultRecordingLabelTests {
         let commands = Commands(store: store)
         try await store.write { writer in
             try writer.put(Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: .now))
-            try RecordingFile(id: "r1", localState: .captured).insert(writer.db)
+            try RecordingFile(id: "r1", localState: .uploaded).insert(writer.db)
         }
 
         try await commands.deleteRecording("r1")
@@ -270,24 +270,6 @@ struct DefaultRecordingLabelTests {
         #expect(try await store.read { db in try Recording.fetchOne(db, key: "r1") }?.deletedAt != nil)
         let queued = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == "r1" })
         #expect(queued.op == .delete)
-        #expect(try await store.read { db in try RecordingFile.fetchOne(db, key: "r1") } == nil)
-    }
-
-    @Test func deletingATuneTombstonesItsRecordingsWithoutASecondDeleteChange() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
-        try await store.write { writer in
-            try writer.put(Recording(id: "r1", tuneID: tuneID, source: "microphone", addedAt: .now))
-            try RecordingFile(id: "r1", localState: .captured).insert(writer.db)
-            try OutboxEntry.deleteAll(writer.db)
-        }
-
-        try await commands.deleteTune(tuneID)
-
-        #expect(try await store.read { db in try Recording.fetchOne(db, key: "r1") }?.deletedAt != nil)
-        #expect(try await store.pendingChanges(limit: 10).first { $0.rowID == "r1" } == nil)
         #expect(try await store.read { db in try RecordingFile.fetchOne(db, key: "r1") } == nil)
     }
 }
@@ -719,14 +701,22 @@ struct DefaultRecordingLabelTests {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct DeletingAudioTests {
-    /// A finished recording under `tuneID` with a file of audio in the user's folder.
+    /// A finished recording under `tuneID` with a file of audio in the user's folder, uploaded.
     private func recordingWithAudio(_ store: CrosstuneStore, tuneID: String?) async throws -> URL {
         let commands = Commands(store: store)
         try await commands.beginCapture("r1", fileName: "r1.aac", tuneID: tuneID, recordedAt: noon)
         try await commands.finishCapture("r1", fileName: "r1.m4a", bytes: 3, durationMs: 1)
+        try await markUploaded(store)
         let audio = store.audioFolder.appending(path: "r1.m4a")
         try Data([1, 2, 3]).write(to: audio)
         return audio
+    }
+
+    /// Marks every recording's audio as on the server, as a finished upload leaves it.
+    private func markUploaded(_ store: CrosstuneStore) async throws {
+        try await store.write { writer in
+            try RecordingFile.updateAll(writer.db, RecordingFile.CodingKeys.localState.set(to: LocalFileState.uploaded))
+        }
     }
 
     @Test func deletingARecordingDeletesItsPeaksFileToo() async throws {
@@ -735,6 +725,7 @@ struct DefaultRecordingLabelTests {
         let commands = Commands(store: store)
         try await commands.beginCapture("r1", fileName: "r1.aac", tuneID: nil, recordedAt: noon)
         try await commands.finishCapture("r1", fileName: "r1.m4a", bytes: 3, durationMs: 1, peaksFileName: "r1.peaks")
+        try await markUploaded(store)
         let peaks = store.audioFolder.appending(path: "r1.peaks")
         try Data([1, 0, 50]).write(to: peaks)
 
@@ -754,30 +745,17 @@ struct DefaultRecordingLabelTests {
         #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 0)
     }
 
-    @Test func deletingATuneDeletesItsRecordingsAudio() async throws {
+    @Test func deletingATuneKeepsItsRecordingsAudio() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
         let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
         let audio = try await recordingWithAudio(store, tuneID: tuneID)
 
-        try await commands.deleteTune(tuneID)
+        try await commands.deleteTune(tuneID, deleteRecordings: false)
 
-        #expect(FileManager.default.fileExists(atPath: audio.path()) == false)
-        #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 0)
-    }
-
-    @Test func deletingTunesTogetherDeletesTheirRecordingsAudio() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let (tuneID, userTuneID) = try await commands.createTune(
-            TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
-        let audio = try await recordingWithAudio(store, tuneID: tuneID)
-
-        try await commands.deleteTunes([userTuneID])
-
-        #expect(FileManager.default.fileExists(atPath: audio.path()) == false)
+        #expect(FileManager.default.fileExists(atPath: audio.path()))
+        #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 1)
     }
 
     @Test func aFailedDeleteKeepsTheAudio() async throws {

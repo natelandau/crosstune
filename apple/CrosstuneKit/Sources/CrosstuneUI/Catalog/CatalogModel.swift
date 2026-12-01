@@ -446,8 +446,9 @@ public final class CatalogModel {
         }
     }
 
-    /// The question a row's Delete asks: what else goes with the tune, and a warning when a
-    /// recording that goes has not reached the server. Nil when it could not be read.
+    /// The question a row's Delete asks: what else goes with the tune, whether its recordings
+    /// can go too, and a warning when one of those has not reached the server. Nil when it could
+    /// not be read.
     public func deleteQuestion(_ entry: CatalogEntry) async -> TuneDeleteQuestion? {
         actionError = nil
         let tuneID = entry.tune.id
@@ -455,21 +456,23 @@ public final class CatalogModel {
             let files = try await store.read { db in try BulkActions.recordingFiles(db, tuneIDs: [tuneID]) }
             return TuneDeleteQuestion(
                 id: entry.id, tuneID: tuneID, title: DeleteTuneMessage.title(for: entry.tune.title),
-                message: DeleteTuneMessage.one(files: files))
+                message: DeleteTuneMessage.message(tuneCount: 1, recordingFiles: files),
+                deletableRecordings: files.count)
         } catch {
             actionError = failureMessage(error)
             return nil
         }
     }
 
-    /// Deletes the tune the question named, with its links, list entries, and recordings. True
-    /// once the delete has landed.
+    /// Deletes the tune the question named, with its links and list entries, and with its
+    /// recordings when the musician chose `deleteRecordings`. True once the delete has landed.
     @discardableResult
-    public func delete(_ question: TuneDeleteQuestion) async -> Bool {
+    public func delete(_ question: TuneDeleteQuestion, deleteRecordings: Bool) async -> Bool {
         actionError = nil
         do {
             try await TuneModel.deleteTune(
-                question.tuneID, commands: Commands(store: store), store: store, analytics: analytics)
+                question.tuneID, deleteRecordings: deleteRecordings, commands: Commands(store: store), store: store,
+                analytics: analytics)
             return true
         } catch {
             actionError = failureMessage(error)
@@ -484,4 +487,11 @@ public struct TuneDeleteQuestion: Identifiable, Sendable {
     let tuneID: String
     let title: String
     let message: String
+    /// The recordings the delete can remove when the musician chooses, held split parents left out.
+    let deletableRecordings: Int
+
+    /// The button that also deletes the recordings, nil when none can go.
+    var deleteRecordingsButton: String? {
+        DeleteTuneMessage.deleteRecordingsButton(tuneCount: 1, recordingCount: deletableRecordings)
+    }
 }

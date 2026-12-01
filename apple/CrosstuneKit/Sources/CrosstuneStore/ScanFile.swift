@@ -66,8 +66,9 @@ extension ScanRecord {
 }
 
 extension CrosstuneStore {
-    /// How many scans exist only on this device: captured here, still live, and not yet on the
-    /// server. A scan that is deleted, or whose tune is, never counts, since its file goes with it.
+    /// How many scans exist only on this device: captured here and not yet on the server, while
+    /// live or while this device's delete of them waits for the server to confirm it. Any other
+    /// scan that is deleted, or whose tune is, never counts, since its file goes with it.
     public func notUploadedScanCount() async throws -> Int {
         try await read { db in try ScanFile.notUploadedCount(db) }
     }
@@ -82,13 +83,19 @@ extension CrosstuneStore {
 
 extension ScanFile {
     static func notUploadedCount(_ db: Database) throws -> Int {
-        try Int.fetchOne(
+        let live = try String.fetchSet(
             db,
             sql: """
-                SELECT COUNT(*) FROM scan_files f
+                SELECT f.scan_id FROM scan_files f
                 JOIN scans s ON s.id = f.scan_id
                 WHERE f.origin = ? AND s.state = ? AND s.id IN (\(ScanRecord.liveIDsSQL))
                 """,
-            arguments: [ScanOrigin.captured.rawValue, ScanRecord.pendingUpload]) ?? 0
+            arguments: [ScanOrigin.captured.rawValue, ScanRecord.pendingUpload])
+        let waiting = try StoreWriter.fileDeleteStates(.scans, in: db).waiting
+        let keptForDelete = try String.fetchSet(
+            db,
+            ScanFile.filter(waiting.contains(CodingKeys.scanID) && CodingKeys.origin == ScanOrigin.captured)
+                .select(CodingKeys.scanID))
+        return live.union(keptForDelete).count
     }
 }

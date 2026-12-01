@@ -121,8 +121,12 @@ extension CrosstuneStore {
 }
 
 extension RecordingFile {
+    /// Every file whose audio the server does not have, but one whose delete the server has
+    /// confirmed: the transfer pass drops that one.
     static func notUploadedCount(_ db: Database) throws -> Int {
-        try filter(LocalFileState.notUploaded.contains(CodingKeys.localState)).fetchCount(db)
+        let confirmed = try StoreWriter.fileDeleteStates(.recordings, in: db).confirmed
+        return try filter(LocalFileState.notUploaded.contains(CodingKeys.localState))
+            .filter(!confirmed.contains(CodingKeys.id)).fetchCount(db)
     }
 }
 

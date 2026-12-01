@@ -55,7 +55,7 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
             TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "learning"))
         let b = try await commands.createTune(
             TuneInput(title: "Lost Indian"), userTune: UserTuneInput(status: "learning"))
-        try await commands.deleteTune(b.tuneID)
+        try await commands.deleteTune(b.tuneID, deleteRecordings: false)
 
         await #expect(throws: CommandError.tuneNotFound) {
             try await commands.updateTunes(
@@ -230,7 +230,7 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
 
         let snapshots = try await commands.updateTunes(
             [a.userTuneID, b.userTuneID], patch: BulkPatch(tune: BulkTunePatch(key: .value("A"))))
-        try await commands.deleteTune(b.tuneID)
+        try await commands.deleteTune(b.tuneID, deleteRecordings: false)
         try await commands.restoreFields(snapshots)
 
         #expect(try await fetchTune(store, a.tuneID).key == nil)
@@ -274,7 +274,7 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
 }
 
 @Suite(.timeLimit(.minutes(1))) struct DeleteTunesTests {
-    @Test func tombstonesEachSelectedTuneWithItsUserTuneListEntriesAndRecordings() async throws {
+    @Test func tombstonesEachSelectedTuneWithItsUserTuneAndListEntriesAndUnfilesItsRecordings() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
@@ -289,7 +289,7 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
             try RecordingFile(id: "r1", localState: .captured).insert(writer.db)
         }
 
-        let count = try await commands.deleteTunes([a.userTuneID, b.userTuneID])
+        let count = try await commands.deleteTunes([a.userTuneID, b.userTuneID], deleteRecordings: false)
 
         #expect(count == 2)
         #expect(try await fetchTune(store, a.tuneID).deletedAt != nil)
@@ -297,8 +297,36 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         #expect(try await fetchTune(store, b.tuneID).deletedAt != nil)
         #expect(try await fetchTune(store, kept.tuneID).deletedAt == nil)
         #expect(try await activeItems(store, listID) == [])
-        #expect(try await store.read { db in try Recording.fetchOne(db, key: "r1") }?.deletedAt != nil)
-        #expect(try await store.read { db in try RecordingFile.fetchOne(db, key: "r1") } == nil)
+        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        #expect(recording.deletedAt == nil)
+        #expect(recording.tuneID == nil)
+        #expect(try await store.read { db in try RecordingFile.fetchOne(db, key: "r1") } != nil)
+    }
+
+    @Test func deletesTheChosenRecordingsOfEveryTuneButAHeldSplitParent() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
+        let b = try await commands.createTune(TuneInput(title: "Lost Indian"), userTune: UserTuneInput(status: "known"))
+        try await store.write { writer in
+            try writer.put(Recording(id: "r1", tuneID: a.tuneID, source: "microphone", addedAt: .now))
+            try writer.put(Recording(id: "r2", tuneID: b.tuneID, source: "microphone", addedAt: .now))
+            try writer.put(Recording(id: "parent", tuneID: b.tuneID, source: "microphone", state: "ready"))
+            try writer.put(
+                Recording(
+                    id: "piece", tuneID: nil, source: "microphone", state: "processing", splitFromID: "parent",
+                    createdBySplitID: "s1"))
+        }
+
+        _ = try await commands.deleteTunes([a.userTuneID, b.userTuneID], deleteRecordings: true)
+
+        let recordings = try await store.read { db in try Recording.fetchAll(db, keys: ["r1", "r2", "parent"]) }
+        let byID = Dictionary(uniqueKeysWithValues: recordings.map { ($0.id, $0) })
+        #expect(byID["r1"]?.deletedAt != nil)
+        #expect(byID["r2"]?.deletedAt != nil)
+        #expect(byID["parent"]?.deletedAt == nil)
+        #expect(byID["parent"]?.tuneID == nil)
     }
 
     @Test func queuesOneDeletePerTuneAndNoneForTheRowsThatGoWithIt() async throws {
@@ -308,32 +336,11 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
         try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
 
-        _ = try await commands.deleteTunes([a.userTuneID])
+        _ = try await commands.deleteTunes([a.userTuneID], deleteRecordings: false)
 
         let tuneChange = try #require(try await store.pendingChanges(limit: 10).first { $0.rowID == a.tuneID })
         #expect(tuneChange.op == .delete)
         #expect(try await store.pendingChanges(limit: 10).first { $0.rowID == a.userTuneID } == nil)
-    }
-
-    @Test func namesEachRecordingInTheDeleteOfTheTuneItWasFiledUnder() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let commands = Commands(store: store)
-        let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
-        let b = try await commands.createTune(TuneInput(title: "Lost Indian"), userTune: UserTuneInput(status: "known"))
-        try await store.write { writer in
-            try writer.put(Recording(id: "r1", tuneID: a.tuneID, source: "microphone", addedAt: .now))
-            try writer.put(Recording(id: "r2", tuneID: b.tuneID, source: "microphone", addedAt: .now))
-        }
-
-        _ = try await commands.deleteTunes([a.userTuneID, b.userTuneID])
-
-        let queued = try await store.pendingChanges(limit: 20)
-        func named(_ tuneID: String) -> Set<String> {
-            Set(queued.first { $0.tableName == .tunes && $0.rowID == tuneID }?.cascaded?.map(\.id) ?? [])
-        }
-        #expect(named(a.tuneID) == ["r1", a.userTuneID])
-        #expect(named(b.tuneID) == ["r2", b.userTuneID])
     }
 
     @Test func countsTwoSelectedUserTunesOfOneTuneOnce() async throws {
@@ -342,7 +349,7 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         let commands = Commands(store: store)
         let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
 
-        #expect(try await commands.deleteTunes([a.userTuneID, a.userTuneID]) == 1)
+        #expect(try await commands.deleteTunes([a.userTuneID, a.userTuneID], deleteRecordings: false) == 1)
     }
 
     @Test func rejectsWhenASelectedTuneIsAlreadyGone() async throws {
@@ -350,10 +357,10 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         let store = try root.open()
         let commands = Commands(store: store)
         let a = try await commands.createTune(TuneInput(title: "Say Old Man"), userTune: UserTuneInput(status: "known"))
-        try await commands.deleteTune(a.tuneID)
+        try await commands.deleteTune(a.tuneID, deleteRecordings: false)
 
         await #expect(throws: CommandError.tuneNotFound) {
-            try await commands.deleteTunes([a.userTuneID])
+            try await commands.deleteTunes([a.userTuneID], deleteRecordings: false)
         }
     }
 }
@@ -494,7 +501,7 @@ private func activeItems(_ store: CrosstuneStore, _ listID: String) async throws
         let ia = try await commands.addToList(listID, userTuneID: a.userTuneID)
 
         let removed = try await commands.removeTunesFromList([ia])
-        try await commands.deleteTune(a.tuneID)
+        try await commands.deleteTune(a.tuneID, deleteRecordings: false)
         try await commands.restoreListItems(removed)
 
         #expect(try await activeItems(store, listID) == [])

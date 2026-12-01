@@ -437,7 +437,9 @@ private struct CatalogContent: View {
         .confirmationDialog(
             deleting?.title ?? "", item: $deleting.matching(entry.id), titleVisibility: .visible
         ) { question in
-            Button(DeleteTuneMessage.delete, role: .destructive) { delete(question) }
+            DeleteDialog.destructiveButtons(
+                keepLabel: DeleteTuneMessage.keepButton(tuneCount: 1), optionLabel: question.deleteRecordingsButton
+            ) { delete(question, deleteRecordings: $0) }
         } message: { question in
             Text(question.message)
         }
@@ -452,10 +454,12 @@ private struct CatalogContent: View {
         .tag(entry.tune.id)
     }
 
-    private func delete(_ question: TuneDeleteQuestion) {
+    private func delete(_ question: TuneDeleteQuestion, deleteRecordings: Bool) {
         Task {
             // The detail column lets go of a tune that is gone.
-            if await model.delete(question), detailTune?.value == question.tuneID { detailTune?.value = nil }
+            if await model.delete(question, deleteRecordings: deleteRecordings), detailTune?.value == question.tuneID {
+                detailTune?.value = nil
+            }
         }
     }
 

@@ -67,7 +67,7 @@ import Testing
             try writer.put(Recording(id: "on-missing", tuneID: nil, source: "microphone", addedAt: .now))
         }
         var earlier = try await commands.linkRecordings(["on-a", "on-c", "on-missing"], to: b)
-        try await commands.deleteTune(a)
+        try await commands.deleteTune(a, deleteRecordings: false)
         // A tune with no row at all is gone too.
         earlier["on-missing"] = "missing"
 
@@ -100,7 +100,7 @@ import Testing
             try RecordingFile(id: "parent", localState: .captured, localDurationMs: 180_000).insert(writer.db)
             try writer.put(Recording(id: "filed", tuneID: a, source: "microphone", addedAt: .now))
             try writer.put(Recording(id: "unfiled", tuneID: nil, source: "microphone", addedAt: .now))
-            try RecordingFile(id: "unfiled", localState: .captured).insert(writer.db)
+            try RecordingFile(id: "unfiled", localState: .uploaded).insert(writer.db)
         }
         _ = try await commands.splitRecording("parent", cutsMs: [60_000])
 

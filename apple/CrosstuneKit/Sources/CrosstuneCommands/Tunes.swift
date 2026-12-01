@@ -220,61 +220,23 @@ extension StoreWriter {
         try put(userTune, at: time)
     }
 
-    /// Tombstones a tune and everything that hangs off it: its user tune, that user tune's list
-    /// items, its recording links, its scans, and its recordings. The tune's own delete and the
-    /// unfiling of a recording it keeps are queued. A dependent queues its own delete only when it
-    /// has a pending change; the rest go with the tune's delete, as the server's own cascade does.
-    /// The tune's delete names every dependent tombstoned here.
-    public func tombstoneTune(
-        _ tuneID: String, at time: Timestamp = .now, deletedTuneIDs: Set<String>? = nil
-    ) throws {
-        try tombstone(Tune.self, id: tuneID, at: time)
-        var cascaded: [RowRef] = []
-        let userTunes = try UserTune.filter(Column("tune_id") == tuneID).fetchAll(db)
-        for userTune in userTunes {
-            let items = try ListItem.filter(Column("user_tune_id") == userTune.id).fetchAll(db)
-            for item in items {
-                try tombstoneDependent(ListItem.self, id: item.id, at: time, cascaded: &cascaded)
-            }
-            try tombstoneDependent(UserTune.self, id: userTune.id, at: time, cascaded: &cascaded)
-        }
-        let links = try RecordingLink.filter(Column("tune_id") == tuneID).fetchAll(db)
-        for link in links {
-            try tombstoneDependent(RecordingLink.self, id: link.id, at: time, cascaded: &cascaded)
-        }
-        try tombstoneTuneScans(tuneID: tuneID, at: time, cascaded: &cascaded)
-        try tombstoneTuneRecordings(
-            tuneID: tuneID, at: time, deletedTuneIDs: deletedTuneIDs, cascaded: &cascaded)
-        try nameCascaded(cascaded, on: Tune.self, id: tuneID)
+    /// Deletes a tune with its user tune, links, list entries, and scans. Its recordings stay,
+    /// unfiled, unless the musician chose `deleteRecordings`: then each goes by its own delete
+    /// first, so the tune's delete never names a recording. Call it inside `writeDroppingFiles`.
+    public func deleteTune(_ tuneID: String, deleteRecordings: Bool, at time: Timestamp) throws {
+        try deleteTunes(tuneIDs: [tuneID], deleteRecordings: deleteRecordings, at: time)
     }
 
-    /// Tombstones every recording linked to a tune and drops its local audio file entry. Called
-    /// from a tune's own delete; a recording deleted on its own goes through its own command. A
-    /// recording whose waiting piece still plays from its audio is kept and left unfiled instead,
-    /// as the server's cascade does. `deletedTuneIDs` names every tune the same delete removes
-    /// (by default this one), so a waiting piece filed under any of them holds no parent whichever
-    /// tune is deleted first. Adds a ref to each recording and loop it tombstones to `cascaded`.
-    func tombstoneTuneRecordings(
-        tuneID: String, at time: Timestamp, deletedTuneIDs: Set<String>?, cascaded: inout [RowRef]
-    ) throws {
-        let kept = try RecordingLimits.keptByTuneDelete(db, tuneIDs: deletedTuneIDs ?? [tuneID])
-        let recordings = try Recording.filter(Column("tune_id") == tuneID).fetchAll(db)
-        var deleted: [String] = []
-        for recording in recordings {
-            if kept.contains(recording.id) {
-                var unfiled = recording
-                unfiled.tuneID = nil
-                try put(unfiled, at: time)
-                continue
-            }
-            let tombstoned = try tombstone(Recording.self, id: recording.id, at: time, enqueueDelete: false)
-            try tombstoneLoops(recordingID: recording.id, at: time, cascaded: &cascaded)
-            // Loops before their recording, as on the web, so a cut keeps the same refs on both.
-            if tombstoned { cascaded.append(RowRef(table: .recordings, id: recording.id)) }
-            try RecordingFile.deleteOne(db, key: recording.id)
-            deleted.append(recording.id)
+    /// ``deleteTune(_:deleteRecordings:at:)`` over several tunes in one pass, so a split parent
+    /// whose waiting piece goes with another of the tunes is deleted rather than held.
+    func deleteTunes(tuneIDs: some Collection<String>, deleteRecordings: Bool, at time: Timestamp) throws {
+        if deleteRecordings {
+            let recordingIDs = try Recording.filter(tuneIDs.contains(Column("tune_id")) && Column("deleted_at") == nil)
+                .order(Column("id")).select(Column("id"), as: String.self).fetchAll(db)
+            _ = try self.deleteRecordings(recordingIDs, at: time)
         }
-        try releaseLocalOnlyRows(deleted)
+        for tuneID in tuneIDs { try deleteCascadingLeavingRevivalHold(.tunes, id: tuneID, at: time) }
+        try clearRevivalHolds(tuneIDs)
     }
 }
 
@@ -313,9 +275,13 @@ extension Commands {
         try await store.write { writer in try writer.setPlaySource(userTuneID, to: pin, at: time) }
     }
 
-    /// Deletes a tune and everything that hangs off it, its recordings' audio and its pages'
-    /// images on this device included.
-    public func deleteTune(_ tuneID: String, at time: Timestamp = .now) async throws {
-        try await store.writeDroppingFiles { writer in try writer.tombstoneTune(tuneID, at: time) }
+    /// Deletes a tune with its user tune, links, list entries, and scans, its pages' images on
+    /// this device included once the server holds them or confirms the delete. Its recordings
+    /// stay, unfiled, unless `deleteRecordings`; a split parent a waiting piece plays from stays
+    /// either way.
+    public func deleteTune(_ tuneID: String, deleteRecordings: Bool, at time: Timestamp = .now) async throws {
+        try await store.writeDroppingFiles { writer in
+            try writer.deleteTune(tuneID, deleteRecordings: deleteRecordings, at: time)
+        }
     }
 }

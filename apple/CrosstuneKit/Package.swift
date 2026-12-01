@@ -221,6 +221,7 @@ let package = Package(
             name: "CrosstuneSyncTests",
             dependencies: [
                 "CrosstuneAnalytics",
+                "CrosstuneCommands",
                 "CrosstuneDiagnostics",
                 "CrosstuneSync",
                 "CrosstuneAPI",

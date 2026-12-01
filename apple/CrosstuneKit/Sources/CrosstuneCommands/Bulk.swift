@@ -202,11 +202,11 @@ extension StoreWriter {
         return snapshots
     }
 
-    /// Deletes the tunes behind the given user tunes, each with its links, list entries, scans,
-    /// and recordings. Returns how many distinct tunes were deleted. There is no undo: a recording
-    /// this takes with it is gone from every device.
+    /// Deletes the tunes behind the given user tunes, each with its links, list entries, and
+    /// scans. Their recordings stay, unfiled, unless `deleteRecordings`. Returns how many
+    /// distinct tunes were deleted.
     @discardableResult
-    public func deleteTunes(_ userTuneIDs: [String], at time: Timestamp = .now) throws -> Int {
+    public func deleteTunes(_ userTuneIDs: [String], deleteRecordings: Bool, at time: Timestamp = .now) throws -> Int {
         var tuneIDs = Set<String>()
         for id in unique(userTuneIDs) {
             guard let userTune = try UserTune.fetchOne(db, key: id), userTune.deletedAt == nil else {
@@ -214,7 +214,7 @@ extension StoreWriter {
             }
             tuneIDs.insert(userTune.tuneID)
         }
-        for tuneID in tuneIDs { try tombstoneTune(tuneID, at: time, deletedTuneIDs: tuneIDs) }
+        try deleteTunes(tuneIDs: tuneIDs.sorted(), deleteRecordings: deleteRecordings, at: time)
         return tuneIDs.count
     }
 
@@ -262,7 +262,7 @@ extension StoreWriter {
             guard let item = try ListItem.fetchOne(db, key: id), item.deletedAt == nil else {
                 throw CommandError.tuneNotInList
             }
-            try tombstone(ListItem.self, id: id, at: time)
+            try deleteCascading(.listItems, id: id, at: time)
             removed.append(id)
         }
         return removed
@@ -326,8 +326,12 @@ extension Commands {
     }
 
     @discardableResult
-    public func deleteTunes(_ userTuneIDs: [String], at time: Timestamp = .now) async throws -> Int {
-        try await store.writeDroppingFiles { writer in try writer.deleteTunes(userTuneIDs, at: time) }
+    public func deleteTunes(_ userTuneIDs: [String], deleteRecordings: Bool, at time: Timestamp = .now) async throws
+        -> Int
+    {
+        try await store.writeDroppingFiles { writer in
+            try writer.deleteTunes(userTuneIDs, deleteRecordings: deleteRecordings, at: time)
+        }
     }
 
     @discardableResult

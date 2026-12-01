@@ -24,6 +24,10 @@ public struct OutboxEntry: Codable, Hashable, Sendable, FetchableRecord, Persist
     /// a list, empty when it names no rows. Any other entry with none is nil, as is an entry
     /// queued before the column existed, which the server reads as a client that names none.
     public var cascaded: [RowRef]?
+    /// Whether a revival queued this upsert to send the row again, rather than the musician
+    /// editing it. A re-send never brings back a tune the server deleted again since. A local
+    /// edit of the row replaces the entry and clears it.
+    public var isRevivalResend = false
 
     public enum CodingKeys: String, CodingKey, ColumnExpression {
         case seq
@@ -33,6 +37,7 @@ public struct OutboxEntry: Codable, Hashable, Sendable, FetchableRecord, Persist
         case updatedAt = "updated_at"
         case data
         case cascaded
+        case isRevivalResend = "is_revival_resend"
     }
 
     public static func databaseJSONEncoder(for column: String) -> JSONEncoder {
@@ -59,7 +64,7 @@ enum Outbox {
     @discardableResult
     static func enqueue(
         _ db: Database, table: SyncTable, rowID: String, op: OutboxEntry.Operation,
-        updatedAt: Timestamp, data: JSONObject?, cascaded added: [RowRef] = []
+        updatedAt: Timestamp, data: JSONObject?, cascaded added: [RowRef] = [], isRevivalResend: Bool = false
     ) throws -> CascadedRowsCut? {
         assert(table != .entitlements, "the server writes the entitlements row; the client never pushes it")
         let earlier = try entry(db, table: table, rowID: rowID)?.cascaded ?? []
@@ -80,7 +85,7 @@ enum Outbox {
             !merged.isEmpty || (op == .delete && Vocabulary.cascadingTables.contains(table.rawValue))
         let entry = OutboxEntry(
             tableName: table, rowID: rowID, op: op, updatedAt: updatedAt, data: data,
-            cascaded: namesRows ? merged : nil)
+            cascaded: namesRows ? merged : nil, isRevivalResend: isRevivalResend)
         try entry.upsert(db)
         return cut
     }

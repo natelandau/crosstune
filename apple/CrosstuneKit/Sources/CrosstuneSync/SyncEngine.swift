@@ -523,24 +523,34 @@ public final class SyncEngine {
         // Rows the server refused as Premium only during this push. Read past, so a device that judges Premium
         // before the server agrees neither resends them nor lets them starve the edits behind.
         var keptLocalThisPush: Set<String> = []
+        var revivalPush = RevivalPushState()
         while true {
-            let batch = try await store.pendingChanges(limit: batchSize, premium: premium, skipping: keptLocalThisPush)
+            let batch = try await store.pendingChanges(
+                limit: batchSize, premium: premium, skipping: keptLocalThisPush,
+                holdingBack: revivalPush.heldBackRows)
             if batch.isEmpty { return }
             try checkStopped()
             let results = try await api.push(batch.map(Change.init))
             // The outbox keeps the batch for the next push.
             try checkStopped()
-            let (invalid, settled, keptLocal) = try await store.write { writer in
-                try writer.applyPushResults(sent: batch, results: results)
+            let resultsAt = Timestamp(now())
+            let revivalPushSoFar = revivalPush
+            let outcome = try await store.writeDroppingFiles { writer in
+                try writer.applyPushResults(
+                    sent: batch, results: results, at: resultsAt, revivalPush: revivalPushSoFar)
             }
-            keptLocalThisPush.formUnion(keptLocal)
-            for change in invalid {
+            revivalPush = outcome.revivalPush
+            keptLocalThisPush.formUnion(outcome.keptLocal)
+            for change in outcome.invalid {
                 logger.warning(
                     "Change rejected: \(change.table.rawValue, privacy: .public) \(change.id, privacy: .public) \(change.reason ?? "", privacy: .public)"
                 )
             }
+            // A tune queued to come back, and the edits held back behind it, go out in this push.
+            // Each tune is queued again and answered at most once per push, so this ends.
+            if outcome.moreToSend { continue }
             // A batch that settles nothing and keeps nothing local would send the same entries forever.
-            if (settled == 0 && keptLocal.isEmpty) || batch.count < batchSize { return }
+            if (outcome.settled == 0 && outcome.keptLocal.isEmpty) || batch.count < batchSize { return }
         }
     }
 

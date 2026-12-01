@@ -69,7 +69,7 @@ extension StoreWriter {
     /// server clears; each shows its own name meanwhile.
     public func deleteSavedPlace(_ placeID: String, at time: Timestamp = .now) throws {
         _ = try liveSavedPlace(placeID, db: db)
-        try tombstone(SavedPlace.self, id: placeID, at: time)
+        try deleteCascading(.places, id: placeID, at: time)
     }
 
     /// Sets a live recording's place from a pick, and records where it came from: the device

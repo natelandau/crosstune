@@ -70,6 +70,12 @@ public struct BulkDeleteQuestion: Identifiable, Sendable {
     public let id = UUID()
     public let title: String
     public let message: String
+    /// The button that deletes the tunes and keeps their recordings.
+    public let button: String
+    /// The recordings the delete can remove when the musician chooses, held split parents left out.
+    public let deletableRecordings: Int
+    /// The button that also deletes the recordings, nil when none can go.
+    public let optionButton: String?
     /// The user tunes the delete takes.
     public let userTuneIDs: [String]
     /// The same tunes by tune, which the detail column names.
@@ -227,8 +233,8 @@ public final class BulkActions: BulkActionRunner {
             })
     }
 
-    /// The question to ask before deleting the tunes, naming what goes with them. Read as it is
-    /// asked, since it only has to be right for that moment.
+    /// The question to ask before deleting the tunes, naming what goes with them and what can go
+    /// by choice. Read as it is asked, since it only has to be right for that moment.
     public func deleteQuestion(_ entries: [CatalogEntry]) async -> BulkDeleteQuestion? {
         guard !entries.isEmpty, !isPending else { return nil }
         let tuneIDs = Array(Set(entries.map(\.tune.id)))
@@ -244,21 +250,26 @@ public final class BulkActions: BulkActionRunner {
         return BulkDeleteQuestion(
             title: only.map { DeleteTuneMessage.title(for: $0.tune.title) }
                 ?? "\(BulkActionText.delete(entries.count))?",
-            message: only == nil ? DeleteTuneMessage.many(files: files) : DeleteTuneMessage.one(files: files),
+            message: DeleteTuneMessage.message(tuneCount: entries.count, recordingFiles: files),
+            button: DeleteTuneMessage.keepButton(tuneCount: entries.count), deletableRecordings: files.count,
+            optionButton: DeleteTuneMessage.deleteRecordingsButton(
+                tuneCount: entries.count, recordingCount: files.count),
             userTuneIDs: entries.map(\.userTune.id), tuneIDs: Set(tuneIDs))
     }
 
-    /// Deletes the tunes the question named. There is nothing to undo.
-    public func delete(_ question: BulkDeleteQuestion) async -> Bool {
+    /// Deletes the tunes the question named, with their recordings when the musician chose
+    /// `deleteRecordings`. There is nothing to undo.
+    public func delete(_ question: BulkDeleteQuestion, deleteRecordings: Bool) async -> Bool {
         let ids = question.userTuneIDs
         return await run { commands in
-            try await commands.deleteTunes(ids)
+            try await commands.deleteTunes(ids, deleteRecordings: deleteRecordings)
             analytics.send(.bulkEditApplied(action: .delete, count: ids.count, fieldsChanged: nil))
             return nil
         }
     }
 
-    /// Each live recording's local file for the tunes, nil where this device has none.
+    /// The local file of each recording a delete of the tunes can remove, nil where this device
+    /// has none. A split parent a waiting piece still plays from is left out.
     nonisolated static func recordingFiles(_ db: Database, tuneIDs: [String]) throws -> [RecordingFile?] {
         let kept = try RecordingLimits.keptByTuneDelete(db, tuneIDs: tuneIDs)
         let recordings = try Recording.filter(tuneIDs.contains(Recording.CodingKeys.tuneID))
