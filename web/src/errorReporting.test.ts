@@ -1,4 +1,6 @@
+import type { ErrorEvent } from '@sentry/react'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from './api/client'
 import { sentryOptions } from './errorReporting'
 import { scrubBreadcrumbUrl } from './sentryBreadcrumbs'
 import { APP_VERSION } from './version'
@@ -32,5 +34,31 @@ describe('sentryOptions', () => {
     expect(data?.userInfo).toBe(false)
     expect(data?.cookies).toBe(false)
     expect(data?.httpBodies).toEqual([])
+  })
+})
+
+describe('linking an API error to its trace', () => {
+  const beforeSend = sentryOptions({
+    VITE_SENTRY_DSN: 'https://key@o1.ingest.sentry.io/1',
+  })?.beforeSend
+  const ownTrace = { trace_id: 'b'.repeat(32), span_id: 'c'.repeat(16) }
+
+  function sent(error: unknown) {
+    const event: ErrorEvent = { type: undefined, contexts: { trace: { ...ownTrace } } }
+    return beforeSend?.(event, { originalException: error })
+  }
+
+  it("puts the API's trace on the report of an API error that names one", () => {
+    const error = new ApiError(500, null, null, 'a'.repeat(32))
+    expect(sent(error)).toMatchObject({
+      contexts: { trace: { trace_id: 'a'.repeat(32), span_id: 'c'.repeat(16) } },
+    })
+  })
+
+  it.each([
+    ['an API error that names no trace', new ApiError(502, null)],
+    ['any other error', new Error('boom')],
+  ])("keeps the report's own trace for %s", (_name, error) => {
+    expect(sent(error)).toMatchObject({ contexts: { trace: ownTrace } })
   })
 })

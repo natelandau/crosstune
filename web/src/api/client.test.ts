@@ -14,10 +14,15 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
   })
 }
 
-function problemResponse(status: number, detail = 'x', type = 'about:blank') {
+function problemResponse(
+  status: number,
+  detail = 'x',
+  type = 'about:blank',
+  headers: Record<string, string> = {},
+) {
   return jsonResponse(
     { type, title: 'Problem', status, detail },
-    { status, headers: { 'content-type': 'application/problem+json' } },
+    { status, headers: { 'content-type': 'application/problem+json', ...headers } },
   )
 }
 
@@ -169,6 +174,16 @@ describe('createApiClient', () => {
     await expect(api.resolveLink('https://youtu.be/x')).rejects.toSatisfy(
       (error) =>
         error instanceof ApiError && error.status === 401 && error.problem?.detail === 'nope',
+    )
+  })
+
+  it.each([
+    ['names the trace the API sent', { 'X-Trace-ID': 'a'.repeat(32) }, 'a'.repeat(32)],
+    ['names no trace when the API sent none', {}, null],
+  ])('%s on an ApiError', async (_name, headers, traceId) => {
+    const api = testApiClient(async () => problemResponse(500, 'x', 'about:blank', headers))
+    await expect(api.resolveLink('https://youtu.be/x')).rejects.toSatisfy(
+      (error) => error instanceof ApiError && error.traceId === traceId,
     )
   })
 
