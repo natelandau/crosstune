@@ -21,7 +21,13 @@ from crosstune.body import RequestBodyLimit
 from crosstune.client_versions import RecordedClientVersions
 from crosstune.config import Settings, get_settings
 from crosstune.db.engine import IdlePoolCloser, make_engine, make_sessionmaker
-from crosstune.error_reports import IN_APP_PACKAGE, SCRUBBED_KEYS, before_send, redacted_repr
+from crosstune.error_reports import (
+    IN_APP_PACKAGE,
+    SCRUBBED_KEYS,
+    before_send,
+    before_send_transaction,
+    redacted_repr,
+)
 from crosstune.errors import install_error_handlers
 from crosstune.geo import load_reader
 from crosstune.http import public_only_client
@@ -51,6 +57,7 @@ from crosstune.storage.prefixed import PrefixedStore
 from crosstune.storage.r2 import R2Store
 from crosstune.sync.router import router as sync_router
 from crosstune.sync.tables import TABLE_ORDER, TABLES, CascadeAction, cascade_edges
+from crosstune.trace_header import TraceIDHeader
 from crosstune.users.apple import AppleRestSignIn
 from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
@@ -258,6 +265,25 @@ def _publish_constants(app: FastAPI) -> None:
     app.openapi = openapi
 
 
+# The share of sync requests whose timings go to Sentry. No other route sends any.
+SYNC_TRACES_SAMPLE_RATE = 0.05
+_SYNC_PREFIX = f"{sync_router.prefix}/"
+
+
+def traces_sampler(sampling_context: dict[str, Any]) -> float:
+    """Pick which requests send their timings to Sentry, so sync speed is seen in production.
+
+    Args:
+        sampling_context: Sentry's sampling context; a request's carries its ASGI scope.
+
+    Returns:
+        float: `SYNC_TRACES_SAMPLE_RATE` for a sync request, 0 for anything else.
+    """
+    scope = sampling_context.get("asgi_scope") or {}
+    path = scope.get("path", "") if scope.get("type") == "http" else ""
+    return SYNC_TRACES_SAMPLE_RATE if path.startswith(_SYNC_PREFIX) else 0.0
+
+
 def _add_middleware(app: FastAPI) -> None:
     """Add the middleware stack. The last one added runs first."""
     app.add_middleware(AccountCreatedHeader)
@@ -267,6 +293,7 @@ def _add_middleware(app: FastAPI) -> None:
     # Outside VersionGate and RequestBodyLimit, so the problems they answer with carry it too.
     # Starlette's ServerErrorMiddleware still wraps it.
     app.add_middleware(NoStore)
+    app.add_middleware(TraceIDHeader)
     # Railway's edge passes the API's bodies through as sent, and a first pull is several
     # pages of JSON. Level 6 keeps nearly all of level 9's savings for far less CPU.
     app.add_middleware(GZipMiddleware, compresslevel=6)
@@ -344,10 +371,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             dsn=settings.sentry_dsn,
             release=__version__,
             environment=settings.environment,
-            traces_sample_rate=0.0,
+            traces_sampler=traces_sampler,
             max_request_body_size="never",
             event_scrubber=EventScrubber(denylist=SCRUBBED_KEYS, recursive=True),
             before_send=before_send,
+            before_send_transaction=before_send_transaction,
             custom_repr=redacted_repr,
             in_app_include=[IN_APP_PACKAGE],
         )

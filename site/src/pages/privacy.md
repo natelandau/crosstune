@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-11-07
+Last updated: 2026-12-01
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -104,7 +104,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 - Cloudflare serves this site and the web app, passes the web app's requests to the API, and stores your recordings and scans in its R2 storage.
 - Fastmail receives email sent to support@crosstune.app.
 - Resend sends our emails about your account and your Premium subscription: purchase confirmations, yearly renewal reminders, refund confirmations, notices of significant changes to these terms or this policy, and the warnings before Crosstune deletes the recordings and scans of an account that is not on Premium and has not synced for a year. It receives your email address and the content of those emails.
-- Sentry receives error reports from the API and the web app. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
+- Sentry receives error reports from the API and the web app, and how long some of the API's sync requests take. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
 - The iPhone, iPad, and Mac apps also send Sentry crash reports, app freezes, and errors the app could not recover from. They carry the app version and build, basic details about your device, such as its model and operating system version, the last screens you visited, and error details. Web addresses in them are shortened so nothing after the ? is kept. They carry no account ID, email address, IP address, screenshots, or content you made. Sentry gives each install a random ID that is not linked to your account. The apps send these reports whether or not Share usage data is on.
 - PostHog Cloud, in the United States, receives usage analytics from this site, the web app, and the iPhone, iPad, and Mac apps. See Usage analytics below.
 - RevenueCat keeps the record of your Premium subscription from Apple and Link. It holds your Crosstune account ID, what you bought, and when it renews or ends. Its code in the apps also sends it basic device and store details.
