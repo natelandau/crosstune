@@ -2,9 +2,8 @@ import { Activity, LayoutGrid, Settings } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/render'
-import { pollStill } from '../test/stillPoll'
 import { InOverlay } from './inOverlay'
 import { Tabs, type TabItem } from './Tabs'
 
@@ -37,11 +36,22 @@ function Harness({
   )
 }
 
-afterEach(() => {
-  vi.useRealTimers()
-})
-
 const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+
+/**
+ * Spies on the Web Animations API and reads the first keyframe of the latest animation the panel
+ * started. The animation itself runs on the document timeline, which fake timers do not hold, so
+ * it can finish and leave `getAnimations()` before a slow runner looks.
+ */
+function panelAnimations() {
+  const animate = vi.spyOn(Element.prototype, 'animate')
+  return () => {
+    const panel = page.getByRole('tabpanel').element()
+    const index = animate.mock.contexts.findLastIndex((element) => element === panel)
+    const keyframes = animate.mock.calls[index]?.[0]
+    return Array.isArray(keyframes) ? keyframes[0] : undefined
+  }
+}
 
 it('names each tab and its panel', async () => {
   renderWithProviders(<Harness />)
@@ -93,17 +103,12 @@ it('stacks icon over label on pointer inside a sheet or popover', async () => {
 it('slides the panel in from the side of the new tab', async () => {
   renderWithProviders(<Harness />)
   await expect.element(tab('Overview')).toBeVisible()
-  vi.useFakeTimers()
-  const start = () => {
-    const [animation] = page.getByRole('tabpanel').element().getAnimations()
-    const translate = (animation?.effect as KeyframeEffect | undefined)?.getKeyframes()[0]
-      ?.translate
-    return parseFloat(String(translate))
-  }
+  const keyframe = panelAnimations()
+  const start = () => parseFloat(String(keyframe()?.translate))
   await userEvent.click(tab('Settings'), { force: true })
-  await pollStill(start).toBeGreaterThan(0)
+  await expect.poll(start).toBeGreaterThan(0)
   await userEvent.click(tab('Overview'), { force: true })
-  await pollStill(start).toBeLessThan(0)
+  await expect.poll(start).toBeLessThan(0)
 })
 
 it('skips a disabled tab with the arrow keys', async () => {
@@ -122,12 +127,8 @@ it('fades the panel without moving it under reduced motion', async () => {
     </MotionConfig>,
   )
   await expect.element(tab('Overview')).toBeVisible()
-  vi.useFakeTimers()
-  const keyframe = () => {
-    const [animation] = page.getByRole('tabpanel').element().getAnimations()
-    return (animation?.effect as KeyframeEffect | undefined)?.getKeyframes()[0]
-  }
+  const keyframe = panelAnimations()
   await userEvent.click(tab('Settings'), { force: true })
-  await pollStill(() => keyframe()?.opacity).toBe('0')
+  await expect.poll(() => Number(keyframe()?.opacity)).toBe(0)
   expect(keyframe()?.translate).toMatch(/^0px/)
 })
