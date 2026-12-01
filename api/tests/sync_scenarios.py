@@ -672,60 +672,46 @@ def _rows_under(device: SimulatedDevice, root: RowKey) -> set[RowKey]:
 MIN_DEVICES_FOR_ORDER_SKIP = 3
 
 
-# The tables whose rows a cascade ref makes a structural change to, for the order property's
-# three-device skip: recordings, whose cascades the server unfiles or revives, and their loops.
-_STRUCTURAL_CASCADE_TABLES = frozenset({"recordings", "recording_loops"})
-
-
-def rows_changed_structurally_on_many_devices(
+def split_parents_raced_on_many_devices(
     devices: list[SimulatedDevice], shared: dict[RowKey, dict[str, Any]]
 ) -> frozenset[tuple[str, str]]:
-    """Return rows `MIN_DEVICES_FOR_ORDER_SKIP` or more devices changed, one structurally.
+    """Return recordings two devices split differently and `MIN_DEVICES_FOR_ORDER_SKIP` wrote.
 
-    A device changed a row when it queued an upsert or delete of it, or named it in a queued
-    change's `cascaded`. A change is structural when it moves the row to a different parent
-    than `shared` has, gives a recording a `split_id` other than the one in `shared`, deletes
-    the row, or names a recording or loop in `cascaded`. With three writers and a structural
-    change, which earlier write a later one is judged against depends on arrival order, so the
-    order property leaves these rows out, with every queued piece of a split row, whose state
-    follows which split the parent keeps. Rows that three devices changed only field by field
-    stay compared.
+    The later split wins in every order, but a losing split that arrives first narrows the
+    parent's trim to its first cut, and the trim it replaced is not kept. So the parent's
+    trim may differ by arrival order. The order property compares every other field.
 
     Args:
         devices: The devices, with their offline changes still queued.
         shared: The rows every device held before the offline edits, from `run_offline_edits`.
 
     Returns:
-        frozenset[tuple[str, str]]: The `(table, readable name)` of each such row and piece.
+        frozenset[tuple[str, str]]: The `(table, readable name)` of each such recording.
     """
-    writers: dict[RowKey, set[str]] = {}
-    structural: set[RowKey] = set()
-    split: set[RowKey] = set()
+    writers = _writers(devices)
+    splits: dict[RowKey, set[str]] = {}
     for device in devices:
         for key, change in device.outbox.items():
-            before = shared.get(key)
-            splits = key[0] == "recordings" and _splits(change=change, before=before or {})
-            if splits:
-                split.add(key)
-            if change["op"] == "delete" or splits or _moves(change=change, before=before):
-                structural.add(key)
-            writers.setdefault(key, set()).add(device.name)
-            for ref in change.get("cascaded", []):
-                ref_key = (ref["table"], ref["id"])
-                writers.setdefault(ref_key, set()).add(device.name)
-                if ref["table"] in _STRUCTURAL_CASCADE_TABLES:
-                    structural.add(ref_key)
-    skipped = {key for key in structural if len(writers[key]) >= MIN_DEVICES_FOR_ORDER_SKIP}
-    pieces = {
+            if key[0] == "recordings" and _splits(change=change, before=shared.get(key) or {}):
+                splits.setdefault(key, set()).add(change["data"]["split_id"])
+    raced = {
         key
-        for device in devices
-        for key, change in device.outbox.items()
-        if key[0] == "recordings"
-        and change["op"] == "upsert"
-        and ("recordings", change["data"].get("split_from_id")) in skipped & split
+        for key, split_ids in splits.items()
+        if len(split_ids) > 1 and len(writers[key]) >= MIN_DEVICES_FOR_ORDER_SKIP
     }
     names = devices[0].ids
-    return frozenset((table, names.logical(id_) or id_) for table, id_ in skipped | pieces)
+    return frozenset((table, names.logical(id_) or id_) for table, id_ in raced)
+
+
+def _writers(devices: list[SimulatedDevice]) -> dict[RowKey, set[str]]:
+    """Map each row to the devices that queued an upsert or delete of it or named it in `cascaded`."""
+    writers: dict[RowKey, set[str]] = {}
+    for device in devices:
+        for key, change in device.outbox.items():
+            writers.setdefault(key, set()).add(device.name)
+            for ref in change.get("cascaded", []):
+                writers.setdefault((ref["table"], ref["id"]), set()).add(device.name)
+    return writers
 
 
 def _moves(change: dict[str, Any], before: dict[str, Any] | None) -> bool:
@@ -1038,7 +1024,7 @@ def _split_recording(device: SimulatedDevice, edit: Edit, now: datetime) -> None
         return
     event("split recording")
     at = device.clock.stamp(now)
-    split_id = device.ids.new(f"{device.name}:split:{at.isoformat()}")
+    split_id = device.ids.new_split(f"{device.name}:split:{at.isoformat()}", at)
     device.upsert_at(
         "recordings", recording, at, split_id=split_id, split_size=size, trim_end_ms=bounds[1]
     )

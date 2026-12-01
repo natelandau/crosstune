@@ -23,7 +23,7 @@ from crosstune.models import (
 from crosstune.schemas.common import MAX_CASCADED_ROWS, Change
 from crosstune.sync.push import CLIENT_CLOCK_TOLERANCE, _write
 from crosstune.sync.rules import settings_id
-from tests.helpers import T0, T1, T2, USER_A_SETTINGS, change, pull, push, recording, uid
+from tests.helpers import T0, T1, T2, USER_A_SETTINGS, change, pull, push, recording, split_uid, uid
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -220,7 +220,9 @@ async def test_cannot_reference_another_users_tune(client, auth_headers) -> None
         (
             Recording,
             lambda id_, at: recording(id_, at, trim_start_ms=0),
-            lambda id_, at: recording(id_, at, trim_start_ms=500, split_id=uid(), split_size=2),
+            lambda id_, at: recording(
+                id_, at, trim_start_ms=500, split_id=split_uid(at), split_size=2
+            ),
             "trim_start_ms",
         ),
     ],

@@ -478,10 +478,14 @@
 
 - A split never removes audio that a live piece or a later trim still
   needs.
-- A push never clears a stored `split_id` or `split_size`. Only a new
-  `split_id` replaces them. Such a push is rewritten in place, never
-  refused, since a device that has not pulled the split pushes the parent
-  without it.
+- A client creates `split_id` as a UUIDv7 stamped at the moment of the
+  split. The server orders splits by that time and refuses any other
+  version.
+- A push never clears a stored `split_id` or `split_size`. A pushed split
+  replaces the stored one only when made later, whatever the row's
+  `updated_at`. Any other push is rewritten in place, never refused,
+  since a device that has not pulled the split pushes the parent without
+  it.
 - A push never widens a split parent's trim past its stored start or its
   split's first piece. Such a push is rewritten in place, never refused.
 - A recording longer than `MAX_RECORDING_MS` is accepted only as the

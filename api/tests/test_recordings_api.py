@@ -14,7 +14,7 @@ from crosstune.files.quota import OVER_QUOTA, confirm_token_hash
 from crosstune.models import Job, Recording, Scan, UploadSlot
 from crosstune.ratelimit import RateLimiter
 from crosstune.storage.store import upload_key
-from tests.helpers import T0, T1, T2, change, push, recording, uid
+from tests.helpers import T0, T1, T2, change, push, recording, split_uid, uid
 
 if TYPE_CHECKING:
     from crosstune.storage.store import ObjectInfo
@@ -280,7 +280,7 @@ async def test_revive_of_a_deleted_file_must_fit_the_quota(
 ) -> None:
     app.state.settings.trial_quota_bytes = quota
     headers = auth_headers("user_a")
-    deleted, other, piece, split_id, tune = uid(), uid(), uid(), uid(), uid()
+    deleted, other, piece, split_id, tune = uid(), uid(), uid(), split_uid(T0), uid()
     await push(client, headers, recording(other))
     await verify_session.execute(
         update(Recording).where(Recording.id == other).values(state="ready", playback_bytes=300)
@@ -831,7 +831,7 @@ async def test_retry_refuses_past_the_account_s_limit_and_counts_only_queued_wor
 async def test_retry_of_a_failed_piece_sends_it_back_to_its_split(
     client, auth_headers, verify_session, parent_is, status, state, parent_jobs
 ) -> None:
-    parent, piece, split = uid(), uid(), uid()
+    parent, piece, split = uid(), uid(), split_uid(T0)
     headers = auth_headers("user_a")
     # An imported parent, so its piece would otherwise read as an import that never arrived.
     imported = {"source": "import", "origin": "slippery_hill", "origin_url": TUNE_PAGE}

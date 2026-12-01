@@ -48,6 +48,8 @@ from crosstune.recordings.service import (
 from crosstune.recordings.split_rules import (
     fail_pieces,
     holds_original,
+    is_timed_split_id,
+    later_split,
     latest_split_pieces,
     split_first_cut,
     unfinished_pieces,
@@ -62,6 +64,7 @@ from crosstune.vocabulary import (
     MIN_LOOP_MS,
     PREMIUM_REQUIRED,
     SPLIT_FULL,
+    SPLIT_ID_NOT_V7,
     SPLIT_REPLACED,
     SPLIT_UNNAMED,
     PlaceOrigin,
@@ -450,6 +453,14 @@ class RecordingRules(RowRules):
         rejects, never has its rewritten trim mistaken for what was actually written.
         """
         self.stored = await self._owned(self.change.id)
+        split_id = data.get("split_id")
+        # A stored split is echoed back by every device that pulled it, whatever its version.
+        if (
+            split_id is not None
+            and not is_timed_split_id(split_id)
+            and (self.stored is None or split_id != self.stored.split_id)
+        ):
+            return SPLIT_ID_NOT_V7
         if self.stored is not None:
             self.stored_split_id = self.stored.split_id
             self.stored_place = (
@@ -457,6 +468,9 @@ class RecordingRules(RowRules):
                 self.stored.place_lon,
                 self.stored.place_name,
             )
+        # Before every check that asks whether the push brings a split, so a split that
+        # loses the merge never counts as one.
+        self._merge_split(data)
         if await self._revive_over_quota(data):
             return OVER_QUOTA
         free = not self.access.premium
@@ -517,6 +531,36 @@ class RecordingRules(RowRules):
             return False
         return await revive_exceeds_quota(self.session, stored, self.access.quota_bytes)
 
+    def _merge_split(self, data: dict[str, Any]) -> None:
+        """Keep the stored split unless the pushed one was made later, in place.
+
+        A split merges apart from the row's `updated_at`: a device that has not pulled a
+        split pushes the parent without it, or with an older split, in an edit stamped after
+        it. The later split wins whichever push arrives first, and no push clears one.
+        """
+        stored = self.stored
+        if stored is None or stored.split_id is None or self._brings_split(stored, data):
+            return
+        data["split_id"], data["split_size"] = stored.split_id, stored.split_size
+
+    def _brings_split(self, stored: Recording, data: dict[str, Any]) -> bool:
+        """Whether the push carries a split that gives the stored recording its first or replaces its own.
+
+        Returns:
+            bool: False for no split, the stored split, or a split made before the stored one.
+        """
+        pushed = data.get("split_id")
+        if pushed is None or not is_timed_split_id(pushed):
+            return False
+        if stored.split_id is None:
+            return True
+        return later_split(
+            pushed,
+            pushed_by=self.change.updated_at,
+            stored=stored.split_id,
+            stored_by=stored.updated_at,
+        )
+
     async def _hold_split_parent(
         self, data: dict[str, Any], start: int, end: int | None
     ) -> tuple[int, int | None]:
@@ -536,16 +580,16 @@ class RecordingRules(RowRules):
         return _held_inside_split(start, end, low=stored.trim_start_ms, high=high)
 
     async def stale(self, row: Recording, data: dict[str, Any]) -> None:
-        """Store a split that lost to a newer edit of its parent, when the parent has no split.
+        """Store a split that lost the row to a newer edit but was made after the stored split.
 
-        A device that has not pulled the split pushes the parent without it. Were that edit
-        to win the split columns, the split's pieces would be stored with no split on their
-        parent, and the parent's trim would cover their audio. The split columns and the
-        held trim are written as `_hold_split_parent` holds an applied push, and
-        `updated_at` stays, so the newer edit keeps every other field. A stored split is
-        never replaced here: only a newer push replaces it.
+        A device that has not pulled the split edits the parent later without it, or with an
+        older split. Were that edit to keep the split columns, the split's pieces would wait on
+        a parent that no longer carries their split, and the parent's trim would cover their
+        audio. The split columns and the held trim are written as `_hold_split_parent` holds an
+        applied push, and `updated_at` stays, so the newer edit keeps every other field.
         """
-        if row.split_id is not None or data["split_id"] is None or not self.access.premium:
+        # `prepare` left the stored split in `data` unless the pushed one was made later.
+        if data["split_id"] in {None, row.split_id} or not self.access.premium:
             return
         row.split_id, row.split_size = data["split_id"], data["split_size"]
         first_cut = await split_first_cut(self.session, row)
@@ -560,28 +604,44 @@ class RecordingRules(RowRules):
         # The held trim is a trim change like an applied one, so its file and loops follow.
         await ensure_trim_job(self.session, row)
         await reclamp_recording_loops(self.session, row, row.updated_at)
+        await self._fail_pieces_of_other_splits(row)
 
-    async def _fail_pieces_of_a_replaced_split(self, row: Recording) -> None:
-        """Fail every waiting piece of a split the push replaced on its recording.
+    async def _fail_pieces_of_other_splits(self, row: Recording) -> None:
+        """Fail every waiting piece of a split made before the one the push left on its recording.
 
         The split job cuts only the recording's latest split, so those pieces would wait
-        for a cut that never comes. The push fails a split's waiting pieces when a newer
-        split replaces it on the parent, and stores a piece of it that arrives later
-        already failed, so none of them is still waiting.
+        for a cut that never comes. The push fails them when a split lands on the parent,
+        whether it replaced another split or the pieces arrived before any split did, and
+        stores a piece of an earlier split that arrives later already failed. A piece of a
+        split made later still waits, since its own split replaces this one when it lands.
         """
-        replaced = self.stored_split_id
-        if replaced is None or row.split_id == replaced:
+        # A row new to this push has no pieces yet: a piece is refused before its parent exists.
+        if self.stored is None or row.split_id in {None, self.stored_split_id}:
             return
-        self._forget_replaced_counts()
-        await fail_pieces(
-            self.session,
+        others = await self.session.scalars(
             select(Recording).where(
                 waiting_pieces(row.id),
                 Recording.user_id == self.user_id,
                 Recording.created_by_split_id.is_distinct_from(row.split_id),
-            ),
-            SPLIT_REPLACED,
+            )
         )
+        earlier = [
+            piece.id
+            for piece in others
+            if piece.created_by_split_id is None
+            or later_split(
+                row.split_id,
+                pushed_by=row.updated_at,
+                stored=piece.created_by_split_id,
+                stored_by=piece.updated_at,
+            )
+        ]
+        if not earlier:
+            return
+        await fail_pieces(
+            self.session, select(Recording).where(Recording.id.in_(earlier)), SPLIT_REPLACED
+        )
+        self._forget_replaced_counts()
 
     async def _revive_parent_a_tune_delete_removed(self, parent: Recording) -> bool:
         """Bring back, unfiled, a parent its tune's cascade deleted before this piece arrived.
@@ -618,8 +678,9 @@ class RecordingRules(RowRules):
     async def _piece_parent(self, data: dict[str, Any]) -> Recording | str | None:
         """Check a new piece against the recording it was split from.
 
-        A piece of a split other than the parent's latest is stored failed, not refused, so
-        it ends the same as one stored before the newer split replaced its own.
+        A piece of a split made before the parent's latest is stored failed, not refused, so
+        it ends the same as one stored before the newer split replaced its own. A piece of a
+        split made after it waits, as one stored before its parent carried any split does.
 
         Returns:
             Recording | str | None: The parent recording; the reason to refuse the piece;
@@ -632,9 +693,12 @@ class RecordingRules(RowRules):
         parent = await self._owned(data["split_from_id"])
         if parent is None:
             return None
-        if parent.split_id is not None and created_by != parent.split_id:
+        if (
+            parent.split_id is not None
+            and created_by != parent.split_id
+            and not self._made_after_parent_split(created_by, parent)
+        ):
             return await self._replaced_piece_parent(parent)
-        # The parent's split when it has one, which the check above makes the same.
         held, unfinished = (
             await self.session.execute(
                 select(
@@ -643,7 +707,8 @@ class RecordingRules(RowRules):
                 ).where(Recording.split_from_id == parent.id)
             )
         ).one()
-        size = parent.split_size if parent.split_id is not None else None
+        # Unknown for a split that has not reached the parent yet.
+        size = parent.split_size if parent.split_id == created_by else None
         if size is not None and held >= size - 1:
             return SPLIT_FULL
         # Every piece is cut from the parent's original, so the parent's unfinished pieces,
@@ -653,6 +718,23 @@ class RecordingRules(RowRules):
             return SPLIT_FULL
         self.parent = parent
         return parent
+
+    def _made_after_parent_split(self, created_by: uuid.UUID, parent: Recording) -> bool:
+        """Whether a new piece's split was made after the parent's, so it waits for that split.
+
+        Its parent push replaces the parent's split when it lands, so the piece is not
+        stored failed in the order where it arrives first.
+        """
+        return (
+            parent.split_id is not None
+            and is_timed_split_id(created_by)
+            and later_split(
+                created_by,
+                pushed_by=self.change.updated_at,
+                stored=parent.split_id,
+                stored_by=parent.updated_at,
+            )
+        )
 
     async def _replaced_piece_parent(self, parent: Recording) -> Recording | str:
         """Accept a piece of a split the parent no longer carries, to be stored failed.
@@ -799,7 +881,7 @@ class RecordingRules(RowRules):
 
         The push queues split jobs once for its whole batch.
         """
-        await self._fail_pieces_of_a_replaced_split(row)
+        await self._fail_pieces_of_other_splits(row)
         created_piece = self.stored is None and row.split_from_id is not None
         if created_piece:
             parent = self.parent
@@ -858,12 +940,8 @@ class RecordingRules(RowRules):
 
         A row with no audio left to cut a piece from is never brought back for a split.
         """
-        return (
-            self.access.premium
-            and has_audio_to_cut(stored)
-            and data.get("split_id") is not None
-            and data["split_id"] != stored.split_id
-        )
+        # Runs before `prepare` merges the split, so a split that loses the merge is checked here.
+        return self.access.premium and has_audio_to_cut(stored) and self._brings_split(stored, data)
 
     def stays_deleted(self, stored: Recording, data: dict[str, Any]) -> bool:
         """Whether a newer split leaves a recording its tune's cascade deleted still deleted.

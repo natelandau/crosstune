@@ -16,7 +16,18 @@ from crosstune.db.engine import make_sessionmaker
 from crosstune.jobs.runner import JobRunner
 from crosstune.models import Job, Recording, Scan
 from tests.fakes import FakeObjectStore
-from tests.helpers import T0, T1, T2, change, end_trial, fetch_user_id, push, recording, uid
+from tests.helpers import (
+    T0,
+    T1,
+    T2,
+    change,
+    end_trial,
+    fetch_user_id,
+    push,
+    recording,
+    split_uid,
+    uid,
+)
 from tests.test_import_job import AUDIO, FILE, PAGE, PAGE_HTML
 from tests.test_scans_sync import scan, tune_change
 
@@ -77,7 +88,7 @@ async def test_free_rename_sending_the_stored_trim_applies(
     assert result["row"]["label"] == "Renamed"
 
 
-SPLIT = uid()
+SPLIT = split_uid(T0)
 
 
 @pytest.mark.parametrize(
@@ -85,7 +96,7 @@ SPLIT = uid()
     [
         pytest.param({"trim_end_ms": 4000}, id="trim"),
         pytest.param({"split_size": 50}, id="split-size"),
-        pytest.param({"split_id": uid(), "split_size": 3}, id="split"),
+        pytest.param({"split_id": split_uid(T1), "split_size": 3}, id="split"),
     ],
 )
 async def test_free_change_keeps_the_stored_trim_and_split(
