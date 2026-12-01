@@ -13,10 +13,10 @@
     "deploy:preview": "bash scripts/deploy-preview.sh"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.5",
-    "astro": "^7.4.12",
-    "lucide": "1.73.0",
-    "posthog-js": "^1.450.0",
+    "@astrojs/sitemap": "^3.7.6",
+    "astro": "^7.4.13",
+    "lucide": "1.79.0",
+    "posthog-js": "^1.454.2",
     "sharp": "^0.35.5"
   },
   "devDependencies": {
@@ -32,14 +32,14 @@
     "eslint-plugin-astro": "^3.2.1",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
-    "knip": "^6.45.1",
-    "playwright": "1.65.0",
+    "knip": "^6.48.0",
+    "playwright": "1.65.1",
     "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
     "subset-font": "2.9.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.73.0",
-    "vitest": "^5.1.0",
-    "wrangler": "^4.163.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.1",
+    "wrangler": "^4.168.0"
   }
 }
