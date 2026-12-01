@@ -1455,8 +1455,26 @@ private let v16Schema = """
 
     try Schema.migrator.migrate(queue, upTo: "v26")
 
+    let row = try queue.read { db in try Row.fetchOne(db, sql: "SELECT row_id, op, cascaded FROM outbox") }
+    #expect(row?["row_id"] as String? == "t-1")
+    #expect(row?["op"] as String? == "delete")
+    #expect(row?["cascaded"] as String? == nil)
+}
+
+@Test func v27KeepsQueuedChangesAsTheMusiciansOwnEdits() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v26")
+    try queue.write { db in
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('user_tunes', 'ut-1', 'upsert', '2026-11-28T12:00:00.000Z', '{"notes":"Mine"}')
+                """)
+    }
+
+    try Schema.migrator.migrate(queue, upTo: "v27")
+
     let entry = try queue.read { db in try OutboxEntry.fetchOne(db) }
-    #expect(entry?.rowID == "t-1")
-    #expect(entry?.op == .delete)
-    #expect(entry?.cascaded == nil)
+    #expect(entry?.rowID == "ut-1")
+    #expect(entry?.isRevivalResend == false)
 }

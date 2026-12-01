@@ -18,14 +18,14 @@ import {
   getStorage,
   keepLocalUntilSubscribed,
 } from '../db/meta'
-import { pendingBatch, pendingFor } from '../db/outbox'
+import { enqueue, pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { sessionToken } from '../test/sessionToken'
 import { testApiClient } from '../test/testApiClient'
 import { createFakeApi, serverTune } from '../test/fakeApi'
 import { captureRecording } from '../test/recordings'
-import { entitlementRow, playEventRow, scanViewRow } from '../test/rows'
+import { entitlementRow, playEventRow, scanViewRow, tuneRow, userTuneRow } from '../test/rows'
 import { dueUnseenNotice, markNoticeSeen, seenNotices } from '../billing/notices'
 import { BACKOFF_MS, classifyFailure, createSyncEngine } from './engine'
 import {
@@ -161,7 +161,7 @@ describe('createSyncEngine', () => {
   it('sends the rows a delete removed locally with its change', async () => {
     const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
     await db.outbox.clear()
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     const engine = createSyncEngine({
       analytics: noopAnalytics,
       db,
@@ -376,7 +376,7 @@ describe('createSyncEngine', () => {
 
   it('does not count a delete the server never stored as a lost change', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     fake.respondToPush((changes) =>
       changes.map((c) => ({
         table: c.table,
@@ -498,6 +498,179 @@ describe('createSyncEngine', () => {
     await engine.sync()
     expect(fake.pushes).toHaveLength(1)
     expect(await pendingBatch(db)).toHaveLength(2)
+  })
+
+  it.each<[string, { batchSize?: number; tuneQueued: boolean; tuneStatus: 'applied' | 'invalid' }]>(
+    [
+      ['a user tune edit alone', { tuneQueued: false, tuneStatus: 'applied' }],
+      [
+        'a one-entry batch with the tune queued behind the edit',
+        { batchSize: 1, tuneQueued: true, tuneStatus: 'applied' },
+      ],
+      ['a user tune edit whose tune is refused', { tuneQueued: false, tuneStatus: 'invalid' }],
+    ],
+  )(
+    'sends the tune for %s ahead of the edit once, then ends',
+    async (_name, { batchSize, tuneQueued, tuneStatus }) => {
+      await db.tunes.put(tuneRow('tune-1', "Cooley's"))
+      await db.user_tunes.put(userTuneRow('user-tune-1', 'tune-1'))
+      await enqueue(db, {
+        table: 'user_tunes',
+        row_id: 'user-tune-1',
+        op: 'upsert',
+        updated_at: '2026-11-03T09:00:00.000Z',
+        data: { notes: 'Long B part' },
+      })
+      if (tuneQueued) {
+        await enqueue(db, {
+          table: 'tunes',
+          row_id: 'tune-1',
+          op: 'upsert',
+          updated_at: '2026-11-03T09:00:00.000Z',
+          data: { title: "Cooley's" },
+        })
+      }
+      // The server answers in order: a user tune edit is stale until its tune comes back.
+      let tuneLive = false
+      fake.respondToPush((changes) =>
+        changes.map((c): ChangeResult => {
+          if (c.table === 'tunes') {
+            tuneLive = tuneStatus === 'applied'
+            return tuneLive
+              ? { table: 'tunes', id: c.id, status: 'applied', revived: true }
+              : { table: 'tunes', id: c.id, status: 'invalid' }
+          }
+          return tuneLive
+            ? { table: c.table, id: c.id, status: 'applied' }
+            : { table: 'user_tunes', id: c.id, status: 'stale', revivable_tune_id: 'tune-1' }
+        }),
+      )
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+        batchSize,
+      })
+
+      await engine.sync()
+
+      expect(fake.pushes.map((batch) => batch.map((c) => c.table))).toEqual([
+        ['user_tunes'],
+        ['tunes'],
+        ['user_tunes'],
+      ])
+      expect(await pendingBatch(db)).toEqual([])
+      // A refused tune stays deleted on the server, so the device deletes it too.
+      expect((await db.tunes.get('tune-1'))?.deleted_at != null).toBe(tuneStatus === 'invalid')
+    },
+  )
+
+  it.each<[string, { userTuneFirst: boolean }]>([
+    ['the tune edit goes in the batch ahead of the user tune edit', { userTuneFirst: false }],
+    ['the user tune edit goes in the batch ahead of the tune edit', { userTuneFirst: true }],
+  ])('brings back a tune whose older edit is stale when %s', async (_name, { userTuneFirst }) => {
+    const deletedAt = '2026-11-03T08:00:00.000Z'
+    await db.tunes.put(tuneRow('tune-1', "Cooley's"))
+    await db.user_tunes.put(userTuneRow('user-tune-1', 'tune-1'))
+    const tuneEdit = {
+      table: 'tunes' as const,
+      row_id: 'tune-1',
+      op: 'upsert' as const,
+      updated_at: '2026-11-03T07:00:00.000Z',
+      data: { title: "Cooley's" },
+    }
+    const userTuneEdit = {
+      table: 'user_tunes' as const,
+      row_id: 'user-tune-1',
+      op: 'upsert' as const,
+      updated_at: '2026-11-03T09:00:00.000Z',
+      data: { notes: 'Long B part' },
+    }
+    for (const entry of userTuneFirst ? [userTuneEdit, tuneEdit] : [tuneEdit, userTuneEdit]) {
+      await enqueue(db, entry)
+    }
+    // The server deleted the tune at deletedAt: an older edit is stale, a newer one revives.
+    let tuneLive = false
+    fake.respondToPush((changes) =>
+      changes.map((c): ChangeResult => {
+        if (c.table === 'tunes') {
+          if (c.updated_at > deletedAt) {
+            tuneLive = true
+            return { table: 'tunes', id: c.id, status: 'applied', revived: true }
+          }
+          return {
+            table: 'tunes',
+            id: c.id,
+            status: 'stale',
+            row: serverTune({
+              id: c.id,
+              title: 'deleted',
+              updated_at: deletedAt,
+              deleted_at: deletedAt,
+            }),
+          }
+        }
+        return tuneLive
+          ? { table: c.table, id: c.id, status: 'applied' }
+          : { table: 'user_tunes', id: c.id, status: 'stale', revivable_tune_id: 'tune-1' }
+      }),
+    )
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+      batchSize: 1,
+    })
+
+    await engine.sync()
+
+    expect(fake.pushes.map((batch) => batch.map((c) => c.table))).toEqual([
+      [userTuneFirst ? 'user_tunes' : 'tunes'],
+      ['tunes'],
+      ['user_tunes'],
+    ])
+    expect(await pendingBatch(db)).toEqual([])
+    const tune = await db.tunes.get('tune-1')
+    expect(tune?.deleted_at).toBeNull()
+    expect(tune?.title).toBe("Cooley's")
+    expect((await db.user_tunes.get('user-tune-1'))?.deleted_at).toBeNull()
+  })
+
+  it('sends a re-sent change as resent and leaves the field off every other change', async () => {
+    await enqueue(db, {
+      table: 'recording_links',
+      row_id: 'link-1',
+      op: 'upsert',
+      updated_at: '2026-11-03T10:00:00.000Z',
+      data: { tune_id: 'tune-1' },
+      resend: true,
+    })
+    await enqueue(db, {
+      table: 'tunes',
+      row_id: 'tune-1',
+      op: 'upsert',
+      updated_at: '2026-11-03T10:00:00.000Z',
+      data: { title: "Cooley's" },
+    })
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+
+    await engine.sync()
+
+    expect(
+      fake.pushes
+        .flat()
+        .map((change) => [change.table, 'resent' in change ? change.resent : 'absent']),
+    ).toEqual([
+      ['recording_links', true],
+      ['tunes', 'absent'],
+    ])
   })
 
   describe('under the plan', () => {

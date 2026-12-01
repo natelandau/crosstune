@@ -128,7 +128,7 @@ import Testing
         try await putRecording(store, "kept", recordedAt: noon)
         try await putRecording(store, "gone", recordedAt: later(60_000))
         try await commands.deleteRecording("gone")
-        try await commands.deleteTunes([deleted.userTuneID])
+        try await commands.deleteTunes([deleted.userTuneID], deleteRecordings: false)
         try await commands.deleteList(deletedList)
 
         let part = try await catalogPart(store)

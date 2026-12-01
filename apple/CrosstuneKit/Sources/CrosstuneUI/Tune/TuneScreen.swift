@@ -340,9 +340,9 @@ private struct TuneContent: View {
         form = TuneScreen.formTarget(detail, focus: .lyrics)
     }
 
-    private func delete() {
+    private func delete(deleteRecordings: Bool) {
         Task {
-            if await model.delete() { leave() }
+            if await model.delete(deleteRecordings: deleteRecordings) { leave() }
         }
     }
 
@@ -389,8 +389,8 @@ struct TuneMoreMenu: View {
     let onEditAll: () -> Void
     /// Whether the menu asks before deleting the tune. The question points at the menu.
     @Binding var confirmsDelete: Bool
-    /// Deletes the tune, once the person confirms.
-    let onDelete: () -> Void
+    /// Deletes the tune once the person confirms, with its recordings when they chose that.
+    let onDelete: (_ deleteRecordings: Bool) -> Void
 
     @Environment(\.tuneScreenActions) private var actions
 
@@ -441,7 +441,9 @@ struct TuneMoreMenu: View {
         #endif
         .coversShell(confirmsDelete)
         .confirmationDialog(detail.deleteTitle, isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button(DeleteTuneMessage.delete, role: .destructive, action: onDelete)
+            DeleteDialog.destructiveButtons(
+                keepLabel: DeleteTuneMessage.keepButton(tuneCount: 1), optionLabel: detail.deleteRecordingsButton
+            ) { onDelete($0) }
         } message: {
             Text(detail.deleteMessage)
         }
@@ -453,8 +455,8 @@ struct TuneMoreHandlers {
     let editAll: () -> Void
     /// Whether More asks before deleting the tune; the question points at More.
     let confirmsDelete: Binding<Bool>
-    /// Deletes the tune, once the person confirms.
-    let delete: () -> Void
+    /// Deletes the tune once the person confirms, with its recordings when they chose that.
+    let delete: (_ deleteRecordings: Bool) -> Void
 }
 
 /// The tune page's scan import, presented from the page's own state.

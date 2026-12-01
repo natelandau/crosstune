@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { ConfirmQuestion } from '../../ui/confirmQuestion'
+import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import {
   useBulkActionsWith,
   type BulkActionsState,
@@ -50,7 +50,7 @@ export function useListSelection({
   /** The rows on screen, in the order they show. */
   visible: readonly ListItemView[]
   closeOpenRow?: () => void
-  confirm: (question: ConfirmQuestion) => Promise<boolean>
+  confirm: (question: ConfirmQuestion) => Promise<ConfirmAnswer>
   toast: (message: string, undo?: () => void) => void
 }): ListSelection {
   const visibleIds = useStableIds(visible.map((view) => view.userTune.id))

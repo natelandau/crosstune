@@ -298,15 +298,19 @@ public final class CrosstuneStore: Sendable {
     /// the upsert of a recording or scan kept local until subscribed is left out, with every upsert
     /// that names such a recording in `recording_id`, which the server would refuse without it; a
     /// delete never is, so deleting a local-only row still reaches the server. The rows in `skipping`
-    /// are left out the same way whatever the plan.
-    public func pendingChanges(limit: Int, premium: Bool = true, skipping: Set<String> = []) async throws
-        -> [OutboxEntry]
-    {
+    /// are left out the same way whatever the plan. Every change to a row in `holdingBack` is left
+    /// out, such as a user tune edit waiting for its tune to go first.
+    public func pendingChanges(
+        limit: Int, premium: Bool = true, skipping: Set<String> = [], holdingBack: Set<RowRef> = []
+    ) async throws -> [OutboxEntry] {
         try await database.read { db in
-            var request = OutboxEntry.order(OutboxEntry.CodingKeys.seq)
+            typealias Column = OutboxEntry.CodingKeys
+            var request = OutboxEntry.order(Column.seq)
+            for (table, refs) in Dictionary(grouping: holdingBack, by: \.table) {
+                request = request.filter(!(Column.tableName == table.rawValue && refs.map(\.id).contains(Column.rowID)))
+            }
             let localOnly = (premium ? [] : try StoreWriter.localOnlyRows(in: db)).union(skipping)
             if !localOnly.isEmpty {
-                typealias Column = OutboxEntry.CodingKeys
                 let upsert = Column.op == OutboxEntry.Operation.upsert.rawValue
                 let recordingID = SQL("json_extract(\(Column.data), '$.recording_id')").sqlExpression
                 request = request.filter(
@@ -360,6 +364,13 @@ public struct StoreWriter {
     /// pull may change fields this build does not know.
     @discardableResult
     public func put<Record: SyncedRecord>(_ row: Record, at time: Timestamp = .now) throws -> Record {
+        try put(row, at: time, isRevivalResend: false)
+    }
+
+    /// Stores a row and queues its upsert, marked as a revival's re-send when `isRevivalResend`
+    /// is true. Call with true only to send a revived tune's rows again.
+    @discardableResult
+    func put<Record: SyncedRecord>(_ row: Record, at time: Timestamp, isRevivalResend: Bool) throws -> Record {
         let stored = try Record.fetchOne(db, key: row.id)
         var stamped = row
         stamped.updatedAt = time.stamped(after: stored?.updatedAt)
@@ -367,7 +378,7 @@ public struct StoreWriter {
         try stamped.upsert(db)
         try Outbox.enqueue(
             db, table: Record.table, rowID: row.id, op: .upsert, updatedAt: stamped.updatedAt,
-            data: stamped.changeData())
+            data: stamped.changeData(), isRevivalResend: isRevivalResend)
         return stamped
     }
 
@@ -407,16 +418,16 @@ public struct StoreWriter {
 
     /// Soft-deletes a row and queues its delete. A pending change for the row always becomes a
     /// delete at the tombstone's stamp, never a dropped entry: the server may still hold the row
-    /// under another parent, where a parent's cascade never reaches it. Returns whether the row
-    /// was live and is now tombstoned.
+    /// under another parent, where a parent's cascade never reaches it.
     ///
     /// - Parameter enqueueDelete: False for a dependent that a cascading parent's delete covers
     ///   on the server: such a row with no pending change queues nothing.
+    /// - Returns: The stamp the tombstone carries, or nil when the row was not live.
     @discardableResult
     public func tombstone<Record: SyncedRecord>(
         _ type: Record.Type, id: String, at time: Timestamp = .now, enqueueDelete: Bool = true
-    ) throws -> Bool {
-        guard var row = try Record.fetchOne(db, key: id), row.deletedAt == nil else { return false }
+    ) throws -> Timestamp? {
+        guard var row = try Record.fetchOne(db, key: id), row.deletedAt == nil else { return nil }
         let stamp = time.stamped(after: row.updatedAt)
         row.updatedAt = stamp
         row.deletedAt = stamp
@@ -424,18 +435,7 @@ public struct StoreWriter {
         if try enqueueDelete || Outbox.hasEntry(db, table: Record.table, rowID: id) {
             try Outbox.enqueue(db, table: Record.table, rowID: id, op: .delete, updatedAt: stamp, data: nil)
         }
-        return true
-    }
-
-    /// Tombstones a dependent that a cascading parent's delete covers on the server, queuing its
-    /// own delete only when it has a pending change, and adds a ref to `cascaded` when it was
-    /// live. Hand `cascaded` to ``nameCascaded(_:on:id:)`` once the cascade is done.
-    public func tombstoneDependent<Record: SyncedRecord>(
-        _ type: Record.Type, id: String, at time: Timestamp, cascaded: inout [RowRef]
-    ) throws {
-        if try tombstone(type, id: id, at: time, enqueueDelete: false) {
-            cascaded.append(RowRef(table: Record.table, id: id))
-        }
+        return stamp
     }
 
     /// Names the dependents a delete tombstoned locally on the deleted row's queued change, so
@@ -447,9 +447,9 @@ public struct StoreWriter {
     ///   deleted locally.
     public func nameCascaded<Record: SyncedRecord>(_ cascaded: [RowRef], on _: Record.Type, id: String) throws {
         guard !cascaded.isEmpty else { return }
-        let change: (op: OutboxEntry.Operation, updatedAt: Timestamp, data: JSONObject?)
+        let change: (op: OutboxEntry.Operation, updatedAt: Timestamp, data: JSONObject?, isRevivalResend: Bool)
         if let pending = try Outbox.entry(db, table: Record.table, rowID: id) {
-            change = (pending.op, pending.updatedAt, pending.data)
+            change = (pending.op, pending.updatedAt, pending.data, pending.isRevivalResend)
         } else {
             // A row already deleted and pushed has no queued change. A delete at its stored
             // stamp changes nothing on the server and still carries the refs.
@@ -457,11 +457,11 @@ public struct StoreWriter {
             guard let row, row.deletedAt != nil else {
                 throw CascadeRootNotDeleted(table: Record.table, id: id, rowExists: row != nil)
             }
-            change = (.delete, row.updatedAt, nil)
+            change = (.delete, row.updatedAt, nil, false)
         }
         let cut = try Outbox.enqueue(
             db, table: Record.table, rowID: id, op: change.op, updatedAt: change.updatedAt, data: change.data,
-            cascaded: cascaded)
+            cascaded: cascaded, isRevivalResend: change.isRevivalResend)
         if let cut {
             // Only a committed cut is reported: a rolled-back write would report a change that
             // never landed, and its retry would report the same row again.

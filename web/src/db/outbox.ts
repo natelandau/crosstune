@@ -98,6 +98,30 @@ export function pendingFor(
   return db.outbox.where('[table+row_id]').equals([table, rowId]).first()
 }
 
+/**
+ * The queued changes keyed by row, all of them or only those of `tables`. Call inside the
+ * transaction that acts on them.
+ */
+export async function pendingByRow(
+  db: CrosstuneDb,
+  tables?: readonly TableName[],
+): Promise<Map<string, OutboxEntry>> {
+  const entries =
+    tables === undefined
+      ? await db.outbox.toArray()
+      : (
+          await Promise.all(
+            tables.map((table) =>
+              db.outbox
+                .where('[table+row_id]')
+                .between([table, Dexie.minKey], [table, Dexie.maxKey])
+                .toArray(),
+            ),
+          )
+        ).flat()
+  return new Map(entries.map((entry) => [rowKey(entry.table, entry.row_id), entry]))
+}
+
 /** The tables whose rows name a recording in `recording_id`, which the server refuses while it
  * does not have that recording. */
 const RECORDING_DEPENDENTS: readonly TableName[] = [
@@ -117,21 +141,29 @@ export function dependentRecordingId(entry: OutboxEntry): string | null {
  * The oldest queued changes first, at most `limit`. While not `premium`, a recording's or scan's
  * upsert the server refused for Premium stays out; so does any upsert of a row in `skip`. Every
  * upsert that names a recording left out stays out with it, since the server refuses it without
- * that recording. A delete always goes, so a local-only row never blocks its own removal.
+ * that recording. A delete always goes, so a local-only row never blocks its own removal. An
+ * entry whose row key is in `holdBack` stays out, delete or not.
  */
 export async function pendingBatch(
   db: CrosstuneDb,
   limit = PUSH_BATCH_SIZE,
-  { premium, skip }: { premium: boolean; skip?: ReadonlySet<string> } = { premium: true },
+  {
+    premium,
+    skip,
+    holdBack = new Set(),
+  }: { premium: boolean; skip?: ReadonlySet<string>; holdBack?: ReadonlySet<string> } = {
+    premium: true,
+  },
 ): Promise<OutboxEntry[]> {
   // One read, so the holds and the queue it filters agree.
   return db.transaction('r', db.meta, db.outbox, async () => {
     const left = new Set(skip)
     if (!premium) for (const id of await getLocalOnlyRows(db)) left.add(id)
     const entries = db.outbox.orderBy('seq')
-    if (left.size === 0) return entries.limit(limit).toArray()
+    if (left.size === 0 && holdBack.size === 0) return entries.limit(limit).toArray()
     return entries
       .filter((entry) => {
+        if (holdBack.has(rowKey(entry.table, entry.row_id))) return false
         const localOnlyId = isPremiumTable(entry.table) ? entry.row_id : dependentRecordingId(entry)
         return entry.op === 'delete' || localOnlyId === null || !left.has(localOnlyId)
       })

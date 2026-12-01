@@ -3,6 +3,7 @@ import type { AnalyticsClient } from '../../usage/client'
 import { forgetUser } from '../../auth/session'
 import { clearSearchQueries } from '../../ui/searchSession'
 import { scansLive } from '../../db/scans'
+import { readFileDeleteStates } from '../../db/fileDeletes'
 import { countUnsentChanges } from '../../db/outbox'
 import { NOT_UPLOADED_STATES } from '../../db/recordings'
 import { deleteMarkedDatabase, markForDeletion, unmarkForDeletion } from '../../db/deletion'
@@ -43,12 +44,23 @@ export async function forgetLocalData({
 
 /** A captured scan the server has not received exists only in this database. The file of a scan
  * that is deleted, or whose tune is, is dropped by the next transfer pass anyway, so it never
- * holds up a sign-out. */
+ * holds up a sign-out, unless this device deleted it and the server has not confirmed that. */
 async function hasUnuploadedScan(db: CrosstuneDb): Promise<boolean> {
   const captured = await db.scan_files.where('origin').equals('captured').primaryKeys()
   const scans = await db.scans.bulkGet(captured)
   const live = await scansLive(db, scans)
-  return scans.some((scan, i) => live[i] && scan?.state === 'pending_upload')
+  const { waiting } = await readFileDeleteStates(db, 'scans')
+  return scans.some(
+    (scan, i) => (live[i] && scan?.state === 'pending_upload') || waiting.has(captured[i]!),
+  )
+}
+
+/** A recording the server has never received exists only in this database, unless the server
+ * confirmed this device's delete of it and the next transfer pass drops its file. */
+async function hasUnuploadedRecording(db: CrosstuneDb): Promise<boolean> {
+  const ids = await db.recording_files.where('local_state').anyOf(NOT_UPLOADED_STATES).primaryKeys()
+  const { confirmed } = await readFileDeleteStates(db, 'recordings')
+  return ids.some((id) => !confirmed.has(id))
 }
 
 export async function signOutAndForget({
@@ -70,10 +82,7 @@ export async function signOutAndForget({
   if ((await countUnsentChanges(db)) > 0) {
     throw new Error('Some changes have not synced yet. Try again once they have.')
   }
-  // A recording the server has never received exists only in the database deleted below.
-  if ((await db.recording_files.where('local_state').anyOf(NOT_UPLOADED_STATES).count()) > 0) {
-    throw new Error(UNSYNCED_RECORDINGS_ERROR)
-  }
+  if (await hasUnuploadedRecording(db)) throw new Error(UNSYNCED_RECORDINGS_ERROR)
   if (await hasUnuploadedScan(db)) throw new Error(UNSYNCED_SCANS_ERROR)
   // A stopped engine ignores the triggers, so no sync can reopen the database being deleted.
   engine.stop()

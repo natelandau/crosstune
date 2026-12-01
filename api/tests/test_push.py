@@ -677,15 +677,174 @@ async def test_an_edit_of_a_recording_deleted_before_its_tune_keeps_it_unfiled(
     )
 
 
+@pytest.mark.parametrize("a_first", [True, False], ids=["unfile first", "recording delete first"])
+async def test_a_tune_brought_back_keeps_its_recording_filed_in_either_push_order(
+    client, auth_headers, verify_session: AsyncSession, *, a_first: bool
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, rec_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Filed"),
+        recording(rec_id, tune_id=tune_id),
+    )
+    # Device a edits the recording, then deletes its tune, which unfiles the recording.
+    tune_delete = change("tunes", tune_id, T0 + timedelta(seconds=30), op="delete")
+    tune_delete["cascaded"] = []
+    device_a = [recording(rec_id, T2, tune_id=tune_id, label="Edited"), tune_delete]
+    # Device c deletes the recording, then edits the tune, which brings the tune back.
+    device_c = [
+        change("recordings", rec_id, T1, op="delete"),
+        change("tunes", tune_id, T0 + timedelta(seconds=40), title="Back"),
+    ]
+
+    for pushed in [device_a, device_c] if a_first else [device_c, device_a]:
+        await push(client, headers, *pushed)
+
+    verify_session.expire_all()
+    kept = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (kept.deleted_at, kept.tune_id, kept.label) == (None, uuid.UUID(tune_id), "Edited")
+
+
+@pytest.mark.parametrize(
+    "unfiled_by",
+    ["list leaves it out", "edit newer than the delete", "move after the delete"],
+)
+async def test_a_tune_brought_back_refiles_the_recordings_its_delete_unfiled(
+    client, auth_headers, verify_session: AsyncSession, unfiled_by: str
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, other_tune, rec_id = uid(), uid(), uid()
+    deleted_at = T2
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Filed"),
+        change("tunes", other_tune, T0, title="Other"),
+        recording(rec_id, tune_id=other_tune if unfiled_by == "move after the delete" else tune_id),
+    )
+    tune_delete = change("tunes", tune_id, deleted_at, op="delete")
+    if unfiled_by == "list leaves it out":
+        tune_delete["cascaded"] = []
+        await push(client, headers, tune_delete)
+    elif unfiled_by == "edit newer than the delete":
+        await push(client, headers, recording(rec_id, T2 + timedelta(seconds=5), tune_id=tune_id))
+        await push(client, headers, tune_delete)
+    else:
+        await push(client, headers, tune_delete)
+        await push(client, headers, recording(rec_id, T1, tune_id=tune_id))
+    verify_session.expire_all()
+    unfiled = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (unfiled.deleted_at, unfiled.tune_id) == (None, None)
+    unfiled_seq, unfiled_stamp = unfiled.server_seq, unfiled.updated_at
+
+    # A device that never held the recording brings the tune back.
+    [revival] = await push(
+        client, headers, change("tunes", tune_id, T2 + timedelta(seconds=10), title="Back")
+    )
+    assert revival["revived"] is True
+
+    verify_session.expire_all()
+    refiled = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (refiled.deleted_at, refiled.tune_id, refiled.updated_at) == (
+        None,
+        uuid.UUID(tune_id),
+        unfiled_stamp,
+    )
+    assert refiled.server_seq > unfiled_seq
+
+
+@pytest.mark.parametrize(
+    ("later_write", "expected"),
+    [
+        ("move", (None, "other tune")),
+        ("delete", ("deleted", None)),
+        # A device that pulled the unfile edits it unfiled, the newest write.
+        ("edit", (None, None)),
+    ],
+)
+async def test_a_tune_brought_back_refiles_a_recording_only_when_nothing_wrote_it_since(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    later_write: str,
+    expected: tuple[str | None, str | None],
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, other_tune, rec_id = uid(), uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Filed"),
+        change("tunes", other_tune, T0, title="Other"),
+        recording(rec_id, tune_id=tune_id),
+    )
+    tune_delete = change("tunes", tune_id, T1, op="delete")
+    tune_delete["cascaded"] = []
+    await push(client, headers, tune_delete)
+    written_at = T1 + timedelta(seconds=5)
+    writes = {
+        "move": recording(rec_id, written_at, tune_id=other_tune),
+        "delete": change("recordings", rec_id, written_at, op="delete"),
+        "edit": recording(rec_id, written_at, tune_id=None, label="Edited"),
+    }
+    [written] = await push(client, headers, writes[later_write])
+    assert written["status"] == "applied"
+
+    await push(client, headers, change("tunes", tune_id, T2, title="Back"))
+
+    verify_session.expire_all()
+    stored = await verify_session.get(Recording, uuid.UUID(rec_id))
+    names = {None: None, "tune": uuid.UUID(tune_id), "other tune": uuid.UUID(other_tune)}
+    assert (stored.deleted_at and "deleted", stored.tune_id) == (
+        expected[0],
+        names[expected[1]],
+    )
+
+
+async def test_a_tune_brought_back_leaves_recordings_another_tune_delete_unfiled(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, other_tune, rec_id = uid(), uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Filed"),
+        change("tunes", other_tune, T0, title="Other"),
+        recording(rec_id, tune_id=tune_id),
+    )
+    deletes = [change("tunes", id_, T1, op="delete") for id_ in (tune_id, other_tune)]
+    for tune_delete in deletes:
+        tune_delete["cascaded"] = []
+    await push(client, headers, *deletes)
+
+    [revival] = await push(client, headers, change("tunes", other_tune, T2, title="Back"))
+    assert revival["revived"] is True
+
+    verify_session.expire_all()
+    stored = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (stored.deleted_at, stored.tune_id) == (None, None)
+
+
 @pytest.mark.parametrize(
     ("names_recordings", "fills_cap", "deleted"),
     [
         (None, False, {"named", "unnamed"}),
+        ([], False, set()),
         (["named"], False, {"named"}),
-        # A client cuts a longer list to the cap, so a full list may have lost its recordings.
-        (["named"], True, {"named", "unnamed"}),
+        # A recording a cut list leaves out is unfiled, which keeps more data than a delete.
+        (["named"], True, {"named"}),
+        ([], True, set()),
     ],
-    ids=["no list", "list names one", "list at the cap"],
+    ids=[
+        "no list",
+        "list names none",
+        "list names one",
+        "list at the cap",
+        "list at the cap names none",
+    ],
 )
 async def test_a_tune_delete_unfiles_each_recording_its_list_leaves_out(
     client,
@@ -697,13 +856,14 @@ async def test_a_tune_delete_unfiles_each_recording_its_list_leaves_out(
     deleted: set[str],
 ) -> None:
     headers = auth_headers("user_a")
-    tune_id = uid()
+    tune_id, user_tune_id = uid(), uid()
     ids = {"named": uid(), "unnamed": uid()}
     loop_ids = {name: uid() for name in ids}
     await push(
         client,
         headers,
         change("tunes", tune_id, T0, title="Gone"),
+        change("user_tunes", user_tune_id, T0, tune_id=tune_id, status="known"),
         *(recording(rec_id, tune_id=tune_id) for rec_id in ids.values()),
         *(
             change(
@@ -739,6 +899,9 @@ async def test_a_tune_delete_unfiles_each_recording_its_list_leaves_out(
     assert result["status"] == "applied"
 
     verify_session.expire_all()
+    # The edge to a user tune deletes, so the list never keeps one.
+    user_tune = await verify_session.get(UserTune, uuid.UUID(user_tune_id))
+    assert user_tune.deleted_at == T2
     for name, rec_id in ids.items():
         stored = await verify_session.get(Recording, uuid.UUID(rec_id))
         loop = await verify_session.get(RecordingLoop, uuid.UUID(loop_ids[name]))
@@ -757,6 +920,378 @@ async def test_a_tune_delete_unfiles_each_recording_its_list_leaves_out(
         if r["table"] == "recordings"
     }
     assert pulled.keys() == set(ids.values())
+
+
+async def test_a_tune_delete_with_its_recordings_own_deletes_in_one_push(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id = uid()
+    rec_ids = [uid(), uid()]
+    loop_ids = [uid(), uid()]
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Gone"),
+        *(recording(rec_id, tune_id=tune_id) for rec_id in rec_ids),
+        *(
+            change(
+                "recording_loops",
+                loop_id,
+                T0,
+                recording_id=rec_id,
+                start_ms=0,
+                end_ms=5000,
+                color=2,
+            )
+            for rec_id, loop_id in zip(rec_ids, loop_ids, strict=True)
+        ),
+    )
+
+    tune_delete = change("tunes", tune_id, T2, op="delete")
+    tune_delete["cascaded"] = []
+    recording_deletes = []
+    for rec_id, loop_id in zip(rec_ids, loop_ids, strict=True):
+        recording_delete = change("recordings", rec_id, T2, op="delete")
+        recording_delete["cascaded"] = [{"table": "recording_loops", "id": loop_id}]
+        recording_deletes.append(recording_delete)
+    results = await push(client, headers, tune_delete, *recording_deletes)
+    assert [r["status"] for r in results] == ["applied"] * 3
+
+    verify_session.expire_all()
+    assert (await verify_session.get(Tune, uuid.UUID(tune_id))).deleted_at == T2
+    for rec_id, loop_id in zip(rec_ids, loop_ids, strict=True):
+        assert (await verify_session.get(Recording, uuid.UUID(rec_id))).deleted_at == T2
+        assert (await verify_session.get(RecordingLoop, uuid.UUID(loop_id))).deleted_at == T2
+
+
+@pytest.mark.parametrize(
+    ("op", "status"),
+    [("delete", "stale"), ("upsert", "applied")],
+    ids=["stale delete", "upsert replacing a delete"],
+)
+async def test_a_tune_change_that_keeps_the_tune_resends_the_recordings_it_left_out(
+    client, auth_headers, op: str, status: str
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, rec_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Kept"),
+        recording(rec_id, tune_id=tune_id),
+    )
+    await push(client, headers, change("tunes", tune_id, T2, title="Edited"))
+    cursor = (await pull(client, headers))["next_since"]
+
+    if op == "delete":
+        kept = change("tunes", tune_id, T1, op="delete")
+    else:
+        kept = change("tunes", tune_id, T2 + timedelta(seconds=10), title="Edited again")
+    kept["cascaded"] = []
+    [result] = await push(client, headers, kept)
+    assert result["status"] == status
+
+    pulled = {
+        r["row"]["id"]: r["row"]
+        for r in (await pull(client, headers, since=cursor))["rows"]
+        if r["table"] == "recordings"
+    }
+    assert pulled.keys() == {rec_id}
+    assert (pulled[rec_id]["deleted_at"], pulled[rec_id]["tune_id"]) == (None, tune_id)
+    assert datetime.fromisoformat(pulled[rec_id]["updated_at"]) == T0
+
+
+@pytest.mark.parametrize(
+    ("deleted", "resent", "status", "expected"),
+    [
+        (True, True, "stale", (T1, T1)),
+        (False, True, "applied", (None, T2)),
+        (True, False, "applied", (None, T2)),
+    ],
+    ids=["re-send over a deleted recording", "re-send over an unfiled recording", "newer edit"],
+)
+async def test_a_resent_recording_never_brings_back_a_deleted_recording(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    *,
+    deleted: bool,
+    resent: bool,
+    status: str,
+    expected: tuple[datetime | None, datetime],
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, rec_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Revived"),
+        recording(rec_id, tune_id=tune_id if deleted else None),
+    )
+    if deleted:
+        await push(client, headers, change("recordings", rec_id, T1, op="delete"))
+    pushed = recording(rec_id, T2, tune_id=tune_id)
+    pushed["resent"] = resent
+
+    [result] = await push(client, headers, pushed)
+
+    assert result["status"] == status
+    verify_session.expire_all()
+    stored = await verify_session.get(Recording, uuid.UUID(rec_id))
+    # A stale re-send keeps the delete's stamp, so an edit made after the delete still wins.
+    assert (stored.deleted_at, stored.updated_at) == expected
+    returned = result["row"]["deleted_at"]
+    assert (returned and datetime.fromisoformat(returned)) == expected[0]
+    if status == "applied":
+        assert stored.tune_id == uuid.UUID(tune_id)
+
+
+@pytest.mark.parametrize(
+    ("steps", "statuses", "expected"),
+    [
+        ((("resend", T2), ("delete", T1)), ["applied", "applied"], (T1, T1)),
+        ((("delete", T1), ("resend", T2)), ["applied", "stale"], (T1, T1)),
+        (
+            (("resend", T2), ("resend", T2 + timedelta(seconds=5)), ("delete", T1)),
+            ["applied", "applied", "applied"],
+            (T1, T1),
+        ),
+        (
+            (("edit", T2), ("resend", T2 + timedelta(seconds=5)), ("delete", T1)),
+            ["applied", "applied", "stale"],
+            (None, T2 + timedelta(seconds=5)),
+        ),
+        (
+            (("resend", T2), ("edit", T2 + timedelta(seconds=5)), ("delete", T1)),
+            ["applied", "applied", "stale"],
+            (None, T2 + timedelta(seconds=5)),
+        ),
+        # The re-sent copy outlasts the older edit in one order and not the other, so the
+        # content differs, but both orders keep the recording live.
+        (
+            (("resend", T2), ("edit", T1 + timedelta(seconds=5)), ("delete", T1)),
+            ["applied", "stale", "stale"],
+            (None, T2),
+        ),
+        (
+            (("resend", T2), ("delete", T1), ("edit", T1 + timedelta(seconds=5))),
+            ["applied", "applied", "applied"],
+            (None, T1 + timedelta(seconds=5)),
+        ),
+    ],
+    ids=[
+        "re-send then an older delete",
+        "delete then a newer re-send",
+        "second re-send then an older delete",
+        "edit then re-send then a delete older than the edit",
+        "re-send then edit then a delete older than the edit",
+        "re-send then an older edit then a delete older than the edit",
+        "re-send then a delete then an older edit",
+    ],
+)
+async def test_a_recording_delete_is_judged_against_the_last_write_before_a_re_send(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    steps: tuple[tuple[str, datetime], ...],
+    statuses: list[str],
+    expected: tuple[datetime | None, datetime],
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, rec_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Revived"),
+        recording(rec_id, tune_id=tune_id),
+    )
+
+    results: list[str] = []
+    for kind, at in steps:
+        if kind == "delete":
+            pushed = change("recordings", rec_id, at, op="delete")
+        else:
+            pushed = recording(rec_id, at, tune_id=tune_id, notes=kind)
+            pushed["resent"] = kind == "resend"
+        [result] = await push(client, headers, pushed)
+        results.append(result["status"])
+
+    assert results == statuses
+    verify_session.expire_all()
+    stored = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (stored.deleted_at, stored.updated_at) == expected
+
+
+@pytest.mark.parametrize(
+    ("deleted_by", "status", "live"),
+    [("user_tunes", "stale", False), ("tunes", "applied", True)],
+    ids=["user tune deleted directly", "user tune deleted with its tune"],
+)
+async def test_a_resent_user_tune_brings_back_only_what_its_tune_delete_removed(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    *,
+    deleted_by: str,
+    status: str,
+    live: bool,
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, us_id, list_id, item_id = uid(), uid(), uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Revived"),
+        change("user_tunes", us_id, T0, tune_id=tune_id, status="known"),
+        change("lists", list_id, T0, name="Set"),
+        change("list_items", item_id, T0, list_id=list_id, user_tune_id=us_id),
+    )
+    deleted_id = us_id if deleted_by == "user_tunes" else tune_id
+    await push(client, headers, change(deleted_by, deleted_id, T1, op="delete"))
+    user_tune = change("user_tunes", us_id, T2, tune_id=tune_id, status="known")
+    item = change("list_items", item_id, T2, list_id=list_id, user_tune_id=us_id)
+    user_tune["resent"] = item["resent"] = True
+
+    _, user_tune_result, item_result = await push(
+        client, headers, change("tunes", tune_id, T2, title="Revived"), user_tune, item
+    )
+
+    assert user_tune_result["status"] == status
+    if live:
+        assert item_result["status"] == "applied"
+    verify_session.expire_all()
+    stored_user_tune = await verify_session.get(UserTune, uuid.UUID(us_id))
+    stored_item = await verify_session.get(ListItem, uuid.UUID(item_id))
+    # A refused revive keeps the delete's stamp, so an edit made after the delete still wins.
+    expected_user_tune = (None, T2) if live else (T1, T1)
+    assert (stored_user_tune.deleted_at, stored_user_tune.updated_at) == expected_user_tune
+    assert (stored_item.deleted_at is None) is live
+
+
+@pytest.mark.parametrize(
+    ("steps", "live"),
+    [
+        (("remove", "delete tune", "revive"), False),
+        (("delete tune", "revive", "remove"), False),
+        (("edit", "delete tune", "revive", "remove"), True),
+    ],
+    ids=[
+        "removal then tune delete then revival",
+        "tune delete then revival then an older removal",
+        "edit then tune delete then revival then a removal older than the edit",
+    ],
+)
+async def test_a_user_tune_removal_is_judged_against_the_last_write_before_a_re_send(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    *,
+    steps: tuple[str, ...],
+    live: bool,
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, us_id, list_id, item_id = uid(), uid(), uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Revived"),
+        change("user_tunes", us_id, T0, tune_id=tune_id, status="known"),
+        change("lists", list_id, T0, name="Set"),
+        change("list_items", item_id, T0, list_id=list_id, user_tune_id=us_id),
+    )
+    revived_at = T2 + timedelta(seconds=10)
+    user_tune = change("user_tunes", us_id, revived_at, tune_id=tune_id, status="known")
+    item = change("list_items", item_id, revived_at, list_id=list_id, user_tune_id=us_id)
+    user_tune["resent"] = item["resent"] = True
+    pushes = {
+        "remove": [change("user_tunes", us_id, T1, op="delete")],
+        "edit": [
+            change(
+                "user_tunes", us_id, T1 + timedelta(seconds=5), tune_id=tune_id, status="learning"
+            )
+        ],
+        "delete tune": [change("tunes", tune_id, T2, op="delete")],
+        "revive": [change("tunes", tune_id, revived_at, title="Retitled"), user_tune, item],
+    }
+
+    for step in steps:
+        await push(client, headers, *pushes[step])
+
+    verify_session.expire_all()
+    stored_user_tune = await verify_session.get(UserTune, uuid.UUID(us_id))
+    stored_item = await verify_session.get(ListItem, uuid.UUID(item_id))
+    assert (stored_user_tune.deleted_at is None, stored_item.deleted_at is None) == (live, live)
+
+
+@pytest.mark.parametrize(
+    ("direct_delete_at", "status", "live"),
+    [(T2 + timedelta(seconds=5), "stale", False), (T0, "applied", True)],
+    ids=["newer direct delete", "older direct delete"],
+)
+async def test_a_direct_user_tune_delete_after_its_tune_delete_outlasts_a_resend(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    *,
+    direct_delete_at: datetime,
+    status: str,
+    live: bool,
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, us_id = uid(), uid()
+    user_tune_edited_at = T0 + timedelta(seconds=5)
+    await push(client, headers, change("tunes", tune_id, T0, title="Revived"))
+    await push(
+        client,
+        headers,
+        change("user_tunes", us_id, user_tune_edited_at, tune_id=tune_id, status="known"),
+    )
+    # One device deletes the tune, another revives it, and a third removes the user tune.
+    await push(client, headers, change("tunes", tune_id, T1, op="delete"))
+    await push(client, headers, change("tunes", tune_id, T2, title="Revived"))
+    await push(client, headers, change("user_tunes", us_id, direct_delete_at, op="delete"))
+    resent_at = T2 + timedelta(seconds=10)
+    user_tune = change("user_tunes", us_id, resent_at, tune_id=tune_id, status="known")
+    user_tune["resent"] = True
+
+    [result] = await push(client, headers, user_tune)
+
+    assert result["status"] == status
+    verify_session.expire_all()
+    stored = await verify_session.get(UserTune, uuid.UUID(us_id))
+    assert (stored.deleted_at is None) is live
+
+
+async def test_a_list_item_edit_older_than_its_tune_delete_applies_once_the_tune_is_revived(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, us_id, list_id, item_id = uid(), uid(), uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Revived"),
+        change("user_tunes", us_id, T0, tune_id=tune_id, status="known"),
+        change("lists", list_id, T0, name="Set"),
+        change("list_items", item_id, T0, list_id=list_id, user_tune_id=us_id, position=0),
+    )
+    await push(client, headers, change("tunes", tune_id, T1, op="delete"))
+    user_tune = change("user_tunes", us_id, T2, tune_id=tune_id, status="known")
+    user_tune["resent"] = True
+    await push(client, headers, change("tunes", tune_id, T2, title="Revived"), user_tune)
+
+    edited_at = T0 + timedelta(seconds=5)
+    [result] = await push(
+        client,
+        headers,
+        change("list_items", item_id, edited_at, list_id=list_id, user_tune_id=us_id, position=1),
+    )
+
+    assert result["status"] == "applied"
+    verify_session.expire_all()
+    stored = await verify_session.get(ListItem, uuid.UUID(item_id))
+    assert (stored.deleted_at, stored.updated_at) == (None, edited_at)
 
 
 @pytest.mark.parametrize("edit_first", [True, False], ids=["edit first", "delete first"])
@@ -819,6 +1354,193 @@ async def test_upsert_under_a_deleted_parent_returns_the_stored_row(client, auth
     assert edited["row"]["status"] == "known"
     assert created["status"] == "invalid"
     assert created["reason"] == "tune_id does not reference one of your tunes"
+
+
+@pytest.mark.parametrize(
+    ("upsert_at", "repeated_delete_at", "names_tune"),
+    [
+        (T2, None, True),
+        (T0 - timedelta(seconds=1), None, False),
+        (T2, T2 + timedelta(seconds=10), False),
+    ],
+    ids=["newer-than-delete", "older-than-delete", "older-than-a-repeated-delete"],
+)
+async def test_a_user_tune_edit_under_a_deleted_tune_names_it_only_when_newer_than_the_delete(
+    client, auth_headers, upsert_at, repeated_delete_at, names_tune
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, us_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Gone"),
+        change("user_tunes", us_id, T0, tune_id=tune_id, status="known"),
+    )
+    await push(client, headers, change("tunes", tune_id, T1, op="delete"))
+    if repeated_delete_at is not None:
+        await push(client, headers, change("tunes", tune_id, repeated_delete_at, op="delete"))
+
+    [result] = await push(
+        client, headers, change("user_tunes", us_id, upsert_at, tune_id=tune_id, status="learning")
+    )
+
+    assert result["status"] == "stale"
+    assert result["revivable_tune_id"] == (tune_id if names_tune else None)
+
+
+@pytest.mark.parametrize(
+    ("user_tune_at", "user_tune_delete_at", "deleted_first", "deleted"),
+    [
+        (T1 + timedelta(seconds=5), T2, False, True),
+        (T2, T1 + timedelta(seconds=5), False, False),
+        (T0, T2, True, True),
+    ],
+    ids=[
+        "user tune delete in the push applies",
+        "user tune delete in the push is stale",
+        "user tune deleted by an earlier push",
+    ],
+)
+async def test_only_a_live_user_tune_newer_than_a_tune_delete_keeps_the_tune(
+    client,
+    auth_headers,
+    verify_session: AsyncSession,
+    *,
+    user_tune_at: datetime,
+    user_tune_delete_at: datetime,
+    deleted_first: bool,
+    deleted: bool,
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, user_tune_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Gone"),
+        change("user_tunes", user_tune_id, user_tune_at, tune_id=tune_id, status="known"),
+    )
+    # The tune delete is stamped before the user tune delete, as from a device with a slow
+    # clock that removes both in one push.
+    tune_delete = change("tunes", tune_id, T1, op="delete")
+    tune_delete["cascaded"] = [{"table": "user_tunes", "id": user_tune_id}]
+    user_tune_delete = change("user_tunes", user_tune_id, user_tune_delete_at, op="delete")
+
+    if deleted_first:
+        [user_tune_deleted] = await push(client, headers, user_tune_delete)
+        assert user_tune_deleted["status"] == "applied"
+        [deleted_tune] = await push(client, headers, tune_delete)
+    else:
+        deleted_tune, _ = await push(client, headers, tune_delete, user_tune_delete)
+
+    assert deleted_tune["status"] == ("applied" if deleted else "stale")
+    verify_session.expire_all()
+    tune = await verify_session.get(Tune, uuid.UUID(tune_id))
+    user_tune = await verify_session.get(UserTune, uuid.UUID(user_tune_id))
+    assert (tune.deleted_at is not None, user_tune.deleted_at is not None) == (deleted, deleted)
+    if deleted:
+        assert tune.deleted_at == T1
+
+
+async def test_a_notes_edit_newer_than_a_tune_delete_keeps_the_tune_in_either_push_order(
+    client, auth_headers
+) -> None:
+    headers = auth_headers("user_a")
+    revived_at = T2 + timedelta(seconds=10)
+
+    async def setup() -> tuple[str, str, str, str]:
+        tune_id, user_tune_id, list_id, item_id = uid(), uid(), uid(), uid()
+        await push(
+            client,
+            headers,
+            change("tunes", tune_id, T0, title="Kept"),
+            change("user_tunes", user_tune_id, T0, tune_id=tune_id, status="known"),
+            change("lists", list_id, T0, name="Set"),
+            list_entry(list_id, item_id, user_tune_id, T0),
+        )
+        return tune_id, user_tune_id, list_id, item_id
+
+    def list_entry(list_id: str, item_id: str, user_tune_id: str, at: datetime) -> dict:
+        return change("list_items", item_id, at, list_id=list_id, user_tune_id=user_tune_id)
+
+    def tune_delete(tune_id: str, user_tune_id: str, item_id: str) -> dict:
+        delete = change("tunes", tune_id, T1, op="delete")
+        delete["cascaded"] = [
+            {"table": "user_tunes", "id": user_tune_id},
+            {"table": "list_items", "id": item_id},
+        ]
+        return delete
+
+    def notes_edit(tune_id: str, user_tune_id: str) -> dict:
+        return change("user_tunes", user_tune_id, T2, tune_id=tune_id, status="learning")
+
+    edit_first = await setup()
+    tune_id, user_tune_id, _, item_id = edit_first
+    [edited] = await push(client, headers, notes_edit(tune_id, user_tune_id))
+    [deleted] = await push(client, headers, tune_delete(tune_id, user_tune_id, item_id))
+    assert (edited["status"], deleted["status"]) == ("applied", "stale")
+    assert deleted["row"]["deleted_at"] is None
+
+    delete_first = await setup()
+    tune_id, user_tune_id, list_id, item_id = delete_first
+    [deleted] = await push(client, headers, tune_delete(tune_id, user_tune_id, item_id))
+    [edited] = await push(client, headers, notes_edit(tune_id, user_tune_id))
+    assert (deleted["status"], edited["status"]) == ("applied", "stale")
+    assert edited["revivable_tune_id"] == tune_id
+    [revived] = await push(client, headers, change("tunes", tune_id, revived_at, title="Kept"))
+    assert (revived["status"], revived["revived"]) == ("applied", True)
+    # The device's revival resends the queued edit unchanged, and the list entry anew.
+    [restored, entry] = await push(
+        client,
+        headers,
+        notes_edit(tune_id, user_tune_id),
+        list_entry(list_id, item_id, user_tune_id, revived_at),
+    )
+    assert (restored["status"], entry["status"]) == ("applied", "applied")
+
+    rows = {r["row"]["id"]: r["row"] for r in (await pull(client, headers))["rows"]}
+
+    def content(row_id: str) -> dict:
+        ignored = {"id", "tune_id", "list_id", "user_tune_id", "updated_at", "server_seq"}
+        return {key: value for key, value in rows[row_id].items() if key not in ignored}
+
+    for kept, restored_row in zip(edit_first, delete_first, strict=True):
+        assert content(kept) == content(restored_row)
+    assert content(user_tune_id)["deleted_at"] is None
+    assert content(user_tune_id)["status"] == "learning"
+    assert content(item_id)["deleted_at"] is None
+
+
+@pytest.mark.parametrize("delete_first", [True, False], ids=["delete first", "edit first"])
+async def test_a_tune_delete_refused_by_newer_notes_keeps_the_tune_stamp(
+    client, auth_headers, *, delete_first: bool
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, user_tune_id = uid(), uid()
+    edited_at = T0 + timedelta(seconds=5)
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Original"),
+        change("user_tunes", user_tune_id, T2, tune_id=tune_id, status="learning"),
+    )
+    # One device deletes the tune before the notes edit; another retitles it before that.
+    tune_delete = {**change("tunes", tune_id, T1, op="delete"), "cascaded": []}
+    title_edit = change("tunes", tune_id, edited_at, title="Retitled")
+    first, second = (tune_delete, title_edit) if delete_first else (title_edit, tune_delete)
+
+    [first_result] = await push(client, headers, first)
+    [second_result] = await push(client, headers, second)
+
+    deleted, edited = (
+        (first_result, second_result) if delete_first else (second_result, first_result)
+    )
+    assert (deleted["status"], edited["status"]) == ("stale", "applied")
+    assert datetime.fromisoformat(deleted["row"]["updated_at"]) == (
+        T0 if delete_first else edited_at
+    )
+    [tune] = [r["row"] for r in (await pull(client, headers))["rows"] if r["row"]["id"] == tune_id]
+    assert (tune["title"], tune["deleted_at"]) == ("Retitled", None)
+    assert datetime.fromisoformat(tune["updated_at"]) == edited_at
 
 
 async def test_newer_delete_of_a_deleted_row_moves_its_stamp(
@@ -1276,3 +1998,180 @@ async def test_a_push_reads_each_tables_parents_in_one_query(client, auth_header
     assert {r["status"] for r in results} == {"applied"}
     tune_reads = [sql for sql in statements if sql.startswith("select") and "from tunes" in sql]
     assert len(tune_reads) == 1
+
+
+async def test_a_push_of_new_rows_reads_their_table_once(client, auth_headers, engine) -> None:
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement: str, *_args) -> None:
+        statements.append(" ".join(statement.split()).lower())
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        results = await push(
+            client,
+            auth_headers("user_a"),
+            *(change("lists", uid(), T0, name=f"L{i}") for i in range(10)),
+        )
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+    assert {r["status"] for r in results} == {"applied"}
+    list_reads = [sql for sql in statements if sql.startswith("select") and "from lists" in sql]
+    assert len(list_reads) == 1
+
+
+async def test_a_non_resent_upsert_over_a_deleted_row_reads_no_more_than_over_a_live_one(
+    client, auth_headers, engine
+) -> None:
+    headers = auth_headers("user_a")
+    tune_ids = {"live": uid(), "deleted": uid()}
+    user_tune_ids = {"live": uid(), "deleted": uid()}
+    await push(
+        client,
+        headers,
+        *(change("tunes", tune_id, T0, title=name) for name, tune_id in tune_ids.items()),
+        *(
+            change("user_tunes", user_tune_ids[name], T0, tune_id=tune_ids[name], status="known")
+            for name in tune_ids
+        ),
+    )
+    await push(client, headers, change("user_tunes", user_tune_ids["deleted"], T1, op="delete"))
+
+    async def user_tune_reads(name: str) -> int:
+        statements: list[str] = []
+
+        def record(_conn, _cursor, statement: str, *_args) -> None:
+            statements.append(" ".join(statement.split()).lower())
+
+        event.listen(engine.sync_engine, "before_cursor_execute", record)
+        try:
+            [result] = await push(
+                client,
+                headers,
+                change(
+                    "user_tunes",
+                    user_tune_ids[name],
+                    T2,
+                    tune_id=tune_ids[name],
+                    status="learning",
+                ),
+            )
+        finally:
+            event.remove(engine.sync_engine, "before_cursor_execute", record)
+        assert result["status"] == "applied"
+        return len(
+            [sql for sql in statements if sql.startswith("select") and "from user_tunes" in sql]
+        )
+
+    assert await user_tune_reads("deleted") == await user_tune_reads("live")
+
+
+async def test_a_push_reads_revivable_user_tunes_in_one_query(client, auth_headers, engine) -> None:
+    headers = auth_headers("user_a")
+    tunes = [uid() for _ in range(10)]
+    await push(
+        client, headers, *(change("tunes", t, T0, title=f"T{i}") for i, t in enumerate(tunes))
+    )
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement: str, *_args) -> None:
+        statements.append(" ".join(statement.split()).lower())
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        results = await push(
+            client, headers, *(change("tunes", t, T1, title=f"Edited {t}") for t in tunes)
+        )
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+    assert {r["status"] for r in results} == {"applied"}
+    user_tune_reads = [
+        sql for sql in statements if sql.startswith("select") and "from user_tunes" in sql
+    ]
+    assert len(user_tune_reads) == 1
+
+
+@pytest.mark.parametrize(
+    ("deleted_at", "upsert_at", "status", "revived"),
+    [
+        (None, T2, "applied", False),
+        (T1, T2, "applied", True),
+        (T2, T1, "stale", False),
+        (T1, utc_now() + timedelta(days=365), "applied", True),
+    ],
+    ids=["live", "newer-than-delete", "older-than-delete", "clock-ahead"],
+)
+async def test_a_tune_upsert_reports_revived_only_when_it_brings_back_a_deleted_tune(
+    client, auth_headers, deleted_at, upsert_at, status, revived
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id = uid()
+    await push(client, headers, change("tunes", tune_id, T0, title="Original"))
+    if deleted_at is not None:
+        await push(client, headers, change("tunes", tune_id, deleted_at, op="delete"))
+
+    [result] = await push(client, headers, change("tunes", tune_id, upsert_at, title="Edited"))
+
+    assert result["status"] == status
+    assert result["revived"] is revived
+
+
+@pytest.mark.parametrize(
+    ("steps", "tune_edit_at", "revived"),
+    [
+        ([("tunes", T1, "delete"), ("tunes", T2, "upsert")], T2, True),
+        (
+            [
+                ("tunes", T1, "delete"),
+                ("tunes", T2, "upsert"),
+                ("user_tunes", T2 + timedelta(seconds=10), "upsert"),
+            ],
+            T2 + timedelta(seconds=20),
+            False,
+        ),
+        ([("user_tunes", T1, "delete")], T2, False),
+        (
+            [
+                ("tunes", T1, "delete"),
+                ("tunes", T2, "upsert"),
+                ("user_tunes", T2 + timedelta(seconds=10), "upsert"),
+                ("user_tunes", T2 + timedelta(seconds=20), "delete"),
+            ],
+            T2 + timedelta(seconds=30),
+            False,
+        ),
+        ([("tunes", T1, "delete")], T1, False),
+    ],
+    ids=[
+        "replay-after-tune-delete",
+        "user-tune-back",
+        "user-tune-deleted-directly",
+        "user-tune-deleted-directly-after-coming-back",
+        "edit-at-the-delete-stamp-leaves-the-tune-deleted",
+    ],
+)
+async def test_a_tune_upsert_reports_revived_while_the_user_tune_is_deleted_with_the_tune(
+    client, auth_headers, steps, tune_edit_at, revived
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, user_tune_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Original"),
+        change("user_tunes", user_tune_id, T0, tune_id=tune_id, status="known"),
+    )
+    for table, at, op in steps:
+        if op == "delete":
+            step = change(table, tune_id if table == "tunes" else user_tune_id, at, op="delete")
+        elif table == "tunes":
+            step = change("tunes", tune_id, at, title="Edited")
+        else:
+            step = change("user_tunes", user_tune_id, at, tune_id=tune_id, status="known")
+        [stepped] = await push(client, headers, step)
+        assert stepped["status"] == "applied"
+
+    [result] = await push(client, headers, change("tunes", tune_id, tune_edit_at, title="Edited"))
+
+    assert result["status"] == "applied"
+    assert result["revived"] is revived

@@ -39,7 +39,7 @@ import { openTestDb } from '../test/db'
 import { transfersSettled } from '../test/transfers'
 import { createFakeApi, serverRecording, serverTune } from '../test/fakeApi'
 import { entitlementRow, recordingFile, recordingRow } from '../test/rows'
-import { applyPullPage } from './apply'
+import { applyPullPage, applyPushResults } from './apply'
 import { FakeLockManager } from '../test/fakeLocks'
 import { acquireCaptureLock } from './captureLock'
 import { createSyncEngine } from './engine'
@@ -741,6 +741,17 @@ describe('uploadPass with background uploads', () => {
     expect(analytics.sends()).toHaveLength(2)
   })
 
+  it('hands nothing to the worker for a recording deleted while its slot was requested', async () => {
+    const id = await onServer()
+    onFirstSlot((recordingId) => deleteRecording(db, recordingId))
+    const background = fakeBackground()
+    await uploadPass(db, fake.api, createUploadReports(noopAnalytics), undefined, background)
+    expect(await db.recording_files.get(id)).toMatchObject({
+      local_state: 'captured',
+      handoff: null,
+    })
+  })
+
   it('registers the sync for a hand-off before the page puts a large file', async () => {
     const [small, large] = [await onServer(), await onServer()].sort()
     await db.recording_files.update(large!, { bytes: BACKGROUND_UPLOAD_MAX_BYTES + 1 })
@@ -1122,7 +1133,7 @@ describe('recoverInterruptedCaptures', () => {
     const id = newId()
     await beginCapture(db, id, { tuneId, recordedAt: AT })
     await appendChunk(db, id, 0, new Blob(['ab'], { type: 'audio/mp4' }))
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     await db.recording_files.update(id, { last_chunk_at: Date.now() - STALE_CAPTURE_MS - 1 })
     await recoverInterruptedCaptures(db)
     expect(await db.recordings.get(id)).toMatchObject({ tune_id: null, recorded_at: AT })
@@ -1862,16 +1873,23 @@ describe('upload reporting', () => {
     fake.failSlot(quota())
     await pushed(id)
     await db.recording_files.update(id, { local_state: 'captured' })
-    // The pass reads storage usage once itself; the report is the second read.
-    vi.spyOn(db.meta, 'get')
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValue(new Error('read failed'))
+    // The pass reads storage usage once itself; the report's read is the one that fails.
+    const read = db.meta.get.bind(db.meta)
+    let storageReads = 0
+    vi.spyOn(db.meta, 'get').mockImplementation((async (key: string) => {
+      if (key !== 'storage') return read(key)
+      storageReads++
+      if (storageReads > 1) throw new Error('read failed')
+      return undefined
+    }) as typeof db.meta.get)
     const analytics = recordingAnalytics()
 
     expect(await uploadPass(db, fake.api, createUploadReports(analytics))).toBeNull()
 
     expect((await db.recording_files.get(id))?.local_state).toBe('blocked_quota')
     expect(analytics.sends()).toEqual([])
+    // The failure did reach the report's read.
+    expect(storageReads).toBeGreaterThan(1)
   })
 
   it('storage_limit_reached is not sent without storage usage', async () => {
@@ -1898,5 +1916,73 @@ describe('upload reporting', () => {
     expect(analytics.sends()).toEqual([
       { name: 'upload_failed', props: { failure_reason: 'other', origin: 'recorded' } },
     ])
+  })
+})
+
+describe('a recording deleted here before its audio uploaded', () => {
+  async function unsentRecording(fileState: 'captured' | 'uploading' = 'captured') {
+    const id = newId()
+    await db.recordings.put(recordingRow(id, { server_seq: 4, state: 'pending_upload' }))
+    await db.recording_files.put(
+      recordingFile(id, {
+        blob: new Blob(['ab'], { type: 'audio/mp4' }),
+        bytes: 2,
+        local_state: fileState,
+        handoff:
+          fileState === 'uploading'
+            ? {
+                url: 'https://r2.example/put',
+                confirm_token: 'token',
+                content_type: 'audio/mp4',
+                expires_at: Date.now() + 60_000,
+                attempts: 0,
+              }
+            : null,
+      }),
+    )
+    return id
+  }
+
+  const sweep = () => uploadPass(db, fake.api, createUploadReports(noopAnalytics))
+
+  it('keeps its audio, and the recording deleted, while the delete is queued', async () => {
+    const id = await unsentRecording('uploading')
+    await deleteRecording(db, id)
+    await sweep()
+    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
+    // The worker sends a hand-off without reading the row, so none is left to send.
+    expect(await db.recording_files.get(id)).toMatchObject({
+      local_state: 'captured',
+      handoff: null,
+    })
+  })
+
+  it('keeps its audio when the server refuses the delete', async () => {
+    const id = await unsentRecording()
+    await deleteRecording(db, id)
+    // A newer edit from another device keeps the recording.
+    const editedAt = new Date(Date.now() + 60_000).toISOString()
+    await applyPushResults(db, await db.outbox.toArray(), [
+      {
+        table: 'recordings',
+        id,
+        status: 'stale',
+        row: serverRecording({ id, updated_at: editedAt, server_seq: 9, state: 'pending_upload' }),
+      },
+    ])
+    await sweep()
+    expect((await db.recordings.get(id))?.deleted_at).toBeNull()
+    expect(hasLocalAudio(await db.recording_files.get(id))).toBe(true)
+  })
+
+  it('drops its audio once the server applies the delete', async () => {
+    const id = await unsentRecording()
+    await deleteRecording(db, id)
+    await applyPushResults(db, await db.outbox.toArray(), [
+      { table: 'recordings', id, status: 'applied' },
+    ])
+    await sweep()
+    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
+    expect(await db.recording_files.get(id)).toBeUndefined()
   })
 })

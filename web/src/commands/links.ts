@@ -2,7 +2,8 @@ import type { Provider } from '../api/vocabulary'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecordingLink } from '../db/types'
 import { TUNE_NOT_FOUND } from './messages'
-import { activeByPosition, newId, nextPosition, now, putRow, tombstone, writeTx } from './write'
+import { deleteCascading } from './cascade'
+import { activeByPosition, newId, nextPosition, now, putRow, writeTx } from './write'
 
 /** A tune's live links in position order, as the tune screen shows them. */
 export async function activeLinksForTune(
@@ -47,5 +48,8 @@ export async function addLink(db: CrosstuneDb, tuneId: string, link: LinkInput):
 }
 
 export async function removeLink(db: CrosstuneDb, linkId: string): Promise<void> {
-  await writeTx(db, () => tombstone(db, 'recording_links', linkId, now()))
+  const at = now()
+  await writeTx(db, async () => {
+    await deleteCascading(db, 'recording_links', linkId, at)
+  })
 }

@@ -3,15 +3,15 @@ import Dexie from 'dexie'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { rememberedUser, rememberUser } from '../../auth/session'
 import { recordEvent } from '../../commands/events'
-import { addScans } from '../../commands/scans'
-import { addUploadedFile, setFileState } from '../../commands/recordings'
-import { createTune } from '../../commands/tunes'
+import { addScans, deleteScan } from '../../commands/scans'
+import { addUploadedFile, deleteRecording, setFileState } from '../../commands/recordings'
+import { createTune, deleteTune } from '../../commands/tunes'
 import { deleteMarkedDatabase, markedForDeletion } from '../../db/deletion'
-import { databaseName, openDatabase } from '../../db/schema'
+import { databaseName, openDatabase, type CrosstuneDb } from '../../db/schema'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
-import { serverTune } from '../../test/fakeApi'
+import { serverRecording, serverTune } from '../../test/fakeApi'
 import { fakeEngine } from '../../test/providers'
-import { applyPullPage } from '../../sync/apply'
+import { applyPullPage, applyPushResults } from '../../sync/apply'
 import { playEventRow, scanViewRow } from '../../test/rows'
 import {
   forgetLocalData,
@@ -190,6 +190,134 @@ describe('signOutAndForget', () => {
       ],
       10,
     )
+    const signOut = vi.fn(async () => {})
+    await signOutAndForget({
+      db,
+      userId,
+      engine: fakeEngine({}),
+      signOut,
+      analytics: noopAnalytics,
+    })
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(await Dexie.exists(databaseName(userId))).toBe(false)
+  })
+
+  it('signs out past an unsent recording whose delete the server applied', async () => {
+    const { userId, db } = freshUser()
+    const id = await addUploadedFile(db, new File(['abc'], 'jam.m4a', { type: 'audio/mp4' }), {
+      tuneId: null,
+      label: null,
+      durationMs: null,
+    })
+    await deleteRecording(db, id)
+    await applyPushResults(db, await db.outbox.toArray(), [
+      { table: 'recordings', id, status: 'applied' },
+    ])
+    const signOut = vi.fn(async () => {})
+    await signOutAndForget({
+      db,
+      userId,
+      engine: fakeEngine({}),
+      signOut,
+      analytics: noopAnalytics,
+    })
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(await Dexie.exists(databaseName(userId))).toBe(false)
+  })
+
+  /** A server row newer than any delete made now. */
+  const newerThanNow = () => new Date(Date.now() + 60_000).toISOString()
+
+  it.each([
+    {
+      kept: 'a scan image whose tune delete the server refused',
+      error: UNSYNCED_SCANS_ERROR,
+      refuseDelete: async (db: CrosstuneDb) => {
+        const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+        await addScans(db, tuneId, [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
+        await db.outbox.clear()
+        await db.scans.toCollection().modify({ server_seq: 1 })
+        await deleteTune(db, tuneId, { deleteRecordings: false })
+        // The scan comes back only with the next pull.
+        await applyPushResults(db, await db.outbox.toArray(), [
+          {
+            table: 'tunes',
+            id: tuneId,
+            status: 'stale',
+            row: serverTune({ id: tuneId, updated_at: newerThanNow(), server_seq: 8 }),
+          },
+        ])
+      },
+    },
+    {
+      kept: 'recording audio whose delete the server refused',
+      error: UNSYNCED_RECORDINGS_ERROR,
+      refuseDelete: async (db: CrosstuneDb) => {
+        const file = new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })
+        const id = await addUploadedFile(db, file, { tuneId: null, label: null, durationMs: null })
+        await db.outbox.clear()
+        await db.recordings.update(id, { server_seq: 1 })
+        await deleteRecording(db, id)
+        await applyPushResults(db, await db.outbox.toArray(), [
+          {
+            table: 'recordings',
+            id,
+            status: 'stale',
+            row: serverRecording({ id, updated_at: newerThanNow(), server_seq: 8 }),
+          },
+        ])
+      },
+    },
+  ])('refuses sign-out while it keeps $kept', async ({ error, refuseDelete }) => {
+    const { userId, db } = freshUser()
+    await refuseDelete(db)
+    const signOut = vi.fn(async () => {})
+    await expect(
+      signOutAndForget({
+        db,
+        userId,
+        engine: fakeEngine({}),
+        signOut,
+        analytics: noopAnalytics,
+      }),
+    ).rejects.toThrow(error)
+    expect(signOut).not.toHaveBeenCalled()
+    expect(await Dexie.exists(databaseName(userId))).toBe(true)
+    await db.delete()
+  })
+
+  it('signs out past the unsent image of a scan deleted elsewhere and again here', async () => {
+    const { userId, db } = freshUser()
+    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const [scanId] = await addScans(db, tuneId, [
+      { blob: new Blob(['jpeg']), width: 10, height: 20 },
+    ])
+    await db.outbox.clear()
+    const deletedAt = newerThanNow()
+    await applyPullPage(
+      db,
+      [
+        {
+          table: 'scans',
+          row: {
+            id: scanId!,
+            tune_id: tuneId,
+            created_at: deletedAt,
+            updated_at: deletedAt,
+            deleted_at: deletedAt,
+            server_seq: 9,
+            user_id: 'server-user',
+            position: 0,
+            width: 10,
+            height: 20,
+            state: 'pending_upload',
+            file_bytes: 4,
+          },
+        },
+      ],
+      9,
+    )
+    await deleteScan(db, scanId!)
     const signOut = vi.fn(async () => {})
     await signOutAndForget({
       db,

@@ -19,7 +19,8 @@ import { serverRecording, serverTune, serverUserTune } from '../test/fakeApi'
 import { captureRecording } from '../test/recordings'
 import { entitlementRow, playEventRow, scanViewRow } from '../test/rows'
 import type { EventRow, PullRow, RecordingLinkRow } from '../api/types'
-import { applyEventsPage, applyPullPage, applyPushResults, compareTimestamps } from './apply'
+import { applyEventsPage, applyPullPage, applyPushResults } from './apply'
+import { compareTimestamps } from './timestamps'
 import { MISSING_RECORDING_REASON, PREMIUM_REQUIRED_REASON } from './errors'
 
 let db: CrosstuneDb
@@ -81,7 +82,7 @@ describe('applyPushResults', () => {
   it('settles a rejected delete without reporting it', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
     await db.outbox.clear()
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     const sent = await pendingBatch(db)
     const { invalid, settled } = await applyPushResults(db, sent, [
       { table: 'tunes', id: tuneId, status: 'invalid', reason: 'not found' },

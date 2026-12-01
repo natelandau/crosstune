@@ -14,22 +14,35 @@ private func file(_ state: LocalFileState) -> RecordingFile {
 }
 
 @Suite struct DeleteTuneMessageTests {
-    @Test func namesOnlyLinksAndListEntriesWhenThereAreNoRecordings() {
-        #expect(
-            DeleteTuneMessage.one(files: [])
-                == "This removes its links and list entries.")
+    /// The warning that deleted recordings cannot come back shows only when one the delete can
+    /// remove has not uploaded.
+    @Test(
+        arguments: [
+            ([], false), ([.uploaded], false), ([.downloaded, nil], false), ([.captured], true),
+            ([.uploaded, .failedUpload], true),
+        ] as [([LocalFileState?], Bool)])
+    func warnsOnlyWhenADeletableRecordingHasNotUploaded(states: [LocalFileState?], warns: Bool) {
+        let files = states.map { state in state.map(file) }
+        for tuneCount in [1, 3] {
+            let message = DeleteTuneMessage.message(tuneCount: tuneCount, recordingFiles: files)
+            #expect(message.contains(DeleteTuneMessage.notUploaded) == warns)
+        }
     }
 
-    @Test func countsASingleRecordingInTheSingular() {
-        #expect(
-            DeleteTuneMessage.one(files: [file(.uploaded)])
-                == "This removes its links, list entries, and 1 recording.")
+    @Test func namesTheKeptRecordingsOnlyWhenThereAreSome() {
+        for tuneCount in [1, 3] {
+            let none = DeleteTuneMessage.message(tuneCount: tuneCount, recordingFiles: [])
+            let some = DeleteTuneMessage.message(tuneCount: tuneCount, recordingFiles: [file(.uploaded)])
+            #expect(none != some)
+        }
     }
 
-    @Test func countsSeveralRecordingsInThePlural() {
+    /// The button that also deletes recordings exists only when one can go.
+    @Test(arguments: [(1, 0, false), (1, 1, true), (1, 3, true), (4, 0, false), (4, 9, true)])
+    func offersTheRecordingsButtonOnlyWhenARecordingCanGo(tuneCount: Int, recordingCount: Int, offered: Bool) {
         #expect(
-            DeleteTuneMessage.one(files: [file(.uploaded), nil])
-                == "This removes its links, list entries, and 2 recordings.")
+            (DeleteTuneMessage.deleteRecordingsButton(tuneCount: tuneCount, recordingCount: recordingCount) != nil)
+                == offered)
     }
 
     @Test func leavesOutASplitParentTheDeleteKeepsForItsWaitingPiece() throws {
@@ -42,7 +55,21 @@ private func file(_ state: LocalFileState) -> RecordingFile {
                     file: file(.captured), holdsSplitAudio: true, keptByTuneDelete: true),
                 TuneRecording(recording: Recording(id: "other", tuneID: tune.id, source: "microphone"), file: nil),
             ])
-        #expect(detail.deleteMessage == "This removes its links, list entries, and 1 recording.")
+        #expect(detail.deletableRecordingCount == 1)
+        #expect(detail.deleteRecordingsButton != nil)
+    }
+
+    @Test func offersOnlyTheKeepActionWhenEveryRecordingIsHeld() throws {
+        let tune = Tune(createdAt: noon, title: "Old Joe Clark")
+        let detail = TuneDetail(
+            tune: tune, userTune: UserTune(createdAt: noon, tuneID: tune.id, status: "known"),
+            recordings: [
+                TuneRecording(
+                    recording: Recording(id: "parent", tuneID: tune.id, source: "microphone"),
+                    file: file(.captured), holdsSplitAudio: true, keptByTuneDelete: true)
+            ])
+        #expect(detail.deletableRecordingCount == 0)
+        #expect(detail.deleteRecordingsButton == nil)
     }
 
     @Test func aTuneDeleteCountsAParentWhoseWaitingPieceIsFiledUnderTheSameTune() async throws {
@@ -60,7 +87,7 @@ private func file(_ state: LocalFileState) -> RecordingFile {
         let detail = try #require(
             try await store.read { db in try TuneDetail.fetch(db, tuneID: "t1", settingsID: "none") })
         #expect(detail.recordings.first { $0.id == "parent" }?.holdsSplitAudio == true)
-        #expect(detail.deleteMessage == "This removes its links, list entries, and 2 recordings.")
+        #expect(detail.deletableRecordingCount == 2)
     }
 
     @Test func aBulkDeleteLeavesOutASplitParentTheDeleteKeeps() async throws {
@@ -76,27 +103,6 @@ private func file(_ state: LocalFileState) -> RecordingFile {
         }
         let files = try await store.read { db in try BulkActions.recordingFiles(db, tuneIDs: ["t1"]) }
         #expect(files.count == 1)
-    }
-
-    @Test func warnsWhenAnyRecordingHasNotUploaded() {
-        #expect(
-            DeleteTuneMessage.one(files: [file(.downloaded), file(.failedUpload)])
-                == "This removes its links, list entries, and 2 recordings. "
-                + "Some recordings have not uploaded, so they cannot be recovered.")
-    }
-
-    @Test func titleNamesTheTuneAsStored() {
-        #expect(DeleteTuneMessage.title(for: "Soldier's Joy") == "Delete \"Soldier's Joy\"?")
-    }
-
-    @Test func speaksOfASelectionRatherThanOneTune() {
-        #expect(
-            DeleteTuneMessage.many(files: [])
-                == "This removes their links and list entries.")
-        #expect(
-            DeleteTuneMessage.many(files: [file(.uploaded), file(.captured)])
-                == "This removes their links, list entries, and 2 recordings. "
-                + "Some recordings have not uploaded, so they cannot be recovered.")
     }
 }
 
@@ -203,7 +209,7 @@ struct TuneDetailTests {
         #expect(detail.searchProviders == SampleCatalog.searchProviders)
         #expect(detail.tunings == ["Violin: Standard (GDAE)"])
         #expect(detail.deleteTitle == "Delete \"Soldier's Joy\"?")
-        #expect(detail.deleteMessage == "This removes its links, list entries, and 1 recording.")
+        #expect(detail.deletableRecordingCount == 1)
     }
 
     @Test func readsWhatPlaysFirstFromTheSettings() async throws {
@@ -298,12 +304,12 @@ struct TuneDetailTests {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let model = TuneModel(store: store, tuneID: soldiersJoy.tune.id)
         try await eventually { model.shown != nil }
-        #expect(await model.delete())
+        #expect(await model.delete(deleteRecordings: false))
         // The tune is gone from the store, but the screen keeps its title on the way out.
         try await eventually { model.phase == .deleting(title: "Soldier's Joy") }
         let tune = try await store.read { db in try Tune.fetchOne(db, key: soldiersJoy.tune.id) }
         #expect(tune?.deletedAt != nil)
-        #expect(await model.delete() == false)
+        #expect(await model.delete(deleteRecordings: false) == false)
     }
 
     // MARK: - Single-attribute writes
@@ -488,7 +494,7 @@ struct TuneDetailTests {
     @Test func refusesAWriteToATuneDeletedMidFlight() async throws {
         let root = TemporaryRoot()
         let (store, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
-        try await Commands(store: store).deleteTune("t1")
+        try await Commands(store: store).deleteTune("t1", deleteRecordings: false)
 
         model.write { $0.key = "D" }
 
@@ -561,7 +567,7 @@ struct TuneDetailTests {
     @Test func aRefusedNotesWriteShowsAtTheNotes() async throws {
         let root = TemporaryRoot()
         let (store, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
-        try await Commands(store: store).deleteTune("t1")
+        try await Commands(store: store).deleteTune("t1", deleteRecordings: false)
 
         model.writeNotes("Drive the B part")
 

@@ -1,10 +1,10 @@
 import CrosstuneAPI
-import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
 import GRDB
 import Testing
 
+@testable import CrosstuneStore
 @testable import CrosstuneSync
 
 @MainActor
@@ -1103,5 +1103,104 @@ struct ClassifyFailureTests {
         #expect(classifyTransferFailure(NotSignedIn(), isOffline: false) == .offline)
         #expect(classifyTransferFailure(URLError(.cannotFindHost), isOffline: false) == .error)
         #expect(classifyTransferFailure(APIStatusError(status: 500), isOffline: false) == .error)
+    }
+}
+
+extension SyncEngineTests {
+    /// A user tune edit the server refuses because another device deleted its tune: the push
+    /// sends the tune once, holds the edit back until the tune's result, and then ends, whether
+    /// the tune comes back or not.
+    @Test(arguments: [true, false])
+    func sendsATuneAUserTuneEditCanBringBackAheadOfTheEdit(tuneComesBack: Bool) async throws {
+        let tune = try await createTune(store, title: "Cooley's")
+        let userTuneID = try #require(
+            try await store.pendingChanges(limit: 10).first { $0.tableName == .userTunes }?.rowID)
+        try await store.write { writer in
+            try OutboxEntry.filter(OutboxEntry.CodingKeys.tableName == SyncTable.tunes.rawValue).deleteAll(writer.db)
+        }
+        var tunePushed = false
+        api.respondToPush = { changes in
+            changes.map { change in
+                switch change.table {
+                case .tunes:
+                    tunePushed = true
+                    if tuneComesBack {
+                        return PushResult(
+                            table: .tunes, id: change.id, status: .applied, row: FakeSyncAPI.echo(change), revived: true
+                        )
+                    }
+                    var deleted = serverTune(id: change.id, serverSeq: 7)
+                    deleted["deleted_at"] = .string(noon.iso)
+                    return PushResult(table: .tunes, id: change.id, status: .stale, row: deleted)
+                default:
+                    return tunePushed && tuneComesBack
+                        ? PushResult(table: change.table, id: change.id, status: .applied)
+                        : PushResult(table: change.table, id: change.id, status: .stale, revivableTuneID: tune.id)
+                }
+            }
+        }
+
+        await engine(batchSize: 1).sync()
+
+        #expect(api.pushes.map { $0.map(\.id) } == [[userTuneID], [tune.id], [userTuneID]])
+        #expect(try await store.pendingChangeCount() == 0)
+        #expect(try await store.read { db in try StoreWriter.revivalHeldTuneIDs(in: db) }.isEmpty)
+    }
+
+    /// The server's tune cascade keeps each dependent's own updated_at, so the musician's list
+    /// entry edit, older than the tune's delete but newer than the entry's stored stamp, goes
+    /// out unchanged behind the tune and its user tune and applies once they are back.
+    @Test func sendsTheMusiciansOwnListEntryEditUnchangedThroughARevival() async throws {
+        let tune = Tune(createdAt: noon, title: "Cooley's")
+        let userTune = UserTune(createdAt: noon, tuneID: tune.id, status: "known")
+        let list = TuneList(createdAt: noon, name: "Reels")
+        let item = ListItem(createdAt: noon, listID: list.id, userTuneID: userTune.id)
+        try await store.write { writer in
+            for row in [tune, userTune] as [any SyncedRecord] { try row.insert(writer.db) }
+            try list.insert(writer.db)
+            try item.insert(writer.db)
+        }
+        let listEntryEditedAt = later(1_000)
+        let reviveAt = later(3_000)
+        try await store.write { writer in
+            try writer.put(tune, at: reviveAt)
+            try writer.put(userTune, at: reviveAt)
+            var moved = item
+            moved.position = 4
+            try writer.put(moved, at: listEntryEditedAt)
+        }
+        var tuneLive = false
+        var userTuneLive = false
+        api.respondToPush = { changes in
+            changes.map { change in
+                switch change.table {
+                case .tunes:
+                    tuneLive = true
+                    return PushResult(
+                        table: .tunes, id: change.id, status: .applied, row: FakeSyncAPI.echo(change), revived: true)
+                case .userTunes where !tuneLive:
+                    return PushResult(table: .userTunes, id: change.id, status: .stale, revivableTuneID: tune.id)
+                case .listItems where !userTuneLive:
+                    var deleted = FakeSyncAPI.echo(change) ?? [:]
+                    deleted["deleted_at"] = .string(later(2_000).iso)
+                    return PushResult(table: .listItems, id: change.id, status: .stale, row: deleted)
+                default:
+                    if change.table == .userTunes { userTuneLive = true }
+                    return PushResult(
+                        table: change.table, id: change.id, status: .applied, row: FakeSyncAPI.echo(change))
+                }
+            }
+        }
+
+        await engine(batchSize: 1).sync()
+
+        let sent = api.pushes.flatMap { $0 }
+        #expect(sent.prefix(3).map(\.id) == [tune.id, userTune.id, item.id])
+        let listEntryChange = try #require(sent.first { $0.table == .listItems })
+        #expect(listEntryChange.updatedAt == listEntryEditedAt && !listEntryChange.isRevivalResend)
+        #expect(sent.filter { $0.table == .listItems }.count == 1)
+        #expect(try await store.pendingChangeCount() == 0)
+        let stored = try await store.read { db in try ListItem.fetchOne(db, key: item.id) }
+        #expect(stored?.deletedAt == nil && stored?.position == 4)
     }
 }

@@ -1,22 +1,12 @@
 import type { Mode, TuneStatus, TimeSignature } from '../api/vocabulary'
-import { releaseLocalOnlyRows } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
-import type { RowRef } from '../db/types'
 import type { PlayerItem } from '../domain/playerItem'
 import type { TuningsMap } from '../domain/instruments'
 import { TUNE_NOT_FOUND } from './messages'
-import { tombstoneTuneRecordings } from './recordings'
-import {
-  defined,
-  nameCascaded,
-  newId,
-  now,
-  putRow,
-  recordingTx,
-  tombstone,
-  tombstoneWhere,
-  writeTx,
-} from './write'
+import { clearRevivalHolds } from '../sync/revivalHolds'
+import { deleteCascading } from './cascade'
+import { deleteRecordings } from './recordings'
+import { defined, newId, now, putRow, recordingTx, writeTx } from './write'
 
 export interface TuneInput {
   title: string
@@ -166,31 +156,45 @@ export async function setPlaySource(
   })
 }
 
-/**
- * A tune and everything but its recordings that hangs off it; `tombstoneTuneRecordings` follows
- * once for every tune the delete removes. Call inside a `recordingTx`, which is what deleting
- * one tune and deleting a selection of them share.
- */
-export async function tombstoneTune(db: CrosstuneDb, tuneId: string, at: string): Promise<void> {
-  await tombstone(db, 'tunes', tuneId, at)
-  const cascaded: RowRef[] = []
-  const userTuneIds = await db.user_tunes.where('tune_id').equals(tuneId).primaryKeys()
-  for (const userTuneId of userTuneIds) {
-    await tombstoneWhere(db, 'list_items', 'user_tune_id', userTuneId, at, cascaded)
-    if (await tombstone(db, 'user_tunes', userTuneId, at, { enqueueDelete: false })) {
-      cascaded.push({ table: 'user_tunes', id: userTuneId })
-    }
-  }
-  await tombstoneWhere(db, 'recording_links', 'tune_id', tuneId, at, cascaded)
-  const scanIds = await tombstoneWhere(db, 'scans', 'tune_id', tuneId, at, cascaded)
-  await releaseLocalOnlyRows(db, scanIds)
-  await nameCascaded(db, 'tunes', tuneId, cascaded)
+/** Whether a tune delete also deletes the tune's recordings, which it otherwise keeps unfiled. */
+export interface TuneDeleteOptions {
+  deleteRecordings: boolean
 }
 
-export async function deleteTune(db: CrosstuneDb, tuneId: string): Promise<void> {
+/**
+ * Delete a tune with its user tune, links, list entries, and scans. Its recordings stay,
+ * unfiled, unless `deleteRecordings` is set: then each one the delete can remove gets its own
+ * delete first, and a split parent a waiting piece still plays from stays, unfiled.
+ */
+export async function deleteTune(
+  db: CrosstuneDb,
+  tuneId: string,
+  options: TuneDeleteOptions,
+): Promise<void> {
+  await deleteTunesById(db, [tuneId], options)
+}
+
+/**
+ * Delete every tune in `tuneIds` as `deleteTune` does, in one transaction. The recordings of
+ * all of them go in one delete, so a piece filed under one tune frees its parent under another.
+ */
+export async function deleteTunesById(
+  db: CrosstuneDb,
+  tuneIds: readonly string[],
+  options: TuneDeleteOptions,
+): Promise<void> {
   const at = now()
   await recordingTx(db, async () => {
-    await tombstoneTune(db, tuneId, at)
-    await tombstoneTuneRecordings(db, [tuneId], at)
+    if (options.deleteRecordings) {
+      const recordingIds = await db.recordings
+        .where('tune_id')
+        .anyOf([...tuneIds])
+        .filter((row) => !row.deleted_at)
+        .primaryKeys()
+      await deleteRecordings(db, recordingIds, at)
+    }
+    for (const tuneId of tuneIds) await deleteCascading(db, 'tunes', tuneId, at)
+    // A deleted tune is no longer held for a revival, so nothing it kept is sent again.
+    await clearRevivalHolds(db, new Set(tuneIds))
   })
 }

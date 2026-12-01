@@ -2,7 +2,8 @@ import { sortScans } from '../db/scans'
 import { moveBeside } from '../domain/order'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalScan } from '../db/types'
-import { newId, nextPosition, now, putRow, tombstone, writeTx } from './write'
+import { deleteCascading } from './cascade'
+import { newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 /** The most live scans one tune can hold; the API refuses more. */
 export const MAX_SCANS = 20
@@ -96,7 +97,9 @@ export async function moveScan(db: CrosstuneDb, scanId: string, targetId: string
   })
 }
 
-/** Tombstone a scan. Its local file stays until the transfer pass drops it. */
 export async function deleteScan(db: CrosstuneDb, scanId: string): Promise<void> {
-  await scansTx(db, () => tombstone(db, 'scans', scanId, now()))
+  const at = now()
+  await recordingTx(db, async () => {
+    await deleteCascading(db, 'scans', scanId, at)
+  })
 }

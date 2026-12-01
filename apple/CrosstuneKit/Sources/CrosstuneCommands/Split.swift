@@ -62,7 +62,7 @@ extension StoreWriter {
         for loop in loops {
             let index = (0..<size).first { loop.startMs >= bounds[$0] && loop.endMs <= bounds[$0 + 1] }
             if index == 0 { continue }
-            try tombstone(RecordingLoop.self, id: loop.id, at: time)
+            try deleteCascading(.recordingLoops, id: loop.id, at: time)
             guard let index else { continue }
             var copy = loop
             copy.id = newID(at: time)

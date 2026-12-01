@@ -7,7 +7,7 @@ import {
   setEventsCursor,
   setPullCursor,
 } from '../db/meta'
-import { dependentRecordingId } from '../db/outbox'
+import { dependentRecordingId, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
   isEventTable,
@@ -22,16 +22,24 @@ import {
   type TableName,
 } from '../db/types'
 import { MISSING_RECORDING_REASON, PREMIUM_REQUIRED_REASON } from './errors'
+import {
+  applyRevivalResults,
+  keepFiled,
+  newRevivalPushState,
+  type RevivalPushState,
+  pullHoldsForPage,
+  rowKeptForRevival,
+  settleRevivalHolds,
+  storePullHolds,
+} from './revival'
+import { addKeptRow, type KeptRow } from './revivalHolds'
+import { compareTimestamps } from './timestamps'
 
 /** A push the server refused, so the local edit will never reach it. */
 export interface InvalidChange {
   table: TableName
   id: string
   reason: string | null
-}
-
-export function compareTimestamps(a: string, b: string): number {
-  return Date.parse(a) - Date.parse(b)
 }
 
 function toLocalRow(row: object): LocalRow {
@@ -42,12 +50,6 @@ function toLocalRow(row: object): LocalRow {
 function storeFor(db: CrosstuneDb, table: StoredTableName): Table<object, string> {
   if (table === 'entitlements') return db.entitlements
   return isSyncTable(table) ? rowsTable(db, table) : db[table]
-}
-
-/** The whole outbox keyed by row. Call inside the transaction that acts on it. */
-async function pendingByRow(db: CrosstuneDb): Promise<Map<string, OutboxEntry>> {
-  const entries = await db.outbox.toArray()
-  return new Map(entries.map((entry) => [rowKey(entry.table, entry.row_id), entry]))
 }
 
 /** A recording's or scan's upsert the server refused for Premium waits in the outbox; every
@@ -81,19 +83,35 @@ function awaitedRecording(entry: OutboxEntry, result: ChangeResult): string | nu
  * it refused for Premium: their entries stay queued and uncounted, since the device can judge
  * Premium before the server's grant agrees and the change is not lost. A row refused because its
  * recording is kept local stays queued the same way, to go out with it, and its recording is
- * listed in `keptLocal` too.
+ * listed in `keptLocal` too. Changes the results queue for a revived tune carry the revival's
+ * time, and `moreToSend` reports them and released held-back entries, so the push sends them
+ * before it stops. `revivalPush` carries what earlier batches of the same push did to bring back
+ * tunes. `at` stamps the local deletes a refused revival leaves.
  */
 export async function applyPushResults(
   db: CrosstuneDb,
   sent: OutboxEntry[],
   results: ChangeResult[],
-): Promise<{ invalid: InvalidChange[]; settled: number; keptLocal: string[] }> {
+  {
+    at = new Date().toISOString(),
+    revivalPush = newRevivalPushState(),
+  }: { at?: string; revivalPush?: RevivalPushState } = {},
+): Promise<{
+  invalid: InvalidChange[]
+  settled: number
+  keptLocal: string[]
+  moreToSend: boolean
+}> {
   const invalid: InvalidChange[] = []
   const keptLocal: string[] = []
   let settled = 0
+  let moreToSend = false
   const byKey = new Map(results.map((r) => [rowKey(r.table, r.id), r]))
   const tables = [...syncTables(db), ...eventTables(db), db.outbox, db.meta]
   await db.transaction('rw', tables, async () => {
+    // Before the in-flight check below: a revival acts even when its entry changed.
+    const revival = await applyRevivalResults(db, sent, results, revivalPush)
+    moreToSend = revival.moreToSend
     // A row keeps its seq when re-queued, so the sent seqs find each row's current entry.
     const pending = await db.outbox.bulkGet(sent.map((entry) => entry.seq!))
     const stores = new Map<TableName, object[]>()
@@ -101,6 +119,7 @@ export async function applyPushResults(
     const rejectedEvents = new Map<TableName, string[]>()
     const released: string[] = []
     const waiting: { entry: OutboxEntry; result: ChangeResult; recordingId: string }[] = []
+    const keptFiled = new Map<string, KeptRow[]>()
 
     function settle(entry: OutboxEntry, result: ChangeResult) {
       if (result.status === 'invalid') {
@@ -110,14 +129,24 @@ export async function applyPushResults(
           const ids = rejectedEvents.get(entry.table) ?? []
           ids.push(entry.row_id)
           rejectedEvents.set(entry.table, ids)
-        } else if (entry.op !== 'delete') {
+        } else if (entry.op !== 'delete' && entry.resend !== true) {
           // The server refuses a delete only for a row it never stored, which is what a row
-          // created and deleted between pushes looks like: nothing was lost on either side.
+          // created and deleted between pushes looks like: nothing was lost on either side. A
+          // refused re-send carried no edit of the musician's either.
           invalid.push({ table: entry.table, id: entry.row_id, reason: result.reason ?? null })
         }
       } else if (result.row) {
         const rows = stores.get(entry.table) ?? []
-        rows.push(stripOwnership(result.row))
+        const filing = revival.keepFiled.get(rowKey(entry.table, entry.row_id))
+        if (filing === undefined) {
+          rows.push(stripOwnership(result.row))
+        } else {
+          // Kept filed as a pull keeps it, and dropped to the server's row if the tune stays
+          // deleted.
+          const filed = keepFiled(entry.table, toLocalRow(result.row), filing)
+          rows.push(filed.row)
+          addKeptRow(keptFiled, filing.tuneId, filed.kept)
+        }
         stores.set(entry.table, rows)
       }
       settledSeqs.push(entry.seq!)
@@ -125,8 +154,9 @@ export async function applyPushResults(
     }
 
     for (const [i, entry] of sent.entries()) {
-      const result = byKey.get(rowKey(entry.table, entry.row_id))
-      if (!result) continue
+      const key = rowKey(entry.table, entry.row_id)
+      const result = byKey.get(key)
+      if (!result || revival.keepQueued.has(key)) continue
       const current = pending[i]
       // A write queued after the batch left keeps its entry; the next push settles it. Refs
       // named after the batch left change the entry without moving its updated_at.
@@ -165,8 +195,9 @@ export async function applyPushResults(
     await keepLocalUntilSubscribed(db, keptLocal)
     await releaseLocalOnlyRows(db, released)
     for (const id of keptFor) if (!keptLocal.includes(id)) keptLocal.push(id)
+    await settleRevivalHolds(db, results, at, revivalPush, keptFiled)
   })
-  return { invalid, settled, keptLocal }
+  return { invalid, settled, keptLocal, moreToSend }
 }
 
 /**
@@ -175,7 +206,9 @@ export async function applyPushResults(
  * overwrites leaves the outbox, since the pull carries what that upsert would have pushed. A
  * queued delete, or a queued upsert that names rows in `cascaded`, always stays queued for the
  * server to judge: it carries rows tombstoned locally that only the server's answer to it
- * restores.
+ * restores. While a queued edit brings back a tune the pull deletes, the tune's rows stay live
+ * (see `rowKeptForRevival`), and the hold is stored with the page, or released once no such
+ * edit is left (see `storePullHolds`).
  */
 export async function applyPullPage(
   db: CrosstuneDb,
@@ -184,14 +217,16 @@ export async function applyPullPage(
 ): Promise<void> {
   await db.transaction('rw', [...syncTables(db), db.entitlements, db.outbox, db.meta], async () => {
     const pending = await pendingByRow(db)
+    const holds = await pullHoldsForPage(db, rows, pending)
     const stores = new Map<TableName, LocalRow[]>()
     const supersededSeqs: number[] = []
     const supersededHolds: string[] = []
     for (const pulled of rows) {
-      const row = toLocalRow(pulled.row)
-      const key = rowKey(pulled.table, row.id)
+      const key = rowKey(pulled.table, pulled.row.id)
       const entry = pending.get(key)
-      if (entry && compareTimestamps(entry.updated_at, row.updated_at) > 0) continue
+      if (entry && compareTimestamps(entry.updated_at, pulled.row.updated_at) > 0) continue
+      const row = await rowKeptForRevival(db, holds, pulled, toLocalRow(pulled.row))
+      if (row === null) continue
       const stored = stores.get(pulled.table) ?? []
       stored.push(row)
       stores.set(pulled.table, stored)
@@ -207,6 +242,7 @@ export async function applyPullPage(
     }
     await db.outbox.bulkDelete(supersededSeqs)
     await releaseLocalOnlyRows(db, supersededHolds)
+    await storePullHolds(db, holds, pending)
     await setPullCursor(db, nextSince)
   })
 }

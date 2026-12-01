@@ -283,7 +283,7 @@ import Testing
         let bulk = BulkActions(store: store, analytics: sink.client)
         let question = try #require(await bulk.deleteQuestion([entry("Tam Lin"), entry("The Butterfly")]))
 
-        #expect(await bulk.delete(question))
+        #expect(await bulk.delete(question, deleteRecordings: false))
 
         #expect(
             sink.captures == [

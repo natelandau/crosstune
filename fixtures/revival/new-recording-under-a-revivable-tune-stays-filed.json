@@ -1,0 +1,52 @@
+{
+  "description": "A recording filed under a tune that another device deleted comes back unfiled in the same push as a stale user tune result that names that tune as one the client can bring back. The client stores the returned recording but keeps its local tune_id, so the revival re-send files it again, and it queues the tune and holds it.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": "Long B part, play it twice", "play_link_id": null, "play_recording_id": null}
+        ],
+        "recordings": [
+          {"id": "rec-1", "created_at": "2026-11-03T09:05:00.000Z", "updated_at": "2026-11-03T09:05:00.000Z", "deleted_at": null, "server_seq": 0, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-03T09:05:00.000Z", "state": "pending_upload", "label": null, "split_from_id": null, "position": 0}
+        ]
+      },
+      "outbox": [
+        {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"notes": "Long B part, play it twice"}},
+        {"table": "recordings", "row_id": "rec-1", "op": "upsert", "updated_at": "2026-11-03T09:05:00.000Z", "data": {"tune_id": "tune-1", "source": "microphone"}}
+      ],
+      "pull_cursor": 9,
+      "events_cursor": 0
+    },
+    "sent": [
+      {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"notes": "Long B part, play it twice"}},
+      {"table": "recordings", "row_id": "rec-1", "op": "upsert", "updated_at": "2026-11-03T09:05:00.000Z", "data": {"tune_id": "tune-1", "source": "microphone"}}
+    ],
+    "results": [
+      {"table": "recordings", "id": "rec-1", "status": "applied", "row": {"id": "rec-1", "created_at": "2026-11-03T09:05:00.000Z", "updated_at": "2026-11-03T09:05:00.000Z", "deleted_at": null, "server_seq": 12, "tune_id": null, "source": "microphone", "added_at": "2026-11-03T09:05:00.000Z", "state": "pending_upload", "label": null, "split_from_id": null, "position": 0, "user_id": "user-1"}},
+      {"table": "user_tunes", "id": "user-tune-1", "status": "stale", "revivable_tune_id": "tune-1", "row": {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": "2026-11-03T08:00:00.000Z", "server_seq": 11, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": null, "play_link_id": null, "play_recording_id": null, "user_id": "user-1"}}
+    ],
+    "at": "2026-11-03T10:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "title": "Cooley's", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null}
+        ],
+        "recordings": [
+          {"id": "rec-1", "tune_id": "tune-1", "server_seq": 12, "updated_at": "2026-11-03T09:05:00.000Z", "deleted_at": null}
+        ]
+      },
+      "outbox": [
+        {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"notes": "Long B part, play it twice"}},
+        {"table": "tunes", "row_id": "tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"title": "Cooley's"}}
+      ],
+      "pull_cursor": 9,
+      "events_cursor": 0,
+      "revival_holds": ["tune-1"]
+    }
+  }
+}

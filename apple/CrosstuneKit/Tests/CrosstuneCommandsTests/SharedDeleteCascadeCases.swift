@@ -8,6 +8,13 @@ private struct Input: Decodable, Sendable {
     struct Target: Decodable, Sendable {
         let table: String
         let id: String
+        /// Whether a tune delete also deletes the tune's recordings. Absent means false.
+        let deleteRecordings: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case table, id
+            case deleteRecordings = "delete_recordings"
+        }
     }
 
     let local: SyncCaseLocalState
@@ -40,7 +47,9 @@ private struct UnknownDeleteTable: Error, CustomStringConvertible {
         try await store.write { writer in
             try SyncCaseDatabase.seed(input.local, in: writer)
             switch input.delete.table {
-            case SyncTable.tunes.rawValue: try writer.tombstoneTune(input.delete.id, at: at)
+            case SyncTable.tunes.rawValue:
+                try writer.deleteTune(
+                    input.delete.id, deleteRecordings: input.delete.deleteRecordings ?? false, at: at)
             case SyncTable.lists.rawValue: try writer.deleteList(input.delete.id, at: at)
             case SyncTable.recordings.rawValue: try writer.deleteRecording(input.delete.id, at: at)
             default: throw UnknownDeleteTable(table: input.delete.table)

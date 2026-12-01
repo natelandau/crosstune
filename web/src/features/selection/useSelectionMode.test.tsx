@@ -123,7 +123,7 @@ describe('useSelectionMode over the catalog', () => {
     act(() => result.current.mode.toggle(hen.userTuneId))
     expect(result.current.mode.selected.size).toBe(2)
 
-    await deleteTunes(db, [joy.userTuneId])
+    await deleteTunes(db, [joy.userTuneId], { deleteRecordings: false })
 
     await expect.poll(() => [...result.current.mode.selected]).toEqual([hen.userTuneId])
     expect(result.current.mode.active).toBe(true)

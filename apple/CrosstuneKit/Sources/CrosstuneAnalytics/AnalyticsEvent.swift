@@ -32,8 +32,9 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case tuneStatusChanged(from: TuneStatus, to: TuneStatus, tuneID: String)
     case tuneArchived(tuneID: String)
     case tuneUnarchived(tuneID: String)
-    /// What went with the tune, in buckets.
-    case tuneDeleted(tuneID: String, recordings: Int, links: Int, scans: Int)
+    /// What went with the tune, in buckets, and whether the musician chose to delete its
+    /// recordings too.
+    case tuneDeleted(tuneID: String, recordings: Int, links: Int, scans: Int, recordingsDeleted: Bool)
     /// `fieldsChanged` is nil for an action that writes no fields.
     case bulkEditApplied(action: BulkAction, count: Int, fieldsChanged: [TuneField]?)
 
@@ -218,10 +219,10 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .tuneArchived(let tuneID), .tuneUnarchived(let tuneID), .lyricsOpened(let tuneID),
             .scanViewed(let tuneID), .scansReordered(let tuneID):
             ["tune_id": .string(tuneID)]
-        case .tuneDeleted(let tuneID, let recordings, let links, let scans):
+        case .tuneDeleted(let tuneID, let recordings, let links, let scans, let recordingsDeleted):
             [
                 "tune_id": .string(tuneID), "recordings_count": .count(recordings), "links_count": .count(links),
-                "scans_count": .count(scans),
+                "scans_count": .count(scans), "recordings_deleted": .bool(recordingsDeleted),
             ]
         case .bulkEditApplied(let action, let count, let fields):
             ["action": .string(action.rawValue), "count_bucket": .count(count)]

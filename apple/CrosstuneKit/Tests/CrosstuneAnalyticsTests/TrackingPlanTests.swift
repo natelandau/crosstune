@@ -110,7 +110,7 @@ private let samples: [AnalyticsEvent] = [
     .tuneStatusChanged(from: TuneStatus("learning")!, to: TuneStatus("known")!, tuneID: tuneID),
     .tuneArchived(tuneID: tuneID),
     .tuneUnarchived(tuneID: tuneID),
-    .tuneDeleted(tuneID: tuneID, recordings: 2, links: 0, scans: 1),
+    .tuneDeleted(tuneID: tuneID, recordings: 2, links: 0, scans: 1, recordingsDeleted: true),
     .bulkEditApplied(action: .edit, count: 60, fieldsChanged: [.status]),
     .searchPerformed(resultCount: 12, tookOffer: false),
     .catalogFiltered(filter: .key),

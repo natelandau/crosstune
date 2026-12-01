@@ -187,10 +187,36 @@
 - A delete of a row in a `CascadingTables` table (generated vocabulary)
   always sends `cascaded`, even empty. A missing list reads as a client
   that names no rows, which costs extra pull traffic.
-- Recordings hold audio, so a tune delete never removes a recording the
-  deleting device did not see under that tune. A tune delete's `cascaded`
-  names every recording the command deletes, including one with its own
-  queued delete: the server unfiles each recording the list leaves out.
+- Every client delete goes through that platform's one cascading delete
+  function, which walks `CascadeEdges` (generated vocabulary). No delete
+  command walks dependents by hand. A new dependent table goes in its
+  parent's `TableSpec.children`. A dependent that outlives its parent's
+  delete also goes in its own `unfiled_parents`, which publishes the edge
+  as `unfile`.
+- Recordings hold audio, so a tune delete never deletes one. It unfiles
+  each live recording under the tune, on the device and on the server:
+  `tune_id` null, `updated_at` unchanged, no queued change. A recording is
+  deleted only by its own delete, so a tune delete's `cascaded` never
+  names a recording. The server still deletes the recordings an older
+  client's tune delete names, or every one when `cascaded` is missing.
+- A tune that another device deleted comes back when a newer edit of the
+  tune or of its user tune reaches the server. The device that made the
+  edit restores the tune's user tunes, links, list entries, and filed
+  recordings from its own copies:
+  - While that edit is queued, a pull keeps those rows live and the
+    recordings filed. The hold is stored, so it survives restarts and
+    page boundaries.
+  - A tune result with `revived` makes the device queue its copies of
+    the tune's rows again, stamped with the revival's time. A user tune
+    result with `revivable_tune_id` makes it queue the tune again,
+    stamped with that user tune edit's time. Never the current time: a
+    newer tune delete from another device must still win in either push
+    order. This applies even when the queued entry changed during the
+    push.
+  - A `stale` or `invalid` result, or a local delete of the tune, drops
+    the kept copies.
+- The server never keeps a deleted row's content to restore it later. The
+  privacy policy promises that a delete keeps only a marker.
 - History rows are accepted against a soft-deleted parent, so a device
   that played something another device deleted still lands its history.
 - A column that can name a row only the device holds goes in
@@ -477,9 +503,13 @@
   live piece split from it is `processing` and the parent is not
   `failed`, since the piece plays from it:
   - Delete is disabled.
-  - A tune's delete leaves the parent unfiled, unless the same delete
-    removes every such piece.
+  - A tune delete that also deletes the tune's recordings leaves the
+    parent unfiled, unless the same delete removes every such piece.
   - A pulled tombstone keeps the file until a later pass.
+- A local delete keeps every file the server lacks (an upload still
+  pending) until the server confirms that row's delete, since a refused
+  delete brings the row back. Only already-uploaded files drop at once.
+  Sign-out counts a kept file as unsent.
 
 ### Local audio on the web
 

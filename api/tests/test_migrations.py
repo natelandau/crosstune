@@ -4435,3 +4435,60 @@ async def test_0067_caps_future_stamps_and_marks_the_row_for_pull(
     assert rows[deleted_ahead].deleted_at <= ceiling
     assert rows[current].updated_at == before[current].updated_at
     assert rows[current].server_seq == before[current].server_seq
+
+
+async def test_0068_marks_user_tunes_their_tunes_delete_removed(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    user = "018f0000-0000-7000-8000-000000000001"
+    cascaded_tune = "018f0000-0000-7000-8000-000000000041"
+    removed_tune = "018f0000-0000-7000-8000-000000000042"
+    cascaded = "018f0000-0000-7000-8000-000000000051"
+    removed = "018f0000-0000-7000-8000-000000000052"
+    tune_deleted_at = STAMPED
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0067")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            for tune_id, user_tune_id, user_tune_deleted_at in (
+                (cascaded_tune, cascaded, tune_deleted_at),
+                (removed_tune, removed, tune_deleted_at - timedelta(days=1)),
+            ):
+                await conn.execute(
+                    text(
+                        "insert into tunes (id, owner_user_id, title, created_at, updated_at, "
+                        "deleted_at) values (:id, :user, 'Tune', now(), :stamp, :stamp)"
+                    ),
+                    {"id": tune_id, "user": user, "stamp": tune_deleted_at},
+                )
+                await conn.execute(
+                    text(
+                        "insert into user_tunes (id, user_id, tune_id, status, created_at, "
+                        "updated_at, deleted_at) "
+                        "values (:id, :user, :tune, 'known', now(), :stamp, :stamp)"
+                    ),
+                    {
+                        "id": user_tune_id,
+                        "user": user,
+                        "tune": tune_id,
+                        "stamp": user_tune_deleted_at,
+                    },
+                )
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+    async with engine.connect() as conn:
+        flags = dict(
+            (await conn.execute(text("select id::text, deleted_with_tune from user_tunes")))
+            .tuples()
+            .all()
+        )
+    assert flags == {cascaded: True, removed: False}

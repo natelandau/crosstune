@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from sqlalchemy import func, select
@@ -53,7 +54,7 @@ from crosstune.recordings.split_rules import (
     waiting_pieces,
 )
 from crosstune.recordings.trim_rules import clamp_trim, original_range
-from crosstune.sync.tables import TABLES, scrub_values
+from crosstune.sync.tables import TABLES, scrub_values, stored_unfiled_values
 from crosstune.vocabulary import (
     MAX_LOOPS_PER_RECORDING,
     MAX_SCANS_PER_TUNE,
@@ -69,7 +70,8 @@ from crosstune.vocabulary import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
+    from datetime import datetime
 
     from sqlalchemy import ColumnElement
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -104,6 +106,27 @@ class RowRules:
         self.change = change
         self.resolved_links = resolved_links
         self.access = access
+
+    @classmethod
+    async def prepare_group(
+        cls,
+        session: AsyncSession,  # noqa: ARG003 -- a hook the subclasses fill in
+        user_id: uuid.UUID,  # noqa: ARG003 -- a hook the subclasses fill in
+        group: list[Change],  # noqa: ARG003 -- a hook the subclasses fill in
+        push: list[Change],  # noqa: ARG003 -- a hook the subclasses fill in
+    ) -> None:
+        """Read what the table's hooks need for its changes in a push, once for the group.
+
+        Runs before any of the group's changes applies, after earlier groups have written.
+        State it leaves in `session.info` is dropped by `settle`.
+
+        Args:
+            session: The push's session.
+            user_id: The pushing user.
+            group: The push's changes to this table.
+            push: Every change in the push, in client order.
+        """
+        return
 
     async def overlaps(self, data: dict[str, Any]) -> bool:  # noqa: ARG002 -- a hook the subclasses fill in
         """Whether the row's span, before any clamp, overlaps another live row's.
@@ -176,6 +199,57 @@ class RowRules:
         deleted parent whose cascade reached the stored row.
         """
         return False
+
+    def may_refuse_revive(self) -> bool:
+        """Whether `refuses_revive` may refuse this change, checked before the stored row is read.
+
+        Lets every other upsert skip the read of the stored row that `refuses_revive` needs.
+        """
+        return False
+
+    def refuses_revive(self, stored: Any) -> bool:  # noqa: ARG002 -- a hook the subclasses fill in
+        """Whether the upsert leaves the deleted `stored` row deleted, answered stale with its tombstone.
+
+        Called only when `may_refuse_revive` is true. A refused revive never moves the
+        tombstone's stamp.
+        """
+        return False
+
+    def revived(self, row: Any, *, wrote: bool) -> bool:  # noqa: ARG002 -- the row's model varies by table
+        """Whether an applied upsert brought back a deleted row, reported on its result.
+
+        Args:
+            row: The row in place after the upsert.
+            wrote: Whether the upsert wrote the row, rather than finding the change in place.
+        """
+        return False
+
+    def refuses_delete(self, row: Any) -> bool:  # noqa: ARG002 -- the row's model varies by table
+        """Whether a delete that would apply to the live `row` comes back stale instead.
+
+        A refused delete never moves the row's stamp.
+        """
+        return False
+
+    def revivable_parent(
+        self,
+        column: str,  # noqa: ARG002 -- a hook the subclasses fill in
+        data: dict[str, Any],  # noqa: ARG002 -- a hook the subclasses fill in
+        parent_latest_delete_at: datetime | None,  # noqa: ARG002 -- a hook the subclasses fill in
+    ) -> uuid.UUID | None:
+        """The deleted parent a stale upsert's client may bring back to keep its edit, or None.
+
+        Read only for a change to a row the server holds that a deleted parent in `column`
+        refuses. A named parent tells the client to keep the edit queued and resend it once
+        the parent is back, so the row keeps its stamp.
+
+        Args:
+            column: The column that names the deleted parent.
+            data: The change's validated fields.
+            parent_latest_delete_at: The parent tombstone's updated_at, which a repeated
+                delete moves.
+        """
+        return None
 
     async def answered(self, row: Any) -> None:  # noqa: ARG002 -- the row's schema varies by table
         """Act on the row an upsert's result returns, for every result but an invalid one."""
@@ -513,15 +587,20 @@ class RecordingRules(RowRules):
         """Bring back, unfiled, a parent its tune's cascade deleted before this piece arrived.
 
         A tune delete unfiles a parent whose waiting piece needs its original, so a piece
-        that arrives after the delete must leave the parent the same way. Only `deleted_at`
-        and `tune_id` change: content the delete scrubbed comes back only with a push that
-        carries it. A parent deleted on its own stays deleted. The caller flushes.
+        that arrives after the delete must leave the parent the same way, remembering the
+        tune so its revival files the parent back. Only `deleted_at`, `tune_id`, and that
+        memory change: content the delete scrubbed comes back only with a push that carries
+        it. A parent deleted on its own stays deleted. The caller flushes.
 
         Returns:
             bool: True when the parent was revived.
         """
-        if not await removed_by_tune_delete(self.session, parent):
+        tune_id = parent.tune_id
+        if tune_id is None or not await removed_by_tune_delete(self.session, parent):
             return False
+        remembered = stored_unfiled_values(TABLES["recordings"], "tune_id", tune_id)
+        for column, value in remembered.items():
+            setattr(parent, column, value)
         parent.deleted_at = None
         parent.tune_id = None
         bump_server_seq(parent)
@@ -797,6 +876,17 @@ class RecordingRules(RowRules):
         purged = stored.state == "pending_upload"
         return purged and data.get("split_id") is not None
 
+    def may_refuse_revive(self) -> bool:
+        """Whether the change is a re-send, the only upsert `refuses_revive` refuses."""
+        return self.change.resent
+
+    def refuses_revive(self, stored: Recording) -> bool:  # noqa: ARG002 -- the hook's signature
+        """Refuse every re-send over a deleted recording; `may_refuse_revive` passes no other upsert.
+
+        A musician's delete of the recording outlasts the tune's revival.
+        """
+        return True
+
     async def answered(self, row: Any) -> None:
         """Gather the recording and the one it was split from, for the push's split jobs.
 
@@ -961,6 +1051,140 @@ class ScanRules(RowRules):
         return None
 
 
+def delete_applies(delete_at: datetime | None, stored_updated_at: datetime) -> bool:
+    """Whether a delete stamped `delete_at` applies to a live row stamped `stored_updated_at`.
+
+    Call this wherever a delete is judged, or predicted from the stored stamp before it
+    runs, so both use the same comparison. Equal stamps apply.
+    """
+    return delete_at is not None and stored_updated_at <= delete_at
+
+
+# Where a push's tune rules keep the caller's user tunes for the tunes group, until it ends.
+_CALLER_USER_TUNES = "crosstune.caller_user_tunes"
+
+
+@dataclass(frozen=True)
+class _CallerUserTunes:
+    """The caller's user tunes for the tunes a push changes, read once per push.
+
+    deleted_with_tune_ids names the tunes whose user tune is still deleted by the tune's delete.
+    live_edited_at maps each tune whose user tune is live to that user tune's updated_at.
+    """
+
+    deleted_with_tune_ids: frozenset[uuid.UUID] = frozenset()
+    live_edited_at: Mapping[uuid.UUID, datetime] = MappingProxyType({})
+
+
+def _delete_stamps(changes: Iterable[Change]) -> dict[uuid.UUID, datetime]:
+    """Map each row the deletes among `changes` name to the newest of their stamps."""
+    stamps: dict[uuid.UUID, datetime] = {}
+    for change in changes:
+        if change.op == "delete":
+            stamps[change.id] = max(change.updated_at, stamps.get(change.id, change.updated_at))
+    return stamps
+
+
+class TuneRules(RowRules):
+    """Report a tune's revival, and keep a tune whose notes were edited after its delete."""
+
+    # Whether the stored tune was deleted before the upsert, which refreshes it in place.
+    stored_deleted: bool = False
+
+    @classmethod
+    async def prepare_group(
+        cls, session: AsyncSession, user_id: uuid.UUID, group: list[Change], push: list[Change]
+    ) -> None:
+        """Read the caller's user tunes for the group's tunes, in one query.
+
+        A reviving push that committed without its response arriving leaves the tune live and
+        the caller's user tune deleted, so a replay still reports the revival until the client
+        restores it. Only a user tune the tune's delete removed counts: one the musician
+        removed on its own stays removed when the tune is edited. A tune deleted earlier in
+        the push is covered by the stored row's own deleted state. A live user tune edited
+        after a tune's delete makes that delete stale, unless the push also deletes that user
+        tune by its own id and that delete applies, as `delete_applies` judges it from the
+        stamps, a re-send's earlier stamp included: it runs after the tune's, so no live user
+        tune is left to keep the tune. A user tune only named in the tune delete's cascaded
+        list still counts, since a client names every user tune under the tune there.
+        """
+        tune_ids = {change.id for change in group}
+        if not tune_ids:
+            return
+        deleted_in_push = _delete_stamps(change for change in push if change.table == "user_tunes")
+        rows = await session.execute(
+            select(
+                UserTune.id,
+                UserTune.tune_id,
+                UserTune.deleted_at,
+                UserTune.deleted_with_tune,
+                UserTune.updated_at,
+                UserTune.resent_over_at,
+            ).where(UserTune.user_id == user_id, UserTune.tune_id.in_(tune_ids))
+        )
+        deleted_with_tune: set[uuid.UUID] = set()
+        live_edited_at: dict[uuid.UUID, datetime] = {}
+        for (
+            user_tune_id,
+            tune_id,
+            deleted_at,
+            was_deleted_with_tune,
+            updated_at,
+            resent_over_at,
+        ) in rows:
+            if deleted_at is not None:
+                if was_deleted_with_tune:
+                    deleted_with_tune.add(tune_id)
+            elif not delete_applies(
+                delete_at=deleted_in_push.get(user_tune_id),
+                stored_updated_at=resent_over_at or updated_at,
+            ):
+                live_edited_at[tune_id] = updated_at
+        session.info[_CALLER_USER_TUNES] = _CallerUserTunes(
+            deleted_with_tune_ids=frozenset(deleted_with_tune),
+            live_edited_at=MappingProxyType(live_edited_at),
+        )
+
+    def _caller_user_tunes(self) -> _CallerUserTunes:
+        return self.session.info.get(_CALLER_USER_TUNES, _CallerUserTunes())
+
+    async def prepare(self, data: dict[str, Any]) -> str | None:  # noqa: ARG002 -- the hook's signature
+        """Remember whether the stored tune is deleted, to tell a revival from an edit."""
+        stored = await self.session.get(Tune, self.change.id)
+        self.stored_deleted = (
+            stored is not None
+            and TABLES["tunes"].row_owned_by(stored, self.user_id)
+            and stored.deleted_at is not None
+        )
+        return None
+
+    def revived(self, row: Tune, *, wrote: bool) -> bool:
+        """Whether the upsert brought back a deleted tune.
+
+        A replay counts while its user tune is still deleted with the tune.
+        """
+        return row.deleted_at is None and (
+            (self.stored_deleted and wrote)
+            or row.id in self._caller_user_tunes().deleted_with_tune_ids
+        )
+
+    def refuses_delete(self, row: Tune) -> bool:
+        """Whether a live user tune of the caller was edited after the delete.
+
+        A notes edit newer than a tune's delete keeps the tune, as it does when the edit
+        arrives second and brings the tune back, so push order does not decide the outcome.
+        The tune keeps its stamp too, so an edit to it stamped before the delete applies
+        whichever of the two arrives first.
+        """
+        edited_at = self._caller_user_tunes().live_edited_at.get(row.id)
+        return edited_at is not None and edited_at > self.change.updated_at
+
+    @classmethod
+    async def settle(cls, session: AsyncSession, user_id: uuid.UUID) -> None:  # noqa: ARG003 -- the hook's signature
+        """Drop the caller's user tunes read for the group."""
+        session.info.pop(_CALLER_USER_TUNES, None)
+
+
 class UserTuneRules(RowRules):
     """Record each change of a user tune's status in its history."""
 
@@ -974,6 +1198,34 @@ class UserTuneRules(RowRules):
                 UserTune.id == self.change.id, UserTune.user_id == self.user_id
             )
         )
+        return None
+
+    def may_refuse_revive(self) -> bool:
+        """Whether the change is a re-send, the only upsert `refuses_revive` refuses."""
+        return self.change.resent
+
+    def refuses_revive(self, stored: UserTune) -> bool:
+        """Whether a re-send is over a user tune the musician removed, not its tune's delete.
+
+        A revival brings back only what its tune's delete removed: the musician's own removal
+        of the tune from their library outlasts it.
+        """
+        return not stored.deleted_with_tune
+
+    def revivable_parent(
+        self, column: str, data: dict[str, Any], parent_latest_delete_at: datetime | None
+    ) -> uuid.UUID | None:
+        """Name the deleted tune when the edit is newer than the tune's latest delete.
+
+        An edit older than a repeated delete is not revivable: its tune upsert stays stale,
+        so naming the tune would make the client retry on every push.
+        """
+        if (
+            column == "tune_id"
+            and parent_latest_delete_at is not None
+            and self.change.updated_at > parent_latest_delete_at
+        ):
+            return data["tune_id"]
         return None
 
     async def written(self, row: UserTune) -> None:
@@ -1032,6 +1284,7 @@ class UserSettingsRules(RowRules):
 
 
 RULES: dict[TableName, type[RowRules]] = {
+    "tunes": TuneRules,
     "recording_links": RecordingLinkRules,
     "places": PlaceRules,
     "recordings": RecordingRules,

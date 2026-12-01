@@ -7,10 +7,10 @@ import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
 import { recordingAnalytics } from '../../usage/testing'
-import { recordingFile, recordingRow } from '../../test/rows'
-import { deleteTuneMessage, deleteTuneTitle } from './deleteTuneMessage'
+import { deleteTuneTitle } from './deleteTuneMessage'
 import { ARCHIVE, UNARCHIVE } from './archiveLabels'
 import { useTuneScreen } from './useTuneScreen'
+import type { ConfirmAnswer } from '../../ui/confirmQuestion'
 
 vi.mock('../../commands/tunes', { spy: true })
 
@@ -67,7 +67,10 @@ async function press(result: { current: ReturnType<typeof useTuneScreen> }, labe
 }
 
 function mount(tuneId = ids.tuneId, { answer = true }: { answer?: boolean } = {}) {
-  const confirm = vi.fn(async () => answer)
+  const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
+    confirmed: answer,
+    optionSelected: false,
+  }))
   const leave = vi.fn()
   const analytics = recordingAnalytics()
   const hook = renderHook(() => useTuneScreen(tuneId, { confirm, leave }), {
@@ -132,7 +135,7 @@ describe('useTuneScreen', () => {
     const { result } = mount()
     await waitFor(() => expect(result.current.tune).toBeDefined())
     expect(result.current.missing).toBe(false)
-    await deleteTune(db, ids.tuneId)
+    await deleteTune(db, ids.tuneId, { deleteRecordings: false })
     await waitFor(() => expect(result.current.missing).toBe(true))
     expect(result.current.tune).toBeUndefined()
   })
@@ -170,36 +173,6 @@ describe('useTuneScreen', () => {
     await waitFor(() => expect(result.current.tune).toBeUndefined())
     expect(result.current.missing).toBe(false)
     expect((await db.tunes.get(ids.tuneId))?.deleted_at).toBeTruthy()
-  })
-
-  it('leaves out of the delete question a split parent the delete keeps', async () => {
-    await db.recordings.bulkPut([
-      recordingRow('parent', {
-        tune_id: ids.tuneId,
-        state: 'ready',
-        split_id: 's1',
-        split_size: 2,
-      }),
-      recordingRow('piece', {
-        state: 'processing',
-        split_from_id: 'parent',
-        created_by_split_id: 's1',
-      }),
-      recordingRow('other', { tune_id: ids.tuneId, state: 'ready' }),
-    ])
-    await db.recording_files.bulkPut([
-      recordingFile('parent', { local_state: 'captured' }),
-      recordingFile('other', { local_state: 'uploaded' }),
-    ])
-    const { result, confirm } = mount(ids.tuneId, { answer: false })
-    await waitFor(() => expect(result.current.ready).toBe(true))
-    await press(result, 'Delete')
-    await waitFor(() => expect(confirm).toHaveBeenCalled())
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: deleteTuneMessage([{ file: { local_state: 'uploaded' } }]),
-      }),
-    )
   })
 
   it('keeps the tune when the delete is declined', async () => {
@@ -248,7 +221,10 @@ describe('useTuneScreen', () => {
 
   async function switching() {
     const other = await createTune(db, { title: 'Angeline' }, { status: 'known' })
-    const confirm = vi.fn(async () => true)
+    const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
+      confirmed: true,
+      optionSelected: false,
+    }))
     const leave = vi.fn()
     const hook = renderHook(({ id }) => useTuneScreen(id, { confirm, leave }), {
       wrapper: dataProviders({ db }),

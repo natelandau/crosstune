@@ -290,6 +290,7 @@ export interface EventProps {
   tune_unarchived: { tune_id: string }
   tune_deleted: {
     recordings_count: CountBucket
+    recordings_deleted: boolean
     links_count: CountBucket
     scans_count: CountBucket
     tune_id: string

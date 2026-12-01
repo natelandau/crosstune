@@ -52,22 +52,10 @@ extension StoreWriter {
             at: time)
     }
 
-    /// Tombstones a scan and lets go of its file, captured or downloaded.
+    /// Tombstones a scan and lets go of its downloaded file. A captured image not yet uploaded
+    /// stays until the server confirms the delete.
     public func deleteScan(_ scanID: String, at time: Timestamp = .now) throws {
-        try tombstone(ScanRecord.self, id: scanID, at: time)
-        try ScanFile.deleteOne(db, key: scanID)
-    }
-
-    /// Tombstones every scan of a tune and lets go of their files, a captured scan's included,
-    /// as the tune it belonged to is gone. Called from a tune's own delete, whose push covers
-    /// the scans, adding a ref to each scan it tombstones to `cascaded`.
-    func tombstoneTuneScans(tuneID: String, at time: Timestamp, cascaded: inout [RowRef]) throws {
-        let scans = try ScanRecord.filter(ScanRecord.CodingKeys.tuneID == tuneID).fetchAll(db)
-        for scan in scans {
-            try tombstoneDependent(ScanRecord.self, id: scan.id, at: time, cascaded: &cascaded)
-            try ScanFile.deleteOne(db, key: scan.id)
-        }
-        try releaseLocalOnlyRows(scans.map(\.id))
+        try deleteCascading(.scans, id: scanID, at: time)
     }
 }
 
@@ -106,7 +94,8 @@ extension Commands {
         try await store.write { writer in try writer.moveScan(scanID, targetID: targetID, at: time) }
     }
 
-    /// Deletes a scan and its image on this device.
+    /// Deletes a scan and its image on this device, once the server holds the image or confirms
+    /// the delete.
     public func deleteScan(_ scanID: String, at time: Timestamp = .now) async throws {
         try await store.writeDroppingFiles { writer in try writer.deleteScan(scanID, at: time) }
     }

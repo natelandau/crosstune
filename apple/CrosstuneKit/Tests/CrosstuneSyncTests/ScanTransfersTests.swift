@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import CrosstuneTestSupport
 import Foundation
 import GRDB
@@ -498,6 +499,123 @@ import Testing
 
         #expect(try await file("orphan") == nil)
         #expect(exists(url) == false)
+    }
+
+    @Test func aRefusedTuneDeleteKeepsAScanImageNotYetUploaded() async throws {
+        let image = try await capturedScan("p1")
+        try await Commands(store: store).deleteTune("t1", deleteRecordings: false, at: later(1_000))
+        let sent = try await store.pendingChanges(limit: 10)
+        let engine = engine()
+
+        await engine.transfer()
+        #expect(try await file("p1")?.origin == .captured)
+        #expect(exists(image))
+
+        // A newer edit from another device keeps the tune on the server.
+        var kept = serverTune(id: "t1", title: "Soldier's Joy", serverSeq: 7)
+        kept["updated_at"] = .string(later(2_000).iso)
+        let refusal = PushResult(table: .tunes, id: "t1", status: .stale, row: kept)
+        try await store.writeDroppingFiles { writer in
+            try writer.applyPushResults(sent: sent, results: [refusal])
+        }
+        // A pass can run before the pull sends the scan back live.
+        await engine.transfer()
+        #expect(try await file("p1")?.origin == .captured)
+        #expect(exists(image))
+        // Signing out now would wipe the only copy.
+        #expect(try await store.lockWritesUnlessUnsent() == false)
+
+        var restored = Self.tombstone("p1")
+        restored["updated_at"] = .string(noon.iso)
+        restored["deleted_at"] = .null
+        restored["server_seq"] = .integer(8)
+        restored["state"] = .string(ScanRecord.pendingUpload)
+        let page = restored
+        try await store.write { writer in
+            try writer.applyPullPage(rows: [(.scans, page)], nextSince: 8)
+        }
+        await engine.transfer()
+
+        #expect(api.transfers == ["scan-slot p1", "put p1", "scan-confirm p1"])
+    }
+
+    @Test func aConfirmedTuneDeleteDropsAScanImageNotYetUploaded() async throws {
+        let image = try await capturedScan("p1")
+        try await Commands(store: store).deleteTune("t1", deleteRecordings: false, at: later(1_000))
+        let sent = try await store.pendingChanges(limit: 10)
+        try await store.writeDroppingFiles { writer in
+            try writer.applyPushResults(sent: sent, results: [PushResult(table: .tunes, id: "t1", status: .applied)])
+        }
+        let engine = engine()
+
+        // The scan's own row has not moved since the delete, so a refusal is still possible.
+        await engine.transfer()
+        #expect(try await file("p1")?.origin == .captured)
+
+        try await store.write { writer in
+            try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
+        }
+        await engine.transfer()
+
+        #expect(try await file("p1") == nil)
+        #expect(exists(image) == false)
+        #expect(api.transfers.isEmpty)
+    }
+
+    @Test func aTuneDeleteLeavesAScanDeletedElsewhereToTheNextPass() async throws {
+        let image = try await capturedScan("p1")
+        try await store.write { writer in
+            try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
+        }
+        try await Commands(store: store).deleteTune("t1", deleteRecordings: false, at: later(120_000))
+        #expect(try await store.notUploadedScanCount() == 0)
+
+        await engine().transfer()
+
+        #expect(try await file("p1") == nil)
+        #expect(exists(image) == false)
+    }
+
+    @Test func deletingAScanDeletedElsewhereLeavesItToTheNextPass() async throws {
+        let image = try await capturedScan("p1")
+        try await store.write { writer in
+            try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
+        }
+        try await Commands(store: store).deleteScan("p1", at: later(120_000))
+        #expect(try await store.notUploadedScanCount() == 0)
+
+        await engine().transfer()
+
+        #expect(try await file("p1") == nil)
+        #expect(exists(image) == false)
+    }
+
+    @Test func aTuneDeleteAfterAConfirmedScanDeleteKeepsNoRecordOfTheScan() async throws {
+        let image = try await capturedScan("p1")
+        let commands = Commands(store: store)
+        try await commands.deleteScan("p1", at: later(1_000))
+        let sent = try await store.pendingChanges(limit: 10)
+        try await store.writeDroppingFiles { writer in
+            try writer.applyPushResults(sent: sent, results: [PushResult(table: .scans, id: "p1", status: .applied)])
+        }
+        try await commands.deleteTune("t1", deleteRecordings: false, at: later(2_000))
+        #expect(try await store.notUploadedScanCount() == 0)
+
+        await engine().transfer()
+
+        #expect(try await file("p1") == nil)
+        #expect(exists(image) == false)
+    }
+
+    @Test func aTuneDeleteDropsAnImageOfAScanTheServerNeverStored() async throws {
+        // A row the server never stored cannot come back, whatever it answers the tune's delete.
+        let image = try await capturedScan("p1", serverSeq: 0, error: ScanFile.refusedError)
+        try await Commands(store: store).deleteTune("t1", deleteRecordings: false, at: later(1_000))
+
+        await engine().transfer()
+
+        #expect(try await file("p1") == nil)
+        #expect(exists(image) == false)
     }
 
     // MARK: Download

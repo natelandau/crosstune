@@ -1,8 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { ConfirmAnswer } from './confirmQuestion'
 import { useDeleteAndLeave } from './useDeleteAndLeave'
 
 const ASK = { title: 'Delete it?', message: 'It goes.', action: 'Delete' }
+
+function answered(confirmed: boolean): ConfirmAnswer {
+  return { confirmed, optionSelected: false }
+}
 
 /** A promise and the function that settles it, for holding a write in flight. */
 function gate() {
@@ -20,7 +25,7 @@ function setup({
   const calls: string[] = []
   const confirm = vi.fn(async () => {
     calls.push('confirm')
-    return answer
+    return answered(answer)
   })
   const leave = vi.fn(() => {
     calls.push('leave')
@@ -73,7 +78,7 @@ describe('useDeleteAndLeave', () => {
     const remove = vi.fn().mockRejectedValueOnce(new Error('Refused')).mockResolvedValue(undefined)
     const onError = vi.fn()
     const onStart = vi.fn()
-    const confirm = async () => true
+    const confirm = async () => answered(true)
     const leave = vi.fn()
     const { result } = renderHook(() =>
       useDeleteAndLeave({ confirm, remove, leave, onStart, onError }),
@@ -91,8 +96,8 @@ describe('useDeleteAndLeave', () => {
   // One shape serves a tune page and a list page: each binds its remove to the id on screen.
   it('deletes nothing and does not leave when the subject changes under a question', async () => {
     let answer: (ok: boolean) => void = () => {}
-    const asked = new Promise<boolean>((resolve) => {
-      answer = resolve
+    const asked = new Promise<ConfirmAnswer>((resolve) => {
+      answer = (ok) => resolve(answered(ok))
     })
     const removed: string[] = []
     const leave = vi.fn()
@@ -134,8 +139,8 @@ describe('useDeleteAndLeave', () => {
     const answers: ((ok: boolean) => void)[] = []
     const confirm = vi.fn(
       () =>
-        new Promise<boolean>((resolve) => {
-          answers.push(resolve)
+        new Promise<ConfirmAnswer>((resolve) => {
+          answers.push((ok) => resolve(answered(ok)))
         }),
     )
     const removed: string[] = []
@@ -177,7 +182,7 @@ describe('useDeleteAndLeave', () => {
     const { result, rerender } = renderHook(
       ({ subject }) =>
         useDeleteAndLeave({
-          confirm: async () => true,
+          confirm: async () => answered(true),
           remove: () => hold.opened,
           leave,
           subject,
@@ -204,8 +209,8 @@ describe('useDeleteAndLeave', () => {
     let answer: (ok: boolean) => void = () => {}
     const confirm = vi.fn(
       () =>
-        new Promise<boolean>((resolve) => {
-          answer = resolve
+        new Promise<ConfirmAnswer>((resolve) => {
+          answer = (ok) => resolve(answered(ok))
         }),
     )
     const { result, rerender } = renderHook(
@@ -253,7 +258,7 @@ describe('useDeleteAndLeave', () => {
     const leave = vi.fn()
     const { result, rerender } = renderHook(
       ({ subject }) =>
-        useDeleteAndLeave({ confirm: async () => true, remove, leave, onError, subject }),
+        useDeleteAndLeave({ confirm: async () => answered(true), remove, leave, onError, subject }),
       { initialProps: { subject: 'a' } },
     )
     let first: Promise<void> = Promise.resolve()
@@ -280,7 +285,7 @@ describe('useDeleteAndLeave', () => {
         useDeleteAndLeave({
           confirm: (question) => {
             signals.push(question.signal)
-            return new Promise<boolean>(() => {})
+            return new Promise<ConfirmAnswer>(() => {})
           },
           remove: async () => {},
           leave: () => {},

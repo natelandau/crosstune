@@ -33,12 +33,14 @@ let arrayNames: [(schema: String, swift: String)] = [
 let enumTypes: [String] = ["IsolateEffect", "PlayContext", "ScanViewContext"]
 
 /// Constant schema name to the Swift name of its value, for a fixed value the client compares
-/// against: a string, an integer, or a list of strings. A schema missing from the document
-/// fails the run, so a renamed schema cannot leave the client without its value.
+/// against: a string, an integer, a list of strings, or a list of objects. A schema missing from
+/// the document fails the run, so a renamed schema cannot leave the client without its value. A
+/// list of objects also emits a struct named after its item schema.
 let constantNames: [(schema: String, swift: String)] = [
     ("TombstoneUrl", "tombstoneURL"),
     ("MaxCascadedRows", "maxCascadedRows"),
     ("CascadingTables", "cascadingTables"),
+    ("CascadeEdges", "cascadeEdges"),
 ]
 
 /// A limits namespace to the row schemas it gathers string and array limits from, in the
@@ -114,6 +116,13 @@ func range(of property: [String: Any]) -> (min: Int, max: Int)? {
     return (minimum, maximum)
 }
 
+/// A JSON integer, or nil for any other value.
+func integerValue(_ value: Any?) -> Int? {
+    // JSONSerialization reads a JSON number as NSNumber, which also casts to Bool and Double.
+    guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+    return Int(exactly: number.doubleValue)
+}
+
 func quote(_ value: String) -> String {
     "\"\(value.replacing("\\", with: "\\\\").replacing("\"", with: "\\\""))\""
 }
@@ -122,14 +131,79 @@ func quote(_ value: String) -> String {
 /// kind.
 func constantSource(_ value: Any?) -> String? {
     if let text = value as? String { return " = \(quote(text))" }
-    // JSONSerialization reads a JSON number as NSNumber, which also casts to Bool and Double.
-    if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-        let integer = Int(exactly: number.doubleValue)
-    {
-        return " = \(integer)"
-    }
+    if let integer = integerValue(value) { return " = \(integer)" }
     if let texts = value as? [String] { return ": [String] = [\(texts.map(quote).joined(separator: ", "))]" }
     return nil
+}
+
+/// One field of a struct emitted for a list of objects: a string, an integer, or a string enum
+/// emitted as a nested Swift enum named after the field.
+struct ObjectField {
+    let key: String
+    let enumValues: [String]?
+    let isInteger: Bool
+
+    var swiftName: String { camelCase(key) }
+    var enumName: String { swiftName.prefix(1).uppercased() + swiftName.dropFirst() }
+    var swiftType: String { enumValues != nil ? enumName : isInteger ? "Int" : "String" }
+
+    func source(_ value: Any?, in schemaName: String) throws -> String {
+        if let enumValues, let text = value as? String, enumValues.contains(text) { return ".\(camelCase(text))" }
+        if enumValues == nil, !isInteger, let text = value as? String { return quote(text) }
+        if isInteger, let integer = integerValue(value) { return String(integer) }
+        let shown = String(describing: value ?? "nil")
+        throw GenerationError(description: "\(schemaName) item has \(key) \(shown), which its schema does not allow")
+    }
+}
+
+/// The struct and the constant lines for a constant schema whose value is a list of objects. Fields
+/// follow the item schema's `required` order, so the output does not depend on key order in the
+/// document.
+func objectListLines(schemaName: String, swiftName: String, values: [[String: Any]], schemas: [String: Any]) throws
+    -> (structLines: [String], constantLines: [String])
+{
+    guard let schema = schemas[schemaName] as? [String: Any],
+        let items = schema["items"] as? [String: Any],
+        let ref = items["$ref"] as? String,
+        let itemName = ref.split(separator: "/").last.map(String.init),
+        let itemSchema = schemas[itemName] as? [String: Any],
+        let required = itemSchema["required"] as? [String],
+        let properties = itemSchema["properties"] as? [String: Any]
+    else {
+        throw GenerationError(description: "\(schemaName) items name no schema with required properties")
+    }
+    let fields = try required.map { key in
+        guard let property = properties[key] as? [String: Any] else {
+            throw GenerationError(description: "\(itemName) requires \(key) but has no such property")
+        }
+        return ObjectField(
+            key: key, enumValues: property["enum"] as? [String], isInteger: property["type"] as? String == "integer")
+    }
+
+    var structLines = ["", "    public struct \(itemName): Sendable, Hashable {"]
+    for field in fields {
+        guard let enumValues = field.enumValues else { continue }
+        structLines.append("        public enum \(field.enumName): String, CaseIterable, Sendable {")
+        for value in enumValues {
+            let name = camelCase(value)
+            let rawValue = name == value ? "" : " = \(quote(value))"
+            structLines.append("            case \(name)\(rawValue)")
+        }
+        structLines.append("        }")
+        structLines.append("")
+    }
+    for field in fields {
+        structLines.append("        public let \(field.swiftName): \(field.swiftType)")
+    }
+    structLines.append("    }")
+
+    var constantLines = ["    public static let \(swiftName): [\(itemName)] = ["]
+    for value in values {
+        let arguments = try fields.map { "\($0.swiftName): \(try $0.source(value[$0.key], in: schemaName))" }
+        constantLines.append("        \(itemName)(\(arguments.joined(separator: ", "))),")
+    }
+    constantLines.append("    ]")
+    return (structLines, constantLines)
 }
 
 func render(_ document: [String: Any]) throws -> String {
@@ -157,17 +231,26 @@ func render(_ document: [String: Any]) throws -> String {
         lines.append("    public static let \(swiftName): [String] = [\(values)]")
     }
 
+    var objectStructLines: [String] = []
     for (schemaName, swiftName) in constantNames {
         guard let schema = schemas[schemaName] as? [String: Any] else {
             throw GenerationError(description: "no constant schema named \(schemaName); update constantNames")
         }
+        if let objects = schema["const"] as? [[String: Any]], !objects.isEmpty {
+            let emitted = try objectListLines(
+                schemaName: schemaName, swiftName: swiftName, values: objects, schemas: schemas)
+            lines.append(contentsOf: emitted.constantLines)
+            objectStructLines.append(contentsOf: emitted.structLines)
+            continue
+        }
         guard let source = constantSource(schema["const"]) else {
             throw GenerationError(
                 description: "constant schema \(schemaName) has const \(String(describing: schema["const"] ?? "nil")); "
-                    + "expected a string, an integer, or a list of strings")
+                    + "expected a string, an integer, a list of strings, or a list of objects")
         }
         lines.append("    public static let \(swiftName)\(source)")
     }
+    lines.append(contentsOf: objectStructLines)
 
     for schemaName in enumTypes {
         guard let schema = schemas[schemaName] as? [String: Any],

@@ -37,7 +37,7 @@ function Harness() {
           void db.tunes
             .toCollection()
             .first()
-            .then((t) => actions.remove(t!.id))
+            .then((t) => actions.remove(t!.id, { deleteRecordings: false }))
         }
       >
         Delete

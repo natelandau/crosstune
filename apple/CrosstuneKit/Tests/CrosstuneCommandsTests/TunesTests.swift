@@ -192,7 +192,7 @@ import Testing
         let commands = Commands(store: store)
         let (tuneID, userTuneID) = try await commands.createTune(
             TuneInput(title: "X"), userTune: UserTuneInput(status: "known"), at: noon)
-        try await store.write { writer in try writer.tombstoneTune(tuneID, at: later(1)) }
+        try await store.write { writer in try writer.deleteCascading(.tunes, id: tuneID, at: later(1)) }
 
         await #expect(throws: CommandError.tuneNotFound) {
             try await commands.setPlaySource(userTuneID, to: .link(id: "l1"))
@@ -282,7 +282,7 @@ import Testing
 }
 
 @Suite(.timeLimit(.minutes(1))) struct DeleteTuneTests {
-    @Test func tombstonesTheTuneAndItsDependentsTurningTheirQueuedChangesIntoDeletes() async throws {
+    @Test func tombstonesTheTuneAndItsDependentsAndKeepsItsRecordings() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
@@ -308,22 +308,25 @@ import Testing
         }
 
         let deleteTime = later(60 * 60 * 1000)
-        try await commands.deleteTune(tuneID, at: deleteTime)
+        try await commands.deleteTune(tuneID, deleteRecordings: false, at: deleteTime)
 
         #expect(try await store.read { db in try Tune.fetchOne(db, key: tuneID) }?.deletedAt == deleteTime)
         #expect(try await store.read { db in try UserTune.fetchOne(db, key: userTuneID) }?.deletedAt == deleteTime)
         #expect(try await store.read { db in try RecordingLink.fetchOne(db, key: linkID) }?.deletedAt == deleteTime)
         #expect(try await store.read { db in try ListItem.fetchOne(db, key: itemID) }?.deletedAt == deleteTime)
-        #expect(try await store.read { db in try Recording.fetchOne(db, key: recordingID) }?.deletedAt == deleteTime)
-        #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 0)
-        #expect(try await store.meta(.localOnlyRows, as: [String].self) == [])
+        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: recordingID) })
+        #expect(recording.deletedAt == nil)
+        #expect(recording.tuneID == nil)
+        #expect(try await store.read { db in try RecordingFile.fetchCount(db) } == 1)
+        #expect(try await store.meta(.localOnlyRows, as: [String].self) == [recordingID])
 
         let queued = try await store.pendingChanges(limit: 10)
         #expect(
             queued.queuedOps == [
-                QueuedOp(table: .tunes, op: .delete), QueuedOp(table: .userTunes, op: .delete),
-                QueuedOp(table: .recordingLinks, op: .delete), QueuedOp(table: .lists, op: .upsert),
-                QueuedOp(table: .listItems, op: .delete), QueuedOp(table: .recordings, op: .delete),
+                // The tune's delete names the user tune, so its queued upsert goes.
+                QueuedOp(table: .tunes, op: .delete), QueuedOp(table: .recordingLinks, op: .delete),
+                QueuedOp(table: .lists, op: .upsert), QueuedOp(table: .listItems, op: .delete),
+                QueuedOp(table: .recordings, op: .upsert),
             ])
         #expect(queued.filter { $0.op == .delete }.allSatisfy { $0.updatedAt == deleteTime })
     }

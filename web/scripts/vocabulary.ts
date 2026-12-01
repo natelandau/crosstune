@@ -18,6 +18,8 @@ interface Schema {
   anyOf?: Schema[]
   items?: Schema
   properties?: Record<string, Schema>
+  required?: string[]
+  $ref?: string
 }
 
 interface OpenApiDocument {
@@ -83,12 +85,14 @@ const RANGE_OBJECTS: Record<string, { schema: string; fields: string[] }> = {
 }
 
 // Constant schema name -> exported constant name, for a fixed value the client compares
-// against: a string, an integer, or a list of strings. A schema missing from the document
-// fails the run, so a renamed schema cannot leave the client without its value.
+// against: a string, an integer, a list of strings, or a list of objects. A schema missing
+// from the document fails the run, so a renamed schema cannot leave the client without its
+// value. A list of objects also exports its item schema's name as the type of one item.
 const CONSTANT_NAMES: Record<string, string> = {
   TombstoneUrl: 'TOMBSTONE_URL',
   MaxCascadedRows: 'MAX_CASCADED_ROWS',
   CascadingTables: 'CASCADING_TABLES',
+  CascadeEdges: 'CASCADE_EDGES',
 }
 
 /** A number field's minimum and/or maximum, directly or under anyOf. */
@@ -133,6 +137,44 @@ function constantSource(value: unknown): string | undefined {
   return undefined
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** A list of objects as TypeScript lines, keys in the item schema's `required` order. */
+function objectListLines(
+  constantName: string,
+  value: Record<string, unknown>[],
+  schemaName: string,
+  schemas: Record<string, Schema>,
+): string[] {
+  const itemName = schemas[schemaName]?.items?.$ref?.split('/').pop()
+  const keys = itemName ? schemas[itemName]?.required : undefined
+  if (!itemName || !keys) {
+    throw new Error(
+      `${schemaName} items name schema ${itemName ?? '(none)'}, which the document lacks or gives no required keys`,
+    )
+  }
+  const items = value.map((item) => {
+    const fields = keys.map((key) => {
+      const field = item[key]
+      if (typeof field !== 'string' && !Number.isInteger(field)) {
+        throw new Error(
+          `${schemaName} item has ${key} ${JSON.stringify(field)}; expected a string or integer`,
+        )
+      }
+      return `${key}: ${typeof field === 'string' ? quote(field) : String(field)}`
+    })
+    return `  { ${fields.join(', ')} },`
+  })
+  return [
+    `export const ${constantName} = [`,
+    ...items,
+    '] as const',
+    `export type ${itemName} = (typeof ${constantName})[number]`,
+  ]
+}
+
 export function render(doc: OpenApiDocument): string {
   const schemas = doc.components?.schemas ?? {}
   const lines = [
@@ -151,7 +193,12 @@ export function render(doc: OpenApiDocument): string {
     )
   }
   for (const [schemaName, constantName] of Object.entries(CONSTANT_NAMES)) {
-    const source = constantSource(schemas[schemaName]?.const)
+    const value = schemas[schemaName]?.const
+    if (Array.isArray(value) && value.length > 0 && value.every(isObject)) {
+      lines.push(...objectListLines(constantName, value, schemaName, schemas), '')
+      continue
+    }
+    const source = constantSource(value)
     if (source === undefined) {
       throw new Error(`No constant schema ${schemaName}; update CONSTANT_NAMES`)
     }

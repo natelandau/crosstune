@@ -33,13 +33,7 @@ extension StoreWriter {
     /// Tombstones a list and its items, queuing only the list's own delete, which names the
     /// items it took with it.
     public func deleteList(_ listID: String, at time: Timestamp = .now) throws {
-        try tombstone(TuneList.self, id: listID, at: time)
-        var cascaded: [RowRef] = []
-        let items = try ListItem.filter(Column("list_id") == listID).fetchAll(db)
-        for item in items {
-            try tombstoneDependent(ListItem.self, id: item.id, at: time, cascaded: &cascaded)
-        }
-        try nameCascaded(cascaded, on: TuneList.self, id: listID)
+        try deleteCascading(.lists, id: listID, at: time)
     }
 
     /// Adds a tune to a list past its other items, or returns the item already there.
@@ -60,7 +54,7 @@ extension StoreWriter {
     }
 
     public func removeFromList(_ itemID: String, at time: Timestamp = .now) throws {
-        try tombstone(ListItem.self, id: itemID, at: time)
+        try deleteCascading(.listItems, id: itemID, at: time)
     }
 
     /// Puts a tune in a list or takes it out. True when that changed the list; false when the

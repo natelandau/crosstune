@@ -147,6 +147,12 @@ class Recording(SyncColumns, Base):
             "received_at",
             postgresql_where=text("state = 'processing' and split_from_id is not null"),
         ),
+        # A push that brings a tune back reads the recordings its delete unfiled.
+        Index(
+            "ix_recordings_unfiled_from_tune_id",
+            "unfiled_from_tune_id",
+            postgresql_where=text("unfiled_from_tune_id is not null"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
@@ -248,6 +254,16 @@ class Recording(SyncColumns, Base):
     # client's clock, so no server deadline is measured from it.
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Server-only: the row's updated_at from before the first re-send that wrote it, raised
+    # by a stale edit over the live row, and null after an applied edit, a direct delete, or
+    # a stamp move by a change that is not a re-send. A delete of the recording by its own
+    # id is judged against it, so a re-send for a tune's revival never outlasts that delete.
+    resent_over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Server-only: the tune whose delete unfiled the recording. Set until any other write or
+    # a delete, so the tune's revival files the recording back in every push order.
+    unfiled_from_tune_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
     )
     # Set on a parent recording only: the latest split it is the parent of, how many
     # recordings that split made, itself included, and, server-owned, the split whose

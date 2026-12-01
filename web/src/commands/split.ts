@@ -8,7 +8,8 @@ import {
   splitRangeEnd,
 } from '../domain/recordingLimits'
 import { RECORDING_NOT_FOUND, SPLIT_INVALID, SPLIT_OPEN } from './messages'
-import { activeByPosition, newId, nextPosition, now, putRow, recordingTx, tombstone } from './write'
+import { deleteCascading } from './cascade'
+import { activeByPosition, newId, nextPosition, now, putRow, recordingTx } from './write'
 
 /**
  * Split a recording at `cutsMs`, positions on its source timeline. The parent keeps the first
@@ -70,7 +71,7 @@ export async function splitRecording(
         (b, i) => i < size && loop.start_ms >= b && loop.end_ms <= bounds[i + 1]!,
       )
       if (index === 0) continue
-      await tombstone(db, 'recording_loops', loop.id, at)
+      await deleteCascading(db, 'recording_loops', loop.id, at)
       if (index < 0) continue
       await putRow(db, 'recording_loops', {
         ...loop,

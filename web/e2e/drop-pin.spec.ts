@@ -55,6 +55,12 @@ const ENTRIES: { from: string; query: string; answer: (editor: Locator) => Locat
   },
 ]
 
+// The app keeps polling /v1/me after the last assertion, so a route left in place fetches
+// after the test ends and fails the run outside any test.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 for (const { from, query, answer } of ENTRIES) {
   test(`drags the pin map opened from ${from} and uses the spot`, async ({ page }) => {
     await signIn(page)

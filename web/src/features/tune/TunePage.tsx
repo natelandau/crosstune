@@ -52,7 +52,7 @@ import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { RECORD_UNAVAILABLE, useRecordLauncher } from '../../app/recordLauncher'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
-import { useConfirm } from '../../ui/Confirm'
+import { useConfirm, useConfirmWithOption } from '../../ui/Confirm'
 import { useToast } from '../../ui/Toast'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Menu } from '../../ui/Menu'
@@ -200,7 +200,8 @@ function TuneDocument({
   const record = useRecordLauncher()
   const leaveTo = useLeaveTo()
   const leave = () => leaveTo(parent)
-  const screen = useTuneScreen(tuneId, { confirm, leave })
+  const confirmWithOption = useConfirmWithOption()
+  const screen = useTuneScreen(tuneId, { confirm: confirmWithOption, leave })
   const media = useTuneMedia(tuneId, {
     recordings: screen.recordings ?? NO_RECORDINGS,
     links: screen.tune?.links ?? NO_LINKS,

@@ -205,7 +205,7 @@ it("waits on touch while the date's own picker is open", async () => {
 it('closes an edit when its tune is deleted elsewhere', async () => {
   const db = openTestDb()
   const { tuneId } = await editTune(db, { title: 'Soldier’s Joy' })
-  await deleteTune(db, tuneId)
+  await deleteTune(db, tuneId, { deleteRecordings: false })
   await expect.element(sheet(EDIT_TUNE_TITLE)).not.toBeInTheDocument()
 })
 

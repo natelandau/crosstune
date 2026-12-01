@@ -29,7 +29,7 @@ beforeEach(async () => {
 })
 
 function setup(id = listId, answer = true) {
-  const confirm = vi.fn().mockResolvedValue(answer)
+  const confirm = vi.fn().mockResolvedValue({ confirmed: answer, optionSelected: false })
   const leave = vi.fn()
   const analytics = recordingAnalytics()
   const view = renderHook(() => useListScreen(id, { confirm, leave }), {

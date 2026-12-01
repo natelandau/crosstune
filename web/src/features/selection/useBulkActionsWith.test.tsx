@@ -13,7 +13,8 @@ import { captureRecording } from '../../test/recordings'
 import { recordingRow } from '../../test/rows'
 import { DELETE } from '../../ui/confirmCopy'
 import { isNotUploaded } from '../../db/recordings'
-import { deleteTunesMessage } from '../tune/deleteTuneMessage'
+import { deleteTunesCopy } from '../tune/deleteTuneMessage'
+import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import {
   archiveLabel,
   archivedToast,
@@ -46,8 +47,10 @@ beforeEach(async () => {
   }
 })
 
-function setup(context: SelectionContext = CATALOG, answer = true) {
-  const confirm = vi.fn().mockResolvedValue(answer)
+function setup(context: SelectionContext = CATALOG, answer = true, optionSelected = false) {
+  const confirm = vi
+    .fn<(question: ConfirmQuestion) => Promise<ConfirmAnswer>>()
+    .mockResolvedValue({ confirmed: answer, optionSelected })
   const toast = vi.fn<(message: string, undo?: () => void) => void>()
   const onExit = vi.fn()
   const analytics = recordingAnalytics()
@@ -113,10 +116,23 @@ describe('useBulkActionsWith', () => {
     await expect.poll(() => confirm.mock.calls.length).toBe(1)
     const unsentFile = await db.recording_files.get(unsent)
     expect(isNotUploaded(unsentFile)).toBe(true)
-    expect(confirm.mock.calls[0]![0]).toMatchObject({
-      message: deleteTunesMessage([{ file: unsentFile }, { file: undefined }]),
-    })
+    expect(confirm.mock.calls[0]![0]).toMatchObject(
+      deleteTunesCopy(3, [{ file: unsentFile }, { file: undefined }]),
+    )
   })
+
+  it.each([false, true])(
+    'deletes the recordings only when the option is chosen: %s',
+    async (optionSelected) => {
+      await db.recordings.put(recordingRow('sent', { tune_id: entries[1]!.tune.id }))
+      const { result, onExit } = setup(CATALOG, true, optionSelected)
+      press(result.current.more, deleteTunesLabel(3))
+      await expect.poll(() => onExit.mock.calls.length).toBe(1)
+      expect(await db.recordings.get('sent')).toMatchObject(
+        optionSelected ? { deleted_at: expect.any(String) } : { tune_id: null, deleted_at: null },
+      )
+    },
+  )
 
   it('keeps the mode and reports the error when a status write fails', async () => {
     vi.mocked(bulk.updateTunes).mockRejectedValueOnce(new Error('Disk full'))

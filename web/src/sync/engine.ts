@@ -11,6 +11,7 @@ import { readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
 import { applyEventsPage, applyPullPage, applyPushResults, type InvalidChange } from './apply'
+import { heldBackRows, newRevivalPushState } from './revival'
 import { scanDownloadPass, scanUploadPass } from './scanTransfers'
 import {
   createDownloadRetries,
@@ -212,9 +213,14 @@ export function createSyncEngine({
     // Kept local this push: each is sent at most once, so a full batch of them never stops the
     // entries queued behind.
     const keptLocalThisPush = new Set<string>()
+    const revivalPush = newRevivalPushState()
     for (;;) {
       if (stopped) return
-      const batch = await pendingBatch(db, batchSize, { premium, skip: keptLocalThisPush })
+      const batch = await pendingBatch(db, batchSize, {
+        premium,
+        skip: keptLocalThisPush,
+        holdBack: heldBackRows(revivalPush),
+      })
       if (batch.length === 0) return
       const changes: Change[] = batch.map((entry) => ({
         table: entry.table,
@@ -223,14 +229,23 @@ export function createSyncEngine({
         updated_at: entry.updated_at,
         data: entry.data,
         ...(entry.cascaded && { cascaded: entry.cascaded }),
+        ...(entry.resend === true && { resent: true }),
       }))
       const response = await api.push(changes)
       // The outbox keeps the batch for the next push.
       if (stopped) return
-      const { invalid, settled, keptLocal } = await applyPushResults(db, batch, response.results)
+      const { invalid, settled, keptLocal, moreToSend } = await applyPushResults(
+        db,
+        batch,
+        response.results,
+        { revivalPush },
+      )
       for (const change of invalid) onInvalid(change)
       if (invalid.length > 0) await countInvalidChanges(db, invalid.length)
       for (const id of keptLocal) keptLocalThisPush.add(id)
+      // A tune queued to come back, and the edits held back behind it, go out in this push. Each
+      // tune is queued again and answered at most once per push, so this ends.
+      if (moreToSend) continue
       // A batch that neither settles nor keeps anything local would send the same entries forever.
       if ((settled === 0 && keptLocal.length === 0) || batch.length < batchSize) return
     }

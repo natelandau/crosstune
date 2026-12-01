@@ -93,10 +93,11 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
     #expect(
         AnalyticsEvent.storageLimitReached(bytesUsed: 600_000_000).properties == ["storage_used": .string("500MB+")])
     #expect(
-        AnalyticsEvent.tuneDeleted(tuneID: tuneID, recordings: 2, links: 0, scans: 60).properties == [
-            "tune_id": .string(tuneID), "recordings_count": .string("1-9"), "links_count": .string("0"),
-            "scans_count": .string("50-199"),
-        ])
+        AnalyticsEvent.tuneDeleted(tuneID: tuneID, recordings: 2, links: 0, scans: 60, recordingsDeleted: false)
+            .properties == [
+                "tune_id": .string(tuneID), "recordings_count": .string("1-9"), "links_count": .string("0"),
+                "scans_count": .string("50-199"), "recordings_deleted": .bool(false),
+            ])
 }
 
 @Test func sendsAPlayAsItsListenedBucketNeverItsLength() {

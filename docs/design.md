@@ -295,6 +295,10 @@ A role only one platform has is on that platform's page.
 - A destructive action confirms through the app's own overlay. The title
   is the question and names the thing. The message lists only the
   consequences and says when data cannot come back.
+- A destructive confirmation that offers to delete more than its target:
+  deleting the extra items is opt-in, never the default action or the
+  default button. The action that deletes them names them and their
+  count.
 - Toast: only for Undo, or for an outcome that arrives after the musician
   left the screen. One at a time, above the bottom chrome. A platform
   page can replace it with system undo.

@@ -61,20 +61,20 @@ struct PushResultsCaseExpected: Decodable, Sendable {
             try SyncCaseDatabase.seed(input.local, in: writer)
             let sent = try input.sent.map { try Self.withQueuedSeq($0, db: writer.db) }
 
-            let (invalid, settled, keptLocal) = try writer.applyPushResults(sent: sent, results: results)
+            let outcome = try writer.applyPushResults(sent: sent, results: results)
 
-            let actualInvalid = invalid.map {
+            let actualInvalid = outcome.invalid.map {
                 PushResultsCaseExpected.Invalid(table: $0.table.rawValue, id: $0.id, reason: $0.reason)
             }
             #expect(actualInvalid == expected.invalid, "invalid")
-            #expect(settled == expected.settled, "settled")
-            #expect(keptLocal == expected.keptLocal, "kept_local")
+            #expect(outcome.settled == expected.settled, "settled")
+            #expect(outcome.keptLocal == expected.keptLocal, "kept_local")
             try SyncCaseDatabase.expectMatches(expected.local, in: writer)
         }
     }
 
     /// A sent entry carries the seq its row holds in the outbox, as a batch read from the queue does.
-    private static func withQueuedSeq(_ entry: SharedCaseOutboxEntry, db: Database) throws -> OutboxEntry {
+    static func withQueuedSeq(_ entry: SharedCaseOutboxEntry, db: Database) throws -> OutboxEntry {
         typealias Column = OutboxEntry.CodingKeys
         let queued = try #require(
             try OutboxEntry.filter(Column.tableName == entry.table && Column.rowID == entry.rowID).fetchOne(db),
@@ -83,6 +83,7 @@ struct PushResultsCaseExpected: Decodable, Sendable {
         sent.updatedAt = try #require(Timestamp(iso: entry.updatedAt), "updated_at \(entry.updatedAt)")
         sent.data = entry.data
         sent.cascaded = entry.cascaded == nil ? nil : try entry.rowRefs()
+        sent.isRevivalResend = entry.resent == true
         return sent
     }
 }

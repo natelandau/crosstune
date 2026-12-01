@@ -138,9 +138,12 @@
         "web/src/commands/tunes.ts",
         "web/src/commands/lists.ts",
         "web/src/commands/recordings.ts",
+        "web/src/commands/cascade.ts",
         "web/src/db/outbox.ts",
         "apple/CrosstuneKit/Sources/CrosstuneStore/CrosstuneStore.swift",
         "apple/CrosstuneKit/Sources/CrosstuneStore/Outbox.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Cascade.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneStore/CascadeDependents.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Tunes.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Lists.swift",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/Recordings.swift",
@@ -310,6 +313,21 @@
       ],
       "apple_suites": [
         "CrosstuneSyncTests/SharedUploadHandoffCases"
+      ]
+    },
+    "revival": {
+      "sources": [
+        "web/src/sync/revival.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneStore/Revival.swift"
+      ],
+      "readers": [
+        "web/src/test/syncCases.ts",
+        "web/src/sync/revival.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneTestSupport/SyncCaseDatabase.swift",
+        "apple/CrosstuneKit/Tests/CrosstuneSyncTests/SharedRevivalCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneSyncTests/SharedRevivalCases"
       ]
     }
   }

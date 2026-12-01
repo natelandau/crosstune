@@ -15,7 +15,7 @@ import type * as images from '../scans/prepareImage'
 import { prepareImage, UndecodableImageError } from '../scans/prepareImage'
 import { ADD_SCANS, CHOOSE_SCAN_FILES, unreadableFilesMessage } from '../scans/scanCopy'
 import { addToList, createList } from '../../commands/lists'
-import { deleteTuneMessage, deleteTuneTitle } from './deleteTuneMessage'
+import { deleteTunesCopy, deleteTuneTitle } from './deleteTuneMessage'
 import {
   ADD_LYRICS,
   ADD_SCAN,
@@ -637,7 +637,7 @@ it('asks before a delete and goes back to the parent once it lands', async () =>
   await page.getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('menuitem', { name: DELETE }).click()
   const dialog = page.getByRole('alertdialog', { name: deleteTuneTitle('Forked Deer') })
-  await expect.element(dialog).toHaveTextContent(deleteTuneMessage([]))
+  await expect.element(dialog).toHaveTextContent(deleteTunesCopy(1, []).message)
   await dialog.getByRole('button', { name: DELETE }).click()
   await expect.poll(path(router)).toBe(CATALOG.root)
   // Back, not a replace, so history holds the catalog once and no entry for the gone tune.
@@ -650,7 +650,7 @@ it('leaves for the parent without an error when the tune is deleted elsewhere', 
   await seedTune(db, 't1', 'Angeline the Baker')
   const { router } = await renderApp({ path: '/catalog/t1', db, frame: PHONE })
   await expect.element(pageTitle()).toHaveTextContent('Angeline the Baker')
-  await deleteTune(db, 't1')
+  await deleteTune(db, 't1', { deleteRecordings: false })
   await expect.poll(path(router)).toBe(CATALOG.root)
   await expect
     .element(

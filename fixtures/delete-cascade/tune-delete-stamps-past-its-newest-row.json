@@ -1,0 +1,57 @@
+{
+  "description": "Deleting a tune stamps its tombstone and queued delete just past the newest row the delete removes, here a user tune edited under a clock ahead of the delete's, so the device's own edit is never newer than its own delete. Each dependent keeps its own stamp, and a recording the delete unfiles does not count.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": "Long B part", "play_link_id": null, "play_recording_id": null}
+        ],
+        "lists": [
+          {"id": "list-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 3, "name": "Reels", "position": 0}
+        ],
+        "list_items": [
+          {"id": "item-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 4, "list_id": "list-1", "user_tune_id": "user-tune-1", "position": 0}
+        ],
+        "recordings": [
+          {"id": "rec-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T10:00:00.000Z", "deleted_at": null, "server_seq": 5, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 0}
+        ]
+      },
+      "outbox": [
+        {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"notes": "Long B part"}}
+      ],
+      "pull_cursor": 5,
+      "events_cursor": 0
+    },
+    "delete": {"table": "tunes", "id": "tune-1"},
+    "at": "2026-11-03T08:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "updated_at": "2026-11-03T09:00:00.001Z", "deleted_at": "2026-11-03T09:00:00.001Z"}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "updated_at": "2026-11-03T09:00:00.001Z", "deleted_at": "2026-11-03T09:00:00.001Z"}
+        ],
+        "lists": [
+          {"id": "list-1", "deleted_at": null}
+        ],
+        "list_items": [
+          {"id": "item-1", "updated_at": "2026-11-03T08:00:00.000Z", "deleted_at": "2026-11-03T08:00:00.000Z"}
+        ],
+        "recordings": [
+          {"id": "rec-1", "tune_id": null, "updated_at": "2026-11-03T10:00:00.000Z", "deleted_at": null}
+        ]
+      },
+      "outbox": [
+        {"table": "tunes", "row_id": "tune-1", "op": "delete", "updated_at": "2026-11-03T09:00:00.001Z", "data": null, "cascaded": [{"table": "list_items", "id": "item-1"}, {"table": "user_tunes", "id": "user-tune-1"}]}
+      ],
+      "pull_cursor": 5,
+      "events_cursor": 0
+    }
+  }
+}

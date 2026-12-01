@@ -12,6 +12,91 @@
         "title": "AudioQuality",
         "type": "string"
       },
+      "CascadeEdge": {
+        "description": "One step a client's delete walks: the rows of `child` whose `column` names the deleted `parent` row are deleted in turn, or, for `unfile`, kept with `column` cleared and no change queued.",
+        "properties": {
+          "action": {
+            "enum": [
+              "delete",
+              "unfile"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "child": {
+            "title": "Child",
+            "type": "string"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "parent": {
+            "title": "Parent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent",
+          "child",
+          "column",
+          "action"
+        ],
+        "title": "CascadeEdge",
+        "type": "object"
+      },
+      "CascadeEdges": {
+        "const": [
+          {
+            "action": "delete",
+            "child": "user_tunes",
+            "column": "tune_id",
+            "parent": "tunes"
+          },
+          {
+            "action": "delete",
+            "child": "recording_links",
+            "column": "tune_id",
+            "parent": "tunes"
+          },
+          {
+            "action": "unfile",
+            "child": "recordings",
+            "column": "tune_id",
+            "parent": "tunes"
+          },
+          {
+            "action": "delete",
+            "child": "scans",
+            "column": "tune_id",
+            "parent": "tunes"
+          },
+          {
+            "action": "delete",
+            "child": "list_items",
+            "column": "user_tune_id",
+            "parent": "user_tunes"
+          },
+          {
+            "action": "delete",
+            "child": "list_items",
+            "column": "list_id",
+            "parent": "lists"
+          },
+          {
+            "action": "delete",
+            "child": "recording_loops",
+            "column": "recording_id",
+            "parent": "recordings"
+          }
+        ],
+        "description": "Every step a client's delete walks, parents first. A client cascades its deletes from this list and never from a copy of its own.",
+        "items": {
+          "$ref": "#/components/schemas/CascadeEdge"
+        },
+        "title": "CascadeEdges",
+        "type": "array"
+      },
       "CascadingTables": {
         "const": [
           "tunes",
@@ -27,7 +112,7 @@
         "type": "array"
       },
       "Change": {
-        "description": "One client change. updated_at is the client's clock and decides last-write-wins.\n\ncascaded names the rows the client deleted locally because it deleted this row. The\nserver sends each one still live again, since a device that guessed the cascade wrong\nwould otherwise keep it deleted. None comes from a client that does not name them; a\nlist, even an empty one, names every row the client deleted locally. A tune delete\nwith a list unfiles each recording under the tune that the list leaves out, since the\ndeleting device never saw it there, unless the list holds the most refs allowed, which a\nclient may have cut.",
+        "description": "One client change. updated_at is the client's clock and decides last-write-wins.\n\ncascaded names the rows the client deleted locally because it deleted this row. The\nserver sends each one still live again, since a device that guessed the cascade wrong\nwould otherwise keep it deleted. None comes from a client that does not name them; a\nlist, even an empty one, names every row the client deleted locally. A tune delete\nwith a list unfiles each recording under the tune that the list leaves out, since the\ndeleting device never saw it there. A list that holds the most refs allowed counts the\nsame, so a recording cut from it is unfiled, not deleted. Every other row directly\nunder the tune is deleted whatever the list names.",
         "properties": {
           "cascaded": {
             "anyOf": [
@@ -68,6 +153,11 @@
             ],
             "title": "Op",
             "type": "string"
+          },
+          "resent": {
+            "description": "True when the client sends its copy again because a revived tune needs its rows back, not because the musician changed the row. A re-sent recording never brings back a recording that is deleted, and a re-sent user tune brings back only a user tune that its tune's delete removed.",
+            "title": "Resent",
+            "type": "boolean"
           },
           "table": {
             "enum": [
@@ -4135,6 +4225,11 @@
             ],
             "title": "Reason"
           },
+          "revived": {
+            "description": "True when an applied upsert leaves the tune live while its rows are still deleted by the tune's delete: the upsert brought the tune back, or replays one that did. The client then sends its copies of the tune's rows again.",
+            "title": "Revived",
+            "type": "boolean"
+          },
           "row": {
             "anyOf": [
               {
@@ -4684,6 +4779,19 @@
               }
             ],
             "title": "Reason"
+          },
+          "revivable_tune_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a stale result, the deleted tune this change is newer than. The client can bring the tune back by sending it again.",
+            "title": "Revivable Tune Id"
           },
           "row": {
             "anyOf": [

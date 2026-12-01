@@ -4,12 +4,13 @@ import { page } from 'vitest/browser'
 import { useDeleteAndLeave } from './useDeleteAndLeave'
 import { renderWithProviders } from '../test/render'
 import { Button } from './Button'
-import { CANCEL, DELETE, OK, useAlert, useConfirm } from './Confirm'
+import { CANCEL, DELETE, OK, useAlert, useConfirm, useConfirmWithOption } from './Confirm'
+import type { ConfirmAnswer } from './confirmQuestion'
 
 /** A page that deletes the tune it shows, as the tune page does. */
 function Page({ remove, leave }: { remove: (id: string) => void; leave: () => void }) {
   const [tuneId, setTuneId] = useState('a')
-  const confirm = useConfirm()
+  const confirm = useConfirmWithOption()
   const { start } = useDeleteAndLeave({
     confirm,
     remove: async () => remove(tuneId),
@@ -79,3 +80,58 @@ it.each(['touch', 'pointer'] as const)(
     await expect.element(page.getByText('Try again.')).not.toBeInTheDocument()
   },
 )
+
+const OPTION = {
+  label: 'Also delete its notes',
+  selectedAction: 'Delete tune and notes',
+  selectedMessage: 'It goes with its notes.',
+}
+
+function OptionPage({
+  withOption,
+  onAnswer,
+}: {
+  withOption: boolean
+  onAnswer: (answer: ConfirmAnswer | boolean) => void
+}) {
+  const confirmWithOption = useConfirmWithOption()
+  const confirm = useConfirm()
+  const question = { title: 'Delete a?', message: 'It goes.', action: DELETE, option: OPTION }
+  return (
+    <Button
+      label="Ask"
+      onPress={() =>
+        void (withOption ? confirmWithOption(question) : confirm(question)).then(onAnswer)
+      }
+    />
+  )
+}
+
+it.each(['touch', 'pointer'] as const)(
+  'reports the option checked through its label on %s',
+  async (density) => {
+    const onAnswer = vi.fn()
+    renderWithProviders(<OptionPage withOption onAnswer={onAnswer} />, { density })
+    await page.getByRole('button', { name: 'Ask' }).click()
+    const box = page.getByRole('checkbox', { name: OPTION.label })
+    await expect.element(box).not.toBeChecked()
+    await page.getByText(OPTION.label).click()
+    await expect.element(box).toBeChecked()
+    await page.getByRole('button', { name: OPTION.selectedAction }).click()
+    await expect
+      .poll(() => onAnswer)
+      .toHaveBeenCalledExactlyOnceWith({ confirmed: true, optionSelected: true })
+  },
+)
+
+it('leaves the option out of a plain confirmation', async () => {
+  const onAnswer = vi.fn()
+  renderWithProviders(<OptionPage withOption={false} onAnswer={onAnswer} />, {
+    density: 'pointer',
+  })
+  await page.getByRole('button', { name: 'Ask' }).click()
+  await expect.element(page.getByText('It goes.')).toBeVisible()
+  expect(page.getByRole('checkbox').query()).toBeNull()
+  await page.getByRole('button', { name: DELETE }).click()
+  await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(true)
+})

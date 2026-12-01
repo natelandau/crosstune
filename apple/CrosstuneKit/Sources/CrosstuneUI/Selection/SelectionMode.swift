@@ -138,7 +138,7 @@ private struct SelectionMode: ViewModifier {
                 }
             }
             #if os(macOS)
-                .confirmsSelectionDelete($deleting, button: DeleteTuneMessage.delete, delete: delete)
+                .confirmsSelectionDelete($deleting, delete: delete)
             #endif
             #if DEBUG
                 .opensForSample(.bulkEdit, when: bulk != nil && rows.count >= 3) {
@@ -177,7 +177,7 @@ private struct SelectionMode: ViewModifier {
             moreMenu(bulk) { SelectionActionLabel(BulkActionText.more, systemImage: "ellipsis") }
                 .disabled(count == 0)
                 // On More, which offers Delete, so the question points at it.
-                .confirmsSelectionDelete($deleting, button: DeleteTuneMessage.delete, delete: delete)
+                .confirmsSelectionDelete($deleting, delete: delete)
         }
     #endif
 
@@ -286,8 +286,8 @@ private struct SelectionMode: ViewModifier {
     }
 
     /// Deletes the tunes `question` named, then lets the detail column go of a tune that is gone.
-    private func delete(_ question: BulkDeleteQuestion) async {
-        guard await bulk?.delete(question) == true else { return }
+    private func delete(_ question: BulkDeleteQuestion, deleteRecordings: Bool) async {
+        guard await bulk?.delete(question, deleteRecordings: deleteRecordings) == true else { return }
         selection.exit()
         if let detailTune, let tuneID = detailTune.value, question.tuneIDs.contains(tuneID) {
             detailTune.value = nil

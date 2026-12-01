@@ -187,7 +187,7 @@ import Testing
         let entry = try #require(catalog.results?.visible.first)
         let question = try #require(await catalog.deleteQuestion(entry))
 
-        await catalog.delete(question)
+        await catalog.delete(question, deleteRecordings: false)
 
         #expect(sink.captures.map(\.name) == ["tune_deleted"])
         #expect(sink.captures.first?.properties["tune_id"] == .string(entry.tune.id))

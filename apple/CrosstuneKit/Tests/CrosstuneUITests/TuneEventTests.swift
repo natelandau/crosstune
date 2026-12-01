@@ -142,7 +142,10 @@ import Testing
             ])
     }
 
-    @Test func deletingATuneReportsWhatWentWithIt() async throws {
+    /// The musician's choice decides whether the recordings go or stay unfiled, and the report
+    /// says which.
+    @Test(arguments: [false, true])
+    func deletingATuneReportsWhatWentWithIt(deleteRecordings: Bool) async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try await seed(store, tune: Tune(id: "t1", createdAt: noon, title: "Sally Ann"))
@@ -156,7 +159,7 @@ import Testing
         }
         let model = try await shown(store, tuneID: "t1")
 
-        #expect(await model.delete())
+        #expect(await model.delete(deleteRecordings: deleteRecordings))
 
         #expect(
             sink.captures == [
@@ -164,9 +167,13 @@ import Testing
                     name: "tune_deleted",
                     properties: [
                         "tune_id": .string("t1"), "recordings_count": .string("1-9"), "links_count": .string("0"),
-                        "scans_count": .string("1-9"),
+                        "scans_count": .string("1-9"), "recordings_deleted": .bool(deleteRecordings),
                     ])
             ])
+        let recordings = try await store.read { db in try Recording.fetchAll(db, keys: ["r1", "r2"]) }
+        #expect(recordings.count == 2)
+        #expect(recordings.allSatisfy { ($0.deletedAt != nil) == deleteRecordings })
+        #expect(recordings.allSatisfy { $0.tuneID == nil || $0.deletedAt != nil })
     }
 
     @Test func anArchiveWhoseWriteFailsReportsNothing() async throws {
@@ -187,9 +194,11 @@ import Testing
     @Test func aDeleteWhoseCountsWereNotReadReportsNothing() {
         struct ReadFailed: Error {}
 
-        #expect(TuneModel.deletedEvent(tuneID: "t1", counts: .failure(ReadFailed())) == nil)
         #expect(
-            TuneModel.deletedEvent(tuneID: "t1", counts: .success((recordings: 2, links: 0, scans: 1)))
-                == .tuneDeleted(tuneID: "t1", recordings: 2, links: 0, scans: 1))
+            TuneModel.deletedEvent(tuneID: "t1", counts: .failure(ReadFailed()), recordingsDeleted: false) == nil)
+        #expect(
+            TuneModel.deletedEvent(
+                tuneID: "t1", counts: .success((recordings: 2, links: 0, scans: 1)), recordingsDeleted: true)
+                == .tuneDeleted(tuneID: "t1", recordings: 2, links: 0, scans: 1, recordingsDeleted: true))
     }
 }

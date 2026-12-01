@@ -105,6 +105,17 @@ export const MAX_CASCADED_ROWS = 500
 
 export const CASCADING_TABLES = ['tunes', 'user_tunes', 'lists', 'recordings'] as const
 
+export const CASCADE_EDGES = [
+  { parent: 'tunes', child: 'user_tunes', column: 'tune_id', action: 'delete' },
+  { parent: 'tunes', child: 'recording_links', column: 'tune_id', action: 'delete' },
+  { parent: 'tunes', child: 'recordings', column: 'tune_id', action: 'unfile' },
+  { parent: 'tunes', child: 'scans', column: 'tune_id', action: 'delete' },
+  { parent: 'user_tunes', child: 'list_items', column: 'user_tune_id', action: 'delete' },
+  { parent: 'lists', child: 'list_items', column: 'list_id', action: 'delete' },
+  { parent: 'recordings', child: 'recording_loops', column: 'recording_id', action: 'delete' },
+] as const
+export type CascadeEdge = (typeof CASCADE_EDGES)[number]
+
 export const TUNE_LIMITS = {
   alternate_titles: 200,
   alternate_titles_count: 50,

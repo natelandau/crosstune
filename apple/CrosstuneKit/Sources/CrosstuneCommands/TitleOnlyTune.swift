@@ -109,7 +109,7 @@ extension StoreWriter {
     public func deleteTuneUnlessItHasWork(_ tuneID: String, at time: Timestamp = .now) throws -> UnworkedDelete {
         guard try isLiveTune(db, tuneID: tuneID) else { return .gone }
         guard try !tuneHasWork(db, tuneID: tuneID) else { return .kept }
-        try tombstoneTune(tuneID, at: time)
+        try deleteCascading(.tunes, id: tuneID, at: time)
         return .deleted
     }
 }

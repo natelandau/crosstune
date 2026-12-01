@@ -3,6 +3,7 @@ import { getMeta, keepLocalUntilSubscribed, META_LOCAL_ONLY_ROWS } from '../db/m
 import { pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
+import { loopRow, recordingFile, recordingRow } from '../test/rows'
 import { addLink } from './links'
 import { addToList, createList } from './lists'
 import { addScans } from './scans'
@@ -156,7 +157,7 @@ describe('updateTuneEntry', () => {
 })
 
 describe('deleteTune', () => {
-  it('tombstones the tune and its dependents, turning their queued changes into deletes', async () => {
+  it("tombstones the tune and its dependents, turning their queued changes into deletes but dropping its user tune's, and unfiles its recordings", async () => {
     const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
     const linkId = await addLink(db, tuneId, { url: 'https://youtu.be/abc', provider: 'youtube' })
     const [scanId] = await addScans(db, tuneId, [
@@ -175,49 +176,81 @@ describe('deleteTune', () => {
       peaks: null,
     })
     vi.setSystemTime(new Date('2026-09-11T11:00:00.000Z'))
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
 
     for (const row of [
       await db.tunes.get(tuneId),
       await db.user_tunes.get(userTuneId),
       await db.recording_links.get(linkId),
       await db.list_items.get(itemId),
-      await db.recordings.get(recordingId),
       await db.scans.get(scanId!),
     ]) {
       expect(row?.deleted_at).toBe('2026-09-11T11:00:00.000Z')
     }
+    expect(await db.recordings.get(recordingId)).toMatchObject({ tune_id: null, deleted_at: null })
     const queued = await pendingBatch(db)
     expect(queued.map((e) => [e.table, e.op, e.op === 'delete' ? e.updated_at : null])).toEqual([
       ['tunes', 'delete', '2026-09-11T11:00:00.000Z'],
-      ['user_tunes', 'delete', '2026-09-11T11:00:00.000Z'],
       ['recording_links', 'delete', '2026-09-11T11:00:00.000Z'],
       ['scans', 'delete', '2026-09-11T11:00:00.000Z'],
       ['lists', 'upsert', null],
       ['list_items', 'delete', '2026-09-11T11:00:00.000Z'],
-      ['recordings', 'delete', '2026-09-11T11:00:00.000Z'],
+      ['recordings', 'upsert', null],
     ])
   })
 
-  it('releases the holds on the recordings and scans the delete takes with it', async () => {
+  it("with deleteRecordings queues each recording's own delete", async () => {
+    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    await db.recordings.bulkPut([
+      recordingRow('rec-1', { tune_id: tuneId }),
+      recordingRow('rec-2', { tune_id: tuneId, position: 1 }),
+    ])
+    await db.recording_loops.put(loopRow({ id: 'loop-1', recording_id: 'rec-1' }))
+    await db.recording_files.bulkPut([recordingFile('rec-1'), recordingFile('rec-2')])
+
+    await deleteTune(db, tuneId, { deleteRecordings: true })
+
+    for (const id of ['rec-1', 'rec-2']) {
+      expect((await db.recordings.get(id))?.deleted_at).toBe('2026-09-11T10:00:00.000Z')
+      expect(await pendingFor(db, 'recordings', id)).toMatchObject({ op: 'delete' })
+      expect(await db.recording_files.get(id)).toBeUndefined()
+    }
+    expect((await pendingFor(db, 'recordings', 'rec-1'))?.cascaded).toEqual([
+      { table: 'recording_loops', id: 'loop-1' },
+    ])
+    const tuneDelete = await pendingFor(db, 'tunes', tuneId)
+    expect(tuneDelete?.cascaded?.some((ref) => ref.table === 'recordings')).toBe(false)
+  })
+
+  it('keeps a held split parent unfiled when recordings are chosen', async () => {
+    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    await db.recordings.bulkPut([
+      recordingRow('parent', { tune_id: tuneId }),
+      recordingRow('piece', { state: 'processing', split_from_id: 'parent' }),
+    ])
+    await db.outbox.clear()
+
+    await deleteTune(db, tuneId, { deleteRecordings: true })
+
+    expect(await db.recordings.get('parent')).toMatchObject({
+      tune_id: null,
+      deleted_at: null,
+      updated_at: '2026-01-01T00:00:00.000Z',
+    })
+    expect(await pendingFor(db, 'recordings', 'parent')).toBeUndefined()
+    expect((await db.recordings.get('piece'))?.deleted_at).toBeNull()
+  })
+
+  it('keeps the unsent files of the scans the delete takes with it and releases their holds', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg']), width: 10, height: 20 },
     ])
-    const recordingId = 'recording-1'
-    await beginCapture(db, recordingId, { tuneId: null, recordedAt: new Date().toISOString() })
-    await appendChunk(db, recordingId, 0, new Blob(['x']))
-    await finishCapture(db, recordingId, {
-      tuneId,
-      mime: 'audio/mp4',
-      durationMs: 1000,
-      recordedAt: '2026-09-11T10:00:00.000Z',
-      peaks: null,
-    })
-    await keepLocalUntilSubscribed(db, [recordingId, scanId!, 'other-recording'])
+    await keepLocalUntilSubscribed(db, [scanId!, 'other-recording'])
 
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
 
+    expect(await db.scan_files.get(scanId!)).toBeDefined()
     expect(await getMeta<string[]>(db, META_LOCAL_ONLY_ROWS, [])).toEqual(['other-recording'])
   })
 })

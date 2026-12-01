@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 
 import sentry_sdk
 from fastapi import FastAPI
@@ -50,7 +50,7 @@ from crosstune.schemas.rows import (
 from crosstune.storage.prefixed import PrefixedStore
 from crosstune.storage.r2 import R2Store
 from crosstune.sync.router import router as sync_router
-from crosstune.sync.tables import TABLE_ORDER, TABLES
+from crosstune.sync.tables import TABLE_ORDER, TABLES, CascadeAction, cascade_edges
 from crosstune.users.apple import AppleRestSignIn
 from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
@@ -226,6 +226,32 @@ def _publish_constants(app: FastAPI) -> None:
                 "description": "The tables whose deletes cascade to rows of other tables. "
                 "A delete of one of their rows names the rows it deleted locally in "
                 "`cascaded`, an empty list when none.",
+            }
+            schemas["CascadeEdge"] = {
+                "type": "object",
+                "properties": {
+                    "parent": {"type": "string", "title": "Parent"},
+                    "child": {"type": "string", "title": "Child"},
+                    "column": {"type": "string", "title": "Column"},
+                    "action": {
+                        "type": "string",
+                        "enum": list(get_args(CascadeAction)),
+                        "title": "Action",
+                    },
+                },
+                "required": ["parent", "child", "column", "action"],
+                "title": "CascadeEdge",
+                "description": "One step a client's delete walks: the rows of `child` whose "
+                "`column` names the deleted `parent` row are deleted in turn, or, for "
+                "`unfile`, kept with `column` cleared and no change queued.",
+            }
+            schemas["CascadeEdges"] = {
+                "type": "array",
+                "items": {"$ref": "#/components/schemas/CascadeEdge"},
+                "const": cascade_edges(),
+                "title": "CascadeEdges",
+                "description": "Every step a client's delete walks, parents first. A client "
+                "cascades its deletes from this list and never from a copy of its own.",
             }
         return schema
 

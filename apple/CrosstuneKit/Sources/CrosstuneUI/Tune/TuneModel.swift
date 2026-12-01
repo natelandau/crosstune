@@ -114,13 +114,15 @@ public final class TuneModel {
         if landed { analytics.send(archived ? .tuneArchived(tuneID: tuneID) : .tuneUnarchived(tuneID: tuneID)) }
     }
 
-    /// Deletes the tune with its links, list entries, and recordings. True once the delete has
-    /// landed, when the screen should leave.
-    public func delete() async -> Bool {
+    /// Deletes the tune with its links and list entries. Its recordings stay, unfiled, unless
+    /// the musician chose `deleteRecordings`. True once the delete has landed, when the screen
+    /// should leave.
+    public func delete(deleteRecordings: Bool) async -> Bool {
         guard let title = shown?.tune.title, deletingTitle == nil else { return false }
         deletingTitle = title
         let deleted = await run(.screen) {
-            try await Self.deleteTune(tuneID, commands: $0, store: store, analytics: analytics)
+            try await Self.deleteTune(
+                tuneID, deleteRecordings: deleteRecordings, commands: $0, store: store, analytics: analytics)
         }
         if !deleted { deletingTitle = nil }
         return deleted
@@ -128,22 +130,29 @@ public final class TuneModel {
 
     /// Deletes the tune and reports it with what went along, counted before the delete.
     static func deleteTune(
-        _ tuneID: String, commands: Commands, store: CrosstuneStore, analytics: AnalyticsClient
+        _ tuneID: String, deleteRecordings: Bool, commands: Commands, store: CrosstuneStore,
+        analytics: AnalyticsClient
     ) async throws {
         let counts = await Result { try await store.read { db in try deletionCounts(db, tuneID: tuneID) } }
-        try await commands.deleteTune(tuneID)
-        if let event = deletedEvent(tuneID: tuneID, counts: counts) { analytics.send(event) }
+        try await commands.deleteTune(tuneID, deleteRecordings: deleteRecordings)
+        if let event = deletedEvent(tuneID: tuneID, counts: counts, recordingsDeleted: deleteRecordings) {
+            analytics.send(event)
+        }
     }
 
-    /// What a delete takes along: the tune's live recordings, links, and scans.
+    /// What a delete reaches: the tune's live recordings, links, and scans.
     typealias DeletionCounts = (recordings: Int, links: Int, scans: Int)
 
     /// The report of a landed delete, or nil when its counts were not read, since the plan
     /// requires them.
-    static func deletedEvent(tuneID: String, counts: Result<DeletionCounts, any Error>) -> AnalyticsEvent? {
+    static func deletedEvent(
+        tuneID: String, counts: Result<DeletionCounts, any Error>, recordingsDeleted: Bool
+    ) -> AnalyticsEvent? {
         switch counts {
         case .success(let counts):
-            return .tuneDeleted(tuneID: tuneID, recordings: counts.recordings, links: counts.links, scans: counts.scans)
+            return .tuneDeleted(
+                tuneID: tuneID, recordings: counts.recordings, links: counts.links, scans: counts.scans,
+                recordingsDeleted: recordingsDeleted)
         case .failure(let error):
             logger.error("A deleted tune's counts were not read, so it is not reported: \(error)")
             return nil

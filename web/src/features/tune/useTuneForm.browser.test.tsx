@@ -169,7 +169,7 @@ describe('useTuneForm', () => {
     const { result, onSaved } = await setup({ tuneId })
     await ready(result)
     expect(result.current.form.missing).toBe(false)
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     await expect.poll(() => result.current.form.missing).toBe(true)
     expect(result.current.form.canSave).toBe(false)
     let started: SaveStart | undefined

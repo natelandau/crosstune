@@ -1,8 +1,32 @@
 import { isNotUploaded, type LocalFileState } from '../../db/recordings'
+import { countTunes } from '../../text/format'
+import { countRecordings } from '../recordings/recordingsCopy'
+import { DELETE } from '../../ui/confirmCopy'
+import type { ConfirmOption } from '../../ui/confirmQuestion'
 
 /** The confirmation's title for one tune, which names it as stored. */
 export function deleteTuneTitle(title: string): string {
   return `Delete "${title}"?`
+}
+
+/** The bulk confirmation's title, which counts the tunes. */
+export function deleteTunesTitle(tuneCount: number): string {
+  return `Delete ${countTunes(tuneCount)}?`
+}
+
+/** The action that deletes the tunes and keeps their recordings: Delete tune. */
+export function deleteTunesAction(tuneCount: number): string {
+  return tuneCount === 1 ? 'Delete tune' : `Delete ${countTunes(tuneCount)}`
+}
+
+/** The recordings a tune delete names: a lone one without its count, as "its recording". */
+function namedRecordings(count: number): string {
+  return count === 1 ? 'recording' : countRecordings(count)
+}
+
+/** The action that deletes the tunes and their recordings: Delete tune and 3 recordings. */
+export function deleteTunesWithRecordingsAction(tuneCount: number, recordingCount: number): string {
+  return `${deleteTunesAction(tuneCount)} and ${namedRecordings(recordingCount)}`
 }
 
 /** Only each recording's file state is read, so any recording view satisfies this. */
@@ -10,24 +34,39 @@ interface Recorded {
   file: { local_state: LocalFileState } | null | undefined
 }
 
-function message(possessive: string, recordings: readonly Recorded[]): string {
+/** What a tune delete's confirmation says besides its title. */
+export interface DeleteTunesCopy {
+  message: string
+  action: string
+  /** Present only when the delete can remove a recording. */
+  option?: ConfirmOption
+}
+
+/**
+ * The message, action, and option of a confirmation that deletes `tuneCount` tunes.
+ * `recordings` are the ones the delete can remove if the musician opts in; without any, the
+ * confirmation offers no option.
+ */
+export function deleteTunesCopy(
+  tuneCount: number,
+  recordings: readonly Recorded[],
+): DeleteTunesCopy {
+  const [possessive, leadingPossessive] = tuneCount === 1 ? ['its', 'Its'] : ['their', 'Their']
+  const removes = `This removes ${possessive} links and list entries.`
   const count = recordings.length
-  const noun = count === 1 ? 'recording' : 'recordings'
-  const removed =
-    count === 0
-      ? `${possessive} links and list entries`
-      : `${possessive} links, list entries, and ${count} ${noun}`
-  const text = `This removes ${removed}.`
-  return recordings.some((view) => isNotUploaded(view.file))
-    ? `${text} Some recordings have not uploaded, so they cannot be recovered.`
-    : text
-}
-
-export function deleteTuneMessage(recordings: readonly Recorded[]): string {
-  return message('its', recordings)
-}
-
-/** The bulk confirmation's message, which speaks of the whole selection. */
-export function deleteTunesMessage(recordings: readonly Recorded[]): string {
-  return message('their', recordings)
+  if (count === 0) return { message: removes, action: DELETE }
+  const named = namedRecordings(count)
+  const kept = `${named} ${count === 1 ? 'is' : 'are'}`
+  const selectedMessage = `This removes ${possessive} links, list entries, and ${countRecordings(count)}.`
+  return {
+    message: `${removes} ${leadingPossessive} ${kept} kept under Unfiled in Recordings.`,
+    action: deleteTunesAction(tuneCount),
+    option: {
+      label: `Also delete ${possessive} ${named}`,
+      selectedAction: deleteTunesWithRecordingsAction(tuneCount, count),
+      selectedMessage: recordings.some((view) => isNotUploaded(view.file))
+        ? `${selectedMessage} Some of these recordings have not uploaded, so they cannot be recovered.`
+        : selectedMessage,
+    },
+  }
 }

@@ -2,6 +2,7 @@ import type { SortChoice } from '../../ui/sortChoice'
 import type { SortOptions } from '../../ui/sortTypes'
 import { compareNames } from '../../text/collate'
 import type { CatalogEntry } from '../../db/types'
+import { compareIds } from '../../text/compareIds'
 
 export type CatalogSort = 'title' | 'added' | 'modified' | 'played'
 
@@ -16,10 +17,6 @@ export function isCatalogDateSort(sort: CatalogSort): boolean {
 interface Played {
   tune_id?: string | null
   started_at: string
-}
-
-function compareIds(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
 }
 
 function byTitle(a: CatalogEntry, b: CatalogEntry): number {

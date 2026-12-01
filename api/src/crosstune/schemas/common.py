@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, JsonValue, field_validator
 
 from crosstune.schemas.rows import (
     EntitlementRow,
@@ -41,6 +41,16 @@ class RowRef(BaseModel):
     id: uuid.UUID
 
 
+def _drop_default(schema: dict[str, JsonValue]) -> None:
+    """Publish a field without its default, which the web generator would make required.
+
+    A reader that gets no value for the field, such as a result from an older server or a
+    change from an older client, takes the default, so the field stays optional in the
+    generated types.
+    """
+    schema.pop("default", None)
+
+
 class Change(BaseModel):
     """One client change. updated_at is the client's clock and decides last-write-wins.
 
@@ -49,8 +59,9 @@ class Change(BaseModel):
     would otherwise keep it deleted. None comes from a client that does not name them; a
     list, even an empty one, names every row the client deleted locally. A tune delete
     with a list unfiles each recording under the tune that the list leaves out, since the
-    deleting device never saw it there, unless the list holds the most refs allowed, which a
-    client may have cut.
+    deleting device never saw it there. A list that holds the most refs allowed counts the
+    same, so a recording cut from it is unfiled, not deleted. Every other row directly
+    under the tune is deleted whatever the list names.
     """
 
     table: TableName
@@ -59,6 +70,14 @@ class Change(BaseModel):
     updated_at: datetime
     data: dict[str, Any] | None = None
     cascaded: list[RowRef] | None = Field(default=None, max_length=MAX_CASCADED_ROWS)
+    resent: bool = Field(
+        default=False,
+        description="True when the client sends its copy again because a revived tune "
+        "needs its rows back, not because the musician changed the row. A re-sent "
+        "recording never brings back a recording that is deleted, and a re-sent user "
+        "tune brings back only a user tune that its tune's delete removed.",
+        json_schema_extra=_drop_default,
+    )
 
     @field_validator("updated_at")
     @classmethod
@@ -80,6 +99,13 @@ class TuneChangeResult(_ChangeResult):
 
     table: Literal["tunes"]
     row: TuneRow | None = None
+    revived: bool = Field(
+        default=False,
+        description="True when an applied upsert leaves the tune live while its rows are "
+        "still deleted by the tune's delete: the upsert brought the tune back, or replays "
+        "one that did. The client then sends its copies of the tune's rows again.",
+        json_schema_extra=_drop_default,
+    )
 
 
 class UserTuneChangeResult(_ChangeResult):
@@ -87,6 +113,11 @@ class UserTuneChangeResult(_ChangeResult):
 
     table: Literal["user_tunes"]
     row: UserTuneRow | None = None
+    revivable_tune_id: uuid.UUID | None = Field(
+        default=None,
+        description="On a stale result, the deleted tune this change is newer than. The "
+        "client can bring the tune back by sending it again.",
+    )
 
 
 class ListChangeResult(_ChangeResult):

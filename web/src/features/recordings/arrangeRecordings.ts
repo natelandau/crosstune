@@ -3,6 +3,7 @@ import { nextSort as nextChoice, type SortChoice as Choice } from '../../ui/sort
 import { recordingLabel, recordingMatches } from './recordingMatch'
 import type { RecordingView } from './useRecordings'
 import { compareNames } from '../../text/collate'
+import { compareIds } from '../../text/compareIds'
 
 export type RecordingSort = 'added' | 'recorded' | 'title' | 'tune'
 
@@ -43,10 +44,6 @@ function addedAt(view: RecordingView): number {
 function recordedAt(view: RecordingView): number | null {
   const { recorded_at: at, recorded_precision: precision } = view.recording
   return at === null || !isRecordingPrecision(precision) ? null : Date.parse(at)
-}
-
-function compareIds(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
 }
 
 // Equal instants break by id, so the order is stable and reversing it mirrors it exactly.

@@ -29,9 +29,11 @@ public enum SharedCases {
 
     private static let allowedKeys: Set<String> = ["description", "input", "expected", "platform_overrides"]
 
-    /// Load every case in `fixtures/<folder>`, sorted by file name.
+    /// Load every case in `fixtures/<folder>` whose file name starts with `namePrefix` and not
+    /// with `excludingNamePrefix`, sorted by file name. A prefix picks one kind of case from a
+    /// folder that holds several input shapes.
     public static func load<Input: Decodable, Expected: Decodable>(
-        _ folder: String, platform: Platform
+        _ folder: String, platform: Platform, namePrefix: String = "", excludingNamePrefix: String? = nil
     ) throws -> [SharedCase<Input, Expected>] {
         let directory = root.appending(path: folder, directoryHint: .isDirectory)
         let directoryPath = directory.path(percentEncoded: false)
@@ -43,9 +45,13 @@ public enum SharedCases {
         } catch {
             throw LoadError(description: "fixtures/\(folder) could not be listed: \(error)")
         }
-        let names = entries.filter { $0.hasSuffix(".json") }.sorted()
+        let names = entries.filter { name in
+            name.hasPrefix(namePrefix) && name.hasSuffix(".json")
+                && !(excludingNamePrefix.map { name.hasPrefix($0) } ?? false)
+        }.sorted()
         guard !names.isEmpty else {
-            throw LoadError(description: "fixtures/\(folder) has no case files; expected at least one .json file")
+            throw LoadError(
+                description: "fixtures/\(folder) has no case files named \(namePrefix)*.json; expected at least one")
         }
         return try names.map { try loadFile(directory.appending(path: $0), platform: platform) }
     }
@@ -54,11 +60,13 @@ public enum SharedCases {
     /// any test runs and so cannot throw. Stops the test process on a malformed case or when fewer
     /// than `minimum` load, so a deleted or misplaced fixture cannot pass with no cases.
     public static func loadOrTrap<Input: Decodable, Expected: Decodable>(
-        _ folder: String, platform: Platform, minimum: Int
+        _ folder: String, platform: Platform, minimum: Int, namePrefix: String = "",
+        excludingNamePrefix: String? = nil
     ) -> [SharedCase<Input, Expected>] {
         let cases: [SharedCase<Input, Expected>]
         do {
-            cases = try load(folder, platform: platform)
+            cases = try load(
+                folder, platform: platform, namePrefix: namePrefix, excludingNamePrefix: excludingNamePrefix)
         } catch {
             fatalError("\(error)")
         }

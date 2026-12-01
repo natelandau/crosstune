@@ -26,12 +26,17 @@ import { IMPORT_TUNES } from '../import/importCopy'
 import { countTunes } from '../../text/format'
 import { selectedTitle } from '../selection/selectionCopy'
 import { ARCHIVE, ARCHIVED } from '../tune/archiveLabels'
-import { deleteTuneMessage, deleteTuneTitle } from '../tune/deleteTuneMessage'
+import {
+  deleteTunesAction,
+  deleteTunesCopy,
+  deleteTunesWithRecordingsAction,
+  deleteTuneTitle,
+} from '../tune/deleteTuneMessage'
 import { EDIT_TUNE } from '../tune/tuneScreenCopy'
 import { clearFresh } from '../tune/freshTune'
 import { NEW_TUNE_PATH, tuneHomePath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
-import { tuneRow, userTuneRow } from '../../test/rows'
+import { recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { viewTransitionsDone } from '../../test/viewTransitions'
 import { ANY, FILTERS } from '../../ui/filterCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
@@ -516,13 +521,48 @@ it('archives and deletes a tune from its row', async () => {
   await row('Cluck Old Hen').click({ button: 'right' })
   await page.getByRole('menuitem', { name: DELETE }).click()
   const alert = page.getByRole('alertdialog', { name: deleteTuneTitle('Cluck Old Hen') })
-  await expect.element(alert).toHaveAccessibleDescription(deleteTuneMessage([]))
+  await expect.element(alert).toHaveAccessibleDescription(deleteTunesCopy(1, []).message)
   await alert.getByRole('button', { name: DELETE }).click()
   await expect.element(row('Cluck Old Hen')).not.toBeInTheDocument()
   await expect
     .poll(() => db.tunes.get(ids['Cluck Old Hen']!).then((t) => t?.deleted_at))
     .toBeTruthy()
 })
+
+it.each([false, true])(
+  "deletes a tune's recordings only when the musician checks the box: %s",
+  async (chosen) => {
+    const db = openTestDb()
+    const { ids } = await seed(db)
+    const tuneId = ids['Cluck Old Hen']!
+    await db.recordings.bulkPut([
+      recordingRow('rec-1', { tune_id: tuneId }),
+      recordingRow('rec-2', { tune_id: tuneId, position: 1 }),
+    ])
+    await mount(db)
+    await row('Cluck Old Hen').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: DELETE }).click()
+    const alert = page.getByRole('alertdialog', { name: deleteTuneTitle('Cluck Old Hen') })
+    const box = alert.getByRole('checkbox')
+    await expect.element(box).not.toBeChecked()
+    if (chosen) {
+      // The drawn mark lies over the native input, so the press lands on the label around both.
+      await page.elementLocator(box.element().closest('label')!).click()
+      await expect.element(box).toBeChecked()
+    }
+    const action = chosen ? deleteTunesWithRecordingsAction(1, 2) : deleteTunesAction(1)
+    await alert.getByRole('button', { name: action, exact: true }).click()
+
+    await expect.poll(() => db.tunes.get(tuneId).then((t) => t?.deleted_at)).toBeTruthy()
+    for (const id of ['rec-1', 'rec-2']) {
+      await expect
+        .poll(() => db.recordings.get(id))
+        .toMatchObject(
+          chosen ? { deleted_at: expect.any(String) } : { tune_id: null, deleted_at: null },
+        )
+    }
+  },
+)
 
 it('walks back to the list when the open tune is deleted from its row on wide', async () => {
   const db = openTestDb()

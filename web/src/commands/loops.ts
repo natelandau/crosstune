@@ -10,7 +10,8 @@ import {
   type PlacedLoop,
 } from '../domain/loopModel'
 import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND } from './messages'
-import { defined, newId, now, putRow, tombstone, writeTx } from './write'
+import { deleteCascading } from './cascade'
+import { defined, newId, now, putRow, writeTx } from './write'
 
 export interface LoopSpan {
   start_ms: number
@@ -103,5 +104,8 @@ export async function updateLoop(
 }
 
 export async function removeLoop(db: CrosstuneDb, id: string): Promise<void> {
-  await writeTx(db, () => tombstone(db, 'recording_loops', id, now()))
+  const at = now()
+  await writeTx(db, async () => {
+    await deleteCascading(db, 'recording_loops', id, at)
+  })
 }

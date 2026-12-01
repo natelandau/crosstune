@@ -39,7 +39,7 @@ import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { tunePick } from '../tune/tunePick'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
-import { useConfirm } from '../../ui/Confirm'
+import { useConfirmWithOption } from '../../ui/Confirm'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Menu, type MenuEntry } from '../../ui/Menu'
@@ -65,10 +65,13 @@ const NO_ITEMS: readonly ListItemView[] = []
 export function ListPage({ listId }: { listId: string }) {
   const { tuneId } = useParams()
   const wide = useFrame() === 'wide'
-  const confirm = useConfirm()
+  const confirmWithOption = useConfirmWithOption()
   const toast = useToast()
   const leaveTo = useLeaveTo()
-  const screen = useListScreen(listId, { confirm, leave: () => leaveTo(LISTS.root) })
+  const screen = useListScreen(listId, {
+    confirm: confirmWithOption,
+    leave: () => leaveTo(LISTS.root),
+  })
   const { list, items, deletingName, showArchived, instruments, notFound, error, setError } = screen
   const { announce, region } = useReorderAnnouncer()
   const loaded = Boolean(list && items && showArchived !== undefined && instruments !== undefined)
@@ -88,7 +91,7 @@ export function ListPage({ listId }: { listId: string }) {
     listName: list?.name ?? '',
     items: items ?? NO_ITEMS,
     visible: tunes.visible,
-    confirm,
+    confirm: confirmWithOption,
     toast: toast.show,
   })
   const { mode } = selecting

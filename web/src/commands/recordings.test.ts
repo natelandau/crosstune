@@ -35,7 +35,6 @@ import {
   linkRecordings,
   updateRecording,
 } from './recordings'
-import { deleteTunes } from './bulk'
 import { addLink, removeLink } from './links'
 import { splitRecording } from './split'
 import { createTune, deleteTune } from './tunes'
@@ -644,20 +643,27 @@ describe('uploads and edits', () => {
 
   it('rejects moving a recording to a deleted tune and leaves the row unchanged', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     const id = await captured()
     const before = await db.recordings.get(id)
     await expect(updateRecording(db, id, { tune_id: tuneId })).rejects.toThrow(TUNE_NOT_FOUND)
     expect(await db.recordings.get(id)).toEqual(before)
   })
 
-  it('deletes with a tombstone and drops the local file', async () => {
-    const id = await captured()
-    await deleteRecording(db, id)
-    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
-    expect((await pendingFor(db, 'recordings', id))?.op).toBe('delete')
-    expect(await db.recording_files.get(id)).toBeUndefined()
-  })
+  it.each([
+    { state: 'captured', kept: true },
+    { state: 'uploaded', kept: false },
+  ] as const)(
+    'deletes with a tombstone, and keeps a $state file until the delete is confirmed: $kept',
+    async ({ state, kept }) => {
+      const id = await captured()
+      await db.recording_files.update(id, { local_state: state })
+      await deleteRecording(db, id)
+      expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
+      expect((await pendingFor(db, 'recordings', id))?.op).toBe('delete')
+      expect((await db.recording_files.get(id)) !== undefined).toBe(kept)
+    },
+  )
 
   it('deleting a recording tombstones its loops without enqueueing their deletes', async () => {
     const id = await captured()
@@ -673,104 +679,12 @@ describe('uploads and edits', () => {
     ])
   })
 
-  it('deleting a tune tombstones its recordings loops without enqueueing their deletes', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    await db.recording_loops.put(loopRow({ id: 'lp', recording_id: id }))
-    await deleteTune(db, tuneId)
-    expect((await db.recording_loops.get('lp'))?.deleted_at).not.toBeNull()
-    expect(await pendingFor(db, 'recording_loops', 'lp')).toBeUndefined()
-    expect((await pendingFor(db, 'tunes', tuneId))?.cascaded).toEqual(
-      expect.arrayContaining([
-        { table: 'recordings', id },
-        { table: 'recording_loops', id: 'lp' },
-      ]),
-    )
-  })
-
-  it('deleting a tune keeps a split parent whose piece waits for its cut, unfiled', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    const [pieceId] = await splitRecording(db, id, [5_000])
-    await deleteTune(db, tuneId)
-    const parent = await db.recordings.get(id)
-    expect(parent?.deleted_at).toBeNull()
-    expect(parent?.tune_id).toBeNull()
-    expect(hasLocalAudio(await db.recording_files.get(id))).toBe(true)
-    expect((await db.recordings.get(pieceId!))?.deleted_at).toBeNull()
-    expect((await pendingFor(db, 'recordings', id))?.op).toBe('upsert')
-  })
-
-  it('deleting a tune deletes a split parent whose waiting piece is filed under it', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    const [pieceId] = await splitRecording(db, id, [5_000])
-    await db.recordings.update(pieceId!, { tune_id: tuneId })
-    await deleteTune(db, tuneId)
-    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
-    expect((await db.recordings.get(pieceId!))?.deleted_at).not.toBeNull()
-  })
-
-  it('deleting tunes together deletes a split parent whose waiting piece is in another', async () => {
-    for (const parentFirst of [true, false]) {
-      const a = await createTune(db, { title: 'A' }, { status: 'known' })
-      const b = await createTune(db, { title: 'B' }, { status: 'known' })
-      const id = await captured(a.tuneId)
-      const [pieceId] = await splitRecording(db, id, [5_000])
-      await db.recordings.update(pieceId!, { tune_id: b.tuneId })
-      const ids = [a.userTuneId, b.userTuneId]
-      await deleteTunes(db, parentFirst ? ids : ids.reverse())
-      expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
-      expect((await db.recordings.get(pieceId!))?.deleted_at).not.toBeNull()
-    }
-  })
-
-  it("deleting a tune leaves a held split parent's loops as they are", async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    await splitRecording(db, id, [5_000])
-    await db.recording_loops.put(loopRow({ id: 'lp', recording_id: id }))
-    const before = await db.recording_loops.get('lp')
-    await deleteTune(db, tuneId)
-    expect(await db.recording_loops.get('lp')).toEqual(before)
-    expect(await pendingFor(db, 'recording_loops', 'lp')).toBeUndefined()
-  })
-
   it('refuses to delete a split parent while a piece waits for its cut', async () => {
     const id = await captured()
     await splitRecording(db, id, [5_000])
     await expect(deleteRecording(db, id)).rejects.toThrow(RECORDING_HELD)
     expect((await db.recordings.get(id))?.deleted_at).toBeNull()
     expect(await db.recording_files.get(id)).toBeDefined()
-  })
-
-  it('deleting a tune deletes a split parent whose pieces are all cut', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    const [pieceId] = await splitRecording(db, id, [5_000])
-    await db.recordings.update(pieceId!, { state: 'ready' })
-    await deleteTune(db, tuneId)
-    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
-    expect(await db.recording_files.get(id)).toBeUndefined()
-  })
-
-  it('deleting a tune deletes a failed split parent', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    await splitRecording(db, id, [5_000])
-    await db.recordings.update(id, { state: 'failed' })
-    await deleteTune(db, tuneId)
-    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
-  })
-
-  it('deleting a tune tombstones its recordings without a second delete change', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const id = await captured(tuneId)
-    await db.outbox.clear()
-    await deleteTune(db, tuneId)
-    expect((await db.recordings.get(id))?.deleted_at).not.toBeNull()
-    expect(await pendingFor(db, 'recordings', id)).toBeUndefined()
-    expect(await db.recording_files.get(id)).toBeUndefined()
   })
 })
 
@@ -1005,14 +919,14 @@ describe('bulk link and delete', () => {
     const b = await createTune(db, { title: 'B' }, { status: 'known' })
     const onA = await captured(a.tuneId)
     const { undo } = await linkRecordings(db, [onA], b.tuneId)
-    await deleteTune(db, a.tuneId)
+    await deleteTune(db, a.tuneId, { deleteRecordings: false })
     await undo()
     expect((await db.recordings.get(onA))?.tune_id).toBeNull()
   })
 
   it('links nothing when the tune is gone', async () => {
     const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    await deleteTune(db, tuneId)
+    await deleteTune(db, tuneId, { deleteRecordings: false })
     const id = await captured()
     await expect(linkRecordings(db, [id], tuneId)).rejects.toThrow(TUNE_NOT_FOUND)
     expect((await db.recordings.get(id))?.tune_id).toBeNull()

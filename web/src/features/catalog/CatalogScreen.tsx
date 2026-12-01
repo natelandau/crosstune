@@ -19,7 +19,6 @@ import { useStatusCounts } from './useStatusCounts'
 import type { ScanViewOrigin } from '../scans/scanViewLog'
 import { useBulkActionsWith, type SelectionContext } from '../selection/useBulkActionsWith'
 import { deleteTunesQuestion } from '../tune/deleteTuneQuestion'
-import { DELETE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { SORT, sortControlName, sortMenuChoices } from '../../ui/sortCopy'
 import { useAction } from '../../ui/useAction'
@@ -44,7 +43,7 @@ import { NEW_TUNE_PATH } from '../../layout/tuneHome'
 import { tunePick } from '../tune/tunePick'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
-import { useConfirm } from '../../ui/Confirm'
+import { useConfirmWithOption } from '../../ui/Confirm'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { ListHeader } from '../../ui/ListHeader'
@@ -77,7 +76,7 @@ export function CatalogScreen() {
   const { pathname } = useLocation()
   const frame = useFrame()
   const wide = frame === 'wide'
-  const confirm = useConfirm()
+  const confirm = useConfirmWithOption()
   const toast = useToast()
   const { error, run } = useAction()
   const statusCounts = useStatusCounts()
@@ -180,10 +179,10 @@ export function CatalogScreen() {
   }
 
   const confirmDelete = async (entry: CatalogEntry) => {
-    const ok = await confirm({ ...(await deleteTunesQuestion(db, [entry])), action: DELETE })
-    if (!ok) return
+    const { confirmed, optionSelected } = await confirm(await deleteTunesQuestion(db, [entry]))
+    if (!confirmed) return
     // An open tune's page leaves on its own once the tune is gone.
-    run(() => tuneActions.remove(entry.tune.id))
+    run(() => tuneActions.remove(entry.tune.id, { deleteRecordings: optionSelected }))
   }
 
   // One set of row handlers for the life of the screen, reading the latest render through a

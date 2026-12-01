@@ -75,10 +75,13 @@ public struct Change: Hashable, Sendable {
     public var data: JSONObject?
     /// The rows this device deleted locally because it deleted this row; nil when there are none.
     public var cascaded: [RowRef]?
+    /// Whether a revival sends the row again rather than the musician changing it, so the
+    /// server never brings back a deleted recording for it.
+    public var isRevivalResend: Bool
 
     public init(
         table: SyncTable, op: OutboxEntry.Operation, id: String, updatedAt: Timestamp, data: JSONObject?,
-        cascaded: [RowRef]? = nil
+        cascaded: [RowRef]? = nil, isRevivalResend: Bool = false
     ) {
         self.table = table
         self.op = op
@@ -86,12 +89,13 @@ public struct Change: Hashable, Sendable {
         self.updatedAt = updatedAt
         self.data = data
         self.cascaded = cascaded
+        self.isRevivalResend = isRevivalResend
     }
 
     public init(_ entry: OutboxEntry) {
         self.init(
             table: entry.tableName, op: entry.op, id: entry.rowID, updatedAt: entry.updatedAt, data: entry.data,
-            cascaded: entry.cascaded)
+            cascaded: entry.cascaded, isRevivalResend: entry.isRevivalResend)
     }
 }
 

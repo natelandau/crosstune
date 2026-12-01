@@ -80,7 +80,7 @@ private func beginTone(
         let (tuneID, _) = try await commands.createTune(
             TuneInput(title: "Forked Deer"), userTune: UserTuneInput(status: "known"))
         let id = try await beginTone(store, tuneID: tuneID)
-        try await commands.deleteTune(tuneID)
+        try await commands.deleteTune(tuneID, deleteRecordings: false)
 
         try await CaptureFinisher(store: store).finish(id)
 

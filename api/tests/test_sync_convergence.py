@@ -35,6 +35,8 @@ from tests.sync_scenarios import (
     Tick,
     device_skews,
     offline_merges,
+    rows_a_resend_brings_back_after_a_direct_delete,
+    rows_a_revival_resend_overwrites,
     rows_changed_structurally_on_many_devices,
     rows_raced_by_delete_and_newer_edit,
     run_offline_edits,
@@ -43,7 +45,7 @@ from tests.sync_scenarios import (
     settle,
     shared_edits,
     shared_rows,
-    split_parents_reached_by_tune_delete,
+    tunes_a_bring_back_keeps_after_a_direct_user_tune_delete,
 )
 
 pytestmark = pytest.mark.anyio
@@ -82,8 +84,8 @@ PLAY_UNDER_DELETED_TUNE: list[Step] = [
 ]
 
 # Device a moves the shared recording to the second tune and pushes, then device b deletes the
-# first tune offline, tombstoning the recording and its loop. The server's cascade misses both,
-# so b gets them back only because its delete names them.
+# first tune offline, which unfiles its copy of the recording. The server keeps the recording
+# under the second tune, which b's next pull brings back.
 MOVE_UNDER_DELETED_PARENT: list[Step] = [
     *shared_rows(len(DEVICE_NAMES)),
     Edit(device=0, action="refile_recording", pick=0, value=1),
@@ -103,6 +105,33 @@ EDIT_REPLACES_QUEUED_DELETE: list[Step] = [
     Push(device=0),
     Pull(device=1),
     Edit(device=1, action="edit_tune", pick=0, value=3),
+]
+
+# Device c edits the second tune, and a deletes it later; c then edits the tune's user tune later
+# still, and pushes both in one batch. The tune edit comes back stale with the tune deleted, and
+# the user tune edit names the tune as one c can bring back. c queues its own copy of the tune
+# before it stores the tombstone, so the next push brings the tune back with c's content.
+REVIVABLE_USER_TUNE_BESIDE_A_STALE_TUNE: list[Step] = [
+    *shared_rows(len(DEVICE_NAMES)),
+    Edit(device=2, action="edit_tune", pick=1, value=0),
+    Tick(seconds=1),
+    Edit(device=0, action="delete_tune", pick=1, value=0),
+    Edit(device=2, action="set_status", pick=1, value=0),
+    Push(device=0),
+    Push(device=2),
+]
+
+# Device a deletes the second tune, then pulls before it pushes: the pull stores the tune's user
+# tune live again, as the tune's queued delete names it but holds no change of its own. a then
+# edits that user tune, so the edit comes back stale and names the tune a deleted. The bring-back
+# is ignored, since a's own delete is the newer change, and the edit settles as stale.
+EDIT_UNDER_A_LOCALLY_DELETED_TUNE: list[Step] = [
+    *shared_rows(len(DEVICE_NAMES)),
+    Edit(device=0, action="delete_tune", pick=1, value=0),
+    Pull(device=0),
+    Push(device=0),
+    Edit(device=0, action="set_status", pick=1, value=0),
+    Push(device=0),
 ]
 
 # A row deleted before its first push never reaches the server; both devices must still agree.
@@ -159,6 +188,11 @@ def _new_account(auth_headers, skews: tuple[timedelta, ...]) -> _Account:
 @example(skews=NO_SKEW, steps=MOVE_UNDER_DELETED_PARENT)
 @example(skews=NO_SKEW, steps=EDIT_REPLACES_QUEUED_DELETE)
 @example(skews=NO_SKEW, steps=TRIM_AFTER_SPLIT)
+@example(
+    skews=(timedelta(0), timedelta(0), timedelta(milliseconds=1)),
+    steps=REVIVABLE_USER_TUNE_BESIDE_A_STALE_TUNE,
+)
+@example(skews=NO_SKEW, steps=EDIT_UNDER_A_LOCALLY_DELETED_TUNE)
 async def test_devices_agree_after_sync(
     client, auth_headers, skews: tuple[timedelta, ...], steps: list[Step]
 ) -> None:
@@ -196,13 +230,64 @@ async def test_devices_agree_after_sync(
     assert await server_events(client, headers) == events, "replay changed the stored history"
 
 
+# Device c deletes the first tune. Device a edits it later and pulls the delete, so a holds the
+# tune. Device b, which never pulled the delete, edits the tune later still and brings it back,
+# with its rows. a's edit then comes back stale, with the tune live.
+HELD_TUNE_BACK_ON_A_STALE_RESULT: list[Step] = [
+    *shared_rows(len(DEVICE_NAMES)),
+    Tick(seconds=10),
+    Edit(device=2, action="delete_tune", pick=0, value=0),
+    Push(device=2),
+    Tick(seconds=10),
+    Edit(device=0, action="edit_tune", pick=0, value=0),
+    Pull(device=0),
+    Tick(seconds=10),
+    Edit(device=1, action="edit_tune", pick=0, value=1),
+    Push(device=1),
+    Push(device=1),
+    Tick(seconds=10),
+    Push(device=0),
+]
+
+
+# Through Hypothesis, since the sync log names conflicts as Hypothesis events.
+@given(data=st.data())
+async def test_held_tune_back_on_a_stale_result_sends_its_rows_again(
+    client, auth_headers, data: st.DataObject
+) -> None:
+    run = _new_account(auth_headers, NO_SKEW)
+    device = run.devices[0]
+    log = SyncLog()
+
+    steps = data.draw(st.just(HELD_TUNE_BACK_ON_A_STALE_RESULT))
+    await run_scenario(steps[:-1], run.devices, client, run.headers, log)
+    tune = device.live("tunes")[0]
+    assert tune in device.revival_holds
+    await run_scenario(steps[-1:], run.devices, client, run.headers, log)
+
+    assert tune not in device.revival_holds
+    queued = {
+        (change["table"], run.ids.logical(change["id"]))
+        for change in device.outbox.values()
+        if change.get("resent")
+    }
+    assert queued == {
+        ("user_tunes", "a:3"),
+        ("list_items", "a:6"),
+        ("recording_links", "a:8"),
+        ("recordings", "a:9"),
+    }
+    await settle(run.devices, client, run.headers, log)
+    assert_devices_match_server(run.devices, await server_rows(client, run.headers))
+
+
 # A loop is cut to the room left by the loops that reached the server before it, so its span
 # depends on arrival order.
 ORDER_DEPENDENT_TABLES = frozenset({"recording_loops"})
 
 # Device a deletes a shared tune, and device b retitles it later. Pushed delete first, the edit
-# revives the tune but its user tune stays deleted; pushed edit first, the delete is stale and
-# nothing is deleted. The property skips the user tune and compares the rest.
+# revives the tune and b sends its rows again; pushed edit first, the delete is stale and
+# nothing is deleted. Both orders leave the same rows.
 DELETE_THEN_NEWER_EDIT = OfflineMerge(
     shared=[
         Edit(device=0, action="create_tune", pick=0, value=0),
@@ -229,7 +314,8 @@ RECORDING_UNDER_TUNE_DELETED_ELSEWHERE = OfflineMerge(
 
 # Device a deletes a shared tune, b retitles it later, and c adds a link to it later still. Pushed
 # a, b, c, the tune is back when the link arrives, which lands. Pushed a, c, b, the link meets a
-# deleted tune and is refused. The property skips the tune's dependents and compares the rest.
+# deleted tune and is refused, and b's revival never sends it, since b never held it. The
+# property skips the link and compares the rest.
 CHILD_OF_A_REVIVED_TUNE = OfflineMerge(
     shared=shared_edits(),
     offline=[
@@ -240,10 +326,168 @@ CHILD_OF_A_REVIVED_TUNE = OfflineMerge(
     orders=((0, 1, 2), (0, 2, 1)),
 )
 
+# Device a deletes the second tune, b retitles it later, and c deletes it later still. Pushed a,
+# b, c, b's edit brings the tune back and b sends its rows again, but c's newer delete lands
+# before them. The resent user tune meets that delete and starts no second revival, so the
+# tune ends deleted, as it does pushed a, c, b, where b's older edit is simply stale.
+REVIVAL_BETWEEN_TWO_DELETES = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=1, action="edit_tune", pick=1, value=0),
+        Edit(device=2, action="delete_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (0, 2, 1)),
+)
+
+# As REVIVAL_BETWEEN_TWO_DELETES, but c deletes the tune with its recordings. Pushed a, b, c,
+# b's resent copy of the recording arrives after c's delete of it and is newer, but a resend
+# never brings back a deleted recording, so it ends deleted in both orders.
+RESEND_AFTER_A_NEWER_RECORDING_DELETE = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=1, action="edit_tune", pick=1, value=0),
+        Edit(device=2, action="delete_tune_with_recordings", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (0, 2, 1)),
+)
+
+# As REVIVAL_BETWEEN_TWO_DELETES, but c deletes the tune's user tune directly. b's resent user
+# tune arrives after c's delete of it and is newer, but a resend never brings back a user tune
+# deleted on its own, and its list entry stays refused, so both end deleted in both orders.
+RESEND_AFTER_A_NEWER_USER_TUNE_DELETE = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=1, action="edit_tune", pick=1, value=0),
+        Edit(device=2, action="delete_user_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
+# Device a deletes the second tune, b edits its user tune later, and c deletes the tune later
+# still. Pushed a, b, c, b's edit can bring the tune back, and b queues the tune stamped with its
+# edit's time, which c's newer delete beats. Both orders end with the tune deleted.
+BRING_BACK_BEFORE_A_NEWER_DELETE = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=1, action="set_status", pick=1, value=0),
+        Edit(device=2, action="delete_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
+# Device a deletes the first tune; b edits its user tune later and then records under the tune.
+# Pushed a first, b's push returns the tune's revival offer and the new recording unfiled by
+# the delete. b keeps the recording under the tune it is bringing back, and its re-send files
+# it there, as pushed b first. Both orders end with the recording under the tune.
+NEW_RECORDING_BESIDE_A_BRING_BACK = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=0, value=0),
+        Edit(device=1, action="set_status", pick=0, value=0),
+        Edit(device=1, action="create_recording", pick=0, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
+# Device a deletes the first tune's user tune and records under the tune, b deletes the tune
+# later, c retitles it later still, and a then adds a new user tune for it, which the server
+# refuses, since the account still holds the deleted one, so a never brings the tune back.
+# Pushed a, b, c, b's delete unfiles a's recording, and c's revival does not send it again.
+# Pushed b, c, a, the tune is back when a's recording arrives, which files it. The property
+# skips the recording.
+NEW_RECORDING_BESIDE_A_REFUSED_USER_TUNE = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_user_tune", pick=0, value=0),
+        Edit(device=0, action="create_recording", pick=0, value=0),
+        Edit(device=1, action="delete_tune", pick=0, value=0),
+        Edit(device=2, action="edit_tune", pick=0, value=0),
+        Edit(device=0, action="create_user_tune", pick=0, value=0),
+    ],
+    orders=((0, 1, 2), (1, 2, 0)),
+)
+
+# Device a deletes the second tune, b edits its user tune later, and c deletes that user tune
+# directly later still. Pushed a, b, c, b's edit brings the tune back with a tune row stamped at
+# the edit's time, which outlasts c's delete of the user tune. Pushed b, c, a, c's delete leaves
+# no live user tune to protect the tune, so a's older delete applies. The property skips the
+# tune and its rows.
+BRING_BACK_THEN_DIRECT_USER_TUNE_DELETE = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=1, action="set_status", pick=1, value=0),
+        Edit(device=2, action="delete_user_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 2, 0)),
+)
+
+# Device a deletes the first tune, c deletes its link later, and b retitles the tune later
+# still. Pushed a, b, c, b's resent link, stamped at the retitle, is newer than c's delete and
+# brings it back. Pushed b, a, c, a's delete is stale, nothing is sent again, and c's delete
+# stands. The property skips the link.
+RESEND_AFTER_A_DIRECT_LINK_DELETE = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=0, value=0),
+        Edit(device=2, action="delete_link", pick=0, value=0),
+        Edit(device=1, action="edit_tune", pick=0, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
+# Device a deletes the first tune's user tune and its link, then the tune, whose delete names no
+# rows since its dependents are already deleted; b retitles the tune later. Pushed a, b, c, b's
+# resent link, stamped at the retitle, is newer than a's delete of it and brings it back. Pushed
+# b, a, c, a's tune delete is stale and its link delete stands. The property skips the link.
+TUNE_DELETE_NAMING_NO_ROWS = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_user_tune", pick=0, value=0),
+        Edit(device=0, action="delete_link", pick=0, value=0),
+        Edit(device=0, action="delete_tune", pick=0, value=0),
+        Edit(device=1, action="edit_tune", pick=0, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
+# Device a deletes the second tune, which unfiles its trimmed recording, and then trims the
+# recording; b retitles the tune later. Pushed a first, b's edit revives the tune and b sends its
+# own older copy of the recording again at a newer stamp, which files it back and undoes a's
+# trim. Pushed b first, a's delete is stale and a's trim stands. The property skips the
+# recording.
+RESEND_OVER_A_NEWER_EDIT = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=0, action="trim_recording", pick=1, value=1),
+        Edit(device=1, action="edit_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
+# Device a deletes the second tune, c trims its recording later, and b retitles the tune later
+# still. Pushed a, b, c, b's edit revives the tune and b sends its own older copy of the
+# recording again at a newer stamp than c's trim, so the trim arrives stale and the recording
+# keeps b's copy. Pushed b, a, c, a's delete is stale, nothing is sent again, and c's trim
+# stands. The property skips the recording.
+STALE_EDIT_AFTER_A_RESEND = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_tune", pick=1, value=0),
+        Edit(device=2, action="trim_recording", pick=1, value=1),
+        Edit(device=1, action="edit_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
 # Device c moves the shared recording to the second tune, a trims it while it is still under the
-# first, and b deletes the first tune. Pushed a, b, c, the recording ends deleted. Pushed b, c, a,
-# c's move revives it under the second tune before a's trim arrives. All three change the moved
-# recording, so the property skips it.
+# first, and b deletes the first tune. The tune delete only unfiles the recording, so the move
+# and the trim decide it the same in every order.
 THREE_DEVICES_CHANGE_ONE_ROW = OfflineMerge(
     shared=shared_edits(),
     offline=[
@@ -268,10 +512,9 @@ THREE_DEVICES_SPLIT_ONE_ROW = OfflineMerge(
     orders=((0, 1, 2), (0, 2, 1)),
 )
 
-# Device a deletes both shared tunes, cascading to the second tune's recording; b deletes that
+# Device a deletes both shared tunes, unfiling the second tune's recording; b deletes that
 # recording; c deletes the first tune and then trims the recording, still under the second.
-# c's trim is the newest write, so it decides the recording in either order: a tune delete
-# unfiles a recording edited after it, and a newer edit beats the delete that reached it.
+# c's trim is the newest write, so it decides the recording in either order.
 THREE_DEVICES_DELETE_AND_EDIT_ONE_ROW = OfflineMerge(
     shared=shared_edits(),
     offline=[
@@ -297,9 +540,7 @@ TRIM_OF_AN_UNPULLED_SPLIT = OfflineMerge(
 )
 
 # Device b deletes the second tune, and device c splits its recording, never uploaded, later.
-# Pushed b, c, the cascade removes the recording and the split does not bring it back, since
-# there is no audio to cut. Pushed c, b, the split lands first and the tune delete unfiles the
-# parent its waiting piece plays from. The property skips the parent and its piece.
+# The tune delete only unfiles the recording, so the split lands in either order.
 SPLIT_OF_UNUPLOADED_RECORDING_UNDER_DELETED_TUNE = OfflineMerge(
     shared=shared_edits(),
     offline=[
@@ -335,7 +576,9 @@ class MergeResults:
     second: ComparableRows
     raced_dependents: frozenset[tuple[str, str]]
     structural_on_many_devices: frozenset[tuple[str, str]]
-    unuploaded_split_parents: frozenset[tuple[str, str]]
+    overwritten_by_resend: frozenset[tuple[str, str]]
+    brought_back_after_direct_delete: frozenset[tuple[str, str]]
+    kept_by_bring_back_after_direct_delete: frozenset[tuple[str, str]]
 
 
 async def _merge_in_both_orders(client, auth_headers, merge: OfflineMerge) -> MergeResults:
@@ -344,23 +587,26 @@ async def _merge_in_both_orders(client, auth_headers, merge: OfflineMerge) -> Me
     run, log, shared = await _edit_offline(client, auth_headers, merge)
     # Both runs queue the same changes under the same names, so the first run's queues serve
     # both.
-    raced = rows_raced_by_delete_and_newer_edit(run.devices, merge.orders)
+    raced = rows_raced_by_delete_and_newer_edit(run.devices, merge.orders, shared)
+    overwritten = rows_a_revival_resend_overwrites(run.devices, merge.orders)
+    brought_back = rows_a_resend_brings_back_after_a_direct_delete(run.devices, merge.orders)
+    kept_tunes = tunes_a_bring_back_keeps_after_a_direct_user_tune_delete(run.devices, merge.orders)
     structural_on_many_devices = rows_changed_structurally_on_many_devices(run.devices, shared)
-    split_under_deleted_tune = split_parents_reached_by_tune_delete(run.devices, shared)
-    first = await _settled_rows(client, run, log, first_order)
+    first_run = await _settled_run(client, run, log, first_order)
     run, log, _ = await _edit_offline(client, auth_headers, merge)
-    second = await _settled_rows(client, run, log, second_order)
-    unuploaded = frozenset(
-        key
-        for key in split_under_deleted_tune
-        if any(rows.get(key, {}).get("state") == "pending_upload" for rows in (first, second))
-    )
+    second_run = await _settled_run(client, run, log, second_order)
+    resent = first_run.resent | second_run.resent
+    first, second = first_run.comparable(resent), second_run.comparable(resent)
     return MergeResults(
         first=first,
         second=second,
-        raced_dependents=_dependents(roots=raced, states=(first, second)),
+        raced_dependents=_dependents(roots=raced.roots, states=(first, second))
+        | raced.added_under_revived_tunes,
         structural_on_many_devices=structural_on_many_devices,
-        unuploaded_split_parents=unuploaded | _dependents(roots=unuploaded, states=(first, second)),
+        overwritten_by_resend=overwritten,
+        brought_back_after_direct_delete=brought_back,
+        kept_by_bring_back_after_direct_delete=kept_tunes
+        | _dependents(roots=kept_tunes, states=(first, second)),
     )
 
 
@@ -374,20 +620,36 @@ async def _edit_offline(
     return run, log, shared
 
 
-async def _settled_rows(
-    client, run: _Account, log: SyncLog, order: tuple[int, ...]
-) -> ComparableRows:
-    """Push every device in `order`, check that devices agree, and return the rows to compare."""
+@dataclass(frozen=True)
+class _SettledRun:
+    """One push order's server rows, and the rows a revival sent again, by readable name."""
+
+    run: _Account
+    server: dict[RowKey, dict[str, Any]]
+    resent: frozenset[tuple[str, str]]
+
+    def comparable(self, resent: frozenset[tuple[str, str]]) -> ComparableRows:
+        """Return the rows to compare, leaving out the stamps of rows either run sent again."""
+        return {
+            key: row
+            for key, row in comparable(self.server, self.run.ids, self.run.account, resent).items()
+            # A table no push writes, such as entitlements, holds only the server's own rows,
+            # stamped by its clock, which push order never touches.
+            if TABLES[key[0]].pushable and key[0] not in ORDER_DEPENDENT_TABLES
+        }
+
+
+async def _settled_run(client, run: _Account, log: SyncLog, order: tuple[int, ...]) -> _SettledRun:
+    """Push every device in `order`, check that devices agree, and return the server's rows."""
     await settle([run.devices[index] for index in order], client, run.headers, log)
     server = await server_rows(client, run.headers)
     assert_devices_match_server(run.devices, server)
-    return {
-        key: row
-        for key, row in comparable(server, run.ids, run.account).items()
-        # A table no push writes, such as entitlements, holds only the server's own rows,
-        # stamped by its clock, which push order never touches.
-        if TABLES[key[0]].pushable and key[0] not in ORDER_DEPENDENT_TABLES
-    }
+    resent = frozenset(
+        (table, run.ids.logical(id_) or id_)
+        for device in run.devices
+        for table, id_ in device.resent
+    )
+    return _SettledRun(run=run, server=server, resent=resent)
 
 
 def _dependents(
@@ -435,28 +697,56 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
 @example(merge=SPLIT_OF_A_WAITING_PIECE)
 @example(merge=TRIM_OF_AN_UNPULLED_SPLIT)
 @example(merge=SPLIT_OF_UNUPLOADED_RECORDING_UNDER_DELETED_TUNE)
+@example(merge=RESEND_OVER_A_NEWER_EDIT)
+@example(merge=STALE_EDIT_AFTER_A_RESEND)
+@example(merge=REVIVAL_BETWEEN_TWO_DELETES)
+@example(merge=RESEND_AFTER_A_NEWER_RECORDING_DELETE)
+@example(merge=RESEND_AFTER_A_NEWER_USER_TUNE_DELETE)
+@example(merge=RESEND_AFTER_A_DIRECT_LINK_DELETE)
+@example(merge=TUNE_DELETE_NAMING_NO_ROWS)
+@example(merge=BRING_BACK_BEFORE_A_NEWER_DELETE)
+@example(merge=BRING_BACK_THEN_DIRECT_USER_TUNE_DELETE)
+@example(merge=NEW_RECORDING_BESIDE_A_BRING_BACK)
+@example(merge=NEW_RECORDING_BESIDE_A_REFUSED_USER_TUNE)
 async def test_offline_edits_merge_the_same_in_any_push_order(
     client, auth_headers, merge: OfflineMerge
 ) -> None:
     results = await _merge_in_both_orders(client, auth_headers, merge)
-    # A row a newer edit brings back after its delete keeps its cascaded dependents deleted,
-    # and a child pushed while it was deleted is refused, so which dependents survive depends
-    # on arrival order. Devices still agree.
+    # A row other than a tune that a newer edit brings back after its delete keeps its cascaded
+    # dependents deleted. Under a revived tune, the revival sends only the reviving device's
+    # rows, so a row another device adds there, or that the deleting device deletes directly
+    # with the tune, ends by arrival order. Devices still agree.
     _count_skips("a raced row's dependents", results.raced_dependents)
+    # A revival sends the reviving device's own copies again at the reviving change's stamp, so
+    # when the tune's delete arrives first they overwrite a newer offline edit another device
+    # made to them before that change. An accepted effect, which the agreement property still
+    # covers.
+    _count_skips("rows a revival's resend overwrites", results.overwritten_by_resend)
+    # A revival's resend of a link or list entry is newer than another device's direct delete
+    # of it made before the reviving change, so when the tune's delete arrives first the row
+    # comes back: the server cannot tell that delete from the tune's cascade. An accepted
+    # effect, which the agreement property still covers.
+    _count_skips(
+        "links and list entries a resend brings back", results.brought_back_after_direct_delete
+    )
+    # A bring-back writes the tune row at the user tune edit's time, which outlasts another
+    # device's later direct delete of that user tune, while pushed edit first the deleted user
+    # tune no longer protects the tune. An accepted three-device effect, which the agreement
+    # property still covers.
+    _count_skips(
+        "tunes a bring-back keeps after a direct user tune delete",
+        results.kept_by_bring_back_after_direct_delete,
+    )
     # Three devices writing one row offline, one of them moving, splitting, or deleting it, or
     # deleting a recording or loop by cascade, leave a result that depends on which writes each
     # later one is judged against. A known gap, which the agreement property still covers.
     _count_skips("rows three devices changed, one structurally", results.structural_on_many_devices)
-    # A split parent still waiting for its first upload has no audio to cut, so a split that
-    # arrives after its tune's cascade does not bring it back, while one that arrives first
-    # keeps it. A known gap, which the agreement property still covers.
-    _count_skips(
-        "never-uploaded split parents a tune delete reached", results.unuploaded_split_parents
-    )
     skipped = (
         results.raced_dependents
         | results.structural_on_many_devices
-        | results.unuploaded_split_parents
+        | results.overwritten_by_resend
+        | results.brought_back_after_direct_delete
+        | results.kept_by_bring_back_after_direct_delete
     )
     differing = [key for key in _differing(results.first, results.second) if key not in skipped]
     assert not differing, "\n".join(
@@ -479,16 +769,10 @@ def _count_skips(reason: str, skipped: frozenset[tuple[str, str]]) -> None:
     ("merge", "exemption", "skipped_rows"),
     [
         pytest.param(
-            DELETE_THEN_NEWER_EDIT,
+            CHILD_OF_A_REVIVED_TUNE,
             "raced_dependents",
-            "the tune's dependents",
-            id="delete-before-newer-edit",
-        ),
-        pytest.param(
-            THREE_DEVICES_CHANGE_ONE_ROW,
-            "structural_on_many_devices",
-            "the moved recording",
-            id="three-devices-move",
+            "the link a third device added",
+            id="child-of-a-revived-tune",
         ),
         pytest.param(
             THREE_DEVICES_SPLIT_ONE_ROW,
@@ -497,10 +781,28 @@ def _count_skips(reason: str, skipped: frozenset[tuple[str, str]]) -> None:
             id="three-devices-split",
         ),
         pytest.param(
-            SPLIT_OF_UNUPLOADED_RECORDING_UNDER_DELETED_TUNE,
-            "unuploaded_split_parents",
-            "the split parent and its piece",
-            id="split-of-unuploaded-recording",
+            RESEND_OVER_A_NEWER_EDIT,
+            "overwritten_by_resend",
+            "the recording edited after the tune's delete",
+            id="resend-over-a-newer-edit",
+        ),
+        pytest.param(
+            STALE_EDIT_AFTER_A_RESEND,
+            "overwritten_by_resend",
+            "the recording another device trimmed before the revival",
+            id="stale-edit-after-a-resend",
+        ),
+        pytest.param(
+            RESEND_AFTER_A_DIRECT_LINK_DELETE,
+            "brought_back_after_direct_delete",
+            "the link deleted after the tune",
+            id="resend-after-a-direct-delete",
+        ),
+        pytest.param(
+            BRING_BACK_THEN_DIRECT_USER_TUNE_DELETE,
+            "kept_by_bring_back_after_direct_delete",
+            "the tune and its rows",
+            id="bring-back-then-direct-user-tune-delete",
         ),
     ],
 )

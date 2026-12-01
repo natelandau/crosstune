@@ -14,14 +14,40 @@ public struct PushResult: Sendable {
     public var status: Status
     public var reason: String?
     public var row: JSONObject?
+    /// On a tune result: the applied upsert brought back a deleted tune, so the client sends
+    /// its copies of the tune's rows again. It can arrive more than once for one revival.
+    public var revived: Bool
+    /// On a stale user tune result: the deleted tune this edit is newer than, which the client
+    /// can bring back by sending its copy of the tune again.
+    public var revivableTuneID: String?
 
-    public init(table: SyncTable, id: String, status: Status, reason: String? = nil, row: JSONObject? = nil) {
+    public init(
+        table: SyncTable, id: String, status: Status, reason: String? = nil, row: JSONObject? = nil,
+        revived: Bool = false, revivableTuneID: String? = nil
+    ) {
         self.table = table
         self.id = id
         self.status = status
         self.reason = reason
         self.row = row
+        self.revived = revived
+        self.revivableTuneID = revivableTuneID
     }
+}
+
+/// What applying one push batch's results did, for the push loop to report and to decide
+/// whether to send another batch.
+public struct PushResultsOutcome: Sendable {
+    /// Upserts the server refused, so the local edit never reaches it.
+    public var invalid: [InvalidChange]
+    /// How many queued entries the results settled.
+    public var settled: Int
+    /// The recordings and scans the batch kept local, and each recording a waiting row is kept for.
+    public var keptLocal: [String]
+    /// The results queued changes, or released edits held back, that this push must still send.
+    public var moreToSend: Bool
+    /// What the push has done so far to bring back tunes, for its next batch.
+    public var revivalPush: RevivalPushState
 }
 
 /// The reason a push result gives for a recording or scan a free account may not add. The
@@ -39,19 +65,20 @@ public struct InvalidChange: Hashable, Sendable {
 }
 
 extension StoreWriter {
-    private struct RowKey: Hashable {
+    struct RowKey: Hashable {
         var table: SyncTable
         var id: String
     }
 
     /// What an apply needs of a queued change, without decoding its row data.
-    private struct PendingEntry: Decodable, FetchableRecord {
+    struct PendingEntry: Decodable, FetchableRecord {
         var seq: Int64?
         var tableName: SyncTable
         var rowID: String
         var op: OutboxEntry.Operation
         var updatedAt: Timestamp
         var cascaded: [RowRef]?
+        var isRevivalResend: Bool
 
         enum CodingKeys: String, CodingKey {
             case seq
@@ -60,20 +87,21 @@ extension StoreWriter {
             case op
             case updatedAt = "updated_at"
             case cascaded
+            case isRevivalResend = "is_revival_resend"
         }
     }
 
     /// The whole outbox keyed by row. Read once per apply, inside the transaction it acts in.
-    private func pendingByRow() throws -> [RowKey: PendingEntry] {
+    func pendingByRow() throws -> [RowKey: PendingEntry] {
         let entries = try PendingEntry.fetchAll(
-            db, sql: "SELECT seq, table_name, row_id, op, updated_at, cascaded FROM outbox")
+            db, sql: "SELECT seq, table_name, row_id, op, updated_at, cascaded, is_revival_resend FROM outbox")
         return Dictionary(uniqueKeysWithValues: entries.map { (RowKey(table: $0.tableName, id: $0.rowID), $0) })
     }
 
     /// Decodes a server row for `table`, without saving it: a caller decides first whether a
     /// local write outranks it, then calls the returned closure to store it. An event row's
     /// creation time substitutes for `updated_at`, as it does on its queued insert.
-    private func decodeWireRow(table: SyncTable, _ row: JSONObject) throws -> (
+    func decodeWireRow(table: SyncTable, _ row: JSONObject) throws -> (
         id: String, updatedAt: Timestamp, save: () throws -> Void
     ) {
         func decoded<Record: SyncedRecord>(
@@ -117,20 +145,33 @@ extension StoreWriter {
     /// stays and its id is kept local until a later result for it settles. A row refused because its
     /// recording is local-only stays queued the same way, to go out with it. `keptLocal` names
     /// the recordings and scans this batch kept local, and each recording such a row waits on.
+    ///
+    /// A tune the results bring back sends its rows again, and a user tune edit that can bring
+    /// back its tune, or that is still queued behind its tune's stale tombstone, queues the tune
+    /// and stays queued (see ``applyRevivalResults(_:sent:pending:holds:push:)``). `revivalPush` carries what earlier batches of the same
+    /// push did, and the outcome returns it for the next batch. Deleting a refused tune's
+    /// dependents can drop scan files, so call it inside `writeDroppingFiles`.
     @discardableResult
-    public func applyPushResults(sent: [OutboxEntry], results: [PushResult]) throws -> (
-        invalid: [InvalidChange], settled: Int, keptLocal: [String]
-    ) {
+    public func applyPushResults(
+        sent: [OutboxEntry], results: [PushResult], at time: Timestamp = .now,
+        revivalPush: RevivalPushState = RevivalPushState()
+    ) throws -> PushResultsOutcome {
+        var revivalPush = revivalPush
+        var pending = try pendingByRow()
+        var holds = try Self.revivalHolds(in: db)
+        // Before the in-flight check below: a revival acts even when its entry changed.
+        let revival = try applyRevivalResults(
+            results, sent: sent, pending: &pending, holds: &holds, push: &revivalPush)
         // A duplicate result for one row keeps the last, as the web's Map construction does.
         let byKey = Dictionary(
             results.map { (RowKey(table: $0.table, id: $0.id), $0) }, uniquingKeysWith: { _, latest in latest })
-        let pending = try pendingByRow()
         var invalid: [InvalidChange] = []
         var settledSeqs: [Int64] = []
         var settled = 0
         var keptLocal: [String] = []
         var released: [String] = []
         var orphans: [(entry: OutboxEntry, result: PushResult, recordingID: String)] = []
+        var keptFiled: [String: [RevivalKeptRow]] = [:]
 
         func settle(_ entry: OutboxEntry, _ result: PushResult) throws {
             if result.status == .invalid {
@@ -140,13 +181,25 @@ extension StoreWriter {
                     // reported.
                     try db.execute(
                         sql: "DELETE FROM \(entry.tableName.rawValue) WHERE id = ?", arguments: [entry.rowID])
-                } else if entry.op != .delete {
+                } else if entry.op != .delete && !entry.isRevivalResend {
                     // The server refuses a delete only for a row it never stored, which is what a
                     // row created and deleted between pushes looks like: nothing was lost either side.
+                    // A refused re-send is no edit of the musician's either.
                     invalid.append(InvalidChange(table: entry.tableName, id: entry.rowID, reason: result.reason))
                 }
             } else if let row = result.row {
-                try decodeWireRow(table: entry.tableName, row).save()
+                if let tuneID = revival.rowsKeptFiled[RowKey(table: entry.tableName, id: entry.rowID)] {
+                    // Kept filed as a pull keeps it, and dropped to the server's row if the tune
+                    // stays deleted.
+                    let stored = try decodeWireRow(
+                        table: entry.tableName, Self.refiled(row, table: entry.tableName, under: tuneID))
+                    try stored.save()
+                    let kept = RevivalKeptRow(
+                        table: entry.tableName, id: entry.rowID, keptUpdatedAt: stored.updatedAt, pulled: row)
+                    keptFiled[tuneID, default: []].append(kept)
+                } else {
+                    try decodeWireRow(table: entry.tableName, row).save()
+                }
             }
             if let seq = entry.seq { settledSeqs.append(seq) }
             settled += 1
@@ -154,7 +207,7 @@ extension StoreWriter {
 
         for entry in sent {
             let key = RowKey(table: entry.tableName, id: entry.rowID)
-            guard let result = byKey[key] else { continue }
+            guard let result = byKey[key], !revival.keepQueued.contains(key) else { continue }
             let current = pending[key]
             // Refs named after the batch left change the entry without moving its updated_at.
             // For this in-flight check alone an absent list and an empty one count as the same,
@@ -202,7 +255,18 @@ extension StoreWriter {
             let priorCount = try meta(.invalidChanges, as: Int.self) ?? 0
             try setMeta(.invalidChanges, to: priorCount + invalid.count)
         }
-        return (invalid, settled, reportedKeptLocal)
+        // A tune queued again to come back is not refused by its older edit's stale result.
+        let unrefusedResults = results.filter {
+            !($0.table == .tunes && revival.tunesRequeuedForQueuedUserTuneEdits.contains($0.id))
+        }
+        let settledSeqSet = Set(settledSeqs)
+        let pendingAfterSettle = pending.filter { entry in entry.value.seq.map { !settledSeqSet.contains($0) } ?? true }
+        try settleRevivalHolds(
+            after: unrefusedResults, keptFiled: keptFiled, at: time, pending: pendingAfterSettle, holds: holds,
+            push: &revivalPush)
+        return PushResultsOutcome(
+            invalid: invalid, settled: settled, keptLocal: reportedKeptLocal, moreToSend: revival.moreToSend,
+            revivalPush: revivalPush)
     }
 
     /// Applies one page of pulled rows: a row with no newer local write pending overwrites the
@@ -210,16 +274,29 @@ extension StoreWriter {
     /// `nextSince` regardless. A pending upsert it overwrites is dropped, since the pull carries
     /// what that upsert would have pushed. A pending delete, or a pending upsert that names rows
     /// in `cascaded`, always stays queued for the server to judge: it carries rows tombstoned
-    /// locally that only the server's answer to it restores.
+    /// locally that only the server's answer to it restores. While a queued edit brings back a
+    /// tune the pull deletes, the tune's rows stay live (see ``heldTuneIDsForPull(_:pending:holds:)``),
+    /// and the hold is stored with the page, or released once no such edit is left.
     public func applyPullPage(rows: [(SyncTable, JSONObject)], nextSince: Int64) throws {
         var pending = try pendingByRow()
+        let holds = try Self.revivalHolds(in: db)
+        let held = try heldTuneIDsForPull(rows, pending: pending, holds: holds)
+        var keptRows: [String: [RevivalKeptRow]] = [:]
         var supersededSeqs: [Int64] = []
         var supersededHolds: [String] = []
 
         for (table, wire) in rows {
-            let pulled = try decodeWireRow(table: table, wire)
+            var pulled = try decodeWireRow(table: table, wire)
             let key = RowKey(table: table, id: pulled.id)
             if let entry = pending[key], entry.updatedAt > pulled.updatedAt { continue }
+            if !held.isEmpty,
+                let kept = try rowKeptForRevival(
+                    table, id: pulled.id, wire, pulledUpdatedAt: pulled.updatedAt, held: held)
+            {
+                keptRows[kept.tuneID, default: []].append(kept.row)
+                guard let refiled = kept.refiledRow else { continue }
+                pulled = try decodeWireRow(table: table, refiled)
+            }
             try pulled.save()
             if let entry = pending[key], entry.op != .delete, entry.cascaded?.isEmpty ?? true, let seq = entry.seq {
                 supersededSeqs.append(seq)
@@ -230,6 +307,7 @@ extension StoreWriter {
 
         try OutboxEntry.deleteAll(db, keys: supersededSeqs)
         try releaseLocalOnlyRows(supersededHolds)
+        try storePullRevivalHolds(held: held, keptRows: keptRows, pending: pending, holds: holds)
         try setMeta(.pullCursor, to: nextSince)
     }
 

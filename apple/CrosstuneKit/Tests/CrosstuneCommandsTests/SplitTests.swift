@@ -209,48 +209,12 @@ import Testing
     @Test func deletingATuneKeepsASplitParentWhosePieceWaitsUnfiled() async throws {
         let (store, commands) = try await seeded()
         let (tuneID, pieceID) = try await filedParent(store, commands: commands)
-        try await commands.deleteTune(tuneID)
+        try await commands.deleteTune(tuneID, deleteRecordings: false)
         let parent = try await recording(store, "rec-5")
         #expect(parent.deletedAt == nil)
         #expect(parent.tuneID == nil)
         #expect(try await store.read { db in try RecordingFile.fetchOne(db, key: "rec-5") } != nil)
         #expect(try await recording(store, pieceID).deletedAt == nil)
-    }
-
-    private func filePiece(
-        _ store: CrosstuneStore, _ pieceID: String, tuneID: String, sourceLocation: SourceLocation = #_sourceLocation
-    ) async throws {
-        try await store.write { writer in
-            var piece = try #require(try Recording.fetchOne(writer.db, key: pieceID), sourceLocation: sourceLocation)
-            piece.tuneID = tuneID
-            try writer.put(piece)
-        }
-    }
-
-    @Test func deletingATuneDeletesASplitParentWhoseWaitingPieceIsFiledUnderIt() async throws {
-        let (store, commands) = try await seeded()
-        let (tuneID, pieceID) = try await filedParent(store, commands: commands)
-        try await filePiece(store, pieceID, tuneID: tuneID)
-        try await commands.deleteTune(tuneID)
-        #expect(try await recording(store, "rec-5").deletedAt != nil)
-        #expect(try await recording(store, pieceID).deletedAt != nil)
-    }
-
-    @Test(arguments: [true, false])
-    func deletingTunesTogetherDeletesAParentWhoseWaitingPieceIsInAnotherOfThem(parentFirst: Bool) async throws {
-        let (store, commands) = try await seeded()
-        let (tuneID, pieceID) = try await filedParent(store, commands: commands)
-        let other = try await commands.createTune(
-            TuneInput(title: "Y"), userTune: UserTuneInput(status: "learning"))
-        try await filePiece(store, pieceID, tuneID: other.tuneID)
-        let parentUserTune = try #require(
-            try await store.read { db in
-                try UserTune.filter(Column("tune_id") == tuneID).fetchOne(db)
-            })
-        let ids = [parentUserTune.id, other.userTuneID]
-        try await commands.deleteTunes(parentFirst ? ids : ids.reversed())
-        #expect(try await recording(store, "rec-5").deletedAt != nil)
-        #expect(try await recording(store, pieceID).deletedAt != nil)
     }
 
     @Test func deletingATuneUnfilesAHeldParentAndLeavesItsLoopsAlone() async throws {
@@ -261,32 +225,20 @@ import Testing
             try writer.db.execute(sql: "DELETE FROM outbox WHERE table_name = 'recording_loops'")
         }
         let before = try #require(try await loops(store).first { $0.id == "live" })
-        try await commands.deleteTune(tuneID)
+        let parentEntryBefore = try await parentEntry(store)
+        let parentStampBefore = try await recording(store, "rec-5").updatedAt
+        try await commands.deleteTune(tuneID, deleteRecordings: false)
         #expect(try await loops(store).first { $0.id == "live" } == before)
-        let entries = try await store.read { db in try OutboxEntry.order(Column("seq")).fetchAll(db) }
+        let entries = try await store.read { db in try OutboxEntry.fetchAll(db) }
         #expect(entries.contains { $0.tableName == .recordingLoops } == false)
-        let parentEntry = try #require(entries.last { $0.tableName == .recordings && $0.rowID == "rec-5" })
-        #expect(parentEntry.op == .upsert)
+        #expect(try await parentEntry(store) == parentEntryBefore)
+        #expect(try await recording(store, "rec-5").updatedAt == parentStampBefore)
     }
 
-    @Test(arguments: ["ready", "failed"])
-    func deletingATuneDeletesASplitParentWhosePiecesAreCutOrWhichFailed(parentState: String) async throws {
-        let (store, commands) = try await seeded()
-        let (tuneID, pieceID) = try await filedParent(store, commands: commands)
-        try await store.write { writer in
-            if parentState == "failed" {
-                var parent = try #require(try Recording.fetchOne(writer.db, key: "rec-5"))
-                parent.state = "failed"
-                try writer.put(parent)
-            } else {
-                var piece = try #require(try Recording.fetchOne(writer.db, key: pieceID))
-                piece.state = "ready"
-                try writer.put(piece)
-            }
+    private func parentEntry(_ store: CrosstuneStore) async throws -> OutboxEntry? {
+        try await store.read { db in
+            try OutboxEntry.filter(Column("table_name") == "recordings" && Column("row_id") == "rec-5").fetchOne(db)
         }
-        try await commands.deleteTune(tuneID)
-        #expect(try await recording(store, "rec-5").deletedAt != nil)
-        #expect(try await store.read { db in try RecordingFile.fetchOne(db, key: "rec-5") } == nil)
     }
 
     @Test func refusesToDeleteASplitParentWhilePieceWaits() async throws {

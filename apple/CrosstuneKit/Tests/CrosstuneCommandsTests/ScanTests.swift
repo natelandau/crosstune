@@ -62,6 +62,14 @@ private func liveScans(_ store: CrosstuneStore, tuneID: String) async throws -> 
         })
 }
 
+/// Marks the scans' images as on the server, as a finished upload leaves them.
+private func markUploaded(_ store: CrosstuneStore, _ ids: [String]) async throws {
+    try await store.write { writer in
+        try ScanFile.filter(ids.contains(ScanFile.CodingKeys.scanID))
+            .updateAll(writer.db, ScanFile.CodingKeys.origin.set(to: ScanOrigin.downloaded))
+    }
+}
+
 private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
     Set(try FileManager.default.contentsOfDirectory(atPath: store.scansFolder.path(percentEncoded: false)))
 }
@@ -268,12 +276,13 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         #expect(ScanRecord.sorted(scans).map(\.id) == ["b", "a", "c"])
     }
 
-    @Test func deleteTombstonesTheScanAndDropsItsFile() async throws {
+    @Test func deleteTombstonesTheScanAndDropsItsUploadedImage() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
         let tuneID = try await makeTune(store)
         let ids = try await commands.addScans(tuneID: tuneID, scans: [scan(1), scan(2)], at: noon)
+        try await markUploaded(store, [ids[0]])
 
         try await commands.deleteScan(ids[0], at: later(1000))
 
@@ -286,7 +295,7 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         #expect(queued.op == .delete)
     }
 
-    @Test func deletingATuneTombstonesItsScansAndDropsTheirFiles() async throws {
+    @Test func deletingATuneTombstonesItsScansAndDropsOnlyUploadedImages() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
@@ -295,16 +304,19 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         let otherTune = try await makeTune(store)
         let other = try await commands.addScans(tuneID: otherTune, scans: [scan(3)], at: noon)
         try await store.write { writer in try OutboxEntry.deleteAll(writer.db) }
+        try await markUploaded(store, [ids[0]])
         let deleteTime = later(60 * 60 * 1000)
 
-        try await commands.deleteTune(tuneID, at: deleteTime)
+        try await commands.deleteTune(tuneID, deleteRecordings: false, at: deleteTime)
 
         for id in ids {
             #expect(
                 try await store.read { db in try ScanRecord.fetchOne(db, key: id) }?.deletedAt == deleteTime)
         }
         let files = try await store.read { db in try ScanFile.fetchAll(db) }
-        #expect(files.map(\.scanID) == other, "a captured scan goes with its tune")
+        #expect(
+            Set(files.map(\.scanID)) == Set([ids[1]] + other),
+            "an image not yet uploaded waits for the server to confirm the delete")
         #expect(try scanFolderFiles(store) == Set(files.map(\.fileName)))
         let queued = try await store.pendingChanges(limit: 20)
         #expect(
@@ -333,8 +345,9 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         let b = try await commands.createTune(TuneInput(title: "B"), userTune: UserTuneInput(status: "known"), at: noon)
         let ids = try await commands.addScans(tuneID: a.tuneID, scans: [scan(1), scan(2)], at: noon)
         let kept = try await commands.addScans(tuneID: b.tuneID, scans: [scan(3)], at: noon)
+        try await markUploaded(store, ids)
 
-        try await commands.deleteTunes([a.userTuneID], at: later(1000))
+        try await commands.deleteTunes([a.userTuneID], deleteRecordings: false, at: later(1000))
 
         for id in ids {
             #expect(try await store.read { db in try ScanRecord.fetchOne(db, key: id) }?.deletedAt != nil)

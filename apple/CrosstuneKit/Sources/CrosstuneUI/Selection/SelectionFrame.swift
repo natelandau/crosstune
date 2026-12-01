@@ -173,24 +173,35 @@ private struct SelectionFrame<Runner: BulkActionRunner, Actions: SelectionAction
 protocol SelectionDeleteQuestion: Identifiable {
     var title: String { get }
     var message: String { get }
+    /// The button that deletes the selected rows.
+    var button: String { get }
+    /// A second button that deletes more than the selected rows, nil when there is nothing more.
+    var optionButton: String? { get }
 }
 
 extension BulkDeleteQuestion: SelectionDeleteQuestion {}
-extension RecordingBulkDeleteQuestion: SelectionDeleteQuestion {}
+
+extension RecordingBulkDeleteQuestion: SelectionDeleteQuestion {
+    var button: String { RecordingRowActions.delete }
+    var optionButton: String? { nil }
+}
 
 extension View {
-    /// Asks `question` before deleting the selected rows, then runs `delete`. Put it on the
-    /// control that offers Delete, so the question points at it.
+    /// Asks `question` before deleting the selected rows, then runs `delete`, told whether the
+    /// person chose the option button. Put it on the control that offers Delete, so the
+    /// question points at it.
     func confirmsSelectionDelete<Question: SelectionDeleteQuestion>(
-        _ question: Binding<Question?>, button: String, delete: @escaping @MainActor (Question) async -> Void
+        _ question: Binding<Question?>,
+        delete: @escaping @MainActor (Question, _ optionChosen: Bool) async -> Void
     ) -> some View {
         self
             .coversShell(question.wrappedValue != nil)
             .confirmationDialog(
                 question.wrappedValue?.title ?? "", item: question, titleVisibility: .visible
             ) { question in
-                Button(button, role: .destructive) {
-                    Task { await delete(question) }
+                DeleteDialog.destructiveButtons(keepLabel: question.button, optionLabel: question.optionButton) {
+                    optionChosen in
+                    Task { await delete(question, optionChosen) }
                 }
             } message: { question in
                 Text(question.message)

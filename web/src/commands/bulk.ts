@@ -5,9 +5,14 @@ import type { LocalTune, LocalUserTune } from '../db/types'
 import { activeItems, createList, deleteList, restoreListItems } from './lists'
 import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
 import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
-import { tombstoneTuneRecordings } from './recordings'
-import { tombstoneTune, type TuneInput, type UserTuneInput } from './tunes'
-import { newId, nextPosition, now, putRow, recordingTx, tombstone, writeTx } from './write'
+import { deleteCascading } from './cascade'
+import {
+  deleteTunesById,
+  type TuneDeleteOptions,
+  type TuneInput,
+  type UserTuneInput,
+} from './tunes'
+import { newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 export type Undo = () => Promise<void>
 
@@ -173,20 +178,19 @@ export async function setArchivedMany(
 }
 
 /**
- * Delete the tunes behind the given user tunes, each with its links, list entries, and
- * recordings. There is no undo: a recording this takes with it is gone from every device.
+ * Delete the tunes behind the given user tunes, each as `deleteTune` does, and return how many
+ * tunes it deleted. There is no undo: the delete reaches every device.
  */
 export async function deleteTunes(
   db: CrosstuneDb,
   userTuneIds: readonly string[],
+  options: TuneDeleteOptions,
 ): Promise<number> {
   return recordingTx(db, async () => {
-    const at = now()
     const userTunes = await liveRows(db.user_tunes, unique(userTuneIds), TUNE_NOT_FOUND)
-    const tuneIds = new Set(userTunes.map((userTune) => userTune.tune_id))
-    for (const tuneId of tuneIds) await tombstoneTune(db, tuneId, at)
-    await tombstoneTuneRecordings(db, [...tuneIds], at)
-    return tuneIds.size
+    const tuneIds = [...new Set(userTunes.map((userTune) => userTune.tune_id))]
+    await deleteTunesById(db, tuneIds, options)
+    return tuneIds.length
   })
 }
 
@@ -227,7 +231,7 @@ export async function addTunesToList(
       if (created.length === 0) return
       await writeTx(db, async () => {
         const at = now()
-        for (const id of created) await tombstone(db, 'list_items', id, at)
+        for (const id of created) await deleteCascading(db, 'list_items', id, at)
       })
     },
   }
@@ -256,7 +260,7 @@ export async function removeTunesFromList(
     const ids = unique(itemIds)
     await liveRows(db.list_items, ids, TUNE_NOT_IN_LIST)
     for (const id of ids) {
-      await tombstone(db, 'list_items', id, at)
+      await deleteCascading(db, 'list_items', id, at)
       removed.push(id)
     }
   })

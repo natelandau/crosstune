@@ -518,6 +518,12 @@ enum Schema {
             // A change queued before the column names no rows, which reads as nil.
             try db.alter(table: "outbox") { t in t.add(column: "cascaded", .jsonText) }
         }
+        migrator.registerMigration("v27") { db in
+            // A change queued before the column is the musician's own edit.
+            try db.alter(table: "outbox") { t in
+                t.add(column: "is_revival_resend", .boolean).notNull().defaults(to: false)
+            }
+        }
         return migrator
     }()
 

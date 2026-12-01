@@ -91,15 +91,7 @@ extension StoreWriter {
     }
 
     public func removeLoop(_ id: String, at time: Timestamp = .now) throws {
-        try tombstone(RecordingLoop.self, id: id, at: time)
-    }
-
-    /// Tombstones every loop of a recording as dependents of its delete, which covers them on
-    /// the server, adding a ref to each to `cascaded`.
-    func tombstoneLoops(recordingID: String, at time: Timestamp, cascaded: inout [RowRef]) throws {
-        for loop in try liveLoops(recordingID: recordingID, db: db) {
-            try tombstoneDependent(RecordingLoop.self, id: loop.id, at: time, cascaded: &cascaded)
-        }
+        try deleteCascading(.recordingLoops, id: id, at: time)
     }
 }
 
