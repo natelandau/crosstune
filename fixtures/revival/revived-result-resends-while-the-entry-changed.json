@@ -1,0 +1,71 @@
+{
+  "description": "A tune result that reports a revived tune queues the resends and clears the hold even when the tune's queued edit changed while the push was in flight, and that edit stays queued.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's Reel", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": "Long B part", "play_link_id": null, "play_recording_id": null}
+        ],
+        "lists": [
+          {"id": "list-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 3, "name": "Reels", "position": 0}
+        ],
+        "list_items": [
+          {"id": "item-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 4, "list_id": "list-1", "user_tune_id": "user-tune-1", "position": 0}
+        ],
+        "recording_links": [
+          {"id": "link-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 5, "tune_id": "tune-1", "url": "https://youtu.be/abc", "provider": "youtube", "provider_ref": "abc", "title": "Cooley's live", "artwork_url": null, "position": 0}
+        ],
+        "recordings": [
+          {"id": "rec-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 14, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 0}
+        ]
+      },
+      "outbox": [
+        {"table": "tunes", "row_id": "tune-1", "op": "upsert", "updated_at": "2026-11-03T09:30:00.000Z", "data": {"title": "Cooley's Reel in D"}}
+      ],
+      "pull_cursor": 15,
+      "events_cursor": 0,
+      "revival_holds": ["tune-1"]
+    },
+    "sent": [
+      {"table": "tunes", "row_id": "tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"title": "Cooley's Reel"}}
+    ],
+    "results": [
+      {"table": "tunes", "id": "tune-1", "status": "applied", "revived": true, "row": {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null, "server_seq": 20, "title": "Cooley's Reel", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}, "owner_user_id": "user-1"}}
+    ],
+    "at": "2026-11-03T10:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "deleted_at": null}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null}
+        ],
+        "list_items": [
+          {"id": "item-1", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null}
+        ],
+        "recording_links": [
+          {"id": "link-1", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null}
+        ],
+        "recordings": [
+          {"id": "rec-1", "tune_id": "tune-1", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null}
+        ]
+      },
+      "outbox": [
+        {"table": "tunes", "row_id": "tune-1", "op": "upsert", "updated_at": "2026-11-03T09:30:00.000Z", "data": {"title": "Cooley's Reel in D"}},
+        {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "resent": true, "updated_at": "2026-11-03T09:00:00.000Z", "data": {"tune_id": "tune-1", "notes": "Long B part"}},
+        {"table": "list_items", "row_id": "item-1", "op": "upsert", "resent": true, "updated_at": "2026-11-03T09:00:00.000Z", "data": {"list_id": "list-1", "user_tune_id": "user-tune-1"}},
+        {"table": "recording_links", "row_id": "link-1", "op": "upsert", "resent": true, "updated_at": "2026-11-03T09:00:00.000Z", "data": {"tune_id": "tune-1", "url": "https://youtu.be/abc"}},
+        {"table": "recordings", "row_id": "rec-1", "op": "upsert", "resent": true, "updated_at": "2026-11-03T09:00:00.000Z", "data": {"tune_id": "tune-1"}}
+      ],
+      "pull_cursor": 15,
+      "events_cursor": 0,
+      "revival_holds": []
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "description": "Deleting a tune with its recordings queues each deletable recording's own delete, naming its loops, before the tune's delete, which names no recording. A split parent that a processing piece holds stays live, unfiled.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": "Long B part", "play_link_id": null, "play_recording_id": null}
+        ],
+        "recordings": [
+          {"id": "rec-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 6, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 0},
+          {"id": "rec-parent", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 8, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 1},
+          {"id": "rec-piece", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 9, "tune_id": null, "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "processing", "label": null, "split_from_id": "rec-parent", "position": 0}
+        ],
+        "recording_loops": [
+          {"id": "loop-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 7, "recording_id": "rec-1", "label": null, "start_ms": 1000, "end_ms": 5000, "color": 0}
+        ]
+      },
+      "outbox": [],
+      "pull_cursor": 9,
+      "events_cursor": 0,
+      "recording_files": ["rec-1", "rec-parent"]
+    },
+    "delete": {"table": "tunes", "id": "tune-1", "delete_recordings": true},
+    "at": "2026-11-03T08:00:00.000Z"
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "deleted_at": "2026-11-03T08:00:00.000Z"}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "deleted_at": "2026-11-03T08:00:00.000Z"}
+        ],
+        "recordings": [
+          {"id": "rec-1", "deleted_at": "2026-11-03T08:00:00.000Z"},
+          {"id": "rec-parent", "tune_id": null, "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null},
+          {"id": "rec-piece", "tune_id": null, "deleted_at": null}
+        ],
+        "recording_loops": [
+          {"id": "loop-1", "deleted_at": "2026-11-03T08:00:00.000Z"}
+        ]
+      },
+      "outbox": [
+        {"table": "recordings", "row_id": "rec-1", "op": "delete", "updated_at": "2026-11-03T08:00:00.000Z", "data": null, "cascaded": [{"table": "recording_loops", "id": "loop-1"}]},
+        {"table": "tunes", "row_id": "tune-1", "op": "delete", "updated_at": "2026-11-03T08:00:00.000Z", "data": null, "cascaded": [{"table": "user_tunes", "id": "user-tune-1"}]}
+      ],
+      "pull_cursor": 9,
+      "events_cursor": 0,
+      "recording_files": ["rec-parent"]
+    }
+  }
+}
