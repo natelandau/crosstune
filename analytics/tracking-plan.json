@@ -883,6 +883,11 @@
           "bucket": "count",
           "required": true
         },
+        "recordings_deleted": {
+          "type": "bool",
+          "description": "True when the musician chose to delete the tune's recordings too. False when they stay, unfiled.",
+          "required": true
+        },
         "links_count": {
           "type": "string",
           "bucket": "count",

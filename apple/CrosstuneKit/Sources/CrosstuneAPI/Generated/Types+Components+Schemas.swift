@@ -14,6 +14,47 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/AudioQuality`.
         public typealias AudioQuality = Swift.String
+        /// One step a client's delete walks: the rows of `child` whose `column` names the deleted `parent` row are deleted in turn, or, for `unfile`, kept with `column` cleared and no change queued.
+        ///
+        /// - Remark: Generated from `#/components/schemas/CascadeEdge`.
+        public struct CascadeEdge: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CascadeEdge/action`.
+            public var action: Swift.String
+            /// - Remark: Generated from `#/components/schemas/CascadeEdge/child`.
+            public var child: Swift.String
+            /// - Remark: Generated from `#/components/schemas/CascadeEdge/column`.
+            public var column: Swift.String
+            /// - Remark: Generated from `#/components/schemas/CascadeEdge/parent`.
+            public var parent: Swift.String
+            /// Creates a new `CascadeEdge`.
+            ///
+            /// - Parameters:
+            ///   - action:
+            ///   - child:
+            ///   - column:
+            ///   - parent:
+            public init(
+                action: Swift.String,
+                child: Swift.String,
+                column: Swift.String,
+                parent: Swift.String
+            ) {
+                self.action = action
+                self.child = child
+                self.column = column
+                self.parent = parent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case action
+                case child
+                case column
+                case parent
+            }
+        }
+        /// Every step a client's delete walks, parents first. A client cascades its deletes from this list and never from a copy of its own.
+        ///
+        /// - Remark: Generated from `#/components/schemas/CascadeEdges`.
+        public typealias CascadeEdges = [Components.Schemas.CascadeEdge]
         /// The tables whose deletes cascade to rows of other tables. A delete of one of their rows names the rows it deleted locally in `cascaded`, an empty list when none.
         ///
         /// - Remark: Generated from `#/components/schemas/CascadingTables`.
@@ -25,8 +66,9 @@ extension Components {
         /// would otherwise keep it deleted. None comes from a client that does not name them; a
         /// list, even an empty one, names every row the client deleted locally. A tune delete
         /// with a list unfiles each recording under the tune that the list leaves out, since the
-        /// deleting device never saw it there, unless the list holds the most refs allowed, which a
-        /// client may have cut.
+        /// deleting device never saw it there. A list that holds the most refs allowed counts the
+        /// same, so a recording cut from it is unfiled, not deleted. Every other row directly
+        /// under the tune is deleted whatever the list names.
         ///
         /// - Remark: Generated from `#/components/schemas/Change`.
         public struct Change: Codable, Hashable, Sendable {
@@ -56,6 +98,10 @@ extension Components {
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/Change/op`.
             public var op: Swift.String
+            /// True when the client sends its copy again because a revived tune needs its rows back, not because the musician changed the row. A re-sent recording never brings back a recording that is deleted, and a re-sent user tune brings back only a user tune that its tune's delete removed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Change/resent`.
+            public var resent: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/Change/table`.
             public var table: Swift.String
             /// - Remark: Generated from `#/components/schemas/Change/updated_at`.
@@ -67,6 +113,7 @@ extension Components {
             ///   - data:
             ///   - id:
             ///   - op:
+            ///   - resent: True when the client sends its copy again because a revived tune needs its rows back, not because the musician changed the row. A re-sent recording never brings back a recording that is deleted, and a re-sent user tune brings back only a user tune that its tune's delete removed.
             ///   - table:
             ///   - updatedAt:
             public init(
@@ -74,6 +121,7 @@ extension Components {
                 data: Components.Schemas.Change.DataPayload? = nil,
                 id: Swift.String,
                 op: Swift.String,
+                resent: Swift.Bool? = nil,
                 table: Swift.String,
                 updatedAt: Foundation.Date
             ) {
@@ -81,6 +129,7 @@ extension Components {
                 self.data = data
                 self.id = id
                 self.op = op
+                self.resent = resent
                 self.table = table
                 self.updatedAt = updatedAt
             }
@@ -89,6 +138,7 @@ extension Components {
                 case data
                 case id
                 case op
+                case resent
                 case table
                 case updatedAt = "updated_at"
             }
@@ -4872,6 +4922,10 @@ extension Components {
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/TuneChangeResult/reason`.
             public var reason: Swift.String?
+            /// True when an applied upsert leaves the tune live while its rows are still deleted by the tune's delete: the upsert brought the tune back, or replays one that did. The client then sends its copies of the tune's rows again.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TuneChangeResult/revived`.
+            public var revived: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/TuneChangeResult/row`.
             public var row: Components.Schemas.TuneRow?
             /// - Remark: Generated from `#/components/schemas/TuneChangeResult/status`.
@@ -4887,18 +4941,21 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - reason:
+            ///   - revived: True when an applied upsert leaves the tune live while its rows are still deleted by the tune's delete: the upsert brought the tune back, or replays one that did. The client then sends its copies of the tune's rows again.
             ///   - row:
             ///   - status:
             ///   - table:
             public init(
                 id: Swift.String,
                 reason: Swift.String? = nil,
+                revived: Swift.Bool? = nil,
                 row: Components.Schemas.TuneRow? = nil,
                 status: Swift.String,
                 table: Components.Schemas.TuneChangeResult.TablePayload
             ) {
                 self.id = id
                 self.reason = reason
+                self.revived = revived
                 self.row = row
                 self.status = status
                 self.table = table
@@ -4906,6 +4963,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case id
                 case reason
+                case revived
                 case row
                 case status
                 case table
@@ -5658,6 +5716,10 @@ extension Components {
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/UserTuneChangeResult/reason`.
             public var reason: Swift.String?
+            /// On a stale result, the deleted tune this change is newer than. The client can bring the tune back by sending it again.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UserTuneChangeResult/revivable_tune_id`.
+            public var revivableTuneId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/UserTuneChangeResult/row`.
             public var row: Components.Schemas.UserTuneRow?
             /// - Remark: Generated from `#/components/schemas/UserTuneChangeResult/status`.
@@ -5673,18 +5735,21 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - reason:
+            ///   - revivableTuneId: On a stale result, the deleted tune this change is newer than. The client can bring the tune back by sending it again.
             ///   - row:
             ///   - status:
             ///   - table:
             public init(
                 id: Swift.String,
                 reason: Swift.String? = nil,
+                revivableTuneId: Swift.String? = nil,
                 row: Components.Schemas.UserTuneRow? = nil,
                 status: Swift.String,
                 table: Components.Schemas.UserTuneChangeResult.TablePayload
             ) {
                 self.id = id
                 self.reason = reason
+                self.revivableTuneId = revivableTuneId
                 self.row = row
                 self.status = status
                 self.table = table
@@ -5692,6 +5757,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case id
                 case reason
+                case revivableTuneId = "revivable_tune_id"
                 case row
                 case status
                 case table

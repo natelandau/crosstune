@@ -61,6 +61,24 @@ const ROWS = {
   TombstoneUrl: { type: 'string', const: 'https://example.test/deleted' },
   MaxCascadedRows: { type: 'integer', const: 7 },
   CascadingTables: { type: 'array', items: { type: 'string' }, const: ['tunes', 'lists'] },
+  CascadeEdge: {
+    type: 'object',
+    properties: {
+      parent: { type: 'string' },
+      child: { type: 'string' },
+      column: { type: 'string' },
+      action: { type: 'string', enum: ['delete', 'unfile'] },
+    },
+    required: ['parent', 'child', 'column', 'action'],
+  },
+  CascadeEdges: {
+    type: 'array',
+    items: { $ref: '#/components/schemas/CascadeEdge' },
+    const: [
+      { action: 'unfile', child: 'recordings', column: 'tune_id', parent: 'tunes' },
+      { action: 'delete', child: 'list_items', column: 'list_id', parent: 'lists' },
+    ],
+  },
   PlaceRow: {
     properties: { name: { type: 'string', maxLength: 200 } },
   },
@@ -150,6 +168,27 @@ describe('vocabulary generator', () => {
     expect(text).toContain("export const TOMBSTONE_URL = 'https://example.test/deleted'")
     expect(text).toContain('export const MAX_CASCADED_ROWS = 7')
     expect(text).toContain("export const CASCADING_TABLES = ['tunes', 'lists'] as const")
+  })
+
+  it('emits a constant list of objects as an as-const array, keys in schema order, with its item type', () => {
+    const { status, text } = generate({ ...ROWS, Mode: { type: 'string', enum: ['major'] } })
+    expect(status).toBe(0)
+    expect(text).toContain(
+      [
+        'export const CASCADE_EDGES = [',
+        "  { parent: 'tunes', child: 'recordings', column: 'tune_id', action: 'unfile' },",
+        "  { parent: 'lists', child: 'list_items', column: 'list_id', action: 'delete' },",
+        '] as const',
+        'export type CascadeEdge = (typeof CASCADE_EDGES)[number]',
+      ].join('\n'),
+    )
+  })
+
+  it('fails on a constant list of objects whose item schema the document lacks', () => {
+    const rows = Object.fromEntries(Object.entries(ROWS).filter(([name]) => name !== 'CascadeEdge'))
+    const { status, stderr } = generate({ ...rows, Mode: { type: 'string', enum: ['major'] } })
+    expect(status).toBe(1)
+    expect(stderr).toContain('CascadeEdge')
   })
 
   it('fails on a constant schema the document lacks', () => {

@@ -22,6 +22,27 @@ public enum Vocabulary {
     public static let tombstoneURL = "https://crosstune.app/deleted"
     public static let maxCascadedRows = 500
     public static let cascadingTables: [String] = ["tunes", "user_tunes", "lists", "recordings"]
+    public static let cascadeEdges: [CascadeEdge] = [
+        CascadeEdge(parent: "tunes", child: "user_tunes", column: "tune_id", action: .delete),
+        CascadeEdge(parent: "tunes", child: "recording_links", column: "tune_id", action: .delete),
+        CascadeEdge(parent: "tunes", child: "recordings", column: "tune_id", action: .unfile),
+        CascadeEdge(parent: "tunes", child: "scans", column: "tune_id", action: .delete),
+        CascadeEdge(parent: "user_tunes", child: "list_items", column: "user_tune_id", action: .delete),
+        CascadeEdge(parent: "lists", child: "list_items", column: "list_id", action: .delete),
+        CascadeEdge(parent: "recordings", child: "recording_loops", column: "recording_id", action: .delete),
+    ]
+
+    public struct CascadeEdge: Sendable, Hashable {
+        public enum Action: String, CaseIterable, Sendable {
+            case delete
+            case unfile
+        }
+
+        public let parent: String
+        public let child: String
+        public let column: String
+        public let action: Action
+    }
 
     public enum IsolateEffect: String, CaseIterable, Sendable {
         case solo

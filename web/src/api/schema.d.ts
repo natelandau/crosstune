@@ -517,6 +517,72 @@ export interface components {
          */
         AudioQuality: "low" | "standard" | "high" | "highest";
         /**
+         * CascadeEdge
+         * @description One step a client's delete walks: the rows of `child` whose `column` names the deleted `parent` row are deleted in turn, or, for `unfile`, kept with `column` cleared and no change queued.
+         */
+        CascadeEdge: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "delete" | "unfile";
+            /** Child */
+            child: string;
+            /** Column */
+            column: string;
+            /** Parent */
+            parent: string;
+        };
+        /**
+         * CascadeEdges
+         * @description Every step a client's delete walks, parents first. A client cascades its deletes from this list and never from a copy of its own.
+         * @constant
+         */
+        CascadeEdges: [
+            {
+                action: "delete";
+                child: "user_tunes";
+                column: "tune_id";
+                parent: "tunes";
+            },
+            {
+                action: "delete";
+                child: "recording_links";
+                column: "tune_id";
+                parent: "tunes";
+            },
+            {
+                action: "unfile";
+                child: "recordings";
+                column: "tune_id";
+                parent: "tunes";
+            },
+            {
+                action: "delete";
+                child: "scans";
+                column: "tune_id";
+                parent: "tunes";
+            },
+            {
+                action: "delete";
+                child: "list_items";
+                column: "user_tune_id";
+                parent: "user_tunes";
+            },
+            {
+                action: "delete";
+                child: "list_items";
+                column: "list_id";
+                parent: "lists";
+            },
+            {
+                action: "delete";
+                child: "recording_loops";
+                column: "recording_id";
+                parent: "recordings";
+            }
+        ];
+        /**
          * CascadingTables
          * @description The tables whose deletes cascade to rows of other tables. A delete of one of their rows names the rows it deleted locally in `cascaded`, an empty list when none.
          * @constant
@@ -536,8 +602,9 @@ export interface components {
          *     would otherwise keep it deleted. None comes from a client that does not name them; a
          *     list, even an empty one, names every row the client deleted locally. A tune delete
          *     with a list unfiles each recording under the tune that the list leaves out, since the
-         *     deleting device never saw it there, unless the list holds the most refs allowed, which a
-         *     client may have cut.
+         *     deleting device never saw it there. A list that holds the most refs allowed counts the
+         *     same, so a recording cut from it is unfiled, not deleted. Every other row directly
+         *     under the tune is deleted whatever the list names.
          */
         Change: {
             /** Cascaded */
@@ -556,6 +623,11 @@ export interface components {
              * @enum {string}
              */
             op: "upsert" | "delete";
+            /**
+             * Resent
+             * @description True when the client sends its copy again because a revived tune needs its rows back, not because the musician changed the row. A re-sent recording never brings back a recording that is deleted, and a re-sent user tune brings back only a user tune that its tune's delete removed.
+             */
+            resent?: boolean;
             /**
              * Table
              * @enum {string}
@@ -2323,6 +2395,11 @@ export interface components {
             id: string;
             /** Reason */
             reason?: string | null;
+            /**
+             * Revived
+             * @description True when an applied upsert leaves the tune live while its rows are still deleted by the tune's delete: the upsert brought the tune back, or replays one that did. The client then sends its copies of the tune's rows again.
+             */
+            revived?: boolean;
             row?: components["schemas"]["TuneRow"] | null;
             /**
              * Status
@@ -2545,6 +2622,11 @@ export interface components {
             id: string;
             /** Reason */
             reason?: string | null;
+            /**
+             * Revivable Tune Id
+             * @description On a stale result, the deleted tune this change is newer than. The client can bring the tune back by sending it again.
+             */
+            revivable_tune_id?: string | null;
             row?: components["schemas"]["UserTuneRow"] | null;
             /**
              * Status
