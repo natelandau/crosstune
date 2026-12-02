@@ -1,13 +1,13 @@
 {
-  "originHash" : "8954cfeedf2f32941165dd9ef869024a1e16a405ece22f3edff726f3709f3d8c",
+  "originHash" : "5ec4399fac2b390f58b105c38aac55afb380605859026ddb842dac998ca822ed",
   "pins" : [
     {
       "identity" : "clerk-ios",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/clerk/clerk-ios",
       "state" : {
-        "revision" : "c82ae3a6dfb8130cdf753ce496aec83856a47b7d",
-        "version" : "1.7.2"
+        "revision" : "0c4daea12d95d02408105a82447cb33172c3c015",
+        "version" : "1.7.4"
       }
     },
     {
