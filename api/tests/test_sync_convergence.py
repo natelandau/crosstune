@@ -31,6 +31,7 @@ from tests.sync_scenarios import (
     Pull,
     Push,
     Step,
+    Sync,
     SyncLog,
     Tick,
     device_skews,
@@ -156,6 +157,40 @@ TRIM_AFTER_SPLIT: list[Step] = [
     Push(device=1),
 ]
 
+# Devices a and b both edit a shared user tune, and b, whose clock runs 1 ms behind, then deletes
+# the tune at a's stamp. b's user tune delete ties with the row the tune delete already removed,
+# and still counts as the musician's own, so a's later revival of the tune leaves it deleted and
+# a replay changes nothing.
+USER_TUNE_DELETE_AT_THE_STORED_STAMP: list[Step] = [
+    Edit(device=0, action="create_tune", pick=0, value=0),
+    Edit(device=0, action="create_user_tune", pick=0, value=0),
+    Push(device=0),
+    Pull(device=1),
+    Edit(device=1, action="set_status", pick=0, value=0),
+    Edit(device=0, action="set_status", pick=0, value=0),
+    Edit(device=1, action="delete_tune_with_recordings", pick=0, value=0),
+    Sync(device=0),
+    Sync(device=1),
+    Edit(device=0, action="edit_tune", pick=0, value=0),
+]
+
+# Device b deletes a tune. Device a, with a later edit of the tune queued, pulls the delete and
+# keeps the tune's rows, then deletes the user tune itself, and its list entry with it. Both sides
+# hold the entry deleted, each at its own stamp.
+DELETE_OF_A_KEPT_USER_TUNE: list[Step] = [
+    Edit(device=0, action="create_tune", pick=0, value=0),
+    Edit(device=0, action="create_user_tune", pick=0, value=0),
+    Edit(device=0, action="create_list", pick=0, value=0),
+    Edit(device=0, action="add_to_list", pick=0, value=0),
+    Push(device=0),
+    Pull(device=1),
+    Edit(device=1, action="delete_tune_with_recordings", pick=0, value=0),
+    Sync(device=1),
+    Edit(device=0, action="edit_tune", pick=0, value=0),
+    Pull(device=0),
+    Edit(device=0, action="delete_user_tune", pick=0, value=0),
+]
+
 
 @dataclass(frozen=True)
 class _Account:
@@ -193,6 +228,11 @@ def _new_account(auth_headers, skews: tuple[timedelta, ...]) -> _Account:
     steps=REVIVABLE_USER_TUNE_BESIDE_A_STALE_TUNE,
 )
 @example(skews=NO_SKEW, steps=EDIT_UNDER_A_LOCALLY_DELETED_TUNE)
+@example(
+    skews=(timedelta(0), timedelta(milliseconds=-1), timedelta(0)),
+    steps=USER_TUNE_DELETE_AT_THE_STORED_STAMP,
+)
+@example(skews=NO_SKEW, steps=DELETE_OF_A_KEPT_USER_TUNE)
 async def test_devices_agree_after_sync(
     client, auth_headers, skews: tuple[timedelta, ...], steps: list[Step]
 ) -> None:

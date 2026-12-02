@@ -1130,7 +1130,7 @@ class ScanRules(RowRules):
 
 
 def delete_applies(delete_at: datetime | None, stored_updated_at: datetime) -> bool:
-    """Whether a delete stamped `delete_at` applies to a live row stamped `stored_updated_at`.
+    """Whether a delete stamped `delete_at` applies to a row stamped `stored_updated_at`.
 
     Call this wherever a delete is judged, or predicted from the stored stamp before it
     runs, so both use the same comparison. Equal stamps apply.

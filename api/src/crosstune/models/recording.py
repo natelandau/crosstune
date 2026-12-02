@@ -256,7 +256,7 @@ class Recording(SyncColumns, Base):
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     # Server-only: the row's updated_at from before the first re-send that wrote it, raised
-    # by a stale edit over the live row, and null after an applied edit, a direct delete, or
+    # by a stale edit, and null after an applied edit, a direct delete, or
     # a stamp move by a change that is not a re-send. A delete of the recording by its own
     # id is judged against it, so a re-send for a tune's revival never outlasts that delete.
     resent_over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
