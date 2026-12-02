@@ -327,9 +327,11 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 ## Dependencies
 
 - `just update` upgrades the uv, pnpm, and Swift packages and the hook
-  versions. Only Dependabot PRs move the Docker image tags in
-  `api/Dockerfile` and `compose.yml` and the GitHub Actions versions. A
-  full update: `just update`, plus those PRs.
+  versions. It leaves the Docker images in `api/Dockerfile` and
+  `compose.yml` and the GitHub Actions versions as they are.
+- A full update: `just update`, then raise those images and actions by
+  hand or merge their Dependabot PRs. An image pinned by digest takes the
+  digest of its new tag, also when the tag stays the same.
 - Dependabot's schedule and cooldown: `.github/dependabot.yml`.
   - Decline one update in a grouped PR: comment
     `@dependabot ignore <dependency>`. Closing a grouped PR declines all
