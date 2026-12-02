@@ -332,6 +332,10 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 - A full update: `just update`, then raise those images and actions by
   hand or merge their Dependabot PRs. An image pinned by digest takes the
   digest of its new tag, also when the tag stays the same.
+- After an update of `web/` packages, `just update` included: run
+  `just web::test-visual`. An icon library can redraw an icon, and
+  `just test` does not compare screenshots. If it fails, look at each
+  diff before you run it with `--update`.
 - Dependabot's schedule and cooldown: `.github/dependabot.yml`.
   - Decline one update in a grouped PR: comment
     `@dependabot ignore <dependency>`. Closing a grouped PR declines all
