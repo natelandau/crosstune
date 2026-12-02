@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from dataclasses import is_dataclass
 from typing import TYPE_CHECKING, Any, get_args
+from urllib.parse import urlsplit
 
+import sentry_sdk
 from pydantic import BaseModel
+from sentry_sdk.consts import OP
 from sentry_sdk.scrubber import DEFAULT_DENYLIST
 from sentry_sdk.utils import iter_event_frames
 from sqlalchemy.engine import Row
@@ -137,6 +140,15 @@ def redacted_repr(value: object) -> str | None:
     return None
 
 
+def _drop_request_query(event: Event) -> None:
+    request = event.get("request")
+    if request:
+        request.pop("query_string", None)
+        url = request.get("url")
+        if isinstance(url, str):
+            request["url"] = url.split("?", maxsplit=1)[0]
+
+
 def before_send(event: Event, _hint: Hint) -> Event:
     """Drop the request's query string, library frames' locals, and quoted input values.
 
@@ -144,12 +156,7 @@ def before_send(event: Event, _hint: Hint) -> Event:
     names no denylist can predict, and a driver or pydantic error message quotes the input
     it rejected.
     """
-    request = event.get("request")
-    if request:
-        request.pop("query_string", None)
-        url = request.get("url")
-        if isinstance(url, str):
-            request["url"] = url.split("?", 1)[0]
+    _drop_request_query(event)
     for frame in iter_event_frames(event):
         if not frame.get("in_app"):
             frame.pop("vars", None)
@@ -158,3 +165,37 @@ def before_send(event: Event, _hint: Hint) -> Event:
         if isinstance(value, str):
             exception["value"] = redact_error_values(value)
     return event
+
+
+def before_send_transaction(event: Event, _hint: Hint) -> Event:
+    """Drop the request's query string and the path of every outbound request's URL.
+
+    An outbound request's span is named for the URL it fetched, which no key scrubber
+    reaches, and resolving a pushed link fetches the user's own link.
+    """
+    _drop_request_query(event)
+    spans = event.get("spans")
+    for span in spans if isinstance(spans, list) else []:
+        if span.get("op") == OP.HTTP_CLIENT:
+            method, _, url = str(span.get("description") or "").partition(" ")
+            origin = urlsplit(url)
+            span["description"] = f"{method} {origin.scheme}://{origin.netloc}"
+    return event
+
+
+TRACE_ID_HEADER = "X-Trace-ID"
+
+
+def trace_id_headers() -> dict[str, str]:
+    """Return the header naming the current request's Sentry trace, for a response to carry.
+
+    Empty when Sentry is not configured, so local runs and tests send no trace.
+
+    Returns:
+        dict[str, str]: `X-Trace-ID` and the 32-hex trace ID, or nothing.
+    """
+    # `is_initialized` also holds for a client started with no DSN, which reports nowhere.
+    if not sentry_sdk.get_client().options.get("dsn"):
+        return {}
+    traceparent = sentry_sdk.get_traceparent()
+    return {TRACE_ID_HEADER: traceparent.split("-", maxsplit=1)[0]} if traceparent else {}

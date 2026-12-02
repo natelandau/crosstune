@@ -202,7 +202,8 @@ let package = Package(
         .testTarget(
             name: "CrosstuneAuthTests",
             dependencies: [
-                "CrosstuneAnalytics", "CrosstuneAPI", "CrosstuneAuth", "CrosstuneStore", "CrosstuneTestSupport",
+                "CrosstuneAnalytics", "CrosstuneAPI", "CrosstuneAuth", "CrosstuneDiagnostics", "CrosstuneStore",
+                "CrosstuneTestSupport",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),

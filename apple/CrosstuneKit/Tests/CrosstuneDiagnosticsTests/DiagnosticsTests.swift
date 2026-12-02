@@ -43,6 +43,18 @@ import Testing
     #expect(sink.warnings == [.cascadedRowsCut(table: "tunes", rowID: "t1", count: 2002)])
 }
 
+@Test(arguments: [
+    (500, "abc" as String?, "API 500, trace abc"),
+    (503, nil, "API 503"),
+])
+func aServerErrorIsABreadcrumbNamingTheStatusAndTrace(status: Int, traceID: String?, message: String) {
+    let crumb = SentrySink.breadcrumb(serverError: status, traceID: traceID)
+
+    #expect(crumb.category == "api")
+    #expect(crumb.level == .error)
+    #expect(crumb.message == message)
+}
+
 @Test func aCascadedRowsCutGoesToSentryAsAWarningNamingTheRowAndCount() {
     let event = SentrySink.event(for: .cascadedRowsCut(table: "tunes", rowID: "t1", count: 2002))
 

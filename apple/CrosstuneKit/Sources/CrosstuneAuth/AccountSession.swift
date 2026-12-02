@@ -121,6 +121,7 @@ public final class AccountSession {
         tokens: ClerkTokens(),
         clientVersion: clientVersion,
         analytics: analytics,
+        diagnostics: diagnostics,
         onUnauthorized: { [weak self] in await self?.sessionRejected() },
         // Not awaited: leaving waits out the sync run whose request is reporting this.
         onAccountDeleted: { [weak self] in
@@ -130,13 +131,15 @@ public final class AccountSession {
         onUpdateRequired: { [weak self] in await self?.updateRequiredByServer() }
     )
 
-    /// The API client ``client`` holds, which reports a created account to `analytics`.
+    /// The API client ``client`` holds, which reports a created account to `analytics` and
+    /// notes each server error for `diagnostics`.
     /// `transport` replaces URLSession in tests.
     static func makeClient(
         origin: URL,
         tokens: any TokenProvider,
         clientVersion: String,
         analytics: AnalyticsClient,
+        diagnostics: DiagnosticsClient = .noop,
         transport: any ClientTransport = URLSessionTransport.crosstune,
         onUnauthorized: @escaping @Sendable () async -> Void,
         onAccountDeleted: @escaping @Sendable () async -> Void,
@@ -145,7 +148,8 @@ public final class AccountSession {
         .crosstune(
             origin: origin, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
             onAccountDeleted: onAccountDeleted, onAccountCreated: { analytics.send(.accountCreated(trial: $0)) },
-            onUpdateRequired: onUpdateRequired, transport: transport)
+            onUpdateRequired: onUpdateRequired,
+            onServerError: { diagnostics.serverError(status: $0, traceID: $1) }, transport: transport)
     }
 
     private let remembered: RememberedUser

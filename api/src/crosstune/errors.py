@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 
+from crosstune.error_reports import trace_id_headers
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -339,10 +341,10 @@ def install_error_handlers(app: FastAPI) -> None:
         # ServerErrorMiddleware sends this response, then re-raises the original
         # exception so Sentry's ASGI integration still captures it. No exception
         # detail is exposed to the caller. ServerErrorMiddleware sits outside NoStore, so
-        # this response sets its own Cache-Control.
+        # this response sets its own Cache-Control and trace header.
         return _problem(
             500,
             "Internal Server Error",
             "An unexpected error occurred",
-            headers={"Cache-Control": "no-store"},
+            headers={"Cache-Control": "no-store", **trace_id_headers()},
         )

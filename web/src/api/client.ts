@@ -11,6 +11,8 @@ export class ApiError extends Error {
     readonly problem: Problem | null,
     /** Whole seconds from a `Retry-After` header, or null when absent or not a number of seconds. */
     readonly retryAfterSeconds: number | null = null,
+    /** The API's Sentry trace for this request, from `X-Trace-ID`, so a report of this error links to the API's. */
+    readonly traceId: string | null = null,
   ) {
     super(problem?.detail ?? `API request failed with status ${status}`)
     this.problemType = problem?.type ?? null
@@ -40,6 +42,9 @@ export class TransferError extends Error {
     super(`Object transfer failed with status ${status}`)
   }
 }
+
+// Names the API's Sentry trace for the request on every response.
+const TRACE_ID_HEADER = 'X-Trace-ID'
 
 // The one call made before anyone is signed in, so it carries no token.
 const REGION_PATH = '/v1/region'
@@ -316,6 +321,7 @@ function apiError(result: ApiResult): ApiError {
     result.response.status,
     isProblem(result.error) ? result.error : null,
     parseRetryAfter(result.response.headers.get('Retry-After')),
+    result.response.headers.get(TRACE_ID_HEADER),
   )
 }
 

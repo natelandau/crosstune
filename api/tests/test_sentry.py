@@ -1,11 +1,13 @@
 """Sentry is initialized only with a DSN and always tagged with the environment."""
 
 import json
+import re
 import sys
 
 import httpx2
 import pytest
 import sentry_sdk
+from fastapi import FastAPI
 from pydantic import BaseModel, ValidationError
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
@@ -16,16 +18,18 @@ from crosstune.billing import withdrawal
 from crosstune.billing.emails import withdrawal_email
 from crosstune.config import Settings
 from crosstune.db.engine import make_engine
-from crosstune.error_reports import before_send, redacted_repr
+from crosstune.error_reports import TRACE_ID_HEADER, before_send, redacted_repr
+from crosstune.errors import install_error_handlers
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
 from crosstune.links.resolve import ResolvedLink
 from crosstune.links.router import SearchResult
-from crosstune.main import create_app
+from crosstune.main import SYNC_TRACES_SAMPLE_RATE, create_app, traces_sampler
 from crosstune.places.budget import DailyLimits
 from crosstune.places.maps import PlaceHit
 from crosstune.sync.rules import RecordingRules
+from crosstune.trace_header import TraceIDHeader
 from tests.fakes import FakeMailer
-from tests.helpers import OEMBED, T1, change, push, recording, uid
+from tests.helpers import OEMBED, T1, change, og_html, push, recording, uid
 
 DSN = "https://key@o1.ingest.sentry.io/1"
 # Kept out of the test body, whose source lines a report carries as context.
@@ -482,6 +486,39 @@ async def test_an_error_in_a_push_write_keeps_pasted_links_out_of_sentry(
 
 
 @pytest.mark.anyio
+async def test_a_sync_timing_names_only_the_host_of_a_pasted_link(
+    live_sentry, client, auth_headers, mock_http, mocker
+) -> None:
+    mocker.patch("crosstune.main.SYNC_TRACES_SAMPLE_RATE", 1.0)
+    mock_http.add("https://tunes.example.com/", httpx2.Response(200, text=og_html("Salt Creek")))
+    tune = uid()
+    await push(
+        client,
+        auth_headers("user_a"),
+        change("tunes", tune, T1, title="X"),
+        change(
+            "recording_links",
+            uid(),
+            T1,
+            tune_id=tune,
+            url="https://tunes.example.com/salt-creek-by-kyle?take=2",
+            provider="other",
+        ),
+    )
+    sentry_sdk.flush()
+
+    transactions = [
+        item.payload.json
+        for envelope in live_sentry.envelopes
+        for item in envelope.items
+        if item.type == "transaction"
+    ]
+    spans = [span for event in transactions for span in event["spans"]]
+    assert any(span["description"] == "GET https://tunes.example.com" for span in spans)
+    assert "salt-creek" not in json.dumps(transactions)
+
+
+@pytest.mark.anyio
 async def test_an_unrecorded_withdrawal_email_keeps_the_address_and_body_out_of_sentry(
     live_sentry, mocker
 ) -> None:
@@ -515,3 +552,55 @@ def test_the_apis_dataclasses_are_redacted_unless_marked_reportable(
     value: object, *, redacted: bool
 ) -> None:
     assert (redacted_repr(value) is not None) is redacted
+
+
+def _trace_app() -> FastAPI:
+    app = FastAPI()
+    install_error_handlers(app)
+    app.add_middleware(TraceIDHeader)
+
+    @app.get("/v1/ok")
+    async def ok() -> dict[str, bool]:
+        return {"ok": True}
+
+    @app.get("/v1/fail")
+    async def fail() -> None:
+        raise RuntimeError
+
+    return app
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("path", ["/v1/ok", "/v1/fail"], ids=["success", "unhandled error"])
+@pytest.mark.parametrize("sentry", [True, False], ids=["sentry", "no sentry"])
+async def test_a_response_names_its_sentry_trace_only_when_sentry_reports(
+    request: pytest.FixtureRequest, *, path: str, sentry: bool
+) -> None:
+    if sentry:
+        request.getfixturevalue("live_sentry")
+    transport = httpx2.ASGITransport(app=_trace_app(), raise_app_exceptions=False)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(path)
+    trace_id = response.headers.get(TRACE_ID_HEADER)
+    if sentry:
+        assert trace_id is not None
+        assert re.fullmatch(r"[0-9a-f]{32}", trace_id)
+    else:
+        assert trace_id is None
+
+
+@pytest.mark.parametrize(
+    ("path", "rate"),
+    [
+        ("/v1/sync/push", SYNC_TRACES_SAMPLE_RATE),
+        ("/v1/sync/pull", SYNC_TRACES_SAMPLE_RATE),
+        ("/v1/syncs", 0.0),
+        ("/v1/region", 0.0),
+    ],
+)
+def test_only_sync_requests_are_sampled_for_timings(path: str, rate: float) -> None:
+    assert traces_sampler({"asgi_scope": {"type": "http", "path": path}}) == rate
+
+
+def test_work_outside_a_request_is_never_sampled() -> None:
+    assert traces_sampler({}) == 0.0

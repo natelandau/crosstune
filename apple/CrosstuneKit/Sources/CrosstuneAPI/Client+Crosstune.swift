@@ -7,6 +7,7 @@ extension Client {
     /// plus the client version and platform on every request, and retries while the API wakes from sleep.
     /// `onAccountCreated` hears whether the request that created the account started a trial.
     /// `onUpdateRequired` runs when the API refuses this build as too old.
+    /// `onServerError` hears the status and API trace ID of every answer of 500 or above.
     /// `transport` replaces URLSession in tests.
     public static func crosstune(
         origin: URL,
@@ -16,12 +17,13 @@ extension Client {
         onAccountDeleted: @escaping @Sendable () async -> Void,
         onAccountCreated: @escaping @Sendable (Bool) async -> Void = { _ in },
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
         transport: any ClientTransport = URLSessionTransport.crosstune
     ) -> Client {
         crosstune(
             origin: origin, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
             onAccountDeleted: onAccountDeleted, onAccountCreated: onAccountCreated,
-            onUpdateRequired: onUpdateRequired, transport: transport,
+            onUpdateRequired: onUpdateRequired, onServerError: onServerError, transport: transport,
             gatewayRetry: GatewayRetryMiddleware())
     }
 
@@ -33,6 +35,7 @@ extension Client {
         onAccountDeleted: @escaping @Sendable () async -> Void,
         onAccountCreated: @escaping @Sendable (Bool) async -> Void = { _ in },
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
         transport: any ClientTransport,
         gatewayRetry: GatewayRetryMiddleware
     ) -> Client {
@@ -48,6 +51,8 @@ extension Client {
                     tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
                     onAccountDeleted: onAccountDeleted, onUpdateRequired: onUpdateRequired),
                 AccountCreatedMiddleware(onAccountCreated: onAccountCreated),
+                // Outside the retries, so only the answer after the last retry is reported.
+                ServerErrorMiddleware(onServerError: onServerError),
                 gatewayRetry,
             ]
         )
