@@ -333,7 +333,15 @@ def install_error_handlers(app: FastAPI) -> None:
             422,
             "Unprocessable Content",
             "Request validation failed",
-            extra={"errors": jsonable_encoder(exc.errors())},
+            # A body can hold NaN or Infinity, which the response's JSON cannot.
+            extra={
+                "errors": jsonable_encoder(
+                    exc.errors(),
+                    custom_encoder={
+                        float: lambda number: number if math.isfinite(number) else str(number)
+                    },
+                )
+            },
         )
 
     @app.exception_handler(Exception)
