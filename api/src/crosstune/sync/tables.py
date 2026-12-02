@@ -118,8 +118,9 @@ class TableSpec:
     absent_parents names the columns that may name a row the server does not hold, such as a
     recording kept on the device until the user subscribes. Code that reads one checks that
     the row exists and is the caller's, since another account may store that id later.
-    unfiled_parents names the columns a push that names a deleted parent stores as null
-    instead of refusing, for rows that outlive their parent's delete. A push whose stored
+    unfiled_parents names the columns a push that names a deleted parent, or one no account
+    holds, stores as null instead of refusing, for rows that outlive their parent's delete.
+    A parent another account holds is still refused. A push whose stored
     row already names that parent is refused as usual: the delete reached that row.
     append_only marks an event table: a row is written once and never edited or deleted.
     pulled is False for a table the main pull leaves out.
@@ -142,10 +143,11 @@ class TableSpec:
     set, so a re-send never outlasts a delete the musician made before it.
     unfiled_from maps one of the table's unfiled columns to the server-only column that
     names the parent whose delete unfiled the row. A parent's cascade and a push stored
-    unfiled under a deleted parent set them. Every other applied write, a delete, and the
-    refile clear them. When the parent comes back live, every live row still unfiled from
-    it is filed under it again, so the musician's filing survives the delete in every push
-    order.
+    unfiled under a deleted or absent parent set them. Every other applied write, a delete,
+    and the refile clear them. When the parent comes back or arrives live, every live row
+    still unfiled from it is filed under it, so the musician's filing survives in every push
+    order. Another account may store an absent parent's id later, so code that reads one
+    checks the owner.
     """
 
     name: TableName
@@ -231,12 +233,12 @@ def unfile_values(spec: TableSpec, column: str) -> dict[str, Any]:
 
 
 def stored_unfiled_values(spec: TableSpec, column: str, parent_id: uuid.UUID) -> dict[str, Any]:
-    """The values a push writes when it stores `column` null because `parent_id` is deleted.
+    """The values a push writes when it stores `column` null because `parent_id` is deleted or absent.
 
     Args:
         spec: The pushed table.
-        column: The unfiled column the push named the deleted parent in.
-        parent_id: The deleted parent.
+        column: The unfiled column the push named the parent in.
+        parent_id: The deleted or absent parent.
     """
     parent_column = spec.unfiled_from.get(column)
     return {} if parent_column is None else {parent_column: parent_id}

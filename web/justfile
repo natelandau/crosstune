@@ -190,10 +190,12 @@ _generate $out:
     pnpm --silent exec prettier --stdin-filepath src/api/vocabulary.ts < "$out/vocabulary.raw.ts" > "$out/vocabulary.ts"
     rm "$out/vocabulary.raw.ts"
 
+# Playwright stays pinned: Chromium 159 crashes when a view transition starts in an iframe, where
+# Vitest runs each browser test. https://issues.chromium.org/issues/588305519
 # Upgrade dependencies within dependabot's ranges
 [group('maintenance')]
 update:
-    pnpm update --latest '!typescript' '!@types/node'
+    pnpm update --latest '!typescript' '!@types/node' '!playwright' '!@playwright/test'
     pnpm update
 
 # Remove build artifacts and caches

@@ -269,6 +269,8 @@ async def _fetch_owned(
 class _ParentRefusal:
     """Why a change's parents refuse it, in which column, and when the parent was deleted.
 
+    parent_absent is true when no account holds the parent, such as a tune a device made and
+    deleted before its first push.
     parent_deleted_at is the parent's first delete, which its cascade stamped on the rows it
     reached. parent_latest_delete_at is the parent tombstone's updated_at, which a repeated
     delete moves. Both are None when the parent is missing or not the caller's.
@@ -278,6 +280,7 @@ class _ParentRefusal:
     column: str
     parent_deleted_at: datetime | None
     parent_latest_delete_at: datetime | None = None
+    parent_absent: bool = False
 
     @property
     def parent_deleted(self) -> bool:
@@ -302,7 +305,8 @@ async def _parents_owned(
         # A null column, such as an unfiled recording's tune, names nothing to own.
         for parent_id in _parent_ids(data.get(column)):
             key = identity_key(target.model, parent_id)
-            if column in spec.absent_parents and key not in session.identity_map:
+            absent = key not in session.identity_map
+            if absent and column in spec.absent_parents:
                 continue
             parent = await _fetch_owned(session, target, parent_id, user_id)
             if parent is None:
@@ -310,6 +314,7 @@ async def _parents_owned(
                     reason=f"{column} does not reference one of your {parent_table}",
                     column=column,
                     parent_deleted_at=None,
+                    parent_absent=absent,
                 )
             if parent.deleted_at is not None and column not in spec.deleted_parents:
                 return _ParentRefusal(
@@ -340,8 +345,8 @@ def _validated(spec: TableSpec, change: Change) -> tuple[dict[str, Any], ChangeR
 class _CheckedChange:
     """A change's validated fields, or why it is refused, and the server-only values it writes.
 
-    unfiled_from holds the values naming each deleted parent the fields were cleared of,
-    for a write stored unfiled under it.
+    unfiled_from holds the values naming each deleted or absent parent the fields were
+    cleared of, for a write stored unfiled under it.
     """
 
     data: dict[str, Any]
@@ -356,9 +361,9 @@ async def _checked(
 
     A write to a row the server holds, refused only because its parent is deleted, comes
     back stale with the stored row. The device missed the delete, and a stale result is
-    the one answer that makes it store the server's row. A deleted parent in one of the
-    table's unfiled columns is cleared instead, unless that parent's delete reached the
-    stored row and the change brings no split to it.
+    the one answer that makes it store the server's row. A deleted or absent parent in one
+    of the table's unfiled columns is cleared instead, unless that parent's delete reached
+    the stored row and the change brings no split to it.
     """
     data, rejection = _validated(spec, change)
     unfiled_from: dict[str, Any] = {}
@@ -474,7 +479,10 @@ async def _stores_unfiled(
     refusal: _ParentRefusal,
     rules: RowRules,
 ) -> bool:
-    """Whether a change refused for a deleted parent is stored with that column null instead.
+    """Whether a change refused for its parent is stored with that column null instead.
+
+    A parent no account holds was deleted before its first push, or arrives in a later one,
+    which files the row under it.
 
     A device that moved the row under the parent never saw the parent's delete, so the
     delete did not reach the row. A stored row that names the parent and was deleted with
@@ -486,7 +494,11 @@ async def _stores_unfiled(
     A row deleted on its own before the parent was not reached, so an edit to it goes
     through last-write-wins like any other.
     """
-    if refusal.parent_deleted_at is None or refusal.column not in spec.unfiled_parents:
+    if refusal.column not in spec.unfiled_parents:
+        return False
+    if refusal.parent_absent:
+        return True
+    if refusal.parent_deleted_at is None:
         return False
     stored = await _fetch_owned(session, spec, change.id, user_id)
     reached_by_parent_delete = (
