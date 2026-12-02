@@ -31,7 +31,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-http-types", from: "1.0.0"),
         .package(url: "https://github.com/clerk/clerk-ios", from: "1.5.6"),
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.11.1"),
-        .package(url: "https://github.com/PostHog/posthog-ios", from: "3.90.0"),
+        .package(url: "https://github.com/PostHog/posthog-ios", from: "4.0.11"),
         .package(url: "https://github.com/RevenueCat/purchases-ios-spm", from: "5.91.0"),
         .package(url: "https://github.com/getsentry/sentry-cocoa", from: "9.30.2"),
         // Constraint only, reached through swift-openapi-urlsession. Built with Swift 6.4, 1.7.0
