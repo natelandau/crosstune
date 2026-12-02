@@ -33,7 +33,8 @@ _VALIDATION_INPUT = re.compile(
 )
 # FastAPI's validation errors print each error as a dict on its own line, input last but
 # for an optional ctx: `{'type': 'int_parsing', 'loc': (...), 'msg': '...', 'input': 'text'}`.
-_ERROR_DICT_INPUT = re.compile(r"('input': ).*(\})$", re.MULTILINE)
+# The error's repr puts the same dicts in one list: `RequestValidationError([{...}, {...}])`.
+_ERROR_DICT_INPUT = re.compile(r"('input': ).*(\}(?:\]\))?)$", re.MULTILINE)
 
 
 _ExcInfo = tuple[type[BaseException], BaseException, TracebackType | None] | tuple[None, None, None]
@@ -124,5 +125,4 @@ def configure_logging(*, debug: bool) -> None:
         # Unset, so these follow the root level rather than uvicorn's own.
         logger.setLevel(logging.NOTSET)
     logging.getLogger("uvicorn.access").addFilter(StripQueryFilter(_ACCESS_URL_INDEX))
-    # A filter on the logger runs before Sentry turns the record into a breadcrumb.
     logging.getLogger("httpx2").addFilter(StripQueryFilter(_OUTBOUND_URL_INDEX))

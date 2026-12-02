@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, get_args
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
-from sentry_sdk.scrubber import EventScrubber
+from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger_for_events
 
 from crosstune import __version__
 from crosstune.analytics.posthog import PostHogPersons
@@ -17,15 +17,15 @@ from crosstune.auth.account_created import AccountCreatedHeader
 from crosstune.auth.jwks import JwksCache
 from crosstune.billing.clients import make_mailer, make_revenuecat, make_stripe
 from crosstune.billing.router import router as billing_router
-from crosstune.body import RequestBodyLimit
+from crosstune.body import API_PREFIX, RequestBodyLimit
 from crosstune.client_versions import RecordedClientVersions
 from crosstune.config import Settings, get_settings
 from crosstune.db.engine import IdlePoolCloser, make_engine, make_sessionmaker
 from crosstune.error_reports import (
+    DATA_COLLECTION,
     IN_APP_PACKAGE,
-    SCRUBBED_KEYS,
     before_send,
-    before_send_transaction,
+    before_send_span,
     redacted_repr,
 )
 from crosstune.errors import install_error_handlers
@@ -265,23 +265,27 @@ def _publish_constants(app: FastAPI) -> None:
     app.openapi = openapi
 
 
-# The share of sync requests whose timings go to Sentry. No other route sends any.
+# The share of requests whose timings go to Sentry: sync's, and every other API route's.
 SYNC_TRACES_SAMPLE_RATE = 0.05
+API_TRACES_SAMPLE_RATE = 0.01
 _SYNC_PREFIX = f"{sync_router.prefix}/"
 
 
 def traces_sampler(sampling_context: dict[str, Any]) -> float:
-    """Pick which requests send their timings to Sentry, so sync speed is seen in production.
+    """Pick which requests send their timings to Sentry, so API speed is seen in production.
 
     Args:
         sampling_context: Sentry's sampling context; a request's carries its ASGI scope.
 
     Returns:
-        float: `SYNC_TRACES_SAMPLE_RATE` for a sync request, 0 for anything else.
+        float: `SYNC_TRACES_SAMPLE_RATE` for a sync request, `API_TRACES_SAMPLE_RATE` for any
+            other API request, and 0 for anything else, such as a health check.
     """
     scope = sampling_context.get("asgi_scope") or {}
     path = scope.get("path", "") if scope.get("type") == "http" else ""
-    return SYNC_TRACES_SAMPLE_RATE if path.startswith(_SYNC_PREFIX) else 0.0
+    if path.startswith(_SYNC_PREFIX):
+        return SYNC_TRACES_SAMPLE_RATE
+    return API_TRACES_SAMPLE_RATE if path.startswith(API_PREFIX) else 0.0
 
 
 def _add_middleware(app: FastAPI) -> None:
@@ -367,15 +371,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(debug=settings.debug)
     if settings.sentry_dsn:
+        # Its request lines name the whole URL, which can be a user's pasted link. The SDK
+        # records each request as a breadcrumb of its own, which is scrubbed.
+        ignore_logger_for_events("httpx2")
+        # Its lines start with the client's address.
+        ignore_logger_for_events("uvicorn.access")
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             release=__version__,
             environment=settings.environment,
             traces_sampler=traces_sampler,
             max_request_body_size="never",
-            event_scrubber=EventScrubber(denylist=SCRUBBED_KEYS, recursive=True),
+            data_collection=DATA_COLLECTION,
             before_send=before_send,
-            before_send_transaction=before_send_transaction,
+            before_send_span=before_send_span,
+            # An ERROR record is an event and INFO ones are its breadcrumbs. `level=None` sends
+            # no log lines to Sentry's own log store.
+            integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+            # A record logged without its exception leaves it out on purpose, and the logging
+            # frame's locals would hold it.
+            attach_stacktrace=False,
+            # Outbound requests reach third parties, the sites of pasted links among them, and
+            # none of them reports to this Sentry organization.
+            trace_propagation_targets=[],
             custom_repr=redacted_repr,
             in_app_include=[IN_APP_PACKAGE],
         )

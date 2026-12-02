@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from crosstune.db.base import next_server_seq
 from crosstune.db.locks import lock_user
 from crosstune.email.resend import MailerRateLimitedError, MailerUnavailableError
+from crosstune.error_reports import account_scope
 from crosstune.inactivity.emails import idempotency_key, warning_email
 from crosstune.inactivity.rules import (
     FIRST_NOTICE,
@@ -204,11 +205,12 @@ async def run_inactivity(
     run = _Pass(sessionmaker, mailer, clerk_users, settings, now, clock)
     changed = 0
     for user_id in await _candidates(sessionmaker, now):
-        try:
-            if await _advance(run, user_id):
-                changed += 1
-        except Exception:
-            log.exception("inactivity pass failed for an account", extra={"user": str(user_id)})
+        with account_scope(user_id):
+            try:
+                if await _advance(run, user_id):
+                    changed += 1
+            except Exception:
+                log.exception("inactivity pass failed for an account", extra={"user": str(user_id)})
     return changed
 
 

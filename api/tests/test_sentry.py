@@ -1,8 +1,10 @@
-"""Sentry is initialized only with a DSN and always tagged with the environment."""
+"""What the API sends to Sentry, and when."""
 
 import json
+import logging
 import re
 import sys
+from collections import deque
 
 import httpx2
 import pytest
@@ -17,19 +19,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from crosstune.billing import withdrawal
 from crosstune.billing.emails import withdrawal_email
 from crosstune.config import Settings
-from crosstune.db.engine import make_engine
-from crosstune.error_reports import TRACE_ID_HEADER, before_send, redacted_repr
+from crosstune.db.base import new_uuid7
+from crosstune.db.engine import make_engine, make_sessionmaker
+from crosstune.error_reports import (
+    TRACE_ID_HEADER,
+    account_scope,
+    before_send,
+    before_send_span,
+    redacted_repr,
+)
 from crosstune.errors import install_error_handlers
+from crosstune.jobs.attempt import MAX_ATTEMPTS
 from crosstune.jobs.media import MediaError, Probe, run_media_tool
+from crosstune.jobs.runner import JobRunner
 from crosstune.links.resolve import ResolvedLink
 from crosstune.links.router import SearchResult
-from crosstune.main import SYNC_TRACES_SAMPLE_RATE, create_app, traces_sampler
+from crosstune.main import (
+    API_TRACES_SAMPLE_RATE,
+    SYNC_TRACES_SAMPLE_RATE,
+    create_app,
+    traces_sampler,
+)
+from crosstune.models import Job
 from crosstune.places.budget import DailyLimits
 from crosstune.places.maps import PlaceHit
 from crosstune.sync.rules import RecordingRules
 from crosstune.trace_header import TraceIDHeader
+from crosstune.vocabulary import JobKind
 from tests.fakes import FakeMailer
-from tests.helpers import OEMBED, T1, change, og_html, push, recording, uid
+from tests.helpers import OEMBED, T1, change, fetch_user_id, og_html, push, recording, uid
 
 DSN = "https://key@o1.ingest.sentry.io/1"
 # Kept out of the test body, whose source lines a report carries as context.
@@ -51,24 +69,145 @@ def test_sentry_is_tagged_with_the_environment(mocker) -> None:
     assert init.call_args.kwargs["dsn"] == DSN
 
 
-def test_sentry_scrubs_email_fields_at_any_depth(mocker) -> None:
-    init = mocker.patch("crosstune.main.sentry_sdk.init")
-    create_app(Settings(sentry_dsn=DSN))
-    scrubber = init.call_args.kwargs["event_scrubber"]
-    frame = {"vars": {"email": "a@example.com", "user": {"email": "b@example.com"}}}
-    event = {"exception": {"values": [{"stacktrace": {"frames": [frame]}}]}}
-    scrubber.scrub_event(event)
-    assert "example.com" not in str(event)
-    assert "password" in scrubber.denylist
+def _frame_report(local_variables: dict) -> dict:
+    frame = {"in_app": True, "vars": local_variables}
+    return {"exception": {"values": [{"stacktrace": {"frames": [frame]}}]}}
 
 
-def test_sentry_scrubs_the_apple_authorization_code_from_a_request_body(mocker) -> None:
-    init = mocker.patch("crosstune.main.sentry_sdk.init")
-    create_app(Settings(sentry_dsn=DSN))
-    scrubber = init.call_args.kwargs["event_scrubber"]
-    event = {"request": {"data": {"apple_authorization_code": "c1-secret"}}}
-    scrubber.scrub_event(event)
-    assert "c1-secret" not in str(event)
+@pytest.mark.parametrize(
+    ("event", "kept_out"),
+    [
+        (
+            {
+                "exception": {
+                    "values": [{"value": "404 for url 'https://x.example/salt-creek?a=1'"}]
+                }
+            },
+            ["salt-creek", "a=1"],
+        ),
+        (
+            {
+                "logentry": {"message": "%s failed", "params": ["https://x.example/salt-creek"]},
+                "extra": {"cause": "404 for url 'https://x.example/salt-creek'"},
+            },
+            ["salt-creek"],
+        ),
+        (
+            {
+                "breadcrumbs": {
+                    "values": [
+                        {
+                            "message": "GET https://x.example/salt-creek",
+                            "data": {"cause": "404 for url 'https://x.example/salt-creek'"},
+                        }
+                    ]
+                }
+            },
+            ["salt-creek"],
+        ),
+        (
+            _frame_report(
+                {
+                    "cause": "invalid input for query argument $1: 'salt creek' (expected int)",
+                    "link": "https://me:pw@x.example/o'brien-reel",
+                    "login": "https://me:first@second@x.example/",
+                }
+            ),
+            ["salt creek", "brien", "pw", "first", "second"],
+        ),
+        (
+            _frame_report({"email": "a@example.com", "user": {"email": "b@example.com"}}),
+            ["example.com"],
+        ),
+        (
+            _frame_report(
+                {
+                    "exc": "RequestValidationError([{'type': 'a', 'input': 'salt creek'}])",
+                    "errors": [{"type": "a", "input": "salt creek"}],
+                }
+            ),
+            ["salt creek"],
+        ),
+        (
+            _frame_report({"clerk_user_id": "user_2abc", "claims": {"sub": "user_2abc"}}),
+            ["user_2abc"],
+        ),
+        (_frame_report({"tries": [{"Proxy-Authorization": "c1-secret"}]}), ["c1-secret"]),
+        ({"request": {"data": {"apple_authorization_code": "c1-secret"}}}, ["c1-secret"]),
+        ({"request": {"headers": {"X-Upload-Token": "c1-secret"}}}, ["c1-secret"]),
+        (_frame_report({"reply": {"refresh_token": "c1-secret"}}), ["c1-secret"]),
+        ({"extra": {"reply": {"password": "c1-secret"}}}, ["c1-secret"]),
+        (
+            {
+                "threads": {
+                    "values": [
+                        {
+                            "stacktrace": {
+                                "frames": [
+                                    {"in_app": True, "vars": {"q": "galax"}},
+                                    {"in_app": False, "vars": {"unlisted": "silver spear"}},
+                                ]
+                            }
+                        }
+                    ]
+                }
+            },
+            ["galax", "silver"],
+        ),
+        (
+            _frame_report(
+                {
+                    "q": "galax",
+                    "query": "silver spear",
+                    "lat": "36.66",
+                    "lon": "-80.92",
+                    "params": {"loc": "36.66,-80.92"},
+                }
+            ),
+            ["galax", "silver", "36.66", "80.92"],
+        ),
+        (
+            {
+                "breadcrumbs": {
+                    "values": [
+                        {
+                            "category": "httplib",
+                            "data": {
+                                "url.full": "https://tunes.example.com/salt-creek?q=galax",
+                                "url.query": "q=galax",
+                                "http.query": "q=galax",
+                                "http.fragment": "36.66",
+                                "url.fragment": "36.66",
+                            },
+                        }
+                    ]
+                }
+            },
+            ["salt-creek", "galax", "36.66"],
+        ),
+    ],
+    ids=[
+        "URL in an error message",
+        "URL in a log message and its extras",
+        "URL in a breadcrumb",
+        "quoted value and URL in a local",
+        "email at any depth",
+        "rejected input",
+        "Clerk ID",
+        "credential in a list",
+        "request body",
+        "request header",
+        "credential inside a longer name",
+        "log extra",
+        "thread frames",
+        "search text and coordinates",
+        "outbound URL breadcrumb",
+    ],
+)
+def test_sentry_scrubs_private_values_from_a_report(event: dict, kept_out: list[str]) -> None:
+    sent = str(before_send(event, {}))
+    for text in kept_out:
+        assert text not in sent
 
 
 def test_sentry_defaults_to_the_development_environment(mocker) -> None:
@@ -89,10 +228,7 @@ def test_sentry_never_sends_request_bodies(mocker) -> None:
     assert init.call_args.kwargs["max_request_body_size"] == "never"
 
 
-def test_sentry_drops_query_strings_from_requests(mocker) -> None:
-    init = mocker.patch("crosstune.main.sentry_sdk.init")
-    create_app(Settings(sentry_dsn=DSN))
-    before_send = init.call_args.kwargs["before_send"]
+def test_sentry_drops_query_strings_from_requests() -> None:
     event = {
         "request": {
             "url": "https://api.example.com/v1/places/search?q=galax",
@@ -102,43 +238,6 @@ def test_sentry_drops_query_strings_from_requests(mocker) -> None:
     sent = before_send(event, {})
     assert "galax" not in str(sent)
     assert sent["request"]["url"] == "https://api.example.com/v1/places/search"
-
-
-def test_sentry_scrubs_search_text_and_coordinates_from_frames(mocker) -> None:
-    init = mocker.patch("crosstune.main.sentry_sdk.init")
-    create_app(Settings(sentry_dsn=DSN))
-    scrubber = init.call_args.kwargs["event_scrubber"]
-    frame = {
-        "vars": {
-            "q": "galax",
-            "query": "silver spear",
-            "lat": "36.66",
-            "lon": "-80.92",
-            "params": {"loc": "36.66,-80.92"},
-        }
-    }
-    event = {"exception": {"values": [{"stacktrace": {"frames": [frame]}}]}}
-    scrubber.scrub_event(event)
-    for text in ("galax", "silver", "36.66", "80.92"):
-        assert text not in str(event)
-
-
-def test_sentry_scrubs_outbound_query_strings_from_breadcrumbs(mocker) -> None:
-    init = mocker.patch("crosstune.main.sentry_sdk.init")
-    create_app(Settings(sentry_dsn=DSN))
-    scrubber = init.call_args.kwargs["event_scrubber"]
-    crumb = {
-        "category": "httplib",
-        "data": {
-            "url": "https://maps-api.apple.com/v1/search",
-            "http.query": "q=galax",
-            "http.fragment": "36.66",
-        },
-    }
-    event = {"breadcrumbs": {"values": [crumb]}}
-    scrubber.scrub_event(event)
-    assert "galax" not in str(event)
-    assert "36.66" not in str(event)
 
 
 class _Captured(Transport):
@@ -193,12 +292,8 @@ def test_sentry_reports_keep_coordinates_and_content_out_of_frame_locals(live_se
         sentry_sdk.capture_exception()
     sentry_sdk.flush()
 
-    (envelope,) = live_sentry.envelopes
-    event = envelope.get_event()
-    assert event is not None
     # Source context quotes this test's own literals, so only the locals are checked.
-    frames = event["exception"]["values"][0]["stacktrace"]["frames"]
-    sent = json.dumps([frame.get("vars") for frame in frames])
+    sent = json.dumps([frame.get("vars") for frame in _frames(live_sentry)])
     assert "<Probe redacted>" in sent
     for text in ("36.66", "80.92", "Galax", "Tommy", "Kyle"):
         assert text not in sent
@@ -217,11 +312,7 @@ async def test_a_media_tool_over_its_output_cap_keeps_the_report_out_of_sentry(
         sentry_sdk.capture_exception()
     sentry_sdk.flush()
 
-    (envelope,) = live_sentry.envelopes
-    event = envelope.get_event()
-    assert event is not None
-    frames = event["exception"]["values"][0]["stacktrace"]["frames"]
-    assert "36.66" not in json.dumps([frame.get("vars") for frame in frames])
+    assert "36.66" not in json.dumps([frame.get("vars") for frame in _frames(live_sentry)])
 
 
 # Recording content a push carries; none of it may reach an error report.
@@ -236,6 +327,14 @@ _CONTENT = {
 _CONTENT_TEXT = ("Joe's kitchen", "Kevin and Ed", "Galax", "36.66", "80.92")
 
 
+def _pasted_link(url: str, provider: str) -> list[dict]:
+    tune = uid()
+    return [
+        change("tunes", tune, T1, title="X"),
+        change("recording_links", uid(), T1, tune_id=tune, url=url, provider=provider),
+    ]
+
+
 async def _push_failing(client, auth_headers, *changes: dict) -> None:
     with pytest.raises(RuntimeError):
         await client.post(
@@ -243,6 +342,13 @@ async def _push_failing(client, auth_headers, *changes: dict) -> None:
             json={"changes": list(changes) or [recording(uid(), **_CONTENT)]},
             headers=auth_headers("user_a"),
         )
+    sentry_sdk.flush()
+
+
+async def _search_failing(app, client, mocker, *, headers: dict, q: str = "galax") -> None:
+    app.state.maps = mocker.Mock(search=mocker.AsyncMock(side_effect=RuntimeError("boom")))
+    with pytest.raises(RuntimeError):
+        await client.get(f"/v1/places/search?q={q}", headers=headers)
     sentry_sdk.flush()
 
 
@@ -269,6 +375,12 @@ def _sent_event(transport: _Captured) -> str:
     return json.dumps(_untimed(_events(transport)))
 
 
+def _assert_kept_out(transport: _Captured, *texts: str) -> None:
+    sent = _sent_event(transport)
+    for text in texts:
+        assert text not in sent
+
+
 def _frames(transport: _Captured) -> list[dict]:
     return [
         frame
@@ -289,9 +401,7 @@ async def test_an_unhandled_push_error_keeps_recording_content_out_of_sentry(
 ) -> None:
     mocker.patch.object(RecordingRules, "prepare", side_effect=RuntimeError("boom"))
     await _push_failing(client, auth_headers)
-    sent = _sent_event(live_sentry)
-    for text in _CONTENT_TEXT:
-        assert text not in sent
+    _assert_kept_out(live_sentry, *_CONTENT_TEXT)
 
 
 @pytest.mark.anyio
@@ -300,9 +410,7 @@ async def test_an_error_in_a_push_write_keeps_recording_content_out_of_sentry(
 ) -> None:
     mocker.patch.object(AsyncSession, "begin_nested", side_effect=RuntimeError("boom"))
     await _push_failing(client, auth_headers)
-    sent = _sent_event(live_sentry)
-    for text in _CONTENT_TEXT:
-        assert text not in sent
+    _assert_kept_out(live_sentry, *_CONTENT_TEXT)
     # The API's own frames keep their locals, redacted where they hold content.
     assert _frame(live_sentry, "_write")["vars"]["change"] == "<Change redacted>"
 
@@ -330,17 +438,12 @@ def test_sentry_keeps_harmless_locals_of_the_apis_own_frames(live_sentry) -> Non
 async def test_an_unhandled_request_error_keeps_the_token_and_query_out_of_sentry(
     live_sentry, app, client, auth_headers, mocker
 ) -> None:
-    app.state.maps = mocker.Mock(search=mocker.AsyncMock(side_effect=RuntimeError("boom")))
     headers = auth_headers("user_a")
     token = headers["Authorization"].removeprefix("Bearer ")
-    with pytest.raises(RuntimeError):
-        await client.get("/v1/places/search?q=fiddlersgrove", headers=headers)
-    sentry_sdk.flush()
+    await _search_failing(app, client, mocker, headers=headers, q="fiddlersgrove")
 
-    sent = _sent_event(live_sentry)
     signature = token.rsplit(".", 1)[1]
-    for text in (token, signature, "Bearer ey", "fiddlersgrove"):
-        assert text not in sent
+    _assert_kept_out(live_sentry, token, signature, "Bearer ey", "fiddlersgrove")
 
 
 @pytest.mark.anyio
@@ -386,10 +489,7 @@ def test_sentry_drops_the_input_from_a_validation_error_message(live_sentry) -> 
     assert _UNKNOWN_PROVIDER_HIT["provider"] not in _sent_event(live_sentry)
 
 
-def test_sentry_scrubs_apple_maps_place_fields_from_frames(mocker) -> None:
-    init = mocker.patch("crosstune.main.sentry_sdk.init")
-    create_app(Settings(sentry_dsn=DSN))
-    scrubber = init.call_args.kwargs["event_scrubber"]
+def test_sentry_scrubs_apple_maps_place_fields_from_frames() -> None:
     result = {
         "coordinate": {"latitude": 36.6612, "longitude": -80.9239},
         "structuredAddress": {"locality": "Galax", "fullThoroughfare": "12 Oldtown Rd"},
@@ -399,30 +499,27 @@ def test_sentry_scrubs_apple_maps_place_fields_from_frames(mocker) -> None:
         "displayLines": ["Rex Theater", "113 E Grayson St, Galax, VA  24333, United States"],
         "location": {"latitude": 36.6612, "longitude": -80.9239},
     }
-    frame = {
-        "vars": {
-            "result": result,
-            "results": [result, suggestion],
-            "coordinate": result["coordinate"],
-            "location": suggestion["location"],
-            "address": result["structuredAddress"],
-            "locality": "Galax",
-            "raw": suggestion["displayLines"],
-            "lines": suggestion["displayLines"],
-            "parts": ["113 E Grayson St", "Galax", "VA"],
-            "town": "Galax, VA",
-            "title": "Rex Theater",
-            "subtitle": "113 E Grayson St, Galax, VA",
-            "stored": "Rex Theater, 113 E Grayson St, Galax, VA",
-            "picked": {"title": "Rex Theater"},
-            "country": "IE",
-            "home": {"name": "Ireland"},
-        }
+    local_variables = {
+        "result": result,
+        "results": [result, suggestion],
+        "coordinate": result["coordinate"],
+        "location": suggestion["location"],
+        "address": result["structuredAddress"],
+        "locality": "Galax",
+        "raw": suggestion["displayLines"],
+        "lines": suggestion["displayLines"],
+        "parts": ["113 E Grayson St", "Galax", "VA"],
+        "town": "Galax, VA",
+        "title": "Rex Theater",
+        "subtitle": "113 E Grayson St, Galax, VA",
+        "stored": "Rex Theater, 113 E Grayson St, Galax, VA",
+        "picked": {"title": "Rex Theater"},
+        "country": "IE",
+        "home": {"name": "Ireland"},
     }
-    event = {"exception": {"values": [{"stacktrace": {"frames": [frame]}}]}}
-    scrubber.scrub_event(event)
+    sent = str(before_send(_frame_report(local_variables), {}))
     for text in ("36.66", "80.92", "Galax", "Oldtown", "Rex", "Grayson", "IE", "Ireland"):
-        assert text not in str(event)
+        assert text not in sent
 
 
 @pytest.mark.anyio
@@ -432,9 +529,7 @@ async def test_an_error_while_settling_a_pushed_place_keeps_coordinates_out_of_s
     mocker.patch("crosstune.sync.rules.matching_place_id", side_effect=RuntimeError("boom"))
     await _push_failing(client, auth_headers)
     assert _frame(live_sentry, "_settle_place")["vars"]
-    sent = _sent_event(live_sentry)
-    for text in _CONTENT_TEXT:
-        assert text not in sent
+    _assert_kept_out(live_sentry, *_CONTENT_TEXT)
 
 
 @pytest.mark.anyio
@@ -454,9 +549,7 @@ async def test_an_error_while_reaching_back_keeps_place_coordinates_out_of_sentr
         )
     sentry_sdk.flush()
     assert _frame(live_sentry, "link_earlier_recordings")["vars"]
-    sent = _sent_event(live_sentry)
-    for text in _CONTENT_TEXT:
-        assert text not in sent
+    _assert_kept_out(live_sentry, *_CONTENT_TEXT)
 
 
 @pytest.mark.anyio
@@ -465,24 +558,13 @@ async def test_an_error_in_a_push_write_keeps_pasted_links_out_of_sentry(
 ) -> None:
     mock_http.add("https://www.youtube.com/oembed", httpx2.Response(200, json=OEMBED))
     mocker.patch.object(AsyncSession, "begin_nested", side_effect=RuntimeError("boom"))
-    tune = uid()
     await _push_failing(
         client,
         auth_headers,
-        change("tunes", tune, T1, title="X"),
-        change(
-            "recording_links",
-            uid(),
-            T1,
-            tune_id=tune,
-            url="https://youtu.be/dQw4w9WgXcQ",
-            provider="youtube",
-        ),
+        *_pasted_link("https://youtu.be/dQw4w9WgXcQ", "youtube"),
     )
     assert _frame(live_sentry, "apply_push")["vars"]
-    sent = _sent_event(live_sentry)
-    for text in ("dQw4w9WgXcQ", OEMBED["title"]):
-        assert text not in sent
+    _assert_kept_out(live_sentry, "dQw4w9WgXcQ", OEMBED["title"])
 
 
 @pytest.mark.anyio
@@ -491,31 +573,184 @@ async def test_a_sync_timing_names_only_the_host_of_a_pasted_link(
 ) -> None:
     mocker.patch("crosstune.main.SYNC_TRACES_SAMPLE_RATE", 1.0)
     mock_http.add("https://tunes.example.com/", httpx2.Response(200, text=og_html("Salt Creek")))
-    tune = uid()
     await push(
         client,
         auth_headers("user_a"),
-        change("tunes", tune, T1, title="X"),
-        change(
-            "recording_links",
-            uid(),
-            T1,
-            tune_id=tune,
-            url="https://tunes.example.com/salt-creek-by-kyle?take=2",
-            provider="other",
-        ),
+        *_pasted_link("https://tunes.example.com/salt-creek-by-kyle?take=2", "other"),
     )
     sentry_sdk.flush()
 
-    transactions = [
-        item.payload.json
+    spans = [
+        span
         for envelope in live_sentry.envelopes
         for item in envelope.items
-        if item.type == "transaction"
+        if item.type == "span"
+        for span in item.payload.json["items"]
     ]
-    spans = [span for event in transactions for span in event["spans"]]
-    assert any(span["description"] == "GET https://tunes.example.com" for span in spans)
-    assert "salt-creek" not in json.dumps(transactions)
+    assert any(span["name"] == "GET https://tunes.example.com" for span in spans)
+    assert "salt-creek" not in json.dumps(spans)
+
+
+@pytest.mark.anyio
+async def test_a_fetched_link_is_sent_no_sentry_trace(
+    live_sentry, client, auth_headers, mock_http
+) -> None:
+    mock_http.add("https://tunes.example.com/", httpx2.Response(200, text=og_html("Salt Creek")))
+    await push(
+        client,
+        auth_headers("user_a"),
+        *_pasted_link("https://tunes.example.com/salt-creek-by-kyle", "other"),
+    )
+    [fetch] = [call for call in mock_http.calls if call.url.host == "tunes.example.com"]
+    assert "sentry-trace" not in fetch.headers
+    assert "baggage" not in fetch.headers
+
+
+def test_a_span_for_a_malformed_url_is_still_scrubbed() -> None:
+    span = {
+        "name": "GET https://[salt-creek",
+        "attributes": {"sentry.op": "http.client", "url.full": "https://[salt-creek"},
+    }
+    assert "salt-creek" not in str(before_send_span(span, {}))
+
+
+def test_a_storage_span_leaves_out_the_object_keys() -> None:
+    span = {
+        "name": "S3.CopyObject",
+        "attributes": {
+            "sentry.op": "object.copy",
+            "aws.s3.key": "account-1/recording",
+            "aws.s3.copy_source": "bucket/account-1/recording",
+            "aws.s3.delete": '{"Objects":[{"Key":"account-1/recording"}]}',
+        },
+    }
+    assert "account-1" not in str(before_send_span(span, {}))
+
+
+def test_an_error_log_reports_an_event_without_the_callers_locals(live_sentry) -> None:
+    def refuse() -> None:
+        unlisted = "provider-reply"
+        logging.getLogger("crosstune.test").error("refused", extra={"size": len(unlisted)})
+
+    refuse()
+    sentry_sdk.flush()
+
+    [event] = _events(live_sentry)
+    assert event["logentry"]["message"] == "refused"
+    assert event["extra"]["size"] == len("provider-reply")
+    assert "threads" not in event
+    assert {item.type for envelope in live_sentry.envelopes for item in envelope.items} == {"event"}
+
+
+@pytest.mark.anyio
+async def test_an_error_after_fetching_a_pasted_link_keeps_the_link_out_of_sentry(
+    live_sentry, client, auth_headers, mock_http, mocker
+) -> None:
+    mock_http.add("https://tunes.example.com/", httpx2.Response(200, text=og_html("Salt Creek")))
+    mocker.patch.object(AsyncSession, "begin_nested", side_effect=RuntimeError("boom"))
+    await _push_failing(
+        client,
+        auth_headers,
+        *_pasted_link("https://tunes.example.com/salt-creek-by-kyle", "other"),
+    )
+    assert "salt-creek" not in _sent_event(live_sentry)
+    [event] = _events(live_sentry)
+    crumbs = [crumb.get("data", {}) for crumb in event["breadcrumbs"]["values"]]
+    assert "https://tunes.example.com" in [crumb.get("url") for crumb in crumbs]
+
+
+@pytest.mark.anyio
+async def test_an_error_report_names_the_account_by_its_internal_id_alone(
+    live_sentry, app, client, auth_headers, mocker
+) -> None:
+    await _search_failing(app, client, mocker, headers=auth_headers("user_a"))
+    user_id = await fetch_user_id(client, auth_headers("user_a"))
+    [event] = _events(live_sentry)
+    assert event["user"] == {"id": str(user_id)}
+
+
+@pytest.mark.anyio
+async def test_a_job_error_names_its_account_and_later_reports_do_not(
+    live_sentry, engine, tmp_path, mocker
+) -> None:
+    user_id = new_uuid7()
+    job = Job(
+        id=new_uuid7(),
+        user_id=user_id,
+        recording_id=new_uuid7(),
+        kind=JobKind.TRANSCODE.value,
+        attempts=MAX_ATTEMPTS + 1,
+    )
+    runner = JobRunner(
+        make_sessionmaker(engine), mocker.AsyncMock(), work_root=tmp_path, settings=Settings()
+    )
+    mocker.patch.object(runner, "_claim", return_value=job)
+    await runner.run_once()
+    logging.getLogger("crosstune.test").error("after the job")
+    sentry_sdk.flush()
+    in_job, after = _events(live_sentry)
+    assert in_job["user"] == {"id": str(user_id)}
+    assert "user" not in after
+
+
+def test_an_error_that_leaves_an_account_scope_is_reported_once_with_its_account(
+    live_sentry,
+) -> None:
+    def fail() -> None:
+        raise RuntimeError
+
+    user_id = new_uuid7()
+    try:
+        with account_scope(user_id):
+            fail()
+    except RuntimeError:
+        logging.getLogger("crosstune.test").exception("pass failed")
+    sentry_sdk.flush()
+    [event] = _events(live_sentry)
+    assert event["user"] == {"id": str(user_id)}
+
+
+@pytest.mark.anyio
+async def test_an_error_report_leaves_out_the_clients_address(
+    live_sentry, app, client, auth_headers, mocker
+) -> None:
+    address = "203.0.113.7"
+    await _search_failing(
+        app,
+        client,
+        mocker,
+        headers={
+            **auth_headers("user_a"),
+            "X-Forwarded-For": address,
+            "X-Envoy-External-Address": address,
+            "X-Client-IP": address,
+            "X-Client-Version": "1.2.3",
+            "X-Railway-Request-Id": "railway-request-1",
+            "User-Agent": "Crosstune/1",
+        },
+    )
+    sent = _sent_event(live_sentry)
+    assert address not in sent
+    assert "Crosstune/1" in sent
+    assert "1.2.3" in sent
+    assert "railway-request-1" in sent
+
+
+def test_an_access_line_keeps_the_clients_address_out_of_sentry(live_sentry) -> None:
+    address = "203.0.113.7"
+    logging.getLogger("uvicorn.access").error(
+        '%s - "%s %s HTTP/%s" %d', f"{address}:0", "GET", "/v1/fail", "1.1", 500
+    )
+    sentry_sdk.capture_message("boom")
+    sentry_sdk.flush()
+    assert address not in _sent_event(live_sentry)
+
+
+def test_sentry_redacts_a_container_past_its_depth_limit(live_sentry) -> None:
+    reply = {"a": {"b": {"c": {"d": {"e": {"email": "kyle.creed@example.com"}}}}}}
+    logging.getLogger("crosstune.test").error("refused", extra={"reply": reply})
+    sentry_sdk.flush()
+    assert "kyle.creed" not in _sent_event(live_sentry)
 
 
 @pytest.mark.anyio
@@ -536,9 +771,9 @@ async def test_an_unrecorded_withdrawal_email_keeps_the_address_and_body_out_of_
     await withdrawal.send_confirmation(mocker.Mock(), FakeMailer(), address, "sub_1", settings)
     sentry_sdk.flush()
     assert _frame(live_sentry, "send_confirmation")["vars"]
-    sent = _sent_event(live_sentry)
-    for text in ("kyle.creed", message.subject, *filter(None, message.text.splitlines())):
-        assert text not in sent
+    _assert_kept_out(
+        live_sentry, "kyle.creed", message.subject, *filter(None, message.text.splitlines())
+    )
 
 
 @pytest.mark.parametrize(
@@ -546,11 +781,11 @@ async def test_an_unrecorded_withdrawal_email_keeps_the_address_and_body_out_of_
     [
         (ResolvedLink("https://youtu.be/x", "youtube", "x", "Angeline", None), True),
         (DailyLimits(per_account=1, team=2), False),
+        ({"email": "a@example.com"}.items(), True),
+        (deque(["a@example.com"]), True),
     ],
 )
-def test_the_apis_dataclasses_are_redacted_unless_marked_reportable(
-    value: object, *, redacted: bool
-) -> None:
+def test_containers_and_unmarked_dataclasses_are_redacted(value: object, *, redacted: bool) -> None:
     assert (redacted_repr(value) is not None) is redacted
 
 
@@ -585,6 +820,10 @@ async def test_a_response_names_its_sentry_trace_only_when_sentry_reports(
     if sentry:
         assert trace_id is not None
         assert re.fullmatch(r"[0-9a-f]{32}", trace_id)
+        sentry_sdk.flush()
+        if path == "/v1/fail":
+            [event] = _events(request.getfixturevalue("live_sentry"))
+            assert event["contexts"]["trace"]["trace_id"] == trace_id
     else:
         assert trace_id is None
 
@@ -594,11 +833,12 @@ async def test_a_response_names_its_sentry_trace_only_when_sentry_reports(
     [
         ("/v1/sync/push", SYNC_TRACES_SAMPLE_RATE),
         ("/v1/sync/pull", SYNC_TRACES_SAMPLE_RATE),
-        ("/v1/syncs", 0.0),
-        ("/v1/region", 0.0),
+        ("/v1/syncs", API_TRACES_SAMPLE_RATE),
+        ("/v1/region", API_TRACES_SAMPLE_RATE),
+        ("/healthz", 0.0),
     ],
 )
-def test_only_sync_requests_are_sampled_for_timings(path: str, rate: float) -> None:
+def test_only_api_requests_are_sampled_for_timings(path: str, rate: float) -> None:
     assert traces_sampler({"asgi_scope": {"type": "http", "path": path}}) == rate
 
 

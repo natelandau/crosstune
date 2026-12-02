@@ -12,6 +12,7 @@ from crosstune.client_versions import CLIENT_VERSION_USER_STATE_KEY
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
+from crosstune.error_reports import name_user
 from crosstune.errors import UnauthorizedError
 from crosstune.models import (
     User,
@@ -89,6 +90,7 @@ async def current_user(request: Request, session: DbSession) -> User:
     if started is not None:
         setattr(request.state, ACCOUNT_CREATED_STATE_KEY, started)
     setattr(request.state, CLIENT_VERSION_USER_STATE_KEY, user.id)
+    name_user(user.id)
     return user
 
 

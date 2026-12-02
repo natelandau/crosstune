@@ -89,6 +89,11 @@
 - A Sentry report redacts every API dataclass unless the class is marked
   `@reportable`. Mark a class only when every field is safe to report: no
   address, link, place, or user text.
+- A Sentry report names an account only by its `users` row ID, never the
+  Clerk ID, an email, or a name. A span names no account.
+- Background work for one account, such as a job or one account's turn in
+  a sweep, runs inside `account_scope`, its error logging included.
+  Otherwise its Sentry reports name no account.
 - The Apple app sends every API request and recording file through
   `URLSession.crosstune`, never `URLSession.shared`. A response in the
   shared URL cache stays on disk after sign-out.

@@ -21,6 +21,7 @@ from crosstune.billing.stripe import StripeUnavailableError
 from crosstune.db.base import utc_now
 from crosstune.db.locks import billing_lock, lock_user
 from crosstune.email.resend import MailerUnavailableError
+from crosstune.error_reports import account_scope
 from crosstune.errors import BillingUnavailableError, WithdrawalRefusedError
 from crosstune.models import Grant, User
 from crosstune.vocabulary import BillingNoticeKind, GrantSource
@@ -132,31 +133,32 @@ async def complete_pending_withdrawals(
         pending = (await session.execute(select(Grant.id, Grant.user_id).where(*PENDING))).all()
     completed = 0
     for grant_id, user_id in pending:
-        async with sessionmaker() as session:
-            try:
-                async with billing_lock(session, user_id, wait=False) as held:
-                    if not held:
-                        # A deletion or withdrawal is finishing this account's billing.
-                        continue
-                    finished = await _finish(
-                        session,
-                        user_id,
-                        grant_id,
-                        stripe=stripe,
-                        revenuecat=revenuecat,
-                        mailer=mailer,
-                        settings=settings,
-                        now=now,
+        with account_scope(user_id):
+            async with sessionmaker() as session:
+                try:
+                    async with billing_lock(session, user_id, wait=False) as held:
+                        if not held:
+                            # A deletion or withdrawal is finishing this account's billing.
+                            continue
+                        finished = await _finish(
+                            session,
+                            user_id,
+                            grant_id,
+                            stripe=stripe,
+                            revenuecat=revenuecat,
+                            mailer=mailer,
+                            settings=settings,
+                            now=now,
+                        )
+                except BillingUnavailableError:
+                    continue  # _finish logged it at ERROR
+                except Exception:
+                    # One grant that fails in an unforeseen way must not hold up the rest.
+                    log.exception(
+                        "could not complete a pending withdrawal",
+                        extra={"user": str(user_id), "grant": str(grant_id)},
                     )
-            except BillingUnavailableError:
-                continue  # _finish logged it at ERROR
-            except Exception:
-                # One grant that fails in an unforeseen way must not hold up the rest.
-                log.exception(
-                    "could not complete a pending withdrawal",
-                    extra={"user": str(user_id), "grant": str(grant_id)},
-                )
-                continue
+                    continue
         completed += finished
     return completed
 
