@@ -1243,11 +1243,15 @@ async def test_a_resent_user_tune_brings_back_only_what_its_tune_delete_removed(
         (("remove", "delete tune", "revive"), False),
         (("delete tune", "revive", "remove"), False),
         (("edit", "delete tune", "revive", "remove"), True),
+        (("delete tune", "revive", "delete tune again", "remove", "revive again"), False),
+        (("delete tune", "revive", "delete tune again", "edit", "remove", "revive again"), True),
     ],
     ids=[
         "removal then tune delete then revival",
         "tune delete then revival then an older removal",
         "edit then tune delete then revival then a removal older than the edit",
+        "older removal between a second tune delete and a second revival",
+        "removal older than an edit that met the second tune delete",
     ],
 )
 async def test_a_user_tune_removal_is_judged_against_the_last_write_before_a_re_send(
@@ -1269,9 +1273,13 @@ async def test_a_user_tune_removal_is_judged_against_the_last_write_before_a_re_
         change("list_items", item_id, T0, list_id=list_id, user_tune_id=us_id),
     )
     revived_at = T2 + timedelta(seconds=10)
-    user_tune = change("user_tunes", us_id, revived_at, tune_id=tune_id, status="known")
-    item = change("list_items", item_id, revived_at, list_id=list_id, user_tune_id=us_id)
-    user_tune["resent"] = item["resent"] = True
+
+    def revival(at: datetime) -> list[dict]:
+        user_tune = change("user_tunes", us_id, at, tune_id=tune_id, status="known")
+        item = change("list_items", item_id, at, list_id=list_id, user_tune_id=us_id)
+        user_tune["resent"] = item["resent"] = True
+        return [change("tunes", tune_id, at, title="Retitled"), user_tune, item]
+
     pushes = {
         "remove": [change("user_tunes", us_id, T1, op="delete")],
         "edit": [
@@ -1280,7 +1288,11 @@ async def test_a_user_tune_removal_is_judged_against_the_last_write_before_a_re_
             )
         ],
         "delete tune": [change("tunes", tune_id, T2, op="delete")],
-        "revive": [change("tunes", tune_id, revived_at, title="Retitled"), user_tune, item],
+        "revive": revival(revived_at),
+        "delete tune again": [
+            change("tunes", tune_id, revived_at + timedelta(seconds=10), op="delete")
+        ],
+        "revive again": revival(revived_at + timedelta(seconds=20)),
     }
 
     for step in steps:
@@ -1294,8 +1306,12 @@ async def test_a_user_tune_removal_is_judged_against_the_last_write_before_a_re_
 
 @pytest.mark.parametrize(
     ("direct_delete_at", "status", "live"),
-    [(T2 + timedelta(seconds=5), "stale", False), (T0, "applied", True)],
-    ids=["newer direct delete", "older direct delete"],
+    [
+        (T2 + timedelta(seconds=5), "stale", False),
+        (T0 + timedelta(seconds=5), "stale", False),
+        (T0, "applied", True),
+    ],
+    ids=["newer direct delete", "direct delete at the edit's stamp", "older direct delete"],
 )
 async def test_a_direct_user_tune_delete_after_its_tune_delete_outlasts_a_resend(
     client,
@@ -1329,6 +1345,35 @@ async def test_a_direct_user_tune_delete_after_its_tune_delete_outlasts_a_resend
     verify_session.expire_all()
     stored = await verify_session.get(UserTune, uuid.UUID(us_id))
     assert (stored.deleted_at is None) is live
+
+
+async def test_a_late_recording_delete_never_moves_a_deleted_recording_stamp_back(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, rec_id = uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Reel"),
+        recording(rec_id, tune_id=tune_id),
+    )
+    resent = recording(rec_id, T1, tune_id=tune_id)
+    resent["resent"] = True
+    await push(client, headers, resent)
+    tune_delete = change("tunes", tune_id, T2, op="delete")
+    tune_delete["cascaded"] = [{"table": "recordings", "id": rec_id}]
+    await push(client, headers, tune_delete)
+
+    await push(
+        client, headers, change("recordings", rec_id, T0 + timedelta(seconds=1), op="delete")
+    )
+    [edited] = await push(client, headers, recording(rec_id, T0 + timedelta(seconds=2)))
+
+    assert edited["status"] == "stale"
+    verify_session.expire_all()
+    stored = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (stored.deleted_at, stored.updated_at) == (T2, T1)
 
 
 async def test_a_list_item_edit_older_than_its_tune_delete_applies_once_the_tune_is_revived(

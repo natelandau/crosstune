@@ -167,8 +167,8 @@ class SimulatedDevice:
         self.resent: set[RowKey] = set()
         # Each row the device holds as a tombstone it stamped itself, while a pull skipped the
         # server's tombstone during a revival: a kept row a failed revival deleted, or a row the
-        # device deleted itself while its tune was held. No later pull carries the server's
-        # tombstone, since the pull cursor is past it.
+        # device deleted itself while its tune was held, before or after that pull. No later pull
+        # carries the server's tombstone, since the pull cursor is past it.
         self.own_tombstones: set[RowKey] = set()
         # The rows of each held tune whose pulled tombstone or unfiling a pull skipped, until the
         # server confirms them or the revival ends.
@@ -387,6 +387,8 @@ class SimulatedDevice:
         stamp = _next_updated_at(row.get("updated_at"), at).isoformat()
         row["deleted_at"] = stamp
         row["updated_at"] = stamp
+        if any(key in kept for kept in self.kept_copies.values()):
+            self.own_tombstones.add(key)
         return stamp
 
     def _tombstone_dependents(self, table: str, id_: str, at: datetime) -> list[dict[str, str]]:
@@ -689,7 +691,6 @@ class SimulatedDevice:
                     row["tune_id"] = None
                 continue
             self._tombstone(key=key, at=at)
-            self.own_tombstones.add(key)
 
     async def pull(self, client: httpx2.AsyncClient, headers: dict[str, str]) -> None:
         """Page the pull from this device's cursor until no page is left, as `applyPullPage` does.

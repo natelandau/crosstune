@@ -137,7 +137,7 @@ class TableSpec:
     resent_over_column names a server-only timestamp column that holds, while set, the
     newest stamp of a write other than a re-send that the row reflects or outlasted. An
     applied re-send sets it to the row's updated_at from before the first re-send. A stale
-    upsert that is not a re-send raises it to its own stamp over a live row. An applied
+    upsert that is not a re-send raises it to its own stamp, over a deleted row too. An applied
     upsert that is not a re-send, a direct delete, and a stamp move by a change that is not
     a re-send clear it. A delete of the row by its own id is judged against it while it is
     set, so a re-send never outlasts a delete the musician made before it.
@@ -286,7 +286,7 @@ def stale_upsert_values(
         resent: Whether the upsert is a re-send.
     """
     column = spec.resent_over_column
-    if column is None or resent or row.deleted_at is not None:
+    if column is None or resent:
         return {}
     resent_over_at: datetime | None = getattr(row, column)
     if resent_over_at is None or resent_over_at >= change_at:
@@ -308,7 +308,7 @@ def stamp_values(spec: TableSpec, *, resent: bool) -> dict[str, Any]:
 
 
 def delete_judged_at(spec: TableSpec, row: SyncedRow) -> datetime:
-    """The stamp a delete of the live `row` by its own id must not be older than to apply.
+    """The stamp a delete of `row` by its own id must not be older than to apply.
 
     The row's updated_at, or the stamp from before a re-send wrote the row while the
     table's resent column holds one.
@@ -321,9 +321,8 @@ def delete_judged_at(spec: TableSpec, row: SyncedRow) -> datetime:
 def direct_delete_values(spec: TableSpec) -> dict[str, Any]:
     """The server-only column values a delete of one of `spec`'s rows by its own id writes.
 
-    A direct delete newer than the stored row writes them over a row already deleted too,
-    so the latest delete decides whether the row's parent removed it and clears a re-send's
-    stamp.
+    A direct delete that takes over from a parent's writes them over a row already deleted
+    too, so it decides whether the row's parent removed it and clears a re-send's stamp.
     """
     return live_values(spec)
 

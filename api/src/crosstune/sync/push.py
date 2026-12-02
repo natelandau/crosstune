@@ -401,9 +401,9 @@ async def _restamp(
     """Write `columns` over a stored row with a new server_seq, and return the row.
 
     Call this for a stamp a change carries that the row's state already reflects, such as
-    a newer updated_at or an earlier created_at, so the result does not depend on which
-    write arrived first. The new server_seq sends the stamp to every device, so each judges
-    later writes the same.
+    a newer updated_at, an earlier created_at, or a deleted row's own delete, so the result
+    does not depend on which write arrived first. The new server_seq sends the stamp to
+    every device, so each judges later writes the same.
     """
     model: Any = spec.model
     return (
@@ -718,6 +718,10 @@ async def _refused_upsert(
     # The client keeps an edit under a revivable parent queued and resends it once it brings
     # the parent back, so the stored row must stay older than the edit for that to apply.
     revivable = getattr(rejection, "revivable_tune_id", None) is not None
+    stored = await _fetch_owned(session, spec, change.id, user_id)
+    if rejection.status == "stale" and stored is not None:
+        # A later delete of the row is judged against this edit too.
+        await _keep_stale_edit(session, spec, change, stored)
     return _RowOutcome(rejection, keeps_stamp=revivable or tombstone is not None)
 
 
@@ -823,13 +827,21 @@ async def _delete_row(
     rules = _rules(session, spec.name, user_id, change, None, access)
     model: Any = spec.model
     if current.deleted_at is not None:
-        # A newer repeated delete rewrites the server-only values, so the latest delete
-        # decides whether the parent removed the row and clears a re-send's stamp.
+        # The row's own delete takes over from its parent's, deleted_at included, since a
+        # deleted_at equal to the parent's reads as the parent's delete. A replay changes
+        # nothing, so it takes no new server_seq.
         own_delete = direct_delete_values(spec)
-        if own_delete and change.updated_at > current.updated_at:
-            current = await _restamp(
-                session, spec, current, updated_at=change.updated_at, **own_delete
-            )
+        written = {
+            "deleted_at": change.updated_at,
+            "updated_at": change.updated_at,
+            **own_delete,
+        }
+        if (
+            own_delete
+            and _own_delete_takes_over(spec, change, current)
+            and any(getattr(current, column) != value for column, value in written.items())
+        ):
+            current = await _restamp(session, spec, current, **written)
         # The cascade already ran at the first delete, so it does not run again.
         await rules.deleted(current)
         return _RowOutcome(_result(spec, change, "applied", current))
@@ -871,6 +883,21 @@ async def _delete_row(
         # runner's purge removes, and a purge has no due time to wake it.
         request_runner_wake(session)
     return _RowOutcome(_result(spec, change, "applied", current))
+
+
+def _own_delete_takes_over(spec: TableSpec, change: Change, current: SyncedRow) -> bool:
+    """Whether a delete of an already deleted row by its own id replaces the delete it holds.
+
+    A table that records whether the parent removed the row judges it as it would the live
+    row, so the two deletes agree in either order. Any other table takes only a newer delete:
+    an older one would move the stamp back, and an older edit could then revive a row whose
+    files the purge removed.
+    """
+    if spec.deleted_by_parent_column is None:
+        return change.updated_at > current.updated_at
+    return delete_applies(
+        delete_at=change.updated_at, stored_updated_at=delete_judged_at(spec=spec, row=current)
+    )
 
 
 def _deleted_locally(change: Change) -> dict[TableName, frozenset[uuid.UUID]] | None:

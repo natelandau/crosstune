@@ -1700,9 +1700,13 @@ async def test_a_newer_split_revives_a_removed_failed_parent_but_not_a_purged_on
         assert stored.deleted_at == T1
 
 
-@pytest.mark.parametrize("by_tune_delete", [True, False], ids=["tune delete", "own delete"])
+@pytest.mark.parametrize(
+    ("by_tune_delete", "own_delete_at"),
+    [(True, None), (False, T1), (True, T1 + timedelta(seconds=1))],
+    ids=["tune delete", "own delete", "tune delete then own delete"],
+)
 async def test_a_new_piece_revives_only_a_parent_a_tune_delete_removed(
-    client, auth_headers, verify_session, *, by_tune_delete: bool
+    client, auth_headers, verify_session, *, by_tune_delete: bool, own_delete_at: datetime | None
 ) -> None:
     parent, piece, tune = uid(), uid(), uid()
     headers = auth_headers("user_a")
@@ -1712,8 +1716,8 @@ async def test_a_new_piece_revives_only_a_parent_a_tune_delete_removed(
         tune_delete = change("tunes", tune, T1, op="delete")
         tune_delete["cascaded"] = [{"table": "recordings", "id": parent}]
         await push(client, headers, tune_delete)
-    else:
-        await push(client, headers, change("recordings", parent, T1, op="delete"))
+    if own_delete_at is not None:
+        await push(client, headers, change("recordings", parent, own_delete_at, op="delete"))
 
     [result] = await push(
         client,
@@ -1724,10 +1728,10 @@ async def test_a_new_piece_revives_only_a_parent_a_tune_delete_removed(
 
     verify_session.expire_all()
     stored = await verify_session.get(Recording, uuid.UUID(parent))
-    if by_tune_delete:
+    if own_delete_at is None:
         assert (stored.deleted_at, stored.tune_id) == (None, None)
     else:
-        assert (stored.deleted_at, stored.tune_id) == (T1, uuid.UUID(tune))
+        assert (stored.deleted_at, stored.tune_id) == (own_delete_at, uuid.UUID(tune))
 
 
 async def test_push_may_narrow_a_split_parent(client, auth_headers, verify_session) -> None:
