@@ -25,6 +25,7 @@ from crosstune.billing.emails import (
 )
 from crosstune.email.layout import to_utc
 from crosstune.email.resend import MailerRateLimitedError, MailerUnavailableError
+from crosstune.error_reports import account_scope
 from crosstune.jobs.schedule import claim_run, next_run
 from crosstune.models import BillingNotice, Grant, User
 from crosstune.vocabulary import BillingNoticeKind, GrantKind, GrantPeriod, GrantSource
@@ -59,6 +60,7 @@ _PAID_SOURCES = (GrantSource.APPLE.value, GrantSource.STRIPE.value)
 class _Notice:
     """One email owed for one subscription, and the row that records it once sent."""
 
+    user_id: uuid.UUID
     kind: BillingNoticeKind
     subscription_id: str
     period_end: datetime | None
@@ -188,14 +190,21 @@ async def _send_confirmations(
     async with sessionmaker() as session:
         rows = (
             await session.execute(
-                select(Grant.external_id, Grant.source, Grant.period, User.email, User.withdrew_at)
+                select(
+                    Grant.user_id,
+                    Grant.external_id,
+                    Grant.source,
+                    Grant.period,
+                    User.email,
+                    User.withdrew_at,
+                )
                 .join(User, User.id == Grant.user_id)
                 .where(which, _kept(now), _not_sent(BillingNoticeKind.CONFIRMATION))
                 .order_by(Grant.created_at)
             )
         ).all()
     owed: list[_Notice] = []
-    for subscription_id, source, period, email, withdrew_at in rows:
+    for user_id, subscription_id, source, period, email, withdrew_at in rows:
         if subscription_id is None or email is None:
             continue  # excluded by the query; narrows the types
         if period is None:
@@ -211,7 +220,15 @@ async def _send_confirmations(
             web_origin=settings.web_origin,
             already_withdrew=withdrew_at is not None,
         )
-        owed.append(_Notice(BillingNoticeKind.CONFIRMATION, subscription_id, None, message))
+        owed.append(
+            _Notice(
+                user_id=user_id,
+                kind=BillingNoticeKind.CONFIRMATION,
+                subscription_id=subscription_id,
+                period_end=None,
+                message=message,
+            )
+        )
     return await _send_all(sessionmaker, mailer, owed, now)
 
 
@@ -233,7 +250,7 @@ async def send_renewal_reminders(
     async with sessionmaker() as session:
         rows = (
             await session.execute(
-                select(Grant.external_id, Grant.source, Grant.expires_at, User.email)
+                select(Grant.user_id, Grant.external_id, Grant.source, Grant.expires_at, User.email)
                 .join(User, User.id == Grant.user_id)
                 .where(
                     _kept(now),
@@ -247,7 +264,7 @@ async def send_renewal_reminders(
             )
         ).all()
     owed: list[_Notice] = []
-    for subscription_id, source, expires_at, email in rows:
+    for user_id, subscription_id, source, expires_at, email in rows:
         if subscription_id is None or expires_at is None or email is None:
             continue  # excluded by the query; narrows the types
         message = renewal_reminder_email(
@@ -257,7 +274,13 @@ async def send_renewal_reminders(
             web_origin=settings.web_origin,
         )
         owed.append(
-            _Notice(BillingNoticeKind.RENEWAL_REMINDER, subscription_id, expires_at, message)
+            _Notice(
+                user_id=user_id,
+                kind=BillingNoticeKind.RENEWAL_REMINDER,
+                subscription_id=subscription_id,
+                period_end=expires_at,
+                message=message,
+            )
         )
     return await _send_all(sessionmaker, mailer, owed, now)
 
@@ -290,7 +313,7 @@ async def _send_withdrawals(
     async with sessionmaker() as session:
         rows = (
             await session.execute(
-                select(Grant.external_id, User.email)
+                select(Grant.user_id, Grant.external_id, User.email)
                 .join(User, User.id == Grant.user_id)
                 .where(
                     _paid(),
@@ -303,11 +326,19 @@ async def _send_withdrawals(
             )
         ).all()
     owed: list[_Notice] = []
-    for subscription_id, email in rows:
+    for user_id, subscription_id, email in rows:
         if subscription_id is None or email is None:
             continue  # excluded by the query; narrows the types
         message = withdrawal_email(to=email, web_origin=settings.web_origin)
-        owed.append(_Notice(BillingNoticeKind.WITHDRAWAL, subscription_id, None, message))
+        owed.append(
+            _Notice(
+                user_id=user_id,
+                kind=BillingNoticeKind.WITHDRAWAL,
+                subscription_id=subscription_id,
+                period_end=None,
+                message=message,
+            )
+        )
     return await _send_all(sessionmaker, mailer, owed, now)
 
 
@@ -323,29 +354,30 @@ async def _send_all(
     """
     sent = 0
     for notice in owed:
-        extra = {"subscription": notice.subscription_id, "kind": notice.kind.value}
-        try:
-            delivered = await _send(mailer, notice)
-        except MailerRateLimitedError:
-            log.warning("Resend rate limited billing notices; the rest wait", extra=extra)
-            break
-        except NoticeNotSentError:
-            log.exception("sending a billing notice failed", extra=extra)
-            continue
-        if not delivered:
-            continue
-        try:
-            async with sessionmaker() as session:
-                await record_notice(
-                    session,
-                    kind=notice.kind,
-                    subscription_id=notice.subscription_id,
-                    period_end=notice.period_end,
-                    sent_at=now,
-                )
-        except SQLAlchemyError:
-            log.exception("could not record a sent billing notice", extra=extra)
-            continue
+        with account_scope(notice.user_id):
+            extra = {"subscription": notice.subscription_id, "kind": notice.kind.value}
+            try:
+                delivered = await _send(mailer, notice)
+            except MailerRateLimitedError:
+                log.warning("Resend rate limited billing notices; the rest wait", extra=extra)
+                break
+            except NoticeNotSentError:
+                log.exception("sending a billing notice failed", extra=extra)
+                continue
+            if not delivered:
+                continue
+            try:
+                async with sessionmaker() as session:
+                    await record_notice(
+                        session,
+                        kind=notice.kind,
+                        subscription_id=notice.subscription_id,
+                        period_end=notice.period_end,
+                        sent_at=now,
+                    )
+            except SQLAlchemyError:
+                log.exception("could not record a sent billing notice", extra=extra)
+                continue
         sent += 1
     return sent
 

@@ -68,11 +68,14 @@ async def test_wrong_method_is_a_problem_details_405(client) -> None:
     assert "Allow" in response.headers
 
 
+@pytest.mark.parametrize("changes", ['"nope"', "NaN"])
 async def test_validation_failure_has_a_string_detail_and_errors_member(
-    client, auth_headers
+    client, auth_headers, changes: str
 ) -> None:
     response = await client.post(
-        "/v1/sync/push", json={"changes": "nope"}, headers=auth_headers("user_a")
+        "/v1/sync/push",
+        content=f'{{"changes": {changes}}}',
+        headers={**auth_headers("user_a"), "Content-Type": "application/json"},
     )
     assert response.status_code == 422
     assert response.headers["content-type"] == PROBLEM_JSON

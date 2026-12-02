@@ -20,6 +20,7 @@ from crosstune.billing.notices import (
 )
 from crosstune.billing.withdrawal import complete_pending_withdrawals
 from crosstune.db.base import utc_now
+from crosstune.error_reports import account_scope
 from crosstune.inactivity.sweep import (
     RUN_EVERY,
     claim_inactivity_run,
@@ -322,7 +323,8 @@ class JobRunner:
         done = await queue_ready_splits(self._sessionmaker)
         job = await self._claim()
         if job is not None:
-            await self._run_job(job)
+            with account_scope(job.user_id):
+                await self._run_job(job)
             done += 1
         # Before the purge, so a parent a failed piece releases is purged in the same pass.
         done += await fail_overdue_pieces(self._sessionmaker, grace=self._piece_grace)
