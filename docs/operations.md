@@ -332,6 +332,10 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 - A full update: `just update`, then raise those images and actions by
   hand or merge their Dependabot PRs. An image pinned by digest takes the
   digest of its new tag, also when the tag stays the same.
+- `just update` keeps each Swift package inside its `Package.swift` range
+  and each uv package inside its `pyproject.toml` range. A full update
+  also compares both with the newest releases and the open Dependabot PRs.
+  Report each major version left behind.
 - After an update of `web/` packages, `just update` included: run
   `just web::test-visual`. An icon library can redraw an icon, and
   `just test` does not compare screenshots. If it fails, look at each
