@@ -1,5 +1,5 @@
 {
-  "originHash" : "8954cfeedf2f32941165dd9ef869024a1e16a405ece22f3edff726f3709f3d8c",
+  "originHash" : "5ec4399fac2b390f58b105c38aac55afb380605859026ddb842dac998ca822ed",
   "pins" : [
     {
       "identity" : "clerk-ios",
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/RevenueCat/purchases-ios-spm",
       "state" : {
-        "revision" : "5f7c6a01399038a20fe568d4c68db66b55865f6c",
-        "version" : "5.103.1"
+        "revision" : "a835ead7b1b0439864e2450e17c08be193aec473",
+        "version" : "5.103.2"
       }
     },
     {
