@@ -199,6 +199,11 @@
   deleted only by its own delete, so a tune delete's `cascaded` never
   names a recording. The server still deletes the recordings an older
   client's tune delete names, or every one when `cascaded` is missing.
+- A recording push that names a tune no account holds is stored unfiled,
+  never `invalid`: a device can delete a tune before its first push, and
+  an `invalid` recording leaves the outbox and never reaches the server.
+  If the tune arrives later, the server files the recording under it. A
+  push that names another account's tune is `invalid`.
 - A tune that another device deleted comes back when a newer edit of the
   tune or of its user tune reaches the server. The device that made the
   edit restores the tune's user tunes, links, list entries, and filed

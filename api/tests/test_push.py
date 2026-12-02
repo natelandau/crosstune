@@ -551,6 +551,72 @@ async def test_a_move_beats_the_delete_of_the_parent_it_left(client, auth_header
     assert moved["row"]["label"] == "Moved"
 
 
+@pytest.mark.parametrize("stored_first", [True, False], ids=["moved", "new"])
+async def test_a_recording_under_a_tune_deleted_before_its_first_push_is_stored_unfiled(
+    client, auth_headers, *, stored_first: bool
+) -> None:
+    headers = auth_headers("user_a")
+    old_tune, unsent_tune, rec_id = uid(), uid(), uid()
+    if stored_first:
+        await push(
+            client,
+            headers,
+            change("tunes", old_tune, T0, title="Old"),
+            recording(rec_id, tune_id=old_tune),
+        )
+
+    [_, kept] = await push(
+        client,
+        headers,
+        change("tunes", unsent_tune, T2, op="delete"),
+        recording(rec_id, T1, tune_id=unsent_tune, label="Kept"),
+    )
+
+    assert kept["status"] == "applied"
+    assert (kept["row"]["deleted_at"], kept["row"]["tune_id"], kept["row"]["label"]) == (
+        None,
+        None,
+        "Kept",
+    )
+
+
+async def test_a_recording_pushed_before_its_tune_is_filed_when_the_tune_arrives(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, rec_id = uid(), uid()
+    await push(client, headers, recording(rec_id, tune_id=tune_id))
+
+    await push(client, headers, change("tunes", tune_id, T0, title="Late"))
+
+    filed = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert filed.tune_id == uuid.UUID(tune_id)
+
+
+async def test_a_recording_under_another_users_tune_is_refused(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    tune_id, rec_id = uid(), uid()
+    await push(client, auth_headers("user_b"), change("tunes", tune_id, T0, title="Theirs"))
+
+    [refused] = await push(client, auth_headers("user_a"), recording(rec_id, tune_id=tune_id))
+
+    assert refused["status"] == "invalid"
+    assert await verify_session.get(Recording, uuid.UUID(rec_id)) is None
+
+
+async def test_a_tune_another_user_stores_files_no_recording_that_waits_for_its_id(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    tune_id, rec_id = uid(), uid()
+    await push(client, auth_headers("user_a"), recording(rec_id, tune_id=tune_id))
+
+    await push(client, auth_headers("user_b"), change("tunes", tune_id, T0, title="Theirs"))
+
+    waiting = await verify_session.get(Recording, uuid.UUID(rec_id))
+    assert (waiting.deleted_at, waiting.tune_id) == (None, None)
+
+
 @pytest.mark.parametrize("deletes_first", [True, False], ids=["deletes first", "move first"])
 async def test_a_move_newer_than_a_tune_delete_that_named_the_recording_keeps_it_unfiled(
     client, auth_headers, verify_session: AsyncSession, *, deletes_first: bool

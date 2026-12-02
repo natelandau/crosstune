@@ -611,6 +611,19 @@ SPLIT_OF_A_WAITING_PIECE = OfflineMerge(
     orders=((0, 1, 2), (0, 2, 1)),
 )
 
+# Device c makes a tune offline, moves a shared recording into it, and deletes it before any push,
+# which unfiles c's copy. The server never stored the tune, so the move lands unfiled.
+MOVE_UNDER_A_TUNE_DELETED_BEFORE_ITS_PUSH = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=2, action="create_tune", pick=0, value=0),
+        Edit(device=2, action="delete_tune", pick=0, value=0),
+        Edit(device=2, action="refile_recording", pick=1, value=1),
+        Edit(device=2, action="delete_tune", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (0, 1, 2)),
+)
+
 ComparableRows = dict[tuple[str, str], dict[str, Any]]
 
 
@@ -780,6 +793,7 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
 @example(merge=BRING_BACK_THEN_DIRECT_USER_TUNE_DELETE)
 @example(merge=NEW_RECORDING_BESIDE_A_BRING_BACK)
 @example(merge=NEW_RECORDING_BESIDE_A_REFUSED_USER_TUNE)
+@example(merge=MOVE_UNDER_A_TUNE_DELETED_BEFORE_ITS_PUSH)
 async def test_offline_edits_merge_the_same_in_any_push_order(
     client, auth_headers, merge: OfflineMerge
 ) -> None:
