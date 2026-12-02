@@ -31,7 +31,7 @@ repos:
         args: [--strict, --config-file, .yamllint.yml]
 
   - repo: "https://github.com/astral-sh/ruff-pre-commit"
-    rev: v0.17.5
+    rev: v0.17.6
     hooks:
       - id: ruff-check
       - id: ruff-format
@@ -50,7 +50,7 @@ repos:
       - id: gitleaks
 
   - repo: "https://github.com/python-jsonschema/check-jsonschema"
-    rev: "0.39.0"
+    rev: "0.40.0"
     hooks:
       - id: check-github-workflows
         args: ["--verbose"]
@@ -61,7 +61,7 @@ repos:
       - id: actionlint
 
   - repo: "https://github.com/zizmorcore/zizmor-pre-commit"
-    rev: v1.32.0
+    rev: v1.33.1
     hooks:
       # The config is named outright because discovery from a git worktree stops at the
       # main checkout.
@@ -82,7 +82,7 @@ repos:
       - id: shellcheck
 
   - repo: "https://github.com/tsvikas/sync-with-uv"
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: sync-with-uv
 
