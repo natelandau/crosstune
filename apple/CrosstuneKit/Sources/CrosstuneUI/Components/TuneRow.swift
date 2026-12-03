@@ -79,12 +79,24 @@ public struct TuneRow: View {
     }
 
     @ViewBuilder private var secondLine: some View {
-        if let line = text.secondLine {
+        if dynamicTypeSize.isAccessibilitySize {
+            // Apart, so a long typed tuning never cuts the app's words after it.
+            ForEach(text.tuningLines.enumerated(), id: \.offset) { _, line in
+                detailLine(line.text, by: line.isTyped ? .person : .app)
+            }
+            detailLine(text.stateLine, by: .app)
+        } else {
+            detailLine(text.secondLine, by: .person)
+        }
+    }
+
+    @ViewBuilder private func detailLine(_ line: String?, by author: RowTextAuthor) -> some View {
+        if let line {
             Text(line)
                 .font(.platform(.subheadline))
                 .monospacedDigit()
                 .foregroundStyle(.textSecondary)
-                .rowLineLimit()
+                .rowLineLimit(author)
         }
     }
 

@@ -37,11 +37,15 @@ public struct SyncBadge: View {
 
     public var body: some View {
         let tone = Self.tone(status)
-        if let action {
-            Chip(.tone(tone), action: action) { Text(status.label) }
-        } else {
-            ChipLabel(status.label, kind: .tone(tone))
+        Group {
+            if let action {
+                Chip(.tone(tone), action: action) { Text(status.label) }
+            } else {
+                ChipLabel(status.label, kind: .tone(tone))
+            }
         }
+        // A toolbar has no room for a second line, and the iPad sidebar's header shows the same badge.
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// A warning while offline, which fixes itself, and while an update is required, which the

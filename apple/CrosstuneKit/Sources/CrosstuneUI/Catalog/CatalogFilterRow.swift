@@ -65,14 +65,26 @@ struct CatalogFilterRow: View {
         /// The filter's storage key, or `archived`.
         let id: String
         let label: String
+        var author = RowTextAuthor.app
         let remove: @Sendable (inout CatalogFilters) -> Void
+    }
+
+    /// Who words a facet's token. A tuning counts as the app's: most are its suggestions, and with
+    /// the instrument's name one needs more lines than a person's text gets.
+    nonisolated private static func author(of facet: CatalogFacet) -> RowTextAuthor {
+        switch facet {
+        case .composer, .learnedFrom, .genre, .tuneType: .person
+        case .key, .mode, .tuning, .timeSignature: .app
+        }
     }
 
     /// Every set sheet filter, in sheet order. A set key shows on its own control.
     nonisolated static func setFilters(_ filters: CatalogFilters) -> [SetFilter] {
         var set = CatalogFacet.all.filter(\.isToken).compactMap { facet in
             filters[facet].map {
-                SetFilter(id: facet.storageKey, label: facet.capsuleLabel($0)) { $0[facet] = nil }
+                SetFilter(id: facet.storageKey, label: facet.capsuleLabel($0), author: author(of: facet)) {
+                    $0[facet] = nil
+                }
             }
         }
         if filters.archived {
@@ -222,7 +234,7 @@ struct CatalogFilterRow: View {
 
     private func tokenViews(_ tokens: [SetFilter]) -> some View {
         ForEach(tokens) { token in
-            RemoveFilterCapsule(label: token.label) { onChange(token.remove) }
+            RemoveFilterCapsule(label: token.label, author: token.author) { onChange(token.remove) }
                 .phoneTransition(RemoveFilterCapsule.insertion)
         }
     }

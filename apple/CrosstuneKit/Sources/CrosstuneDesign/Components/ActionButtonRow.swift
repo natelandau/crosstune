@@ -45,10 +45,14 @@ package struct ActionButtonRow<Content: View>: View {
     /// Columns of one width side by side. Its ideal width gives every column its widest
     /// member's ideal width, so a `ViewThatFits` around it takes the next option as soon as one
     /// label would be squeezed, rather than once the labels' total no longer fits.
-    private struct EqualColumns: Layout {
+    package struct EqualColumns: Layout {
         let spacing: CGFloat
 
-        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        package init(spacing: CGFloat) {
+            self.spacing = spacing
+        }
+
+        package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             guard !subviews.isEmpty else { return .zero }
             let gaps = spacing * CGFloat(subviews.count - 1)
             let width =
@@ -61,7 +65,7 @@ package struct ActionButtonRow<Content: View>: View {
             return CGSize(width: width, height: height ?? 0)
         }
 
-        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             guard !subviews.isEmpty else { return }
             let gaps = spacing * CGFloat(subviews.count - 1)
             let column = max(0, (bounds.width - gaps) / CGFloat(subviews.count))
