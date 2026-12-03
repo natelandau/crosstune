@@ -1,0 +1,21 @@
+{
+  "description": "An iTunes lookup with no results leaves the link untitled.",
+  "input": {
+    "url": "https://music.apple.com/us/album/x/1440935467",
+    "body": {
+      "results": []
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://itunes.apple.com/lookup",
+      "params": {
+        "id": "1440935467"
+      },
+      "kind": "json"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "1440935467"
+  }
+}

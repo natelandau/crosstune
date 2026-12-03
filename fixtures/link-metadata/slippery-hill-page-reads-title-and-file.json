@@ -1,0 +1,17 @@
+{
+  "description": "A Slippery-Hill tune page reads 'tune - artist' and its audio file.",
+  "input": {
+    "url": "https://slippery-hill.com/content/bear-creek-sally-goodin",
+    "body_file": "bear-creek-sally-goodin.html"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/bear-creek-sally-goodin",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Bear Creek Sally Goodin - Bob Holt",
+    "artwork_url": null,
+    "provider_ref": "recordings/bearcreeksallygoodin_bobholt.mp3"
+  }
+}

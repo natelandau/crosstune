@@ -1,0 +1,17 @@
+{
+  "description": "An audio address on another host gives no file.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<audio><source src=\"https://evil.example/system/files/x.mp3\"></audio>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

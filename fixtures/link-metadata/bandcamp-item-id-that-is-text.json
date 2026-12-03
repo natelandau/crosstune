@@ -1,0 +1,17 @@
+{
+  "description": "A Bandcamp item ID that is text gives no item ID.",
+  "input": {
+    "url": "https://fiddler.bandcamp.com/track/sally-ann",
+    "body": "<html><head><meta property=\"og:title\" content=\"Tune\"><meta name=\"bc-page-properties\" content=\"{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:&quot;x&quot;}\"></head></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://fiddler.bandcamp.com/track/sally-ann",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Tune",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

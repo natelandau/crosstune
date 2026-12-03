@@ -1,0 +1,19 @@
+{
+  "description": "An Internet Archive item with an empty result leaves the link untitled.",
+  "input": {
+    "url": "https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b",
+    "body": {
+      "result": {}
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://archive.org/metadata/78_soldiers-joy_sleepy-marlin_gbia0506187b/metadata",
+      "params": {},
+      "kind": "json"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "78_soldiers-joy_sleepy-marlin_gbia0506187b"
+  }
+}

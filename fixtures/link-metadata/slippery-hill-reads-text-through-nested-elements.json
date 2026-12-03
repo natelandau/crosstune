@@ -1,0 +1,17 @@
+{
+  "description": "A tune title split across nested elements reads as one title.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<div class=\"field field--name-field-r-tune-title field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\"><div><span>Sally</span></div> Ann</div></div>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Sally Ann",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "Bandcamp properties that are not JSON give no item ID, and the title still reads.",
+  "input": {
+    "url": "https://fiddler.bandcamp.com/track/sally-ann",
+    "body": "<html><head><meta property=\"og:title\" content=\"Tune\"><meta name=\"bc-page-properties\" content=\"not json\"></head></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://fiddler.bandcamp.com/track/sally-ann",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Tune",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

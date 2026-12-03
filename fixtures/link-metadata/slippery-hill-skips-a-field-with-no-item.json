@@ -1,0 +1,17 @@
+{
+  "description": "A tune field with no item is skipped, so the artist alone is the title.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<div><div class=\"field field--name-field-r-tune-title field--label-inline\"><div class=\"field__label\">Label</div></div><div class=\"field field--name-field-r-source field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\"><span>Bob Holt</span></div></div></div>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Bob Holt",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

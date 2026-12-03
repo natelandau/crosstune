@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -11,19 +10,21 @@ import pytest
 
 from crosstune.links import resolve as resolve_module
 from crosstune.links.fetch import MAX_JSON_BYTES, MAX_PAGE_BYTES
-from crosstune.links.opengraph import PageMeta, parse_open_graph
 from crosstune.links.resolve import resolve_link
 from crosstune.vocabulary import LIMITS
 from tests.helpers import OEMBED, T0, change, og_html, push, uid
+from tests.shared_cases import FIXTURES_ROOT
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+
+    from crosstune.links.opengraph import PageMeta
 
 pytestmark = pytest.mark.anyio
 
 SLIPPERY_HILL_PAGE = "https://www.slippery-hill.com/content/bear-creek-sally-goodin"
 BEAR_CREEK_HTML = (
-    Path(__file__).parent / "fixtures" / "slippery_hill" / "bear-creek-sally-goodin.html"
+    FIXTURES_ROOT / "link-metadata" / "pages" / "bear-creek-sally-goodin.html"
 ).read_text(encoding="utf-8")
 
 ITUNES = {
@@ -39,82 +40,6 @@ OG_HTML = """<html><head><title>fallback</title>
 <meta property="og:title" content="Sally Ann | Fiddler" />
 <meta content="https://f4.bcbits.com/img/a.jpg" property="og:image">
 </head><body></body></html>"""
-
-
-def test_parse_open_graph_prefers_og_title() -> None:
-    assert parse_open_graph(OG_HTML) == PageMeta(
-        title="Sally Ann | Fiddler", image="https://f4.bcbits.com/img/a.jpg", bandcamp_ref=None
-    )
-
-
-def test_parse_open_graph_falls_back_to_title_tag() -> None:
-    assert parse_open_graph("<html><head><title>Just a title</title></head></html>") == PageMeta(
-        title="Just a title", image=None, bandcamp_ref=None
-    )
-
-
-@pytest.mark.parametrize(
-    ("content", "ref"),
-    [
-        ("{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:84352595}", "album:84352595"),
-        ("{&quot;item_type&quot;:&quot;t&quot;,&quot;item_id&quot;:2417374}", "track:2417374"),
-        ("{&quot;item_type&quot;:&quot;b&quot;,&quot;item_id&quot;:1}", None),
-        ("{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:&quot;x&quot;}", None),
-        ("{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:true}", None),
-        ("not json", None),
-        ("[" * 100_000, None),
-    ],
-)
-def test_parse_open_graph_reads_the_bandcamp_item(content: str, ref: str | None) -> None:
-    html = (
-        '<html><head><meta property="og:title" content="Tune">'
-        f'<meta name="bc-page-properties" content="{content}"></head></html>'
-    )
-    meta = parse_open_graph(html)
-    assert meta.bandcamp_ref == ref
-    assert meta.title == "Tune"
-
-
-async def test_youtube_uses_oembed(mock_http) -> None:
-    mock_http.add("https://www.youtube.com/oembed", httpx2.Response(200, json=OEMBED))
-    async with mock_http.client() as client:
-        link = await resolve_link("https://youtu.be/dQw4w9WgXcQ", client, timeout=5.0)
-    assert link.provider == "youtube"
-    assert link.provider_ref == "dQw4w9WgXcQ"
-    assert link.url == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-    assert link.title == OEMBED["title"]
-    assert link.artwork_url == OEMBED["thumbnail_url"]
-
-
-async def test_spotify_uses_oembed(mock_http) -> None:
-    mock_http.add("https://open.spotify.com/oembed", httpx2.Response(200, json=OEMBED))
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp", client, timeout=5.0
-        )
-    assert link.title == OEMBED["title"]
-
-
-async def test_apple_music_uses_itunes_lookup(mock_http) -> None:
-    mock_http.add("https://itunes.apple.com/lookup", httpx2.Response(200, json=ITUNES))
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://music.apple.com/us/album/x/1440935467?i=1440935474", client, timeout=5.0
-        )
-    assert link.title == "Angeline the Baker - Bruce Molsky"
-    assert link.artwork_url == "https://a.mzstatic.com/x.jpg"
-    assert "id=1440935474" in str(mock_http.calls[-1].url)
-
-
-async def test_bandcamp_uses_open_graph(mock_http) -> None:
-    mock_http.add(
-        "https://fiddler.bandcamp.com/track/sally-ann", httpx2.Response(200, text=OG_HTML)
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://fiddler.bandcamp.com/track/sally-ann", client, timeout=5.0
-        )
-    assert link.title == "Sally Ann | Fiddler"
 
 
 async def test_open_graph_reads_no_more_than_the_byte_cap(mock_http, monkeypatch) -> None:
@@ -347,87 +272,6 @@ BANDCAMP_HTML = """<html><head>
 ARCHIVE_ID = "78_soldiers-joy_sleepy-marlin_gbia0506187b"
 
 
-async def test_bandcamp_resolution_stores_the_embed_id(mock_http) -> None:
-    mock_http.add(
-        "https://tylerchilders.bandcamp.com/album/live", httpx2.Response(200, text=BANDCAMP_HTML)
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://tylerchilders.bandcamp.com/album/live", client, timeout=5.0
-        )
-    assert link.provider == "bandcamp"
-    assert link.provider_ref == "album:84352595"
-    assert link.title == "Live On Red Barn Radio II, by Tyler Childers"
-
-
-async def test_tidal_uses_open_graph(mock_http) -> None:
-    mock_http.add(
-        "https://tidal.com/track/45670321",
-        httpx2.Response(200, text=og_html("The Doc Watson Family &amp; Doc Watson - Ground Hog")),
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link("https://tidal.com/track/45670321/u", client, timeout=5.0)
-    assert link.provider == "tidal"
-    assert link.provider_ref == "track:45670321"
-    assert link.url == "https://tidal.com/track/45670321"
-    assert link.title == "The Doc Watson Family & Doc Watson - Ground Hog"
-
-
-async def test_internet_archive_uses_the_metadata_api(mock_http) -> None:
-    mock_http.add(
-        f"https://archive.org/metadata/{ARCHIVE_ID}/metadata",
-        httpx2.Response(
-            200, json={"result": {"title": "SOLDIER'S JOY", "creator": "SLEEPY MARLIN"}}
-        ),
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            f"https://archive.org/details/{ARCHIVE_ID}/file.flac", client, timeout=5.0
-        )
-    assert link.provider == "internet_archive"
-    assert link.provider_ref == ARCHIVE_ID
-    assert link.url == f"https://archive.org/details/{ARCHIVE_ID}"
-    assert link.title == "SOLDIER'S JOY - SLEEPY MARLIN"
-    assert link.artwork_url == f"https://archive.org/services/img/{ARCHIVE_ID}"
-
-
-async def test_internet_archive_takes_the_first_of_array_fields(mock_http) -> None:
-    mock_http.add(
-        f"https://archive.org/metadata/{ARCHIVE_ID}/metadata",
-        httpx2.Response(200, json={"result": {"title": ["Soldier's Joy", "Alternate"]}}),
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link(f"https://archive.org/details/{ARCHIVE_ID}", client, timeout=5.0)
-    assert link.title == "Soldier's Joy"
-
-
-@pytest.mark.parametrize(
-    "body", [{"result": {}}, {"error": f"Couldn't locate item '{ARCHIVE_ID}'"}]
-)
-async def test_internet_archive_yields_nothing_for_a_missing_item(mock_http, body) -> None:
-    mock_http.add(
-        f"https://archive.org/metadata/{ARCHIVE_ID}/metadata", httpx2.Response(200, json=body)
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link(f"https://archive.org/details/{ARCHIVE_ID}", client, timeout=5.0)
-    assert link.title is None
-    assert link.artwork_url is None
-
-
-@pytest.mark.parametrize(
-    "response",
-    [httpx2.Response(500), httpx2.Response(200, json=["not", "an", "object"])],
-    ids=["server error", "non-object json"],
-)
-async def test_internet_archive_failure_yields_no_title_or_artwork(mock_http, response) -> None:
-    mock_http.add(f"https://archive.org/metadata/{ARCHIVE_ID}/metadata", response)
-    async with mock_http.client() as client:
-        link = await resolve_link(f"https://archive.org/details/{ARCHIVE_ID}", client, timeout=5.0)
-    assert link.provider_ref == ARCHIVE_ID
-    assert link.title is None
-    assert link.artwork_url is None
-
-
 async def test_bandcamp_page_failure_yields_no_title_or_ref(mock_http) -> None:
     mock_http.add("https://tylerchilders.bandcamp.com/album/live", httpx2.Response(500))
     async with mock_http.client() as client:
@@ -588,29 +432,6 @@ async def test_push_holds_no_connection_while_it_resolves_links(
     assert seen == [0]
 
 
-async def test_slippery_hill_page_resolves_title_and_ref(mock_http) -> None:
-    mock_http.add(SLIPPERY_HILL_PAGE, httpx2.Response(200, text=BEAR_CREEK_HTML))
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://slippery-hill.com/content/bear-creek-sally-goodin", client, timeout=5.0
-        )
-    assert link.url == SLIPPERY_HILL_PAGE
-    assert link.provider == "slippery_hill"
-    assert link.provider_ref == "recordings/bearcreeksallygoodin_bobholt.mp3"
-    assert link.title == "Bear Creek Sally Goodin - Bob Holt"
-
-
-async def test_slippery_hill_file_url_is_not_fetched(mock_http) -> None:
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://www.slippery-hill.com/system/files/recordings/x.mp3", client, timeout=5.0
-        )
-    assert link.provider == "slippery_hill"
-    assert link.provider_ref == "recordings/x.mp3"
-    assert link.title is None
-    assert not any("slippery-hill" in str(call.url) for call in mock_http.calls)
-
-
 async def test_slippery_hill_page_failure_yields_no_title_or_ref(mock_http) -> None:
     mock_http.add(SLIPPERY_HILL_PAGE, httpx2.Response(403))
     async with mock_http.client() as client:
@@ -640,18 +461,6 @@ async def test_push_stores_the_slippery_hill_ref(client, auth_headers, mock_http
     assert row["title"] == "Bear Creek Sally Goodin - Bob Holt"
 
 
-async def test_resolved_title_is_cut_to_the_column_width(mock_http) -> None:
-    mock_http.add(
-        "https://fiddler.bandcamp.com/track/sally-ann",
-        httpx2.Response(200, text=og_html("x" * 400)),
-    )
-    async with mock_http.client() as client:
-        link = await resolve_link(
-            "https://fiddler.bandcamp.com/track/sally-ann", client, timeout=5.0
-        )
-    assert link.title == "x" * LIMITS["recording_links"]["title"]
-
-
 async def test_push_enriches_a_link_whose_page_title_is_overlong(
     client, auth_headers, mock_http
 ) -> None:
@@ -675,19 +484,6 @@ async def test_push_enriches_a_link_whose_page_title_is_overlong(
     )
     assert results[1]["status"] == "applied"
     assert results[1]["row"]["title"] == "x" * LIMITS["recording_links"]["title"]
-
-
-async def test_slippery_hill_page_with_an_overlong_file_path_resolves_no_ref(mock_http) -> None:
-    long_path = f"recordings/{'a' * 200}.mp3"
-    html = (
-        "<html><head><title>Long | Slippery Hill</title></head><body>"
-        f'<audio src="/system/files/{long_path}"></audio></body></html>'
-    )
-    mock_http.add(SLIPPERY_HILL_PAGE, httpx2.Response(200, text=html))
-    async with mock_http.client() as client:
-        link = await resolve_link(SLIPPERY_HILL_PAGE, client, timeout=5.0)
-    assert link.provider == "slippery_hill"
-    assert link.provider_ref is None
 
 
 async def test_a_page_that_never_finishes_resolves_untitled_within_its_deadline(mock_http) -> None:

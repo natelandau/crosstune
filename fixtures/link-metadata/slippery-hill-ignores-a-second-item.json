@@ -1,0 +1,17 @@
+{
+  "description": "Only a field's first item is read.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<div class=\"field field--name-field-r-tune-title\"><div class=\"field__item\">First</div><div class=\"field__item\">Second</div></div>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "First",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

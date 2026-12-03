@@ -1,0 +1,17 @@
+{
+  "description": "A Bandcamp album page gives its item ID from bc-page-properties.",
+  "input": {
+    "url": "https://tylerchilders.bandcamp.com/album/live",
+    "body": "<html><head>\n<meta property=\"og:title\" content=\"Live On Red Barn Radio II, by Tyler Childers\">\n<meta name=\"bc-page-properties\" content=\"{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:84352595}\">\n</head></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://tylerchilders.bandcamp.com/album/live",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Live On Red Barn Radio II, by Tyler Childers",
+    "artwork_url": null,
+    "provider_ref": "album:84352595"
+  }
+}

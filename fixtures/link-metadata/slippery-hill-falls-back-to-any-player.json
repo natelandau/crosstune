@@ -1,0 +1,17 @@
+{
+  "description": "Without an uploaded file field, any player's file is used.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<audio><source src=\"/system/files/recordings/only.mp3\"></audio>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "recordings/only.mp3"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "description": "The uploaded file's player wins over another player on the page.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<audio><source src=\"/system/files/recordings/related.mp3\"></audio><div class=\"field field--name-field-r-uploaded-file\"><div class=\"field__item\"><audio><source src=\"/system/files/recordings/main.mp3\"></audio></div></div>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "recordings/main.mp3"
+  }
+}

@@ -368,6 +368,17 @@
         "web/src/features/links/detect.shared.test.ts"
       ],
       "apple_suites": []
+    },
+    "link-metadata": {
+      "sources": [
+        "api/src/crosstune/links/resolve.py",
+        "api/src/crosstune/links/opengraph.py",
+        "api/src/crosstune/links/slippery_hill.py"
+      ],
+      "readers": [
+        "api/tests/test_link_metadata_shared.py"
+      ],
+      "apple_suites": []
     }
   }
 }

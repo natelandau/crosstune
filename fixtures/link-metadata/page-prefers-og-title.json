@@ -1,0 +1,17 @@
+{
+  "description": "A page's og:title wins over its title tag, and og:image is the artwork.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<html><head><title>fallback</title>\n<meta property=\"og:title\" content=\"Sally Ann | Fiddler\" />\n<meta content=\"https://f4.bcbits.com/img/a.jpg\" property=\"og:image\">\n</head><body></body></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Sally Ann | Fiddler",
+    "artwork_url": "https://f4.bcbits.com/img/a.jpg",
+    "provider_ref": null
+  }
+}

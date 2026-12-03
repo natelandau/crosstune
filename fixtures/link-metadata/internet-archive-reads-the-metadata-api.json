@@ -1,0 +1,22 @@
+{
+  "description": "An Internet Archive item reads 'title - creator' from its metadata and gets the item's image as artwork.",
+  "input": {
+    "url": "https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b/file.flac",
+    "body": {
+      "result": {
+        "title": "SOLDIER'S JOY",
+        "creator": "SLEEPY MARLIN"
+      }
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://archive.org/metadata/78_soldiers-joy_sleepy-marlin_gbia0506187b/metadata",
+      "params": {},
+      "kind": "json"
+    },
+    "title": "SOLDIER'S JOY - SLEEPY MARLIN",
+    "artwork_url": "https://archive.org/services/img/78_soldiers-joy_sleepy-marlin_gbia0506187b",
+    "provider_ref": "78_soldiers-joy_sleepy-marlin_gbia0506187b"
+  }
+}

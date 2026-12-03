@@ -1,0 +1,17 @@
+{
+  "description": "A file path longer than an item ID holds gives no file.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<html><head><title>Long | Slippery Hill</title></head><body><audio src=\"/system/files/recordings/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3\"></audio></body></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Long | Slippery Hill",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 import httpx2
@@ -23,10 +22,12 @@ from crosstune.models import Job, Recording, User
 from crosstune.storage.store import upload_key
 from crosstune.vocabulary import LIMITS, JobKind
 from tests.fakes import FakeObjectStore
+from tests.shared_cases import FIXTURES_ROOT
 from tests.test_jobs import add_recording, grant_premium, make_user
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+    from pathlib import Path
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,9 +38,7 @@ pytestmark = pytest.mark.anyio
 
 PAGE = "https://www.slippery-hill.com/content/bear-creek-sally-goodin"
 FILE = "https://www.slippery-hill.com/system/files/recordings/bearcreeksallygoodin_bobholt.mp3"
-PAGE_HTML = (
-    Path(__file__).parent / "fixtures" / "slippery_hill" / "bear-creek-sally-goodin.html"
-).read_text()
+PAGE_HTML = (FIXTURES_ROOT / "link-metadata" / "pages" / "bear-creek-sally-goodin.html").read_text()
 AUDIO = b"ID3" + b"\x00" * 2048
 
 
