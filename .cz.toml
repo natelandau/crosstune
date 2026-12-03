@@ -6,6 +6,8 @@
     changelog_file           = "CHANGELOG.md"
     name                     = "cz_conventional_commits"
     tag_format               = "v$version"
+    # Site releases have their own tags (`just site::release`).
+    ignored_tag_formats      = ["site-*"]
     update_changelog_on_bump = true
     version                  = "1.8.1"
     version_provider         = "commitizen"
