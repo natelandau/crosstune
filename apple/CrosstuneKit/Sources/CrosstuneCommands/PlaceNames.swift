@@ -127,15 +127,18 @@ public enum PlaceNames {
         return joined([neighborhood, town])
     }
 
-    /// The town the mailing address names: the sub-locality when a formatted line starts with it,
-    /// else the locality. Apple Maps sets every New York City borough's locality to New York and
-    /// puts the borough, the town on its mail, in the sub-locality. Elsewhere a sub-locality is a
-    /// neighborhood the address leaves out.
+    /// The town the mailing address names: the sub-locality when one comma-separated part of the
+    /// address equals it, else the locality. Apple Maps sets every New York City borough's
+    /// locality to New York and puts the borough, the town on its mail, in the sub-locality.
+    /// Elsewhere a sub-locality is a neighborhood the address leaves out.
     private static func mailingTown(_ place: PlaceAddress) -> String? {
         let locality = text(place.locality)
         guard let sub = text(place.subLocality), let lines = place.formattedAddressLines else { return locality }
-        let prefix = "\(sub),".lowercased()
-        let named = lines.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix(prefix) }
+        let named = lines.contains { line in
+            line.split(separator: ",").contains {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(sub) == .orderedSame
+            }
+        }
         return named ? sub : locality
     }
 

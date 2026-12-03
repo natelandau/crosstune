@@ -333,7 +333,11 @@ def _town(result: Mapping[str, object]) -> str | None:
 
 
 def _mailing_town(address: Mapping[str, object], lines: object) -> str | None:
-    """The town the mailing address names: the `subLocality` when a formatted line starts with it.
+    """The town the mailing address names: the `subLocality` when the address names it.
+
+    The address names it when one comma-separated part of a formatted line equals it. Apple
+    Maps' server writes the town on a line of its own and MapKit writes the whole address on
+    one line, and the rule reads both the same way.
 
     Apple Maps sets `locality` to New York for every borough and puts the borough, the town on
     the mailing address, in `subLocality`. Elsewhere `subLocality` is a neighborhood the
@@ -344,8 +348,10 @@ def _mailing_town(address: Mapping[str, object], lines: object) -> str | None:
     if not town or not isinstance(lines, list):
         return locality
     named = any(
-        isinstance(line, str) and line.strip().casefold().startswith(f"{town},".casefold())
+        part.strip().casefold() == town.casefold()
         for line in lines
+        if isinstance(line, str)
+        for part in line.split(",")
     )
     return town if named else locality
 
