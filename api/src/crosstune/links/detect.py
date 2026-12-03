@@ -116,7 +116,7 @@ def _apple_music_ref(parts: ParseResult) -> str | None:
     if "i" in query:
         return query["i"][0]
     last = parts.path.rstrip("/").rsplit("/", 1)[-1]
-    return last if last.isdigit() else None
+    return last if last.isascii() and last.isdigit() else None
 
 
 def _is_bandcamp(host: str) -> bool:
