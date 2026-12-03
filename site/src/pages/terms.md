@@ -7,7 +7,7 @@ path: /terms
 
 # Terms of use
 
-Last updated: 2026-10-17
+Last updated: 2026-12-03
 
 These terms are an agreement between you and Nathaniel Landau, an individual in New York in the United States, who runs Crosstune. In these terms, "we" and "us" mean Nathaniel Landau, and "Crosstune" means this site, the web app, and the Crosstune apps for iPhone, iPad, and Mac.
 
@@ -88,13 +88,7 @@ Crosstune links to and plays from other services, such as YouTube, Spotify, Appl
 
 ## Crosstune Premium
 
-Crosstune is free to use. Crosstune Premium is a paid subscription that adds recordings that play on every device, practice mode, scans, and 3 GB of storage. The [pricing section](/#pricing) shows the features and the prices for each plan.
-
-### Free trial
-
-Every new account gets 30 days of Premium for free, with 100 MB of storage. The trial needs no card and never turns into a paid subscription. When the trial ends, your account becomes a Free account.
-
-If you subscribe during the trial, billing starts on the day you subscribe. The rest of the trial is not added to your subscription.
+Crosstune is free to use. A Free account holds 5 recordings at a time and 100 MB of synced storage for recordings and scans together. Crosstune Premium is a paid subscription with unlimited recordings, within 3 GB of synced storage for recordings and scans together. The [pricing section](/#pricing) shows the features and the prices for each plan.
 
 ### Where you buy
 
@@ -139,7 +133,7 @@ To withdraw, use Withdraw for a full refund on the Plan page of the web app, or 
 
 ### When Premium ends
 
-When a trial or a subscription ends, your account becomes a Free account. You keep everything that you made, and an export always includes every recording and scan. Until you subscribe again, recordings do not play and scans do not open in the app. Lists still open and play their links. You cannot add more than the Free limits allow until you subscribe again.
+When a subscription ends, or Premium that we gave you for free ends, your account becomes a Free account. You keep everything that you made, and an export always includes every recording and scan. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. Lists still open and play their links. You cannot add more than the Free limits allow until there is room or you subscribe again.
 
 If an account is not on Premium and no device syncs it for 12 months, we delete its recordings and scans. We send two emails before we delete them, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
 

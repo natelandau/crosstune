@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -31,7 +31,7 @@ Nathaniel Landau is the controller of the personal data described here, which me
 
 - Your email address. Clerk holds it for sign-in, and we keep a copy in our database so we can contact you about your account.
 - If you sign in with Google or Apple, the name and profile details they share. If you use Apple's Hide My Email, we receive a private relay address instead of your real one.
-- When you created your account, when a device last synced it, and your plan, trial, and subscription status.
+- When you created your account, when a device last synced it, and your plan and subscription status.
 
 ### Your catalog
 
@@ -147,7 +147,7 @@ We may also disclose data if the law requires it, to protect someone's safety, o
 
 ## Data on your devices
 
-The app stores your full catalog on your own devices so that it works offline. When you sign out, the app deletes that copy from the device. If some of your changes or scans have not uploaded yet, the app does not sign out until they have, so that nothing is lost. Your appearance and similar device preferences stay on the device. On iPhone and iPad, a new recording can be part of your device backup until it uploads.
+The app stores your full catalog on your own devices so that it works offline. When you sign out, the app deletes that copy from the device. If some of your changes, recordings, or scans have not uploaded yet, the app does not sign out until they upload or you delete them. Your appearance and similar device preferences stay on the device. On iPhone and iPad, a new recording can be part of your device backup until it uploads.
 
 ## Usage analytics
 
@@ -155,7 +155,7 @@ This site, the web app, and the iPhone, iPad, and Mac apps send usage analytics 
 
 PostHog receives each request's IP address and uses it to estimate your approximate location, which is your country and city. It also receives which pages and features you use, and your device and software details. On this site, those details are your browser, operating system, screen size, time zone, and the page that referred you. In the web app, they are your browser, operating system, screen size, language, time zone, and the app version, and whether you use a phone, tablet, or computer and run the app installed or in a browser tab. In the iPhone, iPad, and Mac apps, they are your device model, operating system version, screen size, language, time zone, whether you are on Wi-Fi or cellular, and the app version. The apps also report whether assistive features, such as VoiceOver, are on. They never report what those features read. The apps also report when you install, update, open, and leave them.
 
-The web app and the apps also report counts and choices that describe your use without its content: when you signed up, your catalog size and storage used in rough ranges, which tune details you fill in, your settings, and when you view Premium, start a purchase, or complete one.
+The web app and the apps also report counts and choices that describe your use without its content: when you signed up, your catalog size and storage used in rough ranges, which tune details you fill in, your settings, when you reach the Free plan's recording limit, and when you view Premium, start a purchase, or complete one.
 
 On this site, visits are counted without cookies, and the analytics are not linked to an account. When you click a Create account button, the site records which button you clicked, with the page that referred you and any campaign tags from the link. That record is not linked to the account you create. The site also records your clicks and how fast its pages load. The site has no switch to turn them off, but a content blocker stops them.
 
@@ -216,7 +216,7 @@ Open Settings in the app and delete your account. This deletes your account, you
 
 ## Storage limit
 
-Premium accounts hold 3 GB of recordings and scans together, and a trial holds 100 MB. Free accounts cannot add recordings or scans.
+Premium accounts hold 3 GB of recordings and scans together. Free accounts hold 100 MB, and 5 recordings at a time. If an account holds more than its plan allows, we do not delete files because of that limit. New files that do not fit stay on your device until there is room or you subscribe.
 
 ## Inactive accounts
 

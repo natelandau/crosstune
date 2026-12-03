@@ -20,6 +20,8 @@ design rules in `docs/design*.md` do not apply here.
   scroll-linked transforms. A demo plays only while it is in view.
 - Coral is the brand color and can be used freely; the app's color rules do not
   bind the page.
+- Site copy can say "song", and says "song list", never "tune list". This
+  overrides "Tune, never song" in the root `CLAUDE.md`. Code keeps "tune".
 - The app calls them scans, never notation. A test fails on "notation".
 - The hero's and the closing band's calls to action carry "Already have an
   account? Sign in", and Sign in stays in the nav at every width.

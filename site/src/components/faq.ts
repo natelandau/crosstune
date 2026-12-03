@@ -5,12 +5,16 @@ export const FAQ = [
   {
     question: "Why isn't Crosstune free?",
     answer:
-      "Most of it is. Your tune list and playback from the music services you link cost very little to run, so they're free for good. Recordings and scans are different. Each one is stored on our servers and synced to every device you use, and that storage and those servers cost money every month. Premium pays for them, and for the time it takes to keep improving Crosstune. It also means Crosstune never needs ads or your data to pay its bills.",
+      "Most of it is. Your song list and playback from the music services you link cost very little to run, so they're free for good. So are 5 recordings at a time, with 100 MB of synced storage. More recordings need more storage. Each one is stored on our servers and synced to every device you use, and that storage and those servers cost money every month. Premium pays for them, and for the time it takes to keep improving Crosstune. It also means Crosstune never needs ads or your data to pay its bills.",
   },
   {
-    question: 'What happens when my 30-day trial ends?',
+    question: 'What happens when my Premium ends?',
     answer:
-      'Your account becomes Free, and everything you made during the trial stays. Your tunes and lists stay, and lists still play their links. Recordings and scans stay saved, but they play and open only on Premium. An export always includes every recording and scan. Subscribe to Premium to use them again.',
+      'Your account becomes Free, and everything you made stays. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. An export always includes every recording and scan. Subscribe to Premium to play all your recordings again. If no device syncs a Free account for 12 months, we delete its recordings and scans, after two emails. A sync from any device stops this.',
+  },
+  {
+    question: 'What happens when I have 5 recordings on the Free plan?',
+    answer: 'All 5 keep playing. To add another, delete one to make room, or get Premium.',
   },
   {
     question: 'Does it work without a signal?',

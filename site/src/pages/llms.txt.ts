@@ -5,11 +5,23 @@ import { FAQ } from '../components/faq'
 import { FEATURES, PLATFORMS, PLATFORMS_BODY } from '../components/features'
 import { HERO_LEDE, HERO_LEDE_LEAD, HERO_TITLE } from '../components/hero'
 import { MAKER_BAND } from '../components/maker'
-import { BILLING, PLAN_FREE, PLAN_PREMIUM, PRICING_LEDE } from '../components/pricing'
+import { BILLING, PLAN_CHART, PLAN_FREE, PLAN_PREMIUM, PRICING_LEDE } from '../components/pricing'
 import { PROBLEM_BODY } from '../components/problem'
 import { HOME_DESCRIPTION } from '../components/seo'
 
 const list = (items: readonly string[]) => items.map((item) => `- ${item}`).join('\n')
+
+const tableRow = (...cells: string[]) => `| ${cells.join(' | ')} |`
+
+const planChart = () =>
+  [
+    tableRow('', PLAN_CHART.plans.free, PLAN_CHART.plans.premium),
+    tableRow('---', '---', '---'),
+    ...PLAN_CHART.groups.flatMap(({ name, rows }) => [
+      tableRow(`**${name}**`, '', ''),
+      ...rows.map(({ feature, free, premium }) => tableRow(feature, free, premium)),
+    ]),
+  ].join('\n')
 
 function llmsText(): string {
   return (
@@ -33,6 +45,8 @@ function llmsText(): string {
       list(PLAN_FREE.bullets),
       `### ${PLAN_PREMIUM.name}: ${BILLING.yearly.price} ${BILLING.yearly.per}, or ${BILLING.monthly.price} ${BILLING.monthly.per}`,
       list(PLAN_PREMIUM.bullets),
+      `### ${PLAN_CHART.name}`,
+      planChart(),
       '## Questions',
       ...FAQ.map(({ question, answer }) => `### ${question}\n\n${answer}`),
       '## Who built it',
@@ -42,7 +56,7 @@ function llmsText(): string {
         `[Home](${SITE_URL}/): features, pricing, and sign-up`,
         `[Sign in](${APP_URL}): the web app`,
         `[Crosstune on the App Store](${APP_STORE_URL}): the iPhone and iPad app`,
-        `[Import your tunes](${SITE_URL}/help/import): bring a tune list from Notes, a document, or a file`,
+        `[Import your tunes](${SITE_URL}/help/import): bring a song list from Notes, a document, or a file`,
         `[Use the tuner](${SITE_URL}/help/tuner): read the tuner and tune an upright bass`,
         `[Support](${SITE_URL}/support): help and contact, ${SUPPORT_EMAIL}`,
         `[Privacy policy](${SITE_URL}/privacy)`,

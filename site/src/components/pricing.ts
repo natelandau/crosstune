@@ -1,7 +1,7 @@
-// The pricing section: plan prices and bullets.
+// The pricing section: plan prices, bullets, and the chart that compares the plans.
 export const PRICING_TITLE = 'Free for every tune you play. Premium when you want more'
 export const PRICING_LEDE =
-  "Every new account gets 30 days of every Premium feature, with room for about 70 recordings. You don't need a card."
+  "Every account holds 5 recordings at a time for free. Premium adds unlimited recordings and 3 GB of storage. You don't need a card for a free account."
 
 export const PRICES = { monthly: '$4.99', yearly: '$49.99', yearlySaving: '17%' }
 
@@ -18,24 +18,58 @@ export const BILLING = {
 
 export const PLAN_FREE = {
   name: 'Free',
-  tagline: 'Manage your tune lists.',
+  tagline: 'Manage the lists of songs you know.',
   price: '$0',
   per: 'forever',
   bullets: [
-    'Unlimited tunes and lists, with lyrics, tunings, and filters',
+    'Unlimited songs and lists, with lyrics, tunings, and filters',
     'Links to every music service, playing inside the app',
+    '5 recordings at a time',
     'Offline use, sync to all your devices, and export',
+    '100 MB of synced storage for recordings and scans',
   ],
 }
 
 export const PLAN_PREMIUM = {
   name: 'Crosstune Premium',
-  tagline: 'Everything you need to learn tunes at home.',
+  tagline: 'Keep every recording with its song.',
   bullets: [
-    'Unlimited recordings',
-    'Slow down, shift pitch, and loop',
-    'Trim recordings',
-    'Scans of sheet music, lyric sheets, and notes',
-    '3 GB of storage, about 2,000 three-minute tunes',
+    'Everything in Free',
+    'Unlimited recordings, within storage',
+    '3 GB of storage, about 800 three-minute recordings',
+  ],
+}
+
+/** A chart value the page draws as a check mark. */
+export const YES = 'Yes'
+
+export const PLAN_CHART = {
+  name: 'Compare Free and Premium',
+  plans: { free: 'Free', premium: 'Premium' },
+  groups: [
+    {
+      name: 'Your songs',
+      rows: [
+        { feature: 'Songs, lists, lyrics, and links', free: 'Unlimited', premium: 'Unlimited' },
+        { feature: 'Up to 20 scans per tune', free: YES, premium: YES },
+        { feature: 'Tuner, stats, import, and export', free: YES, premium: YES },
+      ],
+    },
+    {
+      name: 'Recordings',
+      rows: [
+        { feature: 'Recordings', free: '5 at a time', premium: 'Unlimited, within storage' },
+        { feature: 'Speed, pitch, loops, and Isolate', free: YES, premium: YES },
+        { feature: 'Trim', free: YES, premium: YES },
+      ],
+    },
+    {
+      name: 'Your devices',
+      rows: [
+        { feature: 'Offline use', free: YES, premium: YES },
+        { feature: 'Sync to all your devices', free: YES, premium: YES },
+        { feature: 'Synced storage', free: '100 MB', premium: '3 GB' },
+      ],
+    },
   ],
 }

@@ -64,9 +64,8 @@ describe('home page copy', () => {
     expect(attributeTexts()).toEqual(expect.arrayContaining([HOME_TITLE, HOME_DESCRIPTION]))
   })
 
-  it('never says song, or notation where the app says scans', () => {
+  it('never says notation where the app says scans', () => {
     for (const value of [...textNodes(doc.body), ...attributeTexts()]) {
-      expect(value).not.toMatch(/\bsong\b/i)
       expect(value).not.toMatch(/\bnotation\b/i)
     }
   })

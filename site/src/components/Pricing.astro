@@ -1,6 +1,14 @@
 ---
 import { CREATE_ACCOUNT, CREATE_FREE_ACCOUNT, SIGN_UP_URL } from './actions'
-import { BILLING, PLAN_FREE, PLAN_PREMIUM, PRICING_LEDE, PRICING_TITLE } from './pricing'
+import {
+  BILLING,
+  PLAN_CHART,
+  PLAN_FREE,
+  PLAN_PREMIUM,
+  PRICING_LEDE,
+  PRICING_TITLE,
+  YES,
+} from './pricing'
 ---
 
 <section class="pricing" id="pricing" aria-labelledby="pricing-title">
@@ -51,6 +59,43 @@ import { BILLING, PLAN_FREE, PLAN_PREMIUM, PRICING_LEDE, PRICING_TITLE } from '.
         </a>
       </article>
     </div>
+    <table aria-label={PLAN_CHART.name}>
+      <thead>
+        <tr>
+          <td></td>
+          <th scope="col">{PLAN_CHART.plans.free}</th>
+          <th scope="col">{PLAN_CHART.plans.premium}</th>
+        </tr>
+      </thead>
+      {PLAN_CHART.groups.map(({ name, rows }) => (
+        <tbody>
+          <tr>
+            <th class="group" scope="rowgroup" colspan="3">
+              {name}
+            </th>
+          </tr>
+          {rows.map(({ feature, free, premium }) => (
+            <tr>
+              <th scope="row">{feature}</th>
+              {[free, premium].map((value) => (
+                <td>
+                  {value === YES ? (
+                    <>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <use href="#i-tick" />
+                      </svg>
+                      <span class="visually-hidden">{YES}</span>
+                    </>
+                  ) : (
+                    value
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      ))}
+    </table>
   </div>
 </section>
 
@@ -218,6 +263,60 @@ import { BILLING, PLAN_FREE, PLAN_PREMIUM, PRICING_LEDE, PRICING_TITLE } from '.
     margin-top: auto;
   }
 
+  table {
+    width: 100%;
+    max-width: 920px;
+    margin-top: 20px;
+    padding: 20px 32px 24px;
+    border-radius: 24px;
+    border-spacing: 0;
+    background: var(--paper);
+    font-size: 16px;
+    line-height: 1.4;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    padding: 12px 0 12px 16px;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th:first-child,
+  td:first-child {
+    width: 50%;
+    padding-left: 0;
+  }
+
+  thead th,
+  thead td,
+  .group {
+    border-top: 0;
+  }
+
+  tbody th {
+    font-weight: 400;
+  }
+
+  tbody .group {
+    padding-top: 24px;
+    font-weight: 700;
+  }
+
+  td {
+    /* Holds the hidden text, which is positioned, inside its own cell. */
+    position: relative;
+  }
+
+  td svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    color: var(--coral-deep);
+  }
+
   @media (max-width: 760px) {
     .plans {
       grid-template-columns: 1fr;
@@ -225,6 +324,21 @@ import { BILLING, PLAN_FREE, PLAN_PREMIUM, PRICING_LEDE, PRICING_TITLE } from '.
 
     .plan {
       padding: 26px;
+    }
+
+    table {
+      padding: 16px;
+      font-size: var(--small);
+    }
+
+    th,
+    td {
+      padding-left: 8px;
+    }
+
+    th:first-child,
+    td:first-child {
+      width: 38%;
     }
   }
 </style>
