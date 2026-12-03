@@ -71,7 +71,7 @@ build:
     pnpm astro build
     pnpm wrangler deploy --dry-run
 
-# Tag main as a site release; the tag deploys the site to production
+# Tag main as a site release, which deploys it to production
 [group('release')]
 [arg("args", help="--dry-run shows the tag without creating it")]
 release *args:
