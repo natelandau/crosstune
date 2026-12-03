@@ -9,7 +9,7 @@ name: Release
 # client in one place. Those archives then go to TestFlight. A manual run
 # started from a tag, under "Use workflow from", moves the branch to that tag
 # and uploads that version again, which is how an older version is put back.
-# The site is not part of a release: it deploys production from `main`.
+# The site has its own release: `site-*` tags and the Site release workflow.
 on:
   push:
     tags: ["v*"]

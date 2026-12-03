@@ -299,10 +299,10 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 - A merge to `main` deploys development: Railway when `api/` changed, and
   the `main` Worker Preview of the web client when `web/` changed. The
   Railway deploy waits for CI.
-- A merge to `main` that changes `site/` deploys the site to production.
-  A pull request that changes `site/` gets its own site Worker Preview.
-  The site has no part in a release. Copy about an unreleased feature
-  waits until that release ships.
+- A merge to `main` that changes `site/` updates the site's `main`
+  Worker Preview. A pull request that changes `site/` gets its own.
+- A `site-*` tag deploys the site to production: Site release, below.
+  Version tags never deploy the site.
 - A version tag deploys the API and the web client to production. The
   `Release` workflow moves the `production` branch to the tag, and both
   hosts deploy from it. Nothing else writes to `production`. The workflow
@@ -393,6 +393,24 @@ git push --follow-tags origin main
   that changes the app icon says in its notes that home-screen installs
   keep the old icon until reinstalled.
 
+### Site release
+
+Only when the owner asks. In the main checkout, on `main`, clean and
+matching `origin/main`:
+
+```bash
+just site::release
+```
+
+- Tags `main` as `site-YYYY.MM.DD` (UTC), `.2` and up for a second
+  release that day, and pushes the tag. `--dry-run` shows the tag and the
+  site commits since the last one.
+- The tag push runs `Site` on the tagged commit, then the `Site release`
+  workflow force-pushes `site-production`. Workers Builds deploys the
+  site's production from that branch. Nothing else writes to it.
+- Site copy about an app feature: merge it any time, and release the site
+  after the app release that ships the feature.
+
 ### A change to a synced row's shape
 
 The API and the web client deploy within minutes of each other, in either
@@ -420,8 +438,10 @@ required field, and that edit is lost. A shape change goes out in stages:
 ### Rollback
 
 - One host: deploy an earlier build again from its dashboard.
-- The site: revert on `main`, or roll back on the `crosstune-site`
-  Worker's Deployments tab.
+- The site: Actions tab, `Site release` workflow, "Run workflow", the
+  older `site-*` tag under "Use workflow from". Or roll back on the
+  `crosstune-site` Worker's Deployments tab, which the next site release
+  replaces.
 - Both hosts: Actions tab, `Release` workflow, "Run workflow", the older
   tag under "Use workflow from". It also uploads that version to
   TestFlight with a new build number. App Store installs keep their build.

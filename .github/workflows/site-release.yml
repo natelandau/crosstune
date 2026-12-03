@@ -1,0 +1,63 @@
+---
+name: Site release
+
+# Workers Builds deploys the site's production from the `site-production`
+# branch and cannot trigger on a tag. Pushing a `site-*` tag moves that branch
+# to the tagged commit after the Site checks pass on it, so a tag is the only
+# thing that reaches the site's production. A manual run started from an older
+# `site-*` tag, under "Use workflow from", moves the branch back to it.
+# App releases (`v*` tags) never move this branch.
+on:
+  push:
+    tags: ["site-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Queue rather than cancel, so an older run never lands after a newer one.
+concurrency:
+  group: site-production-branch
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Require a site tag on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: require a site tag
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/site-*) ;;
+            *) echo "::error::start this workflow from a site-* tag, not from $GITHUB_REF"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The repository squash-merges, so a tag made on a pull request branch
+      # points at a commit that never reaches `main`. Refuse it.
+      - name: require the tagged commit to be on main
+        run: git merge-base --is-ancestor HEAD origin/main
+  site:
+    name: Site
+    needs: guard
+    # The called workflow's change detection asks for it, and a called job can hold
+    # no permission its caller lacks.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/site.yml
+  promote:
+    name: Move the site-production branch to the tag
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:  # zizmor: ignore[artipacked] the push below needs the token
+          fetch-depth: 0
+      - run: git push --force origin "HEAD:refs/heads/site-production"
