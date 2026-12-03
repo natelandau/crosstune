@@ -90,11 +90,11 @@ public func metadataRequest(for link: ResolvedLink) -> MetadataRequest? {
 public func readMetadata(_ link: ResolvedLink, body: MetadataBody) throws -> ResolvedLink {
     let (title, artwork, ref) = try read(link, body)
     var read = link
-    read.title = title.map { String($0.prefix(Vocabulary.Limits.Link.title)) }
+    read.title = title.map { $0.cappedCodePoints(Vocabulary.Limits.Link.title) }
     // A ref or artwork address cut short would point somewhere else, so one that outgrows its
     // column is dropped instead.
-    read.artworkURL = artwork.flatMap { $0.count <= Vocabulary.Limits.Link.artworkUrl ? $0 : nil }
-    read.providerRef = ref.flatMap { $0.count <= Vocabulary.Limits.Link.providerRef ? $0 : nil }
+    read.artworkURL = artwork.flatMap { $0.unicodeScalars.count <= Vocabulary.Limits.Link.artworkUrl ? $0 : nil }
+    read.providerRef = ref.flatMap { $0.unicodeScalars.count <= Vocabulary.Limits.Link.providerRef ? $0 : nil }
     return read
 }
 
@@ -202,7 +202,10 @@ private struct OpenGraphPage {
         guard let data = content.data(using: .utf8),
             case .object(let properties)? = try? JSONDecoder().decode(JSONValue.self, from: data),
             case .string(let type)? = properties["item_type"],
-            case .integer(let id)? = properties["item_id"]
+            case .integer(let id)? = properties["item_id"],
+            // The decoder reads `1.0` as an integer; the API takes only a number written as one.
+            let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let written = raw["item_id"] as? NSNumber, !CFNumberIsFloatType(written)
         else { return nil }
         switch type {
         case "a": return "album:\(id)"

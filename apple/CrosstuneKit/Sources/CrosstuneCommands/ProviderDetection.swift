@@ -41,7 +41,8 @@ where Pattern.RegexOutput == (Substring, Substring) {
 
 /// Whether `ref` is a file path that cannot climb out of Slippery-Hill's files tree.
 public func isValidSlipperyHillRef(_ ref: String) -> Bool {
-    guard ref.count <= Vocabulary.Limits.Link.providerRef, ref.wholeMatch(of: slipperyHillRefPattern) != nil,
+    guard ref.unicodeScalars.count <= Vocabulary.Limits.Link.providerRef,
+        ref.wholeMatch(of: slipperyHillRefPattern) != nil,
         let decoded = ref.removingPercentEncoding
     else { return false }
     // The ref is appended to the origin, so a dot segment or a separator, however it is
@@ -132,7 +133,9 @@ public func appleMusicKind(_ raw: String) -> AppleMusicKind? {
 public func detectProvider(_ raw: String) -> DetectedProvider {
     let detected = detectedProvider(raw)
     // A ref longer than its column is dropped, as the API drops it.
-    guard let ref = detected.providerRef, ref.count > Vocabulary.Limits.Link.providerRef else { return detected }
+    guard let ref = detected.providerRef, ref.unicodeScalars.count > Vocabulary.Limits.Link.providerRef else {
+        return detected
+    }
     return DetectedProvider(provider: detected.provider, providerRef: nil)
 }
 
@@ -284,9 +287,30 @@ private func cleanedQuery(_ query: String) -> String {
         .joined(separator: "&")
 }
 
+/// Python's `unquote_plus`: a `%` that starts no escape stays as text, and bytes that are not
+/// UTF-8 become the replacement character, so the rest of the value survives.
 private func formDecoded(_ text: Substring) -> String {
-    let spaced = text.replacingOccurrences(of: "+", with: " ")
-    return spaced.removingPercentEncoding ?? spaced
+    let scalars = Array(text.unicodeScalars)
+    var bytes: [UInt8] = []
+    var index = 0
+    while index < scalars.count {
+        let scalar = scalars[index]
+        if scalar == "%", index + 2 < scalars.count, let high = hexValue(scalars[index + 1]),
+            let low = hexValue(scalars[index + 2])
+        {
+            bytes.append(high * 16 + low)
+            index += 3
+            continue
+        }
+        bytes.append(contentsOf: String(scalar == "+" ? " " : Character(scalar)).utf8)
+        index += 1
+    }
+    return String(decoding: bytes, as: UTF8.self)
+}
+
+private func hexValue(_ scalar: Unicode.Scalar) -> UInt8? {
+    guard scalar.isASCII, let digit = Character(scalar).hexDigitValue else { return nil }
+    return UInt8(digit)
 }
 
 // Python's `quote_plus` keeps only ASCII letters, digits, and `_.-~`, and turns a space into `+`.

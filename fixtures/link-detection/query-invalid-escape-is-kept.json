@@ -1,0 +1,11 @@
+{
+  "description": "A percent sign that starts no escape is kept as text, and the escapes after it still decode.",
+  "input": {
+    "url": "https://example.com/tune?q=%zz%20x"
+  },
+  "expected": {
+    "provider": "other",
+    "provider_ref": null,
+    "url": "https://example.com/tune?q=%25zz+x"
+  }
+}

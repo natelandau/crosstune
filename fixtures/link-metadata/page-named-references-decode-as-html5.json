@@ -1,0 +1,17 @@
+{
+  "description": "Every HTML5 named reference decodes, with or without its semicolon, and a Windows-1252 number becomes its character.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<title>x &amp y &rsquo; &eacute &copy &#150; &#0; &#x110000; &notit; &ampx</title>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "x & y ’ é © – � � ¬it; &x",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

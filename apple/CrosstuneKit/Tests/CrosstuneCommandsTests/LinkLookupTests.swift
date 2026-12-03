@@ -9,6 +9,8 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
         case failure
         /// Never answers.
         case stall
+        /// Sends one byte at a time, often enough that no request times out, and never finishes.
+        case trickle
         /// Sends `body` in chunks, one at a time, until all are sent or the lookup stops reading.
         case page(Data)
     }
@@ -47,6 +49,13 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
         case .stall:
             break
+        case .trickle:
+            guard let url = request.url,
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html"])
+            else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            trickle()
         case .page(let body):
             guard let url = request.url,
                 let response = HTTPURLResponse(
@@ -70,6 +79,12 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
         DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(5)) {
             self.send(body, from: end, host: host)
         }
+    }
+
+    private func trickle() {
+        guard !stopped.withLock({ $0 }) else { return }
+        client?.urlProtocol(self, didLoad: Data("<".utf8))
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(10)) { self.trickle() }
     }
 
     override func stopLoading() {
@@ -97,6 +112,18 @@ struct LinkLookupTests {
         let link = await lookup.resolve("https://stalled.example/page")
 
         #expect(link == unresolvedLink("https://stalled.example/page"))
+        #expect(clock.now - start < .milliseconds(150) + .seconds(1))
+    }
+
+    @Test func tricklingSiteGivesUpAtTheDeadline() async {
+        let lookup = LinkLookup(
+            session: StubLinkSite.session(host: "trickling.example", answer: .trickle), timeout: .milliseconds(50))
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        let link = await lookup.resolve("https://trickling.example/page")
+
+        #expect(link == unresolvedLink("https://trickling.example/page"))
         #expect(clock.now - start < .milliseconds(150) + .seconds(1))
     }
 

@@ -17,8 +17,8 @@ enum HTMLToken: Equatable, Sendable {
 /// so the Apple app and the API read the same title from the same page. Tag and attribute names
 /// are lowercased; character references in text and attribute values are decoded; comments,
 /// declarations, and processing instructions are skipped; `script` and `style` bodies are raw
-/// text. Text after the last tag is dropped, as the API's parser holds it back until more
-/// input that never comes.
+/// text. A start tag that never closes ends the page, as it does for the API's parser, which
+/// also keeps the reader linear on a page of unclosed tags.
 func htmlTokens(_ html: String) -> [HTMLToken] {
     var reader = HTMLReader(Array(html.unicodeScalars))
     return reader.tokens()
@@ -41,7 +41,12 @@ private struct HTMLReader {
                 continue
             }
             let tagStart = position
-            guard let token = readMarkup() else {
+            let markup = readMarkup()
+            if case .unclosed = markup {
+                if tagStart > textStart { emitText(textStart..<tagStart) }
+                return output
+            }
+            guard case .read(let token) = markup else {
                 // Not markup: the "<" is text.
                 position = tagStart + 1
                 continue
@@ -53,6 +58,7 @@ private struct HTMLReader {
             }
             textStart = position
         }
+        if scalars.count > textStart { emitText(textStart..<scalars.count) }
         return output
     }
 
@@ -61,11 +67,19 @@ private struct HTMLReader {
         if !text.isEmpty { output.append(.text(text)) }
     }
 
-    /// Reads the markup at `position`, which is a "<". Returns nil when it is not markup, and
-    /// `.some(nil)` for markup that yields no token, such as a comment.
-    private mutating func readMarkup() -> HTMLToken?? {
+    private enum Markup {
+        /// The "<" starts no markup, so it is text.
+        case text
+        /// A start tag the page never closes.
+        case unclosed
+        /// Markup, with the token it yields; nil for one that yields none, such as a comment.
+        case read(HTMLToken?)
+    }
+
+    /// Reads the markup at `position`, which is a "<".
+    private mutating func readMarkup() -> Markup {
         let next = position + 1
-        guard next < scalars.count else { return nil }
+        guard next < scalars.count else { return .text }
         let first = scalars[next]
         if first == "!" {
             if matches("<!--", at: position) {
@@ -73,20 +87,20 @@ private struct HTMLReader {
             } else {
                 position = (find(">", from: next).map { $0 + 1 }) ?? scalars.count
             }
-            return .some(nil)
+            return .read(nil)
         }
         if first == "?" {
             position = (find(">", from: next).map { $0 + 1 }) ?? scalars.count
-            return .some(nil)
+            return .read(nil)
         }
         if first == "/" {
-            guard next + 1 < scalars.count, isLetter(scalars[next + 1]) else { return nil }
+            guard next + 1 < scalars.count, isLetter(scalars[next + 1]) else { return .text }
             var index = next + 1
             let name = readName(&index)
             position = (find(">", from: index).map { $0 + 1 }) ?? scalars.count
-            return .some(.end(name: name))
+            return .read(.end(name: name))
         }
-        guard isLetter(first) else { return nil }
+        guard isLetter(first) else { return .text }
         var index = next
         let name = readName(&index)
         var attributes: [HTMLAttribute] = []
@@ -97,7 +111,7 @@ private struct HTMLReader {
             if scalar == ">" {
                 index += 1
                 position = index
-                return .some(.start(name: name, attributes: attributes))
+                return .read(.start(name: name, attributes: attributes))
             }
             if scalar == "/" {
                 index += 1
@@ -105,8 +119,7 @@ private struct HTMLReader {
             }
             attributes.append(readAttribute(&index))
         }
-        // A start tag the page never closes is text, as the API's parser leaves it.
-        return nil
+        return .unclosed
     }
 
     private mutating func readRawText(until name: String) {
@@ -193,30 +206,40 @@ private struct HTMLReader {
     }
 }
 
-private let namedReferences: [String: String] = [
-    "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}",
-]
-// HTML lets these four appear without their semicolon, and the API's parser decodes them so.
-private let referencesWithoutSemicolon: Set<String> = ["amp", "lt", "gt", "quot"]
-private nonisolated(unsafe) let referencePattern = #/&(#[xX][0-9A-Fa-f]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*)(;?)/#
+// Python's `html` module: a numeric reference, or up to 32 characters of a name.
+private nonisolated(unsafe) let referencePattern = #/&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)/#
 
-/// Decodes the numeric references and the common named ones, as Python's `html.unescape` does.
-/// An unknown name is kept as written.
+/// Decodes character references as Python's `html.unescape` does: every HTML5 name, a name
+/// without its semicolon by the longest name it starts with, and the numbers the standard
+/// remaps or drops. An unknown name is kept as written.
 func decodeCharacterReferences(_ text: String) -> String {
     guard text.contains("&") else { return text }
     return text.replacing(referencePattern) { match in
         let body = String(match.output.1)
-        let hasSemicolon = !match.output.2.isEmpty
-        if body.hasPrefix("#") {
-            let hex = body.dropFirst().first == "x" || body.dropFirst().first == "X"
-            let digits = hex ? body.dropFirst(2) : body.dropFirst()
-            let value = UInt32(digits, radix: hex ? 16 : 10) ?? 0
-            let valid = value != 0 && value <= 0x10FFFF && !(0xD800...0xDFFF).contains(value)
-            return String(Character(Unicode.Scalar(valid ? value : 0xFFFD)!))
-        }
-        if let decoded = namedReferences[body], hasSemicolon || referencesWithoutSemicolon.contains(body) {
-            return decoded
-        }
-        return String(match.output.0)
+        guard body.hasPrefix("#") else { return namedReference(body) }
+        let hex = body.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+        var digits = body.dropFirst(hex ? 2 : 1)
+        if digits.hasSuffix(";") { digits.removeLast() }
+        // A number too long to parse is past the last code point.
+        let value = UInt32(digits, radix: hex ? 16 : 10) ?? UInt32.max
+        if let remapped = htmlRemappedCodePoints[value] { return remapped }
+        if (0xD800...0xDFFF).contains(value) || value > 0x10FFFF { return "\u{FFFD}" }
+        if htmlDroppedCodePoints.contains(value) { return "" }
+        return Unicode.Scalar(value).map { String(Character($0)) } ?? "\u{FFFD}"
     }
+}
+
+private func namedReference(_ body: String) -> String {
+    if let decoded = htmlNamedReferences[body] { return decoded }
+    // The longest name the text starts with, as the standard reads a name with no semicolon.
+    let scalars = Array(body.unicodeScalars)
+    var length = scalars.count - 1
+    while length > 1 {
+        let name = String(String.UnicodeScalarView(scalars[..<length]))
+        if let decoded = htmlNamedReferences[name] {
+            return decoded + String(String.UnicodeScalarView(scalars[length...]))
+        }
+        length -= 1
+    }
+    return "&" + body
 }
