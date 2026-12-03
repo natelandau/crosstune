@@ -115,4 +115,28 @@ private final class HeldSleep: Sendable {
 
         #expect(try await name(store, "r1") == nil)
     }
+
+    @Test func failingPlaceDoesNotHoldBackTheRest() async throws {
+        let store = try root.open()
+        try await capture(store, ["r1"])
+        let elsewhere = Coordinate(lat: 40, lon: -74, accuracyM: 14)
+        try await Commands(store: store).beginCapture("r2", fileName: "r2.aac", tuneID: nil, recordedAt: noon)
+        try await Commands(store: store).finishCapture(
+            "r2", fileName: "r2.m4a", bytes: 1, durationMs: 1, coordinate: elsewhere)
+        let lookup = DevicePlaceLookup(
+            geocode: { point in
+                if point.lat == fix.lat { throw MKError(.serverFailure) }
+                return grayson
+            }, homeCountryCode: { nil })
+        let sleep = HeldSleep()
+        let namer = RecordingPlaceNamer(store: store, lookup: lookup, sleep: sleep.sleep)
+        let task = Task { await namer.run() }
+        defer { task.cancel() }
+
+        try await eventually { sleep.count == 1 }
+        sleep.release()
+
+        try await eventually { try await name(store, "r2") != nil }
+        #expect(try await queue(store).map(\.recordingID) == ["r1"])
+    }
 }

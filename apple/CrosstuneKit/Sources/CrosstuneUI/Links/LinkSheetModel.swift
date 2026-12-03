@@ -24,7 +24,7 @@ public final class LinkSheetModel {
     /// The tune the link is added to.
     public let tuneID: String
     public private(set) var url = ""
-    /// The title the server found for the link as pasted, shown before the save.
+    /// The title the lookup found for the link as pasted, shown before the save.
     public private(set) var preview: String?
     public private(set) var isSaving = false
     /// Set once a save lands; the sheet never saves twice, so a second press adds no second link.
@@ -95,7 +95,7 @@ public final class LinkSheetModel {
         }
     }
 
-    /// What the server finds at `url`. The lookup made while pasting is reused, and one still
+    /// What the lookup finds at `url`. The lookup made while pasting is reused, and one still
     /// waiting for typing to pause starts now.
     private func resolution(for url: String) async -> ResolvedLink? {
         guard lookupURL == url else { return await resolve?(url) }
@@ -104,7 +104,7 @@ public final class LinkSheetModel {
         return await startLookup(url).value
     }
 
-    /// Asks the server about `url` and shows the title it finds, unless the link has changed by
+    /// Looks `url` up and shows the title it finds, unless the link has changed by
     /// the time it answers.
     @discardableResult
     private func startLookup(_ url: String) -> Task<ResolvedLink?, Never> {
@@ -164,20 +164,13 @@ public final class LinkSheetModel {
         lookupURL = nil
     }
 
-    /// What gets stored for a pasted link. A provider the server named that this build does not
-    /// know cannot carry that provider's ref either, since a ref's format is the provider's own,
-    /// so the provider detected from the URL is used instead.
+    /// What gets stored for a pasted link: what the lookup found, or the service detected from the
+    /// URL when there was no lookup.
     nonisolated static func input(_ url: String, resolved: ResolvedLink?) -> LinkInput {
-        let detected = detectProvider(url)
-        let (provider, providerRef) =
-            if let resolved, Vocabulary.providers.contains(resolved.provider) {
-                (resolved.provider, resolved.providerRef)
-            } else {
-                (detected.provider, detected.providerRef)
-            }
+        let link = resolved ?? unresolvedLink(url)
         return LinkInput(
-            url: resolved?.url ?? url, provider: provider, providerRef: providerRef, title: resolved?.title,
-            artworkURL: resolved?.artworkURL)
+            url: link.url, provider: link.provider, providerRef: link.providerRef, title: link.title,
+            artworkURL: link.artworkURL)
     }
 }
 

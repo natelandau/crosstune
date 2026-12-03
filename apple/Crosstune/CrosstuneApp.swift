@@ -50,6 +50,8 @@ struct CrosstuneApp: App {
         private let widgets: WidgetSession
     #endif
     @Environment(\.scenePhase) private var scenePhase
+    /// One for the open store, however many windows show it, so each place is looked up once.
+    @State private var placeNamer: Task<Void, Never>?
 
     init() {
         // Read apart from `AppConfiguration`, so a configuration error that traps is reported.
@@ -171,6 +173,8 @@ struct CrosstuneApp: App {
         .onChange(of: session.store?.userID, initial: true) { oldUserID, _ in
             let plan = StorePlan.bind(session.store, player: player, purchases: purchases)
             self.plan = plan
+            placeNamer?.cancel()
+            placeNamer = session.store.map { store in Task { await RecordingPlaceNamer(store: store).run() } }
             #if os(iOS)
                 shareHost.storeChanged(session.store)
                 widgets.storeChanged(

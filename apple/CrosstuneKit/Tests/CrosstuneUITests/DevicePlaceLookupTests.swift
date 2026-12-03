@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneTestSupport
 import MapKit
 import Synchronization
 import Testing
@@ -12,7 +13,7 @@ private let grayson = PlaceAddress(
     formattedAddressLines: ["113 E Grayson St", "Galax, VA  24333", "United States"],
     fullThoroughfare: "113 E Grayson St", locality: "Galax", administrativeAreaCode: "VA", postCode: "24333")
 
-struct DevicePlaceLookupTests {
+@Suite(.timeLimit(.minutes(1))) struct DevicePlaceLookupTests {
     @Test func pinIsNamedWithTheStreetTier() async {
         let lookup = DevicePlaceLookup(geocode: { _ in grayson }, homeCountryCode: { nil })
 
@@ -67,5 +68,31 @@ struct DevicePlaceLookupTests {
         }
 
         #expect(running.withLock { $0.most } == 1)
+    }
+
+    @Test func cancelledRequestNeverReachesAppleMaps() async throws {
+        let asked = Mutex<[Coordinate]>([])
+        let gate = Mutex<CheckedContinuation<Void, Never>?>(nil)
+        let lookup = DevicePlaceLookup(
+            geocode: { point in
+                let isFirst = asked.withLock { asked in
+                    asked.append(point)
+                    return asked.count == 1
+                }
+                if isFirst { await withCheckedContinuation { held in gate.withLock { $0 = held } } }
+                return grayson
+            }, homeCountryCode: { nil })
+        let later = Coordinate(lat: 40, lon: -74)
+
+        let first = Task { await lookup.reversePlace(at: galax) }
+        try await eventually { gate.withLock { $0 != nil } }
+        let stale = Task { await lookup.reversePlace(at: later) }
+        stale.cancel()
+        gate.withLock { $0?.resume() }
+        _ = await first.value
+        #expect(await stale.value == nil)
+        _ = await lookup.reversePlace(at: galax)
+
+        #expect(asked.withLock { $0 } == [galax, galax])
     }
 }

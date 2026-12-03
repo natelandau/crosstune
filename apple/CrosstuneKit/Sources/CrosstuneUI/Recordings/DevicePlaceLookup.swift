@@ -70,19 +70,28 @@ public actor DevicePlaceLookup {
         try await oneAtATime(point).flatMap { PlaceNames.automatic($0, accuracyM: accuracyM) }
     }
 
-    /// Looks `point` up once every earlier request has finished.
+    /// Looks `point` up once every earlier request has finished. A caller that is cancelled while
+    /// it waits sends nothing, so a pin dragged across the map asks only for where it stops.
     private func oneAtATime(_ point: Coordinate) async throws -> PlaceAddress? {
+        try Task.checkCancellation()
         let waitFor = previous
         let geocode = geocode
         let request = Task {
             await waitFor?.value
+            try Task.checkCancellation()
             return try await geocode(point)
         }
         previous = Task { _ = try? await request.value }
         do {
-            return try await request.value
+            return try await withTaskCancellationHandler {
+                try await request.value
+            } onCancel: {
+                request.cancel()
+            }
         } catch let error as MKError where error.code == .placemarkNotFound {
             return nil
+        } catch let error as CancellationError {
+            throw error
         } catch {
             throw Unavailable(description: "Apple Maps could not name \(point.lat),\(point.lon): \(error)")
         }

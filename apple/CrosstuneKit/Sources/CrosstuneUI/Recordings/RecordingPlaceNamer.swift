@@ -16,6 +16,9 @@ public final class RecordingPlaceNamer {
     private let lookup: DevicePlaceLookup
     private let retryAfter: Duration
     private let sleep: @Sendable (Duration) async throws -> Void
+    /// Recordings whose last lookup could not be made. A pass tries them last, so one place that
+    /// keeps failing never holds back the rest.
+    private var failed: Set<String> = []
 
     /// - Parameters:
     ///   - retryAfter: How long to wait after a lookup could not be made before trying again,
@@ -67,17 +70,26 @@ public final class RecordingPlaceNamer {
     /// leaves that place and the rest queued.
     private func namePass() async -> Bool {
         let commands = Commands(store: store)
+        var current: PlaceToName?
         do {
-            for entry in try await store.read({ db in try StoreWriter.placesToName(in: db) }) {
+            let queued = try await store.read({ db in try StoreWriter.placesToName(in: db) })
+            let ordered =
+                queued.filter { !failed.contains($0.recordingID) } + queued.filter { failed.contains($0.recordingID) }
+            for entry in ordered {
                 guard !Task.isCancelled else { return true }
+                current = entry
                 if let name = try await lookup.recordingName(at: entry.place, accuracyM: entry.place.accuracyM) {
                     try await commands.namePlace(entry, name: name)
                 } else {
                     try await commands.dropPlaceToName(entry)
                 }
+                failed.remove(entry.recordingID)
             }
         } catch is DevicePlaceLookup.Unavailable {
+            if let current { failed.insert(current.recordingID) }
             return false
+        } catch is CancellationError {
+            return true
         } catch {
             Self.logger.error("Naming a recording's place failed: \(error)")
         }
