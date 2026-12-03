@@ -1,5 +1,5 @@
 {
-  "description": "A lapsed trial that has seen the trial-ended notice is due nothing, and the recording notice never shows on a free plan.",
+  "description": "A row that still names the trial source with a future expiry is Premium until that expiry, with no paid source and no recording limit.",
   "input": {
     "row": {
       "id": "ent-1",
@@ -11,32 +11,31 @@
       "premium_source": "trial",
       "premium_expires_at": "2026-11-25T10:00:00.000Z",
       "auto_renews": false,
-      "trial_starts_at": "2026-11-11T10:00:00.000Z",
-      "trial_ends_at": "2026-11-25T10:00:00.000Z",
+      "trial_starts_at": null,
+      "trial_ends_at": null,
       "premium_quota_bytes": 10737418240,
+      "free_recording_limit": 5,
+      "free_quota_bytes": 100000000,
       "paid_grants": [],
       "withdraw_until": null,
       "withdrawal_used": false,
       "recording_notice_seen_at": null,
       "trial_reminder_seen_at": null,
-      "trial_end_seen_at": "2026-11-25T11:00:00.000Z"
+      "trial_end_seen_at": null
     },
-    "now": "2026-11-26T12:00:00.000Z",
-    "holds_recordings": true
+    "now": "2026-11-20T12:00:00.000Z"
   },
   "expected": {
     "plan": {
-      "kind": "free",
-      "source": null,
+      "kind": "premium",
+      "source": "trial",
       "premium_ends_at": "2026-11-25T10:00:00.000Z",
-      "trial_starts_at": "2026-11-11T10:00:00.000Z",
-      "trial_ends_at": "2026-11-25T10:00:00.000Z",
-      "quota_bytes": null,
+      "quota_bytes": 10737418240,
       "auto_renews": false,
       "paid_sources": [],
-      "lapse": "trial"
+      "had_premium": false,
+      "recording_limit": null
     },
-    "due_notice": null,
-    "next_change": null
+    "next_change": "2026-11-25T10:00:00.000Z"
   }
 }

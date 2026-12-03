@@ -38,6 +38,8 @@ class Access:
 
     premium: bool
     quota_bytes: int
+    # None means unlimited, which is every Premium plan.
+    recording_limit: int | None
 
 
 @reportable
@@ -66,8 +68,6 @@ class Resolution:
     premium_source: GrantSource | None
     premium_expires_at: datetime | None
     auto_renews: bool
-    trial_starts_at: datetime | None
-    trial_ends_at: datetime | None
     premium_quota_bytes: int
     # Each store's longest active paid grant, which the reported grant alone can hide: an
     # open-ended comp outlasts a subscription that still bills.
@@ -165,28 +165,23 @@ def resolve(
     """
     premium = [g for g in grants if g.kind == GrantKind.PREMIUM and _active(g, now)]
     addon = any(g.kind == GrantKind.STORAGE_ADDON and _active(g, now) for g in grants)
-    trial = next(
-        (g for g in grants if g.kind == GrantKind.PREMIUM and g.source == GrantSource.TRIAL),
-        None,
-    )
-    # The grant's creation is the trial's start, so a moved end changes the trial's length.
-    trial_starts_at = trial.created_at if trial else None
-    trial_ends_at = trial.expires_at if trial else None
 
     if not premium:
-        # The grant lost last stays on the row, so a client can tell an ended paid plan from an
-        # ended trial. Its past expiry keeps the account free.
+        # The grant lost last stays on the row, so a client can tell an account whose Premium ended
+        # from one that never had it. Its past expiry keeps the account free.
         lost = max(
             (g for g in grants if g.kind == GrantKind.PREMIUM), key=_lasts_longest, default=None
         )
         return Resolution(
-            access=Access(premium=False, quota_bytes=0),
+            access=Access(
+                premium=False,
+                quota_bytes=settings.free_quota_bytes,
+                recording_limit=settings.free_recording_limit,
+            ),
             premium_source=GrantSource(lost.source) if lost else None,
             premium_expires_at=lost.expires_at if lost else None,
             auto_renews=False,
-            trial_starts_at=trial_starts_at,
-            trial_ends_at=trial_ends_at,
-            premium_quota_bytes=settings.trial_quota_bytes,
+            premium_quota_bytes=settings.premium_quota_bytes,
             withdrawal_used=withdrew_at is not None,
         )
 
@@ -200,20 +195,12 @@ def resolve(
         )
     )
     reported = max(premium, key=_lasts_longest)
-    # The quota follows the reported grant, so the row's quota and expiry describe one grant.
-    if reported.source == GrantSource.TRIAL:
-        premium_quota = settings.trial_quota_bytes
-    else:
-        premium_quota = settings.premium_quota_bytes + (
-            settings.storage_addon_bytes if addon else 0
-        )
+    premium_quota = settings.premium_quota_bytes + (settings.storage_addon_bytes if addon else 0)
     return Resolution(
-        access=Access(premium=True, quota_bytes=premium_quota),
+        access=Access(premium=True, quota_bytes=premium_quota, recording_limit=None),
         premium_source=GrantSource(reported.source),
         premium_expires_at=reported.expires_at,
         auto_renews=reported.auto_renews,
-        trial_starts_at=trial_starts_at,
-        trial_ends_at=trial_ends_at,
         premium_quota_bytes=premium_quota,
         paid_grants=paid_grants,
         withdraw_until=_withdraw_until(grants, withdrew_at, now),
@@ -251,12 +238,15 @@ async def refresh_entitlement(
         "premium_source": resolution.premium_source.value if resolution.premium_source else None,
         "premium_expires_at": resolution.premium_expires_at,
         "auto_renews": resolution.auto_renews,
-        "trial_starts_at": resolution.trial_starts_at,
-        "trial_ends_at": resolution.trial_ends_at,
+        # Always null: the fields stay on the wire for older Apple builds.
+        "trial_starts_at": None,
+        "trial_ends_at": None,
         "premium_quota_bytes": resolution.premium_quota_bytes,
         "paid_grants": [grant.as_row() for grant in resolution.paid_grants],
         "withdraw_until": resolution.withdraw_until,
         "withdrawal_used": resolution.withdrawal_used,
+        "free_recording_limit": settings.free_recording_limit,
+        "free_quota_bytes": settings.free_quota_bytes,
     }
 
     row = await session.scalar(select(Entitlement).where(Entitlement.user_id == user_id))

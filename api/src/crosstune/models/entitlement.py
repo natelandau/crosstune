@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
     text,
@@ -58,6 +59,13 @@ class Entitlement(SyncColumns, Base):
     # True once the account has withdrawn, which it may do once, so no surface offers it again.
     withdrawal_used: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # The free plan's limits, on every row so a client reads them whatever the plan.
+    free_recording_limit: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=5, server_default=text("5")
+    )
+    free_quota_bytes: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=100_000_000, server_default=text("100000000")
     )
     recording_notice_seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

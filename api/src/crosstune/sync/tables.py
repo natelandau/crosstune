@@ -116,8 +116,8 @@ class TableSpec:
     deleted_parents names the foreign key columns whose soft-deleted parent still counts as
     owned, for rows a device can write after another device deleted the parent.
     absent_parents names the columns that may name a row the server does not hold, such as a
-    recording kept on the device until the user subscribes. Code that reads one checks that
-    the row exists and is the caller's, since another account may store that id later.
+    recording it refused, which the device keeps. Code that reads one checks that the row
+    exists and is the caller's, since another account may store that id later.
     unfiled_parents names the columns a push that names a deleted parent, or one no account
     holds, stores as null instead of refusing, for rows that outlive their parent's delete.
     A parent another account holds is still refused. A push whose stored

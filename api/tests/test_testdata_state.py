@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import select, text
 
-from crosstune.billing.access import access_for, refresh_entitlement
+from crosstune.billing.access import Access, access_for, refresh_entitlement
 from crosstune.billing.grants import grant_comp
 from crosstune.db.base import utc_now
 from crosstune.db.locks import advisory_lock_key
 from crosstune.models import Entitlement, Grant
 from crosstune.ops.testdata.errors import DataCommandError
 from crosstune.ops.testdata.seed import GRANTED_BY
-from crosstune.ops.testdata.state import PREMIUM_REASON, AccountState, apply_state
+from crosstune.ops.testdata.state import AccountState, apply_state
 from crosstune.users.service import get_or_create_user
 from crosstune.vocabulary import GrantKind, GrantSource
 
@@ -42,14 +43,6 @@ async def _entitlement(session: AsyncSession, user: User) -> Entitlement:
     ).scalar_one()
 
 
-async def _trial(session: AsyncSession, user: User) -> Grant | None:
-    return await session.scalar(
-        select(Grant)
-        .where(Grant.user_id == user.id, Grant.source == GrantSource.TRIAL.value)
-        .execution_options(populate_existing=True)
-    )
-
-
 async def _grant(
     session: AsyncSession, user: User, kind: GrantKind, source: GrantSource
 ) -> Grant | None:
@@ -57,12 +50,6 @@ async def _grant(
         select(Grant)
         .where(Grant.user_id == user.id, Grant.kind == kind.value, Grant.source == source.value)
         .execution_options(populate_existing=True)
-    )
-
-
-async def _drop_trial(session: AsyncSession, user: User) -> None:
-    await session.execute(
-        delete(Grant).where(Grant.user_id == user.id, Grant.source == GrantSource.TRIAL.value)
     )
 
 
@@ -76,61 +63,76 @@ def _store_grant(user: User, source: GrantSource, expires_at: datetime) -> Grant
     )
 
 
-async def test_trial_restarts_after_comp(session: AsyncSession, settings: Settings) -> None:
-    now = utc_now()
-    user = await _user(session, settings, "trial")
+@dataclass(frozen=True)
+class _Expected:
+    """The entitlements row a state leaves. `comp_days` is when its comp ends, None for never."""
+
+    premium: bool
+    source: str | None
+    comp_days: int | None = None
+
+
+EXPECTED = {
+    AccountState.FREE: _Expected(premium=False, source=None),
+    AccountState.PREMIUM: _Expected(premium=True, source="comp"),
+    AccountState.COMP: _Expected(premium=True, source="comp", comp_days=30),
+    AccountState.LAPSED: _Expected(premium=False, source="comp", comp_days=0),
+}
+
+
+async def _add_server_grants(session: AsyncSession, user: User, now: datetime) -> None:
+    """Give the user a comp with the storage add-on, and a trial grant that outlasts every comp."""
     await grant_comp(
-        session, user.id, expires_at=None, storage_addon=False, granted_by="t", reason="t", now=now
+        session, user.id, expires_at=None, storage_addon=True, granted_by="t", reason="t", now=now
     )
-    await refresh_entitlement(session, user.id, settings, now)
+    session.add(
+        Grant(
+            user_id=user.id,
+            kind=GrantKind.PREMIUM.value,
+            source=GrantSource.TRIAL.value,
+            expires_at=now + timedelta(days=90),
+        )
+    )
+    await session.flush()
 
-    await apply_state(session, user.id, AccountState.TRIAL, settings, now)
 
+@pytest.mark.parametrize("state", list(AccountState))
+@pytest.mark.parametrize("before", [*AccountState, None])
+async def test_state_replaces_whatever_the_account_held(
+    session: AsyncSession, settings: Settings, before: AccountState | None, state: AccountState
+) -> None:
+    """With no earlier state, the account holds every kind of server grant."""
+    user = await _user(session, settings, "transition")
+    now = utc_now()
+    if before is None:
+        await _add_server_grants(session, user, now)
+    else:
+        await apply_state(session, user.id, before, settings, now - timedelta(days=1))
+
+    await apply_state(session, user.id, state, settings, now)
+
+    expected = EXPECTED[state]
+    assert await access_for(session, user.id, settings, now) == Access(
+        premium=expected.premium,
+        quota_bytes=settings.premium_quota_bytes if expected.premium else settings.free_quota_bytes,
+        recording_limit=None if expected.premium else settings.free_recording_limit,
+    )
     row = await _entitlement(session, user)
-    assert row.premium_source == "trial"
-    assert row.trial_ends_at is not None
-    assert abs(row.trial_ends_at - (now + timedelta(days=settings.trial_days))) < timedelta(
-        seconds=1
+    assert row.premium_source == expected.source
+    assert row.premium_expires_at == (
+        None if expected.comp_days is None else now + timedelta(days=expected.comp_days)
     )
 
 
-async def test_trial_restart_moves_the_start_too(session: AsyncSession, settings: Settings) -> None:
-    user = await _user(session, settings, "trial_restart")
-    later = utc_now() + timedelta(days=10)
-
-    await apply_state(session, user.id, AccountState.TRIAL, settings, later)
-
-    row = await _entitlement(session, user)
-    assert row.trial_starts_at == later
-    assert row.trial_ends_at == later + timedelta(days=settings.trial_days)
-
-
-async def test_premium_is_open_ended_comp(session: AsyncSession, settings: Settings) -> None:
-    user = await _user(session, settings, "premium")
+async def test_a_state_comp_records_who_and_why(session: AsyncSession, settings: Settings) -> None:
+    user = await _user(session, settings, "audit")
 
     await apply_state(session, user.id, AccountState.PREMIUM, settings, utc_now())
 
-    row = await _entitlement(session, user)
-    assert row.premium_source == "comp"
-    assert row.premium_expires_at is None
     comp = await _grant(session, user, GrantKind.PREMIUM, GrantSource.COMP)
     assert comp is not None
-    assert (comp.granted_by, comp.reason) == (GRANTED_BY, PREMIUM_REASON)
-
-
-async def test_lapsed_has_no_premium(session: AsyncSession, settings: Settings) -> None:
-    now = utc_now()
-    user = await _user(session, settings, "lapsed")
-    await apply_state(session, user.id, AccountState.PREMIUM, settings, now)
-
-    await apply_state(session, user.id, AccountState.LAPSED, settings, now)
-
-    assert not (await access_for(session, user.id, settings, now)).premium
-    trial = await _trial(session, user)
-    assert trial is not None
-    assert trial.expires_at == now
-    # Clients show the trial-end screen only to an account whose lost grant is the trial.
-    assert (await _entitlement(session, user)).premium_source == "trial"
+    assert comp.granted_by == GRANTED_BY
+    assert comp.reason == "just api::testdata --state premium"
 
 
 @pytest.mark.parametrize("state", list(AccountState))
@@ -199,51 +201,6 @@ async def test_state_takes_the_user_lock(session: AsyncSession, settings: Settin
     await apply_state(session, user.id, AccountState.PREMIUM, settings, utc_now())
 
     assert await _holds_user_lock(session, user)
-
-
-async def test_trial_without_a_trial_grant_starts_one(
-    session: AsyncSession, settings: Settings
-) -> None:
-    now = utc_now()
-    user = await _user(session, settings, "no_trial")
-    await _drop_trial(session, user)
-
-    await apply_state(session, user.id, AccountState.TRIAL, settings, now)
-
-    trial = await _trial(session, user)
-    assert trial is not None
-    assert trial.expires_at == now + timedelta(days=settings.trial_days)
-    assert (await _entitlement(session, user)).premium_source == "trial"
-
-
-async def test_lapsed_without_a_trial_grant_has_no_premium(
-    session: AsyncSession, settings: Settings
-) -> None:
-    now = utc_now()
-    user = await _user(session, settings, "lapsed_no_trial")
-    await _drop_trial(session, user)
-
-    await apply_state(session, user.id, AccountState.LAPSED, settings, now)
-
-    assert await _trial(session, user) is None
-    assert not (await access_for(session, user.id, settings, now)).premium
-
-
-async def test_premium_leaves_no_active_storage_addon(
-    session: AsyncSession, settings: Settings
-) -> None:
-    now = utc_now()
-    user = await _user(session, settings, "addon")
-    await grant_comp(
-        session, user.id, expires_at=None, storage_addon=True, granted_by="t", reason="t", now=now
-    )
-
-    await apply_state(session, user.id, AccountState.PREMIUM, settings, now)
-
-    addon = await _grant(session, user, GrantKind.STORAGE_ADDON, GrantSource.COMP)
-    assert addon is not None
-    assert addon.expires_at is not None
-    assert addon.expires_at <= now
 
 
 async def test_stripe_subscription_refused(session: AsyncSession, settings: Settings) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import suppress
 from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -10,13 +9,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import or_, select
 
 from crosstune.billing.access import refresh_entitlement
-from crosstune.billing.grants import (
-    delete_comps,
-    grant_comp,
-    revoke_comp,
-    set_trial_end,
-    start_trial,
-)
+from crosstune.billing.grants import delete_server_grants, grant_comp
 from crosstune.db.base import bump_server_seq
 from crosstune.db.locks import lock_user
 from crosstune.models import Entitlement, Grant
@@ -33,14 +26,19 @@ if TYPE_CHECKING:
     from crosstune.config import Settings
 
 _STORE_SOURCES = (GrantSource.APPLE.value, GrantSource.STRIPE.value)
-PREMIUM_REASON = "just api::testdata --state premium"
+COMP_LENGTH = timedelta(days=30)
 
 
 class AccountState(StrEnum):
-    """The billing states a test account can be put in."""
+    """The billing states a test account can be put in.
 
-    TRIAL = "trial"
+    `FREE` holds no server grant. `PREMIUM` is a comp with no end, `COMP` one that ends in
+    `COMP_LENGTH`, and `LAPSED` one that has ended.
+    """
+
+    FREE = "free"
     PREMIUM = "premium"
+    COMP = "comp"
     LAPSED = "lapsed"
 
 
@@ -110,35 +108,22 @@ async def apply_state(
     await lock_user(session, user_id)
     await refuse_store_subscription(session, user_id, now)
 
-    match state:
-        case AccountState.TRIAL:
-            await revoke_comp(session, user_id, now)
-            try:
-                await set_trial_end(
-                    session,
-                    user_id,
-                    now + timedelta(days=settings.trial_days),
-                    starts_at=now,
-                )
-            except LookupError:
-                await start_trial(session, user_id, settings, now)
-        case AccountState.PREMIUM:
-            await grant_comp(
-                session,
-                user_id,
-                expires_at=None,
-                storage_addon=False,
-                granted_by=GRANTED_BY,
-                reason=PREMIUM_REASON,
-                now=now,
-            )
-        case AccountState.LAPSED:
-            # Deleted, not expired: a comp and a trial that end at the same instant resolve
-            # to the comp, and clients show the trial-end screen only after a trial.
-            await delete_comps(session, user_id)
-            # An account with no trial grant has no Premium grant left, so it is free.
-            with suppress(LookupError):
-                await set_trial_end(session, user_id, now)
+    await delete_server_grants(session, user_id)
+    if state is not AccountState.FREE:
+        comp_ends_at = {
+            AccountState.PREMIUM: None,
+            AccountState.COMP: now + COMP_LENGTH,
+            AccountState.LAPSED: now,
+        }[state]
+        await grant_comp(
+            session,
+            user_id,
+            expires_at=comp_ends_at,
+            storage_addon=False,
+            granted_by=GRANTED_BY,
+            reason=f"just api::testdata --state {state.value}",
+            now=now,
+        )
 
     await _reset_notice_marks(session, user_id, now)
     await refresh_entitlement(session, user_id, settings, now)

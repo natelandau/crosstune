@@ -33,7 +33,6 @@ DOWNLOAD_TIMEOUT_SECONDS = 300.0
 GONE_STATUSES = frozenset({404, 410})
 NO_AUDIO = "Couldn't find the audio on Slippery-Hill"
 TOO_LARGE = "File too large"
-PREMIUM_REQUIRED_IMPORT = "Premium required"
 
 
 @dataclass(frozen=True)

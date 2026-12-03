@@ -6,8 +6,8 @@ recordings/cluck old hen (2)/2026-09-21.webm
 recordings/Ríl Mhór/2026-09-26 Slow practice.ogg
 recordings/Ríl Mhór/2026-09-26.m4a
 recordings/Ríl Mhór/2026-09-26 (2).m4a
-recordings/Unfiled/2026-09-27 Soldier's Joy take.audio
-recordings/Unfiled/2026-09-29 Sally take.m4a
+recordings/Unfiled/2026-09-27 Soldier's Joy recording.audio
+recordings/Unfiled/2026-09-29 Sally recording.m4a
 recordings/Unfiled/2026-09-30 Unknown reel.m4a
 recordings/Unfiled/2026-10-01.m4a
 scans/Untitled/1.jpg

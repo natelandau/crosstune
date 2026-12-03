@@ -1,8 +1,8 @@
 """Write a planned set of rows into an account, as a client's push and uploads would.
 
-Pushing recordings and scans needs Premium, so the caller snapshots the account's
-server-issued grants and gives it a temporary comp in the seed's transaction. The caller
-restores the snapshot in a later transaction, once the transcodes have finished.
+A plan can hold more recordings than the free plan allows, so the caller snapshots the
+account's server-issued grants and gives it a temporary comp in the seed's transaction. The
+caller restores the snapshot in a later transaction, once the transcodes have finished.
 """
 
 from __future__ import annotations
@@ -47,13 +47,13 @@ _WAITING_STATES = (RecordingState.PENDING_UPLOAD, RecordingState.FAILED)
 
 @dataclass(frozen=True)
 class GrantSnapshot:
-    """Every trial and comp grant a user held, with all of its column values."""
+    """Every server-issued grant a user held, with all of its column values."""
 
     rows: list[dict[str, Any]]
 
 
 async def snapshot_server_grants(session: AsyncSession, user_id: uuid.UUID) -> GrantSnapshot:
-    """Record the user's trial and comp grants so a seed's temporary comp can be undone.
+    """Record the user's server-issued grants so a seed's temporary comp can be undone.
 
     Returns:
         GrantSnapshot: The grants as they are now.
@@ -76,7 +76,7 @@ async def restore_server_grants(
     settings: Settings,
     now: datetime,
 ) -> None:
-    """Put the user's trial and comp grants back as the snapshot recorded them.
+    """Put the user's server-issued grants back as the snapshot recorded them.
 
     Removes any server grant the snapshot does not hold, such as a comp the seed created,
     then brings the entitlements row in line.
@@ -106,7 +106,7 @@ async def restore_server_grants(
 async def grant_seed_comp(
     session: AsyncSession, user_id: uuid.UUID, settings: Settings, now: datetime
 ) -> None:
-    """Give the user open-ended Premium, so push accepts recordings and scans on any account."""
+    """Give the user open-ended Premium, so push accepts recordings past the free plan's limit."""
     await grant_comp(
         session,
         user_id,

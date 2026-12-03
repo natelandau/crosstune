@@ -239,7 +239,7 @@ async def test_first_payment_passes_over_an_invoice_for_nothing(mock_http) -> No
             json={
                 "data": [
                     {"id": "in_paid", "created": 200, "amount_paid": 999},
-                    {"id": "in_trial", "created": 100, "amount_paid": 0},
+                    {"id": "in_discounted", "created": 100, "amount_paid": 0},
                 ]
             },
         ),

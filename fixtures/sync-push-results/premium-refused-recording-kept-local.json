@@ -1,5 +1,5 @@
 {
-  "description": "A recording upsert refused for Premium stays queued, is kept local until subscribed, is listed in kept_local, and is neither reported nor settled.",
+  "description": "A recording upsert refused for Premium stays queued, is kept local until there is room or the account is Premium, is listed in kept_local, and is neither reported nor settled.",
   "input": {
     "local": {
       "rows": {},

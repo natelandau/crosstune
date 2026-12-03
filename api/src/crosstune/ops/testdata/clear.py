@@ -33,7 +33,7 @@ async def clear_account(
     email: str | None,
     settings: Settings,
 ) -> ClearedAccount:
-    """Delete the account's rows, then provision it again with a fresh trial.
+    """Delete the account's rows, then provision it again as a new account.
 
     Unlike `purge_account`, this never denylists the Clerk id, so the same sign-in
     keeps working. The files stay in the bucket: the caller deletes the old id's prefix

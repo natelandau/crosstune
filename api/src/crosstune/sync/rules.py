@@ -32,6 +32,7 @@ from crosstune.places.matching import (
     matching_place_id,
     unlink_place,
 )
+from crosstune.recordings.limit import plays, recording_room
 from crosstune.recordings.loops import (
     clamp_loop,
     clamp_span,
@@ -419,17 +420,23 @@ _REPLACED_PIECE_COUNTS = "crosstune.replaced_piece_counts"
 _SPLIT_PARENTS = "crosstune.split_parents"
 
 # Splitting is Premium, and a split's size raises the recording's upload and duration caps.
-_PREMIUM_RECORDING_COLUMNS = ("trim_start_ms", "trim_end_ms", "split_id", "split_size")
+_SPLIT_COLUMNS = ("split_id", "split_size")
+_TRIM_COLUMNS = ("trim_start_ms", "trim_end_ms")
 
 
-def _keep_premium_edits(data: dict[str, Any], stored: Recording) -> None:
-    """Replace a free plan's pushed trim and split with the stored ones, in place."""
-    for column in _PREMIUM_RECORDING_COLUMNS:
+def _keep_stored(data: dict[str, Any], stored: Recording, columns: tuple[str, ...]) -> None:
+    """Replace the pushed values of `columns` with the stored ones, in place."""
+    for column in columns:
         data[column] = getattr(stored, column)
 
 
+def _changes_trim(stored: Recording, data: dict[str, Any]) -> bool:
+    """Whether the change's clamped trim differs from the stored one."""
+    return any(data[column] != getattr(stored, column) for column in _TRIM_COLUMNS)
+
+
 class RecordingRules(RowRules):
-    """Hold a free plan's trims, keep a trim inside the playback file, and start work."""
+    """Hold a free plan to its limit, keep a trim inside the playback file, and start work."""
 
     stored: Recording | None = None
     # The recording a piece this push creates was split from.
@@ -442,14 +449,12 @@ class RecordingRules(RowRules):
     split_replaced: bool = False
 
     async def prepare(self, data: dict[str, Any]) -> str | None:
-        """Refuse a free plan's new recording or an over-quota revive, then settle the pushed trim.
+        """Refuse an addition the plan has no room for or an over-quota revive, then settle the pushed trim.
 
-        A free plan keeps the stored trim and split: a pushed value that differs is replaced
-        with the stored one, and the rest of the change still applies. A server job can
-        rewrite the stored trim without touching `updated_at`, so a device's edit may carry
-        an older trim, and an edit is never refused for it. Otherwise the trim is clamped
-        to the stored row's playback range. Uses the row already in the database rather
-        than the pushed values, so a stale push, which the upsert's timestamp check
+        A free plan's edit is never refused for its trim or split: the stored values replace
+        what the plan does not allow, and the rest of the change still applies. Any other trim
+        is clamped to the stored row's playback range. Uses the row already in the database
+        rather than the pushed values, so a stale push, which the upsert's timestamp check
         rejects, never has its rewritten trim mistaken for what was actually written.
         """
         self.stored = await self._owned(self.change.id)
@@ -473,14 +478,27 @@ class RecordingRules(RowRules):
         self._merge_split(data)
         if await self._revive_over_quota(data):
             return OVER_QUOTA
-        free = not self.access.premium
         # Refused before the saved location match, so a refused change does no matching work.
-        if free and self.stored is None:
+        if self.stored is None and await self._addition_needs_premium(data):
             return PREMIUM_REQUIRED
         await self._settle_place(data)
-        if free and self.stored is not None and self._upsert_writes(self.stored):
-            _keep_premium_edits(data, self.stored)
+        if self.stored is not None and not self.access.premium and self._upsert_writes(self.stored):
+            _keep_stored(data, self.stored, _SPLIT_COLUMNS)
+            await self._clamp_pushed_trim(data)
+            # Asked last, since it reads every recording and most edits leave the trim alone.
+            if _changes_trim(self.stored, data) and not await self._free_plan_may_trim(
+                self.stored, pushed_split_id=split_id
+            ):
+                _keep_stored(data, self.stored, _TRIM_COLUMNS)
             return None
+        return await self._clamp_pushed_trim(data)
+
+    async def _clamp_pushed_trim(self, data: dict[str, Any]) -> str | None:
+        """Clamp the pushed trim to the audio it may cover, in place.
+
+        Returns:
+            str | None: Why a new piece is refused, or None once the trim is clamped.
+        """
         low = (
             max(self.stored.source_offset_ms, self.stored.playback_start_ms or 0)
             if self.stored
@@ -506,6 +524,32 @@ class RecordingRules(RowRules):
             end = None
         data["trim_start_ms"], data["trim_end_ms"] = start, end
         return None
+
+    async def _addition_needs_premium(self, data: dict[str, Any]) -> bool:
+        """Whether a new recording belongs to a split or passes the limit, on a free plan."""
+        if self.access.premium:
+            return False
+        if data["split_from_id"] is not None or data["split_id"] is not None:
+            return True
+        return await recording_room(self.session, self.user_id, self.access) == 0
+
+    async def _free_plan_may_trim(
+        self, stored: Recording, *, pushed_split_id: uuid.UUID | None
+    ) -> bool:
+        """Whether a free plan's push may change the stored recording's trim.
+
+        A trim pushed with a split other than the stored one, made before or after it, leaves
+        out the audio of that split's pieces, which the server refuses, so storing it would
+        hide that audio. A recording that does not play keeps its stored trim too.
+
+        Args:
+            stored: The recording the change edits.
+            pushed_split_id: The split the push carried, which `_merge_split` may have
+                replaced in the change's fields.
+        """
+        return pushed_split_id in {None, stored.split_id} and await plays(
+            self.session, stored, self.access
+        )
 
     async def _owned(self, recording_id: uuid.UUID) -> Recording | None:
         """The caller's recording with this id, or None for an unknown or foreign id."""
@@ -541,7 +585,7 @@ class RecordingRules(RowRules):
         stored = self.stored
         if stored is None or stored.split_id is None or self._brings_split(stored, data):
             return
-        data["split_id"], data["split_size"] = stored.split_id, stored.split_size
+        _keep_stored(data, stored, _SPLIT_COLUMNS)
 
     def _brings_split(self, stored: Recording, data: dict[str, Any]) -> bool:
         """Whether the push carries a split that gives the stored recording its first or replaces its own.
@@ -1110,10 +1154,10 @@ class RecordingLoopRules(RowRules):
 
 
 class ScanRules(RowRules):
-    """Keep a scan on its tune and under the tune's limit, and refuse a free plan's new scan."""
+    """Keep a scan on its tune and under the tune's limit."""
 
     async def prepare(self, data: dict[str, Any]) -> str | None:
-        """Refuse a scan that moves tune, passes the tune's limit or quota, or lacks Premium."""
+        """Refuse a scan that moves tune, passes the tune's limit, or revives past the quota."""
         stored = await self.session.get(Scan, self.change.id)
         if stored is not None and stored.user_id == self.user_id:
             if stored.tune_id != data["tune_id"]:
@@ -1122,8 +1166,6 @@ class ScanRules(RowRules):
                 return None
             if await revive_exceeds_quota(self.session, stored, self.access.quota_bytes):
                 return OVER_QUOTA
-        if not self.access.premium:
-            return PREMIUM_REQUIRED
         if await self.live_siblings(Scan.tune_id, data["tune_id"]) >= MAX_SCANS_PER_TUNE:
             return "scan limit reached"
         return None

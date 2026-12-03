@@ -8,7 +8,18 @@ from sqlalchemy import event
 from crosstune.db.base import new_uuid7, utc_now
 from crosstune.models import Place
 from crosstune.places.matching import MAX_PLACES_PER_AREA, distance_m
-from tests.helpers import T0, T1, T2, change, end_trial, fetch_user_id, pull, push, recording, uid
+from tests.helpers import (
+    T0,
+    T1,
+    T2,
+    change,
+    fetch_user_id,
+    give_premium,
+    pull,
+    push,
+    recording,
+    uid,
+)
 from tests.test_place_matching import east
 
 pytestmark = pytest.mark.anyio
@@ -646,17 +657,17 @@ async def _cluster_push_statements(client, headers, engine, size: int, op: str) 
 
 @pytest.mark.parametrize("op", ["move", "delete"])
 async def test_a_push_over_a_place_cluster_runs_statements_linear_in_its_changes(
-    client, auth_headers, engine, op: str
+    client, premium_headers, engine, op: str
 ) -> None:
-    small = await _cluster_push_statements(client, auth_headers("user_a"), engine, 8, op)
-    large = await _cluster_push_statements(client, auth_headers("user_b"), engine, 32, op)
+    small = await _cluster_push_statements(client, await premium_headers("user_a"), engine, 8, op)
+    large = await _cluster_push_statements(client, await premium_headers("user_b"), engine, 32, op)
     assert large <= 4 * small, (small, large)
 
 
 async def _crowd_box_corner(client, headers, verify_session, settings, plan: str) -> None:
     """Store 1,500 saved locations in a corner of the Galax point's match box, beyond its radius."""
-    if plan == "free":
-        user_id = await end_trial(client, headers, verify_session, settings)
+    if plan == "premium":
+        user_id = await give_premium(client, headers, verify_session, settings)
     else:
         user_id = await fetch_user_id(client, headers)
     now = utc_now()
@@ -676,14 +687,14 @@ async def _crowd_box_corner(client, headers, verify_session, settings, plan: str
 
 
 @pytest.mark.parametrize(
-    ("plan", "status", "max_calls"),
+    ("plan", "applied", "max_calls"),
     [
-        pytest.param("trial", "applied", 500 * (MAX_PLACES_PER_AREA + 1), id="trial"),
-        pytest.param("free", "invalid", 0, id="free"),
+        pytest.param("premium", 500, 500 * (MAX_PLACES_PER_AREA + 1), id="premium"),
+        pytest.param("free", 5, 5 * (MAX_PLACES_PER_AREA + 1), id="free"),
     ],
 )
 async def test_a_recording_push_beside_a_crowded_box_corner_bounds_its_matching(  # noqa: PLR0913, PLR0917
-    client, auth_headers, verify_session, settings, mocker, plan: str, status: str, max_calls: int
+    client, auth_headers, verify_session, settings, mocker, plan: str, applied: int, max_calls: int
 ) -> None:
     headers = auth_headers("user_a")
     await _crowd_box_corner(client, headers, verify_session, settings, plan)
@@ -691,7 +702,7 @@ async def test_a_recording_push_beside_a_crowded_box_corner_bounds_its_matching(
 
     results = await push(client, headers, *(recording_near_galax(uid()) for _ in range(500)))
 
-    assert {r["status"] for r in results} == {status}
+    assert [r["status"] for r in results].count("applied") == applied
     assert distance.call_count <= max_calls
 
 

@@ -35,7 +35,7 @@ class Problem(BaseModel):
             "`about:blank`, or a problem a client branches on: "
             "`urn:crosstune:account-deleted` (401, the account was deleted, so the "
             "client drops its local data), `urn:crosstune:premium-required` (403, the "
-            "addition needs Premium), `urn:crosstune:quota-exceeded` (413), "
+            "free plan does not allow the addition), `urn:crosstune:quota-exceeded` (413), "
             "`urn:crosstune:file-too-large` (413), "
             "`urn:crosstune:billing-unavailable` (503, purchases are not configured, or "
             "Stripe or RevenueCat did not confirm), "
@@ -128,10 +128,15 @@ class AccountDeletedError(UnauthorizedError):
 
 
 class PremiumRequiredError(AppError):
-    """The addition is one only Premium allows."""
+    """The free plan does not allow the addition."""
 
-    def __init__(self, detail: str = "This needs Premium") -> None:
-        super().__init__(403, "Premium required", detail, type_="urn:crosstune:premium-required")
+    def __init__(self) -> None:
+        super().__init__(
+            403,
+            "Premium required",
+            "This needs Premium",
+            type_="urn:crosstune:premium-required",
+        )
 
 
 class UpdateRequiredError(AppError):

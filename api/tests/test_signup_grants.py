@@ -1,18 +1,18 @@
-"""A new account gets a trial, or the comp promised to its email, exactly once."""
+"""A new account starts free, or with the comp its email or its Apple build gets, exactly once."""
 
 from __future__ import annotations
 
-import uuid
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import select
 
-from crosstune.billing.grants import grant_comp, revoke_comp, set_trial_end
+from crosstune.billing.grants import grant_comp, revoke_comp
 from crosstune.db.base import utc_now
 from crosstune.models import Entitlement, Grant, PendingComp, User
 from crosstune.vocabulary import GrantKind, GrantSource
+from tests.helpers import client_headers
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,27 +24,52 @@ async def _grants(session: AsyncSession) -> list[Grant]:
     return list((await session.scalars(select(Grant))).all())
 
 
-async def test_first_request_starts_a_trial(client, auth_headers, verify_session) -> None:
+@pytest.mark.parametrize(
+    ("client_build", "comped"),
+    [
+        pytest.param(("ios", "1.8.1"), True, id="ios before the free plan"),
+        pytest.param(("macos", "1.8.1"), True, id="macos before the free plan"),
+        pytest.param(("ios", "1.9.0"), False, id="first ios with the free plan"),
+        pytest.param(("web", "1.8.1"), False, id="web"),
+        pytest.param(None, False, id="no client named"),
+    ],
+)
+async def test_only_an_apple_build_older_than_the_free_plan_starts_with_a_comp(
+    client, auth_headers, verify_session, client_build: tuple[str, str] | None, *, comped: bool
+) -> None:
     before = utc_now()
-    assert (await client.get("/v1/me", headers=auth_headers("user_a"))).status_code == 200
+    headers = auth_headers("user_a") | (client_headers(*client_build) if client_build else {})
 
-    (grant,) = await _grants(verify_session)
-    assert (grant.kind, grant.source) == (GrantKind.PREMIUM, GrantSource.TRIAL)
+    assert (await client.get("/v1/me", headers=headers)).status_code == 200
+
+    grants = await _grants(verify_session)
+    entitlement = await verify_session.scalar(select(Entitlement))
+    if not comped:
+        assert grants == []
+        assert entitlement.premium_source is None
+        return
+    (grant,) = grants
+    assert (grant.kind, grant.source) == (GrantKind.PREMIUM, GrantSource.COMP)
+    assert grant.granted_by == "system"
+    assert grant.reason
     assert grant.expires_at is not None
     assert before + timedelta(days=30) <= grant.expires_at <= utc_now() + timedelta(days=30)
-    entitlement = await verify_session.scalar(select(Entitlement))
-    assert entitlement.premium_source == GrantSource.TRIAL
-    assert entitlement.trial_ends_at == grant.expires_at
-    assert entitlement.trial_starts_at == grant.created_at
-    assert grant.expires_at - grant.created_at == timedelta(days=30)
+    assert entitlement.premium_source == GrantSource.COMP
+    assert entitlement.premium_expires_at == grant.expires_at
 
 
-async def test_pending_comp_replaces_the_trial(
-    client, auth_headers, make_token, verify_session
+@pytest.mark.parametrize(
+    "client_build", [("ios", "1.8.1"), ("macos", "1.8.1"), ("ios", "1.9.0"), ("web", "1.8.1"), None]
+)
+async def test_a_pending_comp_wins_whatever_the_client(
+    client, make_token, verify_session, client_build: tuple[str, str] | None
 ) -> None:
     verify_session.add(PendingComp(email="friend@example.com", storage_addon=True))
     await verify_session.commit()
-    headers = {"Authorization": f"Bearer {make_token('user_a', email='Friend@Example.com')}"}
+    token = make_token("user_a", email="Friend@Example.com")
+    headers = {"Authorization": f"Bearer {token}"} | (
+        client_headers(*client_build) if client_build else {}
+    )
 
     assert (await client.get("/v1/me", headers=headers)).status_code == 200
 
@@ -59,7 +84,7 @@ async def test_pending_comp_replaces_the_trial(
     assert entitlement.premium_source == GrantSource.COMP
 
 
-async def test_an_unverified_email_gets_a_trial_and_is_not_stored(
+async def test_an_unverified_email_claims_no_pending_comp_and_is_not_stored(
     client, make_token, verify_session
 ) -> None:
     verify_session.add(PendingComp(email="friend@example.com"))
@@ -68,12 +93,12 @@ async def test_an_unverified_email_gets_a_trial_and_is_not_stored(
 
     await client.get("/v1/me", headers={"Authorization": f"Bearer {token}"})
 
-    (grant,) = await _grants(verify_session)
-    assert grant.source == GrantSource.TRIAL
+    assert await _grants(verify_session) == []
+    assert await verify_session.scalar(select(PendingComp)) is not None
     assert (await verify_session.scalar(select(User))).email is None
 
 
-async def test_an_expired_pending_comp_is_dropped_and_the_trial_starts(
+async def test_an_expired_pending_comp_is_dropped_and_the_account_is_free(
     client, make_token, verify_session
 ) -> None:
     verify_session.add(
@@ -84,18 +109,18 @@ async def test_an_expired_pending_comp_is_dropped_and_the_trial_starts(
 
     assert (await client.get("/v1/me", headers=headers)).status_code == 200
 
-    (grant,) = await _grants(verify_session)
-    assert (grant.kind, grant.source) == (GrantKind.PREMIUM, GrantSource.TRIAL)
+    assert await _grants(verify_session) == []
     assert await verify_session.scalar(select(PendingComp)) is None
 
 
 async def test_later_requests_create_nothing(client, auth_headers, verify_session) -> None:
+    headers = auth_headers("user_a") | client_headers("ios", "1.8.1")
     await client.get("/v1/me", headers=auth_headers("user_a"))
     first = {g.id for g in await _grants(verify_session)}
     seq = (await verify_session.scalar(select(Entitlement))).server_seq
     await verify_session.rollback()
 
-    await client.get("/v1/me", headers=auth_headers("user_a"))
+    await client.get("/v1/me", headers=headers)
 
     assert {g.id for g in await _grants(verify_session)} == first
     assert (await verify_session.scalar(select(Entitlement))).server_seq == seq
@@ -110,22 +135,21 @@ async def test_a_changed_email_on_an_existing_user_grants_nothing(
     later = {"Authorization": f"Bearer {make_token('user_a', email='new@example.com')}"}
 
     await client.get("/v1/me", headers=first)
-    trial = {g.id for g in await _grants(verify_session)}
-    await verify_session.rollback()
     await client.get("/v1/me", headers=later)
 
-    assert {g.id for g in await _grants(verify_session)} == trial
+    assert await _grants(verify_session) == []
     assert (await verify_session.scalar(select(User))).email == "new@example.com"
     assert await verify_session.scalar(select(PendingComp)) is not None
 
 
-async def test_a_token_without_an_email_gets_a_trial(client, make_token, verify_session) -> None:
+async def test_a_token_without_an_email_makes_a_free_account(
+    client, make_token, verify_session
+) -> None:
     headers = {"Authorization": f"Bearer {make_token('user_a', email=None)}"}
 
     assert (await client.get("/v1/me", headers=headers)).status_code == 200
 
-    (grant,) = await _grants(verify_session)
-    assert (grant.kind, grant.source) == (GrantKind.PREMIUM, GrantSource.TRIAL)
+    assert await _grants(verify_session) == []
 
 
 async def test_grant_comp_stores_who_and_why(client, auth_headers, verify_session) -> None:
@@ -145,14 +169,11 @@ async def test_grant_comp_stores_who_and_why(client, auth_headers, verify_sessio
     assert (grant.granted_by, grant.reason) == ("operator", "beta tester")
 
 
-async def test_comp_upsert_revoke_and_trial_end(client, auth_headers, verify_session) -> None:
+async def test_comp_upsert_and_revoke(client, auth_headers, verify_session) -> None:
     await client.get("/v1/me", headers=auth_headers("user_a"))
     user_id = (await verify_session.scalar(select(User))).id
     now = utc_now()
 
-    with pytest.raises(LookupError):
-        await set_trial_end(verify_session, uuid.uuid4(), now)
-    await set_trial_end(verify_session, user_id, now + timedelta(days=3))
     for addon in (True, False):
         await grant_comp(
             verify_session,

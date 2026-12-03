@@ -71,13 +71,13 @@ async def test_used_bytes_counts_kept_originals_of_live_recordings(
 
 
 async def test_deleted_recording_counts_while_a_waiting_piece_holds_its_files(
-    client, auth_headers, verify_session
+    client, auth_headers, premium_headers, verify_session
 ) -> None:
     user_id, rec, _ = await _seed(client, auth_headers, verify_session)
     piece, split_id = uid(), uid()
     await push(
         client,
-        auth_headers("user_a"),
+        await premium_headers("user_a"),
         recording(piece, split_from_id=str(rec), created_by_split_id=split_id),
     )
     await verify_session.execute(
@@ -193,6 +193,6 @@ async def test_slot_needs_exactly_one_owner(client, auth_headers, verify_session
 
 
 async def test_me_reports_storage_quota(client, app, auth_headers) -> None:
-    app.state.settings.trial_quota_bytes = 4242
+    app.state.settings.free_quota_bytes = 4242
     response = await client.get("/v1/me", headers=auth_headers("user_a"))
     assert response.json()["storage"]["quota_bytes"] == 4242

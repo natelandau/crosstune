@@ -1,9 +1,9 @@
-"""Operator commands that comp an account, move its trial end, or withdraw its web subscription.
+"""Operator commands that comp an account or withdraw its web subscription.
 
-Run as `just ops::billing comp`, `just ops::billing trial`, and `just ops::billing
-withdraw`. Each prints the environment and database it will write to, refuses production
-or a database on another machine without `--yes`, and refuses the e2e database unless
-`--e2e` names it, as only the e2e suite's own recipe does.
+Run as `just ops::billing comp` and `just ops::billing withdraw`. Each prints the
+environment and database it will write to, refuses production or a database on another
+machine without `--yes`, and refuses the e2e database unless `--e2e` names it, as only the
+e2e suite's own recipe does.
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from crosstune.billing.access import refresh_entitlement
 from crosstune.billing.clients import make_mailer, make_revenuecat, make_stripe
-from crosstune.billing.grants import grant_comp, revoke_comp, set_trial_end
+from crosstune.billing.grants import grant_comp, revoke_comp
 from crosstune.billing.withdrawal import withdraw
 from crosstune.config import Settings
 from crosstune.db.base import utc_now
@@ -31,17 +31,15 @@ from crosstune.db.engine import make_engine, make_sessionmaker
 from crosstune.db.locks import lock_user
 from crosstune.errors import BillingUnavailableError, WithdrawalRefusedError
 from crosstune.http import public_only_client
-from crosstune.models import Grant, PendingComp, User
-from crosstune.vocabulary import GrantKind, GrantSource
+from crosstune.models import PendingComp, User
 
 if TYPE_CHECKING:
-    import uuid
-
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from crosstune.billing.revenuecat import RevenueCat
     from crosstune.billing.stripe import StripeSubscriptions
     from crosstune.email.resend import Mailer
+    from crosstune.models import Entitlement
 
 _DURATION = re.compile(r"(\d+)([dhm])", re.IGNORECASE)
 _UNITS = {"d": "days", "h": "hours", "m": "minutes"}
@@ -135,21 +133,6 @@ async def find_user(session: AsyncSession, account: str) -> User | None:
     return users[0] if users else None
 
 
-async def _other_premium(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> bool:
-    """Whether a Premium grant other than the trial is active."""
-    found = await session.scalar(
-        select(Grant.id)
-        .where(
-            Grant.user_id == user_id,
-            Grant.kind == GrantKind.PREMIUM.value,
-            Grant.source != GrantSource.TRIAL.value,
-            or_(Grant.expires_at.is_(None), Grant.expires_at > now),
-        )
-        .limit(1)
-    )
-    return found is not None
-
-
 async def comp(session: AsyncSession, settings: Settings, args: argparse.Namespace) -> str:
     """Grant, replace, or revoke a comp, or save or delete the pending comp promised to an email.
 
@@ -182,8 +165,9 @@ async def comp(session: AsyncSession, settings: Settings, args: argparse.Namespa
     await lock_user(session, user.id)
     if args.revoke:
         revoked = await revoke_comp(session, user.id, now)
-        await refresh_entitlement(session, user.id, settings, now)
-        return "comp revoked" if revoked else "no active comp to revoke"
+        row = await refresh_entitlement(session, user.id, settings, now)
+        message = "comp revoked" if revoked else "no active comp to revoke"
+        return message + _remaining_premium(row, now)
     await grant_comp(
         session,
         user.id,
@@ -194,10 +178,21 @@ async def comp(session: AsyncSession, settings: Settings, args: argparse.Namespa
         now=now,
     )
     await refresh_entitlement(session, user.id, settings, now)
-    end = expires_at.isoformat() if expires_at else "further notice"
-    return f"comped {user.clerk_user_id} until {end}" + (
+    return f"comped {user.clerk_user_id} until {_end_text(expires_at)}" + (
         " with storage add-on" if args.addon else ""
     )
+
+
+def _end_text(expires_at: datetime | None) -> str:
+    return expires_at.isoformat() if expires_at else "further notice"
+
+
+def _remaining_premium(row: Entitlement, now: datetime) -> str:
+    """Name the grant that keeps the account on Premium, or nothing for a free account."""
+    ends = row.premium_expires_at
+    if row.premium_source is None or (ends is not None and ends <= now):
+        return ""
+    return f"; still Premium from {row.premium_source} until {_end_text(ends)}"
 
 
 async def _delete_pending_comp(session: AsyncSession, email: str) -> str:
@@ -239,45 +234,6 @@ async def _save_pending_comp(
         "account signs up with this address. To comp an existing account, such as one whose "
         "email changed and has not signed in since, use its Clerk user ID"
     )
-
-
-async def trial(session: AsyncSession, settings: Settings, args: argparse.Namespace) -> str:
-    """Move the end of an account's trial, restarting it when it had already ended.
-
-    Returns:
-        The line to print.
-
-    Raises:
-        BillingCommandError: The account is unknown or has no trial.
-    """
-    now = utc_now()
-    user = await find_user(session, args.account)
-    if user is None:
-        msg = f"no account matches {args.account}"
-        raise BillingCommandError(msg)
-    ends_at = now if args.ended else parse_when(args.ends, now)
-    await lock_user(session, user.id)
-    if ends_at > now and await _other_premium(session, user.id, now):
-        msg = (
-            f"{user.clerk_user_id} holds Premium from another grant, which a running trial "
-            "would outrank: revoke that grant first, or use --ended"
-        )
-        raise BillingCommandError(msg)
-    current_end = await session.scalar(
-        select(Grant.expires_at).where(
-            Grant.user_id == user.id,
-            Grant.kind == GrantKind.PREMIUM.value,
-            Grant.source == GrantSource.TRIAL.value,
-        )
-    )
-    # Reopening an ended trial starts it over; moving a running trial's end only extends it.
-    revived = current_end is not None and current_end <= now < ends_at
-    try:
-        await set_trial_end(session, user.id, ends_at, starts_at=now if revived else None)
-    except LookupError as exc:
-        raise BillingCommandError(str(exc)) from None
-    await refresh_entitlement(session, user.id, settings, now)
-    return f"trial of {user.clerk_user_id} ends {ends_at.isoformat()}"
 
 
 async def withdraw_account(
@@ -334,7 +290,7 @@ async def withdraw_account(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """The `comp`, `trial`, and `withdraw` subcommands."""
+    """The `comp` and `withdraw` subcommands."""
     parser = argparse.ArgumentParser(prog="crosstune.ops.billing", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -351,12 +307,6 @@ def build_parser() -> argparse.ArgumentParser:
     comp_parser.add_argument("--reason", help="why; required unless revoking")
     comp_parser.add_argument("--by", default=None, help="who grants it; defaults to the login")
 
-    trial_parser = commands.add_parser("trial", help="move the end of an account's trial")
-    trial_parser.add_argument("account", help="Clerk user ID or email")
-    when = trial_parser.add_mutually_exclusive_group(required=True)
-    when.add_argument("--ends", help="ISO date or datetime, or a duration like 2d, 12h, 30m")
-    when.add_argument("--ended", action="store_true", help="end the trial now")
-
     withdraw_parser = commands.add_parser(
         "withdraw", help="refund and cancel an account's web subscription it withdrew from"
     )
@@ -369,7 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="let an account that withdrew before withdraw again, for a legal EU/UK withdrawal",
     )
 
-    for sub in (comp_parser, trial_parser, withdraw_parser):
+    for sub in (comp_parser, withdraw_parser):
         sub.add_argument("--yes", action="store_true", help="confirm writing to production")
         sub.add_argument("--e2e", action="store_true", help="write to the e2e database")
     return parser
@@ -399,24 +349,23 @@ async def _run_withdraw(settings: Settings, args: argparse.Namespace) -> None:
 async def run(settings: Settings, args: argparse.Namespace) -> None:
     """Check the target, run the command, and print its result.
 
-    `comp` and `trial` share one transaction; `withdraw` manages its own.
+    `comp` runs in one transaction; `withdraw` manages its own.
     """
     check_target(settings, yes=args.yes, e2e=args.e2e)
     if args.command == "withdraw":
         await _run_withdraw(settings, args)
         return
-    command = comp if args.command == "comp" else trial
     engine = make_engine(settings)
     try:
         sessionmaker = make_sessionmaker(engine)
         async with sessionmaker() as session, session.begin():
-            print(await command(session, settings, args))
+            print(await comp(session, settings, args))
     finally:
         await engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run `comp`, `trial`, or `withdraw` from the command line."""
+    """Run `comp` or `withdraw` from the command line."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "comp":

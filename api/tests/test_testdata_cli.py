@@ -19,11 +19,13 @@ from crosstune.ops.testdata import accounts, cli
 from crosstune.ops.testdata.errors import DataCommandError
 from crosstune.ops.testdata.fixture import DEFAULT_FIXTURES_DIR, FixtureError, load_fixture
 from crosstune.ops.testdata.seed import SEED_REASON
+from crosstune.ops.testdata.state import AccountState
 from crosstune.storage.store import user_prefix
 from crosstune.sync.tables import TABLE_ORDER, TABLES
 from crosstune.users.clerk import ClerkBackendUsers, ClerkUnavailableError, ClerkUser
 from crosstune.vocabulary import GrantKind, GrantSource, RecordingState
 from tests.fakes import FakeObjectStore
+from tests.helpers import premium_ended
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -110,7 +112,7 @@ def test_parse_args_state_only_needs_state() -> None:
 )
 def test_parse_args_state_only_refuses_other_work(extra: list[str]) -> None:
     with pytest.raises(SystemExit):
-        cli.parse_args([EMAIL, "--state-only", "--state", "trial", *extra])
+        cli.parse_args([EMAIL, "--state-only", "--state", "free", *extra])
 
 
 def test_parse_args_rejects_negative_counts() -> None:
@@ -337,7 +339,7 @@ async def test_run_refuses_without_storage(
 
 
 @pytest.mark.usefixtures("clerk", "store")
-async def test_run_fresh_seeds_and_restores_trial(
+async def test_run_fresh_seeds_and_leaves_the_account_free(
     cli_settings: Settings,
     db: AsyncEngine,
     no_transcode: list[list[uuid.UUID]],
@@ -351,13 +353,13 @@ async def test_run_fresh_seeds_and_restores_trial(
     assert counts["tunes"] == fixture.tunes.count
     assert counts["recordings"] == fixture.recordings.count
     assert counts["scans"] == fixture.scans.count
-    assert source == "trial"
+    assert source is None
     assert len(no_transcode) == 1
     assert len(no_transcode[0]) == fixture.recordings.count
     out = capsys.readouterr().out
     assert CLERK_ID in out
     assert cli.SIGN_OUT_WARNING in out
-    assert "premium_source trial" in out
+    assert "premium_source None" in out
 
 
 @pytest.mark.usefixtures("clerk", "store", "no_transcode")
@@ -382,7 +384,7 @@ async def test_run_add_keeps_existing_rows(
     counts, source, titles = await _state(db)
     assert counts["tunes"] == 6
     assert len(set(titles)) == 6
-    assert source == "trial"
+    assert source is None
     assert cli.SIGN_OUT_WARNING not in capsys.readouterr().out
 
 
@@ -407,7 +409,7 @@ async def test_run_clear_leaves_empty_account(
 
     counts, source, _ = await _state(db)
     assert {table: n for table, n in counts.items() if n} == {"entitlements": 1}
-    assert source == "trial"
+    assert source is None
     assert store.keys() == []
 
 
@@ -434,7 +436,7 @@ async def test_run_state_only_leaves_data(
 
     after, source, _ = await _state(db)
     assert after == before
-    assert source == "trial"
+    assert source == "comp"
     assert len(no_transcode) == 1
     assert cli.SIGN_OUT_WARNING not in capsys.readouterr().out
 
@@ -456,7 +458,7 @@ async def test_run_restores_grants_when_the_transcode_fails(
 
     counts, source, _ = await _state(db)
     assert counts["recordings"] == 1
-    assert source == "trial"
+    assert source is None
 
 
 def test_main_reports_a_refusal_and_exits_one(
@@ -570,7 +572,7 @@ async def test_run_failed_seed_leaves_the_account_cleared(
     assert new_id != old_id
     counts, source, _ = await _state(db)
     assert {table: n for table, n in counts.items() if n} == {"entitlements": 1}
-    assert source == "trial"
+    assert source is None
     assert [obj.key for obj in await store.list_objects(user_prefix(old_id))] == []
     assert [obj.key for obj in await store.list_objects(user_prefix(new_id))] == []
 
@@ -617,7 +619,7 @@ async def test_run_reports_a_failed_state_with_the_first_error(
 
     assert any("state refused" in note for note in raised.value.__notes__)
     _, source, _ = await _state(db)
-    assert source == "trial"
+    assert source is None
 
 
 @pytest.mark.usefixtures("clerk", "store", "no_transcode")
@@ -636,7 +638,7 @@ async def test_run_restores_grants_when_the_state_is_refused(
         )
 
     _, source, _ = await _state(db)
-    assert source == "trial"
+    assert source is None
 
 
 def test_main_prints_the_notes_of_an_error(
@@ -747,7 +749,7 @@ async def test_run_failed_clear_keeps_the_files(
 
 
 @pytest.mark.usefixtures("clerk", "store", "no_transcode")
-@pytest.mark.parametrize("state", ["trial", "lapsed", "premium"])
+@pytest.mark.parametrize("state", [state.value for state in AccountState])
 async def test_run_with_state_leaves_no_seed_comp(
     cli_settings: Settings, db: AsyncEngine, state: str
 ) -> None:
@@ -812,10 +814,16 @@ def accounts_settings(cli_settings: Settings) -> Settings:
     return cli_settings.model_copy(update={"testdata_email_domain": "example.com"})
 
 
-async def _account(engine: AsyncEngine, email: str) -> tuple[int, str | None]:
-    """The tune count and the premium source of one development account."""
+async def _account(engine: AsyncEngine, email: str) -> tuple[int, str | None, bool]:
+    """The tune count, the premium source, and whether Premium runs, of one development account."""
     counts, source, _ = await _state(engine, _dev_id(email))
-    return counts["tunes"], source
+    async with engine.connect() as conn:
+        expires_at = await conn.scalar(
+            select(Entitlement.premium_expires_at)
+            .join(User, User.id == Entitlement.user_id)
+            .where(User.clerk_user_id == _dev_id(email))
+        )
+    return counts["tunes"], source, source is not None and not premium_ended(expires_at)
 
 
 def test_dev_accounts_needs_the_domain(cli_settings: Settings) -> None:
@@ -829,12 +837,17 @@ async def test_accounts_create_and_seed_missing_accounts(
 ) -> None:
     assert await accounts.run(accounts_settings) == []
 
-    sources = {"trial": "trial", "premium": "comp", "lapsed": "trial"}
+    plans = {
+        "free": (None, False),
+        "premium": ("comp", True),
+        "comp": ("comp", True),
+        "lapsed": ("comp", False),
+    }
     for account in accounts.dev_accounts(accounts_settings):
         assert account.email in dev_clerk
         assert await _account(db, account.email) == (
             STANDARD.tunes.count,
-            sources[account.state.value],
+            *plans[account.state.value],
         )
 
 
@@ -848,7 +861,7 @@ async def test_accounts_keep_the_data_of_existing_accounts(
 
     assert await accounts.run(accounts_settings) == []
 
-    assert await _account(db, lapsed) == (2, "trial")
+    assert await _account(db, lapsed) == (2, "comp", False)
 
 
 @pytest.mark.usefixtures("store", "no_transcode", "dev_clerk")
@@ -869,7 +882,7 @@ async def test_accounts_go_on_past_a_failed_account(
 
     assert len(failures) == 1
     assert failures[0].startswith("premium+clerk_test@example.com: ")
-    assert (await _account(db, "lapsed+clerk_test@example.com"))[1] == "trial"
+    assert (await _account(db, "lapsed+clerk_test@example.com"))[1:] == ("comp", False)
 
 
 @pytest.mark.usefixtures("store", "no_transcode")
@@ -887,4 +900,8 @@ async def test_accounts_use_a_user_another_run_created(
     monkeypatch.setattr(ClerkBackendUsers, "create_user", taken)
 
     assert await accounts.run(accounts_settings) == []
-    assert await _account(db, "trial+clerk_test@example.com") == (STANDARD.tunes.count, "trial")
+    assert await _account(db, "comp+clerk_test@example.com") == (
+        STANDARD.tunes.count,
+        "comp",
+        True,
+    )

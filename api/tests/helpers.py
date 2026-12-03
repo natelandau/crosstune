@@ -20,11 +20,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from crosstune.billing.access import refresh_entitlement
-from crosstune.billing.grants import PaidSubscription, set_trial_end
+from crosstune.billing.grants import PaidSubscription, grant_comp, revoke_comp
 from crosstune.config import Settings
 from crosstune.db.base import utc_now
 from crosstune.db.locks import lock_user
 from crosstune.main import create_app
+from crosstune.models import User
 from crosstune.sync.rules import settings_id
 from crosstune.vocabulary import GrantEnvironment, GrantKind, GrantPeriod, GrantSource
 
@@ -103,6 +104,19 @@ def premium_ended(expires_at: datetime | str | None) -> bool:
 
 def uid() -> str:
     return str(uuid.uuid4())
+
+
+async def add_user(session: AsyncSession) -> uuid.UUID:
+    """Store an account with a Clerk ID of its own, and return its ID."""
+    user = User(clerk_user_id=f"user_{uid()}")
+    session.add(user)
+    await session.flush()
+    return user.id
+
+
+def client_headers(platform: str, version: str) -> dict[str, str]:
+    """Build the headers a client names itself with."""
+    return {"X-Client-Platform": platform, "X-Client-Version": version}
 
 
 def uuid7_at(at: datetime, random_bits: bytes | None = None) -> uuid.UUID:
@@ -287,17 +301,36 @@ async def fetch_user_id(client: httpx2.AsyncClient, headers: dict) -> uuid.UUID:
     return uuid.UUID(response.json()["id"])
 
 
-async def end_trial(
+async def give_premium(
     client: httpx2.AsyncClient, headers: dict, verify_session: AsyncSession, settings: Settings
 ) -> uuid.UUID:
-    """End the account's trial now, so a test sees what a free account may push.
+    """Comp the signed-in account with no end, for a test of what the free plan does not allow.
 
     Returns:
         uuid.UUID: The account's user id.
     """
     user_id = await fetch_user_id(client, headers)
     now = utc_now()
-    await set_trial_end(verify_session, user_id, now - timedelta(seconds=1))
+    await grant_comp(
+        verify_session,
+        user_id,
+        expires_at=None,
+        storage_addon=False,
+        granted_by="test",
+        reason="test",
+        now=now,
+    )
     await refresh_entitlement(verify_session, user_id, settings, now)
     await verify_session.commit()
     return user_id
+
+
+async def end_premium(
+    client: httpx2.AsyncClient, headers: dict, verify_session: AsyncSession, settings: Settings
+) -> None:
+    """End the comp `give_premium` gave, so a test sees what a free account may push."""
+    user_id = await fetch_user_id(client, headers)
+    now = utc_now()
+    assert await revoke_comp(verify_session, user_id, now), f"{user_id} has no active comp"
+    await refresh_entitlement(verify_session, user_id, settings, now)
+    await verify_session.commit()

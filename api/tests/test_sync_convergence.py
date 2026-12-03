@@ -202,7 +202,7 @@ class _Account:
     devices: list[SimulatedDevice]
 
 
-def _new_account(auth_headers, skews: tuple[timedelta, ...]) -> _Account:
+async def _new_account(premium_headers, skews: tuple[timedelta, ...]) -> _Account:
     """Return a new account and its devices, one per skew, so runs never share rows."""
     account = f"sync-{uuid.uuid4().hex}"
     ids = IdFactory(uuid.uuid4())
@@ -210,7 +210,9 @@ def _new_account(auth_headers, skews: tuple[timedelta, ...]) -> _Account:
         SimulatedDevice(name, DeviceClock(skew), ids, settings_id=settings_uid(account))
         for name, skew in zip(DEVICE_NAMES, skews, strict=True)
     ]
-    return _Account(account=account, headers=auth_headers(account), ids=ids, devices=devices)
+    return _Account(
+        account=account, headers=await premium_headers(account), ids=ids, devices=devices
+    )
 
 
 @given(
@@ -234,9 +236,9 @@ def _new_account(auth_headers, skews: tuple[timedelta, ...]) -> _Account:
 )
 @example(skews=NO_SKEW, steps=DELETE_OF_A_KEPT_USER_TUNE)
 async def test_devices_agree_after_sync(
-    client, auth_headers, skews: tuple[timedelta, ...], steps: list[Step]
+    client, premium_headers, skews: tuple[timedelta, ...], steps: list[Step]
 ) -> None:
-    run = _new_account(auth_headers, skews)
+    run = await _new_account(premium_headers, skews)
     devices, headers = run.devices, run.headers
     log = SyncLog()
 
@@ -293,9 +295,9 @@ HELD_TUNE_BACK_ON_A_STALE_RESULT: list[Step] = [
 # Through Hypothesis, since the sync log names conflicts as Hypothesis events.
 @given(data=st.data())
 async def test_held_tune_back_on_a_stale_result_sends_its_rows_again(
-    client, auth_headers, data: st.DataObject
+    client, premium_headers, data: st.DataObject
 ) -> None:
-    run = _new_account(auth_headers, NO_SKEW)
+    run = await _new_account(premium_headers, NO_SKEW)
     device = run.devices[0]
     log = SyncLog()
 
@@ -664,6 +666,26 @@ MOVE_UNDER_A_TUNE_DELETED_BEFORE_ITS_PUSH = OfflineMerge(
     orders=((0, 1, 2), (0, 1, 2)),
 )
 
+# Device a writes the first tune's recording under the tune it is already in, c deletes the tune
+# later, a edits its user tune later still, and b then moves the recording out of every tune, the
+# newest write. b's three new tunes only make its move pick no tune. Pushed a first, c's delete
+# is stale and b's move stands. Pushed b, c, a, a's write of the recording comes back stale with
+# b's newer row, in the push that offers the tune back. a stores that row as sent, so its
+# revival does not send the recording again, and b's move stands in both orders.
+MOVE_NEWER_THAN_THE_REVIVING_EDIT = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="refile_recording", pick=0, value=0),
+        Edit(device=1, action="create_tune", pick=0, value=0),
+        Edit(device=1, action="create_tune", pick=0, value=0),
+        Edit(device=1, action="create_tune", pick=0, value=0),
+        Edit(device=2, action="delete_tune", pick=0, value=0),
+        Edit(device=0, action="set_status", pick=0, value=0),
+        Edit(device=1, action="refile_recording", pick=0, value=5),
+    ],
+    orders=((0, 1, 2), (1, 2, 0)),
+)
+
 ComparableRows = dict[tuple[str, str], dict[str, Any]]
 
 
@@ -680,10 +702,10 @@ class MergeResults:
     kept_by_bring_back_after_direct_delete: frozenset[tuple[str, str]]
 
 
-async def _merge_in_both_orders(client, auth_headers, merge: OfflineMerge) -> MergeResults:
+async def _merge_in_both_orders(client, premium_headers, merge: OfflineMerge) -> MergeResults:
     """Run `merge` once per push order, each on a new account, and check that devices agree."""
     first_order, second_order = merge.orders
-    run, log, shared = await _edit_offline(client, auth_headers, merge)
+    run, log, shared = await _edit_offline(client, premium_headers, merge)
     # Both runs queue the same changes under the same names, so the first run's queues serve
     # both.
     raced = rows_raced_by_delete_and_newer_edit(run.devices, merge.orders, shared)
@@ -692,7 +714,7 @@ async def _merge_in_both_orders(client, auth_headers, merge: OfflineMerge) -> Me
     kept_tunes = tunes_a_bring_back_keeps_after_a_direct_user_tune_delete(run.devices, merge.orders)
     raced_split_parents = split_parents_raced_on_many_devices(run.devices, shared)
     first_run = await _settled_run(client, run, log, first_order)
-    run, log, _ = await _edit_offline(client, auth_headers, merge)
+    run, log, _ = await _edit_offline(client, premium_headers, merge)
     second_run = await _settled_run(client, run, log, second_order)
     resent = first_run.resent | second_run.resent
     first, second = first_run.comparable(resent), second_run.comparable(resent)
@@ -721,10 +743,10 @@ async def _merge_in_both_orders(client, auth_headers, merge: OfflineMerge) -> Me
 
 
 async def _edit_offline(
-    client, auth_headers, merge: OfflineMerge
+    client, premium_headers, merge: OfflineMerge
 ) -> tuple[_Account, SyncLog, dict[RowKey, dict[str, Any]]]:
     """Make `merge`'s shared and offline edits on a new account, leaving the offline ones queued."""
-    run = _new_account(auth_headers, NO_SKEW)
+    run = await _new_account(premium_headers, NO_SKEW)
     log = SyncLog()
     shared = await run_offline_edits(merge, run.devices, client, run.headers, log)
     return run, log, shared
@@ -834,10 +856,11 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
 @example(merge=NEW_RECORDING_BESIDE_A_BRING_BACK)
 @example(merge=NEW_RECORDING_BESIDE_A_REFUSED_USER_TUNE)
 @example(merge=MOVE_UNDER_A_TUNE_DELETED_BEFORE_ITS_PUSH)
+@example(merge=MOVE_NEWER_THAN_THE_REVIVING_EDIT)
 async def test_offline_edits_merge_the_same_in_any_push_order(
-    client, auth_headers, merge: OfflineMerge
+    client, premium_headers, merge: OfflineMerge
 ) -> None:
-    results = await _merge_in_both_orders(client, auth_headers, merge)
+    results = await _merge_in_both_orders(client, premium_headers, merge)
     # A row other than a tune that a newer edit brings back after its delete keeps its cascaded
     # dependents deleted. Under a revived tune, the revival sends only the reviving device's
     # rows, so a row another device adds there, or that the deleting device deletes directly
@@ -889,6 +912,48 @@ def _count_skips(reason: str, skipped: frozenset[tuple[str, str]]) -> None:
             event(f"order comparison skips {reason}: {table}")
 
 
+# Device c deletes the first tune, a edits its user tune later, and b moves the tune's recording
+# out of every tune later still. a makes no change to the recording, and pulls b's move and c's
+# delete before it pushes. Its edit holds the tune, the pulled recording is newer than a's copy
+# and is stored as sent, and a's revival does not send it again. b's move, the newest write,
+# stands, as it does when a pushes first and c's delete is stale.
+MOVE_NEWER_THAN_A_HELD_TUNE_EDIT: list[Step] = [
+    *shared_rows(len(DEVICE_NAMES)),
+    Tick(seconds=10),
+    Edit(device=2, action="delete_tune", pick=0, value=0),
+    Tick(seconds=10),
+    Edit(device=0, action="set_status", pick=0, value=0),
+    Tick(seconds=10),
+    Edit(device=1, action="refile_recording", pick=0, value=2),
+    Tick(seconds=10),
+    Push(device=1),
+    Push(device=2),
+    Pull(device=0),
+    Push(device=0),
+]
+
+
+# Through Hypothesis, since the sync log names conflicts as Hypothesis events.
+@given(data=st.data())
+async def test_move_newer_than_a_held_tune_edit_stands(
+    client, premium_headers, data: st.DataObject
+) -> None:
+    run = await _new_account(premium_headers, NO_SKEW)
+    log = SyncLog()
+
+    steps = data.draw(st.just(MOVE_NEWER_THAN_A_HELD_TUNE_EDIT))
+    await run_scenario(steps, run.devices, client, run.headers, log)
+    await settle(run.devices, client, run.headers, log)
+
+    server = await server_rows(client, run.headers)
+    assert_devices_match_server(run.devices, server)
+    rows = comparable(server, run.ids, run.account)
+    assert ("tunes", "a:1") in rows, (
+        "expected the tune back, since a's edit is newer than its delete"
+    )
+    assert rows["recordings", "a:9"]["tune_id"] is None
+
+
 # Each fails once the server merges its case the same in every push order, so the order
 # property's exemption for it can be dropped.
 @pytest.mark.parametrize(
@@ -936,13 +1001,13 @@ def _count_skips(reason: str, skipped: frozenset[tuple[str, str]]) -> None:
 @given(data=st.data())
 async def test_order_exemption_still_needed(
     client,
-    auth_headers,
+    premium_headers,
     merge: OfflineMerge,
     exemption: str,
     skipped_rows: str,
     data: st.DataObject,
 ) -> None:
-    results = await _merge_in_both_orders(client, auth_headers, data.draw(st.just(merge)))
+    results = await _merge_in_both_orders(client, premium_headers, data.draw(st.just(merge)))
     skipped: frozenset[tuple[str, str]] = getattr(results, exemption)
     assert skipped, f"expected the exemption to skip {skipped_rows}"
     differing = _differing(results.first, results.second)

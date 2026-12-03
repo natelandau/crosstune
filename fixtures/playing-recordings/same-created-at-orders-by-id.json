@@ -1,0 +1,64 @@
+{
+  "description": "Recordings with the same created_at order by id, among the accepted ones and among the ones not accepted yet. With a limit of 4 the three accepted play, then the unaccepted one with the lower id.",
+  "input": {
+    "limit": 4,
+    "recordings": [
+      {
+        "id": "9c362276-2c8b-4d13-b5e2-34cf420003f1",
+        "created_at": "2026-11-10T09:00:00.000Z",
+        "server_seq": 3,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "19200dfe-cac0-459c-b4ec-b7137ea3c2b8",
+        "created_at": "2026-11-10T09:00:00.000Z",
+        "server_seq": 4,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "259416ec-8fcf-46e7-8ee5-3cf8b0a5be9b",
+        "created_at": "2026-11-10T09:00:00.000Z",
+        "server_seq": 5,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "a107ae2c-478a-47f0-ac45-b197fc8005c2",
+        "created_at": "2026-11-09T09:00:00.000Z",
+        "server_seq": 0,
+        "deleted_at": null,
+        "state": "pending_upload",
+        "playback_bytes": null,
+        "split_from_id": null
+      },
+      {
+        "id": "0a328172-db59-452f-a20d-58608092b4c0",
+        "created_at": "2026-11-09T09:00:00.000Z",
+        "server_seq": 0,
+        "deleted_at": null,
+        "state": "pending_upload",
+        "playback_bytes": null,
+        "split_from_id": null
+      }
+    ]
+  },
+  "expected": {
+    "playing": [
+      "19200dfe-cac0-459c-b4ec-b7137ea3c2b8",
+      "259416ec-8fcf-46e7-8ee5-3cf8b0a5be9b",
+      "9c362276-2c8b-4d13-b5e2-34cf420003f1",
+      "0a328172-db59-452f-a20d-58608092b4c0"
+    ],
+    "counted": 5,
+    "room": 0,
+    "unread_plays": false
+  }
+}

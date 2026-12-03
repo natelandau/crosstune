@@ -14,6 +14,8 @@
       "trial_starts_at": null,
       "trial_ends_at": null,
       "premium_quota_bytes": 10737418240,
+      "free_recording_limit": 5,
+      "free_quota_bytes": 100000000,
       "paid_grants": [
         {
           "source": "apple",
@@ -27,24 +29,21 @@
       "trial_reminder_seen_at": null,
       "trial_end_seen_at": null
     },
-    "now": "2026-11-20T12:00:00.000Z",
-    "holds_recordings": false
+    "now": "2026-11-20T12:00:00.000Z"
   },
   "expected": {
     "plan": {
       "kind": "premium",
       "source": "comp",
       "premium_ends_at": "2027-06-01T10:00:00.000Z",
-      "trial_starts_at": null,
-      "trial_ends_at": null,
       "quota_bytes": 10737418240,
       "auto_renews": false,
       "paid_sources": [
         "apple"
       ],
-      "lapse": null
+      "had_premium": false,
+      "recording_limit": null
     },
-    "due_notice": null,
     "next_change": "2026-12-07T10:00:00.000Z"
   }
 }

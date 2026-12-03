@@ -58,15 +58,8 @@ def importer(
     return runner, store
 
 
-async def make_premium_user(session: AsyncSession) -> User:
-    """A user with an open-ended comp, since only Premium imports."""
-    user = await make_user(session)
-    await grant_premium(session, user.id)
-    return user
-
-
 async def seed_import(session: AsyncSession, user: User | None = None) -> Recording:
-    user = user or await make_premium_user(session)
+    user = user or await make_user(session)
     rec = Recording(
         id=new_uuid7(),
         user_id=user.id,
@@ -93,13 +86,26 @@ async def _job(session: AsyncSession, rec: Recording, kind: JobKind) -> Job | No
     )
 
 
+@pytest.mark.parametrize("plan", ["free", "premium"])
 async def test_import_fetches_the_file_and_queues_a_transcode(
-    importer, verify_session, mock_http: MockHttp
+    engine, tmp_path, verify_session, mock_http: MockHttp, settings: Settings, plan: str
 ) -> None:
-    runner, store = importer
+    # The other plan's quota has no room, so the import fits only under the account's own.
+    other_quota = {"free": "premium_quota_bytes", "premium": "free_quota_bytes"}[plan]
+    store = FakeObjectStore()
+    runner = JobRunner(
+        make_sessionmaker(engine),
+        store,
+        work_root=tmp_path,
+        http_client=mock_http.client(),
+        settings=settings.model_copy(update={other_quota: 0}),
+    )
+    user = await make_user(verify_session)
+    if plan == "premium":
+        await grant_premium(verify_session, user.id)
     mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
-    rec = await seed_import(verify_session)
+    rec = await seed_import(verify_session, user)
 
     await runner.run_once()
 
@@ -205,11 +211,11 @@ async def test_import_over_quota_fails(
         store,
         work_root=tmp_path,
         http_client=mock_http.client(),
-        settings=settings.model_copy(update={"premium_quota_bytes": 4096}),
+        settings=settings.model_copy(update={"free_quota_bytes": 4096}),
     )
     mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
-    user = await make_premium_user(verify_session)
+    user = await make_user(verify_session)
     await add_recording(verify_session, user, "ready", playback_bytes=4096 - len(AUDIO) + 1)
     rec = await seed_import(verify_session, user)
 
@@ -231,7 +237,7 @@ def _quota_runner(
         store,
         work_root=tmp_path,
         http_client=mock_http.client(),
-        settings=settings.model_copy(update={"premium_quota_bytes": quota}),
+        settings=settings.model_copy(update={"free_quota_bytes": quota}),
     )
     return runner, store
 
@@ -242,7 +248,7 @@ async def test_import_for_an_account_with_no_room_fails_without_fetching(
     runner, store = _quota_runner(engine, tmp_path, mock_http, settings, quota=4096)
     mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
-    user = await make_premium_user(verify_session)
+    user = await make_user(verify_session)
     await add_recording(verify_session, user, "ready", playback_bytes=4096)
     rec = await seed_import(verify_session, user)
 
@@ -260,7 +266,7 @@ async def test_import_larger_than_the_room_left_stops_before_the_upload(
     runner, store = _quota_runner(engine, tmp_path, mock_http, settings, quota=4096)
     mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
-    user = await make_premium_user(verify_session)
+    user = await make_user(verify_session)
     await add_recording(verify_session, user, "ready", playback_bytes=4096 - 100)
     rec = await seed_import(verify_session, user)
 
@@ -281,12 +287,12 @@ async def test_import_past_both_the_room_and_the_file_cap_says_the_file_is_too_l
         work_root=tmp_path,
         http_client=mock_http.client(),
         settings=settings.model_copy(
-            update={"premium_quota_bytes": 4096, "recording_max_file_bytes": 1024}
+            update={"free_quota_bytes": 4096, "recording_max_file_bytes": 1024}
         ),
     )
     mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
-    user = await make_premium_user(verify_session)
+    user = await make_user(verify_session)
     await add_recording(verify_session, user, "ready", playback_bytes=4096 - 100)
     rec = await seed_import(verify_session, user)
 

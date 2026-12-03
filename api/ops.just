@@ -9,9 +9,9 @@ import '../scripts/settings.just'
 _default:
     @just --list ops
 
-# Comp an account, move a trial, or refund
+# Comp an account or refund
 [group('billing')]
-[arg("args", help="A subcommand (comp, trial, or withdraw) and its arguments")]
+[arg("args", help="A subcommand (comp or withdraw) and its arguments")]
 billing *args:
     uv run python -m crosstune.ops.billing "$@"
 

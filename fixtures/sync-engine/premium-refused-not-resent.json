@@ -21,7 +21,9 @@
             "withdrawal_used": false,
             "recording_notice_seen_at": null,
             "trial_reminder_seen_at": null,
-            "trial_end_seen_at": null
+            "trial_end_seen_at": null,
+            "free_recording_limit": 5,
+            "free_quota_bytes": 100000000
           }
         ]
       },

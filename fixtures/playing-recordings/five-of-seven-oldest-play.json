@@ -1,0 +1,83 @@
+{
+  "description": "With a limit of 5 and seven accepted recordings, the five oldest play, whatever the order of the input.",
+  "input": {
+    "limit": 5,
+    "recordings": [
+      {
+        "id": "f975693e-4d9f-4d56-a393-8711a57ef6f7",
+        "created_at": "2026-11-07T09:00:00.000Z",
+        "server_seq": 7,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "2e92b8f1-0f7d-4e63-a0a9-749123135fe9",
+        "created_at": "2026-11-06T09:00:00.000Z",
+        "server_seq": 6,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "01bafc1d-b027-4295-870e-bff55fd865e8",
+        "created_at": "2026-11-04T09:00:00.000Z",
+        "server_seq": 4,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "76cd5715-22f1-417f-8649-c9da6522941a",
+        "created_at": "2026-11-01T09:00:00.000Z",
+        "server_seq": 1,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "438f8900-2182-4fc3-a896-209d54d3a84c",
+        "created_at": "2026-11-02T09:00:00.000Z",
+        "server_seq": 2,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "555fa0ba-d2a6-41eb-990f-f03a4b5467f5",
+        "created_at": "2026-11-05T09:00:00.000Z",
+        "server_seq": 5,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "f9d3baef-f131-496b-93d8-d9b7cc1470af",
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "server_seq": 3,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      }
+    ]
+  },
+  "expected": {
+    "playing": [
+      "76cd5715-22f1-417f-8649-c9da6522941a",
+      "438f8900-2182-4fc3-a896-209d54d3a84c",
+      "f9d3baef-f131-496b-93d8-d9b7cc1470af",
+      "01bafc1d-b027-4295-870e-bff55fd865e8",
+      "555fa0ba-d2a6-41eb-990f-f03a4b5467f5"
+    ],
+    "counted": 7,
+    "room": 0,
+    "unread_plays": false
+  }
+}

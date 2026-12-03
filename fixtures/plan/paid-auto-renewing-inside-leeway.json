@@ -11,9 +11,11 @@
       "premium_source": "apple",
       "premium_expires_at": "2026-11-18T10:00:00.000Z",
       "auto_renews": true,
-      "trial_starts_at": "2026-10-01T10:00:00.000Z",
-      "trial_ends_at": "2026-10-15T10:00:00.000Z",
+      "trial_starts_at": null,
+      "trial_ends_at": null,
       "premium_quota_bytes": 10737418240,
+      "free_recording_limit": 5,
+      "free_quota_bytes": 100000000,
       "paid_grants": [
         {
           "source": "apple",
@@ -27,24 +29,21 @@
       "trial_reminder_seen_at": null,
       "trial_end_seen_at": null
     },
-    "now": "2026-11-20T12:00:00.000Z",
-    "holds_recordings": true
+    "now": "2026-11-20T12:00:00.000Z"
   },
   "expected": {
     "plan": {
       "kind": "premium",
       "source": "apple",
       "premium_ends_at": "2026-11-18T10:00:00.000Z",
-      "trial_starts_at": "2026-10-01T10:00:00.000Z",
-      "trial_ends_at": "2026-10-15T10:00:00.000Z",
       "quota_bytes": 10737418240,
       "auto_renews": true,
       "paid_sources": [
         "apple"
       ],
-      "lapse": null
+      "had_premium": false,
+      "recording_limit": null
     },
-    "due_notice": null,
     "next_change": "2026-11-25T10:00:00.000Z"
   }
 }

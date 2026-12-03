@@ -18,7 +18,7 @@ from crosstune.db.locks import lock_user
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.errors import ConflictError, PremiumRequiredError, problem_responses
+from crosstune.errors import ConflictError, problem_responses
 from crosstune.files.quota import accept_upload, head_slot, reserve_slot, slot_for_scan
 from crosstune.files.urls import UPLOAD_URL_TTL_SECONDS, SignedUrl, presign_get, require_store
 from crosstune.ratelimit import account_slot
@@ -46,7 +46,7 @@ async def upload_slot(
     user: CurrentUser,
     session: DbSession,
 ) -> SignedUrl:
-    """A presigned PUT for one scan's image, once the file cap, the plan, and its quota allow it."""
+    """A presigned PUT for one scan's image, once the file cap and its quota allow it."""
     store = require_store(request)
     settings = request.app.state.settings
     # Ownership first, so an id that is not the caller's never waits on the lock.
@@ -57,8 +57,6 @@ async def upload_slot(
         await reread_live(session, scan)
         require_state(scan, ScanState.PENDING_UPLOAD)
         access = await access_for(session, user.id, settings)
-        if not access.premium:
-            raise PremiumRequiredError
         slot = await reserve_slot(
             session,
             scan,

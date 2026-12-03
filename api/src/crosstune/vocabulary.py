@@ -232,6 +232,7 @@ class GrantKind(StrEnum):
 class GrantSource(StrEnum):
     """Who issued a grant."""
 
+    # Read but never issued: a stored grant can still name it.
     TRIAL = "trial"
     APPLE = "apple"
     STRIPE = "stripe"
@@ -326,7 +327,7 @@ TableName = Literal[
 SERVER_WRITTEN: Final = "server-written"
 """The push reason for a change to a table only the server writes."""
 PREMIUM_REQUIRED: Final = "premium required"
-"""The push reason for an addition only Premium allows: a new recording or scan."""
+"""The push reason for a new recording past the free plan's limit, or one that belongs to a split."""
 SPLIT_UNNAMED: Final = "a piece with split_from_id needs created_by_split_id"
 """The push reason for a new piece that does not say which split created it."""
 SPLIT_ID_NOT_V7: Final = "split_id must be a UUIDv7, whose time orders splits"

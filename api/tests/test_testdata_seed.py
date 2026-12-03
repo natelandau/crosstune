@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import func, select
 
 from crosstune.billing.access import access_for, refresh_entitlement
-from crosstune.billing.grants import grant_comp, set_trial_end
+from crosstune.billing.grants import grant_comp
 from crosstune.db.base import utc_now
 from crosstune.models import Entitlement, Grant, Job, Recording, Scan
 from crosstune.ops.testdata.errors import DataCommandError
@@ -145,10 +145,17 @@ async def test_seed_on_lapsed_account_under_temporary_comp(
     session: AsyncSession, settings: Settings
 ) -> None:
     user = await _user(session, settings)
-    now = utc_now()
-    await set_trial_end(session, user.id, now)
-    await refresh_entitlement(session, user.id, settings, now)
-    trial_end = (await _premium_grant(session, user.id, GrantSource.TRIAL)).expires_at
+    ended = utc_now()
+    await grant_comp(
+        session,
+        user.id,
+        expires_at=ended,
+        storage_addon=False,
+        granted_by="ops",
+        reason="r",
+        now=ended,
+    )
+    await refresh_entitlement(session, user.id, settings, ended)
 
     snapshot = await snapshot_server_grants(session, user.id)
     await grant_seed_comp(session, user.id, settings, utc_now())
@@ -156,7 +163,7 @@ async def test_seed_on_lapsed_account_under_temporary_comp(
     await restore_server_grants(session, user.id, snapshot, settings, utc_now())
 
     assert not (await access_for(session, user.id, settings)).premium
-    assert (await _premium_grant(session, user.id, GrantSource.TRIAL)).expires_at == trial_end
+    assert (await _premium_grant(session, user.id, GrantSource.COMP)).expires_at == ended
 
 
 async def test_restore_removes_seed_comp(session: AsyncSession, settings: Settings) -> None:
@@ -169,7 +176,7 @@ async def test_restore_removes_seed_comp(session: AsyncSession, settings: Settin
         .where(Entitlement.user_id == user.id)
         .execution_options(populate_existing=True)
     )
-    assert entitlement.premium_source == "trial"
+    assert entitlement.premium_source is None
 
 
 async def test_restore_keeps_existing_comp(session: AsyncSession, settings: Settings) -> None:
@@ -251,35 +258,23 @@ async def test_restore_keeps_existing_comp_with_storage_addon(
     )
 
 
-async def test_restore_gives_a_running_trial_its_end_back(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    trial = await _premium_grant(session, user.id, GrantSource.TRIAL)
-    assert trial is not None
-    trial_end = trial.expires_at
-
-    await _seed_and_restore(session, settings, user)
-
-    trial = await _premium_grant(session, user.id, GrantSource.TRIAL)
-    assert trial is not None
-    assert trial.expires_at == trial_end
-    assert trial_end > utc_now()
-
-
 async def test_restore_keeps_the_original_updated_at(
     session: AsyncSession, settings: Settings
 ) -> None:
     user = await _user(session, settings)
-    trial = await _premium_grant(session, user.id, GrantSource.TRIAL)
-    assert trial is not None
-    updated_at = trial.updated_at
+    now = utc_now()
+    await grant_comp(
+        session, user.id, expires_at=None, storage_addon=False, granted_by="t", reason="r", now=now
+    )
+    comp = await _premium_grant(session, user.id, GrantSource.COMP)
+    assert comp is not None
+    updated_at = comp.updated_at
 
     await _seed_and_restore(session, settings, user)
 
-    trial = await _premium_grant(session, user.id, GrantSource.TRIAL)
-    assert trial is not None
-    assert trial.updated_at == updated_at
+    comp = await _premium_grant(session, user.id, GrantSource.COMP)
+    assert comp is not None
+    assert comp.updated_at == updated_at
 
 
 @pytest.mark.parametrize(

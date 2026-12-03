@@ -2,46 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, get_args
+from datetime import timedelta
+from typing import get_args
 
 import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from crosstune.billing.access import refresh_entitlement
-from crosstune.billing.grants import grant_comp
 from crosstune.db.base import utc_now
 from crosstune.models import Entitlement, User
 from crosstune.users.router import NOTICE_COLUMNS, Notice
 from crosstune.users.service import touch_last_synced
 from tests.helpers import T1, change, pull, push
 
-if TYPE_CHECKING:
-    import httpx2
-
-    from crosstune.config import Settings
-
 pytestmark = pytest.mark.anyio
-
-
-async def _comped_user(
-    client: httpx2.AsyncClient, headers: dict, session: AsyncSession, settings: Settings
-) -> None:
-    assert (await client.get("/v1/me", headers=headers)).status_code == 200
-    user_id = (await session.scalar(select(User))).id
-    now = utc_now()
-    await grant_comp(
-        session,
-        user_id,
-        expires_at=None,
-        storage_addon=False,
-        granted_by="test",
-        reason="test",
-        now=now,
-    )
-    await refresh_entitlement(session, user_id, settings, now)
-    await session.commit()
 
 
 def _entitlement_rows(body: dict) -> list[dict]:
@@ -49,35 +23,32 @@ def _entitlement_rows(body: dict) -> list[dict]:
 
 
 async def test_pull_carries_the_entitlements_row_once(
-    client, auth_headers, verify_session, settings
+    client, premium_headers, verify_session
 ) -> None:
-    headers = auth_headers("user_a")
-    await _comped_user(client, headers, verify_session, settings)
+    headers = await premium_headers("user_a")
 
     first = await pull(client, headers)
     (row,) = _entitlement_rows(first)
     assert row["premium_source"] == "comp"
+    assert row["free_recording_limit"] == 5
+    assert row["free_quota_bytes"] == 100_000_000
     assert row["user_id"] == str((await verify_session.scalar(select(User))).id)
 
     again = await pull(client, headers, since=first["next_since"])
     assert _entitlement_rows(again) == []
 
 
-async def test_pull_carries_the_trial_window(client, auth_headers, settings) -> None:
+async def test_pull_carries_null_trial_fields(client, auth_headers) -> None:
     (row,) = _entitlement_rows(await pull(client, auth_headers("user_a")))
 
-    starts = datetime.fromisoformat(row["trial_starts_at"])
-    ends = datetime.fromisoformat(row["trial_ends_at"])
-    assert ends - starts == timedelta(days=settings.trial_days)
+    assert row["trial_starts_at"] is None
+    assert row["trial_ends_at"] is None
     assert row["withdraw_until"] is None
     assert row["withdrawal_used"] is False
 
 
-async def test_push_to_entitlements_is_refused(
-    client, auth_headers, verify_session, settings
-) -> None:
-    headers = auth_headers("user_a")
-    await _comped_user(client, headers, verify_session, settings)
+async def test_push_to_entitlements_is_refused(client, premium_headers, verify_session) -> None:
+    headers = await premium_headers("user_a")
     (row,) = _entitlement_rows(await pull(client, headers))
 
     (result,) = await push(
@@ -93,10 +64,9 @@ async def test_push_to_entitlements_is_refused(
 
 
 async def test_delete_of_the_entitlements_row_is_refused(
-    client, auth_headers, verify_session, settings
+    client, premium_headers, verify_session
 ) -> None:
-    headers = auth_headers("user_a")
-    await _comped_user(client, headers, verify_session, settings)
+    headers = await premium_headers("user_a")
     (row,) = _entitlement_rows(await pull(client, headers))
 
     (result,) = await push(client, headers, change("entitlements", row["id"], T1, op="delete"))

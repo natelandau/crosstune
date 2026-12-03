@@ -99,7 +99,7 @@ async def test_uploaded_accepts_a_split_parent_over_the_cap(
 async def test_slot_refuses_when_quota_would_be_exceeded(
     client, app, auth_headers, verify_session
 ) -> None:
-    app.state.settings.trial_quota_bytes = 1500
+    app.state.settings.free_quota_bytes = 1500
     first, second = uid(), uid()
     await push(client, auth_headers("user_a"), recording(first), recording(second))
     await verify_session.execute(
@@ -115,7 +115,7 @@ async def test_slot_refuses_when_quota_would_be_exceeded(
 async def test_open_slots_count_toward_quota_until_they_expire(
     client, app, auth_headers, verify_session
 ) -> None:
-    app.state.settings.trial_quota_bytes = 1000
+    app.state.settings.free_quota_bytes = 1000
     first, second = uid(), uid()
     await push(client, auth_headers("user_a"), recording(first), recording(second))
     assert (await slot(client, auth_headers("user_a"), first, bytes_=800)).status_code == 200
@@ -180,7 +180,7 @@ async def test_slot_returns_a_failed_recording_to_pending_upload(
 async def test_slot_for_a_failed_recording_stops_counting_its_old_upload(
     client, app, auth_headers, verify_session
 ) -> None:
-    app.state.settings.trial_quota_bytes = 1000
+    app.state.settings.free_quota_bytes = 1000
     rec = uid()
     await push(client, auth_headers("user_a"), recording(rec))
     await verify_session.execute(
@@ -227,7 +227,7 @@ async def test_slot_is_unavailable_without_a_store(client, app, auth_headers) ->
 async def test_a_soft_deleted_recordings_slot_no_longer_counts_toward_quota(
     client, app, auth_headers
 ) -> None:
-    app.state.settings.trial_quota_bytes = 1000
+    app.state.settings.free_quota_bytes = 1000
     first, second = uid(), uid()
     await push(client, auth_headers("user_a"), recording(first), recording(second))
     assert (await slot(client, auth_headers("user_a"), first, bytes_=1000)).status_code == 200
@@ -236,11 +236,11 @@ async def test_a_soft_deleted_recordings_slot_no_longer_counts_toward_quota(
 
 
 async def test_a_deleted_split_parent_never_holds_storage_past_the_quota(
-    client, app, auth_headers, object_store
+    client, app, premium_headers, object_store
 ) -> None:
     """A piece no split will cut must not let a deleted parent keep files outside the quota."""
-    app.state.settings.trial_quota_bytes = 1000
-    headers = auth_headers("user_a")
+    app.state.settings.premium_quota_bytes = 1000
+    headers = await premium_headers("user_a")
     parent, other, piece = uid(), uid(), uid()
     await push(client, headers, recording(parent), recording(other))
     assert (await slot(client, headers, parent, bytes_=800)).status_code == 200
@@ -276,10 +276,10 @@ async def test_a_deleted_split_parent_never_holds_storage_past_the_quota(
     ],
 )
 async def test_revive_of_a_deleted_file_must_fit_the_quota(
-    client, app, auth_headers, verify_session, kind, quota, status
+    client, app, premium_headers, verify_session, kind, quota, status
 ) -> None:
-    app.state.settings.trial_quota_bytes = quota
-    headers = auth_headers("user_a")
+    app.state.settings.premium_quota_bytes = quota
+    headers = await premium_headers("user_a")
     deleted, other, piece, split_id, tune = uid(), uid(), uid(), split_uid(T0), uid()
     await push(client, headers, recording(other))
     await verify_session.execute(
@@ -829,10 +829,10 @@ async def test_retry_refuses_past_the_account_s_limit_and_counts_only_queued_wor
     ],
 )
 async def test_retry_of_a_failed_piece_sends_it_back_to_its_split(
-    client, auth_headers, verify_session, parent_is, status, state, parent_jobs
+    client, premium_headers, verify_session, parent_is, status, state, parent_jobs
 ) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     # An imported parent, so its piece would otherwise read as an import that never arrived.
     imported = {"source": "import", "origin": "slippery_hill", "origin_url": TUNE_PAGE}
     await push(client, headers, recording(parent, **imported))
@@ -917,7 +917,7 @@ async def test_retry_of_an_import_for_an_account_with_no_room_is_refused(
     app, client, auth_headers, verify_session, fake_runner
 ) -> None:
     stored = await _failed_import(client, auth_headers, verify_session)
-    app.state.settings = app.state.settings.model_copy(update={"trial_quota_bytes": 0})
+    app.state.settings = app.state.settings.model_copy(update={"free_quota_bytes": 0})
     seq_before, wakes_before = stored.server_seq, fake_runner.wakes
     response = await client.post(
         f"/v1/recordings/{stored.id}/retry", headers=auth_headers("user_a")
@@ -1079,7 +1079,7 @@ async def test_uploaded_for_other_user_makes_no_r2_call(
 
 
 async def test_me_reports_storage(client, app, auth_headers, verify_session) -> None:
-    app.state.settings.trial_quota_bytes = 5000
+    app.state.settings.free_quota_bytes = 5000
     rec = uid()
     await push(client, auth_headers("user_a"), recording(rec))
     await verify_session.execute(

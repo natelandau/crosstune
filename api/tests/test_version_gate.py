@@ -13,6 +13,7 @@ from crosstune.config import Settings
 from crosstune.errors import UPDATE_REQUIRED_PROBLEM
 from crosstune.main import create_app
 from crosstune.models import AccountClientVersion, User
+from tests.helpers import client_headers
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,11 +26,7 @@ def settings(database_url: str) -> Settings:
     return Settings(database_url=database_url, apple_min_version="1.2.4")
 
 
-def _client(platform: str, version: str) -> dict[str, str]:
-    return {"X-Client-Platform": platform, "X-Client-Version": version}
-
-
-BLOCKED = _client("ios", "1.2.3")
+BLOCKED = client_headers("ios", "1.2.3")
 
 
 async def _client_versions(session: AsyncSession) -> list[tuple[str, str]]:
@@ -62,12 +59,12 @@ async def test_blocked_apple_build_gets_426(client, auth_headers) -> None:
 
 
 async def test_floor_version_passes(client, auth_headers) -> None:
-    r = await client.get("/v1/me", headers=auth_headers("u1") | _client("macos", "1.2.4"))
+    r = await client.get("/v1/me", headers=auth_headers("u1") | client_headers("macos", "1.2.4"))
     assert r.status_code == 200, r.text
 
 
 async def test_web_below_the_apple_floor_passes(client, auth_headers) -> None:
-    r = await client.get("/v1/me", headers=auth_headers("u1") | _client("web", "0.1.0"))
+    r = await client.get("/v1/me", headers=auth_headers("u1") | client_headers("web", "0.1.0"))
     assert r.status_code == 200, r.text
 
 
@@ -86,14 +83,14 @@ async def test_an_oversized_version_is_ignored(
     client, auth_headers, verify_session: AsyncSession, version: str
 ) -> None:
     await _provision(client, auth_headers, "u1")
-    r = await client.get("/v1/me", headers=auth_headers("u1") | _client("ios", version))
+    r = await client.get("/v1/me", headers=auth_headers("u1") | client_headers("ios", version))
     assert r.status_code == 200, r.text
     assert await _client_versions(verify_session) == []
 
 
 async def test_no_floor_blocks_nothing(client, app, auth_headers) -> None:
     app.state.settings = app.state.settings.model_copy(update={"apple_min_version": ""})
-    r = await client.get("/v1/me", headers=auth_headers("u1") | _client("ios", "0.0.1"))
+    r = await client.get("/v1/me", headers=auth_headers("u1") | client_headers("ios", "0.0.1"))
     assert r.status_code == 200, r.text
 
 
@@ -165,7 +162,7 @@ async def test_accepted_request_records_the_version(
     client, auth_headers, verify_session: AsyncSession
 ) -> None:
     await _provision(client, auth_headers, "u1")
-    r = await client.get("/v1/me", headers=auth_headers("u1") | _client("ios", "1.3.0"))
+    r = await client.get("/v1/me", headers=auth_headers("u1") | client_headers("ios", "1.3.0"))
     assert r.status_code == 200, r.text
     assert await _client_versions(verify_session) == [("ios", "1.3.0")]
 
@@ -173,7 +170,7 @@ async def test_accepted_request_records_the_version(
 async def test_the_request_that_creates_the_account_records_the_version(
     client, auth_headers, verify_session: AsyncSession
 ) -> None:
-    r = await client.get("/v1/me", headers=auth_headers("u1") | _client("ios", "1.3.0"))
+    r = await client.get("/v1/me", headers=auth_headers("u1") | client_headers("ios", "1.3.0"))
     assert r.status_code == 200, r.text
     assert await _client_versions(verify_session) == [("ios", "1.3.0")]
 
@@ -184,7 +181,7 @@ async def test_failed_route_still_records(
     await _provision(client, auth_headers, "u1")
     r = await client.get(
         f"/v1/recordings/{uuid.uuid4()}/download",
-        headers=auth_headers("u1") | _client("macos", "2.0"),
+        headers=auth_headers("u1") | client_headers("macos", "2.0"),
     )
     assert r.status_code == 404
     assert await _client_versions(verify_session) == [("macos", "2.0.0")]

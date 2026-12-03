@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlalchemy import select
 
-from crosstune.models import Recording, User
+from crosstune.models import Recording
 from crosstune.recordings.split_rules import (
     keeps_files,
     later_split,
@@ -17,19 +17,12 @@ from crosstune.recordings.split_rules import (
     split_holds_original,
     split_ready_to_complete,
 )
-from tests.helpers import T0, T1, uid, uuid7_at
+from tests.helpers import T0, T1, add_user, uid, uuid7_at
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.anyio
-
-
-async def _user_id(session: AsyncSession) -> uuid.UUID:
-    user = User(clerk_user_id=f"user_{uid()}")
-    session.add(user)
-    await session.flush()
-    return user.id
 
 
 def _recording(user_id: uuid.UUID, **values) -> Recording:
@@ -66,7 +59,7 @@ async def _piece(session: AsyncSession, parent: Recording, **values) -> Recordin
 
 
 async def test_split_completes_once_every_piece_arrives_with_its_slice(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready", split_id=uuid.UUID(uid()), split_size=3)
     session.add(parent)
     await session.flush()
@@ -85,7 +78,7 @@ async def test_split_completes_once_every_piece_arrives_with_its_slice(session) 
 
 
 async def test_a_piece_ready_without_its_slice_keeps_the_split_open(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready", split_id=uuid.UUID(uid()), split_size=2)
     session.add(parent)
     await session.flush()
@@ -94,7 +87,7 @@ async def test_a_piece_ready_without_its_slice_keeps_the_split_open(session) -> 
 
 
 async def test_deleted_piece_counts_toward_complete(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready", split_id=uuid.UUID(uid()), split_size=2)
     session.add(parent)
     await session.flush()
@@ -104,7 +97,7 @@ async def test_deleted_piece_counts_toward_complete(session) -> None:
 
 
 async def test_parent_without_a_split_holds_nothing(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready")
     session.add(parent)
     await session.flush()
@@ -114,7 +107,7 @@ async def test_parent_without_a_split_holds_nothing(session) -> None:
 
 
 async def test_completed_split_never_completes_again(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     split = uuid.UUID(uid())
     parent = _recording(
         user_id, state="ready", split_id=split, split_size=2, split_completed_id=split
@@ -126,7 +119,7 @@ async def test_completed_split_never_completes_again(session) -> None:
 
 
 async def test_a_failed_piece_keeps_the_split_open_but_holds_nothing(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready", split_id=uuid.UUID(uid()), split_size=2)
     session.add(parent)
     await session.flush()
@@ -139,7 +132,7 @@ async def test_a_failed_piece_keeps_the_split_open_but_holds_nothing(session) ->
 
 
 async def test_only_a_waiting_piece_holds_the_original(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready", split_id=uuid.UUID(uid()), split_size=3)
     session.add(parent)
     await session.flush()
@@ -152,7 +145,7 @@ async def test_only_a_waiting_piece_holds_the_original(session) -> None:
 
 
 async def test_a_piece_of_an_earlier_split_holds_the_original(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="ready", split_id=uuid.UUID(uid()), split_size=2)
     session.add(parent)
     await session.flush()
@@ -163,7 +156,7 @@ async def test_a_piece_of_an_earlier_split_holds_the_original(session) -> None:
 
 
 async def test_a_failed_parent_holds_nothing(session) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(user_id, state="failed", split_id=uuid.UUID(uid()), split_size=2)
     session.add(parent)
     await session.flush()
@@ -182,7 +175,7 @@ async def test_a_failed_parent_holds_nothing(session) -> None:
     ],
 )
 async def test_the_hold_and_the_kept_files_agree(session, state, deleted, holds) -> None:
-    user_id = await _user_id(session)
+    user_id = await add_user(session)
     parent = _recording(
         user_id,
         state=state,

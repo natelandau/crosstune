@@ -1,0 +1,74 @@
+{
+  "description": "A failed recording that kept a playback file counts and takes the oldest place, so the sixth recording does not play.",
+  "input": {
+    "limit": 5,
+    "recordings": [
+      {
+        "id": "c8181817-4096-4222-9bab-aa72fef75a84",
+        "created_at": "2026-11-06T09:00:00.000Z",
+        "server_seq": 6,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "fcbd2223-be09-4b30-85db-c683293d9ff6",
+        "created_at": "2026-11-01T09:00:00.000Z",
+        "server_seq": 1,
+        "deleted_at": null,
+        "state": "failed",
+        "playback_bytes": 860000,
+        "split_from_id": null
+      },
+      {
+        "id": "21e6fb57-7688-431f-b088-62c5632d807d",
+        "created_at": "2026-11-02T09:00:00.000Z",
+        "server_seq": 2,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "816f1628-db9a-4e27-8b67-51b2b5faddfc",
+        "created_at": "2026-11-04T09:00:00.000Z",
+        "server_seq": 4,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "18b65080-5fcc-47e0-8a41-e50faa13f2c8",
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "server_seq": 3,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "8dd60b9d-ffff-4d34-8d36-402f4d487b66",
+        "created_at": "2026-11-05T09:00:00.000Z",
+        "server_seq": 5,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      }
+    ]
+  },
+  "expected": {
+    "playing": [
+      "fcbd2223-be09-4b30-85db-c683293d9ff6",
+      "21e6fb57-7688-431f-b088-62c5632d807d",
+      "18b65080-5fcc-47e0-8a41-e50faa13f2c8",
+      "816f1628-db9a-4e27-8b67-51b2b5faddfc",
+      "8dd60b9d-ffff-4d34-8d36-402f4d487b66"
+    ],
+    "counted": 6,
+    "room": 0,
+    "unread_plays": false
+  }
+}

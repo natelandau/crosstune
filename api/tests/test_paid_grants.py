@@ -12,7 +12,6 @@ from sqlalchemy import select
 from crosstune.billing.grants import (
     PaidSubscription,
     grant_comp,
-    start_trial,
     sync_paid_grants,
 )
 from crosstune.models import Grant
@@ -134,29 +133,6 @@ async def test_sync_moves_a_subscription_between_accounts(
     assert row.expires_at == NOW + timedelta(days=45)
 
 
-async def test_active_paid_grant_ends_the_trial(session: AsyncSession, settings: Settings) -> None:
-    user = await _user(session, settings)
-    await start_trial(session, user.id, settings, NOW)
-
-    await sync_paid_grants(session, user.id, [_sub("1000")], NOW)
-
-    (trial,) = await _grants(session, user, GrantSource.TRIAL)
-    assert trial.expires_at == NOW
-
-
-async def test_expired_paid_grant_leaves_the_trial_running(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    trial = await start_trial(session, user.id, settings, NOW)
-    ends = trial.expires_at
-
-    await sync_paid_grants(session, user.id, [_sub("1000", days=-1)], NOW)
-
-    (trial,) = await _grants(session, user, GrantSource.TRIAL)
-    assert trial.expires_at == ends
-
-
 async def test_sync_leaves_comps_alone(session: AsyncSession, settings: Settings) -> None:
     user = await _user(session, settings)
     comp = await grant_comp(
@@ -180,33 +156,6 @@ async def test_sync_stamps_updates_with_the_callers_now(
 
     (row,) = await _grants(session, user, GrantSource.APPLE)
     assert row.updated_at == NOW + timedelta(days=1)
-
-
-async def test_a_moved_subscription_ends_the_new_owners_trial(
-    session: AsyncSession, settings: Settings
-) -> None:
-    first = await _user(session, settings, "user_a")
-    second = await _user(session, settings, "user_b")
-    await sync_paid_grants(session, first.id, [_sub("1000")], NOW)
-    await start_trial(session, second.id, settings, NOW)
-
-    await sync_paid_grants(session, second.id, [_sub("1000")], NOW)
-
-    (trial,) = await _grants(session, second, GrantSource.TRIAL)
-    assert trial.expires_at == NOW
-
-
-async def test_a_storage_addon_subscription_leaves_the_trial_running(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    trial = await start_trial(session, user.id, settings, NOW)
-    ends = trial.expires_at
-
-    await sync_paid_grants(session, user.id, [_sub("1000", kind=GrantKind.STORAGE_ADDON)], NOW)
-
-    (trial,) = await _grants(session, user, GrantSource.TRIAL)
-    assert trial.expires_at == ends
 
 
 async def test_sync_writes_an_environment_change(session: AsyncSession, settings: Settings) -> None:

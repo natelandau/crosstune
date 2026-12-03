@@ -310,10 +310,10 @@ class Settings(DatabaseSettings):
     storage_prefix: str = ""
     local_storage_endpoint_url: str = ""
     local_storage_browser_endpoint_url: str = ""
-    trial_quota_bytes: int = 100_000_000
     premium_quota_bytes: int = 3_000_000_000
     storage_addon_bytes: int = 50_000_000_000
-    trial_days: int = 30
+    free_recording_limit: int = 5
+    free_quota_bytes: int = 100_000_000
     recording_max_file_bytes: int = 50_000_000
     # A split parent uploads its whole original, up to MAX_SPLIT_SOURCE_MS long: 12 h at the
     # highest capture rate either client uses (160 kbps per channel, stereo: 320 kbps) is

@@ -101,7 +101,7 @@ async def make_user(session) -> User:
 
 
 async def grant_premium(session, user_id: uuid.UUID) -> None:
-    """Give the user an open-ended comp, for a test of work only Premium may do."""
+    """Give the user an open-ended comp, for a test that sets the Premium quota or splits."""
     await grant_comp(
         session,
         user_id,
@@ -132,7 +132,7 @@ async def add_recording(session, user: User, state: str, **fields) -> Recording:
 async def make_uploaded(
     session, store: FakeObjectStore, user: User, path, content_type: str
 ) -> Recording:
-    # An upload needs room in the quota, which only Premium has.
+    # The quota tests set the Premium quota.
     await grant_premium(session, user.id)
     rec = await add_recording(session, user, "uploaded", playback_bytes=path.stat().st_size)
     store.put_bytes(upload_key(user.id, rec.id), path.read_bytes(), content_type)

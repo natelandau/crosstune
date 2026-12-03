@@ -70,16 +70,21 @@ that the musician is at a jam.
 
 ## Plans
 
-- Free: the catalog, lists, links, sync, offline, the tuner, import, and
-  export.
-- Premium: recordings, scans, and a storage quota for both. One
+- Every account starts on the free plan. No trials.
+- Free: the catalog, lists, links, scans, sync, offline, the tuner,
+  import, export, and a few recordings at a time, each with playback,
+  practice, and Trim. Recordings and scans share one small storage quota.
+- Premium: unlimited recordings and a larger storage quota. One
   subscription for every device, the same price on the web and in the App
   Store.
-- Every account starts with a Premium trial with a smaller quota.
-- A lapsed account cannot play or edit its recordings, or open its scans.
-  It can still download and export every recording, and keeps every file
-  until a period without syncing and two warning emails. It then loses
-  its recordings and scans.
+- Split needs a Premium account, is hidden without one, and is never
+  marketed as part of Premium.
+- An account with more recordings than the free plan holds keeps them
+  all. The oldest up to the limit play. The others are locked: no
+  playback or edits, but download, export, filing under a tune, and
+  delete work.
+- An account without Premium keeps every file until a period without
+  syncing and two warning emails. It then loses its recordings and scans.
 
 ## Designed for, not built
 

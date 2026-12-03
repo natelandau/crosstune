@@ -620,6 +620,8 @@ class EntitlementRow(EntitlementData, _Row):
     paid_grants: list[PaidGrantRow]
     withdraw_until: datetime | None
     withdrawal_used: bool
+    free_recording_limit: int
+    free_quota_bytes: int
     recording_notice_seen_at: datetime | None
     trial_reminder_seen_at: datetime | None
     trial_end_seen_at: datetime | None

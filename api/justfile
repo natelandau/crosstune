@@ -171,11 +171,13 @@ _e2e-db mode:
         echo "{{ e2e_db }} is at head. The development database crosstune is untouched."
     fi
 
-# Move an account's trial in the e2e database
+# Comp an account in the e2e database
 [group('testdata')]
-[arg("args", help="A Clerk user ID and the trial options of `ops::billing trial`")]
-e2e-trial *args:
-    {{ e2e_env }} uv run python -m crosstune.ops.billing trial "$@" --e2e
+[arg("user", pattern="user_[0-9A-Za-z]+", help="A Clerk user ID")]
+[arg("ended", long, value="true", help="Leave the account with a comp that has ended")]
+e2e-comp user ended="false":
+    {{ e2e_env }} uv run python -m crosstune.ops.billing comp "$1" --reason 'end-to-end test' --e2e
+    if [ "$2" = true ]; then {{ e2e_env }} uv run python -m crosstune.ops.billing comp "$1" --revoke --e2e; fi
 
 # Seed or set the state of a dev account
 [group('testdata')]
