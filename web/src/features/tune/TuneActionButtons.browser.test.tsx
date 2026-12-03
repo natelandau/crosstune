@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser'
 import { afterAll, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import { RecordLauncherContext, type RecordLauncher } from '../../app/recordLauncher'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
 import { createTune } from '../../commands/tunes'
 import type { Provider, RecordingState } from '../../api/vocabulary'
 import type { CrosstuneDb } from '../../db/schema'
@@ -8,7 +9,13 @@ import type { RecordingFile } from '../../db/recordings'
 import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
-import { entitlementRow, linkRow, recordingFile, recordingRow } from '../../test/rows'
+import {
+  entitlementRow,
+  linkRow,
+  oldestRecordings,
+  recordingFile,
+  recordingRow,
+} from '../../test/rows'
 import { OPEN } from '../links/linkNames'
 import { readRecordingsWithFiles } from '../recordings/useRecordings'
 import type { RecordingView } from '../recordings/useRecordings'
@@ -64,7 +71,7 @@ async function setup({
   available?: boolean
   only?: Provider | null
   width?: number
-  /** False puts the account on the free plan, which plays no recordings. */
+  /** False puts the account on a free plan whose five places other recordings hold. */
   playable?: boolean
   recordingState?: RecordingState
   /** True gives the row a Lyrics button, as a tune with lyrics does. */
@@ -76,7 +83,10 @@ async function setup({
   await page.viewport(width, 800)
   const db: CrosstuneDb = openTestDb()
   const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
-  if (!playable) await db.entitlements.put(entitlementRow())
+  if (!playable) {
+    await db.entitlements.put(entitlementRow())
+    await db.recordings.bulkPut(oldestRecordings())
+  }
   if (withRecording) {
     await db.recordings.put(recordingRow('rec1', { tune_id: tuneId, state: recordingState }))
     await db.recording_files.put(
@@ -100,19 +110,21 @@ async function setup({
   const Data = dataProviders({ db })
   renderWithProviders(
     <Data>
-      <PlayerContext.Provider value={player}>
-        <RecordingPageOpenerContext.Provider value={open}>
-          <RecordLauncherContext.Provider value={launcher}>
-            <div data-actions>
-              <TuneActionButtons
-                tuneId={tuneId}
-                media={media}
-                onLyrics={lyrics ? onLyrics : null}
-              />
-            </div>
-          </RecordLauncherContext.Provider>
-        </RecordingPageOpenerContext.Provider>
-      </PlayerContext.Provider>
+      <PlayingRecordingsProvider>
+        <PlayerContext.Provider value={player}>
+          <RecordingPageOpenerContext.Provider value={open}>
+            <RecordLauncherContext.Provider value={launcher}>
+              <div data-actions>
+                <TuneActionButtons
+                  tuneId={tuneId}
+                  media={media}
+                  onLyrics={lyrics ? onLyrics : null}
+                />
+              </div>
+            </RecordLauncherContext.Provider>
+          </RecordingPageOpenerContext.Provider>
+        </PlayerContext.Provider>
+      </PlayingRecordingsProvider>
     </Data>,
     { density },
   )
@@ -158,7 +170,7 @@ function watchRowButtons(): HTMLElement[] {
   return added
 }
 
-it('a free plan with only recordings shows neither Play nor Practice', async () => {
+it('a tune whose recordings do not play shows neither Play nor Practice', async () => {
   const added = watchRowButtons()
   await setup({ withRecording: true, playable: false })
   await settled()

@@ -74,7 +74,7 @@ it('Undo deletes the new tune and returns to the catalog', async () => {
 
 it('making a recording on the new tune drops Undo', async () => {
   const { db, tuneId } = await createFromSearch()
-  await db.recordings.put(recordingRow('r1', { tune_id: tuneId, label: 'Fast take' }))
+  await db.recordings.put(recordingRow('r1', { tune_id: tuneId, label: 'Fast recording' }))
   await expect.element(undo()).not.toBeInTheDocument()
   await expect.element(toast()).toBeVisible()
 })

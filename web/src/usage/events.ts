@@ -6,7 +6,6 @@ import type {
   SpeedBucket,
 } from './buckets'
 import { ISOLATE_EFFECTS, type IsolateEffect } from '../api/vocabulary'
-import type { Notice } from '../api/types'
 import { DISPLAY_MODES, FORM_FACTORS } from './superProperties'
 
 export const SOURCES = [
@@ -103,19 +102,13 @@ export const PREMIUM_ENTRIES = [
   'scan',
   'add_scan',
   'plan_group',
-  'trial_reminder',
-  'trial_ended',
   'link_recordings',
   'share',
+  'recording_saved',
 ] as const
 export const PREMIUM_PRESENTATIONS = ['sheet', 'overlay'] as const
 export const PURCHASE_PERIODS = ['annual', 'monthly'] as const
 const PURCHASE_FAILURES = ['cancelled', 'error', 'pending'] as const
-export const PLAN_NOTICES = [
-  'first_recording',
-  'trial_reminder',
-  'trial_ended',
-] as const satisfies readonly Notice[]
 const APPEARANCES = ['system', 'light', 'dark'] as const
 export const TUNE_STATUSES = ['known', 'learning', 'want_to_learn'] as const
 export const INSTRUMENTS = [
@@ -204,7 +197,6 @@ export const ENUMS = {
   premium_presentation: PREMIUM_PRESENTATIONS,
   purchase_period: PURCHASE_PERIODS,
   purchase_failure: PURCHASE_FAILURES,
-  plan_notice: PLAN_NOTICES,
   tune_status: TUNE_STATUSES,
   instrument: INSTRUMENTS,
   place_method: PLACE_METHODS,
@@ -238,12 +230,12 @@ export type PlayFirst = (typeof PLAY_FIRSTS)[number]
 export type ImportEntry = (typeof IMPORT_ENTRIES)[number]
 export type ImportReader = (typeof IMPORT_READERS)[number]
 export type ImportList = (typeof IMPORT_LISTS)[number]
-export type PremiumReason = (typeof PREMIUM_REASONS)[number]
+/** The plan's `premium_reason` enum without `scans`, since every plan opens scans here. */
+export type PremiumReason = Exclude<(typeof PREMIUM_REASONS)[number], 'scans'>
 export type PremiumEntry = (typeof PREMIUM_ENTRIES)[number]
 export type PremiumPresentation = (typeof PREMIUM_PRESENTATIONS)[number]
 export type PurchasePeriod = (typeof PURCHASE_PERIODS)[number]
 export type PurchaseFailure = (typeof PURCHASE_FAILURES)[number]
-export type PlanNotice = Notice
 export type Appearance = (typeof APPEARANCES)[number]
 export type TuneStatus = (typeof TUNE_STATUSES)[number]
 export type Instrument = (typeof INSTRUMENTS)[number]
@@ -278,7 +270,7 @@ type Empty = Record<string, never>
 export interface EventProps {
   signed_in: Empty
   signed_out: Empty
-  account_created: { trial: boolean }
+  account_created: Empty
   account_reason_opened: Empty
   account_deleted: Empty
   account_deletion_started: Empty
@@ -331,6 +323,7 @@ export interface EventProps {
     recording_id: string
     tune_id?: string
   }
+  recording_limit_reached: Empty
   recording_discarded: { duration_bucket: DurationBucket }
   audio_imported: { count_bucket: CountBucket; format: AudioFormat; via: AudioImportVia }
   archive_recording_saved: {
@@ -407,7 +400,6 @@ export interface EventProps {
     from: PremiumEntry
     presentation: PremiumPresentation
   }
-  notice_shown: { notice: PlanNotice }
   purchase_started: { period: PurchasePeriod; from: PremiumEntry }
   purchase_completed: { period: PurchasePeriod }
   purchase_failed: { period: PurchasePeriod; reason: PurchaseFailure }

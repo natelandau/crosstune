@@ -1,30 +1,34 @@
 import { useId } from 'react'
 import type { Plan } from '../../billing/plan'
+import type { PlayingRecordings } from '../../billing/playingRecordings'
 import { usePlan } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { Group } from '../../ui/form/Group'
 import { PressableRow } from '../../ui/PressableRow'
 import { useNow } from '../../ui/useNow'
 import { membership } from '../plan/membership'
 import {
-  FREE_HELP,
+  freeHelp,
+  limitCount,
   PLAN_FREE,
   PLAN_GROUP,
   PLAN_PREMIUM,
-  PLAN_TRIAL,
+  planCount,
   SEE_PLAN,
-  trialLeft,
 } from '../plan/planCopy'
 import { usePremiumSheet } from '../plan/PremiumSheetProvider'
 import { StorageSummary } from '../recordings/StorageSummary'
 import { SETTINGS_GROUPS } from './settingsPaths'
 import { PendingGroup } from './PendingGroup'
 
-/** The plan's name and its end, as the Plan row shows them. */
-function planLine(plan: Plan, now: Date): { name: string; detail?: string } {
-  if (plan.kind !== 'premium') return { name: PLAN_FREE }
-  if (plan.source === 'trial') {
-    const end = plan.trialEndsAt ?? plan.premiumEndsAt
-    return { name: PLAN_TRIAL, detail: end ? trialLeft(end, now) : undefined }
+/** The plan's name with its end, or a free plan's recording count, as the Plan row shows them. */
+function planLine(
+  plan: Plan,
+  playing: PlayingRecordings,
+  now: Date,
+): { name: string; detail?: string } {
+  if (plan.kind !== 'premium') {
+    return { name: PLAN_FREE, detail: limitCount(playing, planCount) ?? undefined }
   }
   const member = membership(plan, now)
   return {
@@ -39,17 +43,18 @@ function planLine(plan: Plan, now: Date): { name: string; detail?: string } {
  */
 export function PlanGroup() {
   const plan = usePlan()
+  const playing = usePlayingRecordings()
   const now = useNow()
   const premium = usePremiumSheet()
   const hintId = useId()
   if (plan.kind === 'unknown') return <PendingGroup />
-  const { name, detail } = planLine(plan, new Date(now))
+  const { name, detail } = planLine(plan, playing, new Date(now))
   return (
     <>
       <Group
         id={SETTINGS_GROUPS.plan}
         header={PLAN_GROUP}
-        help={plan.kind === 'free' ? FREE_HELP : undefined}
+        help={plan.recordingLimit === null ? undefined : freeHelp(plan.recordingLimit)}
       >
         <PressableRow
           aria-describedby={hintId}

@@ -933,7 +933,7 @@ type GallerySheet = 'part' | 'full' | 'locked'
 export function SheetSection() {
   const [shown, setShown] = useState<GallerySheet | null>(null)
   const [title, setTitle] = useState('')
-  const { show } = useToast()
+  const { show, showWithAction } = useToast()
   const close = () => setShown(null)
   const onOpenChange = (open: boolean) => {
     if (!open) close()
@@ -958,6 +958,16 @@ export function SheetSection() {
           variant="secondary"
           label="Show toast"
           onPress={() => void show('Archived 3 items', () => {})}
+        />
+        <Button
+          variant="secondary"
+          label="Show toast with an action"
+          onPress={() =>
+            showWithAction('Every place is taken. Remove an item to make room.', {
+              label: 'See items',
+              onPress: () => setShown('part'),
+            })
+          }
         />
       </div>
       <Sheet isOpen={shown === 'part'} onOpenChange={onOpenChange} title="Sort items">

@@ -251,8 +251,8 @@ async function sheetBlob(seed: number, paper: string): Promise<Blob> {
 }
 
 /** The recording this device holds, with loops, so practice opens on it. */
-const FIXTURE_PRACTICE_TAKE = 'rec-joy-2'
-const PRACTICE_TAKE_MS = 212_000
+const FIXTURE_PRACTICE_RECORDING = 'rec-joy-2'
+const PRACTICE_RECORDING_MS = 212_000
 
 /** A silent 8-bit mono WAV, which every browser plays, at a rate low enough to stay small. */
 function silentWav(durationMs: number): Blob {
@@ -503,16 +503,16 @@ export async function seedFixture(db: CrosstuneDb, now = new Date()): Promise<vo
     max_file_bytes: 200_000_000,
   })
   await setInstruments(db, 'user_1', ['violin', 'five_string_banjo'])
-  const audio = silentWav(PRACTICE_TAKE_MS)
+  const audio = silentWav(PRACTICE_RECORDING_MS)
   try {
     await db.recording_files.put(
-      recordingFile(FIXTURE_PRACTICE_TAKE, {
+      recordingFile(FIXTURE_PRACTICE_RECORDING, {
         blob: audio,
         mime: audio.type,
         bytes: audio.size,
-        local_duration_ms: PRACTICE_TAKE_MS,
+        local_duration_ms: PRACTICE_RECORDING_MS,
         local_state: 'uploaded',
-        peaks: phrasePeaks(PRACTICE_TAKE_MS),
+        peaks: phrasePeaks(PRACTICE_RECORDING_MS),
       }),
     )
   } catch {
@@ -522,7 +522,7 @@ export async function seedFixture(db: CrosstuneDb, now = new Date()): Promise<vo
   await db.recording_loops.bulkPut([
     loopRow({
       id: 'loop-joy-a',
-      recording_id: FIXTURE_PRACTICE_TAKE,
+      recording_id: FIXTURE_PRACTICE_RECORDING,
       label: 'A part',
       start_ms: 6_000,
       end_ms: 22_000,
@@ -530,7 +530,7 @@ export async function seedFixture(db: CrosstuneDb, now = new Date()): Promise<vo
     }),
     loopRow({
       id: 'loop-joy-b',
-      recording_id: FIXTURE_PRACTICE_TAKE,
+      recording_id: FIXTURE_PRACTICE_RECORDING,
       start_ms: 24_000,
       end_ms: 40_000,
       color: 1,

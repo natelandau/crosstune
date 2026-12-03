@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { cdp, page, userEvent } from 'vitest/browser'
 import { afterAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { drag, dragDown } from '../test/gestures'
+import { pressBackdrop } from '../test/pressPage'
 import { renderWithProviders } from '../test/render'
 import { pollStill } from '../test/stillPoll'
 import { Button } from './Button'
@@ -93,13 +94,6 @@ async function everyFrame<T>(read: () => T, until: () => Promise<unknown>): Prom
   return values
 }
 
-/** Clicks the backdrop near the top of the window, clear of a sheet or a centered dialog. */
-async function clickBackdrop(): Promise<void> {
-  const scrim = document.querySelector('[data-sheet-scrim]')
-  if (!scrim) throw new Error('no sheet scrim')
-  await userEvent.click(page.elementLocator(scrim), { position: { x: 20, y: 10 } })
-}
-
 it.each(['touch', 'pointer'] as const)(
   'a locked %s sheet refuses Escape and keeps typed work',
   async (density) => {
@@ -124,7 +118,7 @@ it.each(['touch', 'pointer'] as const)(
     await open()
     await page.getByRole('textbox', { name: 'Title' }).fill("Soldier's Joy")
     const clicks = seen('click')
-    await clickBackdrop()
+    await pressBackdrop()
     await expect.poll(clicks).toBe(1)
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
     await expect.element(dialog()).toBeVisible()
@@ -153,7 +147,7 @@ it.each(['touch', 'pointer'] as const)(
   async (density) => {
     renderWithProviders(<Harness />, { density })
     await open()
-    await clickBackdrop()
+    await pressBackdrop()
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   },
 )
@@ -753,7 +747,6 @@ async function settled(sheet: Element): Promise<void> {
 
 /** Where an element sits on screen. */
 const box = (element: Element) => element.getBoundingClientRect()
-const middle = (element: Element) => box(element).left + box(element).width / 2
 
 /**
  * The width inside an element's padding, as laid out. A pointer dialog scales in, so this
@@ -889,40 +882,6 @@ it.each(['pointer', 'touch'] as const)(
       if (i > 0) expect(box(order[i - 1]!).bottom).toBeLessThanOrEqual(box(element).top)
     }
     await expect.element(dialog().getByRole('button', { name: 'Close' })).toBeVisible()
-  },
-)
-
-it.each(['pointer', 'touch'] as const)(
-  'stacks a large full-width primary over a centered tertiary and the footnote on %s',
-  async (density) => {
-    renderWithProviders(
-      <Sheet
-        isOpen
-        onOpenChange={() => {}}
-        title="Edit tune"
-        cancel={null}
-        closeButton
-        stackedActions
-        primary={{ label: 'Save', onPress: () => {} }}
-        tertiary={{ label: 'Compare', onPress: () => {} }}
-        footnote={<p className="text-center">Below</p>}
-      >
-        <p>Body</p>
-      </Sheet>,
-      { density },
-    )
-    const save = page.getByRole('button', { name: 'Save' })
-    await expect.element(save).toBeVisible()
-    await settled(dialog().element())
-    const tertiary = page.getByRole('button', { name: 'Compare' }).element()
-    const below = page.getByText('Below').element()
-    const footer = save.element().closest('footer')!
-    await expect.poll(() => box(save.element()).width).toBeCloseTo(innerWidth(footer), 0)
-    expect(box(save.element()).height).toBeGreaterThan(box(tertiary).height)
-    expect(box(save.element()).bottom).toBeLessThanOrEqual(box(tertiary).top)
-    expect(box(tertiary).bottom).toBeLessThanOrEqual(box(below).top)
-    expect(Math.abs(middle(tertiary) - middle(save.element()))).toBeLessThanOrEqual(1)
-    expect(dialog().getByRole('button', { name: 'Cancel' }).query()).toBeNull()
   },
 )
 

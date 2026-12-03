@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { canSplit } from '../../billing/plan'
+import { usePlanOrUnknown } from '../../billing/usePlan'
 import { useDb } from '../../db/DbProvider'
-import { isNotUploaded } from '../../db/recordings'
 import { getLocalOnlyRows, type StorageUsage } from '../../db/meta'
 import { OFFLINE } from '../../sync/labels'
 import { useOnline } from '../../sync/SyncProvider'
 import { usePremiumSheet, type PremiumEntry } from '../plan/PremiumSheetProvider'
 import { TUNE_ROW_ORIGIN, type PlayOrigin } from '../player/playLog'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
+import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { DOWNLOAD_FAILED, formatDuration } from '../../text/format'
 import type { Source } from '../../usage/events'
@@ -35,9 +36,11 @@ export interface RecordingRowData {
   offlineDownload: boolean
   /** A recording the plan does not play that has something to play: the row dims. */
   disabled: boolean
+  /** The plan does not play the recording, whether or not this device holds its audio. */
+  locked: boolean
   /** What a press on the row's action slot does; undefined when the slot holds no control. */
   slot: (() => void) | undefined
-  /** The row's own tap: the recording's page, or on a free plan the Plan sheet for it. */
+  /** The row's own tap: the recording's page, or the Plan sheet for one the plan does not play. */
   open: () => void
   retry: 'upload' | 'transcode' | null
   /** A failed download, unless the caller's own error line speaks first. */
@@ -47,16 +50,12 @@ export interface RecordingRowData {
 }
 
 /**
- * The recordings and scans held on this device until Premium, read once by a list for its
- * rows rather than by each row. Only a free plan holds any, so a paid plan skips the read.
+ * The recordings and scans the server refused for the plan, read once by a list for its rows
+ * rather than by each row.
  */
 export function useLocalOnlyRows(): ReadonlySet<string> | undefined {
   const db = useDb()
-  const free = !useRecordingsPlayable()
-  return useLiveQuery(
-    async () => (free ? await getLocalOnlyRows(db) : new Set<string>()),
-    [db, free],
-  )
+  return useLiveQuery(() => getLocalOnlyRows(db), [db])
 }
 
 /**
@@ -81,7 +80,8 @@ export function useRecordingRow(
     error?: string | null
     /** Where a play from this row counts as asked for. */
     origin?: PlayOrigin
-    /** Where a free plan's press on the row or its play counts as opening the Plan sheet from. */
+    /** Where a press on a row the plan does not play, or on its play, counts as opening the Plan
+     * sheet from. */
     premiumFrom?: PremiumEntry
     /** Where the recording's page counts as opened from. */
     pageSource?: Source
@@ -100,21 +100,15 @@ export function useRecordingRow(
   const title = recordingTitle(view, { tuneNamedAbove })
   const item = { kind: 'recording' as const, id: recording.id }
   const loaded = isPlaying(player, item)
-  // Only a recording the server has not stored can be local-only, and a local-only recording goes
-  // out as soon as the plan is Premium.
-  const free = !useRecordingsPlayable()
-  const localOnlyRow =
-    recording.server_seq === 0 && free && (localOnlyRows?.has(recording.id) ?? false)
-  // A free plan uploads no audio, so audio not yet uploaded waits for Premium too.
-  const localOnlyAudio = free && file?.local_state !== 'capturing' && isNotUploaded(file)
-  const localOnly = localOnlyRow || localOnlyAudio
-  const shownControl = rowControl(view, {
+  // A download is never gated by the plan.
+  const plays = !useRecordingHeldBack()(recording.id)
+  // A row stays local-only until the next push, but a plan with no limit sends the recording on it.
+  const plan = usePlanOrUnknown()
+  const localOnly = plan.recordingLimit !== null && (localOnlyRows?.has(recording.id) ?? false)
+  const control = rowControl(view, {
     loaded,
     downloading: fetch === 'fetching' || file?.local_state === 'downloading',
   })
-  // A disabled row's slot keeps the play glyph; a download is never gated by the plan.
-  const control =
-    free && (shownControl === 'play' || shownControl === 'close') ? 'play' : shownControl
   const offlineDownload = control === 'download' && !online
   // A download control is only ever offered for a ready recording that is not local-only, so the
   // ordinary meta parts (tries, storage) never apply here; Offline takes the status word's place, the
@@ -127,20 +121,21 @@ export function useRecordingRow(
         dateInTitle: titleIsDate(view, { tuneNamedAbove }),
         sort,
         localOnly,
+        splits: canSplit(plan),
       })
 
   const subject = { recordingId: recording.id }
-  const open = free
-    ? () => premium.open('recordings', premiumFrom, subject)
-    : () => openPage?.(recording.id, { tuneId: view.tuneId, source: pageSource })
+  const open = plays
+    ? () => openPage?.(recording.id, { tuneId: view.tuneId, source: pageSource })
+    : () => premium.open('recordings', premiumFrom, subject)
 
   const slot =
     control === 'close'
       ? () => player.close()
       : control === 'play'
-        ? free
-          ? open
-          : () => player.play(item, { origin: playOrigin })
+        ? plays
+          ? () => player.play(item, { origin: playOrigin })
+          : open
         : control === 'download'
           ? // Refused rather than disabled while offline, so the control keeps its press and
             // its name; Offline in the meta line says why.
@@ -155,10 +150,11 @@ export function useRecordingRow(
     control,
     loaded,
     offlineDownload,
-    disabled: free && control === 'play',
+    locked: !plays,
+    disabled: !plays && control === 'play',
     slot,
     open,
-    retry: retryKind(view, { uploads: !free }),
+    retry: retryKind(view),
     error: error ?? (fetch === 'failed' ? DOWNLOAD_FAILED : null),
     origin: originLink(recording),
   }

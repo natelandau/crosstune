@@ -11,9 +11,10 @@ import {
   knownRecordedDate,
   recordingDateLabel,
 } from '../../text/format'
+import { mustSplitToUpload } from '../../domain/recordingLimits'
 import { providerLabel } from '../links/display'
 import type { RecordingSort } from './arrangeRecordings'
-import { LOCAL_UNTIL_SUBSCRIBED } from './recordingCopy'
+import { WAITS_FOR_ROOM } from './recordingCopy'
 import { recordingLabel } from './recordingMatch'
 import {
   ALL_RECORDINGS,
@@ -129,8 +130,8 @@ export function sortOrigins(origins: readonly string[]): string[] {
 /**
  * The meta parts in order, already worded; the row joins them with " · ". Under Date added the
  * date is when the recording was added; under every other sort it is when it was played. A
- * `localOnly` recording, kept on this device until the user subscribes, says so in place of its
- * status.
+ * `localOnly` recording, held on this device until there is room or the account is Premium, says
+ * so in place of its status.
  */
 export function recordingMeta(
   view: RecordingView,
@@ -139,16 +140,24 @@ export function recordingMeta(
     dateInTitle = false,
     sort,
     localOnly = false,
-  }: { dateInTitle?: boolean; sort?: RecordingSort; localOnly?: boolean } = {},
+    splits,
+  }: {
+    dateInTitle?: boolean
+    sort?: RecordingSort
+    localOnly?: boolean
+    /** Whether the plan splits recordings. */
+    splits: boolean
+  },
 ): string[] {
   const { recording, file } = view
+  const status = fileStateLabel(recording, file, storage, splits)
   if (localOnly) {
     return [
       formatDuration(recording.duration_ms ?? file?.local_duration_ms),
-      LOCAL_UNTIL_SUBSCRIBED,
+      // Room never sends a recording too long to upload.
+      mustSplitToUpload(recording, file, storage) ? status : WAITS_FOR_ROOM,
     ].filter((part): part is string => Boolean(part))
   }
-  const status = fileStateLabel(recording, file, storage)
   const duration = formatDuration(recording.duration_ms ?? file?.local_duration_ms)
   const attempts = file?.upload_attempts ?? 0
   const waiting = file?.local_state === 'captured' || file?.local_state === 'uploading'
@@ -191,18 +200,14 @@ export function rowControl(
   return args.downloading ? 'downloading' : 'download'
 }
 
-/** Which retry a stuck row needs, or null when it is not stuck. While the plan holds `uploads`,
- * an upload retry would do nothing, so only a transcode retry is offered. */
-export function retryKind(
-  view: RecordingView,
-  { uploads = true }: { uploads?: boolean } = {},
-): 'upload' | 'transcode' | null {
+/** Which retry a stuck row needs, or null when it is not stuck. */
+export function retryKind(view: RecordingView): 'upload' | 'transcode' | null {
   const { recording, file } = view
   const attempts = file?.upload_attempts ?? 0
   // A refused upload, or one the loop keeps failing to send, is stuck until the musician acts.
   const uploadStuck =
     file?.local_state === 'failed_upload' || (file?.local_state === 'captured' && attempts > 0)
-  if (uploadStuck && uploads) return 'upload'
+  if (uploadStuck) return 'upload'
   if (recording.state === 'failed') return 'transcode'
   return null
 }

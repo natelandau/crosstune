@@ -1,4 +1,4 @@
-import { canSubscribe, type Plan } from '../../billing/plan'
+import type { Plan } from '../../billing/plan'
 import type { StoreOffer } from '../../billing/store'
 import type { LocalEntitlement } from '../../db/types'
 import type { PurchasePeriod } from '../../usage/events'
@@ -7,7 +7,7 @@ import type { Offers } from './useOffers'
 
 /** The purchase options the sheet shows. */
 export type PurchaseOptions =
-  /** Not purchasable here: no store, or a plan that cannot subscribe. No purchase controls. */
+  /** Not purchasable here: no store, or a plan that is not free. No purchase controls. */
   | { kind: 'notPurchasable' }
   /** Asking the store: Subscribe holds its place, off, so the actions never move. */
   | { kind: 'pending' }
@@ -22,7 +22,7 @@ export type PurchaseOptions =
   /** A purchase went through before the plan turned Premium; its line replaces the choice. */
   | { kind: 'subscribed' }
 
-/** Purchasable only by an account that can subscribe, online, once the store has a price. */
+/** Purchasable only by a free account, online, once the store has a price. */
 export function purchaseOptionsFor({
   hasStore,
   plan,
@@ -37,9 +37,9 @@ export function purchaseOptionsFor({
   offers: Offers
   settled: boolean
 }): PurchaseOptions {
-  if (!hasStore) return { kind: 'notPurchasable' }
+  if (!hasStore || plan.kind === 'premium') return { kind: 'notPurchasable' }
   if (settled) return { kind: 'subscribed' }
-  if (!canSubscribe(plan)) return { kind: 'notPurchasable' }
+  if (plan.kind !== 'free') return { kind: 'notPurchasable' }
   if (!online) return { kind: 'offline' }
   if (offers.kind === 'failed') return { kind: 'unavailable' }
   if (offers.kind === 'pending') return { kind: 'pending' }

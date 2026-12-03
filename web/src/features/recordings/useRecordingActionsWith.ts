@@ -1,7 +1,11 @@
 import { ArrowRight, ExternalLink, Scissors, SquareSplitHorizontal, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { canSplit } from '../../billing/plan'
+import { isFailedWithoutAudio } from '../../billing/playingRecordings'
+import { usePlanOrUnknown } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
+import type { PremiumEntry } from '../../usage/events'
 import { recordingOrigin } from '../../usage/origin'
 import { deleteRecording, retryUpload } from '../../commands/recordings'
 import { setPlaySource } from '../../commands/tunes'
@@ -13,6 +17,7 @@ import { DELETE } from '../../ui/confirmCopy'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { MenuItem } from '../../ui/menuTypes'
 import type { RowAction } from '../../ui/rowTypes'
+import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { pinRowAction } from '../tune/playSourceText'
 import { TRIM } from '../practice/trimCopy'
@@ -34,7 +39,8 @@ export interface RecordingActions {
   setUploadError: (message: string | null) => void
   /** Runs any other mutation the same list offers, reporting it on the same one line. */
   run: (action: () => Promise<unknown>) => void
-  retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
+  /** `from` is where a retry the plan has no room for counts as opening the Plan sheet from. */
+  retry: (view: RecordingView, kind: 'upload' | 'transcode', from?: PremiumEntry) => void
   /** A row's swipe, hover, and menu actions: Delete alone, since the row opens the
    * recording's page. */
   actionsFor: (view: RecordingView) => RowAction[]
@@ -69,26 +75,27 @@ export interface RecordingActionsOptions {
 
 /**
  * What every list of recordings, and the recording page, does to a recording: delete it and
- * unstick it, and on the page trim, split, pin, and export it, and go to its tune. A plan that
- * plays no recordings offers no Pin, Trim, or Split. The caller supplies the confirmation.
+ * unstick it, and on the page trim, split, pin, and export it, and go to its tune. Pin and Trim
+ * need a recording the plan plays, and Split a plan that splits. The caller supplies the
+ * confirmation.
  */
 export function useRecordingActionsWith({
   confirm,
   subject,
-  onTrim: offeredTrim,
+  onTrim,
   trimBlocked,
-  onSplit: offeredSplit,
+  onSplit,
   splitBlocked,
   onOpenTune,
-  pin: offeredPin,
+  pin,
   exportItems,
 }: RecordingActionsOptions & {
   confirm: (question: ConfirmQuestion) => Promise<boolean>
 }): RecordingActions {
-  const plays = useRecordingsPlayable()
-  const onTrim = plays ? offeredTrim : undefined
-  const onSplit = plays ? offeredSplit : undefined
-  const pin = plays ? offeredPin : undefined
+  // The player's loaded recording is no exception: the server drops a trim of one without a place.
+  const { holdsBack } = usePlayingRecordings()
+  const refuseAtLimit = useRecordingLimitGate()
+  const splits = canSplit(usePlanOrUnknown())
   const db = useDb()
   const analytics = useAnalytics()
   const engine = useSyncEngine()
@@ -136,8 +143,14 @@ export function useRecordingActionsWith({
     })
   }
 
-  const retry = (view: RecordingView, kind: 'upload' | 'transcode') => {
+  const retry = (
+    view: RecordingView,
+    kind: 'upload' | 'transcode',
+    from: PremiumEntry = 'recording_row',
+  ) => {
     const id = view.recording.id
+    // It takes no place until a retry gives it audio.
+    if (isFailedWithoutAudio(view.recording) && refuseAtLimit(from)) return
     if (kind === 'transcode') {
       run(() => engine.retry(id))
       return
@@ -176,8 +189,8 @@ export function useRecordingActionsWith({
   }
 
   const pinAction = (view: RecordingView): RowAction | null => {
-    if (!pin) return null
     const id = view.recording.id
+    if (!pin || holdsBack(id)) return null
     const pinned = pin.recordingId === id
     return pinRowAction(pinned, () =>
       run(() => setPlaySource(db, pin.userTuneId, pinned ? null : { kind: 'recording', id })),
@@ -191,7 +204,7 @@ export function useRecordingActionsWith({
       ...[pinAction(view), goToTuneAction(view), openOriginAction(view)].filter(
         (action): action is RowAction => action !== null,
       ),
-      ...(onTrim
+      ...(onTrim && !holdsBack(view.recording.id)
         ? [
             {
               label: TRIM,
@@ -202,7 +215,7 @@ export function useRecordingActionsWith({
             },
           ]
         : []),
-      ...(onSplit
+      ...(onSplit && splits
         ? [
             {
               label: SPLIT,

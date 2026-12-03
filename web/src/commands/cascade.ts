@@ -4,7 +4,7 @@ import { pendingFor } from '../db/outbox'
 import { keepFilesUntilDeleteConfirmed } from '../db/fileDeletes'
 import { deleteChunks, hasLocalAudio, isNotUploaded, type RecordingFile } from '../db/recordings'
 import { rowsTable, type CrosstuneDb } from '../db/schema'
-import { isPremiumTable, rowKey, type RowRef, type SyncTableName } from '../db/types'
+import { isFileTable, rowKey, type RowRef, type SyncTableName } from '../db/types'
 import { compareTimestamps } from '../sync/timestamps'
 import { nameCascaded, tombstone } from './write'
 
@@ -36,18 +36,18 @@ export async function deleteCascading(
   // A row already deleted before this write leaves its files to the transfer pass, which
   // already settles a tombstone that arrived some other way.
   await dropLocalFiles(db, stamp === null ? cascaded : [{ table, id }, ...cascaded])
-  await releasePremiumHolds(db, [{ table, id }, ...cascaded])
+  await releaseDeletedLocalOnlyRows(db, [{ table, id }, ...cascaded])
   await nameCascaded(db, table, id, cascaded)
   return cascaded
 }
 
 /**
  * Delete a row's dependents and unfile its kept rows locally, as the server's cascade already
- * did, and release their Premium holds. A dependent queues a delete only when it already has a
- * queued change. Rows in `keep`, by row key, stay as they are, while their own dependents are
- * still walked. Call to bring the device to the server's state for a row the server deleted,
- * inside a transaction that covers `meta`. Leaves the device files of the rows it deletes to
- * the transfer pass, which drops every file whose row is deleted.
+ * did, and release the local-only ones it deletes. A dependent queues a delete only when it
+ * already has a queued change. Rows in `keep`, by row key, stay as they are, while their own
+ * dependents are still walked. Call to bring the device to the server's state for a row the
+ * server deleted, inside a transaction that covers `meta`. Leaves the device files of the rows
+ * it deletes to the transfer pass, which drops every file whose row is deleted.
  */
 export async function deleteDependentsLocally(
   db: CrosstuneDb,
@@ -58,13 +58,16 @@ export async function deleteDependentsLocally(
 ): Promise<void> {
   const cascaded: CascadedRef[] = []
   await cascadeFrom(db, table, id, at, cascaded, keep)
-  await releasePremiumHolds(db, cascaded)
+  await releaseDeletedLocalOnlyRows(db, cascaded)
 }
 
-async function releasePremiumHolds(db: CrosstuneDb, deleted: readonly RowRef[]): Promise<void> {
+async function releaseDeletedLocalOnlyRows(
+  db: CrosstuneDb,
+  deleted: readonly RowRef[],
+): Promise<void> {
   await releaseLocalOnlyRows(
     db,
-    deleted.filter((ref) => isPremiumTable(ref.table)).map((ref) => ref.id),
+    deleted.filter((ref) => isFileTable(ref.table)).map((ref) => ref.id),
   )
 }
 

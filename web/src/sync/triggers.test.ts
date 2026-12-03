@@ -1,13 +1,28 @@
 import { liveQuery } from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/client'
 import { recordEvent } from '../commands/events'
+import { deleteRecording } from '../commands/recordings'
 import { createTune } from '../commands/tunes'
+import { putRow, recordingTx } from '../commands/write'
+import { getMeta, setMeta } from '../db/meta'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
 import { countUnsentChanges } from '../db/outbox'
 import { openTestDb } from '../test/db'
-import { playEventRow, recordingFile, scanViewRow } from '../test/rows'
+import { createFakeApi, recordingApplied } from '../test/fakeApi'
+import {
+  entitlementRow,
+  oldestRecordings,
+  playEventRow,
+  recordingFile,
+  recordingRow,
+  scanViewRow,
+} from '../test/rows'
 import { pollStill } from '../test/stillPoll'
+import { noopAnalytics } from '../usage/client'
+import { createSyncEngine } from './engine'
+import { PREMIUM_REQUIRED_PROBLEM, PREMIUM_REQUIRED_REASON } from './errors'
 import { PROCESSING_POLL_MS, startSyncTriggers, WRITE_DEBOUNCE_MS } from './triggers'
 import type { SyncEngine } from './types'
 import { DEFAULT_ISOLATE, isolateToPatch } from '../features/player/isolate/isolateSetting'
@@ -91,6 +106,11 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers()
 })
+
+// fake-indexeddb runs on the real setImmediate, which the fake timers leave alone.
+async function drainRealTasks(): Promise<void> {
+  for (let i = 0; i < 500; i++) await new Promise((resolve) => setImmediate(resolve))
+}
 
 describe('startSyncTriggers', () => {
   it('syncs on start, on reconnect, and when the tab becomes visible', async () => {
@@ -271,6 +291,106 @@ describe('startSyncTriggers', () => {
     } finally {
       watch.unsubscribe()
       stop()
+    }
+  })
+
+  it.each([
+    // The run that stores it leaves a change waiting, so one more run looks, and sends nothing.
+    { server: 'has room', onlyOnServer: [], runs: 3 },
+    { server: 'is still full', onlyOnServer: ['from-another-device'], runs: 2 },
+  ])(
+    'sends a recording refused before a delete again in one later run when the server $server',
+    async ({ onlyOnServer, runs }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings())
+      for (const [i, id] of ['older', 'newer'].entries()) {
+        const row = recordingRow(id, {
+          created_at: `2026-01-0${i + 1}T00:00:00.000Z`,
+          state: 'pending_upload',
+        })
+        await recordingTx(db, () => putRow(db, 'recordings', row))
+      }
+      await deleteRecording(db, 'oldest-1')
+
+      // The server judges each change in order against what it holds by then.
+      const stored = new Set([...oldestRecordings().map((row) => row.id), ...onlyOnServer])
+      const fake = createFakeApi()
+      fake.respondToPush((changes) =>
+        changes.map((c) => {
+          if (c.op === 'delete') stored.delete(c.id)
+          else if (stored.size >= 5) {
+            return { table: c.table, id: c.id, status: 'invalid', reason: PREMIUM_REQUIRED_REASON }
+          } else stored.add(c.id)
+          return recordingApplied(c)
+        }),
+      )
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+      const stop = startSyncTriggers(engine, db)
+      // Subscribed after the triggers, so when it sees a write they have seen every earlier one.
+      const seen: number[] = []
+      const watch = liveQuery(async () => {
+        await countUnsentChanges(db)
+        return getMeta(db, 'marker', 0)
+      }).subscribe((marker) => seen.push(marker))
+      /** Wait until run number `run` ended and the triggers saw every write it made. */
+      const runSeen = async (run: number): Promise<void> => {
+        await pollStill(() => [fake.pulls.length, engine.status()]).toEqual([run, 'idle'])
+        await setMeta(db, 'marker', run)
+        await pollStill(() => seen.at(-1)).toBe(run)
+      }
+      const pushed = () => fake.pushes.map((batch) => batch.map((c) => c.id))
+
+      try {
+        await runSeen(1)
+        expect(pushed()).toEqual([['older', 'newer', 'oldest-1']])
+
+        for (let run = 2; run <= runs; run++) {
+          await vi.advanceTimersByTimeAsync(WRITE_DEBOUNCE_MS)
+          await runSeen(run)
+        }
+        expect(pushed().slice(1)).toEqual([['older']])
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        watch.unsubscribe()
+        stop()
+        engine.stop()
+      }
+    },
+  )
+
+  it('rests while the server refuses the slot of an accepted recording for Premium', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await db.recordings.put(recordingRow('r1', { server_seq: 1, state: 'pending_upload' }))
+    await db.recording_files.put(recordingFile('r1', { blob: new Blob(['abc']), bytes: 3 }))
+    const fake = createFakeApi()
+    const problem = { type: PREMIUM_REQUIRED_PROBLEM, title: 't', status: 403, detail: 'd' }
+    fake.failSlot(new ApiError(403, problem))
+    const slot = vi.spyOn(fake.api, 'requestUploadSlot')
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+    const stop = startSyncTriggers(engine, db)
+    try {
+      await pollStill(() => slot.mock.calls.length).toBeGreaterThan(0)
+      // A loop would go on with no timer, so real time is enough to show it.
+      await drainRealTasks()
+      const requests = slot.mock.calls.length
+      await drainRealTasks()
+      expect(slot).toHaveBeenCalledTimes(requests)
+      expect(vi.getTimerCount()).toBe(0)
+      expect((await db.recording_files.get('r1'))?.local_state).toBe('captured')
+    } finally {
+      stop()
+      engine.stop()
     }
   })
 })

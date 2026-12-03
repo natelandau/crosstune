@@ -135,8 +135,8 @@ test('pairs each exported path with its recording', () => {
     [id(641), 'recordings/Ríl Mhór/2026-09-26 Slow practice.ogg'],
     [id(642), 'recordings/Ríl Mhór/2026-09-26.m4a'],
     [id(643), 'recordings/Ríl Mhór/2026-09-26 (2).m4a'],
-    [id(651), "recordings/Unfiled/2026-09-27 Soldier's Joy take.audio"],
-    [id(681), 'recordings/Unfiled/2026-09-29 Sally take.m4a'],
+    [id(651), "recordings/Unfiled/2026-09-27 Soldier's Joy recording.audio"],
+    [id(681), 'recordings/Unfiled/2026-09-29 Sally recording.m4a'],
     [id(671), 'recordings/Unfiled/2026-09-30 Unknown reel.m4a'],
     [id(691), 'recordings/Unfiled/2026-10-01.m4a'],
   ])

@@ -12,8 +12,9 @@ export const EMPTY_FILE_ERROR = 'This file is empty.'
 /** A refusal from a batch of files, named for the file it refused. */
 export const refusedFile = (name: string, message: string) => `${name}: ${message}`
 
-/** Adds an audio file already on the device as a recording, filed under `tuneId` or unfiled. */
-async function addAudioFile(db: CrosstuneDb, file: File, tuneId: string | null) {
+/** Adds an audio file already on the device as a recording, filed under `tuneId` or unfiled, and
+ * answers with its id. */
+async function addAudioFile(db: CrosstuneDb, file: File, tuneId: string | null): Promise<string> {
   // The server refuses all three of these permanently; storing them would only leave a row
   // stuck waiting on an upload that can never succeed.
   if (!file.type.startsWith('audio/')) throw new Error(NOT_AUDIO_ERROR)
@@ -27,7 +28,7 @@ async function addAudioFile(db: CrosstuneDb, file: File, tuneId: string | null) 
   // Measured here, before the upload, so the file can be played and trimmed to its real
   // length while it is still only on this device.
   const durationMs = await measureDuration(file)
-  await addUploadedFile(db, file, {
+  return addUploadedFile(db, file, {
     tuneId,
     label: file.name.replace(/\.[^.]+$/, ''),
     durationMs,
@@ -49,26 +50,38 @@ export function audioFormatOf(file: File): AudioFormat {
   return FORMAT_BY_EXTENSION[extension] ?? 'other'
 }
 
+export interface AddedAudioFiles {
+  /** The files stored, in the order chosen, each with its recording's id. */
+  added: { file: File; recordingId: string }[]
+  /** The first refusal, named for its file when there were several. */
+  refusal: string | null
+  /** How many files came after the plan's room ran out. */
+  notAdded: number
+}
+
 /**
- * Adds each file in turn, so one refusal never costs the rest of the batch. Rejects with the
- * first refusal once every file has had its turn, named for its file when there were several.
+ * Adds each file in turn, so one refusal never costs the rest of the batch, until `readRoom` gives
+ * 0. It is read before each file, since a refused file takes no place and a sync can fill one. Null
+ * is no limit.
  */
 export async function addAudioFiles(
   db: CrosstuneDb,
   files: readonly File[],
   tuneId: string | null,
-  /** Called with each file once it is stored, so a caller knows what landed before a refusal. */
-  onAdded: (file: File) => void = () => {},
-) {
+  readRoom: () => Promise<number | null>,
+): Promise<AddedAudioFiles> {
+  const added: AddedAudioFiles['added'] = []
   let refusal: string | null = null
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    if ((await readRoom()) === 0) {
+      return { added, refusal, notAdded: files.length - index }
+    }
     try {
-      await addAudioFile(db, file, tuneId)
-      onAdded(file)
+      added.push({ file, recordingId: await addAudioFile(db, file, tuneId) })
     } catch (caught) {
       const message = messageFor(caught)
       refusal ??= files.length > 1 ? refusedFile(file.name, message) : message
     }
   }
-  if (refusal !== null) throw new Error(refusal)
+  return { added, refusal, notAdded: 0 }
 }

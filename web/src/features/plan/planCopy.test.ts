@@ -3,112 +3,52 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { addedDay } from '../../text/format'
 import {
-  RECORDINGS_COST,
-  SUBSCRIBE_OR_EXPORT,
+  lastPlaceFilled,
+  notAdded,
+  atLimitBody,
+  overLimitBody,
   LAPSED_PREMIUM_TITLE,
-  LAPSED_TRIAL_TITLE,
   MANAGE_SUBSCRIPTION,
   PREMIUM_PITCH,
   PREMIUM_PLAN_TITLE,
   PREMIUM_RECORDINGS_TITLE,
-  PREMIUM_SCANS_BODY,
-  PREMIUM_SCANS_TITLE,
   planContext,
   renewalTerms,
   save,
   saving,
-  TRIAL_ENDS_TODAY,
-  trialDaysLeft,
-  trialEnds,
-  trialEndsLine,
-  trialLeft,
   WITHDRAW_LABEL,
   withdrawUntil,
 } from './planCopy'
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 9, day, hour, minute)
 
-describe('trialLeft', () => {
-  it('counts local calendar days', () => {
-    const end = at(15, 9)
-    expect(trialLeft(end, at(10, 20))).toBe(`Ends ${addedDay(end.toISOString())}, 5 days left`)
-  })
-
-  it('says 1 day left on the day before the end', () => {
-    // Under an hour apart, but across midnight.
-    const end = at(11, 0, 30)
-    expect(trialLeft(end, at(10, 23, 30))).toBe(`Ends ${addedDay(end.toISOString())}, 1 day left`)
-  })
-
-  it('says Ends today on the last day, before and after the end instant', () => {
-    expect(trialLeft(at(10, 18), at(10, 8))).toBe(TRIAL_ENDS_TODAY)
-    expect(trialLeft(at(10, 8), at(10, 18))).toBe(TRIAL_ENDS_TODAY)
-  })
-})
-
-describe('trialDaysLeft', () => {
-  it('counts local calendar days', () => {
-    expect(trialDaysLeft(at(15, 9), at(10, 20))).toBe('5 days left')
-  })
-
-  it('says 1 day left across midnight, under an hour from the end', () => {
-    expect(trialDaysLeft(at(11, 0, 30), at(10, 23, 30))).toBe('1 day left')
-  })
-
-  it('says Ends today on the last day and after it', () => {
-    expect(trialDaysLeft(at(10, 18), at(10, 8))).toBe(TRIAL_ENDS_TODAY)
-    expect(trialDaysLeft(at(10, 8), at(10, 18))).toBe(TRIAL_ENDS_TODAY)
-    expect(trialDaysLeft(at(9, 8), at(10, 18))).toBe(TRIAL_ENDS_TODAY)
-  })
-})
-
-describe('trialEnds', () => {
-  it("names the end in the app's day format", () => {
-    const end = at(15, 9)
-    expect(trialEnds(end)).toBe(`Ends ${addedDay(end.toISOString())}`)
-  })
-
-  it('is the first half of trialLeft', () => {
-    const end = at(15, 9)
-    const now = at(10, 20)
-    expect(trialLeft(end, now)).toBe(`${trialEnds(end)}, ${trialDaysLeft(end, now)}`)
-  })
-})
-
-describe('trialEndsLine', () => {
-  it('names the end day, and drops on the last day', () => {
-    const end = at(15, 9)
-    expect(trialEndsLine(end, at(14, 20))).toBe(trialEnds(end))
-    expect(trialEndsLine(end, at(15, 8))).toBeNull()
-  })
-})
-
 describe('planContext', () => {
   const band = { recordingId: 'r1' }
-  // The line asks to subscribe or export only when the sheet offers an export.
-  const asks = `${RECORDINGS_COST} ${SUBSCRIBE_OR_EXPORT}`
 
+  // Each row holds `counted` recordings on a plan with five places.
   it.each([
-    ['recordings', 'paid', 12, null, LAPSED_PREMIUM_TITLE, asks, 'export_all'],
-    ['recordings', 'trial', 1, null, LAPSED_TRIAL_TITLE, asks, 'export_all'],
-    ['recordings', 'paid', 12, band, LAPSED_PREMIUM_TITLE, asks, 'export_recording'],
-    ['recordings', 'trial', 0, band, LAPSED_TRIAL_TITLE, asks, 'export_recording'],
-    ['recordings', 'trial', 0, null, LAPSED_TRIAL_TITLE, RECORDINGS_COST, null],
-    ['recordings', 'paid', 0, null, LAPSED_PREMIUM_TITLE, RECORDINGS_COST, null],
-    ['recordings', null, 0, null, PREMIUM_RECORDINGS_TITLE, RECORDINGS_COST, null],
-    ['recordings', null, 5, null, PREMIUM_RECORDINGS_TITLE, asks, 'export_all'],
-    ['recordings', null, 5, band, PREMIUM_RECORDINGS_TITLE, asks, 'export_recording'],
-    ['recordings', null, 0, band, PREMIUM_RECORDINGS_TITLE, RECORDINGS_COST, null],
-    ['scans', 'paid', 3, null, LAPSED_PREMIUM_TITLE, PREMIUM_SCANS_BODY, null],
-    ['scans', 'trial', 3, null, LAPSED_TRIAL_TITLE, PREMIUM_SCANS_BODY, null],
-    ['scans', null, 3, null, PREMIUM_SCANS_TITLE, PREMIUM_SCANS_BODY, null],
-    ['plan', null, 0, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
-    ['plan', 'paid', 12, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
-    ['plan', 'trial', 0, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
+    ['recordings', true, 12, null, LAPSED_PREMIUM_TITLE, overLimitBody(5, 12), 'export_all'],
+    ['recordings', true, 5, null, LAPSED_PREMIUM_TITLE, atLimitBody(5), 'export_all'],
+    ['recordings', true, 12, band, LAPSED_PREMIUM_TITLE, overLimitBody(5, 12), 'export_recording'],
+    ['recordings', false, 5, null, PREMIUM_RECORDINGS_TITLE, atLimitBody(5), 'export_all'],
+    [
+      'recordings',
+      false,
+      6,
+      band,
+      PREMIUM_RECORDINGS_TITLE,
+      overLimitBody(5, 6),
+      'export_recording',
+    ],
+    ['recordings', false, 2, band, PREMIUM_RECORDINGS_TITLE, PREMIUM_PITCH, 'export_recording'],
+    ['recordings', false, 0, null, PREMIUM_RECORDINGS_TITLE, PREMIUM_PITCH, null],
+    ['plan', false, 0, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
+    ['plan', true, 12, null, PREMIUM_PLAN_TITLE, PREMIUM_PITCH, null],
   ] as const)(
-    '%s, lapse %s, %s recordings, subject %j',
-    (reason, lapse, count, subject, title, body, action) => {
-      expect(planContext({ reason, lapse, recordingCount: count, subject })).toEqual({
+    '%s, had Premium %s, %s recordings, subject %j',
+    (reason, hadPremium, counted, subject, title, body, action) => {
+      const room = Math.max(0, 5 - counted)
+      expect(planContext({ reason, hadPremium, room, counted, limit: 5, subject })).toEqual({
         title,
         body,
         action,
@@ -178,5 +118,16 @@ describe('renewalTerms', () => {
     expect(renewalTerms('$9.99', 'monthly', false)).toBe(
       '$9.99 a month, renewing automatically until you cancel. Cancel anytime with Manage subscription, before the renewal date.',
     )
+  })
+})
+
+describe('the free plan recording limit copy', () => {
+  it.each([
+    [lastPlaceFilled(5), 'All five keep playing.'],
+    [lastPlaceFilled(8), 'All 8 keep playing.'],
+    [notAdded(1, 5), '1 file was not added. Your free plan holds 5 recordings.'],
+    [notAdded(3, 5), '3 files were not added. Your free plan holds 5 recordings.'],
+  ])('words %s', (actual, expected) => {
+    expect(actual).toContain(expected)
   })
 })

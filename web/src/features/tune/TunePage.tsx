@@ -36,8 +36,8 @@ import {
   SCANS_SECTION,
 } from './tuneScreenCopy'
 import { useTuneMedia } from './useTuneMedia'
+import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { RecordingsLine } from './RecordingsLine'
-import { useRecordingsPlayable } from '../../billing/usePlan'
 import { useTuneScreen, type TuneScreenData } from './useTuneScreen'
 import { DELETING, EDIT } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
@@ -425,8 +425,12 @@ function TuneSections({
       ? { ...item, disabled: RECORD_UNAVAILABLE }
       : item,
   )
-  // A free plan folds its recordings into one line; opening it lasts for this visit only.
-  const folded = !useRecordingsPlayable() && media.recordingRows.length > 0
+  // Recordings the plan plays none of fold into one line; opening it lasts for this visit only.
+  const heldBack = useRecordingHeldBack()
+  const folded =
+    media.recordingRows.length > 0 &&
+    media.recordingRows.every((row) => heldBack(row.view.recording.id))
+  const premiumFrom = folded ? 'recordings_line' : undefined
   const [unfolded, setUnfolded] = useState(false)
   const recordingRows = folded && !unfolded ? [] : media.recordingRows
   const storage = useStorage() ?? null
@@ -472,8 +476,8 @@ function TuneSections({
                   <RecordingRow
                     key={row.view.recording.id}
                     row={row}
-                    onRetry={(kind) => media.retry(row.view, kind)}
-                    premiumFrom={folded ? 'recordings_line' : undefined}
+                    onRetry={(kind) => media.retry(row.view, kind, premiumFrom)}
+                    premiumFrom={premiumFrom}
                     storage={storage}
                     localOnlyRows={localOnlyRows}
                   />

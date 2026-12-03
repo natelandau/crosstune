@@ -1,6 +1,6 @@
 import { ExternalLink, Gauge, Play, Square, TextQuote } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { usePlanCheckOrUnknown, useRecordingsPlayable } from '../../billing/usePlan'
+import { usePlayingRecordingsSettled } from '../../billing/usePlayingRecordings'
 import type { LocalRecordingLink } from '../../db/types'
 import { useFrame } from '../../platform/frame'
 import { Button } from '../../ui/Button'
@@ -10,6 +10,7 @@ import type { LinkControl } from '../links/linkControl'
 import { useLinkRow } from '../links/useLinkRow'
 import { TUNE_ROW_ORIGIN } from '../player/playLog'
 import { PLAY } from '../player/transportCopy'
+import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { useTuneSource } from '../player/useTuneSource'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
@@ -116,20 +117,21 @@ export function TuneActionButtons({
   const player = usePlayer()
   const source = useTuneSource(tuneId, player.item?.kind === 'recording' ? player.item.id : null)
   const openPage = useOpenRecordingPage()
-  const recordingsPlay = useRecordingsPlayable()
-  // An unread entitlement judges as unknown, which plays; waiting keeps a free plan from
-  // flashing a button it then drops.
-  const planRead = usePlanCheckOrUnknown().row !== undefined
+  const heldBack = useRecordingHeldBack()
+  // Every recording plays until the plan and the recordings are read; waiting keeps a free plan
+  // from flashing a button it then drops.
+  const settled = usePlayingRecordingsSettled()
 
-  // Held at the row's height while the source and plan read, so nothing shifts when they arrive.
-  if (source === undefined || !planRead)
+  // Held at the row's height until the source and the plan are read, so nothing shifts when they
+  // arrive.
+  if (source === undefined || !settled)
     return <div className="min-h-(--size-regular)" aria-hidden />
 
-  // Practice takes only a recording held on this device, as Play does.
-  const practiceable = (view: RecordingView) => Boolean(view.file?.blob)
-  const practiceId = !recordingsPlay
-    ? null
-    : source?.kind === 'recording' && practiceable(source.view)
+  // Practice takes only a recording the plan plays and this device holds, as Play does.
+  const practiceable = (view: RecordingView) =>
+    !heldBack(view.recording.id) && Boolean(view.file?.blob)
+  const practiceId =
+    source?.kind === 'recording' && practiceable(source.view)
       ? source.view.recording.id
       : (media.recordingRows.find((row) => practiceable(row.view))?.view.recording.id ?? null)
 

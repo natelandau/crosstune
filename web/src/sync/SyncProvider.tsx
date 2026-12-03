@@ -36,8 +36,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           getToken,
           userId,
           clientVersion: APP_VERSION,
-          onAccountCreated: (trial) =>
-            analytics.whenIdentified(userId, () => analytics.send('account_created', { trial })),
+          onAccountCreated: () =>
+            analytics.whenIdentified(userId, () => analytics.send('account_created', {})),
         }),
         analytics,
       }),

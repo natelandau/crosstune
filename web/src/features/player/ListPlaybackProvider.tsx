@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import type { Trigger } from '../../usage/events'
 import { createPlaybackReporter } from '../../usage/playbackReporter'
 import { useDb } from '../../db/DbProvider'
@@ -41,6 +41,7 @@ import {
   type ListStep,
 } from './useListPlayback'
 import { usePlayer } from './usePlayer'
+import { playsOrLoaded } from './useRecordingHeldBack'
 import { readStored, writeStored } from '../../platform/storage'
 import type { PlayerItem } from '../../domain/playerItem'
 import { usePlayLogControl } from './usePlayLog'
@@ -100,7 +101,7 @@ export function ListPlaybackProvider({
   const player = usePlayer()
   const playerRef = useLatest(player)
   const onlineRef = useLatest(useOnline())
-  const recordingsPlayRef = useLatest(useRecordingsPlayable())
+  const playingRef = useLatest(usePlayingRecordings())
   const dbRef = useLatest(db)
 
   const [repeat, setRepeat] = useState(storedRepeat)
@@ -171,9 +172,13 @@ export function ListPlaybackProvider({
   const resolve = (playlist: Playlist | null, tuneId: string | null): PlayerItem | null => {
     const entry = playlist?.entries.find((e) => e.tuneId === tuneId)
     if (!playlist || !entry) return null
+    // Only the queue's own item, which `load` replays in place. The player refuses a fresh play of
+    // any other recording that lost its place.
+    const loadedId = holdsOwn() && ownItem.current ? ownItem.current.id : null
+    const plays = playsOrLoaded(playingRef.current.plays, loadedId)
     return playlistSource({
       ...entry,
-      ...playlistAvailability(playlist, onlineRef.current, recordingsPlayRef.current),
+      ...playlistAvailability(playlist, onlineRef.current, plays),
     })
   }
 
@@ -394,7 +399,7 @@ export function ListPlaybackProvider({
     if (!playlist) return
     const { playable } = playlistReport(
       playlist.entries,
-      playlistAvailability(playlist, onlineRef.current, recordingsPlayRef.current),
+      playlistAvailability(playlist, onlineRef.current, playingRef.current.plays),
     )
     // A list with nothing to play leaves whatever plays alone.
     if (playable.length === 0) return
@@ -515,6 +520,7 @@ export function ListPlaybackProvider({
       shown && {
         listId: shown.listId,
         listName: listRow?.id === shown.listId ? listRow.name : shown.listName,
+        tuneId: shown.queue.current,
         position: shown.queue.position,
         count: shown.queue.count,
         shuffled: shown.queue.shuffled,

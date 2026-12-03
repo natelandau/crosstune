@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getLocalOnlyRows, keepLocalUntilSubscribed } from '../db/meta'
+import { getLocalOnlyRows, addLocalOnlyRows } from '../db/meta'
 import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
@@ -60,7 +60,7 @@ describe('deleteCascading', () => {
         data: { tune_id: tuneId },
       })
       await db.recording_files.put(recordingFile('rec-1', { blob: new Blob(['ab']), bytes: 2 }))
-      await keepLocalUntilSubscribed(db, ['rec-1'])
+      await addLocalOnlyRows(db, ['rec-1'])
     })
     const queued = await pendingFor(db, 'recordings', 'rec-1')
 

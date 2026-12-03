@@ -1,5 +1,5 @@
 import { useEffect, useId } from 'react'
-import { planMode, type Plan } from '../../billing/plan'
+import type { Plan } from '../../billing/plan'
 import { storeConfig } from '../../billing/storeConfig'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import type { PurchasePeriod } from '../../usage/events'
@@ -26,8 +26,8 @@ import { usePlanOffer } from './usePlanOffer'
 import { useWithdrawUntil } from './useWithdrawUntil'
 
 /**
- * The account's plan: what Free and Premium each hold, purchasable by a free or trial account,
- * or confirmed to a Premium one. A locked tap opens it leading with what was tapped. Where the store
+ * The account's plan: what Free and Premium each hold, purchasable by a free account, or
+ * confirmed to a Premium one. A locked tap opens it leading with what was tapped. Where the store
  * has a price, Annual or Monthly, Subscribe, and the renewal terms end the page.
  */
 export function PlanSheet({
@@ -52,7 +52,7 @@ export function PlanSheet({
   const bodyId = useId()
   const headlineId = useId()
   const plan = usePlanOrUnknown()
-  const mode = planMode(plan)
+  const member = plan.kind === 'premium'
   const shown = open && context !== null
   const offer = usePlanOffer(shown, settled, onSubscribe)
   const { chosen, price } = offer
@@ -68,12 +68,12 @@ export function PlanSheet({
       closeButton
       primaryLarge
       inlineActions
-      describedBy={mode === 'purchasable' && context?.body ? bodyId : undefined}
+      describedBy={!member && context?.body ? bodyId : undefined}
       primary={offer.primary}
       cancel={null}
       accessory={renderOfferChoice(offer)}
       footnote={
-        mode === 'purchasable' && (context?.action || (chosen && price)) ? (
+        !member && (context?.action || (chosen && price)) ? (
           <>
             <PlanExport context={context} onAction={onAction} />
             {chosen && price && <RenewalTerms price={price} period={chosen} />}
@@ -84,10 +84,10 @@ export function PlanSheet({
     >
       {/* The headline stands as the sheet's title, since the sheet has none of its own. */}
       <HeadingLevelContext value={1}>
-        {mode === 'purchasable' ? (
-          <PlanPanel context={context} headlineId={headlineId} bodyId={bodyId} />
-        ) : (
+        {member ? (
           <Member plan={plan} headlineId={headlineId} />
+        ) : (
+          <PlanPanel context={context} headlineId={headlineId} bodyId={bodyId} />
         )}
       </HeadingLevelContext>
     </Sheet>

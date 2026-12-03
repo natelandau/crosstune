@@ -11,7 +11,6 @@ import type {
   TableName,
   UserTuneRow,
 } from '../api/types'
-import type { NoticeKind } from '../billing/plan'
 import type { StorageUsage } from '../db/meta'
 import { isEventTable } from '../db/types'
 import { DEFAULT_ISOLATE, isolateToPatch } from '../features/player/isolate/isolateSetting'
@@ -76,8 +75,6 @@ export function createFakeApi() {
   let confirmError: unknown = null
   let putError: unknown = null
   let putErrorId: string | null = null
-  const notices: NoticeKind[] = []
-  let noticeError: unknown = null
 
   /** Echo a pushed change back the way the server does, so the store path runs in tests. */
   function appliedRow(change: Change): Record<string, unknown> {
@@ -164,10 +161,6 @@ export function createFakeApi() {
       }
     },
     async deleteAccount() {},
-    async recordNotice(notice) {
-      if (noticeError) throw noticeError
-      notices.push(notice)
-    },
     async refreshBilling() {},
     async withdraw() {},
     async requestUploadSlot(recordingId, body) {
@@ -273,8 +266,6 @@ export function createFakeApi() {
     scanSlots,
     /** The Content-Type each object was PUT with, by key. */
     putTypes,
-    /** Every notice recorded, in order. */
-    notices,
     respondToPush(fn: PushResponder) {
       respond = fn
     },
@@ -301,10 +292,6 @@ export function createFakeApi() {
     /** Throws once from the next uploadFinished call, then behaves normally again. */
     failConfirm(error: unknown) {
       confirmError = error
-    },
-    /** Every recordNotice call fails with this until it is cleared with null. */
-    failNotice(error: unknown) {
-      noticeError = error
     },
     /** With no id, every object PUT fails; with one, only that recording's does. */
     failPut(error: unknown, recordingId: string | null = null) {
@@ -399,4 +386,11 @@ export function serverRecording(overrides: Partial<RecordingRow> & { id: string 
     split_completed_id: null,
     ...overrides,
   }
+}
+
+/** The answer of a server that takes a pushed recording change, with the row it now stores. */
+export function recordingApplied(change: Change): ChangeResult {
+  const deleted_at = change.op === 'delete' ? change.updated_at : null
+  const row = serverRecording({ id: change.id, server_seq: 100, deleted_at })
+  return { table: 'recordings', id: change.id, status: 'applied', row }
 }

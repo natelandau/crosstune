@@ -15,8 +15,8 @@ import { TUNE } from '../tune/tunePageCopy'
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
-const FAST = 'Fast take'
-const SLOW = 'Slow take'
+const FAST = 'Fast recording'
+const SLOW = 'Slow recording'
 const YOUTUBE_TITLE = 'Old Joe Clark on YouTube'
 
 /** Old Joe Clark with two recordings this device holds, and a YouTube link that plays inline. */

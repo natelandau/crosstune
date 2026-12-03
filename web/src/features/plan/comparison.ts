@@ -1,26 +1,17 @@
-import {
-  Cloud,
-  FileText,
-  ListMusic,
-  Mic,
-  Play,
-  RefreshCw,
-  SlidersHorizontal,
-  type LucideIcon,
-} from 'lucide-react'
+import { Cloud, FileText, ListMusic, Mic, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import {
   FEATURE_CATALOG,
-  FEATURE_PLAY,
   FEATURE_PRACTICE,
-  FEATURE_RECORD,
+  FEATURE_RECORDINGS,
   FEATURE_SCANS,
-  FEATURE_STORAGE,
-  FEATURE_SYNC,
+  FEATURE_SYNCED_STORAGE,
+  RECORDINGS_UNLIMITED,
+  STORAGE_FREE,
   STORAGE_PREMIUM,
 } from './planCopy'
 
-/** What one plan holds of a feature: all of it, none of it, or how much. */
-export type Cell = { kind: 'included' } | { kind: 'excluded' } | { kind: 'value'; text: string }
+/** What one plan holds of a feature: all of it, or how much. */
+export type Cell = { kind: 'included' } | { kind: 'value'; text: string }
 
 /** One row of the comparison. */
 export interface Feature {
@@ -32,21 +23,25 @@ export interface Feature {
 }
 
 const INCLUDED: Cell = { kind: 'included' }
-const EXCLUDED: Cell = { kind: 'excluded' }
 const value = (text: string): Cell => ({ kind: 'value', text })
 
-/** The pricing spec's Free and Premium table, row for row. */
-export const COMPARISON: readonly Feature[] = [
-  { title: FEATURE_CATALOG, icon: ListMusic, free: INCLUDED, premium: INCLUDED },
-  { title: FEATURE_SYNC, icon: RefreshCw, free: INCLUDED, premium: INCLUDED },
-  { title: FEATURE_RECORD, icon: Mic, free: EXCLUDED, premium: INCLUDED },
-  { title: FEATURE_PLAY, icon: Play, free: EXCLUDED, premium: INCLUDED },
-  { title: FEATURE_PRACTICE, icon: SlidersHorizontal, free: EXCLUDED, premium: INCLUDED },
-  { title: FEATURE_SCANS, icon: FileText, free: EXCLUDED, premium: INCLUDED },
-  {
-    title: FEATURE_STORAGE,
-    icon: Cloud,
-    free: EXCLUDED,
-    premium: value(STORAGE_PREMIUM),
-  },
-]
+/** Free beside Premium, for a free plan that holds `recordingLimit` recordings. */
+export function comparison(recordingLimit: number): readonly Feature[] {
+  return [
+    { title: FEATURE_CATALOG, icon: ListMusic, free: INCLUDED, premium: INCLUDED },
+    { title: FEATURE_SCANS, icon: FileText, free: INCLUDED, premium: INCLUDED },
+    { title: FEATURE_PRACTICE, icon: SlidersHorizontal, free: INCLUDED, premium: INCLUDED },
+    {
+      title: FEATURE_RECORDINGS,
+      icon: Mic,
+      free: value(String(recordingLimit)),
+      premium: value(RECORDINGS_UNLIMITED),
+    },
+    {
+      title: FEATURE_SYNCED_STORAGE,
+      icon: Cloud,
+      free: value(STORAGE_FREE),
+      premium: value(STORAGE_PREMIUM),
+    },
+  ]
+}

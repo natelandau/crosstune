@@ -36,7 +36,7 @@ const PHONE_LANDSCAPE = { width: 844, height: 390 }
 const CATALOG = destination('catalog')
 
 const AT = '2026-01-01T00:00:00.000Z'
-const RECORDING_LABEL = 'Fast take'
+const RECORDING_LABEL = 'Fast recording'
 
 async function seedTune(db: CrosstuneDb, id: string, title: string) {
   await db.tunes.put(tuneRow(id, title))

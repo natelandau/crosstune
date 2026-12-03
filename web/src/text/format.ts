@@ -6,6 +6,8 @@ import { mustSplitToUpload, type UploadLimits } from '../domain/recordingLimits'
 export const DOWNLOAD_FAILED = "Couldn't download"
 export const DOWNLOADING = 'Downloading'
 export const MUST_SPLIT = 'Too long to upload. Split it into shorter recordings.'
+/** A recording too long to upload on a free plan, which cannot be split. */
+export const MUST_SPLIT_FREE = 'Too long to upload. It stays on this device, and you can export it.'
 export const NOT_AVAILABLE = 'Not available'
 export const PROCESS_FAILED = "Couldn't process"
 /** A capture under way, the name of the Recording settings category, and a recording page's landmark. */
@@ -150,10 +152,12 @@ export function fileStateLabel(
   file:
     { local_state: LocalFileState; local_duration_ms?: number | null; bytes?: number } | undefined,
   limits: UploadLimits | null,
+  /** Whether the plan splits recordings, so the label never names a Split that is not offered. */
+  splits: boolean,
 ): string {
   // An import row has no file to upload: until the server answers, it is already being fetched.
   if (row.source === 'import' && row.state === 'pending_upload') return 'Processing'
-  if (mustSplitToUpload(row, file, limits)) return MUST_SPLIT
+  if (mustSplitToUpload(row, file, limits)) return splits ? MUST_SPLIT : MUST_SPLIT_FREE
   const local = file ? LOCAL_LABELS[file.local_state] : undefined
   if (local !== undefined) return local
   if (row.split_from_id && row.state === 'failed') return SPLIT_FAILED

@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { ADD_TUNE, TUNE_LIST } from '../src/features/catalog/catalogCopy'
 import { NEW_RECORDING, STOP } from '../src/features/capture/recordCopy'
-import { FIRST_RECORDING_TITLE, NOTICE_OK } from '../src/features/plan/noticeCopy'
 import { RECORDING_NAME_LABEL } from '../src/features/recordings/recordingCopy'
 import { NAME_LABEL, UNFILED_HEADER } from '../src/features/recordings/recordingsCopy'
 import { DETAILS, PRACTICE } from '../src/features/recording/recordingPageCopy'
@@ -39,22 +38,27 @@ export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Sign in as this worker's own user. A retry keeps the worker's index, so it keeps the user. */
+/** The worker's user, once this worker process has given it a comp. */
+let compedEmail: string | null = null
+
+/**
+ * Sign in as this worker's own user, on Premium, so a worker's tests can make more recordings
+ * than a free account holds. A retry keeps the worker's index, so it keeps the user.
+ */
 export async function signIn(page: Page): Promise<void> {
   const emails = e2eUserEmails()
   const emailAddress = emails[test.info().parallelIndex]
   if (!emailAddress) {
     throw new Error(`E2E_CLERK_USER_EMAILS names ${emails.length} users, too few for this worker`)
   }
-  // A worker's account sees the first-recording notice once, after whichever of its tests
-  // records first, so no single test can wait for it. Close it whenever it is in the way, at
-  // most once per page.
-  await page.addLocatorHandler(
-    page.getByRole('dialog', { name: FIRST_RECORDING_TITLE }),
-    (notice) => notice.getByRole('button', { name: NOTICE_OK, exact: true }).click(),
-    { times: 1 },
-  )
   await signInAs(page, emailAddress)
+  if (compedEmail === emailAddress) return
+  // The account exists in the e2e database only after its first sync.
+  grantComp(await signedInUserId(page))
+  compedEmail = emailAddress
+  // The page's first sync pulled the free plan.
+  await page.reload()
+  await expectSynced(page)
 }
 
 /** Sign in as an arbitrary Clerk user, such as a throwaway one a test owns outright. */
@@ -64,6 +68,13 @@ export async function signInAs(page: Page, emailAddress: string): Promise<void> 
   await clerk.signIn({ page, emailAddress })
   await page.goto('/')
   await expectSynced(page)
+}
+
+/** The Clerk ID of the user signed in on `page`. */
+async function signedInUserId(page: Page): Promise<string> {
+  const id = await page.evaluate(() => window.Clerk?.user?.id)
+  if (!id) throw new Error(`Clerk has no signed-in user on ${page.url()}`)
+  return id
 }
 
 const CLERK_USERS_URL = 'https://api.clerk.com/v1/users'
@@ -141,9 +152,14 @@ export async function removeClerkUser(id: string): Promise<void> {
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
-/** End the trial of a user in the e2e database now, which leaves the account on the free plan. */
-export function endTrial(clerkUserId: string): void {
-  execFileSync('just', ['api::e2e-trial', clerkUserId, '--ended'], {
+/** Give a user in the e2e database Premium with no end. */
+function grantComp(clerkUserId: string): void {
+  execFileSync('just', ['api::e2e-comp', clerkUserId], { cwd: REPO_ROOT, stdio: 'pipe' })
+}
+
+/** Leave a user in the e2e database on the free plan, with a comp that has ended. */
+export function endComp(clerkUserId: string): void {
+  execFileSync('just', ['api::e2e-comp', clerkUserId, '--ended'], {
     cwd: REPO_ROOT,
     stdio: 'pipe',
   })

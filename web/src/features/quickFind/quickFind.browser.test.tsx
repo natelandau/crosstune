@@ -306,7 +306,7 @@ it('shows no matches in an empty catalog, and still runs a command', async () =>
 it('offers Sort by on Recordings, and opens an unfiled recording there', async () => {
   onPlatform('MacIntel')
   const db = openTestDb()
-  await db.recordings.put(recordingRow('r1', { label: 'Porch take' }))
+  await db.recordings.put(recordingRow('r1', { label: 'Porch recording' }))
   const { router } = await mount('/catalog', { db })
   await router.navigate('/recordings')
   focusBody()
@@ -316,7 +316,7 @@ it('offers Sort by on Recordings, and opens an unfiled recording there', async (
 
   await userEvent.keyboard('porch')
   await expect
-    .element(section('recordings').getByRole('option', { name: /Porch take/ }))
+    .element(section('recordings').getByRole('option', { name: /Porch recording/ }))
     .toBeVisible()
   await router.navigate('/catalog')
   await userEvent.keyboard('{Enter}')

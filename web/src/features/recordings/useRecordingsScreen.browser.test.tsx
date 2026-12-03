@@ -8,6 +8,7 @@ import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { PlayerContext } from '../player/usePlayer'
+import { ToastProvider } from '../../ui/Toast'
 import { NOT_AUDIO_ERROR } from './addAudioFiles'
 import { DELETE } from '../../ui/confirmCopy'
 import { useRecordingsScreen } from './useRecordingsScreen'
@@ -23,7 +24,9 @@ function setup() {
   const player = fakePlayer()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
-      <PlayerContext.Provider value={player}>{children}</PlayerContext.Provider>
+      <ToastProvider>
+        <PlayerContext.Provider value={player}>{children}</PlayerContext.Provider>
+      </ToastProvider>
     </Data>
   )
   const confirm = vi.fn().mockResolvedValue(true)
@@ -81,8 +84,8 @@ describe('useRecordingsScreen', () => {
 
   it('lists Unfiled apart from the filed recordings, each with Delete as its only action', async () => {
     const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
-    await db.recordings.put(recordingRow('r1', { label: 'Loose take' }))
-    await db.recordings.put(recordingRow('r2', { label: 'Filed take', tune_id: tuneId }))
+    await db.recordings.put(recordingRow('r1', { label: 'Loose recording' }))
+    await db.recordings.put(recordingRow('r2', { label: 'Filed recording', tune_id: tuneId }))
     const { result } = setup()
     await expect.poll(() => result.current.ready).toBe(true)
     expect(result.current.total).toBe(2)

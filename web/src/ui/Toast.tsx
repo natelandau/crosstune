@@ -25,11 +25,20 @@ interface ToastState {
   id: number
   message: string
   undo?: () => void
+  action?: ToastAction
+}
+
+/** A toast's one button besides Undo. */
+export interface ToastAction {
+  label: string
+  onPress: () => void
 }
 
 interface ToastApi {
   /** Returns the toast's id, which `dropUndo` takes. */
   show: (message: string, undo?: () => void) => number
+  /** Offers what to do about the message, for an action that is not an undo. */
+  showWithAction: (message: string, action: ToastAction) => void
   /** Removes Undo from the toast with this id; a newer toast is left alone. */
   dropUndo: (id: number) => void
 }
@@ -58,9 +67,10 @@ const REAL_CLOCK: ToastClock = {
 
 /**
  * Owns the one toast on screen. A new toast replaces the old. The countdown holds while the
- * toast has keyboard focus or the pointer is over it, so Undo stays reachable. Cmd-Z or Ctrl-Z
- * presses the showing toast's Undo, so a keyboard never has to race the countdown; it turns
- * off in a text field, whose own undo it would steal, and while an overlay holds the keyboard.
+ * toast has keyboard focus or the pointer is over it, so its button stays reachable. Cmd-Z or
+ * Ctrl-Z presses the showing toast's Undo, so a keyboard never has to race the countdown to undo;
+ * it turns off in a text field, whose own undo it would steal, and while an overlay holds the
+ * keyboard. Another action has no shortcut, so what it opens must be reachable elsewhere.
  */
 export function ToastProvider({
   children,
@@ -135,17 +145,25 @@ export function ToastProvider({
     [start, stop, clockRef],
   )
 
-  const show = useCallback(
-    (message: string, undo?: () => void) => {
+  const present = useCallback(
+    (content: Omit<ToastState, 'id'>) => {
       restoreFocus()
       held.current = { focus: false, pointer: false }
       nextId.current += 1
       setLeaving(false)
-      setToast({ id: nextId.current, message, undo })
+      setToast({ id: nextId.current, ...content })
       start(TOAST_MS)
       return nextId.current
     },
     [start, restoreFocus],
+  )
+  const show = useCallback(
+    (message: string, undo?: () => void) => present({ message, undo }),
+    [present],
+  )
+  const showWithAction = useCallback(
+    (message: string, action: ToastAction) => void present({ message, action }),
+    [present],
   )
 
   const dropUndo = useCallback(
@@ -180,6 +198,15 @@ export function ToastProvider({
     dismiss()
   }, [undoRef, dismiss])
 
+  const actionRef = useLatest(leaving ? undefined : toast?.action)
+  const act = useCallback(() => {
+    const action = actionRef.current
+    if (!action) return
+    // Gone first, so a sheet the action opens takes focus from the page.
+    dismiss()
+    action.onPress()
+  }, [actionRef, dismiss])
+
   const overlayOpenRef = useLatest(useOverlayOpen())
   useEffect(() => {
     if (!toast?.undo || leaving) return
@@ -196,7 +223,7 @@ export function ToastProvider({
     return () => window.removeEventListener('keydown', onKey)
   }, [toast?.undo, leaving, undo, overlayOpenRef])
 
-  const api = useMemo(() => ({ show, dropUndo }), [show, dropUndo])
+  const api = useMemo(() => ({ show, showWithAction, dropUndo }), [show, showWithAction, dropUndo])
 
   return (
     <ToastContext value={api}>
@@ -239,6 +266,7 @@ export function ToastProvider({
             >
               <span>{toast.message}</span>
               {toast.undo && <Button variant="text" label={UNDO} onPress={undo} />}
+              {toast.action && <Button variant="text" label={toast.action.label} onPress={act} />}
             </div>
           )}
         </div>,

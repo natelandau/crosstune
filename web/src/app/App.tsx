@@ -23,11 +23,11 @@ import { useSchemeSync } from '../theme/scheme'
 import { TuneFormLauncherProvider, type TuneFormLauncher } from '../features/tune/formLauncher'
 import { TuneFormProvider } from '../features/tune/TuneFormProvider'
 import { ConfirmProvider } from '../ui/Confirm'
-import { NoticeHost } from '../features/plan/NoticeHost'
-import { PremiumSheetProvider, usePremiumSheet } from '../features/plan/PremiumSheetProvider'
+import { PremiumSheetProvider } from '../features/plan/PremiumSheetProvider'
+import { useRecordingLimitGate } from '../features/plan/useRecordingLimitGate'
 import { StoreProvider } from '../billing/StoreProvider'
 import type { Store } from '../billing/store'
-import { useRecordingsPlayable } from '../billing/usePlan'
+import { PlayingRecordingsProvider } from '../billing/PlayingRecordingsProvider'
 import { ToastProvider } from '../ui/Toast'
 import type { BackAdapter } from '../platform/backHandler'
 import { BackStackProvider } from './BackStackProvider'
@@ -103,18 +103,20 @@ export function App({
         <ConfirmProvider>
           <ToastProvider>
             <StoreProvider store={store}>
-              <PremiumSheetProvider>
-                {/* Outside the router, so a loaded item keeps playing across every navigation.
-                    The player reaches the engine to prime it inside a play tap. */}
-                {playbackEngine ? (
-                  <PlaybackEngineContext.Provider value={playbackEngine}>
-                    {played}
-                  </PlaybackEngineContext.Provider>
-                ) : (
-                  <PlaybackEngineProvider>{played}</PlaybackEngineProvider>
-                )}
-                <NoticeHost navigate={(to) => void router.navigate(to)} />
-              </PremiumSheetProvider>
+              {/* Above the Plan sheet too, which says how many recordings play. */}
+              <PlayingRecordingsProvider>
+                <PremiumSheetProvider>
+                  {/* Outside the router, so a loaded item keeps playing across every navigation.
+                      The player reaches the engine to prime it inside a play tap. */}
+                  {playbackEngine ? (
+                    <PlaybackEngineContext.Provider value={playbackEngine}>
+                      {played}
+                    </PlaybackEngineContext.Provider>
+                  ) : (
+                    <PlaybackEngineProvider>{played}</PlaybackEngineProvider>
+                  )}
+                </PremiumSheetProvider>
+              </PlayingRecordingsProvider>
             </StoreProvider>
           </ToastProvider>
         </ConfirmProvider>
@@ -124,19 +126,20 @@ export function App({
 }
 
 /**
- * Hands the recorder's start to the shell's Record controls and the tune page. On a free plan
- * the controls stay in place and answer with the Plan sheet instead.
+ * Hands the recorder's start to the shell's Record controls and the tune page. With no
+ * room for another recording the controls stay in place and answer with the Plan sheet instead.
  */
 function RecordLauncher({ children }: { children: ReactNode }) {
   const { start } = useRecordState()
-  const playable = useRecordingsPlayable()
-  const premium = usePremiumSheet()
+  const refuseAtLimit = useRecordingLimitGate()
   const launcher = useMemo<Launcher>(
     () => ({
-      start: playable ? start : () => premium.open('recordings', 'record'),
+      start: (options) => {
+        if (!refuseAtLimit('record')) start(options)
+      },
       available: true,
     }),
-    [playable, premium, start],
+    [refuseAtLimit, start],
   )
   return (
     <RecordLauncherContext.Provider value={launcher}>{children}</RecordLauncherContext.Provider>

@@ -5,8 +5,8 @@ import { ROW_PRESS } from '../../ui/press'
 import { countRecordings } from '../recordings/recordingsCopy'
 
 /**
- * A free plan's recordings on a tune page, folded into one line that expands in place to the
- * dimmed rows. The line lines its words up with the rows' titles.
+ * A tune's recordings when the plan plays none of them, folded into one line that expands in
+ * place to the dimmed rows. The line lines its words up with the rows' titles.
  */
 export function RecordingsLine({
   count,

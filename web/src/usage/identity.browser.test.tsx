@@ -138,9 +138,7 @@ describe('AnalyticsIdentity', () => {
 
   it('releases a report held for the user once identify has run', async () => {
     const analytics = recordingAnalytics()
-    analytics.whenIdentified(testSession.userId, () =>
-      analytics.send('account_created', { trial: true }),
-    )
+    analytics.whenIdentified(testSession.userId, () => analytics.send('account_created', {}))
     expect(analytics.sends()).toEqual([])
     mountIdentity(analytics)
     await expect.poll(() => types(analytics)).toEqual(['signed_in', 'identify', 'account_created'])

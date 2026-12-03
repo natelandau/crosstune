@@ -24,15 +24,17 @@ function capturing(
 }
 
 /** Why Trim cannot be used right now, or undefined when it can. `limits` are the server's upload
- * caps, or null when unknown. */
+ * caps, or null when unknown, and `splits` is whether the plan splits recordings. */
 export function trimDisabledReason(
   recording: LocalRecording,
   file: RecordingFile | undefined,
   limits: UploadLimits | null,
   audio: AudioFetch,
+  splits: boolean,
 ): string | undefined {
   if (capturing(recording, file)) return TRIM_WHILE_RECORDING
-  if (audio === 'unavailable') return fileStateLabel(recording, file, limits) || NOT_AVAILABLE
+  if (audio === 'unavailable')
+    return fileStateLabel(recording, file, limits, splits) || NOT_AVAILABLE
   if (audio === 'offline') return OFFLINE
   if (audio === 'downloading') return TRIM_WHILE_DOWNLOADING
   if (audio === 'failed') return DOWNLOAD_FAILED
@@ -44,14 +46,15 @@ export function trimDisabledReason(
 }
 
 /** Why Split cannot be used right now, or undefined when it can: Trim's reasons first, then a
- * split of the row still being cut, or the row being a piece waiting for its cut. */
+ * split of the row still being cut, or the row being a piece waiting for its cut. Only a plan that
+ * splits recordings offers Split. */
 export function splitDisabledReason(
   recording: LocalRecording,
   file: RecordingFile | undefined,
   limits: UploadLimits | null,
   audio: AudioFetch,
 ): string | undefined {
-  const trimBlocked = trimDisabledReason(recording, file, limits, audio)
+  const trimBlocked = trimDisabledReason(recording, file, limits, audio, true)
   if (trimBlocked !== undefined) return trimBlocked
   if (splitIncomplete(recording)) return SPLIT_BUSY
   if (waitsForCut(recording)) return SPLIT_BUSY
@@ -63,14 +66,14 @@ export function splitDisabledReason(
 export type PracticeBlock = string | null
 
 /** Why the waveform, transport, and modes cannot be used right now, or undefined when they can.
- * `recordingsPlay` is false while the plan plays no recording. */
+ * `plays` is false for a recording the plan does not play. */
 export function practiceBlock(
   recording: Pick<LocalRecording, 'id'>,
   file: RecordingFile | undefined,
   audio: AudioFetch,
-  recordingsPlay: boolean,
+  plays: boolean,
 ): PracticeBlock | undefined {
-  if (!recordingsPlay) return null
+  if (!plays) return null
   if (capturing(recording, file)) return TRIM_WHILE_RECORDING
   if (audio === 'offline') return OFFLINE
   if (audio === 'downloading') return TRIM_WHILE_DOWNLOADING
@@ -80,8 +83,8 @@ export function practiceBlock(
 /**
  * The state of this device's copy of the audio. Asking the sync engine joins any download the
  * dock already started, so the two never fetch the same file twice. A recording still being
- * read (null) has nothing to fetch yet, and nothing is fetched unless `fetches`, such as while
- * the plan plays no recording.
+ * read (null) has nothing to fetch yet, and nothing is fetched unless `fetches`, which
+ * is false for one the plan does not play.
  */
 export function useAudioFetch(
   recording: LocalRecording | null,

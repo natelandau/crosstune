@@ -1,4 +1,3 @@
-import Dexie from 'dexie'
 import { useContext, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -6,6 +5,7 @@ import { RECORD_LABEL } from '../../layout/tabs'
 import { destination } from '../../layout/destinations'
 import type { Store } from '../../billing/store'
 import type * as StoreConfigModule from '../../billing/storeConfig'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
 import { StoreProvider } from '../../billing/StoreProvider'
 import { useEntitlement, usePlan } from '../../billing/usePlan'
 import { createTune } from '../../commands/tunes'
@@ -20,7 +20,8 @@ import { renderApp } from '../../test/renderApp'
 import { dataProviders, fakeEngine } from '../../test/providers'
 import { contrastRatio, glyphColor, paintedBackground } from '../../test/contrast'
 import { renderWithProviders } from '../../test/render'
-import { entitlementRow, recordingFile, recordingRow } from '../../test/rows'
+import { RoomProbe, roomProbe } from '../../test/RoomProbe'
+import { entitlementRow, oldestRecordings, recordingFile, recordingRow } from '../../test/rows'
 import type { SyncEngine } from '../../sync/types'
 import { Button } from '../../ui/Button'
 import { CANCEL, CLOSE, OK } from '../../ui/confirmCopy'
@@ -36,10 +37,11 @@ import { EXPORT_TITLE } from '../settings/export/exportCopy'
 import { SEARCH_RECORDINGS, UPLOAD_AUDIO } from '../recordings/recordingsCopy'
 import { RECORD as CARD_RECORD } from '../tune/tuneMediaCopy'
 import { TUNE } from '../tune/tunePageCopy'
-import { COMPARISON, type Cell } from './comparison'
-import { CELL_EXCLUDED, CELL_INCLUDED } from './PlanComparison'
+import { comparison, type Cell } from './comparison'
+import { CELL_INCLUDED } from './PlanComparison'
 import {
   annualPrice,
+  atLimitBody,
   APP_STORE_SUBSCRIPTIONS_URL,
   BILLING_PERIOD,
   COMPARE_FREE,
@@ -47,21 +49,18 @@ import {
   ENDS,
   EXPORT_EVERYTHING,
   EXPORT_THIS_RECORDING,
-  RECORDINGS_COST,
-  SUBSCRIBE_OR_EXPORT,
   INCLUDED,
   LAPSED_PREMIUM_TITLE,
   MANAGE_APP_STORE,
   MANAGE_SUBSCRIPTION,
   monthlyPrice,
   ON_PREMIUM,
+  overLimitBody,
   PERIOD_ANNUAL,
   PERIOD_MONTHLY,
-  PLAN_TRIAL,
+  PREMIUM_PITCH,
   PREMIUM_PLAN_TITLE,
   PREMIUM_RECORDINGS_TITLE,
-  PREMIUM_SCANS_BODY,
-  PREMIUM_SCANS_TITLE,
   PRIVACY_POLICY,
   PRIVACY_URL,
   type PremiumSubject,
@@ -80,11 +79,6 @@ import {
   TERMS_OF_USE,
   TERMS_URL,
   THANKS,
-  TRIAL_KEEPS,
-  TRIAL_STORAGE,
-  trialDaysLeft,
-  trialEnds,
-  trialLeft,
 } from './planCopy'
 import { INCLUDED_FEATURES } from './included'
 import {
@@ -114,31 +108,32 @@ function PlanProbe() {
   return <p data-testid="plan">{usePlan().kind}</p>
 }
 
-async function mount(db: CrosstuneDb, path: string, row: Partial<LocalEntitlement>) {
-  await db.entitlements.put(entitlementRow(row))
+/** Mounts the app on a free plan that holds `held` of its five recordings. */
+async function mount(db: CrosstuneDb, path: string, held = 5) {
+  await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings(held))
   const analytics = recordingAnalytics()
   const wrap = (app: ReactElement) => (
     <AnalyticsProvider client={analytics}>
       {app}
-      <PlanProbe />
+      <RoomProbe />
     </AnalyticsProvider>
   )
   const rendered = await renderApp({ path, db, frame: WIDE, wrap })
-  const kind = row.premium_source ? 'premium' : 'free'
-  await expect.element(page.getByTestId('plan')).toHaveTextContent(kind)
+  await expect.element(roomProbe()).toHaveTextContent(String(5 - held))
   return { ...rendered, analytics }
 }
 
 const shown = (analytics: ReturnType<typeof recordingAnalytics>) =>
   analytics.sends().filter((send) => send.name === 'premium_sheet_shown')
 
-it('answers Record on a free plan with the Plan sheet, not the recorder', async () => {
+it('answers Record with the Plan sheet, not the recorder, with no room left', async () => {
   fakeMediaForTest()
-  const { analytics } = await mount(openTestDb(), '/catalog', FREE)
+  const { analytics } = await mount(openTestDb(), '/catalog')
   await page.getByRole('button', { name: RECORD_LABEL }).click()
 
   await expect.element(headline(PREMIUM_RECORDINGS_TITLE)).toBeVisible()
-  await expect.element(planSheet().getByText(RECORDINGS_COST)).toBeVisible()
+  await expect.element(planSheet().getByText(atLimitBody(5))).toBeVisible()
   await expect.element(recordSheet()).not.toBeInTheDocument()
   expect(planSheet().getByRole('button', { name: SEE_PLAN }).query()).toBeNull()
   await expect
@@ -151,11 +146,11 @@ it('answers Record on a free plan with the Plan sheet, not the recorder', async 
     ])
 })
 
-it("answers Record on a tune's start card with the Plan sheet on a free plan", async () => {
+it("answers Record on a tune's start card with the Plan sheet with no room left", async () => {
   fakeMediaForTest()
   const db = openTestDb()
   const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
-  const { analytics } = await mount(db, `/catalog/${tuneId}`, FREE)
+  const { analytics } = await mount(db, `/catalog/${tuneId}`)
   await page
     .getByRole('main', { name: TUNE })
     .getByRole('button', { name: CARD_RECORD, exact: true })
@@ -183,9 +178,9 @@ function drop(files: File[]) {
     .dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }))
 }
 
-it('answers a dropped audio file on a free plan with the Plan sheet, adding nothing', async () => {
+it('answers a dropped audio file with the Plan sheet, adding nothing, with no room left', async () => {
   const db = openTestDb()
-  const { analytics } = await mount(db, destination('recordings').root, FREE)
+  const { analytics } = await mount(db, destination('recordings').root)
   await expect.element(page.getByRole('searchbox', { name: SEARCH_RECORDINGS })).toBeVisible()
   drop([new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })])
 
@@ -198,12 +193,12 @@ it('answers a dropped audio file on a free plan with the Plan sheet, adding noth
         props: { reason: 'recordings', from: 'upload', presentation: 'sheet' },
       },
     ])
-  expect(await db.recordings.count()).toBe(0)
+  expect(await db.recordings.count()).toBe(5)
   expect(analytics.sends().filter((send) => send.name === 'audio_imported')).toEqual([])
 })
 
-it('answers Upload on a free plan with the Plan sheet', async () => {
-  const { analytics } = await mount(openTestDb(), destination('recordings').root, FREE)
+it('answers Upload with the Plan sheet with no room left', async () => {
+  const { analytics } = await mount(openTestDb(), destination('recordings').root)
   await page.getByRole('button', { name: UPLOAD_AUDIO }).click()
 
   await expect.element(planSheet()).toBeVisible()
@@ -215,6 +210,15 @@ it('answers Upload on a free plan with the Plan sheet', async () => {
         props: { reason: 'recordings', from: 'upload', presentation: 'sheet' },
       },
     ])
+})
+
+it('opens the recorder from Record on a free plan with room left', async () => {
+  fakeMediaForTest()
+  const { analytics } = await mount(openTestDb(), '/catalog', 4)
+  await page.getByRole('button', { name: RECORD_LABEL }).click()
+
+  await expect.element(recordSheet()).toBeVisible()
+  expect(shown(analytics)).toEqual([])
 })
 
 it('opens the recorder from Record while the entitlements read fails', async () => {
@@ -231,12 +235,7 @@ it('opens the recorder from Record while the entitlements read fails', async () 
   await expect.element(planSheet()).not.toBeInTheDocument()
 })
 
-function ScansOpener() {
-  const premium = usePremiumSheet()
-  return <Button label="Open scans" onPress={() => premium.open('scans', 'scan')} />
-}
-
-it('opens the scans sheet already describing why scans are held', async () => {
+it('opens the sheet already describing what it is for', async () => {
   const db = openTestDb()
   const analytics = recordingAnalytics()
   const Data = dataProviders({ db, analytics })
@@ -251,31 +250,24 @@ it('opens the scans sheet already describing why scans are held', async () => {
   renderWithProviders(
     <Data>
       <PremiumSheetProvider>
-        <ScansOpener />
+        <Opener reason="plan" from="plan_group" />
       </PremiumSheetProvider>
     </Data>,
   )
-  await page.getByRole('button', { name: 'Open scans' }).click()
+  await page.getByRole('button', { name: 'Open Premium' }).click()
 
-  await expect.element(planSheet()).toHaveAccessibleDescription(PREMIUM_SCANS_BODY)
-  await expect.element(headline(PREMIUM_SCANS_TITLE)).toBeVisible()
+  await expect.element(planSheet()).toHaveAccessibleDescription(PREMIUM_PITCH)
+  await expect.element(headline(PREMIUM_PLAN_TITLE)).toBeVisible()
   expect(descriptions).not.toContain(null)
   expect(analytics.sends()).toEqual([
     {
       name: 'premium_sheet_shown',
-      props: { reason: 'scans', from: 'scan', presentation: 'sheet' },
+      props: { reason: 'plan', from: 'plan_group', presentation: 'sheet' },
     },
   ])
 })
 
 const NOW = Date.parse('2026-10-10T12:00:00.000Z')
-const PAYWALL_TRIAL: Partial<LocalEntitlement> = {
-  premium_source: 'trial',
-  premium_expires_at: new Date(NOW + 10 * DAY).toISOString(),
-  trial_starts_at: new Date(NOW - 4 * DAY).toISOString(),
-  trial_ends_at: new Date(NOW + 10 * DAY).toISOString(),
-}
-
 function Opener({
   reason,
   from,
@@ -336,15 +328,17 @@ async function openPaywall({
       <FixedNow value={NOW}>
         <StoreProvider store={store}>
           {wrap(
-            <PremiumSheetProvider>
-              <Opener reason={reason} from={from} subject={subject} />
-              <HoldLauncher
-                onLauncher={(launcher) => {
-                  holder.launcher = launcher
-                }}
-              />
-              <PlanProbe />
-            </PremiumSheetProvider>,
+            <PlayingRecordingsProvider>
+              <PremiumSheetProvider>
+                <Opener reason={reason} from={from} subject={subject} />
+                <HoldLauncher
+                  onLauncher={(launcher) => {
+                    holder.launcher = launcher
+                  }}
+                />
+                <PlanProbe />
+              </PremiumSheetProvider>
+            </PlayingRecordingsProvider>,
           )}
         </StoreProvider>
       </FixedNow>
@@ -389,11 +383,11 @@ function heldFetch() {
   }
 }
 
-it('leads with the lapse and asks to subscribe or export', async () => {
+it('leads with the lapse, how many recordings play, and an export', async () => {
   await lapsed({ seed: recordings(12) })
 
   await expect.element(headline(LAPSED_PREMIUM_TITLE)).toBeVisible()
-  await expect.element(planSheet().getByText(SUBSCRIBE_OR_EXPORT, { exact: false })).toBeVisible()
+  await expect.element(planSheet().getByText(overLimitBody(5, 12))).toBeVisible()
   await expect.element(planSheet().getByRole('button', { name: EXPORT_EVERYTHING })).toBeVisible()
 })
 
@@ -490,31 +484,25 @@ it('downloads a recording held here with no download sheet', async () => {
 })
 
 it.each([
-  { read: 'reads', settle: (count: ReturnType<typeof held<number>>) => count.resolve(12) },
+  { read: 'read', settle: (rows: ReturnType<typeof held<LocalRecording[]>>) => rows.resolve([]) },
   {
-    read: 'fails',
-    settle: (count: ReturnType<typeof held<number>>) => count.reject(new Error('read failed')),
+    read: 'fail to read',
+    settle: (rows: ReturnType<typeof held<LocalRecording[]>>) =>
+      rows.reject(new Error('read failed')),
   },
-])('holds the sheet until the recording count $read, then opens it', async ({ read, settle }) => {
-  const count = held<number>()
+])('holds the sheet until the recordings $read, then opens it', async ({ settle }) => {
+  const rows = held<LocalRecording[]>()
   await lapsed({
     seed: async (db) => {
-      // The count runs inside a transaction, which commits while it awaits a promise that is not
-      // an IndexedDB request. Dexie.waitFor keeps the transaction open for the held promise.
-      vi.spyOn(db.recordings, 'count').mockImplementation(
-        () => Dexie.waitFor(count.promise) as ReturnType<typeof db.recordings.count>,
+      vi.spyOn(db.recordings, 'toArray').mockReturnValue(
+        rows.promise as unknown as ReturnType<typeof db.recordings.toArray>,
       )
     },
   })
   await expect.element(planSheet()).not.toBeInTheDocument()
 
-  settle(count)
+  settle(rows)
   await expect.element(headline(LAPSED_PREMIUM_TITLE)).toBeVisible()
-  if (read === 'reads') {
-    await expect.element(planSheet().getByRole('button', { name: EXPORT_EVERYTHING })).toBeVisible()
-  } else {
-    expect(planSheet().getByRole('button', { name: EXPORT_EVERYTHING }).query()).toBeNull()
-  }
 })
 
 it('keeps the sheet open when Export this recording is pressed before the recording reads', async () => {
@@ -558,8 +546,7 @@ const purchaseSends = (analytics: ReturnType<typeof recordingAnalytics>) =>
 const annual = () => planSheet().getByRole('radio', { name: PERIOD_ANNUAL, exact: true })
 const monthly = () => planSheet().getByRole('radio', { name: PERIOD_MONTHLY, exact: true })
 
-const cellText = (cell: Cell) =>
-  cell.kind === 'included' ? CELL_INCLUDED : cell.kind === 'excluded' ? CELL_EXCLUDED : cell.text
+const cellText = (cell: Cell) => (cell.kind === 'included' ? CELL_INCLUDED : cell.text)
 
 /** Each body row of the comparison as its feature, Free cell, and Premium cell. */
 function comparisonRows(): (string | null)[][] {
@@ -580,7 +567,11 @@ it('a free account compares Free and Premium and subscribes annually by default'
     .element(planSheet().getByRole('columnheader', { name: COMPARE_PREMIUM, exact: true }))
     .toBeVisible()
   expect(comparisonRows()).toEqual(
-    COMPARISON.map((feature) => [feature.title, cellText(feature.free), cellText(feature.premium)]),
+    comparison(5).map((feature) => [
+      feature.title,
+      cellText(feature.free),
+      cellText(feature.premium),
+    ]),
   )
   await expect.element(annual()).toBeChecked()
   await expect.element(annual()).toHaveAccessibleDescription(`${annualPrice('$49.99')} ${save(17)}`)
@@ -593,29 +584,6 @@ it('a free account compares Free and Premium and subscribes annually by default'
   await expect
     .element(planSheet().getByRole('link', { name: PRIVACY_POLICY }))
     .toHaveAttribute('href', PRIVACY_URL)
-  await expect.element(planSheet().getByRole('button', { name: SUBSCRIBE })).toBeVisible()
-  expect(planSheet().getByText(PLAN_TRIAL, { exact: true }).query()).toBeNull()
-})
-
-it('a trial account sees its trial card with 100 MB', async () => {
-  await openPaywall({ row: PAYWALL_TRIAL })
-
-  const ends = new Date(NOW + 10 * DAY)
-  await expect.element(planSheet().getByText(PLAN_TRIAL, { exact: true })).toBeVisible()
-  await expect
-    .element(planSheet().getByText(trialDaysLeft(ends, new Date(NOW)), { exact: true }))
-    .toBeVisible()
-  await expect.element(planSheet().getByText(trialEnds(ends), { exact: true })).toBeVisible()
-  await expect.element(planSheet().getByText(TRIAL_STORAGE)).toBeVisible()
-  await expect.element(planSheet().getByText(TRIAL_KEEPS)).toBeVisible()
-  // Four of the trial's fourteen days have passed.
-  await expect
-    .element(planSheet().getByRole('progressbar', { name: PLAN_TRIAL }))
-    .toHaveAttribute('aria-valuenow', '29')
-  await expect
-    .element(planSheet().getByRole('progressbar', { name: PLAN_TRIAL }))
-    .toHaveAttribute('aria-valuetext', trialLeft(ends, new Date(NOW)))
-  await expect.element(annual()).toBeChecked()
   await expect.element(planSheet().getByRole('button', { name: SUBSCRIBE })).toBeVisible()
 })
 
@@ -1038,7 +1006,7 @@ it('a purchase that lands after an account switch never settles the new account'
 })
 
 it.each(['light', 'dark'] as const)(
-  "draws the Free column's checks and dashes at 3:1 or more in %s",
+  "draws the Free column's checks at 3:1 or more in %s",
   async (scheme) => {
     await openPaywall({ scheme })
     await expect.element(planSheet().getByRole('table')).toBeVisible()
@@ -1046,7 +1014,9 @@ it.each(['light', 'dark'] as const)(
     // The Premium column sits on a translucent color-mix tint the helper cannot measure.
     const table = planSheet().getByRole('table').element()
     const marks = [...table.querySelectorAll('tbody td:nth-of-type(1) svg')]
-    expect(marks).toHaveLength(COMPARISON.filter((feature) => feature.free.kind !== 'value').length)
+    expect(marks).toHaveLength(
+      comparison(5).filter((feature) => feature.free.kind !== 'value').length,
+    )
     for (const mark of marks) {
       expect(contrastRatio(glyphColor(mark), paintedBackground(mark))).toBeGreaterThanOrEqual(3)
     }
@@ -1115,8 +1085,7 @@ it('an App Store member manages in App Store settings', async () => {
 })
 
 it('the sheet follows the plan while open', async () => {
-  const { db } = await openPaywall({ row: PAYWALL_TRIAL, reason: 'plan', from: 'plan_group' })
-  await expect.element(planSheet().getByText(PLAN_TRIAL, { exact: true })).toBeVisible()
+  const { db } = await openPaywall({ reason: 'plan', from: 'plan_group' })
   await expect.element(planSheet().getByRole('table')).toBeVisible()
 
   await db.entitlements.put(

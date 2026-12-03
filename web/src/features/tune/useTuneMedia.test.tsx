@@ -3,6 +3,8 @@ import type { Source } from '../../usage/events'
 import { recordingAnalytics } from '../../usage/testing'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import * as commands from '../../commands/links'
 import { addLink } from '../../commands/links'
 import { toggleSearchProvider } from '../../commands/settings'
@@ -30,7 +32,7 @@ import { useTune } from './useTune'
 import { useTuneMedia } from './useTuneMedia'
 import { DELETE } from '../../ui/confirmCopy'
 import { PremiumSheetProvider } from '../plan/PremiumSheetProvider'
-import { entitlementRow } from '../../test/rows'
+import { entitlementRow, oldestRecordings } from '../../test/rows'
 
 vi.mock('../../commands/links', { spy: true })
 
@@ -60,9 +62,11 @@ function mount({
     <Data>
       <ConfirmProvider>
         <ToastProvider>
-          <PremiumSheetProvider>
-            <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
-          </PremiumSheetProvider>
+          <PlayingRecordingsProvider>
+            <PremiumSheetProvider>
+              <PlayerContext.Provider value={fakePlayer()}>{children}</PlayerContext.Provider>
+            </PremiumSheetProvider>
+          </PlayingRecordingsProvider>
         </ToastProvider>
       </ConfirmProvider>
     </Data>
@@ -77,7 +81,8 @@ function mount({
         confirm: async () => true,
         startRecording: start,
       })
-      return { media, ready: recordings !== undefined && !!view }
+      const { room } = usePlayingRecordings()
+      return { media, room, ready: recordings !== undefined && !!view }
     },
     { wrapper, initialProps: { id: ids.tuneId } },
   )
@@ -113,15 +118,13 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.recordingRows[0]?.pinned).toBe(true))
   })
 
-  it('shows a failed upload error only while the plan uploads', async () => {
+  it('shows a failed upload error on a free plan', async () => {
     const id = await captureRecording(db, { tuneId: ids.tuneId })
+    await db.recordings.update(id, { server_seq: 1 })
     await db.recording_files.update(id, { local_state: 'failed_upload', error: 'Refused' })
-    await db.entitlements.put(entitlementRow({ premium_source: 'comp' }))
+    await db.entitlements.put(entitlementRow())
     const { result } = mount()
     await waitFor(() => expect(result.current.media.recordingRows[0]?.error).toBe('Refused'))
-
-    await db.entitlements.put(entitlementRow())
-    await waitFor(() => expect(result.current.media.recordingRows[0]?.error).toBeNull())
   })
 
   it('pins and unpins a link, and reports it as pinned', async () => {
@@ -284,33 +287,35 @@ describe('useTuneMedia', () => {
       ])
   })
 
-  it('answers Add to recordings on a free plan with the Plan sheet, saving nothing', async () => {
-    const analytics = recordingAnalytics()
-    await db.entitlements.put(entitlementRow())
-    await addLink(db, ids.tuneId, {
-      url: 'https://www.slippery-hill.com/recording/1',
-      provider: 'slippery_hill',
-      provider_ref: '1',
-    })
-    const { result } = mount({ analytics })
-    await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
+  it.each([
+    { held: 5, room: 0, saved: 0, sent: ['premium_sheet_shown'] },
+    { held: 3, room: 2, saved: 1, sent: ['archive_recording_saved'] },
+    { held: 4, room: 1, saved: 1, sent: ['archive_recording_saved', 'recording_limit_reached'] },
+  ])(
+    'saves a link to recordings only with room left on a free plan ($room left)',
+    async ({ held, room, saved, sent }) => {
+      const analytics = recordingAnalytics()
+      await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings(held))
+      await addLink(db, ids.tuneId, {
+        url: 'https://www.slippery-hill.com/recording/1',
+        provider: 'slippery_hill',
+        provider_ref: '1',
+      })
+      const { result } = mount({ analytics })
+      await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
+      await waitFor(() => expect(result.current.room).toBe(room))
 
-    act(() => {
-      result.current.media.linkRows[0]!.actions.find(
-        (a) => a.label === ADD_TO_RECORDINGS,
-      )!.onPress()
-    })
+      act(() => {
+        result.current.media.linkRows[0]!.actions.find(
+          (a) => a.label === ADD_TO_RECORDINGS,
+        )!.onPress()
+      })
 
-    await expect
-      .poll(() => analytics.sends())
-      .toEqual([
-        {
-          name: 'premium_sheet_shown',
-          props: { reason: 'recordings', from: 'add_to_recordings', presentation: 'sheet' },
-        },
-      ])
-    expect(await db.recordings.count()).toBe(0)
-  })
+      await expect.poll(() => analytics.sends().map((send) => send.name)).toEqual(sent)
+      expect(await db.recordings.count()).toBe(held + saved)
+    },
+  )
 
   it('sends link_removed with the link and its service once the link is removed', async () => {
     const analytics = recordingAnalytics()

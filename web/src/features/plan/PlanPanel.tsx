@@ -1,4 +1,3 @@
-import { usePlanOrUnknown } from '../../billing/usePlan'
 import { Button } from '../../ui/Button'
 import { useSubheadingLevel } from '../../ui/headingLevel'
 import { Mark } from '../../ui/Mark'
@@ -9,7 +8,6 @@ import {
   type PlanContext,
 } from './planCopy'
 import { PlanComparison } from './PlanComparison'
-import { TrialCard } from './TrialCard'
 
 const ACTION_LABEL: Record<PlanAction, string> = {
   export_recording: EXPORT_THIS_RECORDING,
@@ -17,9 +15,9 @@ const ACTION_LABEL: Record<PlanAction, string> = {
 }
 
 /**
- * What a free or trial account reads before it buys: the mark, why the plan shows, a trial's
- * card, and how Free and Premium compare. The caller places it and supplies the purchase
- * controls, with `PlanExport` beneath Subscribe.
+ * What a free account reads before it buys: the mark, why the plan shows, and how Free and Premium
+ * compare. The caller places it and supplies the purchase controls, with `PlanExport` beneath
+ * Subscribe.
  */
 export function PlanPanel({
   context,
@@ -31,7 +29,6 @@ export function PlanPanel({
   headlineId: string
   bodyId: string
 }) {
-  const plan = usePlanOrUnknown()
   const Headline = `h${useSubheadingLevel()}` as const
   return (
     <div className="flex flex-col gap-4 pt-2">
@@ -46,9 +43,6 @@ export function PlanPanel({
           </p>
         )}
       </div>
-      {plan.kind === 'premium' && plan.source === 'trial' && (
-        <TrialCard startsAt={plan.trialStartsAt} endsAt={plan.trialEndsAt ?? plan.premiumEndsAt} />
-      )}
       <PlanComparison />
     </div>
   )

@@ -7,6 +7,7 @@ import { openOn } from '../recordings/recordingCopy'
 import type { RecordingSort } from '../recordings/arrangeRecordings'
 import {
   downloadingName,
+  LOCKED,
   openTuneName,
   RETRY,
   retryName,
@@ -104,6 +105,7 @@ function PlainLine({ children }: { children: string }) {
 function MediaRow({
   id,
   name,
+  description,
   glyph,
   loaded,
   title,
@@ -120,6 +122,8 @@ function MediaRow({
   /** The row's accessible name: the lines it shows, after the action label where the row's
    * tap is the slot's action. */
   name: string
+  /** What a screen reader says after the name, which the row does not show. */
+  description?: string
   /** Stands for the row's own tap in the slot, where no `action` takes its place. */
   glyph?: ReactNode
   loaded: boolean
@@ -145,6 +149,7 @@ function MediaRow({
     <Row
       id={id}
       textValue={name}
+      description={description}
       stacked
       title={title}
       titleEnd={pinned ? <PinnedMark /> : undefined}
@@ -166,8 +171,8 @@ function MediaRow({
 }
 
 /**
- * A recording: its tap opens the recording's page, or on a free plan the Plan sheet for it, and
- * its slot plays what this device holds and fetches what it does not.
+ * A recording: its tap opens the recording's page, or the Plan sheet for one the plan does not
+ * play, and its slot plays what this device holds and fetches what it does not.
  */
 export function RecordingRow({
   row: { view, pinned, actions, error },
@@ -195,11 +200,12 @@ export function RecordingRow({
   playOrigin?: PlayOrigin
   /** Where the recording's page counts as opened from; a tune's page by default. */
   pageSource?: Source
-  /** Where a free plan's press on the row or its play counts as opening the Plan sheet from. */
+  /** Where a press on a row the plan does not play, or on its play, counts as opening the Plan
+   * sheet from. */
   premiumFrom?: PremiumEntry
   /** The server's storage report, read once by the list rather than by each row. */
   storage: StorageUsage | null
-  /** The recordings held on this device until Premium, read once by the list. */
+  /** `useLocalOnlyRows`, read once by the list. */
   localOnlyRows: ReadonlySet<string> | undefined
   /** The screen is selecting, and acts on its rows from its own bar, so the row offers nothing. */
   selecting?: boolean
@@ -225,6 +231,7 @@ export function RecordingRow({
     <MediaRow
       id={view.recording.id}
       name={[title, meta].filter(Boolean).join(', ')}
+      description={data.locked ? LOCKED : undefined}
       loaded={data.loaded}
       title={title}
       pinned={pinned}

@@ -240,13 +240,13 @@ describe('canSave', () => {
     expect(canSave(state({ cuts: [500] }))).toBe(false)
   })
 
-  it('refuses a take over 3 hours while a piece is over 3 hours', () => {
+  it('refuses a recording over 3 hours while a piece is over 3 hours', () => {
     const long = state({ highMs: MAX_RECORDING_MS * 2, overLimit: true })
     expect(canSave({ ...long, cuts: [MAX_RECORDING_MS + 1000] })).toBe(false)
     expect(canSave({ ...long, cuts: [MAX_RECORDING_MS] })).toBe(true)
   })
 
-  it('allows long pieces when the take is within the limit', () => {
+  it('allows long pieces when the recording is within the limit', () => {
     expect(canSave(state({ highMs: MAX_RECORDING_MS, cuts: [5000] }))).toBe(true)
   })
 

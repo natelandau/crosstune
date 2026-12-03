@@ -6,7 +6,14 @@ import { destination } from '../../layout/destinations'
 import { openTestDb } from '../../test/db'
 import { planSheet } from '../../test/planSheet'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
-import { entitlementRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import {
+  entitlementRow,
+  oldestRecordings,
+  recordingFile,
+  recordingRow,
+  tuneRow,
+  userTuneRow,
+} from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
 import { PHONE, WIDE } from '../../test/practice'
 import { DELETE } from '../../ui/confirmCopy'
@@ -19,7 +26,7 @@ import type { Player } from '../player/usePlayer'
 import { PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
 import { EXPORT_THIS_RECORDING, LAPSED_PREMIUM_TITLE } from '../plan/planCopy'
 import { openOn } from './recordingCopy'
-import { DOWNLOAD, downloadName, GO_TO_TUNE, playName } from './recordingNames'
+import { DOWNLOAD, downloadName, GO_TO_TUNE, LOCKED, playName } from './recordingNames'
 
 const RECORDINGS = destination('recordings')
 const TUNE_PATH = '/catalog/t1'
@@ -82,10 +89,12 @@ async function mount(
   const db = openTestDb()
   await seed(db)
   await before?.(db)
-  if (lapsed)
+  if (lapsed) {
+    await db.recordings.bulkPut(oldestRecordings())
     await db.entitlements.put(
       entitlementRow({ premium_source: 'stripe', premium_expires_at: '2026-01-01T00:00:00.000Z' }),
     )
+  }
   const analytics = recordingAnalytics()
   const download = vi.fn(async () => null)
   const app = await renderApp({
@@ -241,7 +250,6 @@ it.each([
     // The Recordings list, since a lapsed tune page folds its recordings away.
     const { router } = await mount(RECORDINGS.root, { player, lapsed: true })
     await expect.element(row(HELD)).toHaveAttribute('data-dimmed')
-    await expect.element(row(HELD)).not.toHaveAccessibleDescription()
     await press(HELD)
     await expect
       .element(planSheet().getByRole('heading', { name: LAPSED_PREMIUM_TITLE }))
@@ -253,6 +261,18 @@ it.each([
     expect(router.state.location.pathname).toBe(RECORDINGS.root)
   },
 )
+
+it('only a locked row says Locked, downloaded or not', async () => {
+  await mount(RECORDINGS.root, {
+    player: fakePlayer({ item: { kind: 'recording', id: 'loaded' } }),
+    lapsed: true,
+    before: (db) => db.recordings.put(recordingRow('loaded', { label: 'Loaded version' })),
+  })
+  await expect.element(row(HELD)).toHaveAccessibleDescription(LOCKED)
+  await expect.element(row(REMOTE)).toHaveAccessibleDescription(LOCKED)
+  await expect.element(row('Loaded version')).not.toHaveAccessibleDescription()
+  await expect.element(row('Oldest 5')).not.toHaveAccessibleDescription()
+})
 
 it.each([
   [

@@ -115,12 +115,6 @@ export interface SheetProps {
    * sheet's foot, so the sheet reads as one page.
    */
   inlineActions?: boolean
-  /**
-   * Stacks the actions in a column: the full-width primary, then the tertiary centered beneath it
-   * as plain text. Implies `primaryLarge`, and ignores `cancel`: a stacked sheet closes from its
-   * header.
-   */
-  stackedActions?: boolean
   /** A quiet action at the footer's leading end, such as Reset or Back. */
   tertiary?: SheetAction
   /**
@@ -228,12 +222,11 @@ function SheetHeader({
 /**
  * The sheet's actions: a quiet tertiary leading, then Cancel and the filled primary trailing.
  * On touch, Cancel and the primary split the width into two equal targets, and a lone action
- * runs full width. Stacked, they form a column with no Cancel.
+ * runs full width.
  */
 function SheetActions({
   primary,
   primaryLarge = false,
-  stacked = false,
   cancel,
   tertiary,
   accessory,
@@ -243,7 +236,6 @@ function SheetActions({
 }: {
   primary?: SheetPrimary
   primaryLarge?: boolean
-  stacked?: boolean
   cancel?: SheetCancel | null
   tertiary?: SheetAction
   accessory?: ReactNode
@@ -255,24 +247,6 @@ function SheetActions({
   // as OK still reads as a button.
   const slot = primaryLarge ? 'flex w-full' : touch ? 'flex min-w-0 flex-1' : 'flex min-w-20'
   const actions = hasActions({ primary, cancel, tertiary })
-  if (stacked) {
-    return (
-      <>
-        {accessory}
-        {actions && (
-          <div className="flex flex-col items-stretch gap-1">
-            {primary && <PrimaryButton primary={primary} size="large" />}
-            {tertiary && (
-              <div className="flex justify-center">
-                <TertiaryButton tertiary={tertiary} />
-              </div>
-            )}
-          </div>
-        )}
-        {footnote}
-      </>
-    )
-  }
   return (
     <>
       {accessory}
@@ -378,7 +352,6 @@ function PointerDialog(props: SheetProps) {
     cancel,
     closeButton = false,
     primaryLarge = false,
-    stackedActions = false,
     inlineActions = false,
     tertiary,
     onBack,
@@ -421,7 +394,6 @@ function PointerDialog(props: SheetProps) {
               <InlineActions
                 primary={primary}
                 primaryLarge={primaryLarge}
-                stacked={stackedActions}
                 cancel={cancel}
                 tertiary={tertiary}
                 accessory={accessory}
@@ -436,7 +408,6 @@ function PointerDialog(props: SheetProps) {
           <SheetFooter
             primary={primary}
             primaryLarge={primaryLarge}
-            stacked={stackedActions}
             cancel={cancel}
             tertiary={tertiary}
             accessory={accessory}
@@ -479,7 +450,6 @@ function TouchSheet(props: SheetProps) {
     cancel,
     closeButton = false,
     primaryLarge = false,
-    stackedActions = false,
     inlineActions = false,
     tertiary,
     onBack,
@@ -670,7 +640,6 @@ function TouchSheet(props: SheetProps) {
                   <InlineActions
                     primary={primary}
                     primaryLarge={primaryLarge}
-                    stacked={stackedActions}
                     cancel={cancel}
                     tertiary={tertiary}
                     accessory={accessory}
@@ -685,7 +654,6 @@ function TouchSheet(props: SheetProps) {
               <SheetFooter
                 primary={primary}
                 primaryLarge={primaryLarge}
-                stacked={stackedActions}
                 cancel={cancel}
                 tertiary={tertiary}
                 accessory={accessory}

@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, expectTypeOf, it } from 'vitest'
-import type { Notice } from '../api/types'
+import { describe, expect, it } from 'vitest'
 import { bytesBucket, countBucket, durationBucket, listenedBucket, speedBucket } from './buckets'
 import {
   ENUMS,
-  type PLAN_NOTICES,
   SCREENS,
   SETTING_NAMES,
   type EventName,
@@ -79,7 +77,7 @@ function allows(spec: PropSpec, value: unknown): boolean {
 const SAMPLES: { [N in EventName]: EventProps[N] } = {
   signed_in: {},
   signed_out: {},
-  account_created: { trial: true },
+  account_created: {},
   account_reason_opened: {},
   account_deleted: {},
   account_deletion_started: {},
@@ -123,6 +121,7 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
     recording_id: ID_2,
     tune_id: ID_1,
   },
+  recording_limit_reached: {},
   recording_discarded: { duration_bucket: '<30s' },
   audio_imported: { count_bucket: '1-9', format: 'm4a', via: 'picker' },
   archive_recording_saved: {
@@ -185,7 +184,6 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   usage_sharing_disabled: {},
   storage_limit_reached: { storage_used: '500MB+' },
   premium_sheet_shown: { reason: 'recordings', from: 'record', presentation: 'sheet' },
-  notice_shown: { notice: 'first_recording' },
   purchase_started: { period: 'annual', from: 'plan_group' },
   purchase_completed: { period: 'monthly' },
   purchase_failed: { period: 'annual', reason: 'cancelled' },
@@ -267,10 +265,6 @@ function settingSpec(setting: string): PropSpec {
 }
 
 describe('tracking plan', () => {
-  it('names every notice the API records', () => {
-    expectTypeOf<(typeof PLAN_NOTICES)[number]>().toEqualTypeOf<Notice>()
-  })
-
   it("the plan's web events equal the client's events", () => {
     const listed = Object.entries(plan.events)
       .filter(

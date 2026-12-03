@@ -3,12 +3,14 @@ import { unzipSync } from 'fflate'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { NEW_RECORDING, STOP } from '../src/features/capture/recordCopy'
+import { PLAYER_REGION } from '../src/features/player/playerCopy'
+import { PAUSE } from '../src/features/player/transportCopy'
 import {
-  FIRST_RECORDING_TITLE,
-  NOTICE_OK,
-  TRIAL_ENDED_TITLE,
-} from '../src/features/plan/noticeCopy'
-import { CHOOSE_SCAN_FILES, openScanName } from '../src/features/scans/scanCopy'
+  CHOOSE_SCAN_FILES,
+  openScanName,
+  scanName,
+  scanViewerName,
+} from '../src/features/scans/scanCopy'
 import {
   EXPORT_ACTION,
   EXPORT_COMPLETE_NOTE,
@@ -18,16 +20,16 @@ import {
 import { IMPORT_AND_EXPORT } from '../src/features/settings/settingsCopy'
 import { RECORD } from '../src/features/tune/tuneMediaCopy'
 import { RECORDINGS_SECTION } from '../src/features/tune/tuneScreenCopy'
-import { countRecordings } from '../src/features/recordings/recordingsCopy'
 import { CLOSE } from '../src/ui/confirmCopy'
 import {
   addTune,
   createThrowawayUser,
   DEFAULT_LABEL,
-  endTrial,
+  endComp,
   expectNoOverlay,
   openSetting,
   openTab,
+  playRecording,
   removeClerkUser,
   signInAs,
   tunePage,
@@ -56,7 +58,7 @@ async function exportZip(page: Page): Promise<Record<string, Uint8Array>> {
 interface DeviceFiles {
   recordings: number
   audioOnDevice: number
-  scans: { tuneId: string; onDevice: boolean }[]
+  scans: number
 }
 
 /** The rows of each of `stores` in the signed-in user's local database, read from IndexedDB. */
@@ -82,18 +84,14 @@ function readStores(page: Page, stores: string[]): Promise<Record<string, unknow
 
 /** What the signed-in user's local database holds. */
 async function deviceFiles(page: Page): Promise<DeviceFiles> {
-  const stores = await readStores(page, ['recordings', 'recording_files', 'scans', 'scan_files'])
+  const stores = await readStores(page, ['recordings', 'recording_files', 'scans'])
   const recordings = stores.recordings as { deleted_at: string | null }[]
   const files = stores.recording_files as { blob: Blob | null }[]
-  const scans = stores.scans as { id: string; tune_id: string; deleted_at: string | null }[]
-  const held = new Set((stores.scan_files as { id: string }[]).map((file) => file.id))
+  const scans = stores.scans as { deleted_at: string | null }[]
   return {
     recordings: recordings.filter((row) => !row.deleted_at).length,
     audioOnDevice: files.filter((file) => file.blob).length,
-    scans: scans
-      .filter((scan) => !scan.deleted_at)
-      .map((scan) => ({ tuneId: scan.tune_id, onDevice: held.has(scan.id) }))
-      .sort((a, b) => Number(b.onDevice) - Number(a.onDevice)),
+    scans: scans.filter((row) => !row.deleted_at).length,
   }
 }
 
@@ -103,16 +101,6 @@ async function recordingStates(page: Page): Promise<string[]> {
   return (recordings as { state: string; deleted_at: string | null }[])
     .filter((row) => !row.deleted_at)
     .map((row) => row.state)
-}
-
-/** Close a plan notice, which opens on its own once nothing else is on screen, with the action
- * that closes it. */
-async function dismissNotice(page: Page, title: string, button = NOTICE_OK): Promise<void> {
-  await page
-    .getByRole('dialog', { name: title })
-    .getByRole('button', { name: button, exact: true })
-    .click()
-  await expectNoOverlay(page)
 }
 
 test('exports the library as a zip download', async ({ page }) => {
@@ -137,7 +125,7 @@ test('exports the library as a zip download', async ({ page }) => {
   }
 })
 
-test('an account whose trial has ended exports every recording and scan', async ({
+test('an account whose Premium has ended exports, opens, and plays what it holds', async ({
   page,
   browser,
 }) => {
@@ -145,8 +133,6 @@ test('an account whose trial has ended exports every recording and scan', async 
   const { id, emailAddress } = await createThrowawayUser()
   try {
     await signInAs(page, emailAddress)
-    // Scans on two tunes: the free plan opens neither, so a fresh device downloads no scan
-    // and the export has to fetch both.
     const first = unique('Sally Goodin')
     await addTune(page, first, 'A')
     const firstUrl = page.url()
@@ -163,7 +149,6 @@ test('an account whose trial has ended exports every recording and scan', async 
     const recorder = page.getByRole('dialog', { name: NEW_RECORDING })
     await expect(recorder.getByRole('timer')).toHaveText(/^0:0[3-9]$/, { timeout: 15_000 })
     await recorder.getByRole('button', { name: STOP, exact: true }).click()
-    await dismissNotice(page, FIRST_RECORDING_TITLE)
 
     const row = tunePage(page)
       .getByRole('grid', { name: RECORDINGS_SECTION })
@@ -180,8 +165,8 @@ test('an account whose trial has ended exports every recording and scan', async 
       },
     })
 
-    // A row with no busy label can still be mid-transcode on the server, and a transcode that
-    // finishes after the trial ends is refused for the free plan's quota.
+    // A row with no busy label can still be mid-transcode on the server, and a new device can
+    // fetch only a ready recording.
     await expect
       .poll(
         async () => {
@@ -192,27 +177,22 @@ test('an account whose trial has ended exports every recording and scan', async 
         { timeout: 60_000, intervals: [3_000] },
       )
       .toEqual(['ready'])
-    endTrial(id)
+    endComp(id)
 
     const freshDevice = await browser.newContext({ ...devices['Pixel 7'] })
     try {
       const page2 = await freshDevice.newPage()
       await signInAs(page2, emailAddress)
-      await dismissNotice(page2, TRIAL_ENDED_TITLE, CLOSE)
       await page2.goto(firstUrl)
-      await expect(tunePage(page2).getByText(countRecordings(1), { exact: true })).toBeVisible()
-      // Both scan rows have arrived and neither the audio nor any image is here, so the
-      // export can only get them by fetching.
+      const recordingRow = tunePage(page2)
+        .getByRole('grid', { name: RECORDINGS_SECTION })
+        .getByRole('row')
+        .first()
+      await expect(recordingRow).toContainText(DEFAULT_LABEL)
+      // Every row has arrived and the audio has not, so the export can only get it by fetching.
       await expect
         .poll(() => deviceFiles(page2), { timeout: 30_000 })
-        .toEqual({
-          recordings: 1,
-          audioOnDevice: 0,
-          scans: [
-            { tuneId: expect.any(String), onDevice: false },
-            { tuneId: expect.any(String), onDevice: false },
-          ],
-        })
+        .toEqual({ recordings: 1, audioOnDevice: 0, scans: 2 })
 
       const files = await exportZip(page2)
       const audio = Object.keys(files).filter((path) => path.startsWith('recordings/'))
@@ -220,6 +200,19 @@ test('an account whose trial has ended exports every recording and scan', async 
       expect(audio).toHaveLength(1)
       expect(scans).toHaveLength(2)
       for (const path of [...audio, ...scans]) expect(files[path]!.length).toBeGreaterThan(0)
+
+      await page2.goto(firstUrl)
+      await tunePage(page2)
+        .getByRole('button', { name: openScanName(0) })
+        .click()
+      const viewer = page2.getByRole('dialog', { name: scanViewerName(first) })
+      await expect(viewer.getByRole('img', { name: scanName(0) })).toBeVisible({ timeout: 30_000 })
+      await viewer.getByRole('button', { name: CLOSE, exact: true }).click()
+      await expectNoOverlay(page2)
+
+      await playRecording(recordingRow)
+      const player = page2.getByRole('region', { name: PLAYER_REGION })
+      await expect(player.getByRole('button', { name: PAUSE })).toBeVisible()
     } finally {
       await freshDevice.close()
     }

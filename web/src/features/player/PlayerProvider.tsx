@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useDb } from '../../db/DbProvider'
 import { useLatest } from '../../ui/useLatest'
 import { visibleMain } from '../../platform/visibleMain'
@@ -45,11 +45,16 @@ export function PlayerProvider({
     setItemDb(db)
     setLoaded(null)
   }
-  // Above every error boundary, so a failed plan read gates nothing. A plan that turns free,
-  // as when a trial ends on the clock, unloads a recording in the render that sees it.
-  const recordingsPlay = useRecordingsPlayable()
-  const recordingsPlayRef = useLatest(recordingsPlay)
-  if (!recordingsPlay && loaded?.item.kind === 'recording') setLoaded(null)
+  // A new limit, as when Premium ends on the clock, unloads a recording the plan no longer plays
+  // in the render that sees it. Under one limit the loaded recording stays, even when a sync
+  // brings an older recording that takes its place.
+  const playing = usePlayingRecordings()
+  const playingRef = useLatest(playing)
+  const [judgedLimit, setJudgedLimit] = useState(playing.limit)
+  if (playing.limit !== judgedLimit) {
+    setJudgedLimit(playing.limit)
+    if (loaded?.item.kind === 'recording' && !playing.plays(loaded.item.id)) setLoaded(null)
+  }
 
   // One entry per shown page, so a page of the same recording mounting as another unmounts, in
   // one commit, keeps the playback going.
@@ -72,7 +77,7 @@ export function PlayerProvider({
       next: PlayerItem,
       { origin = DOCK_ORIGIN, at = 0, loop = null, fromPage = false }: PlayOptions = {},
     ) => {
-      if (next.kind === 'recording' && !recordingsPlayRef.current) return
+      if (next.kind === 'recording' && !playingRef.current.plays(next.id)) return
       const active = document.activeElement
       opener.current = active instanceof HTMLElement && active !== document.body ? active : null
       // Synchronous, inside the tap, so iOS has already granted the AudioContext by the
@@ -80,7 +85,7 @@ export function PlayerProvider({
       if (next.kind === 'recording') engine.prime()
       setLoaded({ item: next, origin, start: { at, loop }, fromPage })
     },
-    [engine, recordingsPlayRef],
+    [engine, playingRef],
   )
   const close = useCallback(() => setLoaded(null), [])
   const returnFocus = useCallback(() => {

@@ -14,12 +14,12 @@ import { usePlanContext } from './usePlanContext'
 import { usePlanOffer } from './usePlanOffer'
 
 /**
- * The Plan sheet as a panel over `view`, a recording a lapsed account no longer plays, which it
- * cannot close: `LapsedGate` places it over the page body and makes the body inert, leaving
+ * The Plan sheet as a panel over `view`, a recording the account's plan does not play. It cannot be
+ * closed: `RecordingPlanGate` places it over the page body and makes the body inert, leaving
  * the page's header and navigation live. Subscribe opens the store's checkout at once. `error` is
  * the page's last failed action, which the body it covers cannot show.
  */
-export function LapsedOverlay({
+export function RecordingPlanOverlay({
   view,
   onAction,
   error,

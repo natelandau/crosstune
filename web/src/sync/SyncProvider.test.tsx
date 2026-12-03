@@ -28,7 +28,7 @@ describe('SyncProvider', () => {
     let created = false
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       const headers: Record<string, string> = { 'content-type': 'application/json' }
-      if (!created) headers['X-Account-Created'] = 'trial'
+      if (!created) headers['X-Account-Created'] = 'free'
       created = true
       return new Response('{}', { status: 200, headers })
     })
@@ -53,7 +53,7 @@ describe('SyncProvider', () => {
     analytics.identify(testSession.userId, {})
     await expect
       .poll(sentAccountCreated)
-      .toEqual([{ type: 'send', name: 'account_created', props: { trial: true } }])
+      .toEqual([{ type: 'send', name: 'account_created', props: {} }])
     const types = analytics.calls.map((call) => call.type)
     expect(types.lastIndexOf('identify')).toBeLessThan(types.lastIndexOf('send'))
   })

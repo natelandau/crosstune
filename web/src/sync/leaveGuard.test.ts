@@ -1,11 +1,15 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RecordingFile, UploadHandoff } from '../db/recordings'
+import { addLocalOnlyRows } from '../db/meta'
+import { enqueue } from '../db/outbox'
+import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
 import { openTestDb } from '../test/db'
 import { entitlementRow, recordingFile, recordingRow } from '../test/rows'
 import { pollStill } from '../test/stillPoll'
 import { pageUploadWaiting, startLeaveGuard } from './leaveGuard'
 
+const AT = '2026-09-11T10:00:00.000Z'
 const live: UploadHandoff = {
   url: 'https://fake.r2/r1/upload',
   confirm_token: 'token',
@@ -13,31 +17,49 @@ const live: UploadHandoff = {
   expires_at: Date.now() + 600_000,
   attempts: 0,
 }
-const PREMIUM = { premium_source: 'comp' } as const
 
-async function seed(
-  file: Partial<RecordingFile>,
-  { plan = PREMIUM, row = {} }: { plan?: object; row?: Partial<LocalRecording> } = {},
-) {
+/** A recording the server accepted, on a free plan, with the file that waits for it. */
+async function seed(file: Partial<RecordingFile>, row: Partial<LocalRecording> = {}) {
   const db = openTestDb()
-  await db.entitlements.put(entitlementRow(plan))
-  await db.recordings.put(recordingRow('r1', row))
+  await db.entitlements.put(entitlementRow())
+  await db.recordings.put(recordingRow('r1', { server_seq: 1, ...row }))
   await db.recording_files.put(recordingFile('r1', file))
   return db
 }
 
+function queueUpsert(db: CrosstuneDb): Promise<void> {
+  return enqueue(db, {
+    table: 'recordings',
+    row_id: 'r1',
+    op: 'upsert',
+    updated_at: AT,
+    data: {},
+  })
+}
+
 describe('pageUploadWaiting', () => {
-  it.each<[string, Partial<RecordingFile>, object, boolean, boolean]>([
+  it.each<[string, Partial<RecordingFile>, Partial<LocalRecording>, boolean, boolean]>([
     ['a captured file', {}, {}, true, true],
     ['an uploading file with no hand-off', { local_state: 'uploading' }, {}, true, true],
     ['a live hand-off', { local_state: 'uploading', handoff: live }, {}, true, false],
     ['a file blocked by quota', { local_state: 'blocked_quota' }, {}, true, false],
-    ['a plan without recordings', {}, { premium_source: null }, true, false],
+    ['a deleted recording', {}, { deleted_at: AT }, true, false],
     ['no connection', {}, {}, false, false],
     ['an uploaded file', { local_state: 'uploaded' }, {}, true, false],
-  ])('%s', async (_name, file, plan, online, expected) => {
-    const db = await seed(file, { plan: { ...PREMIUM, ...plan } })
+  ])('%s', async (_name, file, row, online, expected) => {
+    const db = await seed(file, row)
     expect(await pageUploadWaiting(db, () => online)).toBe(expected)
+  })
+
+  it.each([
+    { name: 'its change queued', queued: true, held: false, expected: true },
+    { name: 'its change queued and held', queued: true, held: true, expected: false },
+    { name: 'nothing queued', queued: false, held: false, expected: false },
+  ])('a recording the server has not accepted, with $name', async ({ queued, held, expected }) => {
+    const db = await seed({}, { server_seq: 0 })
+    if (queued) await queueUpsert(db)
+    if (held) await addLocalOnlyRows(db, ['r1'])
+    expect(await pageUploadWaiting(db, () => true)).toBe(expected)
   })
 })
 
@@ -55,6 +77,20 @@ describe('startLeaveGuard', () => {
     try {
       await expect.poll(() => prevented(target)).toBe(true)
       await db.recording_files.update('r1', { local_state: 'uploaded' })
+      await expect.poll(() => prevented(target)).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('stops asking once a refusal holds the recording', async () => {
+    const db = await seed({}, { server_seq: 0 })
+    await queueUpsert(db)
+    const target = new EventTarget() as unknown as Window
+    const stop = startLeaveGuard(db, { target, isOnline: () => true })
+    try {
+      await expect.poll(() => prevented(target)).toBe(true)
+      await addLocalOnlyRows(db, ['r1'])
       await expect.poll(() => prevented(target)).toBe(false)
     } finally {
       stop()

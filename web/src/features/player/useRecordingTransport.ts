@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
 } from 'react'
+import { canSplit } from '../../billing/plan'
+import { usePlanOrUnknown } from '../../billing/usePlan'
 import type { RecordingFile } from '../../db/recordings'
 import type { LocalRecording } from '../../db/types'
 import { OFFLINE } from '../../sync/labels'
@@ -87,6 +89,7 @@ export function useRecordingTransport({
   const engine = usePlaybackEngine()
   const online = useOnline()
   const uploadLimits = useUploadLimits()
+  const splits = canSplit(usePlanOrUnknown())
   const { blob, failed, retry } = useRecordingDownload(recording, file)
   useCurrentAudio(recording, file)
   useLoopFollow(useLoops(recording.id), {
@@ -281,7 +284,7 @@ export function useRecordingTransport({
           ? DOWNLOAD_FAILED
           : recording.state === 'ready'
             ? DOWNLOADING
-            : fileStateLabel(recording, file ?? undefined, uploadLimits)) || NOT_AVAILABLE
+            : fileStateLabel(recording, file ?? undefined, uploadLimits, splits)) || NOT_AVAILABLE
 
   return {
     state,

@@ -1,6 +1,4 @@
 import * as Sentry from '@sentry/react'
-import { recordingsPlayable } from '../billing/plan'
-import { readPlan } from '../billing/entitlement'
 import type { AnalyticsClient } from '../usage/client'
 import { bytesBucket } from '../usage/buckets'
 import { failureReason } from '../usage/failure'
@@ -11,7 +9,6 @@ import { AUDIO_BITRATES } from '../constants'
 import {
   cancelCapture,
   finishCapture,
-  requeueFile,
   setFileState,
   joinCapturedChunks,
   storeDownloadedBlob,
@@ -41,7 +38,6 @@ import {
   setDownloadsHeldForSpace,
   setCountryCenter,
   setStorage,
-  type StorageUsage,
 } from '../db/meta'
 import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
@@ -109,7 +105,7 @@ export function errorText(error: unknown): string {
 
 // Doubles with each consecutive transient failure, capped so a long outage still retries hourly-ish.
 const RETRY_BASE_MS = 30_000
-const RETRY_MAX_MS = 30 * 60_000
+export const RETRY_MAX_MS = 30 * 60_000
 
 /** How long a transfer that failed `attempts` times in a row waits before the next try. */
 export function retryDelayMs(attempts: number): number {
@@ -129,6 +125,19 @@ async function scheduleRetry(db: CrosstuneDb, id: string, cause: unknown): Promi
     upload_attempts: attempts + 1,
     next_attempt_at: Date.now() + delay,
   })
+}
+
+/** When the earliest backoff of a waiting recording or scan upload ends, or null with none to come.
+ * Only a recording the server has accepted has one to wait out. */
+export async function nextUploadAttemptAt(db: CrosstuneDb, nowMs: number): Promise<number | null> {
+  let earliest: number | null = null
+  const consider = ({ next_attempt_at: next }: { next_attempt_at: number | null }) => {
+    if (next !== null && next > nowMs && (earliest === null || next < earliest)) earliest = next
+  }
+  const uploads = await readUploads(db, ['captured', 'uploading'], isAccepted)
+  for (const { file } of uploads) consider(file)
+  await db.scan_files.where('origin').equals('captured').each(consider)
+  return earliest
 }
 
 /** What an upload pass reports, with the files whose consecutive failures it has reported. */
@@ -217,31 +226,80 @@ export function isLiveHandoff(
   return handoff != null && handoffStatus(handoff, nowMs) === 'live'
 }
 
-/** Whether the page sends this file itself, under a plan with recordings: no live hand-off
- * leaves it to the worker, and it is not held for a split. */
+/** Whether the page sends this file itself: no live hand-off leaves it to the worker, and it is
+ * not held for a split. */
 export function pageWouldUpload(
-  row: LocalRecording | undefined,
+  row: LocalRecording,
   file: RecordingFile,
   storage: UploadLimits | null,
   nowMs: number,
 ): boolean {
-  return !isLiveHandoff(file, nowMs) && !(row && mustSplitToUpload(row, file, storage))
+  return !isLiveHandoff(file, nowMs) && !mustSplitToUpload(row, file, storage)
 }
 
-/** The files in `states` with their rows and the account's storage usage, or null under a
- * plan whose recordings the page does not upload. */
-export async function readUploadQueue(
+/** A file this device holds for upload, with its recording. */
+export interface RecordingUpload {
+  file: RecordingFile
+  row: LocalRecording
+}
+
+/** The files in `states` whose recording `includes` takes, each with its row. */
+export async function readUploads(
   db: CrosstuneDb,
-  states: LocalFileState[],
-): Promise<{
-  files: RecordingFile[]
-  rows: (LocalRecording | undefined)[]
-  storage: StorageUsage | null
-} | null> {
-  if (!recordingsPlayable(await readPlan(db, new Date()))) return null
-  const files = await db.recording_files.where('local_state').anyOf(states).toArray()
-  const rows = await db.recordings.bulkGet(files.map((file) => file.id))
-  return { files, rows, storage: await getStorage(db) }
+  states: readonly LocalFileState[],
+  includes: (row: LocalRecording) => boolean = () => true,
+): Promise<RecordingUpload[]> {
+  // Keys first: a file row carries its audio, which only an included one needs read.
+  const ids = await db.recording_files.where('local_state').anyOf(states).primaryKeys()
+  const rows = (await db.recordings.bulkGet(ids)).filter((row) => row !== undefined)
+  const included = rows.filter(includes)
+  const files = await db.recording_files.bulkGet(included.map((row) => row.id))
+  return included.flatMap((row, i) => {
+    const file = files[i]
+    // The file may have moved on since its key was read.
+    return file && states.includes(file.local_state) ? [{ file, row }] : []
+  })
+}
+
+/** Whether the server has the recording, which its upload needs. */
+const isAccepted = (row: LocalRecording): boolean => row.server_seq > 0
+
+/** The states of a file an upload pass still has to send. */
+const UPLOAD_QUEUE_STATES: readonly LocalFileState[] = ['captured', 'blocked_quota', 'uploading']
+
+/** The files an upload pass may send: those whose recording the server has accepted. The plan is
+ * no part of it, since the server enforces the storage a plan gives. */
+function readUploadQueue(db: CrosstuneDb): Promise<RecordingUpload[]> {
+  return readUploads(db, UPLOAD_QUEUE_STATES, isAccepted)
+}
+
+/** The recordings the server refused outright whose file still waits to upload. Call inside a
+ * transaction, so a push that lands midway never looks like a refusal. */
+async function readRefusedUploadIds(db: CrosstuneDb): Promise<string[]> {
+  // Keys only: a file row carries its audio.
+  const ids = await db.recording_files.where('local_state').anyOf(UPLOAD_QUEUE_STATES).primaryKeys()
+  const refused: string[] = []
+  for (const row of await db.recordings.bulkGet(ids)) {
+    if (!row || row.deleted_at || isAccepted(row)) continue
+    if (!(await pendingFor(db, 'recordings', row.id))) refused.push(row.id)
+  }
+  return refused
+}
+
+/** Mark the file of every recording the server refused outright as a failed upload, which keeps
+ * its audio and offers Retry. With no change queued and no row on the server, nothing else would
+ * ever send it. */
+async function settleRefusedUploads(db: CrosstuneDb, reports: UploadReports): Promise<void> {
+  const tables = [db.recordings, db.recording_files, db.outbox]
+  // Most passes settle nothing, and a write transaction holds up every other one.
+  const refused = await db.transaction('r', tables, () => readRefusedUploadIds(db))
+  if (refused.length === 0) return
+  await db.transaction('rw', tables, async () => {
+    // Read again, since a retry or a push may have landed between the two.
+    for (const id of await readRefusedUploadIds(db)) {
+      await settleUpload(db, reports, id, 'failed_upload')
+    }
+  })
 }
 
 /** Clear a hand-off only while the row still holds it, so a worker run that settled it first
@@ -281,17 +339,13 @@ async function uploadOne(
     return
   }
   const blob = (await readLocalAudio(db, file))!
-  await setFileState(db, id, 'uploading')
   const contentType = baseContentType(file.mime ?? blob.type)
 
   let slot
   try {
     slot = await api.requestUploadSlot(id, { bytes: blob.size, content_type: contentType })
   } catch (error) {
-    if (isPlanRefusal(error)) {
-      await db.recording_files.update(id, { local_state: file.local_state, error: file.error })
-      throw error
-    }
+    if (isPlanRefusal(error)) throw error
     if (error instanceof ApiError) {
       if (error.problemType === QUOTA_PROBLEM) {
         await settleUpload(db, reports, id, 'blocked_quota', error.message)
@@ -306,7 +360,7 @@ async function uploadOne(
       }
       if (error.status === 404) {
         // The server has no live row for this recording; pushing it again gives the slot request one.
-        await requeueRecording(db, id)
+        await requeueRecording(db, id, error)
         reports.ended(id)
         return
       }
@@ -322,6 +376,10 @@ async function uploadOne(
     reports.failed(row, error)
     throw error
   }
+
+  // Only once the slot is granted: a file that goes back to captured looks newly recorded to the
+  // sync triggers, so a refusal that leaves it waiting would start another sync without end.
+  await setFileState(db, id, 'uploading')
 
   if (background && workerMaySend(row, file)) {
     const handoff: UploadHandoff = {
@@ -378,12 +436,13 @@ async function uploadOne(
   }
 }
 
-/** Queue the recording row again with a fresh timestamp and put its file back in the upload queue. */
-async function requeueRecording(db: CrosstuneDb, id: string): Promise<void> {
+/** Queue the recording row again with a fresh timestamp, and its file after a backoff: the server
+ * can refuse the row again, and each queued row starts a sync that would ask for a slot at once. */
+async function requeueRecording(db: CrosstuneDb, id: string, cause: unknown): Promise<void> {
   await recordingTx(db, async () => {
     const row = await db.recordings.get(id)
     if (row && !row.deleted_at) await putRow(db, 'recordings', { ...row, updated_at: now() })
-    await requeueFile(db, id)
+    await scheduleRetry(db, id, cause)
   })
 }
 
@@ -467,9 +526,9 @@ export async function uploadPass(
   // Run before the quota skip below, so a blocked row whose recording was deleted
   // elsewhere is cleaned up instead of being skipped forever by the storage usage check.
   await dropTombstonedFiles(db, reports)
-  const queue = await readUploadQueue(db, ['captured', 'blocked_quota', 'uploading'])
-  if (!queue) return null
-  const { files: waiting, rows, storage } = queue
+  await settleRefusedUploads(db, reports)
+  const uploads = await readUploadQueue(db)
+  const storage = await getStorage(db)
   const nowMs = Date.now()
   // Set once the browser refuses a sync request in this pass. The browser's own availability
   // turns false too, but cannot tell a refusal from a browser that never had a worker.
@@ -498,7 +557,7 @@ export async function uploadPass(
     }
   }
   let firstError: unknown = null
-  for (const [i, file] of waiting.entries()) {
+  for (const { file, row } of uploads) {
     if (isStopped()) return null
     // A pass is the only place a blocked row is reconsidered, so re-check storage usage
     // rather than hammering the server with a slot request that will fail again.
@@ -521,15 +580,15 @@ export async function uploadPass(
       takenBack = !!file.handoff.refused || file.handoff.attempts >= HANDOFF_TAKE_BACK_ATTEMPTS
     }
     if (file.next_attempt_at !== null && file.next_attempt_at > nowMs) continue
-    if (!pageWouldUpload(rows[i], file, storage, nowMs)) continue
+    if (!pageWouldUpload(row, file, storage, nowMs)) continue
     try {
       const worker = !takenBack && !refused && background?.available() ? background : undefined
       const handoff = await uploadOne(db, api, reports, file.id, worker)
       if (handoff) await leaveToWorker(file.id, handoff)
     } catch (error) {
-      // The server's plan refuses every recording alike, so the rest wait for the next pass
-      // without failing this one.
-      if (isPlanRefusal(error)) break
+      // The server answers this for an upload slot, or for a retry of a failed recording with no
+      // audio, while the account has no room. The file keeps waiting, and the rest still go.
+      if (isPlanRefusal(error)) continue
       // Only an auth failure stops the whole pass; every other failure, including one
       // that never reached the network, is this row's problem alone and must not
       // block pull or the rest of the queue.

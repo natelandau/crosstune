@@ -8,6 +8,7 @@ import { recordingFile, recordingRow } from '../../test/rows'
 import { MAX_RECORDING_MS } from '../../domain/recordingLimits'
 import {
   MUST_SPLIT,
+  MUST_SPLIT_FREE,
   PROCESS_FAILED,
   SPLIT_FAILED,
   UPLOAD_FAILED,
@@ -27,7 +28,7 @@ import {
   rowControl,
   titleIsDate,
 } from './recordingRow'
-import { LOCAL_UNTIL_SUBSCRIBED } from './recordingCopy'
+import { WAITS_FOR_ROOM } from './recordingCopy'
 import {
   DELETE_RECORDINGS_SYNCED_NOTE,
   DELETE_RECORDINGS_UNSYNCED_NOTE,
@@ -51,6 +52,13 @@ function view(
     holdsSplitAudio: false,
   }
 }
+
+/** The meta line on a plan that splits recordings, unless `options` says otherwise. */
+const metaFor = (
+  shown: Parameters<typeof recordingMeta>[0],
+  storage: StorageUsage | null,
+  options: Partial<Parameters<typeof recordingMeta>[2]> = {},
+) => recordingMeta(shown, storage, { splits: true, ...options })
 
 describe('recordingTitle', () => {
   it('uses the label when the view has one', () => {
@@ -187,14 +195,14 @@ describe('originLink', () => {
 
 describe('recordingMeta', () => {
   it('says a local-only recording waits on this device in place of its status', () => {
-    const result = recordingMeta(view({ recording: { duration_ms: 42_000 } }), null, {
+    const result = metaFor(view({ recording: { duration_ms: 42_000 } }), null, {
       localOnly: true,
     })
-    expect(result).toEqual(['0:42', LOCAL_UNTIL_SUBSCRIBED])
+    expect(result).toEqual(['0:42', WAITS_FOR_ROOM])
   })
 
   it('names no site for an imported recording', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({
         recording: {
           origin: 'slippery_hill',
@@ -210,7 +218,7 @@ describe('recordingMeta', () => {
   })
 
   it('shows when a recording was added under Date added', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({
         recording: {
           duration_ms: 42_000,
@@ -227,7 +235,7 @@ describe('recordingMeta', () => {
 
   it('shows the recorded date, or when it was added if unknown, under Date recorded', () => {
     const added_at = '2026-10-04T15:00:00.000Z'
-    const known = recordingMeta(
+    const known = metaFor(
       view({
         recording: {
           added_at,
@@ -239,7 +247,7 @@ describe('recordingMeta', () => {
       { sort: 'recorded' },
     )
     expect(known).toEqual(['May 1998'])
-    const unknown = recordingMeta(
+    const unknown = metaFor(
       view({ recording: { added_at, recorded_at: null, recorded_precision: null } }),
       null,
       { sort: 'recorded' },
@@ -248,7 +256,7 @@ describe('recordingMeta', () => {
   })
 
   it('keeps the added date under Date added when the title shows the recorded date', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({
         recording: {
           added_at: '2026-10-04T15:00:00.000Z',
@@ -263,7 +271,7 @@ describe('recordingMeta', () => {
   })
 
   it('leaves the added date out under Date added when the title already shows it', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({ recording: { recorded_at: null, recorded_precision: null } }),
       null,
       { dateInTitle: true, sort: 'added' },
@@ -272,16 +280,14 @@ describe('recordingMeta', () => {
   })
 
   it('leaves the date out when the title already carries it', () => {
-    const result = recordingMeta(
-      view({ recording: { duration_ms: 42_000, state: 'ready' } }),
-      null,
-      { dateInTitle: true },
-    )
+    const result = metaFor(view({ recording: { duration_ms: 42_000, state: 'ready' } }), null, {
+      dateInTitle: true,
+    })
     expect(result).toEqual(['0:42'])
   })
 
   it('keeps a status when the title carries the date', () => {
-    const result = recordingMeta(view({ recording: { state: 'processing' } }), null, {
+    const result = metaFor(view({ recording: { state: 'processing' } }), null, {
       dateInTitle: true,
     })
     expect(result).toContain('Processing')
@@ -289,7 +295,7 @@ describe('recordingMeta', () => {
 
   it('orders duration then the date for a ready recording with nothing else to say', () => {
     const recordedAt = '2026-03-14T20:05:00.000Z'
-    const result = recordingMeta(
+    const result = metaFor(
       view({ recording: { duration_ms: 42_000, state: 'ready', recorded_at: recordedAt } }),
       null,
     )
@@ -297,7 +303,7 @@ describe('recordingMeta', () => {
   })
 
   it('adds a waiting status and its failed tries for a captured file', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({
         recording: { duration_ms: 42_000 },
         file: recordingFile('r1', { local_state: 'captured', upload_attempts: 2 }),
@@ -313,7 +319,7 @@ describe('recordingMeta', () => {
       quota_bytes: 2_000_000,
       max_file_bytes: 500_000,
     }
-    const result = recordingMeta(
+    const result = metaFor(
       view({ file: recordingFile('r1', { local_state: 'blocked_quota' }) }),
       storage,
     )
@@ -321,7 +327,7 @@ describe('recordingMeta', () => {
   })
 
   it('omits the storage label for a blocked upload when storage usage is unknown', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({ file: recordingFile('r1', { local_state: 'blocked_quota' }) }),
       null,
     )
@@ -329,17 +335,17 @@ describe('recordingMeta', () => {
   })
 
   it('says Processing for a recording the server is still transcoding', () => {
-    const result = recordingMeta(view({ recording: { state: 'processing' } }), null)
+    const result = metaFor(view({ recording: { state: 'processing' } }), null)
     expect(result).toContain('Processing')
   })
 
   it("says Couldn't process for a recording the server failed to transcode", () => {
-    const result = recordingMeta(view({ recording: { state: 'failed' } }), null)
+    const result = metaFor(view({ recording: { state: 'failed' } }), null)
     expect(result).toContain(PROCESS_FAILED)
   })
 
   it('leaves out the failed tries count for a refused upload', () => {
-    const result = recordingMeta(
+    const result = metaFor(
       view({ file: recordingFile('r1', { local_state: 'failed_upload', upload_attempts: 3 }) }),
       null,
     )
@@ -349,22 +355,21 @@ describe('recordingMeta', () => {
   it('a large unsplit recording shows the must-split text', () => {
     const storage: StorageUsage = { used_bytes: 0, quota_bytes: 2_000_000, max_file_bytes: 500 }
     const file = recordingFile('r1', { local_duration_ms: 60_000, bytes: 501 })
-    expect(recordingMeta(view({ file }), storage)).toContain(MUST_SPLIT)
-    expect(recordingMeta(view({ file: { ...file, bytes: 500 } }), storage)).not.toContain(
-      MUST_SPLIT,
-    )
+    expect(metaFor(view({ file }), storage)).toContain(MUST_SPLIT)
+    expect(metaFor(view({ file: { ...file, bytes: 500 } }), storage)).not.toContain(MUST_SPLIT)
   })
 
   it('a long unsplit recording shows the must-split text', () => {
     const file = recordingFile('r1', { local_duration_ms: MAX_RECORDING_MS + 1000 })
-    expect(recordingMeta(view({ file }), null)).toContain(MUST_SPLIT)
+    expect(metaFor(view({ file }), null)).toContain(MUST_SPLIT)
+    expect(metaFor(view({ file }), null, { splits: false })).toContain(MUST_SPLIT_FREE)
     const split = view({ file, recording: { split_id: 's1', split_size: 2 } })
-    expect(recordingMeta(split, null)).not.toContain(MUST_SPLIT)
+    expect(metaFor(split, null)).not.toContain(MUST_SPLIT)
   })
 
   it('a failed piece shows The piece could not be split.', () => {
     const piece = view({ recording: { state: 'failed', split_from_id: 'p0' } })
-    expect(recordingMeta(piece, null)).toContain(SPLIT_FAILED)
+    expect(metaFor(piece, null)).toContain(SPLIT_FAILED)
   })
 })
 
@@ -431,15 +436,21 @@ describe('rowControl', () => {
 
 describe('retryKind', () => {
   it('asks for an upload retry when the local upload failed', () => {
-    expect(retryKind(view({ file: recordingFile('r1', { local_state: 'failed_upload' }) }))).toBe(
-      'upload',
-    )
+    expect(
+      retryKind(
+        view({
+          file: recordingFile('r1', { local_state: 'failed_upload' }),
+        }),
+      ),
+    ).toBe('upload')
   })
 
   it('asks for an upload retry when a captured file has failed attempts', () => {
     expect(
       retryKind(
-        view({ file: recordingFile('r1', { local_state: 'captured', upload_attempts: 1 }) }),
+        view({
+          file: recordingFile('r1', { local_state: 'captured', upload_attempts: 1 }),
+        }),
       ),
     ).toBe('upload')
   })
@@ -457,14 +468,6 @@ describe('retryKind', () => {
         }),
       ),
     ).toBe('upload')
-  })
-
-  it('asks for no upload retry while uploads wait for Premium, but still for a transcode', () => {
-    const failedUpload = recordingFile('r1', { local_state: 'failed_upload' })
-    expect(retryKind(view({ file: failedUpload }), { uploads: false })).toBeNull()
-    expect(
-      retryKind(view({ recording: { state: 'failed' }, file: failedUpload }), { uploads: false }),
-    ).toBe('transcode')
   })
 
   it('asks for nothing when the row is not stuck', () => {

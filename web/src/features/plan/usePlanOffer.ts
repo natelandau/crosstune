@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { canSubscribe, planMode } from '../../billing/plan'
 import { useStore } from '../../billing/StoreProvider'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import { useOnline } from '../../sync/SyncProvider'
@@ -36,15 +35,12 @@ export function usePlanOffer(
   const store = useStore()
   const plan = usePlanOrUnknown()
   const online = useOnline()
-  const offers = useOffers(store !== null && canSubscribe(plan) ? store : null, open)
+  const offers = useOffers(store !== null && plan.kind === 'free' ? store : null, open)
   const [period, setPeriod] = useState<PurchasePeriod>('annual')
   useResetOnChange(open, () => {
     if (open) setPeriod('annual')
   })
-  const options =
-    planMode(plan) === 'purchasable'
-      ? purchaseOptionsFor({ hasStore: store !== null, plan, online, offers, settled })
-      : ({ kind: 'notPurchasable' } as const)
+  const options = purchaseOptionsFor({ hasStore: store !== null, plan, online, offers, settled })
   const choice = options.kind === 'choice' ? options.offers : null
   // Annual by default, or the one period the store sells when it sells only one.
   const chosen = choice ? chosenPeriod(choice, period) : undefined

@@ -38,6 +38,12 @@ describe('membership', () => {
     })
   })
 
+  it('says when a stored trial grant ends', () => {
+    expect(membership(plan({ premium_source: 'trial', premium_expires_at: RENEWAL }), NOW)).toEqual(
+      { label: ENDS, value: addedDay(RENEWAL) },
+    )
+  })
+
   it('shows nothing for a plan the sheet sells to', () => {
     expect(membership(plan({}), NOW)).toBeNull()
   })

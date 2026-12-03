@@ -3,6 +3,9 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
+import type { PlayingRecordings } from '../../billing/playingRecordings'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { deleteList } from '../../commands/lists'
 import { deleteTune, setArchived } from '../../commands/tunes'
 import { DbContext } from '../../db/DbProvider'
@@ -17,7 +20,14 @@ import {
 } from '../../test/providers'
 import type { SyncEngine } from '../../sync/types'
 import { seeded } from '../../test/random'
-import { recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import {
+  entitlementRow,
+  oldestRecordings,
+  recordingFile,
+  recordingRow,
+  tuneRow,
+  userTuneRow,
+} from '../../test/rows'
 import { ListPlaybackProvider } from './ListPlaybackProvider'
 import { readPlaylist } from './readPlaylist'
 import type { PlaybackEngine } from './playbackEngine'
@@ -37,7 +47,7 @@ const TUNES = ['t1', 't2', 't3'] as const
 let db: CrosstuneDb
 let element: FakeAudioElement
 let engine: PlaybackEngine
-let hook: { current: { api: ListPlayback; player: Player } }
+let hook: { current: { api: ListPlayback; player: Player; playing: PlayingRecordings } }
 let plays: { item: PlayerItem; origin: PlayOrigin | undefined }[]
 /** Every call the tree made on the player, in order. */
 let calls: string[]
@@ -166,14 +176,16 @@ function Providers({ children }: { children: ReactNode }) {
   return (
     <DbContext.Provider value={shownDb}>
       <PlaybackEngineContext.Provider value={engine}>
-        <PlayerProvider now={now}>
-          <SpyPlayer>
-            <ListPlaybackProvider random={seeded(7)} read={heldRead}>
-              {children}
-              <Loader />
-            </ListPlaybackProvider>
-          </SpyPlayer>
-        </PlayerProvider>
+        <PlayingRecordingsProvider>
+          <PlayerProvider now={now}>
+            <SpyPlayer>
+              <ListPlaybackProvider random={seeded(7)} read={heldRead}>
+                {children}
+                <Loader />
+              </ListPlaybackProvider>
+            </SpyPlayer>
+          </PlayerProvider>
+        </PlayingRecordingsProvider>
       </PlaybackEngineContext.Provider>
     </DbContext.Provider>
   )
@@ -181,13 +193,16 @@ function Providers({ children }: { children: ReactNode }) {
 
 function mount(sync: Partial<SyncEngine> = {}) {
   const data = dataProviders({ db, engine: fakeEngine(sync) })
-  const rendered = renderHook(() => ({ api: useListPlayback(), player: usePlayer() }), {
-    wrapper: ({ children }) => (
-      <AnalyticsProvider client={analytics}>
-        {data({ children: <Providers>{children}</Providers> })}
-      </AnalyticsProvider>
-    ),
-  })
+  const rendered = renderHook(
+    () => ({ api: useListPlayback(), player: usePlayer(), playing: usePlayingRecordings() }),
+    {
+      wrapper: ({ children }) => (
+        <AnalyticsProvider client={analytics}>
+          {data({ children: <Providers>{children}</Providers> })}
+        </AnalyticsProvider>
+      ),
+    },
+  )
   hook = rendered.result
   return rendered
 }
@@ -774,6 +789,52 @@ describe('ListPlayback', () => {
         { source: 'list', queue: 'playlist', trigger: 'tap' },
         { source: 'list', queue: 'playlist', trigger: 'auto_advance' },
       ])
+  })
+
+  it('replays its one tune under repeat list after the recording loses its place', async () => {
+    await db.list_items.bulkDelete(['i-t2', 'i-t3'])
+    await db.recordings.bulkPut(oldestRecordings(4))
+    await db.entitlements.put(entitlementRow())
+    localStorage.setItem(REPEAT_KEY, 'list')
+    mount()
+    await expect.poll(() => hook.current.playing.limit).toBe(5)
+    await api().start('l1', { shuffle: false })
+    await playing('r-t1')
+    await db.recordings.bulkPut(oldestRecordings())
+    await expect.poll(() => hook.current.playing.plays('r-t1')).toBe(false)
+    const replay = vi.spyOn(element, 'play')
+    endTune()
+    await expect.poll(() => replay.mock.calls.length).toBe(1)
+    expect(loadedId()).toBe('r-t1')
+    expect(api().active?.message).toBeNull()
+  })
+
+  it.each([
+    {
+      dropped: 'its recording when Premium ends',
+      drop: () => db.entitlements.put(entitlementRow()),
+    },
+    {
+      dropped: 'its recording when another device deletes it',
+      drop: () => db.recordings.update('r-t1', { deleted_at: AT, server_seq: 1 }),
+    },
+  ])('a paused list stays paused as it loses $dropped', async ({ drop }) => {
+    await db.recordings.bulkPut(oldestRecordings())
+    await db.entitlements.put(entitlementRow({ premium_source: 'comp' }))
+    mount()
+    await api().start('l1', { shuffle: false })
+    await playing('r-t1')
+    engine.pause()
+    await expect.poll(() => engine.getState().playing).toBe(false)
+    const play = vi.spyOn(element, 'play')
+    const played = plays.length
+
+    await drop()
+    await expect.poll(loadedId).toBeNull()
+    await expect.poll(() => transport.recording).toBeNull()
+    await expect.poll(() => api().active).toBeNull()
+    expect(plays).toHaveLength(played)
+    expect(play).not.toHaveBeenCalled()
   })
 
   it('playlist_started maps repeat one to tune, once the first tune loads', async () => {

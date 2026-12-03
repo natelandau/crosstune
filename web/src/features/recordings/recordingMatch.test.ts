@@ -16,9 +16,9 @@ function view(extra: Partial<RecordingView> = {}, label: string | null = null): 
 
 describe('recordingMatches', () => {
   it('finds a recording by its label or its tune title', () => {
-    expect(recordingMatches(view({}, 'Porch take'), 'porch')).toBe(true)
+    expect(recordingMatches(view({}, 'Porch recording'), 'porch')).toBe(true)
     expect(recordingMatches(view({ tuneTitle: 'Cluck Old Hen' }), 'hen')).toBe(true)
-    expect(recordingMatches(view({}, 'Porch take'), 'barn')).toBe(false)
+    expect(recordingMatches(view({}, 'Porch recording'), 'barn')).toBe(false)
   })
 
   it('finds a recording by the location name it shows', () => {

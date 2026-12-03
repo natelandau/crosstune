@@ -184,7 +184,7 @@ async function seedList(db: CrosstuneDb, tunes: TuneId[]) {
     await db.recordings.put(
       recordingRow(`r-${id}`, {
         tune_id: id,
-        label: `${TITLES[id]} take`,
+        label: `${TITLES[id]} recording`,
         duration_ms: 3000,
         source_duration_ms: 3000,
       }),
@@ -208,15 +208,15 @@ it('stays on its own recording when a playing list moves to the next tune', asyn
   const play = page.getByRole('button', { name: PLAY, exact: true })
   await expect.element(play).toBeEnabled()
   await play.click()
-  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} take`) }).click()
+  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} recording`) }).click()
   const title = recordingPage().getByRole('heading', { level: 1 })
-  await expect.element(title).toHaveTextContent(`${TITLES.t1} take`)
+  await expect.element(title).toHaveTextContent(`${TITLES.t1} recording`)
 
   await page.getByRole('button', { name: NEXT_TUNE }).click()
   await expect
-    .element(page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t2} take`) }))
+    .element(page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t2} recording`) }))
     .toBeVisible()
-  await expect.element(title).toHaveTextContent(`${TITLES.t1} take`)
+  await expect.element(title).toHaveTextContent(`${TITLES.t1} recording`)
 })
 
 it("shows the list's controls in practice only while a list plays the page's recording", async () => {
@@ -227,7 +227,7 @@ it("shows the list's controls in practice only while a list plays the page's rec
   const play = page.getByRole('button', { name: PLAY, exact: true })
   await expect.element(play).toBeEnabled()
   await play.click()
-  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} take`) }).click()
+  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} recording`) }).click()
   const practice = page.getByRole('tabpanel', { name: PRACTICE })
   const next = practice.getByRole('button', { name: NEXT_TUNE, exact: true })
   await expect.element(next).toBeVisible()
@@ -235,7 +235,7 @@ it("shows the list's controls in practice only while a list plays the page's rec
   // The list moves on, so the page's own recording is no longer the one it steps.
   await next.click()
   await expect
-    .element(page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t2} take`) }))
+    .element(page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t2} recording`) }))
     .toBeVisible()
   await expect.element(next).not.toBeInTheDocument()
 })

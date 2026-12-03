@@ -63,8 +63,7 @@ import { DropOverlay } from './DropOverlay'
 import { RecordingsFilterSheet } from './RecordingsFilterSheet'
 import { StorageSummary } from './StorageSummary'
 import { useHadContent } from '../../ui/useHadContent'
-import { useRecordingsPlayable } from '../../billing/usePlan'
-import { usePremiumSheet } from '../plan/PremiumSheetProvider'
+import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 
 const RECORDINGS = destination('recordings')
 
@@ -153,11 +152,12 @@ export function RecordingsScreen() {
       : []),
     { id: 'select', label: SELECT_RECORDINGS, icon: ListChecks, onAction: fromMore },
   ]
-  const premium = usePremiumSheet()
-  // On a free plan Upload and a drop stay in place and answer with the Plan sheet.
-  const uploads = useRecordingsPlayable()
-  const held = uploads ? undefined : () => premium.open('recordings', 'upload')
-  const importFiles = (files: File[]) => (held ? held() : void screen.importFiles(files))
+  const refuseAtLimit = useRecordingLimitGate()
+  // With no room for another recording, Upload and a drop answer with the Plan sheet. Judged
+  // again once the files are picked, since the picker can stay open while another device adds one.
+  const importFiles = (files: File[]) => {
+    if (!refuseAtLimit('upload')) void screen.importFiles(files)
+  }
   const drop = useFileDrop(pointer ? importFiles : undefined)
 
   const storage = useStorage() ?? null
@@ -169,7 +169,7 @@ export function RecordingsScreen() {
         view,
         pinned: false,
         actions: actionsFor(view),
-        error: retryKind(view, { uploads }) === 'upload' ? view.file?.error : null,
+        error: retryKind(view) === 'upload' ? view.file?.error : null,
       }}
       tuneNamedAbove={grouped}
       sort={sort.sort}
@@ -203,7 +203,7 @@ export function RecordingsScreen() {
         }
         actions={
           <>
-            <UploadControl onFiles={importFiles} onHeld={held} />
+            <UploadControl onFiles={importFiles} refuseAtLimit={() => refuseAtLimit('upload')} />
             {filtersShown && !filtersInMore && (
               <FiltersBarButton count={setCount} onPress={() => setFiltersOpen(true)} />
             )}
@@ -254,7 +254,7 @@ export function RecordingsScreen() {
       <ErrorLine error={error} place="bar" />
       {ready && (
         <>
-          {screen.total > 0 && (
+          {screen.countLabel !== null && (
             <ListHeader
               count={screen.countLabel}
               sort={screen.listed === 0 ? undefined : sortControl(sort, screen.setSort)}
@@ -300,7 +300,7 @@ export function RecordingsScreen() {
                   ))}
             </div>
           )}
-          {screen.total > 0 && uploads && <StorageSummary />}
+          {screen.total > 0 && <StorageSummary />}
           <RecordingsFilterSheet
             isOpen={filtersOpen}
             onOpenChange={setFiltersOpen}
@@ -403,15 +403,15 @@ function TuneHeading({
 }
 
 /**
- * Upload, the screen's Add button: it opens the system picker for audio files, or, while uploads
- * are held, answers with `onHeld` instead.
+ * Upload, the screen's Add button: it opens the system picker for audio files, unless
+ * `refuseAtLimit`, called on the press, answers true, having opened the Plan sheet.
  */
 function UploadControl({
   onFiles,
-  onHeld,
+  refuseAtLimit,
 }: {
   onFiles: (files: File[]) => void
-  onHeld?: () => void
+  refuseAtLimit: () => boolean
 }) {
   const picker = useRef<HTMLInputElement>(null)
   return (
@@ -419,7 +419,9 @@ function UploadControl({
       <IconButton
         icon={Upload}
         label={UPLOAD_AUDIO}
-        onPress={() => (onHeld ? onHeld() : picker.current?.click())}
+        onPress={() => {
+          if (!refuseAtLimit()) picker.current?.click()
+        }}
       />
       {/* The native picker cannot be styled, so it hides behind the button, out of the tab
           order and the tree, which the button already names. */}

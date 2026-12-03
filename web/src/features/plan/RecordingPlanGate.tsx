@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react'
-import { useRecordingsPlayable } from '../../billing/usePlan'
 import type { PremiumEntry } from '../../usage/events'
 import type { RecordingView } from '../recordings/useRecordings'
-import { LapsedOverlay } from './LapsedOverlay'
+import { RecordingPlanOverlay } from './RecordingPlanOverlay'
 import type { PlanAction } from './planCopy'
 
 /**
- * A recording page's body, covered by the Plan overlay while the plan plays no recordings: the
- * body goes inert under the overlay, and the page's `error` shows on the overlay instead. The
- * body renders with the error it shows, null while covered.
+ * A recording page's body, covered by the Plan overlay unless the recording `plays`: the body
+ * goes inert under the overlay, and the page's `error` shows on the overlay instead. The body
+ * renders with the error it shows, null while covered.
  */
-export function LapsedGate({
+export function RecordingPlanGate({
   view,
+  plays,
   error,
   onAction,
   from,
@@ -20,6 +20,8 @@ export function LapsedGate({
 }: {
   /** The page's live recording; the overlay waits for it. */
   view: RecordingView | null
+  /** Whether the recording's controls play it. */
+  plays: boolean
   error: string | null
   onAction: (action: PlanAction) => void
   from: PremiumEntry
@@ -27,7 +29,6 @@ export function LapsedGate({
   className: string
   children: (bodyError: string | null) => ReactNode
 }) {
-  const plays = useRecordingsPlayable()
   return (
     <div className={`relative isolate ${className}`}>
       <div
@@ -39,7 +40,7 @@ export function LapsedGate({
         {children(plays ? error : null)}
       </div>
       {view && !plays && (
-        <LapsedOverlay view={view} onAction={onAction} error={error} from={from} />
+        <RecordingPlanOverlay view={view} onAction={onAction} error={error} from={from} />
       )}
     </div>
   )

@@ -53,6 +53,17 @@ it('keeps focus out of a dropped Undo', async () => {
   await expect.poll(() => document.activeElement).toBe(origin)
 })
 
+it('runs its action once, also when pressed again as it leaves', async () => {
+  const { result } = renderHookWithProviders(() => useToast())
+  const onPress = vi.fn()
+  act(() => result.current.showWithAction('List is full', { label: 'See list', onPress }))
+  const button = page.getByRole('button', { name: 'See list' }).element() as HTMLElement
+  act(() => button.click())
+  act(() => button.click())
+  await expect.element(page.getByText('List is full')).not.toBeInTheDocument()
+  expect(onPress).toHaveBeenCalledTimes(1)
+})
+
 const commandZ = () => {
   const command = keyPlatform() === 'mac' ? 'Meta' : 'Control'
   return userEvent.keyboard(`{${command}>}z{/${command}}`)
@@ -68,6 +79,33 @@ it('presses Undo on Cmd-Z or Ctrl-Z', async () => {
   await expect.poll(() => undo.mock.calls.length).toBe(1)
   await expect.element(undoButton()).not.toBeInTheDocument()
 })
+
+it.each(['an action replaces Undo', 'Undo replaces an action'])(
+  'shows one toast at a time: %s',
+  async (order) => {
+    const { result } = renderHookWithProviders(() => useToast())
+    const undo = vi.fn()
+    const onPress = vi.fn()
+    const showUndo = () => void result.current.show('Removed', undo)
+    const showAction = () =>
+      result.current.showWithAction('List is full', { label: 'See list', onPress })
+    const undoLast = order === 'Undo replaces an action'
+    act(undoLast ? showAction : showUndo)
+    act(undoLast ? showUndo : showAction)
+
+    const left = undoLast ? 'Removed' : 'List is full'
+    await expect.element(page.getByText(left)).toBeVisible()
+    await expect
+      .element(page.getByText(undoLast ? 'List is full' : 'Removed'))
+      .not.toBeInTheDocument()
+    await expect
+      .element(undoLast ? page.getByRole('button', { name: 'See list' }) : undoButton())
+      .not.toBeInTheDocument()
+    // The replaced toast's button never runs by itself: what it would undo stands.
+    expect(undo).not.toHaveBeenCalled()
+    expect(onPress).not.toHaveBeenCalled()
+  },
+)
 
 it('leaves Cmd-Z or Ctrl-Z to a text field', async () => {
   let toast: ReturnType<typeof useToast> | undefined

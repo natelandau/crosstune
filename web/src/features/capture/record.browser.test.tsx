@@ -14,6 +14,7 @@ import {
   NEW_RECORDING,
   STOP,
 } from './recordCopy'
+import { recordingPlace } from '../plan/planCopy'
 import { RECORDINGS_SECTION } from '../tune/tuneScreenCopy'
 import { RECORD } from '../tune/tuneMediaCopy'
 import { emulateReducedMotion } from '../../test/reducedMotion'
@@ -26,7 +27,10 @@ import {
 import { CANCEL, CONTINUE } from '../../ui/confirmCopy'
 import { dragDown } from '../../test/gestures'
 
+import { seen } from '../../test/events'
+import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
+import { entitlementRow } from '../../test/rows'
 import { TUNE } from '../tune/tunePageCopy'
 
 const PHONE = { width: 390, height: 844 }
@@ -181,8 +185,9 @@ it('stays open and recording through Escape, a backdrop press, a drag down, and 
   await expect.element(sheet().getByRole('timer')).toBeVisible()
 
   await userEvent.keyboard('{Escape}')
-  const scrim = document.querySelector<HTMLElement>('[data-sheet-scrim]')!
-  await userEvent.click(page.elementLocator(scrim), { position: { x: 20, y: 10 } })
+  const clicks = seen('click')
+  await pressBackdrop()
+  await expect.poll(clicks).toBe(1)
   await dragDown(sheet(), 400)
   await router.navigate(-1)
 
@@ -287,13 +292,15 @@ it.each([
 it.each([
   ['390x844', { width: 390, height: 844 }],
   ['375x667', { width: 375, height: 667 }],
-])('keeps Stop on screen at %s with the filing line shown', async (_name, frame) => {
+])('keeps Stop on screen at %s with every line shown', async (_name, frame) => {
   fakeMediaForTest()
   const db = openTestDb()
+  await db.entitlements.put(entitlementRow())
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame, density: 'touch' })
   await recordFromTunePage()
   await expect.element(sheet().getByText(`${FILING_UNDER} Soldier's Joy`)).toBeVisible()
+  await expect.element(sheet().getByText(recordingPlace(1, 5))).toBeVisible()
   const stop = sheet().getByRole('button', { name: STOP })
   await expect.element(stop).toBeVisible()
 

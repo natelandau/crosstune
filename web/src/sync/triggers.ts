@@ -59,6 +59,9 @@ export function startSyncTriggers(
     void engine.sync()
   }
   // Events wait for a sync something else starts, so listening alone never wakes the server.
+  // A push that settles a change while others stay queued also lands here, which sends a held
+  // recording once the delete that makes its room is applied. A push that settles nothing writes
+  // no entry, so held recordings alone never start another run.
   const subscription = liveQuery(() => countUnsentChanges(db)).subscribe({
     next(count) {
       if (count === 0) return

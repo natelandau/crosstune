@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import {
   ADD_SCANS,
   CHOOSE_SCAN_FILES,
@@ -12,13 +12,11 @@ import {
   SCAN_LIMIT_NOTE,
   scanName,
   SCANS,
-  SUBSCRIBE_TO_OPEN,
 } from '../scans/scanCopy'
 import type { ScanViewOrigin } from '../scans/scanViewLog'
 import { useScansEditor } from '../scans/useScansEditor'
 import { DELETE, DONE } from '../../ui/confirmCopy'
 import { ScanViewer } from '../scans/ScanViewer'
-import { usePremiumSheet } from '../plan/PremiumSheetProvider'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { useConfirm } from '../../ui/Confirm'
@@ -37,7 +35,7 @@ export interface TuneScansParts {
   loaded: boolean
   /** True once the scans have read and there is at least one. */
   has: boolean
-  /** Starts adding scans: the file picker, or the Plan sheet on a plan that does not open them. */
+  /** Opens the file picker that adds scans. */
   add: () => void
   /** True while an add is running. */
   adding: boolean
@@ -55,16 +53,12 @@ export interface TuneScansParts {
 
 /**
  * A tune's scans as a row of thumbnails that open the viewer, with Add taking image files from
- * the device. Edit turns them into rows to reorder and delete. On a plan that does not open
- * scans, the thumbnails are dimmed, they and Add open the Plan sheet, and edit only deletes.
+ * the device. Edit turns them into rows to reorder and delete.
  * The page places each part, so Add can sit in a heading or in the page's add line.
  */
 export function useTuneScans(tuneId: string): TuneScansParts {
   const confirm = useConfirm()
-  const premium = usePremiumSheet()
-  const lockedId = useId()
   const {
-    opens,
     scans,
     files,
     editing,
@@ -90,10 +84,7 @@ export function useTuneScans(tuneId: string): TuneScansParts {
   }, [announcement, announce])
   const editingNow = editing && !empty
   const indexOf = (key: unknown) => scans.findIndex((scan) => scan.id === String(key))
-  const start = () => {
-    if (opens) picker.current?.click()
-    else premium.open('scans', 'add_scan')
-  }
+  const start = () => picker.current?.click()
 
   const controls = (
     <span className="flex items-center gap-1">
@@ -115,15 +106,11 @@ export function useTuneScans(tuneId: string): TuneScansParts {
           <RowList
             label={SCANS}
             bleed
-            onReorder={
-              opens
-                ? (key, toIndex) => {
-                    const from = indexOf(key)
-                    if (from >= 0) move(from, toIndex)
-                  }
-                : undefined
-            }
-            moveLabel={opens ? ({ id }) => moveScanName(indexOf(id)) : undefined}
+            onReorder={(key, toIndex) => {
+              const from = indexOf(key)
+              if (from >= 0) move(from, toIndex)
+            }}
+            moveLabel={({ id }) => moveScanName(indexOf(id))}
           >
             {scans.map((scan, at) => {
               const status = statusLabel(scan)
@@ -152,9 +139,7 @@ export function useTuneScans(tuneId: string): TuneScansParts {
                   title={scanName(at)}
                   detail={status}
                   actions={[deleteAction]}
-                  menu={
-                    opens ? [...moveActions(moveItems(scan, at)), deleteAction] : [deleteAction]
-                  }
+                  menu={[...moveActions(moveItems(scan, at)), deleteAction]}
                 />
               )
             })}
@@ -165,13 +150,8 @@ export function useTuneScans(tuneId: string): TuneScansParts {
               <li key={scan.id} data-scan-id={scan.id} className="shrink-0">
                 <PressableRow
                   variant="tile"
-                  aria-label={opens ? openScanName(index) : scanName(index)}
-                  aria-describedby={opens ? undefined : lockedId}
-                  onPress={() => {
-                    if (opens) setViewing(index)
-                    else premium.open('scans', 'scan')
-                  }}
-                  className={opens ? '' : 'opacity-60'}
+                  aria-label={openScanName(index)}
+                  onPress={() => setViewing(index)}
                 >
                   <ScanThumbnail scan={scan} file={files.get(scan.id)} />
                 </PressableRow>
@@ -179,11 +159,6 @@ export function useTuneScans(tuneId: string): TuneScansParts {
             ))}
           </ul>
         ))}
-      {!opens && (
-        <span id={lockedId} hidden>
-          {SUBSCRIBE_TO_OPEN}
-        </span>
-      )}
       {full && <p className="t-secondary text-secondary pt-2">{SCAN_LIMIT_NOTE}</p>}
     </>
   )

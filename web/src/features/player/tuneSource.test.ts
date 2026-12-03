@@ -21,7 +21,7 @@ function choose(
     recordings: LocalRecording[]
     links: LocalRecordingLink[]
     playFirst: PlayFirst
-    recordingsPlay: boolean
+    plays: (recordingId: string) => boolean
   }>,
 ) {
   return chooseRowSource({
@@ -30,7 +30,7 @@ function choose(
     recordings: [],
     links: [],
     playFirst: 'recordings',
-    recordingsPlay: true,
+    plays: () => true,
     ...input,
   })
 }
@@ -193,31 +193,23 @@ describe('chooseRowSource', () => {
     expect(choose({})).toBeNull()
   })
 
-  describe('while recordings cannot play', () => {
-    it('falls back from a pinned recording to a link, as from a missing one', () => {
+  describe('for a pinned recording the plan does not play', () => {
+    it.each([
+      ['a recording that plays', [rec('r1'), rec('r2')], { kind: 'recording', id: 'r2' }],
+      ['a link', [rec('r1')], { kind: 'link', id: 'l1' }],
+    ])('falls back to %s', (_, recordings, chosen) => {
       expect(
         choose({
           pin: { recordingId: 'r1', linkId: null },
-          recordings: [rec('r1')],
+          recordings,
           links: [link('l1', 'youtube')],
-          recordingsPlay: false,
+          plays: (id) => id !== 'r1',
         }),
-      ).toEqual({ kind: 'link', id: 'l1' })
+      ).toEqual(chosen)
     })
 
-    it('chooses nothing for a tune holding only recordings', () => {
-      expect(choose({ recordings: [rec('r1')], recordingsPlay: false })).toBeNull()
-    })
-
-    it('plays the pinned recording again once recordings can play', () => {
-      expect(
-        choose({
-          pin: { recordingId: 'r1', linkId: null },
-          recordings: [rec('r1')],
-          links: [link('l1', 'youtube')],
-          recordingsPlay: true,
-        }),
-      ).toEqual({ kind: 'recording', id: 'r1' })
+    it('chooses nothing for a tune holding nothing else', () => {
+      expect(choose({ recordings: [rec('r1')], plays: () => false })).toBeNull()
     })
   })
 })

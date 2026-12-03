@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMeta, keepLocalUntilSubscribed, META_LOCAL_ONLY_ROWS } from '../db/meta'
+import { getMeta, addLocalOnlyRows, META_LOCAL_ONLY_ROWS } from '../db/meta'
 import { pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
@@ -246,7 +246,7 @@ describe('deleteTune', () => {
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg']), width: 10, height: 20 },
     ])
-    await keepLocalUntilSubscribed(db, [scanId!, 'other-recording'])
+    await addLocalOnlyRows(db, [scanId!, 'other-recording'])
 
     await deleteTune(db, tuneId, { deleteRecordings: false })
 

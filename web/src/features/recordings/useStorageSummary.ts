@@ -4,7 +4,7 @@ import { formatBytes } from '../../text/format'
 
 export interface StorageSummary {
   used: number
-  /** Null on a plan with no quota, as free. */
+  /** Null when the server reports no quota. */
   quota: number | null
   /** How full the quota is, from 0 to 1; null with no quota. */
   fraction: number | null
@@ -15,15 +15,14 @@ export interface StorageSummary {
 /**
  * How much storage the account uses, and how much of its quota that is; null until the server has
  * reported it. The quota comes from the plan when it is known, so it stays right offline after
- * a plan lapses; free has none, as the server's quota of 0 says too. The used bytes come from the
- * server's last report.
+ * a plan lapses. The used bytes come from the server's last report.
  */
 export function useStorageSummary(): StorageSummary | null {
   const plan = usePlan()
   const usage = useStorage()
   if (!usage) return null
   const used = usage.used_bytes
-  const quota = plan.kind === 'free' ? 0 : (plan.quotaBytes ?? usage.quota_bytes)
+  const quota = plan.quotaBytes ?? usage.quota_bytes
   if (quota <= 0) {
     return { used, quota: null, fraction: null, label: `${formatBytes(used)} used` }
   }

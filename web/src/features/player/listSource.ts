@@ -18,8 +18,8 @@ export interface Availability {
   online: boolean
   /** True when this device holds the recording's audio. */
   hasAudio: (recordingId: string) => boolean
-  /** False while the plan plays no recording. */
-  recordingsPlay: boolean
+  /** Whether the plan plays a recording. */
+  plays: (recordingId: string) => boolean
 }
 
 export interface PlaylistReport {
@@ -42,13 +42,13 @@ export function recordingPlaysNow(
  * embedded link cannot report its end. A recording can play with its audio held here, or
  * online once the server holds a copy to send. A pin that cannot play here passes over to the
  * first recording that can. Only live rows of this tune count, so a pin to a deleted row or to
- * another tune's row never plays. While the plan plays no recording, nothing plays.
+ * another tune's row never plays, nor does a recording the plan does not play.
  */
 export function playlistSource(input: PlaylistEntry & Availability): PlayerItem | null {
-  const { tuneId, online, hasAudio, recordingsPlay } = input
-  const recordings = liveRows(input.recordings, tuneId)
-  if (!recordingsPlay) return null
-  const playable = recordings.filter((r) => recordingPlaysNow(r, hasAudio(r.id), online))
+  const { tuneId, online, hasAudio, plays } = input
+  const playable = liveRows(input.recordings, tuneId).filter(
+    (r) => plays(r.id) && recordingPlaysNow(r, hasAudio(r.id), online),
+  )
   const chosen = playable.find((r) => r.id === input.pin.recordingId) ?? playable[0]
   return chosen ? { kind: 'recording', id: chosen.id } : null
 }
