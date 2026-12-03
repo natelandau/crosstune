@@ -5,7 +5,7 @@
 import { cleanup } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeAll, vi } from 'vitest'
-import { commands } from 'vitest/browser'
+import { commands, locators, type Locator } from 'vitest/browser'
 import '../app.css'
 import { resetBackHistoryForTest } from '../layout/backHistory'
 import { resetDestinationsForTest } from '../layout/destinations'
@@ -16,7 +16,16 @@ declare module 'vitest/browser' {
   interface BrowserCommands {
     awaitTestFrame: (url: string) => Promise<void>
   }
+  interface LocatorSelectors {
+    /**
+     * Finds by a CSS selector. Use it for an element with no role or name whose text can change:
+     * `page.elementLocator` may find an element by the text it holds when the locator is made.
+     */
+    getByCss: (selector: string) => Locator
+  }
 }
+
+locators.extend({ getByCss: (selector) => `css=${selector}` })
 
 // A click or key press before Playwright knows this file's iframe goes to the previous file's.
 beforeAll(() => commands.awaitTestFrame(location.href))

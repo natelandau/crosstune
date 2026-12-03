@@ -7,6 +7,7 @@ import { MapKitContext } from '../../platform/useMapKit'
 import { openTestDb } from '../../test/db'
 import { fakeMapKit, type FakeMapKitOptions } from '../../test/fakeMapKit'
 import { PHONE, WIDE } from '../../test/practice'
+import { pressPage } from '../../test/pressPage'
 import { fakePlaybackEngine } from '../../test/providers'
 import { renderApp } from '../../test/renderApp'
 import { placeRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
@@ -98,8 +99,7 @@ const row = (label: string, value?: string) =>
   })
 const editor = (label: string) => page.getByRole('dialog', { name: label })
 // Held as long as a person holds a click, so the page draws frames between press and release.
-const pressOutside = () =>
-  userEvent.click(page.elementLocator(document.body), { position: { x: 400, y: 600 }, delay: 100 })
+const pressOutside = () => pressPage({ position: { x: 400, y: 600 }, delay: 100 })
 /**
  * Saves a player through the Players row and waits for it, so any write the page started
  * before it has landed too.

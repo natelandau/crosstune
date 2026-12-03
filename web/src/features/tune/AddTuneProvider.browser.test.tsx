@@ -89,8 +89,10 @@ it('Undo after the tune was deleted another way reports and shows no new toast',
   await expect
     .poll(() => analytics.sends().filter((s) => s.name === 'tune_deleted'))
     .toHaveLength(1)
-  const added = page.getByRole('status').getByText(addedMessage(STORED)).element()
-  const region = page.elementLocator(added.closest('[role="status"]')!)
+  // The render helper's own toast provider adds a second region, which stays empty, so the text
+  // proves this is the one in use.
+  const region = page.getByRole('status').first()
+  await expect.element(region).toHaveTextContent(addedMessage(STORED))
   await page.getByRole('status').getByRole('button', { name: UNDO }).click()
   // A write transaction queues behind Undo's, so what Undo would do has been done by now.
   await db.transaction('rw', db.tables, () => {})

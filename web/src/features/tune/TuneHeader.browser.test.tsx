@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as tunes from '../../commands/tunes'
 import { createTune, setArchived } from '../../commands/tunes'
 import { openTestDb } from '../../test/db'
+import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { recordingAnalytics } from '../../usage/testing'
@@ -67,6 +68,8 @@ async function setup(
 const rename = (title: string) => page.getByRole('button', { name: `${EDIT_TITLE} ${title}` })
 const heading = () => page.getByRole('heading', { level: 1 })
 const field = () => page.getByRole('textbox', { name: TUNE_TITLE_LABEL })
+// Empty page, clear of the header and its open title field.
+const BELOW_HEADER = { position: { x: 195, y: 600 } }
 
 it('a tune with no key offers Add key', async () => {
   await setup({ title: 'Cluck Old Hen' })
@@ -95,7 +98,7 @@ it('an emptied title restores on blur', async () => {
   const { title } = await setup({ title: 'Sally Goodin' })
   await heading().click()
   await field().fill('   ')
-  await userEvent.click(document.body)
+  await pressPage(BELOW_HEADER)
   await expect.element(field()).not.toBeInTheDocument()
   await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('Sally Goodin')
   expect(await title()).toBe('Sally Goodin')
@@ -115,7 +118,7 @@ it('leaving the field saves what was typed', async () => {
   const { title } = await setup({ title: 'Sally Goodin' })
   await heading().click()
   await field().fill('Sally Gooden')
-  await userEvent.click(document.body)
+  await pressPage(BELOW_HEADER)
   await expect.poll(title).toBe('Sally Gooden')
 })
 
@@ -191,9 +194,8 @@ it('returns focus to the key tile after a pick and a click outside', async () =>
   await setup({ title: 'Reel' })
   await page.getByRole('button', { name: KEY_TILE_EMPTY }).click()
   await page.getByRole('option', { name: spokenKey('D') }).click()
-  // Settled first, since the body's locator is found by the text it holds.
   await expect.element(page.getByRole('button', { name: 'Key, D' })).toBeInTheDocument()
-  await userEvent.click(page.elementLocator(document.body), { position: { x: 1000, y: 600 } })
+  await pressPage({ position: { x: 1000, y: 600 } })
   await expect.element(page.getByRole('dialog', { name: KEY })).not.toBeInTheDocument()
   await expect.element(page.getByRole('button', { name: 'Key, D' })).toHaveFocus()
 })
