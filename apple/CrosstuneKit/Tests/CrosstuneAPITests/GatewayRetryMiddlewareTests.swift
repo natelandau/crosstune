@@ -1,3 +1,4 @@
+import CrosstuneTestSupport
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -93,7 +94,8 @@ struct ScriptedTransport: ClientTransport {
     let server = ScriptedServer(.badGateway, .noContent)
     let tokens = CountingTokens()
     let client = Client.crosstune(
-        origin: baseURL, tokens: tokens, clientVersion: "0.7.0", onUnauthorized: {}, onAccountDeleted: {},
+        origin: baseURL, userID: "user_a", tokens: tokens, clientVersion: "0.7.0", onUnauthorized: {},
+        onAccountDeleted: {},
         transport: ScriptedTransport(server: server),
         gatewayRetry: GatewayRetryMiddleware(sleep: RecordingSleep().sleep))
 
@@ -101,14 +103,17 @@ struct ScriptedTransport: ClientTransport {
 
     #expect(output == .noContent(.init()))
     #expect(tokens.refreshes == [false])
-    #expect(server.seen.map { $0.headerFields[.authorization] } == ["Bearer token-1", "Bearer token-1"])
+    #expect(
+        server.seen.map { $0.headerFields[.authorization] }
+            == [1, 1].map { "Bearer \(sessionToken("user_a", id: $0))" })
 }
 
 @Test(.timeLimit(.minutes(1))) func crosstuneClientStillRefreshesAnUnauthorizedRequest() async throws {
     let server = ScriptedServer(.unauthorized, .noContent)
     let tokens = CountingTokens()
     let client = Client.crosstune(
-        origin: baseURL, tokens: tokens, clientVersion: "0.7.0", onUnauthorized: {}, onAccountDeleted: {},
+        origin: baseURL, userID: "user_a", tokens: tokens, clientVersion: "0.7.0", onUnauthorized: {},
+        onAccountDeleted: {},
         transport: ScriptedTransport(server: server),
         gatewayRetry: GatewayRetryMiddleware(sleep: RecordingSleep().sleep))
 

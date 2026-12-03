@@ -1,0 +1,9 @@
+{
+  "description": "A sub claim that is not text names no user.",
+  "input": {
+    "payload": "{\"sub\":7}"
+  },
+  "expected": {
+    "subject": null
+  }
+}

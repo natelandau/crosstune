@@ -1,0 +1,9 @@
+{
+  "description": "A payload that is not JSON names no user.",
+  "input": {
+    "payload": "user_a"
+  },
+  "expected": {
+    "subject": null
+  }
+}

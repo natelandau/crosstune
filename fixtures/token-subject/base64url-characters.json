@@ -1,0 +1,9 @@
+{
+  "description": "A payload whose encoding uses - and _ in place of + and / is read.",
+  "input": {
+    "payload": "{\"name\":\"ÿþ~~??>>\",\"sub\":\"user_a\"}"
+  },
+  "expected": {
+    "subject": "user_a"
+  }
+}

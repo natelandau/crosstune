@@ -212,7 +212,7 @@ let package = Package(
         .testTarget(
             name: "CrosstuneAPITests",
             dependencies: [
-                "CrosstuneAPI",
+                "CrosstuneAPI", "CrosstuneTestSupport",
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
             ],

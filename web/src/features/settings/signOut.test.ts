@@ -7,15 +7,18 @@ import { addScans, deleteScan } from '../../commands/scans'
 import { addUploadedFile, deleteRecording, setFileState } from '../../commands/recordings'
 import { createTune, deleteTune } from '../../commands/tunes'
 import { deleteMarkedDatabase, markedForDeletion } from '../../db/deletion'
+import { addLocalOnlyRows } from '../../db/meta'
+import { enqueue } from '../../db/outbox'
 import { databaseName, openDatabase, type CrosstuneDb } from '../../db/schema'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import { serverRecording, serverTune } from '../../test/fakeApi'
 import { fakeEngine } from '../../test/providers'
 import { applyPullPage, applyPushResults } from '../../sync/apply'
-import { playEventRow, scanViewRow } from '../../test/rows'
+import { playEventRow, recordingRow, scanViewRow } from '../../test/rows'
 import {
   forgetLocalData,
   signOutAndForget,
+  UNSYNCED_CHANGES_ERROR,
   UNSYNCED_SCANS_ERROR,
   UNSYNCED_RECORDINGS_ERROR,
 } from './signOut'
@@ -82,7 +85,7 @@ describe('signOutAndForget', () => {
         signOut,
         analytics: noopAnalytics,
       }),
-    ).rejects.toThrow('have not synced')
+    ).rejects.toThrow(UNSYNCED_CHANGES_ERROR)
     expect(stop).not.toHaveBeenCalled()
     expect(signOut).not.toHaveBeenCalled()
     expect(await db.tunes.count()).toBe(1)
@@ -107,7 +110,7 @@ describe('signOutAndForget', () => {
     const signOut = vi.fn(async () => {})
     await expect(
       signOutAndForget({ db, userId, engine: fakeEngine(), signOut, analytics: noopAnalytics }),
-    ).rejects.toThrow('have not synced')
+    ).rejects.toThrow(UNSYNCED_CHANGES_ERROR)
     expect(signOut).not.toHaveBeenCalled()
     await db.delete()
   })
@@ -136,6 +139,64 @@ describe('signOutAndForget', () => {
     expect(signOut).not.toHaveBeenCalled()
     expect(await Dexie.exists(databaseName(userId))).toBe(true)
     expect(await db.recording_files.count()).toBe(1)
+    await db.delete()
+  })
+
+  /** A recording refused for the free limit, with no file here, such as one added from a link. */
+  const holdRecording = async (db: CrosstuneDb) => {
+    const row = recordingRow('rec-1', { server_seq: 0 })
+    const updated_at = row.updated_at
+    await db.recordings.put(row)
+    await enqueue(db, { table: 'recordings', row_id: 'rec-1', op: 'upsert', updated_at, data: {} })
+    await enqueue(db, {
+      table: 'recording_loops',
+      row_id: 'loop-1',
+      op: 'upsert',
+      updated_at,
+      data: { recording_id: 'rec-1' },
+    })
+    await addLocalOnlyRows(db, ['rec-1'])
+  }
+  const addTune = async (db: CrosstuneDb) =>
+    (await createTune(db, { title: 'X' }, { status: 'known' })).tuneId
+
+  it.each([
+    ['recordings, when every edit waits for a held one', UNSYNCED_RECORDINGS_ERROR, holdRecording],
+    [
+      'edits, when one does not wait for a held recording',
+      UNSYNCED_CHANGES_ERROR,
+      async (db: CrosstuneDb) => {
+        await holdRecording(db)
+        await addTune(db)
+      },
+    ],
+    [
+      'recordings before edits',
+      UNSYNCED_RECORDINGS_ERROR,
+      async (db: CrosstuneDb) => {
+        await addTune(db)
+        await addUploadedFile(db, new File(['abc'], 'jam.m4a', { type: 'audio/mp4' }), {
+          tuneId: null,
+          label: null,
+          durationMs: null,
+        })
+      },
+    ],
+    [
+      'scans before edits',
+      UNSYNCED_SCANS_ERROR,
+      async (db: CrosstuneDb) => {
+        await addScans(db, await addTune(db), [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
+      },
+    ],
+  ])('a refused sign-out names %s', async (_case, error, queue) => {
+    const { userId, db } = freshUser()
+    await queue(db)
+    const signOut = vi.fn(async () => {})
+    await expect(
+      signOutAndForget({ db, userId, engine: fakeEngine(), signOut, analytics: noopAnalytics }),
+    ).rejects.toThrow(error)
+    expect(signOut).not.toHaveBeenCalled()
     await db.delete()
   })
 

@@ -1,0 +1,9 @@
+{
+  "description": "A token of one part names no user.",
+  "input": {
+    "payload": null
+  },
+  "expected": {
+    "subject": null
+  }
+}
