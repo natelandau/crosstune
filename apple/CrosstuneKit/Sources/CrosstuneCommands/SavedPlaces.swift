@@ -111,10 +111,12 @@ extension StoreWriter {
             recording.placeAccuracyM = nil
             recording.placeID = try savedPlaceID.map { try liveSavedPlace($0, db: db).id }
         }
-        if case .current = pick {
+        if case .current(let point, _) = pick {
             recording.placeOrigin = PlaceOrigin.device.rawValue
+            try queuePlaceToName(recordingID, place: point)
         } else {
             recording.placeOrigin = PlaceOrigin.picked.rawValue
+            try unqueuePlaceToName(recordingID)
         }
         try put(recording, at: time)
         try requeueFailedUpload(recordingID, at: time)

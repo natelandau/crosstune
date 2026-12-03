@@ -185,6 +185,9 @@ public struct AppShell: View {
                 addedTune?.voiceOverRunning = voiceOver
                 counts = LiveQuery(store, initial: nil) { try CatalogCounts.fetch($0) }
             }
+            // Lives as long as this store is open, so a place this device could not name offline
+            // is named once it can be.
+            .task(id: ObjectIdentifier(store)) { await RecordingPlaceNamer(store: store).run() }
             .onChange(of: plan.map(ObjectIdentifier.init), initial: true) {
                 (premium, purchase) = PremiumPresenter.forPlan(
                     plan, purchases: purchases, engine: engine, session: session, analytics: analytics)

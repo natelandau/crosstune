@@ -36,6 +36,10 @@ public enum MetaKey: String, Sendable {
     /// delete. The file stays until the server confirms the delete: see
     /// ``StoreWriter/fileDeleteStates(_:in:)``.
     case filesAwaitingDelete = "files_awaiting_delete"
+    /// The recordings whose location this device set and has not named yet, each with the
+    /// location to name. Stored, so a name the device could not look up offline is looked up
+    /// after a restart.
+    case placesToName = "places_to_name"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)

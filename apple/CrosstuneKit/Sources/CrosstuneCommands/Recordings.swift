@@ -118,6 +118,7 @@ extension StoreWriter {
         recording.placeAccuracyM = coordinate.accuracyM
         recording.placeOrigin = PlaceOrigin.device.rawValue
         try put(recording, at: time)
+        try queuePlaceToName(recordingID, place: coordinate)
         try requeueFailedUpload(recordingID, at: time)
         return true
     }
@@ -172,6 +173,7 @@ extension StoreWriter {
         origin: String = "own", originURL: String? = nil, coordinate: Coordinate? = nil, at time: Timestamp
     ) throws -> Recording {
         let siblings = try tuneID.map(activeRecordingsForTune) ?? []
+        if let coordinate { try queuePlaceToName(recordingID, place: coordinate) }
         return try put(
             Recording(
                 id: recordingID, createdAt: time, tuneID: tuneID, source: source, origin: origin,
@@ -222,6 +224,7 @@ extension StoreWriter {
             recording.placeAccuracyM = nil
             recording.placeID = nil
             recording.placeOrigin = newPlace == nil ? nil : PlaceOrigin.picked.rawValue
+            try unqueuePlaceToName(recordingID)
         }
         try put(recording, at: time)
         try requeueFailedUpload(recordingID, at: time)
