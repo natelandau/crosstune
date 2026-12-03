@@ -171,7 +171,8 @@ def normalize_url(url: str, provider: str, provider_ref: str | None) -> str:
     """Canonical form for storage.
 
     YouTube, TIDAL, Internet Archive, and Slippery-Hill file and tune page URLs collapse
-    to one URL per recording; all others drop their tracking parameters.
+    to one URL per recording; all others drop their tracking parameters, and http
+    becomes https.
     """
     if provider == "youtube" and provider_ref:
         return f"https://www.youtube.com/watch?v={provider_ref}"
@@ -194,4 +195,5 @@ def normalize_url(url: str, provider: str, provider_ref: str | None) -> str:
         if k not in TRACKING_PARAMS
     ]
     query = urlencode([(k, v[0]) for k, v in kept])
-    return urlunparse(parts._replace(query=query, fragment=""))
+    scheme = "https" if parts.scheme == "http" else parts.scheme
+    return urlunparse(parts._replace(scheme=scheme, query=query, fragment=""))

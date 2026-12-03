@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://www.slippery-hill.com/system/files/recordings/bearcreeksallygoodin_bobholt.mp3' is slippery_hill with item ID recordings/bearcreeksallygoodin_bobholt.mp3, stored as 'https://www.slippery-hill.com/system/files/recordings/bearcreeksallygoodin_bobholt.mp3'.",
+  "input": {
+    "url": "https://www.slippery-hill.com/system/files/recordings/bearcreeksallygoodin_bobholt.mp3"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": "recordings/bearcreeksallygoodin_bobholt.mp3",
+    "url": "https://www.slippery-hill.com/system/files/recordings/bearcreeksallygoodin_bobholt.mp3"
+  }
+}

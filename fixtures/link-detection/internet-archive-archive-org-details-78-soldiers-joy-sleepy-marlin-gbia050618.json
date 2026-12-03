@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b' is internet_archive with item ID 78_soldiers-joy_sleepy-marlin_gbia0506187b, stored as 'https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b'.",
+  "input": {
+    "url": "https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b"
+  },
+  "expected": {
+    "provider": "internet_archive",
+    "provider_ref": "78_soldiers-joy_sleepy-marlin_gbia0506187b",
+    "url": "https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b"
+  }
+}

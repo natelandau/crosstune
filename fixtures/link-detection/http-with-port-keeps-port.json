@@ -1,0 +1,5 @@
+{
+  "description": "A pasted http link with a port keeps the port when it becomes https.",
+  "input": {"url": "http://example.com:8080/a"},
+  "expected": {"provider": "other", "provider_ref": null, "url": "https://example.com:8080/a"}
+}

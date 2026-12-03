@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://music.apple.com/us/album/old-time-fiddle/1440935467' is apple_music with item ID 1440935467, stored as 'https://music.apple.com/us/album/old-time-fiddle/1440935467'.",
+  "input": {
+    "url": "https://music.apple.com/us/album/old-time-fiddle/1440935467"
+  },
+  "expected": {
+    "provider": "apple_music",
+    "provider_ref": "1440935467",
+    "url": "https://music.apple.com/us/album/old-time-fiddle/1440935467"
+  }
+}

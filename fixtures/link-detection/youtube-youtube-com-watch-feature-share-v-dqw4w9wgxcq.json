@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ' is youtube with item ID dQw4w9WgXcQ, stored as 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'.",
+  "input": {
+    "url": "https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ"
+  },
+  "expected": {
+    "provider": "youtube",
+    "provider_ref": "dQw4w9WgXcQ",
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+  }
+}

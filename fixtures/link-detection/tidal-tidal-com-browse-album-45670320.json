@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://tidal.com/browse/album/45670320' is tidal with item ID album:45670320, stored as 'https://tidal.com/album/45670320'.",
+  "input": {
+    "url": "https://tidal.com/browse/album/45670320"
+  },
+  "expected": {
+    "provider": "tidal",
+    "provider_ref": "album:45670320",
+    "url": "https://tidal.com/album/45670320"
+  }
+}

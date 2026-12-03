@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://a]b.com/x' is other with no item ID, stored as 'https://a]b.com/x'.",
+  "input": {
+    "url": "https://a]b.com/x"
+  },
+  "expected": {
+    "provider": "other",
+    "provider_ref": null,
+    "url": "https://a]b.com/x"
+  }
+}

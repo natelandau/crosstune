@@ -357,6 +357,15 @@
       "apple_suites": [
         "CrosstuneAPITests/SharedTokenSubjectCases"
       ]
+    },
+    "link-detection": {
+      "sources": [
+        "api/src/crosstune/links/detect.py"
+      ],
+      "readers": [
+        "api/tests/test_link_detection_shared.py"
+      ],
+      "apple_suites": []
     }
   }
 }

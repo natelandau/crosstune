@@ -1,0 +1,5 @@
+{
+  "description": "A pasted http link is stored as https, without its tracking parameters.",
+  "input": {"url": "http://example.com/tune?utm_source=x"},
+  "expected": {"provider": "other", "provider_ref": null, "url": "https://example.com/tune"}
+}

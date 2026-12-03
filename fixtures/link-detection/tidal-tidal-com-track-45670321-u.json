@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://tidal.com/track/45670321/u' is tidal with item ID track:45670321, stored as 'https://tidal.com/track/45670321'.",
+  "input": {
+    "url": "https://tidal.com/track/45670321/u"
+  },
+  "expected": {
+    "provider": "tidal",
+    "provider_ref": "track:45670321",
+    "url": "https://tidal.com/track/45670321"
+  }
+}

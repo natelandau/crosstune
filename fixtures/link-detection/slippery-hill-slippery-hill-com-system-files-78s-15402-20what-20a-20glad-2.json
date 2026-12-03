@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://slippery-hill.com/system/files/78s/15402%20What%20A%20Glad%20Day%20%20%28Wright%20Brothers%20Quartet%29.mp3' is slippery_hill with item ID 78s/15402%20What%20A%20Glad%20Day%20%20%28Wright%20Brothers%20Quartet%29.mp3, stored as 'https://www.slippery-hill.com/system/files/78s/15402%20What%20A%20Glad%20Day%20%20%28Wright%20Brothers%20Quartet%29.mp3'.",
+  "input": {
+    "url": "https://slippery-hill.com/system/files/78s/15402%20What%20A%20Glad%20Day%20%20%28Wright%20Brothers%20Quartet%29.mp3"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": "78s/15402%20What%20A%20Glad%20Day%20%20%28Wright%20Brothers%20Quartet%29.mp3",
+    "url": "https://www.slippery-hill.com/system/files/78s/15402%20What%20A%20Glad%20Day%20%20%28Wright%20Brothers%20Quartet%29.mp3"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'not a url' is other with no item ID, stored as 'not a url'.",
+  "input": {
+    "url": "not a url"
+  },
+  "expected": {
+    "provider": "other",
+    "provider_ref": null,
+    "url": "not a url"
+  }
+}

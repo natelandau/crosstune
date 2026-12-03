@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://music.apple.com/us/album/angeline-the-baker/1440935467?i=1440935474' is apple_music with item ID 1440935474, stored as 'https://music.apple.com/us/album/angeline-the-baker/1440935467?i=1440935474'.",
+  "input": {
+    "url": "https://music.apple.com/us/album/angeline-the-baker/1440935467?i=1440935474"
+  },
+  "expected": {
+    "provider": "apple_music",
+    "provider_ref": "1440935474",
+    "url": "https://music.apple.com/us/album/angeline-the-baker/1440935467?i=1440935474"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://tidal.com/artist/4831953' is tidal with no item ID, stored as 'https://tidal.com/artist/4831953'.",
+  "input": {
+    "url": "https://tidal.com/artist/4831953"
+  },
+  "expected": {
+    "provider": "tidal",
+    "provider_ref": null,
+    "url": "https://tidal.com/artist/4831953"
+  }
+}
