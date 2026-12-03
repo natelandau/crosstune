@@ -41,10 +41,16 @@ where Pattern.RegexOutput == (Substring, Substring) {
 
 /// Whether `ref` is a file path that cannot climb out of Slippery-Hill's files tree.
 public func isValidSlipperyHillRef(_ ref: String) -> Bool {
-    // The ref is appended to the origin, so a dot segment, however spelled, could escape it.
-    ref.count <= Vocabulary.Limits.Link.providerRef && ref.wholeMatch(of: slipperyHillRefPattern) != nil
-        && !ref.lowercased().contains("%2e")
-        && !ref.split(separator: "/", omittingEmptySubsequences: false).contains { $0 == "." || $0 == ".." }
+    guard ref.count <= Vocabulary.Limits.Link.providerRef, ref.wholeMatch(of: slipperyHillRefPattern) != nil,
+        let decoded = ref.removingPercentEncoding
+    else { return false }
+    // The ref is appended to the origin, so a dot segment or a separator, however it is
+    // spelled, could climb out of the files tree. Checked once decoded, as the server reads
+    // it: an encoded separator changes the segments, and a "%" left over is double encoding.
+    let segments = decoded.split(separator: "/", omittingEmptySubsequences: false)
+    return !ref.lowercased().contains("%2e") && !decoded.contains("%") && !decoded.contains("\\")
+        && segments.count == ref.split(separator: "/", omittingEmptySubsequences: false).count
+        && !segments.contains { $0 == "." || $0 == ".." }
 }
 
 private func slipperyHillRef(_ path: String) -> String? {
@@ -123,6 +129,13 @@ public func appleMusicKind(_ raw: String) -> AppleMusicKind? {
 /// names one track, album, or item, or `other` for anything else, including text that does not
 /// parse as an absolute URL.
 public func detectProvider(_ raw: String) -> DetectedProvider {
+    let detected = detectedProvider(raw)
+    // A ref longer than its column is dropped, as the API drops it.
+    guard let ref = detected.providerRef, ref.count > Vocabulary.Limits.Link.providerRef else { return detected }
+    return DetectedProvider(provider: detected.provider, providerRef: nil)
+}
+
+private func detectedProvider(_ raw: String) -> DetectedProvider {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let url = URL(string: trimmed), url.scheme != nil else {
         return DetectedProvider(provider: "other", providerRef: nil)
@@ -155,7 +168,10 @@ public func detectProvider(_ raw: String) -> DetectedProvider {
             provider: "internet_archive", providerRef: firstCapture(archivePathPattern, in: decodedPath(url)))
     }
     if host == "slippery-hill.com" {
-        return DetectedProvider(provider: "slippery_hill", providerRef: slipperyHillRef(url.path(percentEncoded: true)))
+        // The path as pasted: `URL` encodes characters the server refuses, which would turn a
+        // refused path into a different, accepted file.
+        return DetectedProvider(
+            provider: "slippery_hill", providerRef: slipperyHillRef(PastedURL(trimmed)?.path ?? ""))
     }
     return DetectedProvider(provider: "other", providerRef: nil)
 }
@@ -167,4 +183,116 @@ public func youtubeID(provider: String, providerRef: String?) -> String? {
         return nil
     }
     return providerRef
+}
+
+private let trackingParameters: Set<String> = [
+    "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "si", "feature",
+]
+private nonisolated(unsafe) let slipperyHillPagePattern = #/\/content\/([A-Za-z0-9-]+)\/?/#
+private let slipperyHillOrigin = "https://www.slippery-hill.com"
+
+/// The form a link is stored in. YouTube, TIDAL, Internet Archive, and Slippery-Hill links
+/// collapse to one URL per recording; every other link drops its tracking parameters and its
+/// fragment, and `http` becomes `https`. Text that does not split into a URL is kept as pasted.
+/// Ported from the API's `normalize_url` and checked against `fixtures/link-detection`.
+public func normalizeURL(_ raw: String, provider: String, providerRef: String?) -> String {
+    if let providerRef {
+        switch provider {
+        case "youtube": return "https://www.youtube.com/watch?v=\(providerRef)"
+        case "tidal":
+            let parts = providerRef.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            return "https://tidal.com/\(parts[0])/\(parts.count > 1 ? parts[1] : "")"
+        case "internet_archive": return "https://archive.org/details/\(providerRef)"
+        default: break
+        }
+    }
+    guard let parts = PastedURL(raw) else { return raw }
+    if provider == "slippery_hill" {
+        if let providerRef { return "\(slipperyHillOrigin)\(slipperyHillFilesPrefix)\(providerRef)" }
+        if let page = parts.path.wholeMatch(of: slipperyHillPagePattern) {
+            return "\(slipperyHillOrigin)/content/\(page.output.1)"
+        }
+    }
+    let scheme = parts.scheme == "http" ? "https" : parts.scheme
+    return parts.joined(scheme: scheme, query: cleanedQuery(parts.query))
+}
+
+/// A URL split the way Python's `urlparse` splits it, keeping each part's text as pasted.
+private struct PastedURL {
+    let scheme: String
+    let authority: String?
+    let path: String
+    let query: String
+
+    init?(_ raw: String) {
+        var rest = Substring(raw)
+        if let hash = rest.firstIndex(of: "#") { rest = rest[..<hash] }
+        var query = Substring("")
+        if let mark = rest.firstIndex(of: "?") {
+            query = rest[rest.index(after: mark)...]
+            rest = rest[..<mark]
+        }
+        var scheme = ""
+        if let colon = rest.firstIndex(of: ":"), colon != rest.startIndex,
+            rest[..<colon].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }),
+            rest[rest.startIndex].isLetter
+        {
+            scheme = rest[..<colon].lowercased()
+            rest = rest[rest.index(after: colon)...]
+        }
+        var authority: String?
+        if rest.hasPrefix("//") {
+            rest = rest.dropFirst(2)
+            let end = rest.firstIndex(of: "/") ?? rest.endIndex
+            authority = String(rest[..<end])
+            rest = rest[end...]
+            // Python's parser refuses an unbalanced IPv6 bracket.
+            if let authority, authority.contains("[") != authority.contains("]") { return nil }
+        }
+        self.scheme = scheme
+        self.authority = authority
+        self.path = String(rest)
+        self.query = String(query)
+    }
+
+    func joined(scheme: String, query: String) -> String {
+        var text = scheme.isEmpty ? "" : "\(scheme):"
+        if let authority { text += "//\(authority)" }
+        text += path
+        if !query.isEmpty { text += "?\(query)" }
+        return text
+    }
+}
+
+/// The query without tracking parameters, keeping the first value of each key in the order
+/// keys first appear, re-encoded as Python's `urlencode` encodes them.
+private func cleanedQuery(_ query: String) -> String {
+    var order: [String] = []
+    var values: [String: String] = [:]
+    for field in query.split(separator: "&") where !field.isEmpty {
+        let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        let name = formDecoded(pair[0])
+        let value = pair.count > 1 ? formDecoded(pair[1]) : ""
+        if values[name] == nil {
+            order.append(name)
+            values[name] = value
+        }
+    }
+    return order.filter { !trackingParameters.contains($0) }
+        .map { "\(formEncoded($0))=\(formEncoded(values[$0] ?? ""))" }
+        .joined(separator: "&")
+}
+
+private func formDecoded(_ text: Substring) -> String {
+    let spaced = text.replacingOccurrences(of: "+", with: " ")
+    return spaced.removingPercentEncoding ?? spaced
+}
+
+// Python's `quote_plus` keeps only ASCII letters, digits, and `_.-~`, and turns a space into `+`.
+private let formUnreserved = CharacterSet(
+    charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-~ ")
+
+private func formEncoded(_ text: String) -> String {
+    (text.addingPercentEncoding(withAllowedCharacters: formUnreserved) ?? text)
+        .replacingOccurrences(of: " ", with: "+")
 }

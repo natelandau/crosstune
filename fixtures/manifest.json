@@ -361,13 +361,17 @@
     "link-detection": {
       "sources": [
         "api/src/crosstune/links/detect.py",
-        "web/src/features/links/detect.ts"
+        "web/src/features/links/detect.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/ProviderDetection.swift"
       ],
       "readers": [
         "api/tests/test_link_detection_shared.py",
-        "web/src/features/links/detect.shared.test.ts"
+        "web/src/features/links/detect.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedLinkDetectionCases.swift"
       ],
-      "apple_suites": []
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedLinkDetectionCases"
+      ]
     },
     "link-metadata": {
       "sources": [
