@@ -133,23 +133,13 @@ public final class MapKitNearbySearch: NearbySearch {
 
     public required init() {}
 
-    // Only the deprecated placemark carries the US state code the name rule needs, and the
-    // street on its own; nothing that replaces it does.
-    @diagnose(DeprecatedDeclaration, as: ignored)
     public func places(near center: Coordinate, radiusM: Double, limit: Int) async throws -> [NearbyPlace] {
         let request = MKLocalPointsOfInterestRequest(
             center: center.clCoordinate, radius: radiusM)
         request.pointOfInterestFilter = MKPointOfInterestFilter(including: Self.venues)
         let items = try await MKLocalSearch(request: request).start().mapItems
         let found = items.compactMap { item -> (NearbyPlace, Double)? in
-            let placemark = item.placemark
-            let street = placemark.postalAddress?.street.replacingOccurrences(of: "\n", with: ", ")
-            guard
-                let saved = PlaceNames.savedLocation(
-                    name: item.name, isPointOfInterest: true, street: street, locality: placemark.locality,
-                    subLocality: placemark.subLocality, formattedAddress: item.address?.fullAddress,
-                    administrativeAreaCode: placemark.administrativeArea, countryCode: placemark.isoCountryCode,
-                    country: placemark.country)
+            guard let saved = PlaceNames.savedLocation(PlaceAddress(item), isPointOfInterest: true)
             else { return nil }
             let point = item.location.coordinate
             let place = NearbyPlace(

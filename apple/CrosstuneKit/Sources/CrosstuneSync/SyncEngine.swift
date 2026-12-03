@@ -376,13 +376,6 @@ public final class SyncEngine {
         try await api.refreshBilling()
     }
 
-    /// The place at `point` as the server names it, or nil when offline, when there is none,
-    /// or when the lookup fails.
-    public func reversePlace(at point: Coordinate) async -> ReversedPlace? {
-        guard !isOffline() else { return nil }
-        return try? await api.reversePlace(lat: point.lat, lon: point.lon)
-    }
-
     /// Searches `providers` for recordings matching `q`. Never throws: a rate limit is told
     /// apart from every other failure, so the musician learns how long to wait.
     public func searchRecordings(q: String, providers: [String], country: String) async -> RecordingSearchOutcome {

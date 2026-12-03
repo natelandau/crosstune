@@ -1,5 +1,5 @@
+import CrosstuneCommands
 import CrosstuneStore
-import CrosstuneSync
 import Foundation
 import Observation
 

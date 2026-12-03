@@ -391,12 +391,16 @@
     },
     "place-names": {
       "sources": [
-        "api/src/crosstune/places/names.py"
+        "api/src/crosstune/places/names.py",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceNames.swift"
       ],
       "readers": [
-        "api/tests/test_place_names_shared.py"
+        "api/tests/test_place_names_shared.py",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedPlaceNameCases.swift"
       ],
-      "apple_suites": []
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedPlaceNameCases"
+      ]
     }
   }
 }

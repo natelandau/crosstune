@@ -177,28 +177,12 @@ public final class MapKitPlaceSearch: PlaceSearching {
     }
 
     /// The place `item` names, named as picked, with the saved location it makes.
-    // Only the deprecated placemark carries the US state code the name rule needs, and the
-    // street on its own; nothing that replaces it does.
-    @diagnose(DeprecatedDeclaration, as: ignored)
     private static func picked(_ item: MKMapItem) -> PickedPlace? {
-        let placemark = item.placemark
-        // The postal street is the street line in the country's own order, as the API's
-        // `fullThoroughfare` is.
-        let street = placemark.postalAddress?.street.replacingOccurrences(of: "\n", with: ", ")
+        let address = PlaceAddress(item)
         let isPointOfInterest = item.pointOfInterestCategory != nil
-        guard
-            let name = PlaceNames.picked(
-                name: item.name, isPointOfInterest: isPointOfInterest, street: street,
-                locality: placemark.locality, subLocality: placemark.subLocality,
-                formattedAddress: item.address?.fullAddress, administrativeAreaCode: placemark.administrativeArea,
-                countryCode: placemark.isoCountryCode, country: placemark.country)
-        else { return nil }
+        guard let name = PlaceNames.picked(address, isPointOfInterest: isPointOfInterest) else { return nil }
         let point = item.location.coordinate
-        let saving = PlaceNames.savedLocation(
-            name: item.name, isPointOfInterest: isPointOfInterest, street: street, locality: placemark.locality,
-            subLocality: placemark.subLocality, formattedAddress: item.address?.fullAddress,
-            administrativeAreaCode: placemark.administrativeArea, countryCode: placemark.isoCountryCode,
-            country: placemark.country)
+        let saving = PlaceNames.savedLocation(address, isPointOfInterest: isPointOfInterest)
         return PickedPlace(
             place: RecordingPlace(name: name, coordinate: Coordinate(lat: point.latitude, lon: point.longitude)),
             saving: saving.map {

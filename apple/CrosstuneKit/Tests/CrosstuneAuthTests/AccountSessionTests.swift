@@ -1248,7 +1248,6 @@ final class CountingSyncAPI: SyncAPI {
     func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
         SearchResponse(groups: [])
     }
-    func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? { nil }
 
     func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
         throw URLError(.badURL)

@@ -119,20 +119,6 @@ public struct LiveSyncAPI: SyncAPI {
         }
     }
 
-    public func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
-        switch try await client.reversePlaceV1PlacesReverseGet(.init(query: .init(lat: lat, lon: lon))) {
-        case .ok(let response):
-            let place = try response.body.json
-            return ReversedPlace(name: place.name, address: place.address)
-        case .notFound: return nil
-        case .unprocessableContent: throw APIStatusError(status: 422)
-        case .tooManyRequests(let response):
-            throw APIStatusError(status: 429, retryAfterSeconds: Self.seconds(response.headers.retryAfter))
-        case .serviceUnavailable: throw APIStatusError(status: 503)
-        case .undocumented(let status, _): throw APIStatusError(status: status)
-        }
-    }
-
     public func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
         let input = Operations.UploadSlotV1RecordingsRecordingIdUploadSlotPost.Input(
             path: .init(recordingId: recordingID),

@@ -2,71 +2,53 @@ import CrosstuneCommands
 import CrosstuneVocabulary
 import Testing
 
-/// The same cases as the API's `test_place_names.py`, so every platform names a place alike.
+/// Town naming the shared cases in `fixtures/place-names` leave out: the code-point cut and a
+/// name of separators.
 struct PlaceNamesTests {
-    @Test func aUSPlaceUsesItsStateCode() {
-        let name = PlaceNames.name(
-            locality: "Galax", administrativeAreaCode: "VA", countryCode: "US", country: "United States",
-            fallback: "Galax")
-        #expect(name == "Galax, VA")
-    }
-
-    @Test func aPlaceOutsideTheUSUsesItsCountry() {
-        let name = PlaceNames.name(
-            locality: "Ennis", administrativeAreaCode: "CE", countryCode: "IE", country: "Ireland", fallback: "Ennis")
-        #expect(name == "Ennis, Ireland")
-    }
-
-    @Test func aPlaceWithoutALocalityUsesItsName() {
-        let name = PlaceNames.name(
-            locality: nil, administrativeAreaCode: nil, countryCode: "US", country: nil, fallback: "Clifftop")
-        #expect(name == "Clifftop")
-    }
-
     @Test func aNameIsCutToTheLengthTheServerStores() {
         let long = String(repeating: "é", count: 150) + " " + String(repeating: "a", count: 100)
-        let name = PlaceNames.name(
-            locality: nil, administrativeAreaCode: nil, countryCode: nil, country: nil, fallback: long)
+        let name = PlaceNames.name(PlaceAddress(name: long))
         #expect(name?.unicodeScalars.count == Vocabulary.Limits.Recording.placeName)
         let decomposed = String(repeating: "e\u{301}", count: 150)
-        let cut = PlaceNames.name(
-            locality: decomposed, administrativeAreaCode: nil, countryCode: "FR", country: "France", fallback: nil)
+        let cut = PlaceNames.name(PlaceAddress(countryCode: "FR", country: "France", locality: decomposed))
         #expect(cut?.unicodeScalars.count == Vocabulary.Limits.Recording.placeName)
         #expect(cut?.hasSuffix("e\u{301}") == true)
     }
 
     @Test func aCutNameNeverEndsInADanglingSeparator() {
         let locality = String(repeating: "a", count: Vocabulary.Limits.Recording.placeName - 1)
-        let name = PlaceNames.name(
-            locality: locality, administrativeAreaCode: "VA", countryCode: "US", country: nil, fallback: nil)
+        let name = PlaceNames.name(PlaceAddress(countryCode: "US", locality: locality, administrativeAreaCode: "VA"))
         #expect(name == locality)
     }
 
     @Test func aNameOfOnlySeparatorsIsNil() {
-        #expect(
-            PlaceNames.name(
-                locality: nil, administrativeAreaCode: nil, countryCode: nil, country: nil, fallback: ", ,") == nil)
+        #expect(PlaceNames.name(PlaceAddress(name: ", ,")) == nil)
     }
 
     @Test func nothingUsableIsNil() {
-        #expect(
-            PlaceNames.name(
-                locality: " ", administrativeAreaCode: nil, countryCode: nil, country: nil, fallback: "") == nil)
-        #expect(
-            PlaceNames.name(locality: nil, administrativeAreaCode: nil, countryCode: nil, country: nil, fallback: nil)
-                == nil)
+        #expect(PlaceNames.name(PlaceAddress(name: "", locality: " ")) == nil)
+        #expect(PlaceNames.name(PlaceAddress()) == nil)
     }
 }
 
 /// The picked-name rule the API applies to web search suggestions in `places/names.py`.
 struct PickedPlaceNamesTests {
+    private func place(
+        _ name: String?, street: String? = nil, locality: String?, area: String? = nil, code: String? = "US",
+        country: String? = "United States"
+    ) -> PlaceAddress {
+        PlaceAddress(
+            name: name, countryCode: code, country: country, fullThoroughfare: street, locality: locality,
+            administrativeAreaCode: area)
+    }
+
     private func picked(
         _ name: String?, poi: Bool = false, street: String? = nil, locality: String?, area: String? = nil,
         code: String? = "US", country: String? = "United States"
     ) -> String? {
         PlaceNames.picked(
-            name: name, isPointOfInterest: poi, street: street, locality: locality, administrativeAreaCode: area,
-            countryCode: code, country: country)
+            place(name, street: street, locality: locality, area: area, code: code, country: country),
+            isPointOfInterest: poi)
     }
 
     @Test func aNamedPlaceKeepsItsNameAndAddress() {
@@ -120,56 +102,54 @@ struct PickedPlaceNamesTests {
     @Test func aPlaceIsNamedByItsMailingAddressTown() {
         // Apple Maps puts every borough's locality at New York and the borough the mail names in
         // its sub-locality.
-        let eastern = PlaceNames.picked(
-            name: "200 Eastern Pkwy", isPointOfInterest: false, street: "200 Eastern Pkwy", locality: "New York",
-            subLocality: "Brooklyn",
-            formattedAddress: "200 Eastern Pkwy, Brooklyn, NY  11238, United States", administrativeAreaCode: "NY",
-            countryCode: "US",
-            country: "United States")
-        #expect(eastern == "200 Eastern Pkwy, Brooklyn, NY")
-        let boosters = PlaceNames.picked(
-            name: "Brooklyn Boosters Club", isPointOfInterest: true, street: "646 E Patapsco Ave",
-            locality: "Baltimore", subLocality: "Brooklyn",
-            formattedAddress: "646 E Patapsco Ave, Brooklyn, MD  21225, United States", administrativeAreaCode: "MD",
-            countryCode: "US", country: "United States")
-        #expect(boosters == "Brooklyn Boosters Club, 646 E Patapsco Ave, Brooklyn, MD")
+        let eastern = PlaceAddress(
+            name: "200 Eastern Pkwy", countryCode: "US", country: "United States",
+            formattedAddressLines: ["200 Eastern Pkwy", "Brooklyn, NY  11238", "United States"],
+            fullThoroughfare: "200 Eastern Pkwy", subLocality: "Brooklyn", locality: "New York",
+            administrativeAreaCode: "NY")
+        #expect(PlaceNames.picked(eastern, isPointOfInterest: false) == "200 Eastern Pkwy, Brooklyn, NY")
+        let boosters = PlaceAddress(
+            name: "Brooklyn Boosters Club", countryCode: "US", country: "United States",
+            formattedAddressLines: ["646 E Patapsco Ave", "Brooklyn, MD  21225", "United States"],
+            fullThoroughfare: "646 E Patapsco Ave", subLocality: "Brooklyn", locality: "Baltimore",
+            administrativeAreaCode: "MD")
+        #expect(
+            PlaceNames.picked(boosters, isPointOfInterest: true)
+                == "Brooklyn Boosters Club, 646 E Patapsco Ave, Brooklyn, MD")
     }
 
     @Test func aNeighborhoodTheMailingAddressSkipsIsNotTheTown() {
-        let name = PlaceNames.picked(
-            name: "200 Larkin St", isPointOfInterest: false, street: "200 Larkin St", locality: "San Francisco",
-            subLocality: "Tenderloin",
-            formattedAddress: "200 Larkin St, San Francisco, CA  94102, United States", administrativeAreaCode: "CA",
-            countryCode: "US",
-            country: "United States")
-        #expect(name == "200 Larkin St, San Francisco, CA")
-        let unknown = PlaceNames.name(
-            locality: "New York", subLocality: "Brooklyn", formattedAddress: nil, administrativeAreaCode: "NY",
-            countryCode: "US", country: "United States", fallback: nil)
-        #expect(unknown == "New York, NY")
+        let larkin = PlaceAddress(
+            name: "200 Larkin St", countryCode: "US", country: "United States",
+            formattedAddressLines: ["200 Larkin St", "San Francisco, CA  94102", "United States"],
+            fullThoroughfare: "200 Larkin St", subLocality: "Tenderloin", locality: "San Francisco",
+            administrativeAreaCode: "CA")
+        #expect(PlaceNames.picked(larkin, isPointOfInterest: false) == "200 Larkin St, San Francisco, CA")
+        let unknown = PlaceAddress(
+            countryCode: "US", country: "United States", subLocality: "Brooklyn", locality: "New York",
+            administrativeAreaCode: "NY")
+        #expect(PlaceNames.name(unknown) == "New York, NY")
     }
 
     @Test func aVenueSavesItsOwnNameWithItsAddressBelow() {
         let saved = PlaceNames.savedLocation(
-            name: "Jalopy Theatre", isPointOfInterest: true, street: "315 Columbia St", locality: "Brooklyn",
-            administrativeAreaCode: "NY", countryCode: "US", country: "United States")
+            place("Jalopy Theatre", street: "315 Columbia St", locality: "Brooklyn", area: "NY"),
+            isPointOfInterest: true)
         #expect(saved?.name == "Jalopy Theatre")
         #expect(saved?.address == "315 Columbia St, Brooklyn, NY")
     }
 
     @Test func aStreetAddressSavesTheAddressAsItsName() {
         let saved = PlaceNames.savedLocation(
-            name: "1038 Center St", isPointOfInterest: false, street: "1038 Center St", locality: "Newton",
-            administrativeAreaCode: "MA", countryCode: "US", country: "United States")
+            place("1038 Center St", street: "1038 Center St", locality: "Newton", area: "MA"), isPointOfInterest: false)
         #expect(saved?.name == "1038 Center St, Newton, MA")
         #expect(saved?.address == nil)
     }
 
     @Test func aTownSavesNothing() {
         #expect(
-            PlaceNames.savedLocation(
-                name: "New York", isPointOfInterest: false, street: nil, locality: "New York",
-                administrativeAreaCode: "NY", countryCode: "US", country: "United States") == nil)
+            PlaceNames.savedLocation(place("New York", locality: "New York", area: "NY"), isPointOfInterest: false)
+                == nil)
     }
 
     @Test func aLongNameIsCutWithoutADanglingSeparatorOrASplitCharacter() {

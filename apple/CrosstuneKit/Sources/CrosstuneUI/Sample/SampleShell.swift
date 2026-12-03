@@ -141,9 +141,6 @@
         func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
             throw URLError(.notConnectedToInternet)
         }
-        func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
-            throw URLError(.notConnectedToInternet)
-        }
         func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
             throw URLError(.notConnectedToInternet)
         }

@@ -191,11 +191,6 @@ final class FakeSyncAPI: SyncAPI {
         return SearchResponse(groups: searchGroups)
     }
 
-    func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
-        if let failure { throw failure }
-        return nil
-    }
-
     // MARK: Transfers
 
     /// Every transfer request in order, as `slot r1`, `token-confirm r1 token-r1`, `url r1`, `get r1`,

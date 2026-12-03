@@ -24,9 +24,6 @@ private struct SilentSyncAPI: SyncAPI {
     func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
         throw URLError(.badURL)
     }
-    func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
-        throw URLError(.badURL)
-    }
     func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
         throw URLError(.badURL)
     }
