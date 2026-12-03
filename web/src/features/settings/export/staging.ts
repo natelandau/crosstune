@@ -163,18 +163,21 @@ async function openStagingAfterSweep(plannedBytes: number): Promise<ExportStagin
 /**
  * Run an export that fetches files of `fetchedSizes` (null for an unknown size), handing `run`
  * the reader that stages each one on disk. Staging opens only when something is fetched. A
- * failed or abandoned export discards its staged files; a finished one keeps them for its
- * download.
+ * failed or abandoned export discards its staged files, and so does one whose result
+ * `holdsStagedFiles` says holds none; any other finished export keeps them for its download.
  */
 export async function withExportStaging<T>(
   fetchedSizes: readonly (number | null)[],
   run: (readBody?: ReadBody) => Promise<T>,
   open: (plannedBytes: number) => Promise<ExportStaging | null> = openStagingAfterSweep,
+  holdsStagedFiles: (result: T) => boolean = () => true,
 ): Promise<T> {
   const plannedBytes = fetchedSizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
   const staging = fetchedSizes.length > 0 ? await open(plannedBytes) : null
   try {
-    return await run(staging?.stage)
+    const result = await run(staging?.stage)
+    if (!holdsStagedFiles(result)) await staging?.discard()
+    return result
   } catch (error) {
     await staging?.discard()
     throw error

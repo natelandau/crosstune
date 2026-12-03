@@ -70,7 +70,12 @@ export async function gatherRecordings(
   const fetchedSizes = items
     .filter(({ readiness }) => readiness.kind === 'fetch')
     .map(({ view }) => view.recording.playback_bytes)
-  return withExportStaging(fetchedSizes, (readBody) => gatherInto(readBody), openStaging)
+  return withExportStaging(
+    fetchedSizes,
+    (readBody) => gatherInto(readBody),
+    openStaging,
+    ({ fetched }) => fetched > 0,
+  )
 
   async function gatherInto(readBody?: ReadBody): Promise<ExportResult> {
     const total = items.filter(({ readiness }) => readiness.kind !== 'blocked').length
