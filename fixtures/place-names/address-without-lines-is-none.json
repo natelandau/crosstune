@@ -1,0 +1,15 @@
+{
+  "description": "A place without formatted lines has no address.",
+  "input": {
+    "place": {
+      "countryCode": "US"
+    },
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": null,
+    "pin_address": null,
+    "pin_name": null
+  }
+}

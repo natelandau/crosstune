@@ -1,0 +1,20 @@
+{
+  "description": "Outside the US a neighborhood ends with the country.",
+  "input": {
+    "place": {
+      "country": "Ireland",
+      "countryCode": "IE",
+      "structuredAddress": {
+        "locality": "Dublin",
+        "subLocality": "Ranelagh"
+      }
+    },
+    "accuracy_m": 200,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "Ranelagh, Dublin, Ireland",
+    "pin_address": null,
+    "pin_name": "Dublin, Ireland"
+  }
+}

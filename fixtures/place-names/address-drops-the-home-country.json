@@ -1,0 +1,26 @@
+{
+  "description": "An address in the account's country leaves the country out.",
+  "input": {
+    "place": {
+      "country": "Germany",
+      "countryCode": "DE",
+      "structuredAddress": {
+        "postCode": "10115",
+        "locality": "Berlin",
+        "fullThoroughfare": "Hauptstrasse 5"
+      },
+      "formattedAddressLines": [
+        "Hauptstrasse 5",
+        "10115 Berlin",
+        "Germany"
+      ]
+    },
+    "accuracy_m": null,
+    "home_country_code": "DE"
+  },
+  "expected": {
+    "recording_name": "Hauptstrasse 5, Berlin, Germany",
+    "pin_address": "Hauptstrasse 5, Berlin",
+    "pin_name": "Hauptstrasse 5, Berlin, Germany"
+  }
+}

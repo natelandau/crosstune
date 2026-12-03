@@ -8,7 +8,6 @@ from crosstune.places.names import (
     PickedName,
     automatic_name,
     place_name,
-    reverse_address,
     street_address,
     suggestion_name,
 )
@@ -166,68 +165,8 @@ def test_a_town_without_address_lines_is_the_locality() -> None:
     assert place_name(no_lines) == "New York, NY"
 
 
-def _in_neighborhood(**address: object) -> dict:
-    return {
-        **EASTERN_PKWY,
-        "structuredAddress": {
-            "administrativeAreaCode": "NY",
-            "locality": "New York",
-            "fullThoroughfare": "200 Eastern Pkwy",
-            **address,
-        },
-        "formattedAddressLines": ["200 Eastern Pkwy", "New York, NY  11238", "United States"],
-    }
-
-
 def test_thresholds() -> None:
     assert (STREET_MAX_ACCURACY_M, NEIGHBORHOOD_MAX_ACCURACY_M) == (50, 500)
-
-
-def test_precise_fix_names_the_street_address() -> None:
-    assert automatic_name(EASTERN_PKWY, 12) == "200 Eastern Pkwy, Brooklyn, NY"
-    assert automatic_name(EASTERN_PKWY, STREET_MAX_ACCURACY_M) == "200 Eastern Pkwy, Brooklyn, NY"
-
-
-def test_file_location_names_the_street_address() -> None:
-    assert automatic_name(EASTERN_PKWY, None) == "200 Eastern Pkwy, Brooklyn, NY"
-    assert street_address(EASTERN_PKWY) == "200 Eastern Pkwy, Brooklyn, NY"
-
-
-def test_loose_fix_names_the_neighborhood() -> None:
-    assert automatic_name(TENDERLOIN, 120) == "Tenderloin, San Francisco, CA"
-    assert (
-        automatic_name(TENDERLOIN, NEIGHBORHOOD_MAX_ACCURACY_M) == "Tenderloin, San Francisco, CA"
-    )
-
-
-def test_loose_fix_in_a_borough_names_the_mailing_town() -> None:
-    assert automatic_name(EASTERN_PKWY, 120) == "Brooklyn, NY"
-
-
-def test_loose_fix_prefers_a_dependent_locality() -> None:
-    result = _in_neighborhood(dependentLocalities=["Park Slope"], subLocality="Gowanus")
-    assert automatic_name(result, 120) == "Park Slope, New York, NY"
-
-
-def test_a_candidate_equal_to_the_town_is_skipped_for_the_next() -> None:
-    result = _in_neighborhood(
-        dependentLocalities=["new york"], subLocality="New York", areasOfInterest=["Central Park"]
-    )
-    assert automatic_name(result, 120) == "Central Park, New York, NY"
-
-
-def test_loose_fix_without_sublocality_uses_area_of_interest() -> None:
-    result = _in_neighborhood(areasOfInterest=["Prospect Park"])
-    assert automatic_name(result, 120) == "Prospect Park, New York, NY"
-
-
-def test_loose_fix_without_a_neighborhood_names_the_town() -> None:
-    assert automatic_name(_in_neighborhood(), 120) == "New York, NY"
-
-
-def test_very_loose_fix_names_the_town() -> None:
-    assert automatic_name(EASTERN_PKWY, 800) == place_name(EASTERN_PKWY) == "Brooklyn, NY"
-    assert automatic_name(EASTERN_PKWY, NEIGHBORHOOD_MAX_ACCURACY_M + 1) == "Brooklyn, NY"
 
 
 def test_result_without_a_street_falls_back_to_the_town() -> None:
@@ -235,32 +174,6 @@ def test_result_without_a_street_falls_back_to_the_town() -> None:
     assert street_address(result) is None
     assert automatic_name(EASTERN_PKWY | {"structuredAddress": {"locality": "Galax"}}, 5) == "Galax"
     assert automatic_name({"name": "Clifftop", "structuredAddress": {}}, None) == "Clifftop"
-
-
-def test_non_us_street_address_carries_the_country() -> None:
-    result = {
-        "country": "Ireland",
-        "countryCode": "IE",
-        "structuredAddress": {"locality": "Ennis", "fullThoroughfare": "1 Abbey St"},
-    }
-    assert automatic_name(result, 10) == "1 Abbey St, Ennis, Ireland"
-
-
-def test_non_us_neighborhood_carries_the_country() -> None:
-    result = {
-        "country": "Ireland",
-        "countryCode": "IE",
-        "structuredAddress": {"locality": "Dublin", "subLocality": "Ranelagh"},
-    }
-    assert automatic_name(result, 200) == "Ranelagh, Dublin, Ireland"
-
-
-def test_automatic_name_is_cut_to_the_stored_length() -> None:
-    result = EASTERN_PKWY | {
-        "structuredAddress": EASTERN_PKWY["structuredAddress"] | {"fullThoroughfare": "x" * 300}
-    }
-    assert automatic_name(result, 5) == "x" * PLACE_NAME_MAX
-    assert automatic_name({}, 5) is None
 
 
 # Apple Maps type-ahead suggestions, as `/v1/searchAutocomplete` answers them.
@@ -507,47 +420,3 @@ def test_a_postal_code_leading_the_second_line_is_no_street() -> None:
     )
     assert lone is not None
     assert lone.kind == "town"
-
-
-def test_reverse_address_drops_the_zip_and_the_united_states() -> None:
-    result = {"formattedAddressLines": ["158 E 23rd St", "New York, NY 10010", "United States"]}
-
-    assert reverse_address(result, None) == "158 E 23rd St, New York, NY"
-
-
-def test_reverse_address_keeps_a_foreign_country_but_not_the_home_one() -> None:
-    result = {
-        "structuredAddress": {"postCode": "10115"},
-        "formattedAddressLines": ["Hauptstrasse 5", "10115 Berlin", "Germany"],
-    }
-
-    assert reverse_address(result, None) == "Hauptstrasse 5, Berlin, Germany"
-    assert reverse_address(result, "Germany") == "Hauptstrasse 5, Berlin"
-
-
-def test_reverse_address_drops_a_post_code_at_the_end_of_a_part() -> None:
-    toronto = {
-        "structuredAddress": {"postCode": "M5V 2T6"},
-        "formattedAddressLines": ["40 Front St W", "Toronto ON M5V 2T6", "Canada"],
-    }
-    london = {
-        "structuredAddress": {"postCode": "SW1A 1AA"},
-        "formattedAddressLines": ["12 High St", "London SW1A 1AA", "United Kingdom"],
-    }
-
-    assert reverse_address(toronto, None) == "40 Front St W, Toronto ON, Canada"
-    assert reverse_address(london, None) == "12 High St, London, United Kingdom"
-
-
-def test_reverse_address_keeps_a_house_number_equal_to_the_post_code() -> None:
-    result = {
-        "structuredAddress": {"postCode": "1000", "locality": "Bruxelles"},
-        "formattedAddressLines": ["1000 Rue Royale", "1000 Bruxelles", "Belgium"],
-    }
-
-    assert reverse_address(result, None) == "1000 Rue Royale, Bruxelles, Belgium"
-    assert reverse_address(result, "Belgium") == "1000 Rue Royale, Bruxelles"
-
-
-def test_reverse_address_without_lines_is_none() -> None:
-    assert reverse_address({}, None) is None

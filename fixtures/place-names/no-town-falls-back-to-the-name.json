@@ -1,0 +1,16 @@
+{
+  "description": "A place with no locality is named by its own name.",
+  "input": {
+    "place": {
+      "name": "Clifftop",
+      "structuredAddress": {}
+    },
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "Clifftop",
+    "pin_address": null,
+    "pin_name": "Clifftop"
+  }
+}

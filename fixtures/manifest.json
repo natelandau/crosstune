@@ -388,6 +388,15 @@
       "apple_suites": [
         "CrosstuneCommandsTests/SharedLinkMetadataCases"
       ]
+    },
+    "place-names": {
+      "sources": [
+        "api/src/crosstune/places/names.py"
+      ],
+      "readers": [
+        "api/tests/test_place_names_shared.py"
+      ],
+      "apple_suites": []
     }
   }
 }

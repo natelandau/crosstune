@@ -1,0 +1,20 @@
+{
+  "description": "A US address leaves out its ZIP code and the country.",
+  "input": {
+    "place": {
+      "countryCode": "US",
+      "formattedAddressLines": [
+        "158 E 23rd St",
+        "New York, NY 10010",
+        "United States"
+      ]
+    },
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": null,
+    "pin_address": "158 E 23rd St, New York, NY",
+    "pin_name": "158 E 23rd St, New York, NY"
+  }
+}

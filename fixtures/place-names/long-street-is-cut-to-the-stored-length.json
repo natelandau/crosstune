@@ -1,0 +1,29 @@
+{
+  "description": "A name longer than its column is cut without a dangling separator.",
+  "input": {
+    "place": {
+      "name": "200 Eastern Pkwy",
+      "country": "United States",
+      "countryCode": "US",
+      "structuredAddress": {
+        "administrativeAreaCode": "NY",
+        "locality": "New York",
+        "subLocality": "Brooklyn",
+        "postCode": "11238",
+        "fullThoroughfare": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "formattedAddressLines": [
+        "200 Eastern Pkwy",
+        "Brooklyn, NY  11238",
+        "United States"
+      ]
+    },
+    "accuracy_m": 10,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "pin_address": "200 Eastern Pkwy, Brooklyn, NY",
+    "pin_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+}

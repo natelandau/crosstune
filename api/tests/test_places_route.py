@@ -672,7 +672,10 @@ async def test_reverse_with_no_result_is_404(client, auth_headers, mock_http) ->
 async def test_reverse_names_a_point_with_only_an_address_by_its_address(
     client, auth_headers, mock_http
 ) -> None:
-    lines = {"formattedAddressLines": ["Mile Marker 12", "Coconino County, AZ", "United States"]}
+    lines = {
+        "countryCode": "US",
+        "formattedAddressLines": ["Mile Marker 12", "Coconino County, AZ", "United States"],
+    }
     mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [lines]}))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))

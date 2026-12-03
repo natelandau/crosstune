@@ -226,8 +226,8 @@ class AppleMaps:
             client: The outbound client.
             lat: Latitude in degrees.
             lon: Longitude in degrees.
-            country: The account's two-letter country code. Its name is left out of the
-                address; None or an unknown code leaves out nothing.
+            country: The account's two-letter country code. A place in that country leaves
+                the country out of its address; None leaves out only the United States.
             timeout: The per-request timeout in seconds.
 
         Returns:
@@ -242,8 +242,7 @@ class AppleMaps:
         results = _results(body)
         if not results:
             return None
-        home = country_named(country)
-        address = reverse_address(results[0], home.name if home else None)
+        address = reverse_address(results[0], home_country_code=country)
         name = reverse_name(results[0], address)
         if not name:
             return None

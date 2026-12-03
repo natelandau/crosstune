@@ -1,0 +1,28 @@
+{
+  "description": "A fix exactly at the neighborhood threshold still names the neighborhood.",
+  "input": {
+    "place": {
+      "name": "200 Larkin St",
+      "country": "United States",
+      "countryCode": "US",
+      "structuredAddress": {
+        "administrativeAreaCode": "CA",
+        "locality": "San Francisco",
+        "subLocality": "Tenderloin",
+        "fullThoroughfare": "200 Larkin St"
+      },
+      "formattedAddressLines": [
+        "200 Larkin St",
+        "San Francisco, CA 94102",
+        "United States"
+      ]
+    },
+    "accuracy_m": 500,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "Tenderloin, San Francisco, CA",
+    "pin_address": "200 Larkin St, San Francisco, CA",
+    "pin_name": "200 Larkin St, San Francisco, CA"
+  }
+}
