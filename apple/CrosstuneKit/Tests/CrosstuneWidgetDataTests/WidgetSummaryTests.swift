@@ -11,12 +11,11 @@ struct WidgetSummaryTests {
     let root = TemporaryRoot()
 
     private static let summary = WidgetSummary(
-        recordingsPlay: true,
         recordings: [
             WidgetRecording(
                 id: "r1", title: "Drowsy Maggie", isUnfiled: false,
                 recordedAt: Date(timeIntervalSince1970: 1_700_000_000),
-                recordedPrecision: .day, duration: 93)
+                recordedPrecision: .day, duration: 93, plays: false)
         ],
         lists: [
             WidgetList(
@@ -50,7 +49,7 @@ struct WidgetSummaryTests {
         case .undecodable:
             let folder = container.userFolder("user_a")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data("{\"recordingsPlay\": \"yes\"}".utf8).write(to: folder.appending(path: "widgets.json"))
+            try Data("{\"recordings\": \"none\"}".utf8).write(to: folder.appending(path: "widgets.json"))
         }
         if signedIn { try container.setCurrentUserID("user_a") }
 
@@ -65,13 +64,21 @@ struct WidgetSummaryTests {
 
     /// A file an older app wrote, before a field was added, still reads.
     @Test func aFileMissingLaterFieldsDecodesWithDefaults() throws {
-        let json = Data(#"{"recordingsPlay": true}"#.utf8)
-        let summary = try JSONDecoder().decode(WidgetSummary.self, from: json)
+        let summary = try JSONDecoder().decode(WidgetSummary.self, from: Data("{}".utf8))
         #expect(
             summary
                 == WidgetSummary(
-                    recordingsPlay: true, recordings: [], lists: [], tunerReferenceLabel: nil, recording: nil,
-                    recordingFreshUntil: nil, listPlayback: nil))
+                    recordings: [], lists: [], tunerReferenceLabel: nil, recording: nil, recordingFreshUntil: nil,
+                    listPlayback: nil))
+    }
+
+    /// Recordings an older app wrote play until the app writes which the plan holds back.
+    @Test func aRecordingWithNoPlaysFieldPlays() throws {
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.summary.recordings[0])) as? [String: Any])
+        #expect(object.removeValue(forKey: "plays") as? Bool == false)
+        let older = try JSONSerialization.data(withJSONObject: object)
+        #expect(try JSONDecoder().decode(WidgetRecording.self, from: older).plays)
     }
 
     @Test func readIsNilForAUserWithNoFile() throws {

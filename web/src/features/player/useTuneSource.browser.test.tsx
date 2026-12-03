@@ -1,5 +1,7 @@
 import { renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
 import { settingsId } from '../../commands/settings'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
@@ -8,6 +10,7 @@ import { dataProviders } from '../../test/providers'
 import {
   entitlementRow,
   linkRow,
+  oldestRecordings,
   recordingFile,
   recordingRow,
   tuneRow,
@@ -23,8 +26,15 @@ beforeEach(async () => {
   await db.tunes.put(tuneRow('t1', "Soldier's Joy"))
 })
 
-function render() {
-  return renderHook(() => useTuneSource('t1'), { wrapper: dataProviders({ db }) })
+function render(loadedRecordingId: string | null = null) {
+  const Data = dataProviders({ db })
+  return renderHook(() => useTuneSource('t1', loadedRecordingId), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <Data>
+        <PlayingRecordingsProvider>{children}</PlayingRecordingsProvider>
+      </Data>
+    ),
+  })
 }
 
 async function addRecording() {
@@ -64,12 +74,17 @@ describe('useTuneSource', () => {
     await expect.poll(() => result.current).toMatchObject({ kind: 'link', link: { id: 'L' } })
   })
 
-  it('falls back to a link on a free plan', async () => {
+  it('falls back to a link from a recording the plan does not play, unless it is loaded', async () => {
     await addRecording()
+    await db.recordings.bulkPut(oldestRecordings())
     await db.recording_links.put(linkRow('L', 't1', { provider: 'youtube' }))
     await db.entitlements.put(entitlementRow())
     const { result } = render()
     await expect.poll(() => result.current).toMatchObject({ kind: 'link', link: { id: 'L' } })
+    const loaded = render('R')
+    await expect
+      .poll(() => loaded.result.current)
+      .toMatchObject({ kind: 'recording', view: { recording: { id: 'R' } } })
   })
 
   it('passes over a pinned recording with no audio anywhere to a link', async () => {
@@ -101,9 +116,7 @@ describe('useTuneSource', () => {
     await db.recordings.put(recordingRow('R', { tune_id: 't1', state: 'uploaded' }))
     await db.recording_files.put(recordingFile('R'))
     await db.recording_links.put(linkRow('L', 't1'))
-    const { result } = renderHook(() => useTuneSource('t1', 'R'), {
-      wrapper: dataProviders({ db }),
-    })
+    const { result } = render('R')
     await expect
       .poll(() => result.current)
       .toMatchObject({ kind: 'recording', view: { recording: { id: 'R' } } })

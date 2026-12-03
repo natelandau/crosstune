@@ -22,7 +22,7 @@ public final class TemporaryDefaults: @unchecked Sendable {
     }
 
     private static var folder: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Preferences")
+        URL.libraryDirectory.appending(path: "Preferences")
     }
 
     /// The preferences daemon writes an emptied suite's file some time after the test that used

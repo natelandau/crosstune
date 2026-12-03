@@ -229,7 +229,7 @@ public struct SettingsScreen: View {
                     ImportExportSections()
                 }
                 if sections.contains(.plan) {
-                    PlanSection(plan: plan, storage: model?.storage(plan: plan))
+                    PlanSection(plan: plan, playing: planModel.playing, storage: model?.storage(plan: plan))
                 }
                 if sections.contains(.account), let session {
                     AccountSections(session: session)
@@ -479,7 +479,7 @@ public struct SettingsScreen: View {
                 ImportExportSections()
             }
             if sections.contains(.plan) {
-                PlanSection(plan: plan, storage: model?.storage(plan: plan))
+                PlanSection(plan: plan, playing: planModel.playing, storage: model?.storage(plan: plan))
             }
             if sections.contains(.account), let session {
                 // The catalog summary follows the account it counts; deleting the account stays last.

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeLockManager } from '../../../test/fakeLocks'
 import { InsufficientStorageError } from '../../../platform/storage'
 import { CAPTURE_RESERVE_BYTES } from '../../../sync/transfers'
@@ -70,9 +70,10 @@ function failingBody(first: Uint8Array, error: unknown): ReadableStream<Uint8Arr
   })
 }
 
-afterEach(async () => {
-  await clearExportStaging()
-})
+// Another test file in the same browser page may have left folders in the private file system.
+beforeEach(clearExportStaging)
+
+afterEach(clearExportStaging)
 
 describe('openExportStaging', () => {
   it('stages a body to disk and returns its bytes with the response type', async () => {

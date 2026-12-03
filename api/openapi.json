@@ -369,6 +369,14 @@
             ],
             "title": "Deleted At"
           },
+          "free_quota_bytes": {
+            "title": "Free Quota Bytes",
+            "type": "integer"
+          },
+          "free_recording_limit": {
+            "title": "Free Recording Limit",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -514,6 +522,8 @@
           "paid_grants",
           "withdraw_until",
           "withdrawal_used",
+          "free_recording_limit",
+          "free_quota_bytes",
           "recording_notice_seen_at",
           "trial_reminder_seen_at",
           "trial_end_seen_at"
@@ -1884,7 +1894,7 @@
           },
           "type": {
             "default": "about:blank",
-            "description": "`about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the addition needs Premium), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).",
+            "description": "`about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the free plan does not allow the addition), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).",
             "title": "Type",
             "type": "string"
           }
@@ -6001,7 +6011,7 @@
     },
     "/v1/recordings/{recording_id}/retry": {
       "post": {
-        "description": "Process a failed recording again: transcode its file, cut a piece, or fetch an import.\n\nA piece of a split that was never cut goes back to its parent's split job, or is a\nconflict once the parent no longer holds its audio. An import whose file never\narrived is fetched again, or fails at once when its address is not one the server\nimports from. Any other recording whose uploaded object is gone is uploaded again\nthrough a new slot; this route only re-runs the transcode. Fetching an import again\nneeds Premium; a transcode does not. Repeating the call changes nothing.",
+        "description": "Process a failed recording again: transcode its file, cut a piece, or fetch an import.\n\nA piece of a split that was never cut goes back to its parent's split job, or is a\nconflict once the parent no longer holds its audio. An import whose file never\narrived is fetched again, or fails at once when its address is not one the server\nimports from. Any other recording whose uploaded object is gone is uploaded again\nthrough a new slot; this route only re-runs the transcode. A recording with no\nplayback file is refused when the plan has no room for it. Repeating the call changes\nnothing.",
         "operationId": "retry_v1_recordings__recording_id__retry_post",
         "parameters": [
           {
@@ -6534,7 +6544,7 @@
     },
     "/v1/scans/{scan_id}/upload-slot": {
       "post": {
-        "description": "A presigned PUT for one scan's image, once the file cap, the plan, and its quota allow it.",
+        "description": "A presigned PUT for one scan's image, once the file cap and its quota allow it.",
         "operationId": "upload_slot_v1_scans__scan_id__upload_slot_post",
         "parameters": [
           {

@@ -53,6 +53,8 @@ struct RepeatBadge: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: maxTextWidth)
             }
+            // The player's bar has no room for a narrower, taller chip.
+            .fixedSize(horizontal: true, vertical: false)
             Button(PracticeText.repeatLoop(name), systemImage: "repeat", action: stopRepeating)
                 .contentMask()
                 .labelStyle(.iconOnly)

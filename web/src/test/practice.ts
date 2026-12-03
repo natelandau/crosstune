@@ -20,7 +20,7 @@ const RECORDINGS = destination('recordings')
 
 export const PHONE = { width: 390, height: 844 }
 export const WIDE = { width: 1280, height: 800 }
-export const RECORDING_LABEL = 'Fast take'
+export const RECORDING_LABEL = 'Fast recording'
 
 export interface PracticeSeed {
   /** The server has the recording too. */

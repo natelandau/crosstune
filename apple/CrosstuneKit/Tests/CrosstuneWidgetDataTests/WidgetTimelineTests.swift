@@ -13,7 +13,7 @@ struct WidgetTimelineTests {
 
     private static func summary(recordingFreshUntil: Date?) -> WidgetSummary {
         WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: [], tunerReferenceLabel: nil, recording: recording,
+            recordings: [], lists: [], tunerReferenceLabel: nil, recording: recording,
             recordingFreshUntil: recordingFreshUntil, listPlayback: playback)
     }
 

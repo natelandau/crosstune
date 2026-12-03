@@ -29,15 +29,16 @@ public struct PlaylistEntry: Sendable {
 }
 
 /// Sorts a list's tunes into those a playlist plays and those it skips.
-/// `recordingsPlay` false plays no recording, as on a free plan.
+/// Only recordings that `playing` plays count.
 public func playlistReport(
-    entries: [PlaylistEntry], playFirst: String, fullTracks: Bool, online: Bool, recordingsPlay: Bool = true
+    entries: [PlaylistEntry], playFirst: String, fullTracks: Bool, online: Bool,
+    playing: PlayingRecordings = .unknown
 ) -> PlaylistReport {
     var report = PlaylistReport(playable: [], total: entries.count)
     for entry in entries {
         let source = playlistSource(
             userTune: entry.userTune, recordings: entry.recordings, playable: entry.playable, links: entry.links,
-            playFirst: playFirst, fullTracks: fullTracks, online: online, recordingsPlay: recordingsPlay)
+            playFirst: playFirst, fullTracks: fullTracks, online: online, playing: playing)
         if source != nil { report.playable.append(entry.userTune.tuneID) }
     }
     return report

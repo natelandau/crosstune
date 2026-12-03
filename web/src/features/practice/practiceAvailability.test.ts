@@ -16,13 +16,13 @@ const ready = recordingRow('r1', {
 describe('trimDisabledReason', () => {
   it('blocks trim while the recording is still capturing', () => {
     const file = recordingFile('r1', { local_state: 'capturing' })
-    expect(trimDisabledReason(ready, file, null, 'held')).toBe(TRIM_WHILE_RECORDING)
+    expect(trimDisabledReason(ready, file, null, 'held', true)).toBe(TRIM_WHILE_RECORDING)
   })
 
   it("reads a piece's own file for capturing, never its parent's it plays from", () => {
     const piece = recordingRow('r2', { split_from_id: 'r1', state: 'processing' })
     const parentFile = recordingFile('r1', { local_state: 'capturing' })
-    expect(trimDisabledReason(piece, parentFile, null, 'held')).not.toBe(TRIM_WHILE_RECORDING)
+    expect(trimDisabledReason(piece, parentFile, null, 'held', true)).not.toBe(TRIM_WHILE_RECORDING)
     expect(practiceBlock(piece, parentFile, 'held', true)).toBeUndefined()
   })
 
@@ -34,16 +34,16 @@ describe('trimDisabledReason', () => {
       bytes: 501,
     })
     const limits = { max_file_bytes: 500, split_parent_max_file_bytes: 2_000 }
-    expect(trimDisabledReason(pending, large, limits, 'unavailable')).toBe(MUST_SPLIT)
-    expect(trimDisabledReason(pending, large, null, 'unavailable')).not.toBe(MUST_SPLIT)
+    expect(trimDisabledReason(pending, large, limits, 'unavailable', true)).toBe(MUST_SPLIT)
+    expect(trimDisabledReason(pending, large, null, 'unavailable', true)).not.toBe(MUST_SPLIT)
   })
 
   it('blocks trim offline when this device has no audio', () => {
-    expect(trimDisabledReason(ready, undefined, null, 'offline')).toBe(OFFLINE)
+    expect(trimDisabledReason(ready, undefined, null, 'offline', true)).toBe(OFFLINE)
   })
 
   it('allows trim on held audio with a known length', () => {
-    expect(trimDisabledReason(ready, recordingFile('r1'), null, 'held')).toBeUndefined()
+    expect(trimDisabledReason(ready, recordingFile('r1'), null, 'held', true)).toBeUndefined()
   })
 })
 

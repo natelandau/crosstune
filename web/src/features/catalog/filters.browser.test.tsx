@@ -165,7 +165,7 @@ const PHONE = FRAMES[0][1]
 const mountPhone = (db: CrosstuneDb) =>
   renderApp({ path: '/catalog', db, frame: PHONE, density: 'touch', launcher: { open: () => {} } })
 const barButton = (name: string) =>
-  page.elementLocator(rootBar()!).getByRole('button', { name, exact: true })
+  page.getByCss('[data-root-bar]').getByRole('button', { name, exact: true })
 
 it("the bar's Filters button opens the sheet and names what is set on the phone", async () => {
   const db = openTestDb()

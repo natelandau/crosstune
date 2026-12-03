@@ -14,10 +14,13 @@ package struct RemoveFilterCapsule: View {
     package static let insertion = AnyTransition.move(edge: .leading).combined(with: .opacity)
 
     package let label: String
+    package let author: RowTextAuthor
     package let action: () -> Void
 
-    package init(label: String, action: @escaping () -> Void) {
+    /// `author` is who worded the value, which limits its lines at the accessibility text sizes.
+    package init(label: String, author: RowTextAuthor = .app, action: @escaping () -> Void) {
         self.label = label
+        self.author = author
         self.action = action
     }
 
@@ -38,7 +41,7 @@ package struct RemoveFilterCapsule: View {
             .accessibilityLabel(Self.name(label))
         #else
             Chip(.removable, action: action) {
-                Text(label).contentMask()
+                Text(label).contentMask().rowLineLimit(author)
             }
             .accessibilityLabel(Self.name(label))
         #endif

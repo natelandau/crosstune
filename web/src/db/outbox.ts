@@ -1,12 +1,15 @@
 import * as Sentry from '@sentry/react'
 import Dexie from 'dexie'
 import { CASCADING_TABLES, MAX_CASCADED_ROWS } from '../api/vocabulary'
+import { readSendingRoom } from '../billing/playingRecordings'
+import { compareCreation } from '../sync/timestamps'
 import { getLocalOnlyRows } from './meta'
 import type { CrosstuneDb } from './schema'
 import {
   isEventTable,
-  isPremiumTable,
+  isFileTable,
   rowKey,
+  type LocalRecording,
   type OutboxEntry,
   type RowRef,
   type TableName,
@@ -138,37 +141,106 @@ export function dependentRecordingId(entry: OutboxEntry): string | null {
 }
 
 /**
- * The oldest queued changes first, at most `limit`. While not `premium`, a recording's or scan's
- * upsert the server refused for Premium stays out; so does any upsert of a row in `skip`. Every
- * upsert that names a recording left out stays out with it, since the server refuses it without
- * that recording. A delete always goes, so a local-only row never blocks its own removal. An
- * entry whose row key is in `holdBack` stays out, delete or not.
+ * The recordings among `heldIds` that a push leaves unsent: on a free plan, all but the oldest that
+ * fit beside the server's recordings, and none when `recordingLimit` is null. A split piece, and a
+ * recording with a `split_id`, wait for Premium and use no room. Call inside the transaction that
+ * reads the batch.
+ */
+async function heldRecordingsWithoutRoom(
+  db: CrosstuneDb,
+  heldIds: ReadonlySet<string>,
+  recordingLimit: number | null,
+): Promise<string[]> {
+  if (recordingLimit === null) return []
+  // A held scan has no recordings row, so it is never left out here.
+  const held = (await db.recordings.bulkGet([...heldIds])).filter((row) => row !== undefined)
+  // The room reads every recording, and most pushes hold none.
+  if (held.length === 0) return []
+  const room = await readSendingRoom(db, recordingLimit)
+  const waitsForPremium = (row: LocalRecording) => row.split_from_id != null || row.split_id != null
+  const sendable = held.filter((row) => !waitsForPremium(row)).sort(compareCreation)
+  return [...held.filter(waitsForPremium), ...sendable.slice(room)].map((row) => row.id)
+}
+
+/** The held recordings and scans, by whether the next push sends them. */
+export interface HeldRows {
+  sendable: ReadonlySet<string>
+  waiting: ReadonlySet<string>
+}
+
+/**
+ * Sort the held rows by what the next push does with them under the plan's `recordingLimit`, null
+ * without one. Compare two reads to learn whether a change to the plan or the rows lets a waiting one
+ * go.
+ */
+export async function readHeldRows(
+  db: CrosstuneDb,
+  recordingLimit: number | null,
+): Promise<HeldRows> {
+  return db.transaction('r', db.meta, db.outbox, db.recordings, async () => {
+    const sendable = await getLocalOnlyRows(db)
+    const waiting = new Set(await heldRecordingsWithoutRoom(db, sendable, recordingLimit))
+    for (const id of waiting) sendable.delete(id)
+    return { sendable, waiting }
+  })
+}
+
+/**
+ * The oldest queued changes first, at most `limit`. `recordingLimit` is the plan's, null without
+ * one. The room it leaves beside the server's recordings is read with the batch, so a recording the
+ * server just took uses its place: the held recordings past it stay out, and held scans go. Any
+ * upsert of a row in `skip` stays out too, but keeps the place it holds in that room, so a newer
+ * recording never passes an older one. Every upsert that names a recording left out stays
+ * out with it, since the server refuses it without that recording. A delete always goes, so a
+ * local-only row never blocks its own removal. An entry whose row key is in `holdBack` stays out,
+ * delete or not.
  */
 export async function pendingBatch(
   db: CrosstuneDb,
   limit = PUSH_BATCH_SIZE,
   {
-    premium,
+    recordingLimit,
     skip,
     holdBack = new Set(),
-  }: { premium: boolean; skip?: ReadonlySet<string>; holdBack?: ReadonlySet<string> } = {
-    premium: true,
-  },
+  }: {
+    recordingLimit: number | null
+    skip?: ReadonlySet<string>
+    holdBack?: ReadonlySet<string>
+  } = { recordingLimit: null },
 ): Promise<OutboxEntry[]> {
   // One read, so the holds and the queue it filters agree.
-  return db.transaction('r', db.meta, db.outbox, async () => {
+  return db.transaction('r', db.meta, db.outbox, db.recordings, async () => {
     const left = new Set(skip)
-    if (!premium) for (const id of await getLocalOnlyRows(db)) left.add(id)
+    for (const id of (await readHeldRows(db, recordingLimit)).waiting) left.add(id)
     const entries = db.outbox.orderBy('seq')
     if (left.size === 0 && holdBack.size === 0) return entries.limit(limit).toArray()
     return entries
       .filter((entry) => {
         if (holdBack.has(rowKey(entry.table, entry.row_id))) return false
-        const localOnlyId = isPremiumTable(entry.table) ? entry.row_id : dependentRecordingId(entry)
+        const localOnlyId = isFileTable(entry.table) ? entry.row_id : dependentRecordingId(entry)
         return entry.op === 'delete' || localOnlyId === null || !left.has(localOnlyId)
       })
       .limit(limit)
       .toArray()
+  })
+}
+
+/**
+ * Whether every change `countUnsentChanges` counts waits for room on the free plan: a held
+ * recording, or a row that names one. False when there is none.
+ */
+export async function unsentChangesAreHeldRecordings(db: CrosstuneDb): Promise<boolean> {
+  return db.transaction('r', db.meta, db.outbox, async () => {
+    const held = await getLocalOnlyRows(db)
+    const changes = await db.outbox.filter((entry) => !isEventTable(entry.table)).toArray()
+    return (
+      changes.length > 0 &&
+      changes.every((entry) => {
+        if (entry.op === 'delete') return false
+        const id = entry.table === 'recordings' ? entry.row_id : dependentRecordingId(entry)
+        return id !== null && held.has(id)
+      })
+    )
   })
 }
 

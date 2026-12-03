@@ -1,4 +1,4 @@
-"""Create and change grants: the trials and comps the server issues, and paid ones synced from the billing provider.
+"""Create and change grants: the comps the server issues, and paid ones synced from the billing provider.
 
 Each mutating function leaves calling `refresh_entitlement` to its caller.
 """
@@ -6,7 +6,6 @@ Each mutating function leaves calling `refresh_entitlement` to its caller.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import case, delete, false, func, or_, select, text, tuple_, update
@@ -17,11 +16,9 @@ from crosstune.vocabulary import GrantEnvironment, GrantKind, GrantPeriod, Grant
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Mapping
+    from datetime import datetime
 
     from sqlalchemy.ext.asyncio import AsyncSession
-
-    from crosstune.config import Settings
 
 # Matches the partial unique index on grants, so an upsert can target it.
 _SERVER_SOURCES = text("source in ('trial', 'comp')")
@@ -48,83 +45,25 @@ class PaidSubscription:
     period: GrantPeriod | None = None
 
 
-async def _server_grant(
-    session: AsyncSession, user_id: uuid.UUID, kind: GrantKind, source: GrantSource
-) -> Grant:
-    return (
-        await session.execute(
-            select(Grant)
-            .where(Grant.user_id == user_id, Grant.kind == kind.value, Grant.source == source.value)
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-
-
-async def _upsert_server_grant(
+async def _upsert_comp(
     session: AsyncSession,
     user_id: uuid.UUID,
     kind: GrantKind,
-    source: GrantSource,
-    *,
-    expires_at: datetime | None,
-    audit: Mapping[str, str | None] | None = None,
+    values: dict[str, datetime | str | None],
 ) -> Grant:
-    audit = audit or {"granted_by": None, "reason": None}
-    stmt = (
-        insert(Grant)
-        .values(
-            user_id=user_id, kind=kind.value, source=source.value, expires_at=expires_at, **audit
+    return (
+        await session.scalars(
+            insert(Grant)
+            .values(user_id=user_id, kind=kind.value, source=GrantSource.COMP.value, **values)
+            .on_conflict_do_update(
+                index_elements=[Grant.user_id, Grant.kind, Grant.source],
+                index_where=_SERVER_SOURCES,
+                set_={**values, "updated_at": func.now()},
+            )
+            .returning(Grant),
+            execution_options={"populate_existing": True},
         )
-        .on_conflict_do_update(
-            index_elements=[Grant.user_id, Grant.kind, Grant.source],
-            index_where=_SERVER_SOURCES,
-            set_={
-                "expires_at": expires_at,
-                **audit,
-                "updated_at": func.now(),
-            },
-        )
-    )
-    await session.execute(stmt)
-    return await _server_grant(session, user_id, kind, source)
-
-
-async def start_trial(
-    session: AsyncSession, user_id: uuid.UUID, settings: Settings, now: datetime
-) -> Grant:
-    """Give the user their one trial; an existing trial is left as it is.
-
-    The grant's `created_at` is the trial's start, which clients measure its progress from.
-    """
-    await session.execute(
-        insert(Grant)
-        .values(
-            user_id=user_id,
-            kind=GrantKind.PREMIUM.value,
-            source=GrantSource.TRIAL.value,
-            expires_at=now + timedelta(days=settings.trial_days),
-            created_at=now,
-            updated_at=now,
-        )
-        .on_conflict_do_nothing(
-            index_elements=[Grant.user_id, Grant.kind, Grant.source],
-            index_where=_SERVER_SOURCES,
-        )
-    )
-    return await _server_grant(session, user_id, GrantKind.PREMIUM, GrantSource.TRIAL)
-
-
-async def end_trial(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
-    """End the user's running trial now."""
-    await session.execute(
-        update(Grant)
-        .where(
-            Grant.user_id == user_id,
-            Grant.source == GrantSource.TRIAL.value,
-            Grant.expires_at > now,
-        )
-        .values(expires_at=now, updated_at=now)
-    )
+    ).one()
 
 
 async def sync_paid_grants(
@@ -138,9 +77,8 @@ async def sync_paid_grants(
     A subscription held by another account moves to this user, unless its grant was
     refunded: that grant stays with the account whose withdrawal refunded it, so finishing
     the withdrawal spends that account's withdrawal. A grant whose subscription is gone
-    ends now. An active paid Premium grant ends a running trial.
-    A withdrawn grant never runs past its withdrawal or renews, whatever the provider
-    still reports.
+    ends now. A withdrawn grant never runs past its withdrawal or renews, whatever the
+    provider still reports.
 
     Returns:
         The other accounts a subscription moved from, whose entitlements are now stale.
@@ -204,11 +142,6 @@ async def sync_paid_grants(
         )
         .values(expires_at=now, auto_renews=False, updated_at=now)
     )
-    if any(
-        sub.kind == GrantKind.PREMIUM and (sub.expires_at is None or sub.expires_at > now)
-        for sub in subscriptions
-    ):
-        await end_trial(session, user_id, now)
     return moved_from
 
 
@@ -224,26 +157,13 @@ async def grant_comp(
 ) -> Grant:
     """Upsert the user's comp Premium grant and make the comp add-on match `storage_addon`.
 
-    Ends any running trial, since the rest of it is not added on. Revoking the comp
-    later does not bring the trial back.
-
     Returns:
         The comp Premium grant.
     """
-    audit = {"granted_by": granted_by, "reason": reason}
-    await end_trial(session, user_id, now)
-    grant = await _upsert_server_grant(
-        session, user_id, GrantKind.PREMIUM, GrantSource.COMP, expires_at=expires_at, audit=audit
-    )
+    values = {"expires_at": expires_at, "granted_by": granted_by, "reason": reason}
+    grant = await _upsert_comp(session, user_id, GrantKind.PREMIUM, values)
     if storage_addon:
-        await _upsert_server_grant(
-            session,
-            user_id,
-            GrantKind.STORAGE_ADDON,
-            GrantSource.COMP,
-            expires_at=expires_at,
-            audit=audit,
-        )
+        await _upsert_comp(session, user_id, GrantKind.STORAGE_ADDON, values)
     else:
         await _expire_comps(session, user_id, now, kind=GrantKind.STORAGE_ADDON)
     return grant
@@ -276,47 +196,13 @@ async def revoke_comp(session: AsyncSession, user_id: uuid.UUID, now: datetime) 
     return await _expire_comps(session, user_id, now)
 
 
-async def delete_comps(session: AsyncSession, user_id: uuid.UUID) -> None:
-    """Remove the user's comp grants outright, leaving no comp for `resolve` to report.
+async def delete_server_grants(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Remove every grant the server issued the user, leaving none for `resolve` to report.
 
     For test accounts only: an operator ends a comp with `revoke_comp`, which keeps it on
     record.
     """
-    await session.execute(
-        delete(Grant).where(Grant.user_id == user_id, Grant.source == GrantSource.COMP.value)
-    )
-
-
-async def set_trial_end(
-    session: AsyncSession,
-    user_id: uuid.UUID,
-    ends_at: datetime,
-    *,
-    starts_at: datetime | None = None,
-) -> Grant:
-    """Move the end of the user's trial, and its start when `starts_at` is given.
-
-    Moving only the end lengthens or shortens the trial the user already had;
-    moving both restarts it.
-
-    Raises:
-        LookupError: The user has no trial grant.
-    """
-    grant = await session.scalar(
-        select(Grant).where(
-            Grant.user_id == user_id,
-            Grant.kind == GrantKind.PREMIUM.value,
-            Grant.source == GrantSource.TRIAL.value,
-        )
-    )
-    if grant is None:
-        msg = f"user {user_id} has no trial grant"
-        raise LookupError(msg)
-    grant.expires_at = ends_at
-    if starts_at is not None:
-        grant.created_at = starts_at
-    await session.flush()
-    return grant
+    await session.execute(delete(Grant).where(Grant.user_id == user_id, _SERVER_SOURCES))
 
 
 async def claim_pending_comp(

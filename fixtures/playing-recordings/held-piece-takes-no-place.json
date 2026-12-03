@@ -1,0 +1,64 @@
+{
+  "description": "A split piece the server has not accepted takes no place and does not play. A split piece the server has accepted counts like any recording.",
+  "input": {
+    "limit": 5,
+    "recordings": [
+      {
+        "id": "65f0e03a-4af2-483f-bc96-d819c054fd13",
+        "created_at": "2026-11-04T09:00:00.000Z",
+        "server_seq": 4,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "7d2d4002-a08f-4bb1-a0b7-73bd85eb8a37",
+        "created_at": "2026-11-01T09:00:00.000Z",
+        "server_seq": 0,
+        "deleted_at": null,
+        "state": "processing",
+        "playback_bytes": null,
+        "split_from_id": "eecc674e-49e0-4b03-a7d1-179f15b25df1"
+      },
+      {
+        "id": "bb3d5de1-035f-43c7-af5f-5be3ceca44b7",
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "server_seq": 3,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "17bf210a-5b5d-4d8e-8d1b-b2fd69e39882",
+        "created_at": "2026-11-05T09:00:00.000Z",
+        "server_seq": 5,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "6f4027f8-a7d1-4e2c-88bf-25f082c92d9f",
+        "created_at": "2026-11-02T09:00:00.000Z",
+        "server_seq": 2,
+        "deleted_at": null,
+        "state": "processing",
+        "playback_bytes": null,
+        "split_from_id": "eecc674e-49e0-4b03-a7d1-179f15b25df1"
+      }
+    ]
+  },
+  "expected": {
+    "playing": [
+      "6f4027f8-a7d1-4e2c-88bf-25f082c92d9f",
+      "bb3d5de1-035f-43c7-af5f-5be3ceca44b7",
+      "65f0e03a-4af2-483f-bc96-d819c054fd13",
+      "17bf210a-5b5d-4d8e-8d1b-b2fd69e39882"
+    ],
+    "counted": 4,
+    "room": 1,
+    "unread_plays": true
+  }
+}

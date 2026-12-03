@@ -129,6 +129,8 @@ public struct AccountSections: View {
                         run(failure: $signOutFailure) { try await session.signOut() }
                     }
                     .disabled(pending || session.isOffline)
+                    // The Settings window stays open from one user to the next.
+                    .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 }
             }
         }
@@ -155,6 +157,7 @@ public struct AccountSections: View {
                     run(failure: $signOutFailure) { try await session.signOut() }
                 }
                 .disabled(pending || session.isOffline)
+                .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 Button(DeleteAccountSheet.title, role: .destructive) { openDeleteSheet() }
                     .disabled(pending || session.isOffline)
                     .sheet(isPresented: $showsDeleteSheet) {
@@ -226,11 +229,17 @@ public struct AccountSections: View {
     private func run(failure: Binding<String?>, _ action: @escaping @MainActor () async throws -> Void) {
         pending = true
         failure.wrappedValue = nil
+        let userID = session.clerkUserID
         Task {
             defer { pending = false }
             do {
                 try await action()
             } catch {
+                // A sign-out can fail once the user is signed out, and the next one must not see it.
+                guard session.clerkUserID == userID else {
+                    Self.logger.error("Sign-out failed after the user changed: \(error, privacy: .private)")
+                    return
+                }
                 failure.wrappedValue = failureMessage(error)
             }
         }

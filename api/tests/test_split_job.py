@@ -107,7 +107,7 @@ def tones(tmp_path_factory: pytest.TempPathFactory) -> dict[int, Path]:
 
 async def _seed_ready(verify_session, store, path: Path, content_type: str, tmp_path) -> Recording:
     parent = await seed_ready(verify_session, store, path, content_type, tmp_path)
-    # A split's pieces count against the quota, which only Premium has.
+    # Only Premium splits, and the quota tests set the Premium quota.
     await grant_premium(verify_session, parent.user_id)
     await verify_session.commit()
     await verify_session.refresh(parent)

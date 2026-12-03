@@ -14,6 +14,8 @@
       "trial_starts_at": null,
       "trial_ends_at": null,
       "premium_quota_bytes": 10737418240,
+      "free_recording_limit": 5,
+      "free_quota_bytes": 100000000,
       "paid_grants": [
         {
           "source": "stripe",
@@ -27,22 +29,19 @@
       "trial_reminder_seen_at": null,
       "trial_end_seen_at": null
     },
-    "now": "2026-11-20T12:00:00.000Z",
-    "holds_recordings": false
+    "now": "2026-11-20T12:00:00.000Z"
   },
   "expected": {
     "plan": {
       "kind": "free",
       "source": null,
       "premium_ends_at": "2026-11-20T12:00:00.000Z",
-      "trial_starts_at": null,
-      "trial_ends_at": null,
-      "quota_bytes": null,
+      "quota_bytes": 100000000,
       "auto_renews": false,
       "paid_sources": [],
-      "lapse": "paid"
+      "had_premium": true,
+      "recording_limit": 5
     },
-    "due_notice": null,
     "next_change": null
   }
 }

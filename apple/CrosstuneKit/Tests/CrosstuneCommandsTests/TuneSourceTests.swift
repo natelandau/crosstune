@@ -29,20 +29,20 @@ private func userTune(recording: String? = nil, link: String? = nil) -> UserTune
 
 private func row(
     _ pin: UserTune = userTune(), recordings: [Recording] = [], links: [RecordingLink] = [],
-    playFirst: String = UserSettings.playFirstRecordings, recordingsPlay: Bool = true
+    playFirst: String = UserSettings.playFirstRecordings, playing: PlayingRecordings = .unknown
 ) -> TuneSource? {
     rowSource(
-        userTune: pin, recordings: recordings, links: links, playFirst: playFirst, recordingsPlay: recordingsPlay)
+        userTune: pin, recordings: recordings, links: links, playFirst: playFirst, playing: playing)
 }
 
 private func choice(
     _ pin: UserTune = userTune(), recordings: [Recording] = [], playable: Set<String>? = nil,
     links: [RecordingLink] = [], playFirst: String = UserSettings.playFirstRecordings, fullTracks: Bool = true,
-    online: Bool = true, recordingsPlay: Bool = true
+    online: Bool = true, playing: PlayingRecordings = .unknown
 ) -> TuneSource? {
     playlistSource(
         userTune: pin, recordings: recordings, playable: playable ?? Set(recordings.map(\.id)), links: links,
-        playFirst: playFirst, fullTracks: fullTracks, online: online, recordingsPlay: recordingsPlay)
+        playFirst: playFirst, fullTracks: fullTracks, online: online, playing: playing)
 }
 
 struct RowSourceTests {
@@ -143,19 +143,27 @@ struct RowSourceTests {
 
     @Test func aPinnedRecordingFallsBackToALinkWhileRecordingsCannotPlay() {
         let l1 = link("l1", "youtube")
-        let result = row(userTune(recording: "r1"), recordings: [rec("r1")], links: [l1], recordingsPlay: false)
+        let result = row(userTune(recording: "r1"), recordings: [rec("r1")], links: [l1], playing: .none)
         #expect(result == .link(l1))
     }
 
     @Test func recordingsAloneGiveNothingWhileRecordingsCannotPlay() {
-        #expect(row(recordings: [rec("r1")], recordingsPlay: false) == nil)
+        #expect(row(recordings: [rec("r1")], playing: .none) == nil)
         #expect(
-            row(recordings: [rec("r1")], links: [link("l1", "apple_music")], recordingsPlay: true)
+            row(recordings: [rec("r1")], links: [link("l1", "apple_music")])
                 == .recording(rec("r1")))
     }
 }
 
 struct PlaylistSourceTests {
+    @Test func aPinToARecordingPastTheLimitPassesOverToOneThatPlays() {
+        let r1 = rec("r1")
+        let r2 = rec("r2")
+        let playing = PlayingRecordings.from([r1, r2], limit: 1)
+        #expect(choice(userTune(recording: "r2"), recordings: [r2, r1], playing: playing) == .recording(r1))
+        #expect(row(userTune(recording: "r2"), recordings: [r2, r1], playing: playing) == .recording(r1))
+    }
+
     @Test func aRecordingPlaysOffline() {
         let r1 = rec("r1")
         #expect(choice(recordings: [r1], fullTracks: false, online: false) == .recording(r1))
@@ -258,15 +266,15 @@ struct PlaylistSourceTests {
 
     @Test func aPinnedRecordingFallsBackToASongWhileRecordingsCannotPlay() {
         let song = link("l1", "apple_music")
-        let result = choice(userTune(recording: "r1"), recordings: [rec("r1")], links: [song], recordingsPlay: false)
+        let result = choice(userTune(recording: "r1"), recordings: [rec("r1")], links: [song], playing: .none)
         #expect(result == .link(song))
     }
 
     @Test func skipsATuneWithOnlyRecordingsWhileRecordingsCannotPlay() {
-        #expect(choice(recordings: [rec("r1")], recordingsPlay: false) == nil)
+        #expect(choice(recordings: [rec("r1")], playing: .none) == nil)
         #expect(
-            choice(recordings: [rec("r1")], links: [link("l1", "spotify")], recordingsPlay: false) == nil)
-        #expect(choice(recordings: [rec("r1")], recordingsPlay: true) == .recording(rec("r1")))
+            choice(recordings: [rec("r1")], links: [link("l1", "spotify")], playing: .none) == nil)
+        #expect(choice(recordings: [rec("r1")]) == .recording(rec("r1")))
     }
 
     @Test func aDeletedRecordingWithNoAudioHereSkips() {

@@ -489,7 +489,7 @@ async function captureLibrary(
 }
 
 /**
- * Practice on the fixture's take, then renaming its unnamed loop, which shows the suggestion
+ * Practice on the fixture's recording, then renaming its unnamed loop, which shows the suggestion
  * chips. Practice draws in the dark scheme in every appearance, so both looks are checked.
  */
 async function capturePractice(

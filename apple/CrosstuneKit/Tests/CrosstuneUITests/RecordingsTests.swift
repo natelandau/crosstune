@@ -8,6 +8,7 @@ import CrosstuneStore
 import CrosstuneSync
 import CrosstuneTestSupport
 import CrosstuneVocabulary
+import CrosstuneWidgetData
 import Foundation
 import GRDB
 import Testing
@@ -58,7 +59,6 @@ private struct RefusingSyncAPI: SyncAPI {
     func push(_ changes: [Change]) async throws -> [PushResult] { [] }
     func pull(since: Int64) async throws -> PullPage { PullPage(rows: [], nextSince: since, hasMore: false) }
     func events(since: Int64) async throws -> EventsPage { EventsPage(rows: [], nextSince: since, hasMore: false) }
-    func recordNotice(_ notice: PlanNotice) async throws {}
     func refreshBilling() async throws {}
     func account() async throws -> AccountSummary {
         AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
@@ -155,8 +155,19 @@ struct RecordingsFilterTests {
         #expect(model.hasNoRecordings == false)
         #expect(model.unfinished.map(\.id) == ["stuck"])
         // The header counts every live recording, whatever the source or search narrows it to.
-        #expect(model.countLabel(arrangement) == RecordingsListText.recordings(3))
-        #expect(model.storage?.usedBytes == 5)
+        #expect(model.countLabel(arrangement, playing: .unknown) == RecordingsListText.recordings(3))
+        // A free account's header counts against its limit until a search narrows the list.
+        #expect(
+            model.countLabel(arrangement, playing: .from(acceptedRecordings(3), limit: 5)) == PlanText.freeCount(3, 5))
+        #expect(
+            model.countLabel(arrangement, playing: .from(acceptedRecordings(7), limit: 5))
+                == PlanText.overLimitCount(5, 7))
+        model.query = "no recording is named this"
+        let narrowed = try #require(model.arrangement(.default))
+        #expect(
+            model.countLabel(narrowed, playing: .from(acceptedRecordings(3), limit: 5))
+                == RecordingsListText.countLabel(visible: 0, total: 3))
+        #expect(model.storage(plan: .unknown)?.usedBytes == 5)
     }
 
     @Test func offersTheSitesHeldAndFiltersTheListsByTheChoice() async throws {
@@ -343,17 +354,18 @@ struct RecordingsFilterTests {
         let premium = Plan(kind: .premium, quotaBytes: 50)
         #expect(model.storage(plan: premium) == StorageUsage(usedBytes: 5, quotaBytes: 50, maxFileBytes: 4))
         #expect(model.storage(plan: .unknown)?.quotaBytes == 1_000)
-        // Free has no quota to measure against.
-        #expect(model.storage(plan: Plan(kind: .free)) == nil)
+        #expect(model.storage(plan: Plan(kind: .free, quotaBytes: 100))?.quotaBytes == 100)
     }
 
-    @Test func hidesStorageUntilTheServerSaysWhatTheQuotaIs() async throws {
+    /// A free account's report from an older server holds no quota, and its plan's still shows.
+    @Test func hidesStorageUntilSomethingSaysWhatTheQuotaIs() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try await store.setMeta(.storage, to: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
-        #expect(model.storage == nil)
+        #expect(model.storage(plan: .unknown) == nil)
+        #expect(model.storage(plan: Plan(kind: .free, quotaBytes: 100))?.quotaBytes == 100)
         #expect(model.hasNoRecordings)
     }
 
@@ -1991,7 +2003,7 @@ struct RecordingsSectionOrderTests {
             RecordingArrangement.sectionOrder(hasUnfinished: false, hasUnfiled: false, tuneCount: 0) == [.storage])
         #expect(
             RecordingArrangement.sectionOrder(
-                hasUnfinished: true, hasUnfiled: false, tuneCount: 0, narrowedToNothing: true)
+                hasUnfinished: true, hasUnfiled: false, tuneCount: 0, showsCountAlone: true)
                 == [.unfinished, .count, .storage])
     }
 
@@ -2002,7 +2014,7 @@ struct RecordingsSectionOrderTests {
                 == [])
         #expect(
             RecordingArrangement.sectionOrder(
-                hasUnfinished: false, hasUnfiled: false, tuneCount: 0, narrowedToNothing: true, showsEmptyState: true)
+                hasUnfinished: false, hasUnfiled: false, tuneCount: 0, showsCountAlone: true, showsEmptyState: true)
                 == [.count])
     }
 }
@@ -2013,34 +2025,55 @@ struct RecordingRowPremiumTests {
 
     @Test func aFreePlanDimsTheRowAndSendsItsTapToTheGate() {
         let row = RecordingRowContent(
-            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil, recordingsPlay: false)
+            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil, playing: .none)
         #expect(row.isDimmed)
         #expect(row.tap == .premium)
     }
 
-    /// A gated slot is still the row's play, so the row speaks and shows no Premium words.
+    @Test(arguments: [("r5", RecordingRowContent.Tap.play), ("r6", .premium)])
+    func theFifthRecordingPlaysAndTheSixthOffersPremium(id: String, tap: RecordingRowContent.Tap) throws {
+        let rows = acceptedRecordings(7)
+        let row = RecordingRowContent(
+            recording: try #require(rows.first { $0.id == id }), file: held, uploadLimits: nil, tuneTitle: nil,
+            playing: .from(rows, limit: 5))
+        #expect(row.tap == tap)
+        #expect(row.isDimmed == (tap == .premium))
+    }
+
+    /// A row still on show after its recording is deleted elsewhere.
+    @Test func aDeletedRecordingsRowOffersNoPremium() {
+        let recording = acceptedRecordings(1)[0]
+        let row = RecordingRowContent(
+            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil,
+            playing: .from([deleted(recording)], limit: nil))
+        #expect(row.tap == .play)
+    }
+
+    /// The row alone says it is locked, whether or not this device holds the audio. Its slot keeps
+    /// its name, and the recording the player holds is not locked.
     @MainActor
-    @Test func aFreePlanRowSpeaksAsAPlanThatPlays() {
-        let free = RecordingRowContent(
-            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil, recordingsPlay: false)
-        let plays = RecordingRowContent(
-            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil, recordingsPlay: true)
-        let names = { (row: RecordingRowContent) in
-            MediaRow(recording: row, open: {}, perform: { _ in }, onRetry: { _ in }).controlNames
+    @Test(arguments: [true, false]) func onlyALockedRowSaysLocked(downloaded: Bool) {
+        let names = { (loaded: Bool, playing: PlayingRecordings) in
+            let row = RecordingRowContent(
+                recording: recording, file: downloaded ? held : nil, uploadLimits: nil, tuneTitle: nil,
+                loaded: loaded, playing: playing)
+            #expect(row.notice == nil)
+            return MediaRow(recording: row, open: {}, perform: { _ in }, onRetry: { _ in }).controlNames
         }
-        #expect(names(free) == names(plays))
-        #expect(free.notice == nil)
+        let plays = names(false, .unknown)
+        #expect(names(false, .none) == ["\(plays[0]), \(RecordingLabels.locked)"] + plays.dropFirst())
+        #expect(names(true, .none.keeping(loaded: recording.id)) == names(true, .unknown))
     }
 
     @Test func aFreePlanStillDownloadsFromATap() {
         let row = RecordingRowContent(
-            recording: recording, file: nil, uploadLimits: nil, tuneTitle: nil, recordingsPlay: false)
+            recording: recording, file: nil, uploadLimits: nil, tuneTitle: nil, playing: .none)
         #expect(row.isDimmed == false)
         #expect(row.tap == .download)
         #expect(row.actionLabel == RecordingRowContent.download)
         let busy = RecordingRowContent(
             recording: recording, file: nil, uploadLimits: nil, tuneTitle: nil, downloading: true,
-            recordingsPlay: false)
+            playing: .none)
         #expect(busy.glyph == .downloading)
         #expect(busy.isDimmed == false)
     }
@@ -2049,13 +2082,13 @@ struct RecordingRowPremiumTests {
         let stuck = RecordingFile(id: "r1", localState: .failedUpload)
         let pending = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "pending")
         let row = RecordingRowContent(
-            recording: pending, file: stuck, uploadLimits: nil, tuneTitle: nil, recordingsPlay: false)
+            recording: pending, file: stuck, uploadLimits: nil, tuneTitle: nil, playing: .none)
         #expect(row.tap == .retry(.upload))
     }
 
     @Test func aPlanThatPlaysLeavesTheRowAsItWas() {
         let row = RecordingRowContent(
-            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil, recordingsPlay: true)
+            recording: recording, file: held, uploadLimits: nil, tuneTitle: nil)
         #expect(row.isDimmed == false)
         #expect(row.tap == .play)
     }

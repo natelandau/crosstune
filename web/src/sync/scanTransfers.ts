@@ -1,6 +1,4 @@
 import { ApiError, NetworkError } from '../api/client'
-import { scansOpen } from '../billing/plan'
-import { readPlan } from '../billing/entitlement'
 import type { SyncApi } from '../api/types'
 import { getStorage } from '../db/meta'
 import { SCAN_REFUSED_ERROR, SCAN_STORAGE_FULL_ERROR, type ScanFile, scansLive } from '../db/scans'
@@ -43,11 +41,20 @@ async function scheduleRetry(db: CrosstuneDb, id: string, cause: unknown): Promi
 async function uploadOne(db: CrosstuneDb, api: SyncApi, id: string): Promise<void> {
   const file = await db.scan_files.get(id)
   if (!file || file.origin !== 'captured') return
-  const scan = await db.scans.get(id)
+  // One read, so a push that lands between the two never looks like a refusal.
+  const { scan, pending } = await db.transaction('r', db.scans, db.outbox, async () => ({
+    scan: await db.scans.get(id),
+    pending: await pendingFor(db, 'scans', id),
+  }))
   // A tombstone that lands mid-pass is settled by the next pass's dropTombstonedScanFiles.
   if (!scan || scan.deleted_at) return
   // The row must exist on the server before it can be given a slot.
-  if (await pendingFor(db, 'scans', id)) return
+  if (pending) return
+  if (scan.server_seq === 0) {
+    // With no change queued, the server refused the row on push.
+    await settleUpload(db, id, { error: SCAN_REFUSED_ERROR })
+    return
+  }
   if (scan.state !== 'pending_upload') {
     await settleUploaded(db, id)
     return
@@ -60,7 +67,8 @@ async function uploadOne(db: CrosstuneDb, api: SyncApi, id: string): Promise<voi
       content_type: SCAN_CONTENT_TYPE,
     })
   } catch (error) {
-    // The file waits as it is for a pass under a plan the server agrees is Premium.
+    // The API contract declares a plan's 403 here. Read as an auth failure, it would end the whole
+    // pass and ask for a sign-in, so the file waits as it is.
     if (isPlanRefusal(error)) throw error
     if (error instanceof ApiError) {
       if (error.problemType === QUOTA_PROBLEM) {
@@ -73,14 +81,9 @@ async function uploadOne(db: CrosstuneDb, api: SyncApi, id: string): Promise<voi
         return
       }
       if (error.status === 404) {
-        // A scan row the server never stored was refused on push and can never be given a
-        // slot. One it did store has since been deleted there, with it or its tune; pushing
-        // it again would win over that tombstone, so wait for the pull to bring it instead.
-        if (scan.server_seq === 0) {
-          await settleUpload(db, id, { error: SCAN_REFUSED_ERROR })
-        } else {
-          await scheduleRetry(db, id, error)
-        }
+        // The server has since deleted the scan, with it or its tune. Pushing it again would
+        // win over that tombstone, so wait for the pull to bring it instead.
+        await scheduleRetry(db, id, error)
         return
       }
       if (!isRetryableRefusal(error)) {
@@ -123,10 +126,9 @@ export async function dropTombstonedScanFiles(db: CrosstuneDb): Promise<void> {
 }
 
 /**
- * Upload every captured scan whose row has reached the server, while the plan includes scans. A
- * row's own transient failure does not stop the rest of the pass; the first one is returned (null
- * when every row settled) so the caller can still fail the transfer run. Only an auth failure is
- * thrown.
+ * Upload every captured scan whose row has reached the server. A row's own transient failure does
+ * not stop the rest of the pass; the first one is returned (null when every row settled) so the
+ * caller can still fail the transfer run. Only an auth failure is thrown.
  */
 export async function scanUploadPass(
   db: CrosstuneDb,
@@ -134,7 +136,6 @@ export async function scanUploadPass(
   isStopped: () => boolean = () => false,
 ): Promise<unknown> {
   await dropTombstonedScanFiles(db)
-  if (!scansOpen(await readPlan(db, new Date()))) return null
 
   const waiting = await db.scan_files.where('origin').equals('captured').toArray()
   const storage = await getStorage(db)
@@ -161,9 +162,9 @@ export async function scanUploadPass(
     try {
       await uploadOne(db, api, file.id)
     } catch (error) {
-      // The server's plan refuses every scan alike, so the rest wait for the next pass without
-      // failing this one.
-      if (isPlanRefusal(error)) break
+      // The API contract declares a plan's 403 for a slot. Read as an auth failure, it would end the
+      // pass, so the file keeps waiting and the rest still go.
+      if (isPlanRefusal(error)) continue
       if (isAuthFailure(error)) throw error
       firstError ??= error
     }
@@ -189,16 +190,14 @@ async function storeDownloaded(db: CrosstuneDb, id: string, blob: Blob): Promise
   })
 }
 
-/** Fetch every ready scan with no local file, while the plan includes scans. Scans always
- * download, whatever keep offline says, because a scan is small and the reading view has to work
- * with no signal. */
+/** Fetch every ready scan with no local file. Scans always download, whatever keep offline says,
+ * because a scan is small and the reading view has to work with no signal. */
 export async function scanDownloadPass(
   db: CrosstuneDb,
   api: SyncApi,
   retries: DownloadRetries,
   isStopped: () => boolean = () => false,
 ): Promise<void> {
-  if (!scansOpen(await readPlan(db, new Date()))) return
   const readyScans = await db.scans.where('state').equals('ready').toArray()
   const live = await scansLive(db, readyScans)
   // A scan whose file the next pass would drop is not worth fetching.

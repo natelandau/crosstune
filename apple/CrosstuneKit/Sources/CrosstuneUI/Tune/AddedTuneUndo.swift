@@ -268,32 +268,3 @@ public final class AddedTuneUndo {
 
 /// What an Added Undo is registered against in the undo manager.
 private final class SystemUndoTarget {}
-
-extension View {
-    /// Shows the window's Added banner over this view while it is on screen. Each tab or column
-    /// that can show a new tune carries one, and only the one on screen draws it, so the banner
-    /// is announced once.
-    func addedTuneBanner() -> some View {
-        modifier(AddedTuneBanner())
-    }
-}
-
-private struct AddedTuneBanner: ViewModifier {
-    @Environment(AddedTuneUndo.self) private var added: AddedTuneUndo?
-    @State private var isShown = false
-
-    func body(content: Content) -> some View {
-        content
-            // The banner keeps its own deadline, so a tab coming back never restarts it.
-            .undoBanner(
-                Binding {
-                    isShown ? added?.undoBannerItem : nil
-                } set: {
-                    added?.undoBannerItem = $0
-                },
-                timesOut: false
-            )
-            .onAppear { isShown = true }
-            .onDisappear { isShown = false }
-    }
-}

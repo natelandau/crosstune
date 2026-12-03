@@ -73,28 +73,22 @@ struct PeriodTiles: View {
             OptionCard(isChosen: selected) {
                 period = option.period
             } content: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                        .font(.body)
-                        .foregroundStyle(selected ? AnyShapeStyle(Palette.accent) : .textSecondary)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        // The badge shares the label's line, and drops below it rather than cover it.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                label(option)
-                                Spacer(minLength: 0)
-                                badge(option)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                label(option)
-                                badge(option)
-                            }
+                VStack(alignment: .leading, spacing: 4) {
+                    // The badge shares the label's line, and drops below it rather than cover it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            label(option)
+                            Spacer(minLength: 0)
+                            badge(option)
                         }
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) { price(option) }
-                            VStack(alignment: .leading, spacing: 0) { price(option) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            label(option)
+                            badge(option)
                         }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) { price(option) }
+                        VStack(alignment: .leading, spacing: 0) { price(option) }
                     }
                 }
                 // Both cards take the taller one's height, with the content at the top.
@@ -121,6 +115,7 @@ struct PeriodTiles: View {
             Text(option.amount)
                 .font(.headline)
                 .monospacedDigit()
+                .foregroundStyle(Palette.textPrimary)
             Text(option.per)
                 .font(.subheadline)
                 .foregroundStyle(.textSecondary)

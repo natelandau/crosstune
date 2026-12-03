@@ -39,8 +39,9 @@ export interface RecordSessionOptions {
   /** The control that opened the recorder, reported with the start. */
   source: Source
   confirm: (question: ConfirmQuestion) => Promise<boolean>
-  /** A save that kept audio but has something to say about it, said on the way out. */
-  toast: (message: string) => void
+  /** A recording was kept, also when the recorder went away with it running. Called once.
+   * `notice` is what a save that kept audio has to say about it. */
+  onSaved: (recordingId: string, notice: string | null) => void
   /** The saved recording, or null when it was discarded or never started. */
   onDone: (saved: SavedRecording | null) => void
   /** The id Stop is about to save under, called before the recording is written, so a list can
@@ -82,17 +83,18 @@ export function useRecordSession({
   tuneId,
   source,
   confirm,
-  toast,
+  onSaved,
   onDone,
   onSaving,
   armed = true,
   position = null,
 }: RecordSessionOptions): RecordSession {
   const analyticsRef = useLatest(useAnalytics())
+  const onSavedRef = useLatest(onSaved)
   // A save is reported once, whether Stop, a size limit, or the recorder going away ended it.
   const reported = useRef(false)
   const reportSaved = useCallback(
-    (recordingId: string, elapsedMs: number) => {
+    (recordingId: string, elapsedMs: number, notice: string | null) => {
       if (reported.current) return
       reported.current = true
       analyticsRef.current.send('recording_saved', {
@@ -101,8 +103,9 @@ export function useRecordSession({
         recording_id: recordingId,
         ...(tuneId === null ? {} : { tune_id: tuneId }),
       })
+      onSavedRef.current(recordingId, notice)
     },
-    [analyticsRef, tuneId],
+    [analyticsRef, onSavedRef, tuneId],
   )
   const {
     phase,
@@ -116,11 +119,10 @@ export function useRecordSession({
     tuneId,
     armed,
     position,
-    onKept: (kept) => reportSaved(kept.recordingId, kept.elapsedMs),
+    onKept: (kept) => reportSaved(kept.recordingId, kept.elapsedMs, null),
   })
   const elapsedRef = useLatest(elapsedMs)
   const confirmRef = useLatest(confirm)
-  const toastRef = useLatest(toast)
   const onDoneRef = useLatest(onDone)
   const onSavingRef = useLatest(onSaving)
   // The save's hand-off to the caller happens once, however often the inputs change after it.
@@ -157,12 +159,11 @@ export function useRecordSession({
   useEffect(() => {
     if (phase !== 'saved' || done.current) return
     done.current = true
-    reportSaved(recordingId, elapsedRef.current)
     // A size limit or a partly written recording still saved audio, so it reports itself on
     // the way out rather than as a failure the musician has to answer.
-    if (error) toastRef.current(error)
+    reportSaved(recordingId, elapsedRef.current, error)
     onDoneRef.current({ tuneId, recordingId })
-  }, [elapsedRef, error, onDoneRef, phase, recordingId, reportSaved, toastRef, tuneId])
+  }, [elapsedRef, error, onDoneRef, phase, recordingId, reportSaved, tuneId])
 
   const startedRef = useLatest(started)
   const stop = useCallback(() => {

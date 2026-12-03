@@ -28,7 +28,6 @@ struct RenewalTerms<Leading: View>: View {
             Text(PlanText.renewalTerms(price: price, period: period))
                 .font(.platform(.footnote))
                 .foregroundStyle(Palette.textSecondary)
-                .multilineTextAlignment(textAlignment)
                 .fixedSize(horizontal: false, vertical: true)
             // One dotted line, or a column whenever that line would not fit, so no link truncates.
             ViewThatFits(in: .horizontal) {
@@ -38,6 +37,7 @@ struct RenewalTerms<Leading: View>: View {
             }
             .font(.platform(.caption))
         }
+        .multilineTextAlignment(textAlignment)
     }
 
     private var hasLeading: Bool { Leading.self != EmptyView.self }

@@ -9,7 +9,8 @@ from sqlalchemy import delete, literal_column, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from crosstune.billing.access import refresh_entitlement
-from crosstune.billing.grants import claim_pending_comp, start_trial
+from crosstune.billing.grants import claim_pending_comp, grant_comp
+from crosstune.client_version import APPLE_PLATFORMS
 from crosstune.db.base import new_uuid7, utc_now
 from crosstune.db.locks import lock_clerk_user
 from crosstune.errors import AccountDeletedError
@@ -22,7 +23,13 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from crosstune.client_version import ClientVersion, Version
     from crosstune.config import Settings
+
+# The first Apple release that offers the free plan. An older build expects every new account
+# to start with Premium, so its accounts get a comp.
+FIRST_FREE_PLAN_APPLE_VERSION: Version = (1, 9, 0)
+OLDER_APPLE_COMP: timedelta = timedelta(days=30)
 
 
 async def get_or_create_user(
@@ -41,14 +48,23 @@ async def get_or_create_user(
     return (await provision_user(session, clerk_user_id, email, settings))[0]
 
 
+def _predates_free_plan(client: ClientVersion | None) -> bool:
+    return (
+        client is not None
+        and client.platform in APPLE_PLATFORMS
+        and client.version < FIRST_FREE_PLAN_APPLE_VERSION
+    )
+
+
 async def provision_user(
     session: AsyncSession,
     clerk_user_id: str,
     email: str | None,
     settings: Settings,
     *,
+    client: ClientVersion | None = None,
     lock_wait_seconds: float | None = None,
-) -> tuple[User, Literal["trial", "comp"] | None]:
+) -> tuple[User, Literal["comp", "free"] | None]:
     """Insert-if-absent, safe under concurrent first requests from one new user.
 
     Args:
@@ -56,14 +72,16 @@ async def provision_user(
         clerk_user_id: The Clerk subject the token was issued for.
         email: The verified address the token carried, or None. A known address is never
             overwritten with nothing, since not every token carries the claim.
-        settings: The plan sizes for the entitlements row. A user this call inserts gets
-            a pending comp for their email or else a trial.
+        settings: The plan sizes for the entitlements row.
+        client: The calling client. A user this call inserts gets the pending comp for
+            their email, or else a comp of `OLDER_APPLE_COMP` from an Apple build older
+            than the free plan, or else no grant.
         lock_wait_seconds: How long a new user's creation waits on its Clerk id's lock
             before refusing with UserBusyError, or None to wait as long as the holder keeps it.
 
     Returns:
         tuple: The stored row for this Clerk user, and how this call started the
-        account, "comp" or "trial", or None when the user already existed.
+        account, "comp" or "free", or None when the user already existed.
 
     Raises:
         AccountDeletedError: The Clerk id belongs to a purged account, which must
@@ -107,10 +125,20 @@ async def provision_user(
     ).scalar_one()
     if not inserted:
         return user, None
-    started: Literal["trial", "comp"] = "comp"
-    if not await claim_pending_comp(session, user.id, email, now):
-        await start_trial(session, user.id, settings, now)
-        started = "trial"
+    started: Literal["comp", "free"] = "free"
+    if await claim_pending_comp(session, user.id, email, now):
+        started = "comp"
+    elif _predates_free_plan(client):
+        await grant_comp(
+            session,
+            user.id,
+            expires_at=now + OLDER_APPLE_COMP,
+            storage_addon=False,
+            granted_by="system",
+            reason="signed up from an Apple build older than the free plan",
+            now=now,
+        )
+        started = "comp"
     await refresh_entitlement(session, user.id, settings, now)
     return user, started
 

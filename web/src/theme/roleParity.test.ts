@@ -12,6 +12,7 @@ const WEB_ONLY: Record<string, string> = {
   'danger-hover': 'a pointer hover the web draws itself',
   'warning-fill-hover': 'a pointer hover the web draws itself',
   'record-hover': 'a pointer hover the web draws itself',
+  'tint-strongest': 'a pointer hover the web draws itself',
   'status-known-subtle-hover': 'a pointer hover the web draws itself',
   'status-learning-subtle-hover': 'a pointer hover the web draws itself',
   'status-unknown-subtle-hover': 'a pointer hover the web draws itself',
@@ -34,7 +35,6 @@ const APPLE_ONLY: Record<string, string> = {
   groupedBackground: "iOS's grouped form",
   groupedSurface: "iOS's grouped form",
   neutralFill: 'a swipe action under the white label SwiftUI draws',
-  onTintSecondary: "the Plan sheet card, where Apple's secondary text falls short",
   pressedOverlay: 'a Mac press over a fill; the web presses by scale',
 }
 

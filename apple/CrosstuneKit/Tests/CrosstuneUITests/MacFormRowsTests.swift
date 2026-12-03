@@ -4,6 +4,8 @@
     import SwiftUI
     import Testing
 
+    @testable import CrosstuneUI
+
     @MainActor private final class LeadingEdges {
         var seen: [String: CGFloat] = [:]
     }
@@ -65,6 +67,25 @@
             #expect(seen["value"] != nil)
             #expect(seen["pressable"] == seen["value"])
             #expect(seen["disclosure"] == seen["value"])
+        }
+
+        /// The Stats row at the width the Settings window opens at, with figures that take most of
+        /// the row and figures that leave no room beside the label. No figure holds a zero, which
+        /// text recognition reads as a letter.
+        @Test(arguments: [
+            StatsCopy.summaryLine(tunes: 212, lists: 14, recordings: 37, scans: 86, ms: 33_120_000),
+            StatsCopy.summaryLine(tunes: 1_212, lists: 114, recordings: 1_137, scans: 1_186, ms: 429_120_000),
+        ])
+        func anOpensMoreRowShowsItsWholeValue(value: String) async throws {
+            let card = MacFormSection { MacSettingsLinkRow(StatsCopy.title, value: value) {} }
+                .padding(MacStyle.sheetMargin)
+
+            let text = try await DrawnView(card, size: CGSize(width: MacSettingsTabs.size.width, height: 120)).text()
+
+            #expect(text.contains(StatsCopy.title))
+            for figure in value.split(separator: " · ") {
+                #expect(text.contains(figure), "\(text)")
+            }
         }
     }
 #endif

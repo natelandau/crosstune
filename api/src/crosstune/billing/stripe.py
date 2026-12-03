@@ -113,8 +113,8 @@ class StripeRest:
     async def first_payment(self, store_id: str) -> FirstPayment:
         """Find the payment that paid the subscription's oldest invoice that charged.
 
-        An invoice for nothing, as a free trial or a full discount opens with, is passed over,
-        since it has no payment to refund.
+        An invoice for nothing, as a full discount opens with, is passed over, since it has
+        no payment to refund.
 
         Raises:
             StripeNoPaymentError: No dated invoice charged the subscription.

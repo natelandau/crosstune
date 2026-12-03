@@ -102,7 +102,7 @@ private let samples: [AnalyticsEvent] = [
     .accountDeleted,
     .accountDeletionStarted,
     .accountDeletionCancelled,
-    .accountCreated(trial: true),
+    .accountCreated,
     .accountReasonOpened,
     .signUpStarted(method: .google, furthestSlide: .practice),
     .tuneCreated(source: .catalog, fieldsSet: [.title, .key], tuneID: tuneID),
@@ -172,8 +172,8 @@ private let samples: [AnalyticsEvent] = [
     .settingChanged(.audioQuality(AudioQuality("high")!)),
     .usageSharingDisabled,
     .storageLimitReached(bytesUsed: 600_000_000),
+    .recordingLimitReached,
     .premiumSheetShown(reason: .recordings, from: .addToRecordings, presentation: .sheet),
-    .noticeShown(notice: .trialReminder),
     .purchaseStarted(period: .annual, from: .planGroup),
     .purchaseCompleted(period: .monthly),
     .purchaseFailed(period: .annual, reason: .pending),
@@ -206,7 +206,8 @@ private func hasASample(_ event: AnalyticsEvent) {
         .playbackEnded, .playlistStarted, .practiceEnded, .loopSet, .speedChanged, .pitchChanged, .isolateChanged,
         .scanAdded,
         .scanViewed, .scanDeleted, .scansReordered, .settingChanged, .usageSharingDisabled, .storageLimitReached,
-        .premiumSheetShown, .noticeShown, .purchaseStarted, .purchaseCompleted, .purchaseFailed, .purchaseRestored,
+        .recordingLimitReached,
+        .premiumSheetShown, .purchaseStarted, .purchaseCompleted, .purchaseFailed, .purchaseRestored,
         .uploadFailed, .syncFailed, .exportCompleted, .exportFailed, .recordingExported:
         break
     }
@@ -312,7 +313,6 @@ private let pairedEnums: [(name: String, rawValues: [String])] = [
     ("premium_reason", PremiumReason.allCases.map(\.rawValue)),
     ("premium_entry", PremiumEntry.allCases.map(\.rawValue)),
     ("premium_presentation", PremiumPresentation.allCases.map(\.rawValue)),
-    ("plan_notice", NoticeKind.allCases.map(\.rawValue)),
     ("purchase_period", PurchasePeriod.allCases.map(\.rawValue)),
     ("purchase_failure", PurchaseFailure.allCases.map(\.rawValue)),
     ("restore_outcome", RestoreOutcome.allCases.map(\.rawValue)),

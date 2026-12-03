@@ -58,14 +58,14 @@ struct AnalyticsIdentity {
             assistiveTech: assistiveTech(), canIdentify: canIdentify)
     }
 
-    /// Call when the API reports the account deleted after Clerk already let go of its user. The
+    /// Call when the API reports the account of `userID` deleted after Clerk already let go of its user. The
     /// event goes out unidentified: the reset already ran, and identifying the deleted user again
     /// would bring back the person the API deletes with the account.
     ///
     /// - Returns: Whether the report was for a user Clerk let go of, the first time it came.
     @discardableResult
-    mutating func accountDeletedAfterClerkLetGo() -> Bool {
-        guard userLetGo != nil else { return false }
+    mutating func accountDeletedAfterClerkLetGo(of userID: String) -> Bool {
+        guard userLetGo == userID else { return false }
         userLetGo = nil
         analytics.send(.accountDeleted)
         return true

@@ -123,6 +123,11 @@ private struct RecordingsContent: View {
         model.hasNoRecordings && model.unfinished.isEmpty
     }
 
+    /// With no recordings only a limited account has a count to show: the places it has.
+    private var showsCount: Bool {
+        !model.hasNoRecordings || planModel.playing.limit != nil
+    }
+
     var body: some View {
         let arrangement = model.arrangement(sort)
         let sheetsOpen = openSheets?.isCovered == true
@@ -149,10 +154,13 @@ private struct RecordingsContent: View {
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
                     .plainListRow()
                 }
-                if let arrangement, !model.hasNoRecordings {
-                    ListHeader(count: model.countLabel(arrangement), choice: arrangement.isEmpty ? nil : sortChoice)
-                        .listRowInsets(MacStyle.columnRowInsets())
-                        .plainListRow()
+                if let arrangement, showsCount {
+                    ListHeader(
+                        count: model.countLabel(arrangement, playing: planModel.playing),
+                        choice: arrangement.isEmpty ? nil : sortChoice
+                    )
+                    .listRowInsets(MacStyle.columnRowInsets())
+                    .plainListRow()
                 }
             #else
                 if model.filterCount > 0 {
@@ -174,7 +182,7 @@ private struct RecordingsContent: View {
                 let order = RecordingArrangement.sectionOrder(
                     hasUnfinished: model.showsUnfinished, hasUnfiled: arrangement?.unfiled.isEmpty == false,
                     tuneCount: arrangement.map(Self.filedCount) ?? 0,
-                    narrowedToNothing: arrangement.map { $0.isEmpty && !model.hasNoRecordings } ?? false,
+                    showsCountAlone: arrangement.map { $0.isEmpty && showsCount } ?? false,
                     showsEmptyState: hasNoRecordingsAtAll || model.showsNothingMatches(arrangement))
                 ForEach(order, id: \.self) { section in
                     switch section {
@@ -291,7 +299,7 @@ private struct RecordingsContent: View {
             .dropDestination(for: URL.self) { urls, _ in
                 // A link dragged from a browser arrives as a URL too, and has no file to add.
                 let files = urls.filter(\.isFileURL)
-                guard !files.isEmpty, premium?.gate(.recordings, from: .upload) ?? true else { return false }
+                guard !files.isEmpty, premium?.gateAddition(files.count, from: .upload) != true else { return false }
                 Task { await model.importAudio(from: files) }
                 return true
             } isTargeted: {
@@ -404,7 +412,7 @@ private struct RecordingsContent: View {
         private func countSection(_ arrangement: RecordingArrangement) -> some View {
             Section {
             } header: {
-                ListHeader<RecordingSort>(count: model.countLabel(arrangement), choice: nil)
+                ListHeader<RecordingSort>(count: model.countLabel(arrangement, playing: planModel.playing), choice: nil)
                     .textCase(nil)
                     .headerInsets()
             }
@@ -463,7 +471,7 @@ private struct RecordingsContent: View {
     ) -> some View {
         if let arrangement {
             VStack(alignment: .leading, spacing: 0) {
-                ListHeader(count: model.countLabel(arrangement), choice: sortChoice)
+                ListHeader(count: model.countLabel(arrangement, playing: planModel.playing), choice: sortChoice)
                     .textCase(nil)
                 RecordingsGroupHeading(title: title)
             }
@@ -527,9 +535,9 @@ private struct RecordingsContent: View {
         }
     #endif
 
-    /// Opens the file picker, or the Plan sheet when the plan holds recordings back.
+    /// Opens the file picker, or the Plan sheet when the plan has no room for one.
     private func upload() {
-        importing = premium?.gate(.recordings, from: .upload) ?? true
+        importing = premium?.gateAddition(from: .upload) != true
     }
 
     /// The recording whose page the detail column shows, as the list's selection, so its row reads
@@ -578,7 +586,7 @@ private struct RecordingsContent: View {
                 .background {
                     if !selection.isActive {
                         Button {
-                            rowItem.openPage(openRecordingPage, premium: premium)
+                            rowItem.openPage(openRecordingPage, player: player, premium: premium)
                         } label: {
                             Color.clear.contentShape(.rect)
                         }
@@ -664,7 +672,8 @@ private struct RecordingsContent: View {
         let row = UnfinishedCaptureRowContent(capture: capture)
         let isSelecting = selection.isActive
         return MediaRow(
-            glyph: .attention, title: row.title, secondLine: .text(UnfinishedCaptureRowContent.note),
+            glyph: .attention, title: row.title, titleIsAppText: true,
+            secondLine: .text(UnfinishedCaptureRowContent.note),
             actionLabel: row.actionLabel, action: isSelecting ? nil : { discarding = capture }
         )
         .listItemRow(macVerticalInset: Self.macRowInset)

@@ -55,21 +55,16 @@ public enum ScanAddChoice: String, Hashable, Sendable, Identifiable {
 }
 
 /// A control that adds scans: a menu of the ways this device adds them, or a plain button
-/// where there is only one. With `onGate`, a plain button that calls it in place of any picker.
+/// where there is only one.
 struct ScanAddMenu<Label: View>: View {
     let isEnabled: Bool
     @Binding var choice: ScanAddChoice?
-    var onGate: (@MainActor () -> Void)?
     @ViewBuilder let label: Label
 
     var body: some View {
         let choices = ScanAddChoice.onThisDevice
         Group {
-            if let onGate {
-                Button(action: onGate) {
-                    label
-                }
-            } else if choices.count == 1, let only = choices.first {
+            if choices.count == 1, let only = choices.first {
                 Button {
                     choice = only
                 } label: {
@@ -91,8 +86,8 @@ struct ScanAddMenu<Label: View>: View {
 
 extension ScanAddMenu where Label == ScanAddGlyph {
     /// The Scans header's add control, a glyph.
-    init(isEnabled: Bool, choice: Binding<ScanAddChoice?>, onGate: (@MainActor () -> Void)?) {
-        self.init(isEnabled: isEnabled, choice: choice, onGate: onGate) { ScanAddGlyph() }
+    init(isEnabled: Bool, choice: Binding<ScanAddChoice?>) {
+        self.init(isEnabled: isEnabled, choice: choice) { ScanAddGlyph() }
     }
 }
 

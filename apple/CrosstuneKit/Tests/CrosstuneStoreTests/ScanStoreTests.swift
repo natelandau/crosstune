@@ -126,18 +126,18 @@ private func isExcludedFromBackup(_ url: URL) throws -> Bool? {
     let store = try root.open()
     try await scanWithFile(store)
 
-    #expect(try await store.notUploadedScanCount() == 1)
+    #expect(try await store.unsentWork() == .scans)
 
     try await store.write { writer in
         try writer.db.execute(sql: "UPDATE scans SET state = 'ready'")
     }
-    #expect(try await store.notUploadedScanCount() == 0, "a scan the server holds is not only here")
+    #expect(try await store.unsentWork() != .scans, "a scan the server holds is not only here")
 
     try await store.write { writer in
         try writer.db.execute(sql: "UPDATE scans SET state = 'pending_upload'")
         try writer.tombstone(ScanRecord.self, id: "p1")
     }
-    #expect(try await store.notUploadedScanCount() == 0, "a deleted scan never holds up a sign-out")
+    #expect(try await store.unsentWork() != .scans, "a deleted scan never holds up a sign-out")
 }
 
 @Test(.timeLimit(.minutes(1))) func aCapturedScanWhoseTuneIsGoneNeverHoldsUpASignOut() async throws {
@@ -148,10 +148,10 @@ private func isExcludedFromBackup(_ url: URL) throws -> Bool? {
     try await store.write { writer in
         try writer.db.execute(sql: "UPDATE tunes SET deleted_at = '2026-10-03T21:00:00.000Z'")
     }
-    #expect(try await store.notUploadedScanCount() == 0, "a tune deleted elsewhere takes its scan along")
+    #expect(try await store.unsentWork() != .scans, "a tune deleted elsewhere takes its scan along")
 
     try await store.write { writer in try writer.db.execute(sql: "DELETE FROM tunes") }
-    #expect(try await store.notUploadedScanCount() == 0, "a scan with no tune here is gone too")
+    #expect(try await store.unsentWork() != .scans, "a scan with no tune here is gone too")
 }
 
 @Test(.timeLimit(.minutes(1))) func aDownloadedScanIsNeverNotUploaded() async throws {
@@ -159,7 +159,7 @@ private func isExcludedFromBackup(_ url: URL) throws -> Bool? {
     let store = try root.open()
     try await scanWithFile(store, origin: .downloaded)
 
-    #expect(try await store.notUploadedScanCount() == 0)
+    #expect(try await store.unsentWork() != .scans)
 }
 
 @Test func aScanChangeNeverCarriesTheServersColumns() throws {

@@ -135,22 +135,6 @@
         }
     }
 
-    /// Opens the app on the plan screen.
-    public struct OpenPlanIntent: AppIntent {
-        public static let title: LocalizedStringResource = "Open Plans"
-        public static let isDiscoverable = false
-        public static let supportedModes: IntentModes = .foreground
-
-        var inbox: WidgetRequestInbox = .shared
-
-        public init() {}
-
-        public func perform() async throws -> some IntentResult {
-            await inbox.post(.openPlan)
-            return .result()
-        }
-    }
-
     /// Opens the app where the musician left it.
     public struct OpenAppIntent: AppIntent {
         public static let title: LocalizedStringResource = "Open Crosstune"

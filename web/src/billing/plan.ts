@@ -1,19 +1,14 @@
-import type { Notice } from '../api/types'
 import { GRANT_SOURCES, type GrantSource } from '../api/vocabulary'
 import type { LocalEntitlement } from '../db/types'
-import { clamp } from '../math'
 
 /** How long past its reported expiry an auto-renewing grant still counts, for a device that
  * has not synced the renewal. */
 export const OFFLINE_LEEWAY_MS = 604_800_000
-/** How long before a trial ends the reminder shows. */
-export const TRIAL_REMINDER_MS = 259_200_000
+/** The free plan's limits for a row pulled from a server older than the fields, or no row. */
+const DEFAULT_FREE_LIMITS = { recordings: 5, quotaBytes: 100_000_000 }
 
 export type PlanKind = 'unknown' | 'premium' | 'free'
 export type PaidSource = 'apple' | 'stripe'
-
-/** The grant a free account lost: a trial, or any paid or comped grant; null when none. */
-export type Lapse = 'paid' | 'trial' | null
 
 export interface Plan {
   kind: PlanKind
@@ -21,27 +16,23 @@ export interface Plan {
   source: GrantSource | null
   /** The expiry the row reports for its grant, before the leeway; null for no grant or one that never expires. It is kept after the grant lapses. */
   premiumEndsAt: Date | null
-  trialStartsAt: Date | null
-  trialEndsAt: Date | null
-  /** The premium quota; null while the plan is unknown or free, which has no quota. */
+  /** The synced storage the plan gives; null while the plan is unknown. */
   quotaBytes: number | null
+  /** How many recordings a free plan plays; null when all do, on a premium or unknown plan. */
+  recordingLimit: number | null
   /** Whether the live premium grant renews on its own; false unless premium. */
   autoRenews: boolean
   /** Every store still billing the account, the reported grant's included; empty unless
    * premium. A comp that outlasts a subscription is reported over it. */
   paidSources: PaidSource[]
-  /** Which grant a free plan lost; null unless free after a grant. */
-  lapse: Lapse
+  /** Whether a free account's Premium ended, whatever its grant's source; false unless free. */
+  hadPremium: boolean
 }
 
 const PAID_SOURCES: readonly PaidSource[] = ['apple', 'stripe']
 
 function isGrantSource(value: string): value is GrantSource {
   return (GRANT_SOURCES as readonly string[]).includes(value)
-}
-
-function dateOf(value: string | null): Date | null {
-  return value === null ? null : new Date(value)
 }
 
 /** The instant a grant stops counting, or null when it never expires. */
@@ -87,6 +78,11 @@ export function planFrom(row: LocalEntitlement | null | undefined, now: Date): P
   return planOf(row, row ? isPremium(row, now) : false, row ? livePaidSources(row, now) : [])
 }
 
+/** The free plan's recording limit, whatever plan the row gives now. */
+export function freeRecordingLimit(row: LocalEntitlement | null | undefined): number {
+  return row?.free_recording_limit ?? DEFAULT_FREE_LIMITS.recordings
+}
+
 /** The plan for a row once its premium state and live paid stores are known, so a hook can
  * rebuild it only when the row or either changes. */
 export function planOf(
@@ -99,12 +95,11 @@ export function planOf(
       kind: 'unknown',
       source: null,
       premiumEndsAt: null,
-      trialStartsAt: null,
-      trialEndsAt: null,
       quotaBytes: null,
+      recordingLimit: null,
       autoRenews: false,
       paidSources: [],
-      lapse: null,
+      hadPremium: false,
     }
   }
   const source = row.premium_source
@@ -112,91 +107,26 @@ export function planOf(
   return {
     kind: premium ? 'premium' : 'free',
     source: premium && source !== null && isGrantSource(source) ? source : null,
-    premiumEndsAt: source === null ? null : dateOf(row.premium_expires_at),
-    trialStartsAt: dateOf(row.trial_starts_at),
-    trialEndsAt: dateOf(row.trial_ends_at),
-    quotaBytes: premium ? row.premium_quota_bytes : null,
+    premiumEndsAt:
+      source === null || row.premium_expires_at === null ? null : new Date(row.premium_expires_at),
+    quotaBytes: premium
+      ? row.premium_quota_bytes
+      : (row.free_quota_bytes ?? DEFAULT_FREE_LIMITS.quotaBytes),
+    recordingLimit: premium ? null : freeRecordingLimit(row),
     autoRenews: premium && row.auto_renews,
     paidSources: premium ? paidSources : [],
-    lapse: lapseOf(source, premium),
+    hadPremium: !premium && source !== null,
   }
 }
 
-/** The grant a free row lost, from the source it kept. */
-function lapseOf(source: LocalEntitlement['premium_source'], premium: boolean): Lapse {
-  if (premium || source === null) return null
-  return source === 'trial' ? 'trial' : 'paid'
-}
-
-/** Only an account with no paid grant can buy one: free, or a trial. */
-export function canSubscribe(plan: Plan): boolean {
-  return plan.kind === 'free' || (plan.kind === 'premium' && plan.source === 'trial')
-}
-
-/** Whether the Plan sheet shows the plan purchase options or confirms it. */
-export type PlanMode = 'purchasable' | 'member'
-
-/** A paid or comped plan is confirmed; any other, unknown and trial included, is purchasable. */
-export function planMode(plan: Plan): PlanMode {
-  return plan.kind === 'premium' && plan.source !== 'trial' ? 'member' : 'purchasable'
-}
-
-/** How much of a trial has passed, from 0 at its start to 1 at its end and after. The server
- * sets the trial's length and can move its end, so both instants come from the row; without
- * them, or with an end not after the start, nothing has passed. */
-export function trialProgress(startsAt: Date | null, endsAt: Date | null, now: Date): number {
-  if (startsAt === null || endsAt === null) return 0
-  const length = endsAt.getTime() - startsAt.getTime()
-  if (length <= 0) return 0
-  return clamp((now.getTime() - startsAt.getTime()) / length, 0, 1)
-}
-
-export function recordingsPlayable(plan: Plan): boolean {
+/** Whether the plan splits recordings. Trim and practice go with each recording that plays. */
+export function canSplit(plan: Plan): boolean {
   return plan.kind !== 'free'
-}
-
-export function scansOpen(plan: Plan): boolean {
-  return plan.kind !== 'free'
-}
-
-export type NoticeKind = Notice
-
-/** The one notice to show now, in precedence order. Only a trial or a lapsed trial sees any.
- * The server never rewrites the row when a trial lapses, so a lapsed trial keeps its source. */
-export function dueNotice(
-  row: LocalEntitlement | null | undefined,
-  now: Date,
-  holdsRecordings: boolean,
-): NoticeKind | null {
-  if (!row) return null
-  const plan = planFrom(row, now)
-  const trialEnd = row.trial_ends_at === null ? null : Date.parse(row.trial_ends_at)
-  const time = now.getTime()
-  if (
-    plan.kind === 'free' &&
-    trialEnd !== null &&
-    trialEnd <= time &&
-    row.trial_end_seen_at === null &&
-    (row.premium_source === null || row.premium_source === 'trial')
-  ) {
-    return 'trial_ended'
-  }
-  if (row.premium_source !== 'trial' || plan.kind !== 'premium') return null
-  if (
-    trialEnd !== null &&
-    time < trialEnd &&
-    time >= trialEnd - TRIAL_REMINDER_MS &&
-    row.trial_reminder_seen_at === null
-  ) {
-    return 'trial_reminder'
-  }
-  if (holdsRecordings && row.recording_notice_seen_at === null) return 'first_recording'
-  return null
 }
 
 /**
- * The next instant `planFrom` or `dueNotice` would answer differently for this row, or null
- * when none is ahead, so a hook can schedule one timer instead of polling.
+ * The next instant `planFrom` would answer differently for this row, or null when none is ahead,
+ * so a hook can schedule one timer instead of polling.
  */
 export function nextPlanChange(row: LocalEntitlement | null | undefined, now: Date): Date | null {
   if (!row) return null
@@ -208,14 +138,6 @@ export function nextPlanChange(row: LocalEntitlement | null | undefined, now: Da
       const paidEnd = endOf(grant.expires_at, grant.auto_renews)
       if (paidEnd !== null) candidates.push(paidEnd)
     }
-  }
-  // Only a trial, or no grant, has trial instants; dueNotice never shows a comp or purchase any.
-  if (
-    row.trial_ends_at !== null &&
-    (row.premium_source === null || row.premium_source === 'trial')
-  ) {
-    const trialEnd = Date.parse(row.trial_ends_at)
-    candidates.push(trialEnd, trialEnd - TRIAL_REMINDER_MS)
   }
   const ahead = candidates.filter((instant) => instant > now.getTime())
   return ahead.length === 0 ? null : new Date(Math.min(...ahead))

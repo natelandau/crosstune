@@ -34,7 +34,6 @@ private struct FailingEventsAPI: SyncAPI {
         eventCalls.value.withLock { $0 += 1 }
         throw URLError(.notConnectedToInternet)
     }
-    func recordNotice(_ notice: PlanNotice) async throws {}
     func refreshBilling() async throws {}
     func account() async throws -> AccountSummary {
         AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))

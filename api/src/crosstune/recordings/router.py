@@ -23,7 +23,6 @@ from crosstune.db.session import (
 from crosstune.errors import (
     ConflictError,
     NotFoundError,
-    PremiumRequiredError,
     QuotaExceededError,
     TooManyRequestsError,
     problem_responses,
@@ -40,6 +39,7 @@ from crosstune.files.quota import (
 from crosstune.files.urls import UPLOAD_URL_TTL_SECONDS, SignedUrl, presign_get, require_store
 from crosstune.models import Recording
 from crosstune.ratelimit import account_slot
+from crosstune.recordings.limit import require_room_if_uncounted
 from crosstune.recordings.service import (
     enqueue_transcode,
     ensure_split_job,
@@ -124,8 +124,7 @@ async def upload_slot(
         await reread_live(session, recording)
         require_state(recording, *SLOT_STATES)
         access = await access_for(session, user.id, settings)
-        if not access.premium:
-            raise PremiumRequiredError
+        await require_room_if_uncounted(session, recording, access)
         slot = await reserve_slot(
             session,
             recording,
@@ -299,8 +298,9 @@ async def retry(
     conflict once the parent no longer holds its audio. An import whose file never
     arrived is fetched again, or fails at once when its address is not one the server
     imports from. Any other recording whose uploaded object is gone is uploaded again
-    through a new slot; this route only re-runs the transcode. Fetching an import again
-    needs Premium; a transcode does not. Repeating the call changes nothing.
+    through a new slot; this route only re-runs the transcode. A recording with no
+    playback file is refused when the plan has no room for it. Repeating the call changes
+    nothing.
     """
     # Without a store there is no runner either, so a queued job would never be claimed.
     require_store(request)
@@ -313,6 +313,8 @@ async def retry(
             # A retried call after a lost response: the first one already queued the job.
             return Response(status_code=204)
         require_state(recording, "failed")
+        access = await access_for(session, user.id, settings)
+        await require_room_if_uncounted(session, recording, access)
         # Each retry that gets this far re-runs a whole transcode or import on the shared runner.
         wait = request.app.state.recording_retry_limiter.hit(user.id)
         if wait is not None:
@@ -320,9 +322,6 @@ async def retry(
         if recording.split_from_id is not None and recording.original_key is None:
             await _requeue_cut(session, recording)
         elif _never_arrived(recording):
-            access = await access_for(session, user.id, settings)
-            if not access.premium:
-                raise PremiumRequiredError
             await start_import(session, recording, access)
             if recording.error == OVER_QUOTA:
                 raise QuotaExceededError

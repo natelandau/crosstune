@@ -78,7 +78,7 @@ public final class TuneModel {
     private var notesAtSessionStart: String??
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "tune")
 
-    public init(store: CrosstuneStore, tuneID: String, analytics: AnalyticsClient = .noop, plan: PlanModel? = nil) {
+    public init(store: CrosstuneStore, tuneID: String, analytics: AnalyticsClient = .noop) {
         self.store = store
         self.tuneID = tuneID
         self.analytics = analytics
@@ -86,7 +86,7 @@ public final class TuneModel {
         detail = LiveQuery(store, initial: nil) { db in
             .some(try TuneDetail.fetch(db, tuneID: tuneID, settingsID: settingsRow))
         }
-        scans = ScansModel(store: store, tuneID: tuneID, analytics: analytics, plan: plan)
+        scans = ScansModel(store: store, tuneID: tuneID, analytics: analytics)
     }
 
     public var phase: Phase {
@@ -188,13 +188,14 @@ public final class TuneModel {
     }
 
     /// Saves a link's audio as one of the tune's recordings.
-    public func addRecordingFromLink(_ linkID: String) async {
+    func addRecordingFromLink(_ linkID: String, places: RecordingPlaces? = nil) async {
         let source = shown?.links.first { $0.id == linkID }.flatMap { ArchiveSource(rawValue: $0.provider) }
         var recordingID: String?
         let saved = await run(.media) { recordingID = try await $0.addRecordingFromLink(linkID) }
         if saved, let source, let recordingID {
             analytics.send(.archiveRecordingSaved(source: source, recordingID: recordingID, tuneID: tuneID))
         }
+        if let recordingID { await places?.saved([recordingID]) }
     }
 
     /// Deletes one of the tune's recordings.

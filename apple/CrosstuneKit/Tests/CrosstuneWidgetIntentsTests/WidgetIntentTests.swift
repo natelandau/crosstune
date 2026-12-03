@@ -54,11 +54,6 @@
                 intent.inbox = inbox
                 _ = try await intent.perform()
             },
-            ForegroundCase(testDescription: "open plan", expected: .openPlan) { inbox in
-                var intent = OpenPlanIntent()
-                intent.inbox = inbox
-                _ = try await intent.perform()
-            },
             ForegroundCase(testDescription: "open app", expected: .openApp) { inbox in
                 var intent = OpenAppIntent()
                 intent.inbox = inbox

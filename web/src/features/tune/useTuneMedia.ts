@@ -3,7 +3,7 @@ import { CircleDot, Download, Link, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { serviceOf } from '../../usage/service'
-import type { Source } from '../../usage/events'
+import type { PremiumEntry, Source } from '../../usage/events'
 import { removeLink } from '../../commands/links'
 import { addRecordingFromLink } from '../../commands/recordings'
 import { setPlaySource } from '../../commands/tunes'
@@ -36,8 +36,8 @@ import type { RecordingView } from '../recordings/useRecordings'
 import { useSearchProviders } from '../settings/searchProviders'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { pinRowAction } from './playSourceText'
-import { useRecordingsPlayable } from '../../billing/usePlan'
-import { usePremiumSheet } from '../plan/PremiumSheetProvider'
+import { useLastPlaceReport } from '../plan/useLastPlaceReport'
+import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 import { useUserTune } from './useUserTune'
 
 export interface RecordingMediaRow {
@@ -66,7 +66,7 @@ export interface TuneMediaData {
   error: string | null
   /** True while a row action is in flight. */
   pending: boolean
-  retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
+  retry: (view: RecordingView, kind: 'upload' | 'transcode', from?: PremiumEntry) => void
   /** The ways to add a recording: record, paste a link, and find one. */
   addItems: MenuItem[]
   /** The last of those, also offered on its own by an empty Recordings section. */
@@ -107,8 +107,8 @@ export function useTuneMedia(
   const online = useOnline()
   const engine = useSyncEngine()
   const providers = useSearchProviders()
-  const playable = useRecordingsPlayable()
-  const premium = usePremiumSheet()
+  const refuseAtLimit = useRecordingLimitGate()
+  const reportLastPlace = useLastPlaceReport()
   const [pasting, setPasting] = useState(false)
   const [finding, setFinding] = useState(false)
   // The pin is read here rather than passed down, beside the link rows that change it. A pin
@@ -179,7 +179,7 @@ export function useTuneMedia(
             icon: Download,
             tone: 'neutral' as const,
             onPress: () => {
-              if (!playable) return premium.open('recordings', 'add_to_recordings')
+              if (refuseAtLimit('add_to_recordings')) return
               run(async () => {
                 const recordingId = await addRecordingFromLink(db, link.id)
                 analytics.send('archive_recording_saved', {
@@ -187,6 +187,7 @@ export function useTuneMedia(
                   recording_id: recordingId,
                   tune_id: tuneId,
                 })
+                void reportLastPlace([recordingId])
               })
             },
           },
@@ -212,7 +213,7 @@ export function useTuneMedia(
       view,
       pinned: view.recording.id === pinnedRecordingId,
       actions: actionsFor(view),
-      error: retryKind(view, { uploads: playable }) === 'upload' ? view.file?.error : null,
+      error: retryKind(view) === 'upload' ? view.file?.error : null,
     })),
     linkRows: links.map((link) => {
       const pinned = link.id === pinnedLinkId

@@ -30,7 +30,7 @@ import Testing
     private func controls(_ listPlayback: ListPlayback) throws -> WidgetControls {
         try container.setCurrentUserID("user_a")
         let summary = WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: [], tunerReferenceLabel: nil,
+            recordings: [], lists: [], tunerReferenceLabel: nil,
             recording: Self.interrupted, recordingFreshUntil: nil, listPlayback: Self.paused)
         try WidgetSummaryFile.write(summary, userID: "user_a", in: container)
         let reloads = reloads

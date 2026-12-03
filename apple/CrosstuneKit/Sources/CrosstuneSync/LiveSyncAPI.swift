@@ -83,16 +83,6 @@ public struct LiveSyncAPI: SyncAPI {
         }
     }
 
-    public func recordNotice(_ notice: PlanNotice) async throws {
-        switch try await client.recordNoticeV1MeNoticesPost(.init(body: .json(.init(notice: notice.rawValue)))) {
-        case .noContent: return
-        case .unprocessableContent: throw APIStatusError(status: 422)
-        case .tooManyRequests(let response):
-            throw APIStatusError(status: 429, retryAfterSeconds: Self.seconds(response.headers.retryAfter))
-        case .undocumented(let status, _): throw APIStatusError(status: status)
-        }
-    }
-
     public func refreshBilling() async throws {
         switch try await client.refreshBillingV1MeBillingRefreshPost(.init()) {
         case .noContent: return

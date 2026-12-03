@@ -1,0 +1,9 @@
+{
+  "description": "A payload without a sub claim names no user.",
+  "input": {
+    "payload": "{\"sid\":\"one\"}"
+  },
+  "expected": {
+    "subject": null
+  }
+}

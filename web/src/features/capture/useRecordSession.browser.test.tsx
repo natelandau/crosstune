@@ -38,15 +38,15 @@ function setup(
   } = {},
 ) {
   const confirm = vi.fn(ask)
-  const toast = vi.fn((_message: string) => {})
+  const onSaved = vi.fn((_recordingId: string, _notice: string | null) => {})
   const onDone = vi.fn((_saved: SavedRecording | null) => {})
   const onSaving = vi.fn((_recordingId: string) => {})
   const analytics = recordingAnalytics()
   const hook = renderHook(
-    () => useRecordSession({ tuneId, source, confirm, toast, onDone, onSaving }),
+    () => useRecordSession({ tuneId, source, confirm, onSaved, onDone, onSaving }),
     { wrapper: dataProviders({ db, analytics }) },
   )
-  return { ...hook, confirm, toast, onDone, onSaving, analytics }
+  return { ...hook, confirm, onSaved, onDone, onSaving, analytics }
 }
 
 describe('useRecordSession', () => {
@@ -97,7 +97,7 @@ describe('useRecordSession', () => {
     fakeMedia()
     const db = openTestDb()
     const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
-    const { result, onDone, toast } = setup(db, { tuneId })
+    const { result, onDone, onSaved } = setup(db, { tuneId })
     await expect.poll(() => result.current.phase).toBe('recording')
 
     await act(() => result.current.stop())
@@ -107,7 +107,7 @@ describe('useRecordSession', () => {
     expect(saved).toHaveLength(1)
     expect(onDone.mock.calls[0]![0]).toEqual({ tuneId, recordingId: saved[0]!.id })
     expect(result.current.refuseDismiss).toBe(false)
-    expect(toast).not.toHaveBeenCalled()
+    expect(onSaved.mock.calls).toEqual([[expect.any(String), null]])
   })
 
   it('leaves the save report alone when a discard comes during or after the save', async () => {
@@ -375,7 +375,7 @@ describe('useRecordSession', () => {
         ])
     })
 
-    it('reports a stopped take once, though the recorder goes away afterwards', async () => {
+    it('reports a stopped recording once, though the recorder goes away afterwards', async () => {
       fakeMedia()
       const db = openTestDb()
       const { result, onDone, unmount, analytics } = setup(db)

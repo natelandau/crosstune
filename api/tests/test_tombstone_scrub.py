@@ -258,9 +258,9 @@ async def test_a_newer_upsert_after_a_delete_writes_only_what_it_sends(
 
 
 async def test_a_revived_import_takes_its_origin_url_from_the_device(
-    client, auth_headers, verify_session: AsyncSession
+    client, premium_headers, verify_session: AsyncSession
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     rec = uid()
     imported = {"source": "import", "origin": "slippery_hill", "origin_url": PAGE}
     await push(client, headers, recording(rec, **imported))

@@ -1,4 +1,4 @@
-import { planMode, type Plan } from '../../billing/plan'
+import type { Plan } from '../../billing/plan'
 import { addedDay } from '../../text/format'
 import { COMP_GRANT, ENDS, RENEWS } from './planCopy'
 
@@ -14,22 +14,11 @@ export interface Membership {
  * its offline leeway, where the next renewal is unknown until a sync, so it shows no date.
  */
 export function membership(plan: Plan, now: Date): Membership | null {
-  if (planMode(plan) !== 'member') return null
+  if (plan.kind !== 'premium') return null
   const end = plan.premiumEndsAt
-  switch (plan.source) {
-    case 'comp':
-      return end ? { label: ENDS, value: day(end) } : { label: COMP_GRANT, value: '' }
-    case 'apple':
-    case 'stripe':
-      if (!end || (plan.autoRenews && end <= now)) return null
-      return { label: plan.autoRenews ? RENEWS : ENDS, value: day(end) }
-    default:
-      return null
-  }
-}
-
-function day(date: Date): string {
-  return addedDay(date.toISOString())
+  if (!end) return plan.source === 'comp' ? { label: COMP_GRANT, value: '' } : null
+  if (plan.autoRenews && end <= now) return null
+  return { label: plan.autoRenews ? RENEWS : ENDS, value: addedDay(end.toISOString()) }
 }
 
 /** Where a member manages something they pay for. */

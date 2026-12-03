@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useAuthSession } from '../../auth/AuthContext'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { settingsId } from '../../commands/settings'
 import { useDb } from '../../db/DbProvider'
 import { storedPlayFirst } from '../../db/types'
 import { useOnline } from '../../sync/SyncProvider'
 import { playableMedia, readTuneMedia, sourceFor, type RowSource } from '../lists/useListRowSource'
+import { playsOrLoaded } from './useRecordingHeldBack'
 
 /**
  * What a tune's Play plays: null when it has nothing, undefined while it is being read. Only
@@ -19,7 +20,7 @@ export function useTuneSource(
 ): RowSource | null | undefined {
   const db = useDb()
   const { userId } = useAuthSession()
-  const recordingsPlay = useRecordingsPlayable()
+  const { plays } = usePlayingRecordings()
   const online = useOnline()
   const read = useLiveQuery(async () => {
     const [media, userTunes, settings] = await Promise.all([
@@ -43,6 +44,6 @@ export function useTuneSource(
     },
     media: playableMedia(media, { online, loadedRecordingId }),
     playFirst: storedPlayFirst(settings),
-    recordingsPlay,
+    plays: playsOrLoaded(plays, loadedRecordingId),
   })
 }

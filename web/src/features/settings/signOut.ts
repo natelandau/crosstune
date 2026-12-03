@@ -4,12 +4,14 @@ import { forgetUser } from '../../auth/session'
 import { clearSearchQueries } from '../../ui/searchSession'
 import { scansLive } from '../../db/scans'
 import { readFileDeleteStates } from '../../db/fileDeletes'
-import { countUnsentChanges } from '../../db/outbox'
+import { countUnsentChanges, unsentChangesAreHeldRecordings } from '../../db/outbox'
 import { NOT_UPLOADED_STATES } from '../../db/recordings'
 import { deleteMarkedDatabase, markForDeletion, unmarkForDeletion } from '../../db/deletion'
 import type { CrosstuneDb } from '../../db/schema'
 import type { SyncEngine } from '../../sync/types'
 import { clearExportStaging } from './export/staging'
+
+export const UNSYNCED_CHANGES_ERROR = 'Some changes have not synced yet. Try again once they have.'
 
 export const UNSYNCED_RECORDINGS_ERROR =
   'Some recordings have not uploaded yet. Delete them in Recordings, or wait until they upload.'
@@ -63,6 +65,22 @@ async function hasUnuploadedRecording(db: CrosstuneDb): Promise<boolean> {
   return ids.some((id) => !confirmed.has(id))
 }
 
+const UNSENT_WORK_ERRORS = {
+  recordings: UNSYNCED_RECORDINGS_ERROR,
+  scans: UNSYNCED_SCANS_ERROR,
+  edits: UNSYNCED_CHANGES_ERROR,
+}
+
+/** The first kind of work that exists only in this database, or null when a sign-out would lose none.
+ * Files come first: a file can wait for room with its queued row, and only its message says how to
+ * make that wait end. */
+async function readUnsentWork(db: CrosstuneDb): Promise<keyof typeof UNSENT_WORK_ERRORS | null> {
+  if (await hasUnuploadedRecording(db)) return 'recordings'
+  if (await hasUnuploadedScan(db)) return 'scans'
+  if ((await countUnsentChanges(db)) === 0) return null
+  return (await unsentChangesAreHeldRecordings(db)) ? 'recordings' : 'edits'
+}
+
 export async function signOutAndForget({
   db,
   userId,
@@ -79,11 +97,8 @@ export async function signOutAndForget({
   // The catalog is deleted below, so anything still queued would go with it. Unsent plays and
   // other events go with it too: a few events are not worth blocking a sign-out.
   await engine.sync()
-  if ((await countUnsentChanges(db)) > 0) {
-    throw new Error('Some changes have not synced yet. Try again once they have.')
-  }
-  if (await hasUnuploadedRecording(db)) throw new Error(UNSYNCED_RECORDINGS_ERROR)
-  if (await hasUnuploadedScan(db)) throw new Error(UNSYNCED_SCANS_ERROR)
+  const unsent = await readUnsentWork(db)
+  if (unsent !== null) throw new Error(UNSENT_WORK_ERRORS[unsent])
   // A stopped engine ignores the triggers, so no sync can reopen the database being deleted.
   engine.stop()
   markForDeletion(userId)

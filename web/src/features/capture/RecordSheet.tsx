@@ -9,8 +9,11 @@ import {
   useNavigate,
   type BlockerFunction,
 } from 'react-router'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useDb } from '../../db/DbProvider'
 import { formatDuration } from '../../text/format'
+import { recordingPlace } from '../plan/planCopy'
+import { useLastPlaceReport } from '../plan/useLastPlaceReport'
 import { LiveWaveform } from './LiveWaveform'
 import { savedRecordingPath } from './savedRecordingPath'
 import {
@@ -31,7 +34,6 @@ import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { CONTINUE } from '../../ui/confirmCopy'
 import { Sheet } from '../../ui/Sheet'
-import { useToast } from '../../ui/Toast'
 import { PRESS } from '../../ui/press'
 
 /** The Record control on screen, the round button or the capsule, which the sheet grows out of. */
@@ -82,8 +84,7 @@ function RecordingSheet({
   const navigate = useNavigate()
   const pathRef = useLatest(useLocation().pathname)
   const confirm = useConfirm()
-  const { show } = useToast()
-  const toast = useCallback((message: string) => show(message), [show])
+  const reportLastPlace = useLastPlaceReport()
   const { tuneId, source } = target
 
   const onDone = useCallback(
@@ -100,7 +101,7 @@ function RecordingSheet({
     tuneId,
     source,
     confirm,
-    toast,
+    onSaved: (recordingId, notice) => void reportLastPlace([recordingId], notice),
     onDone,
     onSaving: saving,
     armed: note.armed,
@@ -163,6 +164,7 @@ function LocationNote({ note }: { note: LocationNoteState }) {
         <Button
           variant="primary"
           fullWidth
+          size="large"
           label={CONTINUE}
           isDisabled={note.asking}
           onPress={note.proceed}
@@ -175,6 +177,7 @@ function LocationNote({ note }: { note: LocationNoteState }) {
 function Recorder({ tuneId, session }: { tuneId: string | null; session: RecordSession }) {
   const { phase, live, showTimer, elapsedMs, levels, error, statusLabel, stop } = session
   const db = useDb()
+  const { counted, limit } = usePlayingRecordings()
   const title = useLiveQuery(
     async () => (tuneId ? ((await db.tunes.get(tuneId))?.title ?? null) : null),
     [db, tuneId],
@@ -201,6 +204,10 @@ function Recorder({ tuneId, session }: { tuneId: string | null; session: RecordS
         <p role="timer" aria-live="off" className="t-timer">
           {formatDuration(elapsedMs)}
         </p>
+      )}
+      {/* Another device can fill the last place while this records. */}
+      {live && limit !== null && counted < limit && (
+        <p className="t-secondary t-num text-secondary">{recordingPlace(counted + 1, limit)}</p>
       )}
       {phase === 'interrupted' && (
         <p role="alert" className="t-secondary text-warning">

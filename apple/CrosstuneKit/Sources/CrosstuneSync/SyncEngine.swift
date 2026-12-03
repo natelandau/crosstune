@@ -101,11 +101,11 @@ public final class SyncEngine {
     }
     @ObservationIgnored private lazy var transfers = Transfers(
         store: store, api: api,
-        checkStopped: transferStopCheck, uploads: uploads, now: now,
+        checkStopped: transferStopCheck, uploads: uploads,
         downloadRetries: downloadRetries, analytics: analytics, diagnostics: diagnostics)
     @ObservationIgnored private lazy var scans = ScanTransfers(
         store: store, api: api,
-        checkStopped: transferStopCheck, now: now)
+        checkStopped: transferStopCheck)
 
     /// - Parameters:
     ///   - uploads: Sends recording uploads as tasks that outlive the app, and reports each
@@ -407,7 +407,7 @@ public final class SyncEngine {
         // A file's own transient failure is held so the later passes still run, then the first
         // is thrown once they have. Scans go first: they are small, and the reading view needs
         // them more than any one recording.
-        let scanUploadError = try await scans.uploadPass()
+        let scanUploads = try await scans.uploadPass()
         var scanDownloadError: (any Error)?
         do {
             try await scans.downloadPass(retries: scanRetries)
@@ -419,13 +419,13 @@ public final class SyncEngine {
         let recordingUploads = try await transfers.uploadPass()
         // Nothing else may trigger a run when a file's backoff ends, so without this a failed
         // upload would wait for an unrelated sync.
-        if let next = recordingUploads.nextAttemptAt {
+        for next in [scanUploads.nextAttemptAt, recordingUploads.nextAttemptAt].compactMap(\.self) {
             transferLoop.runAgain(after: .milliseconds(max(next.milliseconds - Timestamp.now.milliseconds, 0)))
         }
         try await transfers.downloadPass(
             fetch: { [weak self] id in try await self?.fetchOne(id) },
             fetchPeaksFor: { [weak self] id in try await self?.fetchPeaksOnce(id) })
-        if let held = scanUploadError ?? scanDownloadError ?? recordingUploads.firstError { throw held }
+        if let held = scanUploads.firstError ?? scanDownloadError ?? recordingUploads.firstError { throw held }
     }
 
     private func fetchOne(_ recordingID: String) async throws -> URL? {
@@ -483,8 +483,7 @@ public final class SyncEngine {
 
     private func syncOnce() async throws {
         try await push()
-        try await postSeenNotices()
-        try await pull()
+        let freesHeldRecording = try await pullFreesHeldRecording()
         var storedUsage = false
         do {
             try checkStopped()
@@ -510,23 +509,27 @@ public final class SyncEngine {
             // Only the next launch's first reading depends on it; the run itself landed.
             logger.error("Could not save the last sync time: \(logDescription(of: error), privacy: .public)")
         }
+        // A run that fails before this line is retried, and the retry sends the recording. A stopped
+        // run has no retry, so the recording waits for the next trigger.
+        if freesHeldRecording { syncLoop.runAgain() }
     }
 
     /// Ends a stopped run before its next request. A stopped engine may be closing a store whose
-    /// user has signed out, and the next request would carry the new user's token.
+    /// user has signed out, and the API client refuses every request for them from then on.
     private func checkStopped() throws {
         if stopped { throw RunStopped() }
     }
 
     private func push() async throws {
-        let premium = try await store.plan(at: now()).kind != .free
-        // Rows the server refused as Premium only during this push. Read past, so a device that judges Premium
-        // before the server agrees neither resends them nor lets them starve the edits behind.
+        let recordingLimit = try await store.plan(at: now()).recordingLimit
+        // Rows the server refused for the free plan during this push. Read past, so each is sent at
+        // most once and a full batch of them never starves the edits behind.
         var keptLocalThisPush: Set<String> = []
         var revivalPush = RevivalPushState()
         while true {
+            // Reads the room for each batch, so a recording the server just took uses its place.
             let batch = try await store.pendingChanges(
-                limit: batchSize, premium: premium, skipping: keptLocalThisPush,
+                limit: batchSize, recordingLimit: recordingLimit, skipping: keptLocalThisPush,
                 holdingBack: revivalPush.heldBackRows)
             if batch.isEmpty { return }
             try checkStopped()
@@ -554,28 +557,20 @@ public final class SyncEngine {
         }
     }
 
-    /// Tells the server about each notice dismissed here that the stored row does not carry yet.
-    /// A failed post stays seen on this device and is sent again on the next run, unless the
-    /// server refused the request itself, which a resend would only draw again. Only an auth
-    /// failure fails this run, as it would the pull.
-    private func postSeenNotices() async throws {
-        let unposted = try await store.write { writer in try writer.unpostedNotices() }
-        for notice in unposted.sorted(by: { $0.rawValue < $1.rawValue }) {
-            try checkStopped()
-            do {
-                try await api.recordNotice(notice)
-            } catch  where endsThePass(error) {
-                throw error
-            } catch {
-                try checkStopped()
-                if let refusal = underlying(error) as? APIStatusError, refusesTheRequestItself(refusal) {
-                    try await store.write { writer in try writer.markNoticeRefused(notice) }
-                }
-                logger.warning(
-                    "Notice post failed: \(notice.rawValue, privacy: .public) \(logDescription(of: error), privacy: .public)"
-                )
-            }
-        }
+    /// Pulls, and returns whether a held recording that waited before the pull can be sent after it.
+    /// One the server refuses although this device judges it sendable did not wait, so it never
+    /// counts, nor does one first held during the pull.
+    private func pullFreesHeldRecording() async throws -> Bool {
+        let waiting = try await heldRows().waiting
+        try await pull()
+        try checkStopped()
+        if waiting.isEmpty { return false }
+        return try await !heldRows().sendable.isDisjoint(with: waiting)
+    }
+
+    private func heldRows() async throws -> HeldRows {
+        let judgedAt = now()
+        return try await store.read { db in try HeldRows.fetch(db, now: judgedAt) }
     }
 
     private func pull() async throws {

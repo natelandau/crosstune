@@ -48,7 +48,6 @@ export type PeaksUrl = Schemas['PeaksUrl']
 export type UploadSlotRequest = Schemas['UploadSlotRequest']
 export type ScanUploadSlotRequest = Schemas['ScanUploadSlotRequest']
 export type RegionResponse = Schemas['RegionResponse']
-export type Notice = Schemas['NoticeRequest']['notice']
 
 export type SnapshotQuery = {
   lat: number
@@ -80,8 +79,6 @@ export interface SyncApi {
   region(): Promise<RegionResponse>
   /** With an Apple code from the web's Apple popup, the API also revokes Sign in with Apple. */
   deleteAccount(options?: DeleteAccountOptions): Promise<void>
-  /** Records that the user saw a one-time notice, so no device shows it again. */
-  recordNotice(notice: Notice): Promise<void>
   /** Asks the server to re-read the user's purchases, so a new subscription takes effect now. */
   refreshBilling(): Promise<void>
   /** Refunds the first web payment and ends the web subscription. Rejects with a 409 `ApiError`

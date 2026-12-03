@@ -2,7 +2,7 @@ import type { Table } from 'dexie'
 import type { ChangeResult, EventRow, PullRow } from '../api/types'
 import {
   getLocalOnlyRows,
-  keepLocalUntilSubscribed,
+  addLocalOnlyRows,
   releaseLocalOnlyRows,
   setEventsCursor,
   setPullCursor,
@@ -11,7 +11,7 @@ import { dependentRecordingId, pendingByRow } from '../db/outbox'
 import { eventTables, rowsTable, syncTables, type CrosstuneDb } from '../db/schema'
 import {
   isEventTable,
-  isPremiumTable,
+  isFileTable,
   isSyncTable,
   rowKey,
   stripOwnership,
@@ -52,13 +52,13 @@ function storeFor(db: CrosstuneDb, table: StoredTableName): Table<object, string
   return isSyncTable(table) ? rowsTable(db, table) : db[table]
 }
 
-/** A recording's or scan's upsert the server refused for Premium waits in the outbox; every
- * other result settles its entry. */
-function isLocalUntilSubscribed(entry: OutboxEntry, result: ChangeResult): boolean {
+/** Whether the server refused a recording's or scan's upsert for the plan, which then waits in the
+ * outbox. */
+function isUpsertRefusedForPlan(entry: OutboxEntry, result: ChangeResult): boolean {
   return (
     result.status === 'invalid' &&
     result.reason === PREMIUM_REQUIRED_REASON &&
-    isPremiumTable(entry.table) &&
+    isFileTable(entry.table) &&
     entry.op !== 'delete'
   )
 }
@@ -80,13 +80,13 @@ function awaitedRecording(entry: OutboxEntry, result: ChangeResult): string | nu
 
 /**
  * Store what the server answered for a sent batch. `keptLocal` lists the recordings and scans
- * it refused for Premium: their entries stay queued and uncounted, since the device can judge
- * Premium before the server's grant agrees and the change is not lost. A row refused because its
- * recording is kept local stays queued the same way, to go out with it, and its recording is
- * listed in `keptLocal` too. Changes the results queue for a revived tune carry the revival's
- * time, and `moreToSend` reports them and released held-back entries, so the push sends them
- * before it stops. `revivalPush` carries what earlier batches of the same push did to bring back
- * tunes. `at` stamps the local deletes a refused revival leaves.
+ * it refused for the plan: their entries stay queued and uncounted, since the change is not
+ * lost: room can open, and the device can judge Premium before the server's grant agrees. A row
+ * refused because its recording is kept local stays queued the same way, to go out with it, and its
+ * recording is listed in `keptLocal` too. Changes the results queue for a revived tune carry the
+ * revival's time, and `moreToSend` reports them and released held-back entries, so the push sends
+ * them before it stops. `revivalPush` carries what earlier batches of the same push did to bring
+ * back tunes. `at` stamps the local deletes a refused revival leaves.
  */
 export async function applyPushResults(
   db: CrosstuneDb,
@@ -166,7 +166,7 @@ export async function applyPushResults(
         current.updated_at === entry.updated_at &&
         sameRefs(current.cascaded, entry.cascaded)
       if (!unchanged) continue
-      if (isLocalUntilSubscribed(entry, result)) {
+      if (isUpsertRefusedForPlan(entry, result)) {
         keptLocal.push(entry.row_id)
         continue
       }
@@ -176,7 +176,7 @@ export async function applyPushResults(
         waiting.push({ entry, result, recordingId })
         continue
       }
-      if (isPremiumTable(entry.table)) released.push(entry.row_id)
+      if (isFileTable(entry.table)) released.push(entry.row_id)
       settle(entry, result)
     }
 
@@ -192,7 +192,7 @@ export async function applyPushResults(
     for (const [table, rows] of stores) await storeFor(db, table).bulkPut(rows)
     for (const [table, ids] of rejectedEvents) await storeFor(db, table).bulkDelete(ids)
     await db.outbox.bulkDelete(settledSeqs)
-    await keepLocalUntilSubscribed(db, keptLocal)
+    await addLocalOnlyRows(db, keptLocal)
     await releaseLocalOnlyRows(db, released)
     for (const id of keptFor) if (!keptLocal.includes(id)) keptLocal.push(id)
     await settleRevivalHolds(db, results, at, revivalPush, keptFiled)
@@ -232,7 +232,7 @@ export async function applyPullPage(
       stores.set(pulled.table, stored)
       if (entry?.seq !== undefined && entry.op !== 'delete' && !entry.cascaded?.length) {
         supersededSeqs.push(entry.seq)
-        if (isPremiumTable(pulled.table)) supersededHolds.push(row.id)
+        if (isFileTable(pulled.table)) supersededHolds.push(row.id)
         pending.delete(key)
       }
     }

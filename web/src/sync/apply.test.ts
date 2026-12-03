@@ -10,7 +10,7 @@ import {
   getInvalidChangeCount,
   getLocalOnlyRows,
   getPullCursor,
-  keepLocalUntilSubscribed,
+  addLocalOnlyRows,
 } from '../db/meta'
 import { enqueue, pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
@@ -183,7 +183,7 @@ describe('applyPushResults under the plan', () => {
 
   it('releases a local-only recording once it is applied', async () => {
     const id = await captureRecording(db)
-    await keepLocalUntilSubscribed(db, [id])
+    await addLocalOnlyRows(db, [id])
     const sent = await pendingBatch(db)
     await applyPushResults(db, sent, [{ table: 'recordings', id, status: 'applied' }])
     expect(await getLocalOnlyRows(db)).toEqual(new Set())
@@ -192,7 +192,7 @@ describe('applyPushResults under the plan', () => {
 
   it('releases a local-only recording when its delete is refused for a row never stored', async () => {
     const id = await captureRecording(db)
-    await keepLocalUntilSubscribed(db, [id])
+    await addLocalOnlyRows(db, [id])
     await deleteRecording(db, id)
     const sent = await pendingBatch(db)
     const { invalid, settled } = await applyPushResults(db, sent, [
@@ -227,7 +227,7 @@ describe('applyPushResults under the plan', () => {
 
   it('keeps a loop whose recording an earlier push kept local, even when the recording is not in the batch', async () => {
     const id = await captureRecording(db)
-    await keepLocalUntilSubscribed(db, [id])
+    await addLocalOnlyRows(db, [id])
     const loopId = await addLoop(db, id, { start_ms: 1_000, end_ms: 5_000 })
     const sent = (await pendingBatch(db)).filter((entry) => entry.table === 'recording_loops')
     const { invalid, settled, keptLocal } = await applyPushResults(db, sent, [
@@ -275,8 +275,8 @@ describe('applyPushResults under the plan', () => {
     const id = await captureRecording(db)
     const loopId = await addLoop(db, id, { start_ms: 1_000, end_ms: 5_000 })
     await db.outbox.where('[table+row_id]').equals(['recordings', id]).delete()
-    await keepLocalUntilSubscribed(db, [id])
-    const sent = await pendingBatch(db, undefined, { premium: false })
+    await addLocalOnlyRows(db, [id])
+    const sent = await pendingBatch(db, undefined, { recordingLimit: 0 })
     expect(sent.map((entry) => entry.row_id)).toEqual([loopId])
   })
 
@@ -285,7 +285,7 @@ describe('applyPushResults under the plan', () => {
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), width: 800, height: 1200 },
     ])
-    await keepLocalUntilSubscribed(db, [scanId!])
+    await addLocalOnlyRows(db, [scanId!])
     const sent = (await pendingBatch(db)).filter((entry) => entry.table === 'scans')
     const { settled, keptLocal } = await applyPushResults(db, sent, [
       { table: 'scans', id: scanId!, status: 'applied' },
@@ -333,7 +333,7 @@ describe('applyPullPage', () => {
 
   it('releases the hold on a held recording whose queued upsert a pulled row supersedes', async () => {
     const id = await captureRecording(db)
-    await keepLocalUntilSubscribed(db, [id])
+    await addLocalOnlyRows(db, [id])
     await applyPullPage(
       db,
       [

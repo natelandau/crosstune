@@ -168,6 +168,38 @@ describe('gatherRecordings with staging', () => {
     expect(staging.discard).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['every fetch fails and none is local', []],
+    ['the only other recording is already on the device', [local('r3', 'Reel')]],
+  ])('discards its staging when no fetch succeeds: %s', async (_name, locals) => {
+    const { staging, openStaging } = fakeStaging()
+    const failure = new Error('connection dropped')
+    fetchFile.mockRejectedValue(failure)
+    const result = await gatherRecordings([sized('r1', 1), sized('r2', 1), ...locals], {
+      fetchFile,
+      timeZone: ZONE,
+      openStaging,
+    })
+    expect(result).toMatchObject({
+      files: locals.map((made) => ({ name: expect.stringContaining(made.view.recording.label!) })),
+      fetched: 0,
+      skipped: 2,
+      failed: [failure, failure],
+    })
+    expect(staging.discard).toHaveBeenCalledOnce()
+  })
+
+  it('keeps its staging when at least one file was gathered', async () => {
+    const { staging, openStaging } = fakeStaging()
+    fetchFile.mockResolvedValueOnce(audio('one')).mockRejectedValueOnce(new Error('dropped'))
+    await gatherRecordings([sized('r1', 1), sized('r2', 1)], {
+      fetchFile,
+      timeZone: ZONE,
+      openStaging,
+    })
+    expect(staging.discard).not.toHaveBeenCalled()
+  })
+
   it('opens no staging when every recording is on the device', async () => {
     const { openStaging } = fakeStaging()
     await gatherRecordings([local('r1', 'Jam')], { fetchFile, timeZone: ZONE, openStaging })

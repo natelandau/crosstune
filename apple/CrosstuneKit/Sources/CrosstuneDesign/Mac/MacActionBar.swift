@@ -2,8 +2,8 @@
     import SwiftUI
 
     /// The actions that end a sheet or an editor: a leading slot for a Text button, a count, or
-    /// why the primary is off, then Cancel, an optional secondary, and the one primary trailing,
-    /// on a `surface` band under a hairline.
+    /// why the primary is off, then Cancel and the one primary trailing, on a `surface` band
+    /// under a hairline.
     package struct MacActionBar<Leading: View>: View {
         /// One of the bar's buttons.
         package struct Item {
@@ -27,15 +27,13 @@
         }
 
         private let cancel: Item?
-        private let secondary: Item?
         private let primary: Item?
         private let leading: Leading
 
         package init(
-            cancel: Item?, secondary: Item? = nil, primary: Item?, @ViewBuilder leading: () -> Leading
+            cancel: Item?, primary: Item?, @ViewBuilder leading: () -> Leading
         ) {
             self.cancel = cancel
-            self.secondary = secondary
             self.primary = primary
             self.leading = leading()
         }
@@ -45,7 +43,6 @@
                 leading
             } trailing: {
                 if let cancel { button(cancel) }
-                if let secondary { button(secondary) }
                 if let primary { button(primary) }
             }
         }

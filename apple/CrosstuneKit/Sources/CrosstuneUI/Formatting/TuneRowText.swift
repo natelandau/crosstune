@@ -15,6 +15,8 @@ public struct TuneRowText: Hashable, Sendable {
     public let tunings: String?
     /// ``tunings`` one instrument at a time.
     public let tuningParts: [String]
+    /// ``tunings`` as lines of their own, for a row that shows each instrument's apart.
+    let tuningLines: [TuningText.RowLine]
     public let isArchived: Bool
     /// Said last, shown and spoken, such as a list's word for a tune with nothing to play.
     public let note: String?
@@ -24,6 +26,7 @@ public struct TuneRowText: Hashable, Sendable {
         key = KeyModeText(key: tune.key, modes: tune.modes)
         status = StatusStyle.normalized(userTune.status)
         tuningParts = TuningText.rowParts(tune.tunings, instruments: instruments)
+        tuningLines = TuningText.rowLines(tune.tunings, instruments: instruments)
         tunings = TuningText.row(tune.tunings, instruments: instruments)
         isArchived = userTune.archivedAt != nil
         self.note = note
@@ -31,9 +34,15 @@ public struct TuneRowText: Hashable, Sendable {
 
     /// The line under the title on iPhone and iPad, or nil when there is nothing beyond the
     /// glyph, title, and key to say: the tunings and capos, whether it is archived, then the note.
-    public var secondLine: String? {
-        let parts = [tunings, isArchived ? Self.archived : nil, note].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    public var secondLine: String? { Self.line([tunings, stateLine]) }
+
+    /// ``secondLine`` without the tunings, which can be a person's own words: whether the tune is
+    /// archived, then the note.
+    var stateLine: String? { Self.line([isArchived ? Self.archived : nil, note]) }
+
+    private static func line(_ parts: [String?]) -> String? {
+        let shown = parts.compactMap { $0 }
+        return shown.isEmpty ? nil : shown.joined(separator: " · ")
     }
 
     /// The second line's parts as a screen reader hears them.

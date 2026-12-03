@@ -10,6 +10,7 @@ import { ADD_LYRICS, ADD_TO_TUNE, EDIT_ALL_DETAILS, LYRICS_SECTION } from './tun
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { openTestDb } from '../../test/db'
 import { CANCEL } from '../../ui/confirmCopy'
+import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
 import { seen } from '../../test/events'
 
@@ -20,13 +21,6 @@ const titleField = (name = EDIT_TUNE_TITLE) =>
   sheet(name).getByRole('textbox', { name: TITLE_FIELD })
 const primary = (name: string, label: string) =>
   sheet(name).getByRole('button', { name: label, exact: true })
-
-/** Clicks the backdrop near the top of the window, clear of a sheet or a centered dialog. */
-async function clickBackdrop(): Promise<void> {
-  const scrim = document.querySelector('[data-sheet-scrim]')
-  if (!scrim) throw new Error('no sheet scrim')
-  await userEvent.click(page.elementLocator(scrim), { position: { x: 20, y: 10 } })
-}
 
 async function editTune(
   db: CrosstuneDb,
@@ -50,7 +44,7 @@ it('keeps typed work through Escape and a backdrop tap, and Cancel discards it',
   await userEvent.keyboard('{Escape}')
   await expect.poll(escapes).toBe(1)
   const clicks = seen('click')
-  await clickBackdrop()
+  await pressBackdrop()
   await expect.poll(clicks).toBe(1)
   await expect.element(titleField()).toHaveValue('Forked Deer Reel')
 

@@ -67,6 +67,17 @@ def _next_updated_at(stored: str | None, requested: datetime) -> datetime:
     return _strictly_after(None if stored is None else parse_stamp(stored), requested)
 
 
+def _is_newer_than_local(local: dict[str, Any], returned: dict[str, Any]) -> bool:
+    """Return whether the row the server returned is a newer write than the local copy.
+
+    Call for a recording that comes back unfiled. A tune's delete unfiles a recording with its
+    `updated_at` unchanged, and a push stored unfiled under a deleted tune comes back at its
+    own stamp. So a newer returned row is another device's later write, and keeping the local
+    tune would let a revival's re-send, stamped past that row, undo it.
+    """
+    return parse_stamp(returned["updated_at"]) > parse_stamp(local["updated_at"])
+
+
 class IdFactory:
     """Derive row ids from readable names, so a failing example names its rows by origin."""
 
@@ -546,6 +557,12 @@ class SimulatedDevice:
             self._bring_back_tune_of_user_tune(sent=sent, tune=tune)
         brought_back = {id(sent) for sent, _ in revivable}
         offered = {tune for _, tune in revivable}
+        # Read before any result is stored, as the client reads the returned rows first.
+        newer_unfiled = {
+            (sent["table"], sent["id"])
+            for sent, result in zip(batch, results, strict=True)
+            if self._returns_newer_unfiled(sent=sent, result=result)
+        }
         # In the server's table order, so a tune's revival settles before its recordings'
         # results are stored, as the client applies revivals before it stores any row.
         answered = sorted(
@@ -570,22 +587,43 @@ class SimulatedDevice:
                 self.refused.add(key)
             # A refused delete names a row the server never stored, so nothing is lost.
             if sent["table"] == "tunes" and sent["op"] == "upsert":
-                self._finish_revival(tune=sent["id"], result=result, at=at)
+                self._finish_revival(
+                    tune=sent["id"], result=result, at=at, newer_unfiled=newer_unfiled
+                )
         return results
+
+    def _returns_newer_unfiled(self, sent: dict[str, Any], result: dict[str, Any]) -> bool:
+        """Return whether a result returns a recording filed here unfiled, as a newer write.
+
+        Such a row is stored as returned, whether or not its tune is held or comes back in the
+        same batch, so a revival never sends the recording again.
+        """
+        row = result.get("row")
+        if sent["table"] != "recordings" or result["status"] == "invalid" or row is None:
+            return False
+        local = self.rows.get((sent["table"], sent["id"]), {})
+        return (
+            local.get("tune_id") is not None
+            and row["tune_id"] is None
+            and row["deleted_at"] is None
+            and _is_newer_than_local(local=local, returned=row)
+        )
 
     def _kept_filed(self, key: RowKey, row: dict[str, Any], offered: set[str]) -> dict[str, Any]:
         """Return a recording result's row, still filed under a tune this device brings back.
 
         A result that unfiles the recording keeps the local tune when that tune is held, or
         when this push's results offer to bring it back, as the client does. The revival's
-        re-send then files the recording there again.
+        re-send then files the recording there again. A returned row newer than the local copy
+        is stored as sent: see `_is_newer_than_local`.
         """
         if key[0] != "recordings" or row.get("tune_id") is not None:
             return row
-        tune = self.rows.get(key, {}).get("tune_id")
+        local = self.rows.get(key, {})
+        tune = local.get("tune_id")
         if tune is None or (tune not in self.revival_holds and tune not in offered):
             return row
-        return {**row, "tune_id": tune}
+        return row if _is_newer_than_local(local=local, returned=row) else {**row, "tune_id": tune}
 
     def _bring_back_tune_of_user_tune(self, sent: dict[str, Any], tune: str) -> None:
         """Keep a user tune edit the tune's delete refused, and queue the tune to bring it back.
@@ -603,21 +641,25 @@ class SimulatedDevice:
         self.resent.add(("tunes", tune))
         self.revival_holds.add(tune)
 
-    def _finish_revival(self, tune: str, result: dict[str, Any], at: datetime) -> None:
+    def _finish_revival(
+        self, tune: str, result: dict[str, Any], at: datetime, newer_unfiled: set[RowKey]
+    ) -> None:
         """Apply a tune upsert's result to its revival, as the client's revival rules do.
 
         The tune is back when the result is applied with `revived`, or, while the tune is held,
         when the result returns the tune live, applied or stale. Then the tune's rows are sent
-        again and the hold ends. A held tune whose result returns it deleted, or is refused,
-        drops the kept copies and ends the hold, unless an upsert of the tune is still queued
-        to bring it back.
+        again, except those in `newer_unfiled`, and the hold ends. A held tune whose result returns
+        it deleted, or is refused, drops the kept copies and ends the hold, unless an upsert of
+        the tune is still queued to bring it back.
         """
         held = tune in self.revival_holds
         row = result.get("row")
         live = result["status"] != "invalid" and row is not None and row["deleted_at"] is None
         if (result["status"] == "applied" and result.get("revived")) or (held and live):
             self._end_hold(tune)
-            self._resend_rows_of_revived_tune(tune=tune, revived_at=parse_stamp(row["updated_at"]))
+            self._resend_rows_of_revived_tune(
+                tune=tune, revived_at=parse_stamp(row["updated_at"]), left_out=newer_unfiled
+            )
         elif held:
             self._end_failed_revival(tune=tune, at=at)
 
@@ -658,15 +700,20 @@ class SimulatedDevice:
         visit("tunes", tune)
         return found
 
-    def _resend_rows_of_revived_tune(self, tune: str, revived_at: datetime) -> None:
+    def _resend_rows_of_revived_tune(
+        self, tune: str, revived_at: datetime, left_out: set[RowKey]
+    ) -> None:
         """Queue each live row under a revived tune, as the client resends them.
 
         Each row is stamped as `nextUpdatedAt` stamps it from the reviving tune's stamp: at
         least that stamp, which is past the tune's delete that tombstoned or unfiled the row,
         and past the row's own stored stamp. A delete or edit made after the revival still
-        wins over the resend.
+        wins over the resend. A row in `left_out` is not sent again: the same batch returns it
+        as another device's newer write, which is stored instead.
         """
         for table, id_ in self._rows_under_tune(tune):
+            if (table, id_) in left_out:
+                continue
             self.upsert_at(table, id_, revived_at)
             # Marked as a resend, so the server keeps a recording deleted since deleted, and a
             # later write of the musician's, which replaces the queued change, clears the mark.
@@ -777,7 +824,8 @@ class SimulatedDevice:
 
         As the client's `rowKeptForRevival`: a pull skips the tombstone of a held tune, and
         those of its user tunes, their list entries, and its links, and stores a live recording
-        the delete unfiled still filed under the held tune.
+        the delete unfiled still filed under the held tune. A pulled recording newer than the
+        local copy is stored as sent: see `_is_newer_than_local`.
         """
         if not held:
             return None
@@ -793,7 +841,10 @@ class SimulatedDevice:
             case "recordings":
                 tune = local.get("tune_id")
                 unfiled = row["tune_id"] is None and row["deleted_at"] is None
-                return tune if unfiled and tune in held else None
+                kept = (
+                    unfiled and tune in held and not _is_newer_than_local(local=local, returned=row)
+                )
+                return tune if kept else None
             case _:
                 return None
         return tune if row["deleted_at"] is not None and tune in held else None

@@ -7,7 +7,7 @@ import CrosstuneStore
 import CrosstuneSync
 import SwiftUI
 
-/// The account's plan: what Free and Premium each hold, purchasable for a free or trial account,
+/// The account's plan: what Free and Premium each hold, purchasable for a free account,
 /// or confirmed to a Premium one. A locked tap opens it naming what was tapped.
 struct PlanSheet: View {
 
@@ -18,8 +18,6 @@ struct PlanSheet: View {
     let subject: PremiumSubject?
     /// Nil in a build that offers no purchase.
     let purchase: PurchaseModel?
-    /// The instant the trial card counts from, nil to follow the clock.
-    let now: Date?
     /// The context's export action. The host closes the sheet before it acts.
     let onAction: (PlanContextAction) -> Void
 
@@ -31,25 +29,13 @@ struct PlanSheet: View {
 
     init(
         reason: PremiumReason, entry: PremiumEntry, subject: PremiumSubject? = nil, purchase: PurchaseModel?,
-        now: Date? = nil, onAction: @escaping (PlanContextAction) -> Void
+        onAction: @escaping (PlanContextAction) -> Void
     ) {
         self.reason = reason
         self.entry = entry
         self.subject = subject
         self.purchase = purchase
-        self.now = now
         self.onAction = onAction
-    }
-
-    /// Whether the sheet shows purchase options or confirms the plan.
-    enum Mode: Equatable {
-        case purchasable
-        case member
-    }
-
-    /// A paid or comped plan is confirmed; every other plan, unknown included, is purchasable.
-    nonisolated static func mode(_ plan: Plan) -> Mode {
-        plan.kind == .premium && !plan.isTrial ? .member : .purchasable
     }
 
     /// What the sheet offers to buy.
@@ -80,14 +66,14 @@ struct PlanSheet: View {
         Disclosure(label: PlanText.privacyPolicy, url: URL(string: PlanText.privacyURL)!),
     ]
 
-    /// Purchasable only for an account that can subscribe, once the store has answered with a price.
+    /// Purchasable only for a free account, once the store has answered with a price.
     /// `offers` is nil without a purchase model.
     nonisolated static func sale(plan: Plan, offers: PurchaseModel.Offers?, line: PurchaseModel.Line?) -> Sale {
         guard let offers else { return .notPurchasable }
         // The plan turns Premium only once the sync lands, and may before the sheet closes; the
         // outcome stays either way.
         if line == .subscribed || line == .restored { return .subscribed }
-        guard plan.canSubscribe else { return .notPurchasable }
+        guard plan.kind == .free else { return .notPurchasable }
         switch offers {
         case .loading: return .loading
         case .offline: return .offline
@@ -173,9 +159,9 @@ struct PlanSheet: View {
         return sale == .unavailable && !unavailableDismissed && alertsUnavailable ? .unavailable : nil
     }
 
-    /// Whether the sheet asks the store for offers: only where the plan is purchasable.
+    /// Whether the sheet asks the store for offers: only for a free account, never for a plan not read yet.
     nonisolated static func asksForOffers(_ plan: Plan) -> Bool {
-        mode(plan) == .purchasable && plan.canSubscribe
+        plan.kind == .free
     }
 
     /// What restarts a sheet's ask for offers when it changes.
@@ -239,19 +225,18 @@ struct PlanSheet: View {
 
     var body: some View {
         let currentPlan = plan?.plan ?? .unknown
-        let mode = Self.mode(currentPlan)
         PlanContextReader(reason: reason, subject: subject) { context in
             #if os(macOS)
-                macSheet(currentPlan, mode: mode, context: context)
+                macSheet(currentPlan, context: context)
             #else
                 NavigationStack {
                     Group {
-                        switch mode {
-                        case .purchasable:
+                        // A plan not read yet is never taken for a member's.
+                        if currentPlan.kind != .premium {
                             PlanPanel(
-                                context: context, purchase: purchase, entry: entry, now: now, onAction: onAction,
+                                context: context, purchase: purchase, entry: entry, onAction: onAction,
                                 host: .sheet(onClose: { dismiss() }))
-                        case .member:
+                        } else {
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 16) {
                                     member(currentPlan)
@@ -299,7 +284,7 @@ struct PlanSheet: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
-            let membership = Self.membership(plan, now: now ?? .now)
+            let membership = Self.membership(plan, now: .now)
             let manage = Self.manage(plan, storefront: storefront, portalURL: portalURL)
             if membership != nil || !manage.isEmpty {
                 MembershipCard(membership: membership, manage: manage)
@@ -332,9 +317,8 @@ struct PlanSheet: View {
         /// The plan panel in the frame it names while purchasable, or the membership and what
         /// Premium includes for a member, with Restore purchases leading the footer.
         @ViewBuilder
-        func macSheet(_ plan: Plan, mode: Mode, context: PlanContext) -> some View {
-            switch mode {
-            case .purchasable:
+        func macSheet(_ plan: Plan, context: PlanContext) -> some View {
+            if plan.kind != .premium {
                 let chrome = PlanPanel.macChrome(
                     plan: plan, context: context, purchase: purchase, entry: entry, close: { dismiss() })
                 MacSheet(
@@ -346,10 +330,10 @@ struct PlanSheet: View {
                     }
                 } content: {
                     PlanPanel(
-                        context: context, purchase: purchase, entry: entry, now: now, onAction: onAction,
+                        context: context, purchase: purchase, entry: entry, onAction: onAction,
                         host: .sheet(onClose: nil))
                 }
-            case .member:
+            } else {
                 let footer = Self.macMemberFooter { dismiss() }
                 MacSheet(
                     title: PlanText.onPremium, subtitle: PlanText.thanks, style: .notice, size: .fitted(.tall),
@@ -371,7 +355,7 @@ struct PlanSheet: View {
 
         @ViewBuilder
         private func macMember(_ plan: Plan) -> some View {
-            let membership = Self.membership(plan, now: now ?? .now)
+            let membership = Self.membership(plan, now: .now)
             let manage = Self.manage(plan, storefront: storefront, portalURL: portalURL)
             if membership != nil || !manage.isEmpty {
                 MembershipCard(membership: membership, manage: manage)
@@ -420,12 +404,39 @@ struct PlanMark: View {
     }
 }
 
+/// Where a Plan sheet is presented from. A window already showing a sheet cannot present another,
+/// so over a compact window's Settings sheet only that sheet's content can.
+enum PlanSheetHost {
+    case window
+    case settingsSheet
+
+    /// Whether this host is the one that presents.
+    func presents(settingsSheetShown: Bool) -> Bool {
+        self == (settingsSheetShown ? .settingsSheet : .window)
+    }
+
+    /// The presenter's showing, for the host that presents: the other shows nothing, and its sheet
+    /// leaving does not close the one that moved.
+    @MainActor
+    func shown(_ presenter: PremiumPresenter?, place: ShellPlace?) -> Binding<PremiumPresenter.Presentation?> {
+        Binding {
+            presents(settingsSheetShown: place?.settingsSheetShown == true) ? presenter?.presentation : nil
+        } set: {
+            guard presents(settingsSheetShown: place?.settingsSheetShown == true) else { return }
+            presenter?.presentation = $0
+        }
+    }
+}
+
 /// Presents the Plan sheet whenever the presenter asks for it, and the export its context asks
 /// for once the sheet has closed, so the two sheets never stack.
 struct PlanSheets: ViewModifier {
     let presenter: PremiumPresenter?
     /// Nil in a build that offers no purchase.
     let purchase: PurchaseModel?
+    var host = PlanSheetHost.window
+    /// The shell's place, nil in a window that shows no Settings sheet.
+    var place: ShellPlace?
 
     @Environment(\.store) private var store
     @Environment(SyncEngine.self) private var engine: SyncEngine?
@@ -436,7 +447,7 @@ struct PlanSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: shown, onDismiss: runPending) { showing in
+            .sheet(item: host.shown(presenter, place: place), onDismiss: runPending) { showing in
                 PlanSheet(
                     reason: showing.reason, entry: showing.entry, subject: showing.subject, purchase: purchase
                 ) { action in
@@ -445,14 +456,6 @@ struct PlanSheets: ViewModifier {
                 }
             }
             .exportSheet($exporting)
-    }
-
-    private var shown: Binding<PremiumPresenter.Presentation?> {
-        Binding {
-            presenter?.presentation
-        } set: {
-            presenter?.presentation = $0
-        }
     }
 
     private func runPending() {

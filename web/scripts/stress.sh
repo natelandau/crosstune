@@ -24,13 +24,13 @@ if (($# == 0)); then
   set -- "${files[@]}"
 fi
 if [[ -n "${SEED:-}" ]]; then
-  exec pnpm vitest run --sequence.shuffle --sequence.seed="$SEED" "$@"
+  exec scripts/vitest-awake.sh --sequence.shuffle --sequence.seed="$SEED" "$@"
 fi
 failed=()
 for run in $(seq 1 "$runs"); do
   seed=$RANDOM$RANDOM
   echo "run $run/$runs, seed $seed"
-  pnpm vitest run --sequence.shuffle --sequence.seed="$seed" "$@" || failed+=("$seed")
+  scripts/vitest-awake.sh --sequence.shuffle --sequence.seed="$seed" "$@" || failed+=("$seed")
 done
 if ((${#failed[@]})); then
   echo "${#failed[@]} of $runs runs failed; replay one with SEED=<seed> just web::stress 1 $given"

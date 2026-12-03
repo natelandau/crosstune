@@ -21,6 +21,11 @@ The cases pin these rules:
 - A `stale` result stores the server's row, and the run goes on to pull.
 - An `invalid` result drops its entry, keeps the local row, and the run goes on.
 - A row the server refuses for Premium stays queued and kept local, and the same run never sends it again, even while the device judges the account Premium.
-- While free, a recording or scan kept local is not sent, nor an upsert that names that recording, and the entries behind them still go.
+- On a free plan, a held recording or scan is one kept local, and the entries behind it still go. A held scan is sent.
+- The room for held recordings is the free limit minus the counting recordings with a `server_seq` above 0, as `fixtures/playing-recordings` states. A recording sent earlier in the same run counts once the server answers.
+- The held recordings that fit in the room are the oldest (`created_at`, then `id`). The push still sends the entries that go in queue order.
+- A held recording left unsent holds back every upsert that names it.
+- A held split piece, and a held recording with a `split_id`, wait for Premium and are never sent on a free plan.
+- A held recording that had no room after the push, and that can be sent once the whole pull is stored, starts one more run after this one. One that the server refused though the device judged that it had room did not wait, so it starts no run, and neither does one first held during the pull.
 - A stopped engine sends no further request, and a response that arrives after the stop is dropped, never written.
 - The pull and the events pull each ask for the next page from the last page's `next_since` until a page has `has_more` false, and store every page.

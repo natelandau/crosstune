@@ -3,7 +3,7 @@ import {
   getEventsCursor,
   getLocalOnlyRows,
   getPullCursor,
-  keepLocalUntilSubscribed,
+  addLocalOnlyRows,
   setEventsCursor,
   setPullCursor,
 } from '../db/meta'
@@ -40,7 +40,7 @@ export interface CaseKeptRow {
 /**
  * A local database as the fixtures/sync-pull, fixtures/sync-events, fixtures/sync-push-results,
  * fixtures/sync-engine, fixtures/delete-cascade, and fixtures/revival cases state it, with the
- * recordings and scans kept local until subscribed, the tunes held for a revival, and the fields
+ * recordings and scans kept local for the plan, the tunes held for a revival, and the fields
  * no stored row of a table may carry.
  */
 export interface LocalState {
@@ -115,7 +115,7 @@ export async function seedLocalState(db: CrosstuneDb, local: LocalState): Promis
   for (const { resent, ...entry } of local.outbox) {
     await enqueue(db, resent === true ? { ...entry, resend: true } : entry)
   }
-  await keepLocalUntilSubscribed(db, local.local_only ?? [])
+  await addLocalOnlyRows(db, local.local_only ?? [])
   if (local.revival_holds !== undefined || local.revival_kept_rows !== undefined) {
     await writeRevivalHolds(db, await holdsFromCase(db, local))
   }

@@ -99,8 +99,8 @@ test *args:
 # macOS delivers WebKit's clicks and hovers through the window server, which drops them while
 # the display sleeps, so caffeinate wakes the display and holds it on for the run.
 _test *args:
-    if [ "$#" -gt 0 ]; then exec pnpm vitest run "$@"; fi; awake=""; if [ "$(uname)" = Darwin ]; then awake="caffeinate -u -d"; fi; JUNIT_REPORT=.cache/junit/web-test/chromium.xml pnpm vitest run --coverage --project unit --project browser \
-        && JUNIT_REPORT=.cache/junit/web-test/webkit.xml $awake pnpm vitest run --project browser-webkit
+    if [ "$#" -gt 0 ]; then exec scripts/vitest-awake.sh "$@"; fi; JUNIT_REPORT=.cache/junit/web-test/chromium.xml pnpm vitest run --coverage --project unit --project browser \
+        && JUNIT_REPORT=.cache/junit/web-test/webkit.xml scripts/vitest-awake.sh --project browser-webkit
 
 # Run only the jsdom unit project
 [group('test')]
@@ -112,7 +112,7 @@ test-unit *args:
 [group('test')]
 [arg("args", help="Arguments for vitest")]
 test-browser *args:
-    {{ gate }} web-test-browser {{ paths }} {{ test_paths }} --argc "$#" --file .env --tool 'node --version' --junit .cache/junit/web-test-browser env JUNIT_REPORT=.cache/junit/web-test-browser/vitest.xml pnpm vitest run --project browser --project browser-webkit "$@"
+    {{ gate }} web-test-browser {{ paths }} {{ test_paths }} --argc "$#" --file .env --tool 'node --version' --junit .cache/junit/web-test-browser env JUNIT_REPORT=.cache/junit/web-test-browser/vitest.xml scripts/vitest-awake.sh --project browser --project browser-webkit "$@"
 
 # Compare the component library with its screenshots
 [group('test')]

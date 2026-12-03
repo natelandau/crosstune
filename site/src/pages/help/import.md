@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/Legal.astro
 title: Import your tunes
-description: Bring a tune list from Notes, a document, or a file into Crosstune.
+description: Bring a song list from Notes, a document, or a file into Crosstune.
 path: /help/import
 ---
 
@@ -66,7 +66,7 @@ When the list looks right, choose the Add button, which shows how many tunes it 
 
 ## Importing recordings
 
-Import tunes reads tune titles only. To bring in recordings, such as voice memos or audio files from another app, upload them on the Recordings screen. You can upload many files at once.
+Import tunes reads tune titles only. To bring in recordings, such as voice memos or audio files from another app, upload them on the Recordings screen. You can upload many files at once. The Free plan holds 5 recordings at a time. If only some of the files fit, Crosstune adds those and tells you how many it did not add.
 
 1. Open Recordings.
 2. Choose the upload button at the top of the screen. On an iPhone or iPad, it is the + button.
@@ -76,4 +76,4 @@ On a Mac, or on the web with a mouse or trackpad, you can also drop audio files 
 
 Each uploaded recording goes to Unfiled. From there, you can file it under a tune.
 
-One recording can be up to 50 MB. A larger recording must be split into shorter recordings before it uploads.
+One file can be up to 50 MB. Crosstune does not add a larger file.

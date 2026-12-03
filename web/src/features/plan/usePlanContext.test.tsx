@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { expect, it } from 'vitest'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
 import { deleteRecording } from '../../commands/recordings'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
@@ -15,7 +16,11 @@ it('falls back to exporting everything without a gap when the subject is deleted
   )
   await db.recordings.bulkPut([recordingRow('r1'), recordingRow('r2')])
   const Data = dataProviders({ db })
-  const wrapper = ({ children }: { children: ReactNode }) => <Data>{children}</Data>
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Data>
+      <PlayingRecordingsProvider>{children}</PlayingRecordingsProvider>
+    </Data>
+  )
   const seen: (PlanContext | null)[] = []
   const { rerender } = renderHook(
     ({ subject }: { subject: PremiumSubject | null }) => {
@@ -24,8 +29,7 @@ it('falls back to exporting everything without a gap when the subject is deleted
     },
     { wrapper, initialProps: { subject: null as PremiumSubject | null } },
   )
-  // With no subject a lapsed context waits for the recording count, so this answer means the
-  // count has read. Until it reads, a deleted subject rightly leaves no context.
+  // The context waits for the recordings, so this answer means they have read.
   await expect.poll(() => seen.at(-1)?.action).toBe('export_all')
   rerender({ subject: { recordingId: 'r1' } })
   await expect.poll(() => seen.at(-1)?.action).toBe('export_recording')

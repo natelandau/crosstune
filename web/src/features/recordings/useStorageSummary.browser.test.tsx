@@ -54,11 +54,10 @@ describe('useStorageSummary with a plan', () => {
     await expect.poll(() => result.current?.label).toBe('12 MB of 50 MB used')
   })
 
-  it('gives no quota on a free plan, whatever quota the server last reported', async () => {
+  it('takes a free quota from the entitlements row, whatever quota the server last reported', async () => {
     await db.entitlements.put(entitlementRow())
     await setStorage(db, { used_bytes: 12_000_000, quota_bytes: 1_000_000_000, max_file_bytes: 1 })
     const { result } = setup()
-    await expect.poll(() => result.current?.label).toBe('12 MB used')
-    expect(result.current).toMatchObject({ quota: null, fraction: null })
+    await expect.poll(() => result.current?.label).toBe('12 MB of 100 MB used')
   })
 })

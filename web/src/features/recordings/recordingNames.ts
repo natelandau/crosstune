@@ -43,6 +43,9 @@ export function openTuneName(title: string): string {
   return `Open ${title}`
 }
 
+/** What a screen reader says of a row whose recording the plan does not play. */
+export const LOCKED = 'Locked'
+
 export const RETRY = 'Retry'
 
 /** The name of a stuck recording's Retry, which says which of its steps it retries. */

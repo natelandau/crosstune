@@ -1,5 +1,5 @@
 import { page, userEvent } from 'vitest/browser'
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { deleteScan } from '../../commands/scans'
 import { sortScans } from '../../db/scans'
@@ -8,6 +8,7 @@ import type { LocalList, LocalListItem } from '../../db/types'
 import { MOVE_DOWN } from '../../ui/moveMenu'
 import {
   ADD_SCANS,
+  CHOOSE_SCAN_FILES,
   deleteScanName,
   DONE_EDITING_SCANS,
   EDIT_SCANS,
@@ -21,7 +22,6 @@ import {
   scanName,
   SCANS,
   scanViewerName,
-  SUBSCRIBE_TO_OPEN,
   SCAN_UNREADABLE,
   ZOOM,
 } from './scanCopy'
@@ -29,12 +29,8 @@ import { DOUBLE_TAP_MS } from './useScanViewer'
 import { EDIT_TUNE, SCANS_SECTION } from '../tune/tuneScreenCopy'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
-import { planSheet } from '../../test/planSheet'
 import { entitlementRow, jpegBlob, scanFile, scanRow, tuneRow, userTuneRow } from '../../test/rows'
-import { PREMIUM_SCANS_BODY, PREMIUM_SCANS_TITLE } from '../plan/planCopy'
 import { useEntitlement } from '../../billing/usePlan'
-import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
-import { recordingAnalytics } from '../../usage/testing'
 import { CLOSE, DELETE } from '../../ui/confirmCopy'
 import { WORKING_DELAY_MS } from '../../ui/useWorking'
 
@@ -435,150 +431,51 @@ it('hands focus back to the Scans action on touch, leaving the row closed', asyn
   expect(router.state.location.pathname).toBe('/catalog')
 })
 
-describe('on a free plan, no scans open', () => {
-  const OTHER = 'Cluck Old Hen'
-  const TRIAL = entitlementRow({
-    premium_source: 'trial',
-    premium_expires_at: '2099-01-01T00:00:00.000Z',
-    trial_ends_at: '2099-01-01T00:00:00.000Z',
-  })
+it('opens, adds, and reorders scans on a free plan', async () => {
+  const db = openTestDb()
+  await seed(db)
+  await db.entitlements.put(entitlementRow())
+  await renderApp({ path: '/catalog/t1', db, frame: WIDE, density: 'pointer' })
+  // Until the row is read the plan is unknown, which limits nothing.
+  await expect.poll(() => useEntitlement.sharedFor(db).get().value).toBeTruthy()
 
-  /** t1 holds three scans and t2 two. */
-  async function mountPlan(path: string, entitlement = entitlementRow()) {
-    const db = openTestDb()
-    await seed(db)
-    for (let index = 0; index < 2; index++) {
-      await db.scans.put(
-        scanRow(`q${index}`, 't2', { position: index, created_at: '2026-02-01T00:00:00.000Z' }),
-      )
-      await db.scan_files.put(scanFile(`q${index}`, await jpegBlob(60, 80)))
-    }
-    await db.entitlements.put(entitlement)
-    const analytics = recordingAnalytics()
-    const app = await renderApp({
-      path,
-      db,
-      frame: WIDE,
-      density: 'pointer',
-      wrap: (tree) => <AnalyticsProvider client={analytics}>{tree}</AnalyticsProvider>,
-    })
-    // Unknown opens every scan too, so a trial's answer counts only once its row has loaded.
-    await expect
-      .poll(() => useEntitlement.sharedFor(db).get().value?.premium_source)
-      .toBe(entitlement.premium_source)
-    return { ...app, db, analytics }
-  }
+  await thumbnail(0).click()
+  await expect.element(viewer().getByText(scanCount(0, 3), { exact: true })).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await expect.element(viewer()).not.toBeInTheDocument()
 
-  const premium = planSheet
-  const otherViewer = () => page.getByRole('dialog', { name: scanViewerName(OTHER) })
-  const sheetsShown = (analytics: ReturnType<typeof recordingAnalytics>) =>
-    analytics.sends().filter((send) => send.name === 'premium_sheet_shown')
-  /** A thumbnail the plan does not open, named without the action label it will not do. */
-  const gated = (index: number) =>
-    scansSection().getByRole('button', { name: scanName(index), exact: true })
-  const otherRow = () =>
-    page.getByRole('grid', { name: TUNE_LIST }).getByRole('row', { name: new RegExp(`^${OTHER}`) })
+  // Choosing a file goes around the native picker, so Add itself is checked by what it opens.
+  const picked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+  onTestFinished(() => picked.mockRestore())
+  await scansSection().getByRole('button', { name: ADD_SCANS }).click()
+  await expect.poll(() => picked.mock.calls.length).toBe(1)
+  await userEvent.upload(
+    page.getByLabelText(CHOOSE_SCAN_FILES),
+    new File([await jpegBlob(60, 80)], 'page.jpg', { type: 'image/jpeg' }),
+  )
+  await expect.element(thumbnail(3)).toBeVisible()
 
-  it('describes every scan as Subscribe to open, and a tap or Add opens the Plan sheet', async () => {
-    const { analytics } = await mountPlan('/catalog/t2')
-    await expect.element(gated(0)).toBeVisible()
-    await expect.element(gated(0)).toHaveAccessibleDescription(SUBSCRIBE_TO_OPEN)
-    await expect.element(gated(1)).toHaveAccessibleDescription(SUBSCRIBE_TO_OPEN)
+  await scansSection().getByRole('button', { name: EDIT_SCANS }).click()
+  const first = scansSection()
+    .getByRole('grid', { name: SCANS })
+    .getByRole('row', { name: new RegExp(`^${scanName(0)}`) })
+  await first.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: MOVE_DOWN }).click()
+  await expect
+    .poll(async () => sortScans(await db.scans.toArray()).map((scan) => scan.id))
+    .toEqual(['p1', 'p0', 'p2', expect.any(String)])
+})
 
-    await gated(0).click()
-    await expect
-      .element(premium().getByRole('heading', { name: PREMIUM_SCANS_TITLE }))
-      .toBeVisible()
-    await expect.element(premium()).toHaveAccessibleDescription(PREMIUM_SCANS_BODY)
-    expect(otherViewer().elements()).toHaveLength(0)
-    await expect
-      .poll(() => sheetsShown(analytics))
-      .toEqual([
-        {
-          name: 'premium_sheet_shown',
-          props: { reason: 'scans', from: 'scan', presentation: 'sheet' },
-        },
-      ])
-    await userEvent.keyboard('{Escape}')
-    await expect.element(premium()).not.toBeInTheDocument()
-
-    const picked = vi.spyOn(HTMLInputElement.prototype, 'click')
-    onTestFinished(() => picked.mockRestore())
-    await scansSection().getByRole('button', { name: ADD_SCANS }).click()
-    await expect.element(premium()).toBeVisible()
-    await expect
-      .poll(() => sheetsShown(analytics).at(-1))
-      .toEqual({
-        name: 'premium_sheet_shown',
-        props: { reason: 'scans', from: 'add_scan', presentation: 'sheet' },
-      })
-    expect(picked).not.toHaveBeenCalled()
-  })
-
-  it('deletes scans in edit mode, with no reorder', async () => {
-    const { db } = await mountPlan('/catalog/t2')
-    await expect.element(gated(0)).toBeVisible()
-    await scansSection().getByRole('button', { name: EDIT_SCANS }).click()
-    const rows = scansSection().getByRole('grid', { name: SCANS })
-    const first = rows.getByRole('row', { name: new RegExp(`^${scanName(0)}`) })
-    await expect.element(first).toBeVisible()
-    expect(
-      rows.getByRole('button', { name: moveScanName(0), exact: true }).elements(),
-    ).toHaveLength(0)
-    await first.click({ button: 'right' })
-    await expect.element(page.getByRole('menuitem', { name: deleteScanName(0) })).toBeVisible()
-    expect(page.getByRole('menuitem', { name: MOVE_DOWN }).elements()).toHaveLength(0)
-    await page.getByRole('menuitem', { name: deleteScanName(0) }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: DELETE }).click()
-    await expect.poll(async () => (await db.scans.get('q0'))?.deleted_at).not.toBeNull()
-  })
-
-  it('keeps a viewer the plan closed shut once Premium is back', async () => {
-    const { db } = await mountPlan('/catalog/t2', TRIAL)
-    await thumbnail(0).click()
-    await expect.element(otherViewer()).toBeVisible()
-    await db.entitlements.put(entitlementRow())
-    await expect.element(otherViewer()).not.toBeInTheDocument()
-    await expect.element(gated(0)).toBeVisible()
-    await db.entitlements.put(TRIAL)
-    // A viewer that came back by itself would cover the thumbnails and open at the first scan.
-    await thumbnail(1).click()
-    await expect.element(otherViewer().getByText(scanCount(1, 2), { exact: true })).toBeVisible()
-  })
-
-  it("keeps a row's viewer the plan closed shut once Premium is back", async () => {
-    const { db } = await mountPlan('/catalog', TRIAL)
-    await userEvent.hover(otherRow())
-    await otherRow().getByRole('button', { name: SCANS, exact: true }).click()
-    await expect.element(otherViewer()).toBeVisible()
-    await db.entitlements.put(entitlementRow())
-    await expect.element(otherViewer()).not.toBeInTheDocument()
-    await db.entitlements.put(TRIAL)
-    // A viewer that came back by itself would cover the rows, so no other could open.
-    const titleRow = page
-      .getByRole('grid', { name: TUNE_LIST })
-      .getByRole('row', { name: new RegExp(`^${TITLE}`) })
-    await userEvent.hover(titleRow)
-    await titleRow.getByRole('button', { name: SCANS, exact: true }).click()
-    await expect.element(viewer()).toBeVisible()
-    expect(otherViewer().elements()).toHaveLength(0)
-  })
-
-  it("offers Premium from a row's Scans, opening no viewer", async () => {
-    const { analytics } = await mountPlan('/catalog')
-    await userEvent.hover(otherRow())
-    await otherRow().getByRole('button', { name: SCANS, exact: true }).click()
-    await expect
-      .element(premium().getByRole('heading', { name: PREMIUM_SCANS_TITLE }))
-      .toBeVisible()
-    await expect
-      .poll(() => sheetsShown(analytics))
-      .toEqual([
-        {
-          name: 'premium_sheet_shown',
-          props: { reason: 'scans', from: 'scan', presentation: 'sheet' },
-        },
-      ])
-    expect(otherViewer().elements()).toHaveLength(0)
-  })
+it("opens a catalog row's scans on a free plan", async () => {
+  const db = openTestDb()
+  await seed(db)
+  await db.entitlements.put(entitlementRow())
+  await renderApp({ path: '/catalog', db, frame: WIDE, density: 'pointer' })
+  await expect.poll(() => useEntitlement.sharedFor(db).get().value).toBeTruthy()
+  const row = page
+    .getByRole('grid', { name: TUNE_LIST })
+    .getByRole('row', { name: new RegExp(`^${TITLE}`) })
+  await userEvent.hover(row)
+  await row.getByRole('button', { name: SCANS, exact: true }).click()
+  await expect.element(viewer()).toBeVisible()
 })

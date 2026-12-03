@@ -19,7 +19,7 @@ private final class FakeQueue: PlayerQueue {
         calls.append("trackEnded")
     }
 
-    func playerCouldNotPlay() {
+    func playerCouldNotPlay(wasPaused: Bool) {
         calls.append("couldNotPlay")
     }
 
@@ -606,6 +606,44 @@ private let queuedNowPlaying = NowPlaying(title: "Jam", tuneTitle: "Kitchen Girl
         fixture.player.recordingChanged(id: "r1", to: row, audioFile: nil, tuneTitle: "Kitchen Girl")
         #expect(fixture.queue.calls == ["couldNotPlay"])
         #expect(fixture.player.isLoaded == false)
+        #expect(fixture.player.queue === fixture.queue)
+    }
+
+    enum PlanChange: CaseIterable {
+        /// On a plan with no limit.
+        case recordingDeleted
+        case limitChanged
+    }
+
+    /// The plan can learn of a delete before the player's own watch of the row does.
+    @Test(arguments: PlanChange.allCases)
+    func aQueuedRecordingThePlanStopsReportsCouldNotPlay(change: PlanChange) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await storeAcceptedRecordings(store, count: 1)
+        let plan = PlanModel(store: store)
+        try await eventually { plan.isLoaded }
+        let fixture = fixture()
+        fixture.player.plan = plan
+        try await queueRecording(fixture)
+
+        try await store.write { writer in
+            switch change {
+            case .recordingDeleted:
+                try Recording.filter(key: "r1").updateAll(writer.db, Recording.CodingKeys.deletedAt.set(to: noon))
+            case .limitChanged:
+                try Entitlement(id: "e-1", createdAt: noon, premiumQuotaBytes: 10, freeRecordingLimit: 0)
+                    .upsert(writer.db)
+            }
+        }
+
+        try await eventually { plan.playing.plays("r1") == false }
+        if change == .recordingDeleted {
+            let row = deleted(try #require(recordingItem().recording))
+            fixture.player.recordingChanged(id: "r1", to: row, audioFile: nil, tuneTitle: "Kitchen Girl")
+        }
+        try await eventually { fixture.player.isLoaded == false }
+        #expect(fixture.queue.calls == ["couldNotPlay"])
         #expect(fixture.player.queue === fixture.queue)
     }
 

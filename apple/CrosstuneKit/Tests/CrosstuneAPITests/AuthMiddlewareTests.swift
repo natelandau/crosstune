@@ -1,3 +1,4 @@
+import CrosstuneTestSupport
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -6,13 +7,15 @@ import Testing
 
 @testable import CrosstuneAPI
 
-/// Hands out numbered tokens and records whether each call asked for a fresh one.
+/// Hands out numbered tokens of `user_a`, or of `users` in order, and records whether each call asked for a fresh one.
 final class CountingTokens: TokenProvider {
     private let calls = Mutex<[Bool]>([])
+    private let users: [String]?
     let signedIn: Bool
 
-    init(signedIn: Bool = true) {
+    init(signedIn: Bool = true, users: [String]? = nil) {
         self.signedIn = signedIn
+        self.users = users
     }
 
     var refreshes: [Bool] { calls.withLock { $0 } }
@@ -22,7 +25,7 @@ final class CountingTokens: TokenProvider {
             $0.append(refresh)
             return $0.count
         }
-        return signedIn ? "token-\(count)" : nil
+        return signedIn ? sessionToken(users?[count - 1] ?? "user_a", id: count) : nil
     }
 }
 
@@ -56,18 +59,18 @@ let baseURL = URL(string: "https://api.example.test")!
 
 @Test(.timeLimit(.minutes(1))) func signsTheRequestWithTheTokenAndTheClientVersion() async throws {
     let server = ScriptedServer(.ok)
-    let middleware = AuthMiddleware(tokens: CountingTokens(), clientVersion: "0.7.0")
+    let middleware = AuthMiddleware(userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0")
 
     _ = try await middleware.intercept(request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
 
     let sent = try #require(server.seen.first)
-    #expect(sent.headerFields[.authorization] == "Bearer token-1")
+    #expect(sent.headerFields[.authorization] == "Bearer \(sessionToken("user_a"))")
     #expect(sent.headerFields[HTTPField.Name("X-Client-Version")!] == "0.7.0")
 }
 
 @Test(.timeLimit(.minutes(1))) func sendsNothingWithoutASignedInUser() async throws {
     let server = ScriptedServer(.ok)
-    let middleware = AuthMiddleware(tokens: CountingTokens(signedIn: false), clientVersion: "0.7.0")
+    let middleware = AuthMiddleware(userID: "user_a", tokens: CountingTokens(signedIn: false), clientVersion: "0.7.0")
 
     await #expect(throws: NotSignedIn()) {
         _ = try await middleware.intercept(request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
@@ -75,25 +78,55 @@ let baseURL = URL(string: "https://api.example.test")!
     #expect(server.seen.isEmpty)
 }
 
+struct OpaqueToken: TokenProvider {
+    func token(refresh: Bool) async throws -> String? { "opaque-token" }
+}
+
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        (tokens: CountingTokens(users: ["user_b", "user_b"]) as any TokenProvider, sends: 0),
+        (tokens: OpaqueToken(), sends: 0),
+        (tokens: CountingTokens(users: ["user_a", "user_b"]), sends: 1),
+    ])
+func neverSendsATokenThatDoesNotNameTheUserTheRequestIsFor(tokens: any TokenProvider, sends: Int) async throws {
+    let server = ScriptedServer(.unauthorized, .ok)
+    let flag = Flag()
+    let middleware = AuthMiddleware(
+        userID: "user_a", tokens: tokens, clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
+
+    await #expect(throws: NotSignedIn()) {
+        _ = try await middleware.intercept(request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
+    }
+
+    #expect(server.seen.count == sends)
+    // The person signed in by then is not the one the API refused.
+    #expect(flag.isRaised == false)
+}
+
 @Test(.timeLimit(.minutes(1))) func retriesAnUnauthorizedRequestOnceWithAFreshToken() async throws {
     let server = ScriptedServer(.unauthorized, .ok)
     let tokens = CountingTokens()
     let flag = Flag()
-    let middleware = AuthMiddleware(tokens: tokens, clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
+    let middleware = AuthMiddleware(
+        userID: "user_a", tokens: tokens, clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
 
     let (response, _) = try await middleware.intercept(
         request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
 
     #expect(response.status == .ok)
     #expect(tokens.refreshes == [false, true])
-    #expect(server.seen.map { $0.headerFields[.authorization] } == ["Bearer token-1", "Bearer token-2"])
+    #expect(
+        server.seen.map { $0.headerFields[.authorization] }
+            == [1, 2].map { "Bearer \(sessionToken("user_a", id: $0))" })
     #expect(flag.isRaised == false)
 }
 
 @Test(.timeLimit(.minutes(1))) func reportsASessionTheAPIKeepsRejecting() async throws {
     let server = ScriptedServer(.unauthorized, .unauthorized)
     let flag = Flag()
-    let middleware = AuthMiddleware(tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
+    let middleware = AuthMiddleware(
+        userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
 
     let (response, _) = try await middleware.intercept(
         request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
@@ -106,7 +139,8 @@ let baseURL = URL(string: "https://api.example.test")!
 @Test(.timeLimit(.minutes(1))) func doesNotResendABodyThatCanBeReadOnlyOnce() async throws {
     let server = ScriptedServer(.unauthorized)
     let flag = Flag()
-    let middleware = AuthMiddleware(tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
+    let middleware = AuthMiddleware(
+        userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: { flag.raise() })
     let stream = AsyncStream<ArraySlice<UInt8>> { $0.finish() }
     let body = HTTPBody(stream, length: .unknown, iterationBehavior: .single)
 
@@ -129,19 +163,20 @@ func problemServer(type: String) -> @Sendable (HTTPRequest, HTTPBody?, URL) asyn
 }
 
 @Test(.timeLimit(.minutes(1))) func reportsADeletedAccountWithoutRetryingOrAskingForSignIn() async throws {
-    let deleted = Flag()
+    let deleted = Counter()
     let rejected = Flag()
     let tokens = CountingTokens()
     let middleware = AuthMiddleware(
-        tokens: tokens, clientVersion: "0.7.0",
-        onUnauthorized: { rejected.raise() }, onAccountDeleted: { deleted.raise() })
+        userID: "user_a", tokens: tokens, clientVersion: "0.7.0",
+        onUnauthorized: { rejected.raise() },
+        onAccountDeleted: { deleted.increment() })
 
     let (response, body) = try await middleware.intercept(
         request, body: nil, baseURL: baseURL, operationID: "me",
         next: problemServer(type: AuthMiddleware.accountDeletedProblem))
 
     #expect(response.status == .unauthorized)
-    #expect(deleted.isRaised)
+    #expect(deleted.count == 1)
     #expect(rejected.isRaised == false)
     #expect(tokens.refreshes == [false])
     // The body is handed on intact, so the generated client still decodes the problem.
@@ -153,7 +188,7 @@ func problemServer(type: String) -> @Sendable (HTTPRequest, HTTPBody?, URL) asyn
     let deleted = Flag()
     let rejected = Flag()
     let middleware = AuthMiddleware(
-        tokens: CountingTokens(), clientVersion: "0.7.0",
+        userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0",
         onUnauthorized: { rejected.raise() }, onAccountDeleted: { deleted.raise() })
 
     _ = try await middleware.intercept(
@@ -217,7 +252,7 @@ final class Counter: Sendable {
 
 @Test(.timeLimit(.minutes(1))) func signsRequestsWithThePlatform() async throws {
     let server = ScriptedServer(.ok)
-    let middleware = AuthMiddleware(tokens: CountingTokens(), clientVersion: "0.7.0")
+    let middleware = AuthMiddleware(userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0")
 
     _ = try await middleware.intercept(request, body: nil, baseURL: baseURL, operationID: "me", next: server.next)
 
@@ -232,7 +267,7 @@ func a426ReportsUpdateRequiredWithoutRetrying(operationID: String) async throws 
     let required = Counter()
     let rejected = Flag()
     let middleware = AuthMiddleware(
-        tokens: tokens, clientVersion: "0.7.0",
+        userID: "user_a", tokens: tokens, clientVersion: "0.7.0",
         onUnauthorized: { rejected.raise() }, onUpdateRequired: { required.increment() })
 
     let (response, _) = try await middleware.intercept(
@@ -250,7 +285,7 @@ func a426ReportsUpdateRequiredWithoutRetrying(operationID: String) async throws 
     let required = Counter()
     let rejected = Flag()
     let middleware = AuthMiddleware(
-        tokens: CountingTokens(), clientVersion: "0.7.0",
+        userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0",
         onUnauthorized: { rejected.raise() }, onUpdateRequired: { required.increment() })
 
     let (response, _) = try await middleware.intercept(

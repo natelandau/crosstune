@@ -104,19 +104,20 @@ public final class PlayerModel {
     /// Tells a tuner that yielded the session to a song that it did not start; a test watches it.
     @ObservationIgnored var playbackDidNotStart: @MainActor () -> Void = { TunerInput.playbackDidNotStart() }
 
-    /// The open store's plan, which the app sets as each store opens. While it holds recordings
-    /// back, no recording loads, and one already loaded closes. Nil holds nothing back.
+    /// The open store's plan, which the app sets as each store opens. A recording it holds back does
+    /// not load. One already loaded closes, or gives way to its queue's next track, when the limit
+    /// changes. Nil holds nothing back.
     @ObservationIgnored public var plan: PlanModel? {
         didSet {
             guard plan !== oldValue else { return }
             followPlan()
         }
     }
-    /// Follows the plan, so a trial that ends while a recording plays stops it then.
+    /// Follows the plan's limit, so a recording a new limit holds back closes then.
     @ObservationIgnored private var followingPlan: Task<Void, Never>?
 
-    /// Whether the plan lets recordings play.
-    public var recordingsPlay: Bool { plan.recordingsPlay }
+    /// The recordings that play: those the plan plays, and the loaded one.
+    public var playing: PlayingRecordings { plan.playing.keeping(loadedIn: self) }
 
     /// How long a speed or pitch holds still before it is written.
     @ObservationIgnored var settleDelay: Duration = .seconds(1)
@@ -251,14 +252,26 @@ public final class PlayerModel {
         followingPlan?.cancel()
     }
 
+    /// Whether the player takes `item`.
+    private func planPlays(_ item: PlayerItem) -> Bool {
+        item.kind != .recording || playing.plays(item.id)
+    }
+
+    /// Lets go of a loaded recording that the plan holds back once its limit changes, the first read
+    /// included. A row added, deleted, or synced never interrupts the loaded recording, even when it
+    /// takes that recording's place.
     private func followPlan() {
         followingPlan?.cancel()
         followingPlan = nil
         guard let plan else { return }
         followingPlan = Task { [weak self] in
-            for await plays in Observations({ @MainActor in plan.plan.recordingsPlay }) where !plays {
-                guard let self, self.item?.kind == .recording else { continue }
-                self.close()
+            var judgedLimit: Int?
+            for await playing in Observations({ @MainActor in plan.playing }) {
+                guard playing.limit != judgedLimit else { continue }
+                judgedLimit = playing.limit
+                guard let self, let item = self.item, item.kind == .recording, playing.holdsBack(item.id)
+                else { continue }
+                self.dropGoneItem()
             }
         }
     }
@@ -336,7 +349,7 @@ public final class PlayerModel {
     /// it, carrying on its play. A recording loaded here starts `at` seconds into its trim when
     /// given. `origin` is where the play is logged as asked for, and `source` where it is
     /// reported as started from. Refused, returning false, while a recording is being recorded,
-    /// and for a recording while the plan holds recordings back. A play from a recording page
+    /// and for a recording the plan holds back. A play from a recording page
     /// passes the page, which then owns the playback.
     @discardableResult
     public func play(
@@ -370,7 +383,7 @@ public final class PlayerModel {
         _ item: PlayerItem, at position: TimeInterval?, origin: PlayOrigin, playing: Bool, source: ActionSource,
         page: UUID?
     ) -> Bool {
-        guard !isCapturing(), item.kind != .recording || recordingsPlay else { return false }
+        guard !isCapturing(), planPlays(item) else { return false }
         loadedUnplayed = false
         owningPage = page
         let same = holds(item.kind, id: item.id)
@@ -404,8 +417,8 @@ public final class PlayerModel {
     /// song's guard queue is spent once it reports an end. The player stays shown in full or not
     /// as it was, since the queue's controls live there. A track that cannot play here, which
     /// never falls back to an embed, closes the item and reaches
-    /// ``PlayerQueue/playerCouldNotPlay()``. Refused, returning false, while a recording is being
-    /// recorded, and for a recording while the plan holds recordings back. With `autoplay` false,
+    /// ``PlayerQueue/playerCouldNotPlay(wasPaused:)``. Refused, returning false, while a recording is being
+    /// recorded, and for a recording the plan holds back. With `autoplay` false,
     /// the item loads paused at its start. Each load is a new play, logged as asked for
     /// from `origin` and reported as a list's track that `trigger` started.
     @discardableResult
@@ -422,7 +435,7 @@ public final class PlayerModel {
         _ item: PlayerItem, nowPlaying: NowPlaying, autoplay: Bool, origin: PlayOrigin, trigger: PlaybackTrigger,
         keepsPlay: Bool
     ) -> Bool {
-        guard !isCapturing(), item.kind != .recording || recordingsPlay else { return false }
+        guard !isCapturing(), planPlays(item) else { return false }
         loadedUnplayed = false
         owningPage = nil
         let same = holds(item.kind, id: item.id)
@@ -660,5 +673,14 @@ public final class PlayerModel {
         measuredMono = nil
         held = [:]
         failure = nil
+    }
+}
+
+extension PlayingRecordings {
+    /// Keeps the recording `player` holds playing. Ask this for what a recording's own controls and
+    /// page offer; ask the plan's own set for what a new addition, list, or limit change does.
+    @MainActor
+    func keeping(loadedIn player: PlayerModel?) -> PlayingRecordings {
+        keeping(loaded: player?.item.flatMap { $0.kind == .recording ? $0.id : nil })
     }
 }

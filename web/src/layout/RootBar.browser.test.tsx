@@ -35,7 +35,7 @@ const allListed = () =>
 
 const listColumn = () => document.querySelector<HTMLElement>('[data-column="list"]')!
 const rootBar = () => document.querySelector<HTMLElement>('[data-root-bar]')
-const rootBarLocator = () => page.elementLocator(rootBar()!)
+const rootBarLocator = () => page.getByCss('[data-root-bar]')
 const account = () => page.getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
 
 /** Scrolls the list column and waits for the scroll to be delivered, as a user's would be. */
@@ -142,7 +142,7 @@ it('keeps search pinned under the row', async () => {
 it('pins the recordings search under the row too', async () => {
   const db = openTestDb()
   await db.recordings.bulkPut(
-    Array.from({ length: 30 }, (_, i) => recordingRow(`r${i}`, { label: `Take ${pad(i)}` })),
+    Array.from({ length: 30 }, (_, i) => recordingRow(`r${i}`, { label: `Recording ${pad(i)}` })),
   )
   await renderApp({ path: '/recordings', db, frame: PHONE })
   const search = page.getByRole('searchbox', { name: SEARCH_RECORDINGS })

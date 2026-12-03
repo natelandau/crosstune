@@ -1,0 +1,210 @@
+{
+  "description": "On a free plan with room, a held split piece is not sent, and the entries behind it still go.",
+  "input": {
+    "local": {
+      "rows": {
+        "entitlements": [
+          {
+            "id": "ent-1",
+            "created_at": "2026-11-01T10:00:00.000Z",
+            "updated_at": "2026-11-01T10:00:00.000Z",
+            "deleted_at": null,
+            "server_seq": 2,
+            "premium_source": null,
+            "premium_expires_at": null,
+            "auto_renews": false,
+            "trial_starts_at": null,
+            "trial_ends_at": null,
+            "premium_quota_bytes": 10737418240,
+            "free_recording_limit": 5,
+            "free_quota_bytes": 100000000,
+            "paid_grants": [],
+            "withdraw_until": null,
+            "withdrawal_used": false,
+            "recording_notice_seen_at": null,
+            "trial_reminder_seen_at": null,
+            "trial_end_seen_at": null
+          }
+        ],
+        "recordings": [
+          {
+            "id": "rec-1",
+            "created_at": "2026-11-01T09:00:00.000Z",
+            "updated_at": "2026-11-01T09:00:00.000Z",
+            "deleted_at": null,
+            "server_seq": 3,
+            "tune_id": null,
+            "source": "microphone",
+            "added_at": "2026-11-01T09:00:00.000Z",
+            "state": "ready",
+            "label": null,
+            "split_from_id": null,
+            "split_id": null,
+            "playback_bytes": 1200000,
+            "position": 0
+          },
+          {
+            "id": "rec-2",
+            "created_at": "2026-11-01T09:30:00.000Z",
+            "updated_at": "2026-11-01T09:30:00.000Z",
+            "deleted_at": null,
+            "server_seq": 4,
+            "tune_id": null,
+            "source": "microphone",
+            "added_at": "2026-11-01T09:30:00.000Z",
+            "state": "ready",
+            "label": null,
+            "split_from_id": null,
+            "split_id": null,
+            "playback_bytes": 1200000,
+            "position": 0
+          },
+          {
+            "id": "rec-3",
+            "created_at": "2026-11-02T09:00:00.000Z",
+            "updated_at": "2026-11-02T09:00:00.000Z",
+            "deleted_at": null,
+            "server_seq": 0,
+            "tune_id": null,
+            "source": "microphone",
+            "added_at": "2026-11-02T09:00:00.000Z",
+            "state": "pending_upload",
+            "label": null,
+            "split_from_id": "rec-1",
+            "split_id": null,
+            "playback_bytes": null,
+            "position": 0
+          }
+        ]
+      },
+      "outbox": [
+        {
+          "table": "recordings",
+          "row_id": "rec-3",
+          "op": "upsert",
+          "updated_at": "2026-11-02T12:00:00.000Z",
+          "data": {
+            "created_at": "2026-11-02T09:00:00.000Z",
+            "tune_id": null,
+            "source": "microphone",
+            "added_at": "2026-11-02T09:00:00.000Z",
+            "split_from_id": "rec-1"
+          }
+        },
+        {
+          "table": "lists",
+          "row_id": "list-1",
+          "op": "upsert",
+          "updated_at": "2026-11-02T12:00:00.000Z",
+          "data": {
+            "created_at": "2026-11-01T10:00:00.000Z",
+            "name": "Reels",
+            "position": 0
+          }
+        }
+      ],
+      "pull_cursor": 5,
+      "events_cursor": 0,
+      "local_only": [
+        "rec-3"
+      ]
+    },
+    "responses": [
+      {
+        "route": "POST /v1/sync/push",
+        "status": 200,
+        "body": {
+          "results": [
+            {
+              "table": "lists",
+              "id": "list-1",
+              "status": "applied"
+            }
+          ]
+        }
+      },
+      {
+        "route": "GET /v1/sync/pull?since=5",
+        "status": 200,
+        "body": {
+          "rows": [],
+          "next_since": 5,
+          "has_more": false
+        }
+      },
+      {
+        "route": "GET /v1/me",
+        "status": 200,
+        "body": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "clerk_user_id": "user_1",
+          "email": null,
+          "created_at": "2026-11-01T10:00:00.000Z",
+          "storage": {
+            "used_bytes": 0,
+            "quota_bytes": 1073741824,
+            "max_file_bytes": 50000000,
+            "split_parent_max_file_bytes": 1800000000
+          },
+          "country_center": null
+        }
+      }
+    ],
+    "actions": [
+      "sync"
+    ]
+  },
+  "expected": {
+    "requests": [
+      {
+        "route": "POST /v1/sync/push",
+        "body": {
+          "changes": [
+            {
+              "table": "lists",
+              "op": "upsert",
+              "id": "list-1",
+              "updated_at": "2026-11-02T12:00:00.000Z",
+              "data": {
+                "created_at": "2026-11-01T10:00:00.000Z",
+                "name": "Reels",
+                "position": 0
+              }
+            }
+          ]
+        }
+      },
+      {
+        "route": "GET /v1/sync/pull?since=5",
+        "body": null
+      },
+      {
+        "route": "GET /v1/me",
+        "body": null
+      }
+    ],
+    "local": {
+      "rows": {},
+      "outbox": [
+        {
+          "table": "recordings",
+          "row_id": "rec-3",
+          "op": "upsert",
+          "updated_at": "2026-11-02T12:00:00.000Z",
+          "data": {
+            "created_at": "2026-11-02T09:00:00.000Z",
+            "tune_id": null,
+            "source": "microphone",
+            "added_at": "2026-11-02T09:00:00.000Z",
+            "split_from_id": "rec-1"
+          }
+        }
+      ],
+      "pull_cursor": 5,
+      "events_cursor": 0,
+      "local_only": [
+        "rec-3"
+      ]
+    }
+  }
+}

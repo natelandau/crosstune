@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { RowAction } from '../../ui/rowTypes'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
+import { freeCount, limitCount } from '../plan/planCopy'
 import {
   arrangedViews,
   arrangeRecordings,
@@ -28,8 +30,9 @@ export interface RecordingsScreen {
   total: number
   /** How many recordings the source and search leave showing. */
   listed: number
-  /** "24 recordings", or "3 of 24 recordings" when narrowed. */
-  countLabel: string
+  /** "24 recordings", "2 of 5 free recordings" on a plan with a limit, or "3 of 24 recordings"
+   * when narrowed. Null with no recordings and no limit. */
+  countLabel: string | null
   unfiled: RecordingView[]
   filed: FiledArrangement
   /** Every listed recording in screen order: the unfiled, then the filed. */
@@ -100,13 +103,19 @@ export function useRecordingsScreen({ confirm }: RecordingsScreenOptions): Recor
   const listedViews = useMemo(() => arrangedViews(arrangement), [arrangement])
   const listed = listedViews.length
 
+  const playing = usePlayingRecordings()
+  const narrowed = listed < views.length
+  const countLabel =
+    (narrowed ? null : limitCount(playing, freeCount)) ??
+    (views.length > 0 ? recordingCountLabel(listed, views.length) : null)
+
   const importFiles = useAudioImport(null, setUploadError)
 
   return {
     ready,
     total: views.length,
     listed,
-    countLabel: recordingCountLabel(listed, views.length),
+    countLabel,
     unfiled: arrangement.unfiled,
     filed: arrangement.filed,
     listedViews,

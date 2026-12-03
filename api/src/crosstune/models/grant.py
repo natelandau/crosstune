@@ -1,4 +1,4 @@
-"""A right to a paid feature, issued by the trial, a comp, or a billing provider."""
+"""A right to a paid feature, issued by a comp or a billing provider."""
 
 from __future__ import annotations
 

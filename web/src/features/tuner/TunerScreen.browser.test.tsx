@@ -31,7 +31,7 @@ import { LISTENING, referenceLabel, SHARP, TAP_TO_LISTEN, TUNER_TITLE } from './
 import { TunerMicContext } from './useTuner'
 
 const TUNER = destination('tuner')
-const RECORDING_LABEL = 'Fast take'
+const RECORDING_LABEL = 'Fast recording'
 
 async function seedA4(db: CrosstuneDb, hz: number) {
   await db.user_settings.put(userSettingsRow(settingsId('user_1'), { tuner_a4_hz: hz }))
@@ -92,7 +92,7 @@ async function mount({
 
 const tuner = () => page.getByRole('main', { name: TUNER_TITLE, exact: true })
 const stage = () => document.querySelector<HTMLElement>('[data-tuner-stage]')
-const readout = () => page.elementLocator(stage()!).getByRole('status')
+const readout = () => page.getByCss('[data-tuner-stage]').getByRole('status')
 const player = () => page.getByRole('region', { name: PLAYER_REGION })
 
 it('pauses playback on entry and leaves the queue', async () => {

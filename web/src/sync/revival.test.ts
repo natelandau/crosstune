@@ -305,14 +305,14 @@ describe('a released hold and its kept recording', () => {
     ['leaves the recording filed again by a newer pull', 'tune-1'],
   ])('%s', async (_name, refiledTo) => {
     const db = openTestDb()
-    await db.recordings.put(recordingRow('rec-1', { tune_id: 'tune-1' }))
+    await db.recordings.put(recordingRow('rec-1', { tune_id: 'tune-1', updated_at: BEFORE_DELETE }))
     await seedHeldTune(db)
     await applyPullPage(
       db,
       [
         {
           table: 'recordings',
-          row: serverRecording({ id: 'rec-1', tune_id: null, updated_at: DELETED_AT }),
+          row: serverRecording({ id: 'rec-1', tune_id: null, updated_at: BEFORE_DELETE }),
         },
       ],
       14,
@@ -719,7 +719,13 @@ describe('a recording returned unfiled from a tune coming back', () => {
   it.each<
     [
       string,
-      { sendTune: boolean; editedInFlight: boolean; noTuneIdKey?: boolean },
+      {
+        sendTune: boolean
+        editedInFlight: boolean
+        noTuneIdKey?: boolean
+        returnedAt?: string
+        sentAsResend?: boolean
+      },
       { entry: [string, boolean] | null; keptRows: number },
     ]
   >([
@@ -743,61 +749,95 @@ describe('a recording returned unfiled from a tune coming back', () => {
       { sendTune: false, editedInFlight: true },
       { entry: [RESTORED_AT, false], keptRows: 0 },
     ],
-  ])('%s', async (_name, { sendTune, editedInFlight, noTuneIdKey }, expected) => {
-    const unfiledRecording: ChangeResult = {
-      table: 'recordings',
-      id: 'rec-1',
-      status: 'applied',
-      row: noTuneIdKey ? withoutTuneId(unfiledRow) : unfiledRow,
-    }
-    const db = openTestDb()
-    await db.tunes.put(tuneRow('tune-1', "Cooley's"))
-    await db.recordings.put(recordingRow('rec-1', { tune_id: 'tune-1', updated_at: AFTER_DELETE }))
-    await enqueue(db, {
-      table: 'tunes',
-      row_id: 'tune-1',
-      op: 'upsert',
-      updated_at: AFTER_DELETE,
-      data: { title: "Cooley's" },
-    })
-    await enqueue(db, {
-      table: 'recordings',
-      row_id: 'rec-1',
-      op: 'upsert',
-      updated_at: AFTER_DELETE,
-      data: { tune_id: 'tune-1' },
-    })
-    await changeRevivalHolds(db, (holds) => withHolds(holds, ['tune-1']))
-    const sent = (await sentEntries(db)).filter((entry) => sendTune || entry.table === 'recordings')
-    if (editedInFlight) {
+    [
+      'stays filed under its edit made in flight when the returned row is newer than that edit',
+      { sendTune: true, editedInFlight: true, returnedAt: '2026-11-03T12:00:00.000Z' },
+      { entry: [RESTORED_AT, false], keptRows: 0 },
+    ],
+    [
+      'stays filed under the edit of a re-sent row made in flight when the returned row is newer',
+      {
+        sendTune: true,
+        editedInFlight: true,
+        returnedAt: '2026-11-03T12:00:00.000Z',
+        sentAsResend: true,
+      },
+      { entry: [RESTORED_AT, false], keptRows: 0 },
+    ],
+  ])(
+    '%s',
+    async (
+      _name,
+      { sendTune, editedInFlight, noTuneIdKey, returnedAt, sentAsResend },
+      expected,
+    ) => {
+      const returnedRow = { ...unfiledRow, updated_at: returnedAt ?? unfiledRow.updated_at }
+      const unfiledRecording: ChangeResult = {
+        table: 'recordings',
+        id: 'rec-1',
+        status: 'applied',
+        row: noTuneIdKey ? withoutTuneId(returnedRow) : returnedRow,
+      }
+      const db = openTestDb()
+      await db.tunes.put(tuneRow('tune-1', "Cooley's"))
+      await db.recordings.put(
+        recordingRow('rec-1', { tune_id: 'tune-1', updated_at: AFTER_DELETE }),
+      )
+      await enqueue(db, {
+        table: 'tunes',
+        row_id: 'tune-1',
+        op: 'upsert',
+        updated_at: AFTER_DELETE,
+        data: { title: "Cooley's" },
+      })
       await enqueue(db, {
         table: 'recordings',
         row_id: 'rec-1',
         op: 'upsert',
-        updated_at: RESTORED_AT,
-        data: { tune_id: 'tune-1', label: 'Session' },
+        updated_at: AFTER_DELETE,
+        data: { tune_id: 'tune-1' },
+        ...(sentAsResend && { resend: true }),
       })
-    }
-    const tuneBack: ChangeResult = {
-      table: 'tunes',
-      id: 'tune-1',
-      status: 'applied',
-      revived: true,
-      row: serverTune({ id: 'tune-1', updated_at: AFTER_DELETE }),
-    }
+      await changeRevivalHolds(db, (holds) => withHolds(holds, ['tune-1']))
+      const sent = (await sentEntries(db)).filter(
+        (entry) => sendTune || entry.table === 'recordings',
+      )
+      if (editedInFlight) {
+        await db.recordings.update('rec-1', { label: 'Session', updated_at: RESTORED_AT })
+        await enqueue(db, {
+          table: 'recordings',
+          row_id: 'rec-1',
+          op: 'upsert',
+          updated_at: RESTORED_AT,
+          data: { tune_id: 'tune-1', label: 'Session' },
+        })
+      }
+      const tuneBack: ChangeResult = {
+        table: 'tunes',
+        id: 'tune-1',
+        status: 'applied',
+        revived: true,
+        row: serverTune({ id: 'tune-1', updated_at: AFTER_DELETE }),
+      }
 
-    await applyPushResults(db, sent, sendTune ? [unfiledRecording, tuneBack] : [unfiledRecording], {
-      at: REVIVED_AT,
-    })
+      await applyPushResults(
+        db,
+        sent,
+        sendTune ? [unfiledRecording, tuneBack] : [unfiledRecording],
+        {
+          at: REVIVED_AT,
+        },
+      )
 
-    expect((await db.recordings.get('rec-1'))?.tune_id).toBe('tune-1')
-    const entry = await pendingFor(db, 'recordings', 'rec-1')
-    expect(entry === undefined ? null : [entry.updated_at, entry.resend === true]).toEqual(
-      expected.entry,
-    )
-    const kept = (await keptRows(db)).filter((row) => row.table === 'recordings')
-    expect(kept).toHaveLength(expected.keptRows)
-  })
+      expect((await db.recordings.get('rec-1'))?.tune_id).toBe('tune-1')
+      const entry = await pendingFor(db, 'recordings', 'rec-1')
+      expect(entry === undefined ? null : [entry.updated_at, entry.resend === true]).toEqual(
+        expected.entry,
+      )
+      const kept = (await keptRows(db)).filter((row) => row.table === 'recordings')
+      expect(kept).toHaveLength(expected.keptRows)
+    },
+  )
 })
 
 describe('a refused tune result', () => {

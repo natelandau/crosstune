@@ -49,38 +49,26 @@ describe('account created header', () => {
     return { api, onAccountCreated }
   }
 
-  it('reports a created trial account', async () => {
-    const { api, onAccountCreated } = meWith('trial')
+  it.each(['free', 'comp'])('reports an account created as %s', async (kind) => {
+    const { api, onAccountCreated } = meWith(kind)
     await api.me()
-    expect(onAccountCreated).toHaveBeenCalledExactlyOnceWith(true)
+    expect(onAccountCreated).toHaveBeenCalledOnce()
   })
 
-  it('reports a claimed comp as not a trial', async () => {
-    const { api, onAccountCreated } = meWith('comp')
-    await api.me()
-    expect(onAccountCreated).toHaveBeenCalledExactlyOnceWith(false)
-  })
-
-  it('reports nothing without the header', async () => {
-    const { api, onAccountCreated } = meWith(null)
+  it.each([null, 'other'])('reports nothing for the header value %j', async (header) => {
+    const { api, onAccountCreated } = meWith(header)
     await api.me()
     expect(onAccountCreated).not.toHaveBeenCalled()
   })
 
   it('still returns the response when the callback throws', async () => {
     const { api } = meWith(
-      'trial',
+      'free',
       vi.fn(() => {
         throw new Error('analytics failed')
       }),
     )
     await expect(api.me()).resolves.toEqual({})
-  })
-
-  it('ignores an unknown header value', async () => {
-    const { api, onAccountCreated } = meWith('other')
-    await api.me()
-    expect(onAccountCreated).not.toHaveBeenCalled()
   })
 })
 
@@ -329,17 +317,6 @@ describe('createApiClient', () => {
       return new Response(null, { status: 204 })
     })
     await testApiClient(fetchMock).deleteAccount({ appleAuthorizationCode: 'c1' })
-    expect(fetchMock).toHaveBeenCalledOnce()
-  })
-
-  it('posts a seen notice to /v1/me/notices and resolves on 204', async () => {
-    const fetchMock = vi.fn<FetchMock>(async (input) => {
-      expect(input.method).toBe('POST')
-      expect(input.url).toBe('http://api.test/v1/me/notices')
-      expect(await input.json()).toEqual({ notice: 'trial_reminder' })
-      return new Response(null, { status: 204 })
-    })
-    await expect(testApiClient(fetchMock).recordNotice('trial_reminder')).resolves.toBeUndefined()
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 

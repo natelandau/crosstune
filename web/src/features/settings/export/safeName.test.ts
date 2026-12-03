@@ -26,14 +26,14 @@ test('cuts to 100 graphemes without splitting one', () => {
 test('suffixes case-insensitive collisions before the extension', () => {
   const names = new NameAllocator(['Unfiled'])
   expect(names.take('unfiled')).toBe('unfiled (2)')
-  expect(names.take('Take', 'm4a')).toBe('Take.m4a')
-  expect(names.take('take', 'm4a')).toBe('take (2).m4a')
+  expect(names.take('Reel', 'm4a')).toBe('Reel.m4a')
+  expect(names.take('reel', 'm4a')).toBe('reel (2).m4a')
 })
 
 test('does not collide across extensions and counts upward', () => {
   const names = new NameAllocator()
-  expect(names.take('take', 'm4a')).toBe('take.m4a')
-  expect(names.take('take', 'aac')).toBe('take.aac')
-  expect(names.take('take', 'm4a')).toBe('take (2).m4a')
-  expect(names.take('take', 'm4a')).toBe('take (3).m4a')
+  expect(names.take('reel', 'm4a')).toBe('reel.m4a')
+  expect(names.take('reel', 'aac')).toBe('reel.aac')
+  expect(names.take('reel', 'm4a')).toBe('reel (2).m4a')
+  expect(names.take('reel', 'm4a')).toBe('reel (3).m4a')
 })

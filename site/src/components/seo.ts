@@ -7,9 +7,9 @@ import { HERO_TITLE } from './hero'
 import { MAKER_BAND } from './maker'
 import { PLAN_FREE, PLAN_PREMIUM, PRICES } from './pricing'
 
-export const HOME_TITLE = 'Crosstune: your tune list, recordings, and practice tools'
+export const HOME_TITLE = 'Crosstune: your song list and recordings in one app'
 export const HOME_DESCRIPTION =
-  'Tunes with the recordings you learn from. Slow them down, loop, record your own. Free tune list for fiddle and banjo: old-time, bluegrass, Irish, folk, by ear.'
+  'Songs with the recordings you learn from. Slow them down, loop, record your own. Free song list for fiddle and banjo: old-time, bluegrass, Irish, folk, by ear.'
 
 /** Describes `public/og.png`, which `just site::og` takes from the hero. */
 export const OG_IMAGE_ALT = `The Crosstune headline, "${HERO_TITLE}," above the tune catalog in a web browser and Soldier's Joy on an iPhone.`

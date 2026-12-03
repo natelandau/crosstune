@@ -12,7 +12,7 @@ struct SmallRecordingsView: View {
     var body: some View {
         Group {
             switch mode {
-            case .premium, .ready:
+            case .ready:
                 RecordingsActionButton(action: mode.primaryAction) {
                     VStack(spacing: 10) {
                         RecordRing()
@@ -90,27 +90,15 @@ struct RecordingsListView: View {
     let showsHeading: Bool
 
     var body: some View {
-        if mode == .premium {
-            // Every tap opens the plan screen, so the whole widget is the one button.
-            RecordingsActionButton(action: mode.primaryAction) {
-                VStack(spacing: 0) {
-                    RecordingsMessage(title: WidgetText.needsPremium, hint: WidgetText.needsPremiumHint)
-                    RecordPill(mode: mode)
-                        .opacity(0.45)
-                }
-                .contentShape(.rect)
+        VStack(spacing: 0) {
+            if summary.recordings.isEmpty {
+                RecordingsMessage(title: WidgetText.noRecordings, hint: WidgetText.noRecordingsHint)
+            } else {
+                RecentRecordingRows(
+                    recordings: summary.recordings.prefix(rowCount), now: now, showsHeading: showsHeading)
+                Spacer(minLength: 0)
             }
-        } else {
-            VStack(spacing: 0) {
-                if summary.recordings.isEmpty {
-                    RecordingsMessage(title: WidgetText.noRecordings, hint: WidgetText.noRecordingsHint)
-                } else {
-                    RecentRecordingRows(
-                        recordings: summary.recordings.prefix(rowCount), now: now, showsHeading: showsHeading)
-                    Spacer(minLength: 0)
-                }
-                RecordPill(mode: mode)
-            }
+            RecordPill(mode: mode)
         }
     }
 }
@@ -143,7 +131,7 @@ private struct RecentRecordingRows: View {
     }
 }
 
-/// One recording: a tap opens it in the app and plays it.
+/// One recording: a tap opens it in the app and plays it, or offers Premium when the plan holds it back.
 private struct RecordingRow: View {
     let recording: WidgetRecording
     let now: Date
@@ -171,10 +159,9 @@ private struct RecordingRow: View {
                     .foregroundStyle(Palette.textSecondary)
                     .lineLimit(1)
                     .layoutPriority(1)
-                Image(systemName: "play.fill")
+                Image(systemName: recording.plays ? "play.fill" : "lock.fill")
                     .font(.caption)
                     .foregroundStyle(Palette.textSecondary)
-                    .accessibilityHidden(true)
             }
             .font(.subheadline)
             .foregroundStyle(Palette.textPrimary)
@@ -183,6 +170,7 @@ private struct RecordingRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(recording.accessibilityText(now: now))
     }
 }
 
@@ -212,9 +200,6 @@ private struct RecordPill: View {
 
     var body: some View {
         switch mode {
-        case .premium:
-            // The whole widget is the plan button, so the pill is only drawn.
-            ReadyPillContents().pill()
         case .ready:
             RecordingsActionButton(action: mode.primaryAction) { ReadyPillContents().pill() }
         case .live(let state):
@@ -310,7 +295,7 @@ struct AccessoryCircularRecordingsView: View {
     var body: some View {
         RecordingsActionButton(action: mode.primaryAction) {
             switch mode {
-            case .premium, .ready:
+            case .ready:
                 VStack(spacing: 2) {
                     Image(systemName: "circle.fill")
                         .font(.title3)
@@ -372,7 +357,7 @@ struct AccessoryRectangularRecordingsView: View {
     var body: some View {
         Group {
             switch mode {
-            case .premium, .ready:
+            case .ready:
                 RecordingsActionButton(action: mode.primaryAction) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(WidgetText.appName)
@@ -499,7 +484,6 @@ private struct RecordingsActionButton<Label: View>: View {
         Group {
             switch action {
             case .record: Button(intent: StartRecordingIntent()) { label }
-            case .openPlan: Button(intent: OpenPlanIntent()) { label }
             case .stop: Button(intent: StopRecordingIntent()) { label }
             case .resume: Button(intent: ResumeRecordingIntent()) { label }
             case .openApp: Button(intent: OpenAppIntent()) { label }

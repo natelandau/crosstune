@@ -44,7 +44,7 @@ struct ListWidgetPageStoreTests {
                 listID: "list_1", currentTuneID: $0, isPlaying: true, position: 1, count: tunes.count, nextTuneID: nil)
         }
         let summary = WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: [WidgetList(id: "list_1", name: "Practice", tunes: tunes)],
+            recordings: [], lists: [WidgetList(id: "list_1", name: "Practice", tunes: tunes)],
             tunerReferenceLabel: nil, recording: nil, recordingFreshUntil: nil, listPlayback: playback)
         return ListWidgetState(summary: summary, listID: "list_1")
     }
@@ -124,7 +124,7 @@ struct ListWidgetPageStoreTests {
 
     private static func summary(list: WidgetList?, playback: WidgetListPlayback?) -> WidgetSummary {
         WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: list.map { [$0] } ?? [], tunerReferenceLabel: nil,
+            recordings: [], lists: list.map { [$0] } ?? [], tunerReferenceLabel: nil,
             recording: nil, recordingFreshUntil: nil, listPlayback: playback)
     }
 }

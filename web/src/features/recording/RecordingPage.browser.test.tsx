@@ -1,12 +1,20 @@
 import { act } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { deleteRecording } from '../../commands/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import { destination } from '../../layout/destinations'
 import { recordingPath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
 import { fakePlaybackEngine } from '../../test/providers'
-import { entitlementRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import {
+  entitlementRow,
+  oldestRecordings,
+  recordingFile,
+  recordingRow,
+  tuneRow,
+  userTuneRow,
+} from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
 import { PHONE, WIDE } from '../../test/practice'
 import { TAB_BAR } from '../../layout/tabs'
@@ -24,7 +32,9 @@ import {
   EXPORT_THIS_RECORDING,
   LAPSED_PREMIUM_TITLE,
   PREMIUM_RECORDINGS_TITLE,
+  SUBSCRIBE,
   SUBSCRIBE_UNAVAILABLE_TITLE,
+  SUBSCRIBED,
 } from '../plan/planCopy'
 import type { Store } from '../../billing/store'
 import type { SyncEngine } from '../../sync/types'
@@ -45,7 +55,7 @@ import { PRACTICE as PRACTICE_BUTTON } from '../tune/tuneActionsCopy'
 import { DETAILS, PRACTICE } from './recordingPageCopy'
 import { entryOf } from './recordingPageState'
 import { OFFLINE } from '../../sync/labels'
-import { PLAYERS_LABEL } from '../recordings/recordingsCopy'
+import { countRecordings, PLAYERS_LABEL } from '../recordings/recordingsCopy'
 
 const TUNE_PATH = '/catalog/t1'
 const RECORDINGS = destination('recordings')
@@ -100,10 +110,12 @@ async function mount(
   const db = openTestDb()
   await seed(db)
   await before?.(db)
-  if (lapsed)
+  if (lapsed) {
+    await db.recordings.bulkPut(oldestRecordings())
     await db.entitlements.put(
       entitlementRow({ premium_source: 'stripe', premium_expires_at: '2026-01-01T00:00:00.000Z' }),
     )
+  }
   const engine = fakePlaybackEngine()
   const { router } = await renderApp({
     path,
@@ -704,6 +716,26 @@ it.each(LAYOUTS)('a store that cannot answer says so on the overlay (%s)', async
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
 })
 
+it('the overlay subscribes at once, and sells nothing more before the plan follows', async () => {
+  const purchase = vi.fn<Store['purchase']>(async () => 'completed')
+  const { analytics } = await mount(recordingPath(TUNE_PATH, 'rA'), PHONE, {
+    lapsed: true,
+    store: fakeStore({ purchase }),
+  })
+  // The confirmation toast has the same words, so every check stays inside the overlay.
+  const overlay = page.getByRole('region', { name: LAPSED_PREMIUM_TITLE })
+  const subscribe = overlay.getByRole('button', { name: SUBSCRIBE, exact: true })
+  await expect.element(subscribe).toBeEnabled()
+  await subscribe.click()
+
+  await expect.poll(() => purchase.mock.calls).toEqual([['annual']])
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'purchase_started'))
+    .toEqual([{ name: 'purchase_started', props: { period: 'annual', from: 'recording_page' } }])
+  await expect.element(overlay.getByText(SUBSCRIBED, { exact: true })).toBeVisible()
+  await expect.element(subscribe).not.toBeInTheDocument()
+})
+
 it.each(LAYOUTS)('a failed delete shows its error over the overlay (%s)', async (_, frame) => {
   const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), frame, {
     lapsed: true,
@@ -725,7 +757,9 @@ it.each(LAYOUTS)('a failed delete shows its error over the overlay (%s)', async 
 it.each(LAYOUTS)(
   'a plan that turns free mid-trim leaves the editor for the overlay (%s)',
   async (_, frame) => {
-    const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), frame)
+    const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), frame, {
+      before: (seeded) => seeded.recordings.bulkPut(oldestRecordings()),
+    })
     await more().click()
     await menuItem(TRIM).click()
     await expect.element(page.getByRole('slider', { name: START_HANDLE })).toBeVisible()
@@ -736,6 +770,95 @@ it.each(LAYOUTS)(
     await expect.element(page.getByRole('slider', { name: START_HANDLE })).not.toBeInTheDocument()
   },
 )
+
+it('never covers the page of a loaded recording that loses its place', async () => {
+  const { db, analytics, router } = await mount(recordingPath(TUNE_PATH, 'rA'), PHONE, {
+    before: async (seeded) => {
+      await seeded.recordings.bulkPut(oldestRecordings(4))
+      await seeded.entitlements.put(entitlementRow())
+    },
+  })
+  await playFromPractice()
+  await expect.element(practicePause()).toBeVisible()
+  await db.recordings.bulkPut(oldestRecordings())
+  await practicePause().click()
+  await playFromPractice()
+  await expect.element(practicePause()).toBeVisible()
+  // Leaving the page stops its playback, and the tune then folds both recordings away.
+  await act(() => router.navigate(TUNE_PATH))
+  await expect.element(page.getByRole('button', { name: countRecordings(2) })).toBeVisible()
+  expect(planSheetShown(analytics)).toEqual([])
+})
+
+it('stops trimming a loaded recording that loses its place', async () => {
+  const { db, analytics } = await mount(recordingPath(TUNE_PATH, 'rA'), PHONE, {
+    before: async (seeded) => {
+      await seeded.recordings.bulkPut(oldestRecordings(4))
+      await seeded.entitlements.put(entitlementRow())
+    },
+  })
+  await playFromPractice()
+  await more().click()
+  await menuItem(TRIM).click()
+  await expect.element(page.getByRole('slider', { name: START_HANDLE })).toBeVisible()
+  await db.recordings.bulkPut(oldestRecordings())
+  await expect.element(page.getByRole('slider', { name: START_HANDLE })).not.toBeInTheDocument()
+  await more().click()
+  await expect.element(menuItem(DELETE)).toBeVisible()
+  await expect.element(menuItem(TRIM)).not.toBeInTheDocument()
+  expect(planSheetShown(analytics)).toEqual([])
+})
+
+it.each(LAYOUTS)(
+  'never covers the page of a recording deleted while open (%s)',
+  async (_, frame) => {
+    const { db, analytics, router } = await mount(recordingPath(TUNE_PATH, 'rA'), frame, {
+      before: async (seeded) => {
+        await seeded.recordings.bulkPut(oldestRecordings(3))
+        await seeded.entitlements.put(entitlementRow())
+      },
+    })
+    await expect.element(pagePlay()).not.toHaveAttribute('aria-disabled', 'true')
+    await deleteRecording(db, 'rA')
+    await expect.poll(() => router.state.location.pathname).toBe(TUNE_PATH)
+    expect(planSheetShown(analytics)).toEqual([])
+  },
+)
+
+const freePlanOverlayHeading = page.getByRole('heading', {
+  level: 2,
+  name: PREMIUM_RECORDINGS_TITLE,
+})
+
+it('leaves a failed recording with no audio uncovered with five others held', async () => {
+  const { router, analytics } = await mount(recordingPath(TUNE_PATH, 'rB'), PHONE, {
+    before: async (seeded) => {
+      await seeded.recordings.bulkPut(oldestRecordings())
+      await seeded.recordings.update('rA', { state: 'failed', playback_bytes: null })
+      await seeded.entitlements.put(entitlementRow())
+    },
+  })
+  // The sixth recording is covered only once the limit has been read.
+  await expect.element(freePlanOverlayHeading).toBeVisible()
+  await act(() => router.navigate(recordingPath(TUNE_PATH, 'rA')))
+  await expect.element(freePlanOverlayHeading).not.toBeInTheDocument()
+  await expect.element(heading(FAST)).toBeVisible()
+  expect(planSheetShown(analytics)).toEqual([PAGE_PLAN_OVERLAY])
+})
+
+it('a plan that turns free mid-split leaves the editor of a recording that still plays', async () => {
+  const { db } = await mount(recordingPath(TUNE_PATH, 'rA'))
+  await more().click()
+  await menuItem(SPLIT).click()
+  await expect.element(page.getByRole('dialog', { name: SPLIT })).toBeVisible()
+  await db.entitlements.put(entitlementRow())
+  await expect.element(page.getByRole('dialog', { name: SPLIT })).not.toBeInTheDocument()
+  await expect.element(pagePlay()).toBeVisible()
+  await expect.element(overlayHeading()).not.toBeInTheDocument()
+  await more().click()
+  await expect.element(menuItem(TRIM)).toBeVisible()
+  await expect.element(menuItem(SPLIT)).not.toBeInTheDocument()
+})
 
 it.each(LAYOUTS)('Escape leaves the overlay up (%s)', async (_, frame) => {
   const { router } = await mount(recordingPath(TUNE_PATH, 'rA'), frame, { lapsed: true })

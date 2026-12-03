@@ -47,6 +47,7 @@ import { lyricsTitle } from '../lyrics/lyricsCopy'
 import { openTestDb } from '../../test/db'
 import {
   entitlementRow,
+  oldestRecordings,
   linkRow,
   recordingFile,
   recordingRow,
@@ -164,7 +165,7 @@ it("the attributes column's first group lines up with Recordings and stays in vi
   const db = openTestDb()
   await seedTune(db, 't1', 'Cluck Old Hen')
   for (let n = 0; n < 24; n++) {
-    await db.recording_links.put(linkRow(`l${n}`, 't1', { title: `Take ${n}`, position: n }))
+    await db.recording_links.put(linkRow(`l${n}`, 't1', { title: `Recording ${n}`, position: n }))
   }
   await renderApp({ path: '/catalog/t1', db, frame: WIDE })
   const column = tunePage().getByRole('complementary', { name: ATTRIBUTES_LABEL })
@@ -193,7 +194,7 @@ it('an attributes column taller than the pane scrolls on its own to the day adde
   const db = openTestDb()
   await seedTune(db, 't1', 'Cluck Old Hen')
   for (let n = 0; n < 24; n++) {
-    await db.recording_links.put(linkRow(`l${n}`, 't1', { title: `Take ${n}`, position: n }))
+    await db.recording_links.put(linkRow(`l${n}`, 't1', { title: `Recording ${n}`, position: n }))
   }
   await renderApp({ path: '/catalog/t1', db, frame: { width: 1280, height: 480 } })
   const column = tunePage().getByRole('complementary', { name: ATTRIBUTES_LABEL })
@@ -665,15 +666,15 @@ it('leaves for the parent without an error when the tune is deleted elsewhere', 
 it("plays a recording from its row's play control", async () => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Old Joe Clark')
-  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast take' }))
+  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast recording' }))
   await db.recording_files.put(
     recordingFile('r1', { blob: new Blob(['x'], { type: 'audio/mp4' }) }),
   )
   await renderApp({ path: '/catalog/t1', db, frame: PHONE })
-  const row = tunePage().getByRole('row', { name: /^Fast take/ })
-  await row.getByRole('button', { name: playName('Fast take'), exact: true }).click()
+  const row = tunePage().getByRole('row', { name: /^Fast recording/ })
+  await row.getByRole('button', { name: playName('Fast recording'), exact: true }).click()
   await expect
-    .element(row.getByRole('button', { name: closeRecordingName('Fast take'), exact: true }))
+    .element(row.getByRole('button', { name: closeRecordingName('Fast recording'), exact: true }))
     .toBeVisible()
 })
 
@@ -683,7 +684,7 @@ it.each([
 ] as const)('puts the media glyph after the title on %s', async (_, frame, density) => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Old Joe Clark')
-  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast take' }))
+  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast recording' }))
   await db.recording_files.put(
     recordingFile('r1', { blob: new Blob(['x'], { type: 'audio/mp4' }) }),
   )
@@ -692,7 +693,7 @@ it.each([
   )
   await renderApp({ path: '/catalog/t1', db, frame, density })
   const section = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
-  for (const title of ['Fast take', 'Henry Reed']) {
+  for (const title of ['Fast recording', 'Henry Reed']) {
     const row = section.getByRole('row', { name: new RegExp(title) })
     await expect.element(row).toBeVisible()
     const glyphFollowsTitle = () => {
@@ -711,11 +712,13 @@ it.each([
 it('offers a download on a recording held only on the server', async () => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Old Joe Clark')
-  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast take', state: 'ready' }))
+  await db.recordings.put(
+    recordingRow('r1', { tune_id: 't1', label: 'Fast recording', state: 'ready' }),
+  )
   await renderApp({ path: '/catalog/t1', db, frame: PHONE })
-  const row = tunePage().getByRole('row', { name: /^Fast take/ })
+  const row = tunePage().getByRole('row', { name: /^Fast recording/ })
   await expect
-    .element(row.getByRole('button', { name: downloadName('Fast take'), exact: true }))
+    .element(row.getByRole('button', { name: downloadName('Fast recording'), exact: true }))
     .toBeVisible()
 })
 
@@ -724,25 +727,29 @@ it('dims a recording held only on the server while offline', async () => {
   onTestFinished(() => onLine.mockRestore())
   const db = openTestDb()
   await seedTune(db, 't1', 'Old Joe Clark')
-  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast take', state: 'ready' }))
+  await db.recordings.put(
+    recordingRow('r1', { tune_id: 't1', label: 'Fast recording', state: 'ready' }),
+  )
   await renderApp({ path: '/catalog/t1', db, frame: PHONE })
-  const row = tunePage().getByRole('row', { name: /^Fast take/ })
+  const row = tunePage().getByRole('row', { name: /^Fast recording/ })
   await expect.element(row).toHaveAttribute('data-dimmed')
   await expect
-    .element(row.getByRole('button', { name: downloadName('Fast take'), exact: true }))
+    .element(row.getByRole('button', { name: downloadName('Fast recording'), exact: true }))
     .toBeVisible()
 })
 
 it('names a downloading recording as a status while it downloads', async () => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Old Joe Clark')
-  await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast take', state: 'ready' }))
+  await db.recordings.put(
+    recordingRow('r1', { tune_id: 't1', label: 'Fast recording', state: 'ready' }),
+  )
   await db.recording_files.put(recordingFile('r1', { local_state: 'downloading' }))
   await renderApp({ path: '/catalog/t1', db, frame: PHONE })
-  const row = tunePage().getByRole('row', { name: /Fast take/ })
+  const row = tunePage().getByRole('row', { name: /Fast recording/ })
   await expect.element(row).toBeVisible()
   await expect
-    .element(row.getByRole('status', { name: downloadingName('Fast take') }))
+    .element(row.getByRole('status', { name: downloadingName('Fast recording') }))
     .toBeInTheDocument()
 })
 
@@ -754,7 +761,9 @@ it.each([
   async (_, frame, density) => {
     const db = openTestDb()
     await seedTune(db, 't1', 'Old Joe Clark')
-    await db.recordings.put(recordingRow('r1', { tune_id: 't1', label: 'Fast take' }))
+    await db.recordings.put(
+      recordingRow('r1', { tune_id: 't1', label: 'Fast recording', server_seq: 1 }),
+    )
     await db.recording_files.put(
       recordingFile('r1', {
         blob: new Blob(['x'], { type: 'audio/mp4' }),
@@ -762,24 +771,48 @@ it.each([
       }),
     )
     const { router } = await renderApp({ path: '/catalog/t1', db, frame, density })
-    const row = tunePage().getByRole('row', { name: /^Fast take/ })
+    const row = tunePage().getByRole('row', { name: /^Fast recording/ })
     await expect
-      .element(row.getByRole('button', { name: retryName('upload', 'Fast take') }))
+      .element(row.getByRole('button', { name: retryName('upload', 'Fast recording') }))
       .toBeVisible()
     await expect.poll(() => row.element().querySelector('[data-media-glyph]')).toBeNull()
     await expect.poll(() => row.element().querySelector('[data-row-ring]')).toBeNull()
-    await row.getByText('Fast take', { exact: true }).click()
+    await row.getByText('Fast recording', { exact: true }).click()
     await expect.poll(() => router.state.location.pathname).toBe('/catalog/t1/recordings/r1')
   },
 )
 
-it("folds a free plan's recordings into one line that opens to dimmed rows", async () => {
+it('keeps the rows of a tune with a recording that plays, and dims the sixth', async () => {
   const db = openTestDb()
   await db.entitlements.put(entitlementRow())
   await seedTune(db, 't1', 'Old Joe Clark')
+  await db.recordings.bulkPut(oldestRecordings(4))
+  for (const n of [5, 6]) {
+    await db.recordings.put(
+      recordingRow(`r${n}`, { tune_id: 't1', label: `Recording ${n}`, position: n }),
+    )
+    await db.recording_files.put(
+      recordingFile(`r${n}`, { blob: new Blob(['x'], { type: 'audio/mp4' }) }),
+    )
+  }
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE, player: fakePlayer() })
+  const section = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
+  await expect
+    .element(section.getByRole('row', { name: /^Recording 6/ }))
+    .toHaveAttribute('data-dimmed')
+  await expect
+    .element(section.getByRole('row', { name: /^Recording 5/ }))
+    .not.toHaveAttribute('data-dimmed')
+})
+
+it("folds a tune's recordings into one line that opens to dimmed rows when none plays", async () => {
+  const db = openTestDb()
+  await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings())
+  await seedTune(db, 't1', 'Old Joe Clark')
   for (const n of [1, 2, 3]) {
     await db.recordings.put(
-      recordingRow(`r${n}`, { tune_id: 't1', label: `Take ${n}`, position: n }),
+      recordingRow(`r${n}`, { tune_id: 't1', label: `Recording ${n}`, position: n }),
     )
     await db.recording_files.put(
       recordingFile(`r${n}`, { blob: new Blob(['x'], { type: 'audio/mp4' }) }),
@@ -805,7 +838,7 @@ it("folds a free plan's recordings into one line that opens to dimmed rows", asy
   const section = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
   const line = section.getByRole('button', { name: countRecordings(3), exact: true })
   await expect.element(line).toHaveAttribute('aria-expanded', 'false')
-  const recordingRows = section.getByRole('row', { name: /Take \d/ })
+  const recordingRows = section.getByRole('row', { name: /Recording \d/ })
   await expect.element(section.getByRole('row', { name: /Henry Reed/ })).toBeVisible()
   await expect.poll(() => recordingRows.elements().length).toBe(0)
 
@@ -816,13 +849,13 @@ it("folds a free plan's recordings into one line that opens to dimmed rows", asy
     await expect.element(row).toHaveAttribute('data-dimmed')
   }
 
-  const gatedRow = section.getByRole('row', { name: /^Take 1/ })
+  const gatedRow = section.getByRole('row', { name: /^Recording 1/ })
   await gatedRow.click({ button: 'right' })
   await expect.element(page.getByRole('menuitem', { name: DELETE })).toBeVisible()
   await userEvent.keyboard('{Escape}')
   await expect.element(page.getByRole('menuitem', { name: DELETE })).not.toBeInTheDocument()
 
-  await gatedRow.getByRole('button', { name: playName('Take 1'), exact: true }).click()
+  await gatedRow.getByRole('button', { name: playName('Recording 1'), exact: true }).click()
   await expect
     .element(
       page
@@ -847,6 +880,34 @@ it("folds a free plan's recordings into one line that opens to dimmed rows", asy
   await section.getByRole('row', { name: new RegExp(`^${PLAY} Henry Reed`) }).click()
   await expect.poll(() => vi.mocked(player.play).mock.calls.length).toBe(1)
   expect(vi.mocked(player.play).mock.calls[0]![0]).toEqual({ kind: 'link', id: 'l1' })
+})
+
+it('names the recordings line as where a refused retry of a folded row opens the sheet from', async () => {
+  const db = openTestDb()
+  await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings())
+  await seedTune(db, 't1', 'Old Joe Clark')
+  await db.recordings.put(
+    recordingRow('r1', {
+      tune_id: 't1',
+      label: 'Second part',
+      state: 'failed',
+      split_from_id: 'oldest-1',
+    }),
+  )
+  const analytics = recordingAnalytics()
+  await renderApp({
+    path: '/catalog/t1',
+    db,
+    frame: PHONE,
+    wrap: (app) => <AnalyticsProvider client={analytics}>{app}</AnalyticsProvider>,
+  })
+  const section = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
+  await section.getByRole('button', { name: countRecordings(1), exact: true }).click()
+  await section.getByRole('button', { name: retryName('transcode', 'Second part') }).click()
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
+    .toMatchObject([{ props: { from: 'recordings_line' } }])
 })
 
 it('keeps a tune on screen on wide until the next one has read', async () => {
@@ -971,7 +1032,7 @@ it.each([
     lyrics: 'Grasshopper sitting on a sweet potato vine',
   })
   await db.recordings.put(
-    recordingRow('r1', { tune_id: 't1', label: 'Fast take', duration_ms: 90_000 }),
+    recordingRow('r1', { tune_id: 't1', label: 'Fast recording', duration_ms: 90_000 }),
   )
   await db.recording_links.put(
     linkRow('l1', 't1', { title: 'Henry Reed', url: 'https://example.com/joy' }),

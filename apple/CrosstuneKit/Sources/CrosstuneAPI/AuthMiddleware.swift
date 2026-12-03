@@ -10,21 +10,24 @@ public protocol TokenProvider: Sendable {
     func token(refresh: Bool) async throws -> String?
 }
 
-/// Thrown instead of sending a request when there is no session token.
+/// Thrown instead of sending a request when there is no session token for the user it is for.
 public struct NotSignedIn: Error, Equatable {
     public init() {}
 }
 
-/// Signs every request with the session token, the client version, and the platform.
+/// Signs every request with the session token of one user, the client version, and the platform.
+///
+/// A token for anyone else, or one that names no user, is never sent: the first send and the
+/// resend throw ``NotSignedIn``. The token source follows whoever is signed in now, so without
+/// this a request made for one user could change or delete another's account.
 ///
 /// A 426 means the API no longer accepts this build: `onUpdateRequired` runs and the response
 /// is handed on, with no retry, since a new token cannot make an old build acceptable.
 ///
 /// A 401 retries once with a fresh token, because a cached token can expire between the
 /// fetch and the request. A second 401 means the session itself is no longer accepted, and
-/// `onUnauthorized` runs so the app can ask the user to sign in again. A 401 that says the
-/// account was deleted runs `onAccountDeleted` instead, with no retry, since no token can
-/// bring the account back.
+/// `onUnauthorized` runs so the app can ask the user to sign in again. A 401 that says the account was
+/// deleted runs `onAccountDeleted` instead, with no retry, since no token can bring the account back.
 public struct AuthMiddleware: ClientMiddleware {
     /// The problem type the API answers a deleted account's still-valid token with.
     public static let accountDeletedProblem = "urn:crosstune:account-deleted"
@@ -32,6 +35,8 @@ public struct AuthMiddleware: ClientMiddleware {
     /// Far larger than any problem document; a longer body is not one.
     static let maxProblemBytes = 64 * 1024
 
+    /// The user every request is for, fixed for the life of the client.
+    let userID: String
     let tokens: any TokenProvider
     let clientVersion: String
     let onUnauthorized: @Sendable () async -> Void
@@ -46,12 +51,14 @@ public struct AuthMiddleware: ClientMiddleware {
     #endif
 
     public init(
+        userID: String,
         tokens: any TokenProvider,
         clientVersion: String,
         onUnauthorized: @escaping @Sendable () async -> Void = {},
         onAccountDeleted: @escaping @Sendable () async -> Void = {},
         onUpdateRequired: @escaping @Sendable () async -> Void = {}
     ) {
+        self.userID = userID
         self.tokens = tokens
         self.clientVersion = clientVersion
         self.onUnauthorized = onUnauthorized
@@ -130,7 +137,7 @@ public struct AuthMiddleware: ClientMiddleware {
         refresh: Bool,
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        guard let token = try await tokens.token(refresh: refresh) else {
+        guard let token = try await tokens.token(refresh: refresh), SessionToken.subject(of: token) == userID else {
             throw NotSignedIn()
         }
         var signed = request

@@ -44,6 +44,7 @@ describe('purchaseOptionsFor', () => {
       NOW,
     )
     expect(options({ plan: paid })).toBe('notPurchasable')
+    expect(options({ plan: paid, settled: true })).toBe('notPurchasable')
   })
 
   it('says a settled purchase went through ahead of everything but the store', () => {

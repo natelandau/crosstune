@@ -12,6 +12,8 @@ export type ListStep = 'forward' | 'back'
 export interface ListPlaybackActive {
   listId: string
   listName: string
+  /** The tune the queue is on, or null for an empty list. */
+  tuneId: string | null
   position: number
   count: number
   shuffled: boolean

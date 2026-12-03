@@ -96,7 +96,6 @@ describe('useDeleteAccount', () => {
       [],
     ],
     ['a comp', { premium_source: 'comp', paid_grants: [] }, []],
-    ['a trial', { premium_source: 'trial', paid_grants: [] }, []],
     ['a free account', { paid_grants: [] }, []],
   ])('names every subscription for %s', async (_name, row, subscriptions) => {
     await db.entitlements.put(entitlementRow(row))

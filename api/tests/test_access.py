@@ -9,15 +9,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from crosstune.billing.access import (
+    Access,
     PaidGrant,
     access_for,
     refresh_entitlement,
     resolve,
 )
-from crosstune.billing.grants import set_trial_end, start_trial
 from crosstune.models import Grant, User
 from crosstune.vocabulary import WITHDRAWAL_WINDOW, GrantKind, GrantSource
-from tests.helpers import T0
+from tests.helpers import T0, add_user
 
 if TYPE_CHECKING:
     from crosstune.config import Settings
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 NOW = T0
-TRIAL = 100_000_000
 PREMIUM = 3_000_000_000
 ADDON = 50_000_000_000
 
@@ -43,31 +42,23 @@ def _premium(source: GrantSource, expires_at=None, *, auto_renews=False) -> Gran
 def test_no_grants_is_free(settings: Settings) -> None:
     result = resolve([], NOW, settings)
 
-    assert result.access.premium is False
-    assert result.access.quota_bytes == 0
+    assert result.access == Access(premium=False, quota_bytes=100_000_000, recording_limit=5)
     assert result.premium_source is None
+    assert result.premium_quota_bytes == PREMIUM
 
 
-def test_active_trial_is_premium_with_trial_quota(settings: Settings) -> None:
-    ends = NOW + timedelta(days=5)
-    result = resolve([_premium(GrantSource.TRIAL, ends)], NOW, settings)
+@pytest.mark.parametrize("source", [GrantSource.COMP, GrantSource.TRIAL])
+def test_a_server_grant_is_premium_with_no_recording_limit_until_it_ends(
+    settings: Settings, source: GrantSource
+) -> None:
+    ends = NOW + timedelta(days=3)
+    running = resolve([_premium(source, ends)], NOW, settings)
+    ended = resolve([_premium(source, ends)], ends, settings)
 
-    assert result.access.premium is True
-    assert result.access.quota_bytes == TRIAL
-    assert result.premium_source == GrantSource.TRIAL
-    assert result.premium_expires_at == ends
-    assert result.trial_ends_at == ends
-
-
-def test_trial_start_is_the_trial_grants_creation(settings: Settings) -> None:
-    started = NOW - timedelta(days=9)
-    trial = _premium(GrantSource.TRIAL, NOW + timedelta(days=5))
-    trial.created_at = started
-
-    result = resolve([trial, _premium(GrantSource.COMP)], NOW, settings)
-
-    assert result.trial_starts_at == started
-    assert resolve([_premium(GrantSource.COMP)], NOW, settings).trial_starts_at is None
+    assert running.access == Access(premium=True, quota_bytes=PREMIUM, recording_limit=None)
+    assert (running.premium_source, running.premium_expires_at) == (source, ends)
+    assert ended.access == Access(premium=False, quota_bytes=100_000_000, recording_limit=5)
+    assert (ended.premium_source, ended.premium_expires_at) == (source, ends)
 
 
 def test_expired_trial_with_open_comp_reports_comp(settings: Settings) -> None:
@@ -80,31 +71,18 @@ def test_expired_trial_with_open_comp_reports_comp(settings: Settings) -> None:
     assert result.access.quota_bytes == PREMIUM
     assert result.premium_source == GrantSource.COMP
     assert result.premium_expires_at is None
-    assert result.trial_ends_at == ended
 
 
-def test_addon_adds_to_comp_quota(settings: Settings) -> None:
+@pytest.mark.parametrize("source", [GrantSource.COMP, GrantSource.TRIAL])
+def test_addon_adds_to_a_server_grants_quota(settings: Settings, source: GrantSource) -> None:
     result = resolve(
-        [_premium(GrantSource.COMP), _grant(GrantKind.STORAGE_ADDON, GrantSource.COMP)],
+        [_premium(source), _grant(GrantKind.STORAGE_ADDON, GrantSource.COMP)],
         NOW,
         settings,
     )
 
     assert result.access.quota_bytes == PREMIUM + ADDON
     assert result.premium_quota_bytes == PREMIUM + ADDON
-
-
-def test_addon_is_ignored_on_a_trial_alone(settings: Settings) -> None:
-    result = resolve(
-        [
-            _premium(GrantSource.TRIAL, NOW + timedelta(days=1)),
-            _grant(GrantKind.STORAGE_ADDON, GrantSource.COMP),
-        ],
-        NOW,
-        settings,
-    )
-
-    assert result.access.quota_bytes == TRIAL
 
 
 def test_expiry_at_now_is_not_active(settings: Settings) -> None:
@@ -179,48 +157,6 @@ def test_equal_expiry_prefers_billing_then_comp_then_trial(settings: Settings) -
     assert resolve(grants[:2], NOW, settings).premium_source == GrantSource.COMP
 
 
-def test_a_comp_ending_before_the_trial_reports_the_trial_quota(settings: Settings) -> None:
-    trial_ends = NOW + timedelta(days=20)
-    result = resolve(
-        [
-            _premium(GrantSource.TRIAL, trial_ends),
-            _premium(GrantSource.COMP, NOW + timedelta(days=2)),
-            _grant(GrantKind.STORAGE_ADDON, GrantSource.COMP, NOW + timedelta(days=2)),
-        ],
-        NOW,
-        settings,
-    )
-
-    assert result.premium_source == GrantSource.TRIAL
-    assert result.premium_expires_at == trial_ends
-    assert result.premium_quota_bytes == TRIAL
-    assert result.access.quota_bytes == TRIAL
-
-
-def test_a_comp_outlasting_the_trial_reports_the_premium_quota(settings: Settings) -> None:
-    result = resolve(
-        [
-            _premium(GrantSource.TRIAL, NOW + timedelta(days=2)),
-            _premium(GrantSource.COMP, NOW + timedelta(days=20)),
-        ],
-        NOW,
-        settings,
-    )
-
-    assert result.premium_source == GrantSource.COMP
-    assert result.premium_quota_bytes == PREMIUM
-    assert result.access.quota_bytes == PREMIUM
-
-
-def test_an_expired_trial_alone_is_free(settings: Settings) -> None:
-    ended = NOW - timedelta(days=1)
-    result = resolve([_premium(GrantSource.TRIAL, ended)], NOW, settings)
-
-    assert result.access.premium is False
-    assert result.access.quota_bytes == 0
-    assert result.trial_ends_at == ended
-
-
 @pytest.mark.parametrize(
     ("grants", "source", "ended_days_ago"),
     [
@@ -246,15 +182,8 @@ def test_a_free_account_reports_the_premium_grant_it_lost_last(
     assert result.paid_grants == ()
 
 
-async def _user(session) -> uuid.UUID:
-    user = User(clerk_user_id=f"user_{uuid.uuid4().hex}")
-    session.add(user)
-    await session.flush()
-    return user.id
-
-
 async def test_access_for_reads_grants(session, settings: Settings) -> None:
-    user_id = await _user(session)
+    user_id = await add_user(session)
     assert (await access_for(session, user_id, settings, NOW)).premium is False
 
     grant = _premium(GrantSource.COMP)
@@ -266,7 +195,7 @@ async def test_access_for_reads_grants(session, settings: Settings) -> None:
 
 
 async def test_refresh_bumps_server_seq_only_on_change(session, settings: Settings) -> None:
-    user_id = await _user(session)
+    user_id = await add_user(session)
 
     row = await refresh_entitlement(session, user_id, settings, NOW)
     first_seq = row.server_seq
@@ -291,7 +220,7 @@ async def test_refresh_bumps_server_seq_only_on_change(session, settings: Settin
 async def test_refresh_stores_paid_grants_and_leaves_them_unchanged_next_time(
     session, settings: Settings
 ) -> None:
-    user_id = await _user(session)
+    user_id = await add_user(session)
     ends = NOW + timedelta(days=30)
     for grant in (_premium(GrantSource.STRIPE, ends, auto_renews=True), _premium(GrantSource.COMP)):
         grant.user_id = user_id
@@ -310,23 +239,18 @@ async def test_refresh_stores_paid_grants_and_leaves_them_unchanged_next_time(
     assert row.server_seq == first_seq
 
 
-async def test_refresh_fills_the_trial_window_and_follows_a_moved_end(
+async def test_refresh_reports_no_trial_window_for_a_trial_grant(
     session, settings: Settings
 ) -> None:
-    user_id = await _user(session)
-    await start_trial(session, user_id, settings, NOW)
+    user_id = await add_user(session)
+    trial = _premium(GrantSource.TRIAL, NOW + timedelta(days=9))
+    trial.user_id = user_id
+    session.add(trial)
+    await session.flush()
 
     row = await refresh_entitlement(session, user_id, settings, NOW)
-    first_seq = row.server_seq
-    assert row.trial_starts_at == NOW
-    assert row.trial_ends_at == NOW + timedelta(days=settings.trial_days)
 
-    extended = NOW + timedelta(days=60)
-    await set_trial_end(session, user_id, extended)
-    row = await refresh_entitlement(session, user_id, settings, NOW)
-    assert row.trial_starts_at == NOW
-    assert row.trial_ends_at == extended
-    assert row.server_seq > first_seq
+    assert (row.trial_starts_at, row.trial_ends_at) == (None, None)
 
 
 def test_resolver_holds_premium_in_apple_grace(settings: Settings) -> None:
@@ -342,7 +266,7 @@ def test_resolver_holds_premium_in_apple_grace(settings: Settings) -> None:
 async def _paid_user(
     session, source: GrantSource, *, started_days_ago: int, withdrew: bool = False
 ) -> uuid.UUID:
-    user_id = await _user(session)
+    user_id = await add_user(session)
     grant = _premium(source, NOW + timedelta(days=365), auto_renews=True)
     grant.user_id = user_id
     grant.external_id = f"sub_{uuid.uuid4().hex}"
@@ -403,7 +327,7 @@ async def test_refresh_gives_no_withdrawal_window_after_a_withdrawal(
 async def test_refresh_reports_a_used_withdrawal_with_no_premium_left(
     session, settings: Settings
 ) -> None:
-    user_id = await _user(session)
+    user_id = await add_user(session)
     user = await session.get(User, user_id)
     user.withdrew_at = NOW - timedelta(days=30)
     await session.flush()

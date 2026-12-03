@@ -11,7 +11,6 @@ import {
   livePaidSources,
   nextPlanChange,
   planOf,
-  recordingsPlayable,
   type PaidSource,
   type Plan,
 } from './plan'
@@ -34,37 +33,21 @@ interface Judged {
   failure: Failure
 }
 
-/** The row and the time it was judged at. Replaced only when the row changes or the clock passes
- * an instant where the plan or a notice changes, so a notice reader renders exactly then. */
-export interface PlanCheck {
-  row: LocalEntitlement | null | undefined
-  now: Date
-}
-
 interface PlanClock {
   get: () => Judged
-  getCheck: () => PlanCheck & { failure: Failure }
   subscribe: (listener: () => void) => () => void
 }
 
 const UNJUDGED: Judged = { row: undefined, premium: false, paid: [], failure: undefined }
 
 /**
- * One clock every plan reader shares: it judges the row again at the next instant the plan or a
- * notice would change, on a slow interval, and when the page becomes visible or focused, so an
- * expiring trial or grant turns free with no sync, even after the device slept. It runs while
- * anything reads it.
+ * One clock every plan reader shares: it judges the row again at the next instant the plan would
+ * change, on a slow interval, and when the page becomes visible or focused, so an expiring grant
+ * turns free with no sync, even after the device slept. It runs while anything reads it.
  */
 function createPlanClock(rows: Shared<LocalEntitlement | null>): PlanClock {
   const listeners = new Set<() => void>()
   let judged = UNJUDGED
-  let check: PlanCheck & { failure: Failure } = {
-    row: undefined,
-    now: new Date(),
-    failure: undefined,
-  }
-  // The next instant `check` is good until; a recheck that finds another has passed one.
-  let checkUntil: number | null = null
   let running: (() => void) | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let armedFor: number | null = null
@@ -85,7 +68,7 @@ function createPlanClock(rows: Shared<LocalEntitlement | null>): PlanClock {
     )
   }
 
-  /** Judges the row now, replacing each snapshot only when its answer changed. */
+  /** Judges the row now, replacing the snapshot only when its answer changed. */
   function judge(): { changed: boolean; next: number | null } {
     const { value: row, failure } = rows.get()
     const now = new Date()
@@ -100,11 +83,6 @@ function createPlanClock(rows: Shared<LocalEntitlement | null>): PlanClock {
       failure !== judged.failure
     ) {
       judged = { row, premium, paid, failure }
-      changed = true
-    }
-    if (row !== check.row || next !== checkUntil || failure !== check.failure) {
-      check = { row, now, failure }
-      checkUntil = next
       changed = true
     }
     return { changed, next }
@@ -133,8 +111,6 @@ function createPlanClock(rows: Shared<LocalEntitlement | null>): PlanClock {
       clearTimeout(timer)
       armedFor = null
       judged = UNJUDGED
-      check = { row: undefined, now: new Date(), failure: undefined }
-      checkUntil = null
     }
   }
 
@@ -144,10 +120,6 @@ function createPlanClock(rows: Shared<LocalEntitlement | null>): PlanClock {
     get: () => {
       if (!running) judge()
       return judged
-    },
-    getCheck: () => {
-      if (!running) judge()
-      return check
     },
     subscribe(listener) {
       listeners.add(listener)
@@ -180,20 +152,18 @@ const subscribeNothing = () => () => {}
 const NO_ROW: Snapshot<LocalEntitlement | null> = { value: undefined }
 const noRow = () => NO_ROW
 
+const readNothing = () => UNJUDGED
+
 /**
- * Reads a snapshot of the shared clock, or with a fixed now only the row, with no clock running
- * for it. A failed entitlements read is thrown during render, so an error boundary sees it,
- * unless `rethrow` is false, when the read reports it instead.
+ * Reads the shared clock, or with a fixed now only the row, with no clock running for it. The row
+ * is null once the entitlements read failed, and `failure` holds the error, for a caller that
+ * throws it.
  */
-function useClockRead<T extends { failure: Failure }>(
-  read: (clock: PlanClock) => () => T,
-  none: () => T,
-  rethrow = true,
-): {
-  live: T
-  fixedRow: LocalEntitlement | null | undefined
+function useClockRead(): {
+  live: Judged
+  row: LocalEntitlement | null | undefined
   fixedMs: number | undefined
-  failed: boolean
+  failure: Failure
 } {
   const db = useDb()
   const fixedMs = useFixedNow()?.getTime()
@@ -202,20 +172,16 @@ function useClockRead<T extends { failure: Failure }>(
   const fixed = fixedMs !== undefined
   const live = useSyncExternalStore(
     fixed ? subscribeNothing : clock.subscribe,
-    fixed ? none : read(clock),
+    fixed ? readNothing : clock.get,
   )
   const fixedRead = useSyncExternalStore(
     fixed ? rows.subscribe : subscribeNothing,
     fixed ? rows.get : noRow,
   )
   const failure = fixed ? fixedRead.failure : live.failure
-  if (failure && rethrow) throw failure.caught
-  return { live, fixedRow: fixedRead.value, fixedMs, failed: failure !== undefined }
+  const read = fixed ? fixedRead.value : live.row
+  return { live, row: failure ? null : read, fixedMs, failure }
 }
-
-const readJudged = (clock: PlanClock) => clock.get
-const readCheck = (clock: PlanClock) => clock.getCheck
-const NO_CHECK = { row: undefined, now: new Date(0), failure: undefined }
 
 /**
  * The current plan, from the clock every reader shares, for a reader that shows the plan itself.
@@ -236,15 +202,9 @@ export function usePlanOrUnknown(): Plan {
   return usePlanRead(false)
 }
 
-/** Whether the plan plays recordings, read as `usePlanOrUnknown` reads the plan. */
-export function useRecordingsPlayable(): boolean {
-  return recordingsPlayable(usePlanOrUnknown())
-}
-
 function usePlanRead(rethrow: boolean): Plan {
-  const { live, fixedRow, fixedMs, failed } = useClockRead(readJudged, () => UNJUDGED, rethrow)
-  const read = fixedMs === undefined ? live.row : fixedRow
-  const row = failed ? null : read
+  const { live, row, fixedMs, failure } = useClockRead()
+  if (failure && rethrow) throw failure.caught
   const premium =
     fixedMs === undefined ? live.premium : row ? isPremium(row, new Date(fixedMs)) : false
   const livePaid = live.paid
@@ -258,15 +218,10 @@ function usePlanRead(rethrow: boolean): Plan {
 }
 
 /**
- * The row and the time to judge notices at, renewed whenever the row changes or the shared clock
- * passes an instant where the plan or a notice changes. A fixed now is that time. The row is null
- * while the entitlements read fails, for a reader above every error boundary: no row shows no
- * notice.
+ * The entitlements row the plan is judged from, for what the plan itself does not say: undefined
+ * while it loads, null when none is stored or the read failed. It never throws, so a reader above
+ * every error boundary can use it.
  */
-export function usePlanCheckOrUnknown(): PlanCheck {
-  const { live, fixedRow, fixedMs, failed } = useClockRead(readCheck, () => NO_CHECK, false)
-  const read = fixedMs === undefined ? live.row : fixedRow
-  const row = failed ? null : read
-  const at = fixedMs ?? live.now
-  return useMemo(() => ({ row, now: typeof at === 'number' ? new Date(at) : at }), [row, at])
+export function useEntitlementOrNull(): LocalEntitlement | null | undefined {
+  return useClockRead().row
 }

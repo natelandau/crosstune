@@ -301,7 +301,7 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store)
-        try await store.write { writer in try writer.keepLocalUntilSubscribed(["r1"]) }
+        try await store.write { writer in try writer.addLocalOnlyRows(["r1"]) }
         let pulled: JSONObject = [
             "id": .string("r1"), "created_at": .string(noon.iso), "updated_at": .string(later(60_000).iso),
             "deleted_at": .null, "server_seq": .integer(5), "source": .string("microphone"),
@@ -320,7 +320,7 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         let store = try root.open()
         try await putRecording(store)
         try await putRecording(store, id: "r2")
-        try await store.write { writer in try writer.keepLocalUntilSubscribed(["r1", "r2"]) }
+        try await store.write { writer in try writer.addLocalOnlyRows(["r1", "r2"]) }
         let sent = try await store.pendingChanges(limit: 10)
 
         try await store.write { writer in
@@ -341,7 +341,7 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         let store = try root.open()
         try await putRecording(store)
         try await store.write { writer in
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
             try writer.put(
                 RecordingLoop(id: "l1", createdAt: noon, recordingID: "r1", startMs: 0, endMs: 1_000, color: 0),
                 at: noon)
@@ -367,10 +367,10 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         let store = try root.open()
         try await putRecording(store)
         try await store.write { writer in
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
             try writer.tombstone(Recording.self, id: "r1", at: later(1_000))
         }
-        let sent = try await store.pendingChanges(limit: 10, premium: false)
+        let sent = try await store.pendingChanges(limit: 10, recordingLimit: 0)
 
         let result = try await store.write { writer in
             try writer.applyPushResults(
@@ -404,7 +404,7 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         #expect(result.keptLocal == ["p1"])
         #expect(try await localOnlyRows(store) == ["p1"])
         #expect(try await store.pendingChanges(limit: 10).map(\.rowID) == ["p1"])
-        #expect(try await store.pendingChanges(limit: 10, premium: false).isEmpty)
+        #expect(try await store.pendingChanges(limit: 10, recordingLimit: 0).map(\.rowID) == ["p1"])
         let file = try await store.read { db in try ScanFile.fetchOne(db, key: "p1") }
         #expect(file?.error == nil)
     }
@@ -414,7 +414,7 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         let store = try root.open()
         try await store.write { writer in
             try writer.put(ScanRecord(id: "p1", createdAt: noon, tuneID: "t2", width: 600, height: 800), at: noon)
-            try writer.keepLocalUntilSubscribed(["p1"])
+            try writer.addLocalOnlyRows(["p1"])
         }
         let sent = try await store.pendingChanges(limit: 10)
 
@@ -427,16 +427,30 @@ private func createTune(_ store: CrosstuneStore, title: String, status: String =
         #expect(try await store.meta(.localOnlyRows, as: [String].self) == [])
     }
 
-    @Test func aFreeReadOfTheOutboxLeavesOutALocalOnlyUpsertButNeverItsDelete() async throws {
+    /// The held recordings, oldest first: a split parent, one whose delete is queued, then `older` and
+    /// `newer`, queued newest first.
+    @Test(
+        arguments: [
+            (nil, ["newer", "older", "deleted", "split"]),
+            (2, ["newer", "older", "deleted"]),
+            (1, ["older", "deleted"]),
+            (0, ["deleted"]),
+        ] as [(Int?, [String])])
+    func theRoomBoundsTheHeldRecordingsARead(room: Int?, sent: [String]) async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        try await putRecording(store)
-        try await putRecording(store, id: "r2")
-        try await store.write { writer in try writer.keepLocalUntilSubscribed(["r1", "r2"]) }
-        try await store.write { writer in try writer.tombstone(Recording.self, id: "r2", at: later(1_000)) }
+        try await store.write { writer in
+            for (id, age) in [("newer", 4), ("older", 3), ("deleted", 2), ("split", 1)] as [(String, Int64)] {
+                try writer.put(
+                    Recording(
+                        id: id, createdAt: later(age), tuneID: nil, source: "microphone", addedAt: noon,
+                        splitID: id == "split" ? "split-1" : nil))
+            }
+            try writer.addLocalOnlyRows(["newer", "older", "deleted", "split"])
+            try writer.tombstone(Recording.self, id: "deleted")
+        }
 
-        #expect(try await store.pendingChanges(limit: 10, premium: false).map(\.rowID) == ["r2"])
-        #expect(try await store.pendingChanges(limit: 10, premium: true).map(\.rowID) == ["r1", "r2"])
+        #expect(try await store.pendingChanges(limit: 10, recordingLimit: room).map(\.rowID) == sent)
     }
 }
 

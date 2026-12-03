@@ -20,7 +20,14 @@ import {
 import { SORT_LABELS } from './sortCopy'
 
 import { openTestDb } from '../../test/db'
-import { entitlementRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import {
+  entitlementRow,
+  oldestRecordings,
+  recordingFile,
+  recordingRow,
+  tuneRow,
+  userTuneRow,
+} from '../../test/rows'
 import { MUST_SPLIT } from '../../text/format'
 import { PREMIUM_RECORDINGS_TITLE } from '../plan/planCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -111,18 +118,20 @@ it('shows Filters once an import arrives, and a source narrows the list behind a
   await show()
   await expect.element(row('Jam recording')).toBeVisible()
   await expect.element(filters()).not.toBeInTheDocument()
-  await db.recordings.put(recordingRow('r2', { label: 'Imported take', origin: 'slippery_hill' }))
+  await db.recordings.put(
+    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
+  )
   await expect.element(filters()).toBeEnabled()
   await chooseSource(SLIPPERY)
   await expect.element(token(SLIPPERY)).toBeVisible()
   await expect.element(filters(filtersLabel(1))).toBeVisible()
-  await expect.element(row('Imported take')).toBeVisible()
+  await expect.element(row('Imported recording')).toBeVisible()
   await expect.element(row('Jam recording')).not.toBeInTheDocument()
   await token(SLIPPERY).click()
   await expect.element(row('Jam recording')).toBeVisible()
   await chooseSource(MY_RECORDINGS)
   await expect.element(token(MY_RECORDINGS)).toBeVisible()
-  await expect.element(row('Imported take')).not.toBeInTheDocument()
+  await expect.element(row('Imported recording')).not.toBeInTheDocument()
 })
 
 it("keeps Filters and its token once a set source's import is deleted, so Reset returns to All", async () => {
@@ -130,12 +139,12 @@ it("keeps Filters and its token once a set source's import is deleted, so Reset 
   await db.meta.put({ key: META_RECORDINGS_ORIGIN, value: 'slippery_hill' })
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Imported take', origin: 'slippery_hill' }),
+    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
   ])
   await show()
-  await expect.element(row('Imported take')).toBeVisible()
+  await expect.element(row('Imported recording')).toBeVisible()
   await deleteRecording(db, 'r2')
-  await expect.element(row('Imported take')).not.toBeInTheDocument()
+  await expect.element(row('Imported recording')).not.toBeInTheDocument()
   await expect.element(token(SLIPPERY)).toBeVisible()
   await expect.element(filters(filtersLabel(1))).toBeEnabled()
   await filters(filtersLabel(1)).click()
@@ -160,7 +169,9 @@ it("the bar's Filters button opens the recordings filters on the phone", async (
   await db.recordings.bulkPut([recordingRow('r1', { label: 'Jam recording' })])
   await show(PHONE)
   const bar = column().element().querySelector('[data-root-bar]') as HTMLElement
-  const barFilters = page.elementLocator(bar).getByRole('button', { name: filtersLabel(1) })
+  const barFilters = column()
+    .getByCss('[data-root-bar]')
+    .getByRole('button', { name: filtersLabel(1) })
   await expect.element(barFilters).toBeVisible()
   expect(bar.querySelector('[data-set]')).not.toBeNull()
   await barFilters.click()
@@ -175,7 +186,7 @@ const filterRow = () => column().getByRole('group', { name: RECORDINGS_FILTER_RO
 it("the phone's filter row holds only the set source, never a Filters capsule", async () => {
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Imported take', origin: 'slippery_hill' }),
+    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
   ])
   await show(PHONE)
   await expect.element(row('Jam recording')).toBeVisible()
@@ -197,7 +208,7 @@ it("the phone's filter row holds only the set source, never a Filters capsule", 
 it('keeps the Filters capsule in the row off the phone', async () => {
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Imported take', origin: 'slippery_hill' }),
+    recordingRow('r2', { label: 'Imported recording', origin: 'slippery_hill' }),
   ])
   await show()
   await expect.element(filterRow().getByRole('button', { name: FILTERS })).toBeVisible()
@@ -268,8 +279,8 @@ it('heads Unfiled, then each tune under the Tune sort, as plain section headings
   await seedTunes()
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Joy take', tune_id: 'joy' }),
-    recordingRow('r3', { label: 'Hen take', tune_id: 'hen' }),
+    recordingRow('r2', { label: 'Joy recording', tune_id: 'joy' }),
+    recordingRow('r3', { label: 'Hen recording', tune_id: 'hen' }),
   ])
   const { router } = await show()
   await expect.poll(groupHeadings).toEqual([UNFILED_HEADER, FILED_HEADER])
@@ -284,7 +295,7 @@ it('heads Unfiled, then each tune under the Tune sort, as plain section headings
   await expect
     .element(page.getByRole('main', { name: TUNE }).getByRole('heading', { level: 1 }))
     .toHaveTextContent('Cluck Old Hen')
-  await expect.element(row('Hen take')).toBeVisible()
+  await expect.element(row('Hen recording')).toBeVisible()
 })
 
 it('names the way to a tune in the empty detail column on wide', async () => {
@@ -296,9 +307,9 @@ it('names the way to a tune in the empty detail column on wide', async () => {
 
 it('shows the list and the tune side by side on a wide deep link', async () => {
   await seedTunes()
-  await db.recordings.put(recordingRow('r2', { label: 'Joy take', tune_id: 'joy' }))
+  await db.recordings.put(recordingRow('r2', { label: 'Joy recording', tune_id: 'joy' }))
   await renderApp({ path: `${RECORDINGS.root}/joy`, db, frame: WIDE })
-  await expect.element(row('Joy take')).toBeVisible()
+  await expect.element(row('Joy recording')).toBeVisible()
   await expect
     .element(page.getByRole('main', { name: TUNE }).getByRole('heading', { level: 1 }))
     .toHaveTextContent("Soldier's Joy")
@@ -307,14 +318,14 @@ it('shows the list and the tune side by side on a wide deep link', async () => {
 it('moves between rows with the arrows and leaves the open tune alone on wide', async () => {
   await seedTunes()
   await db.recordings.bulkPut([
-    recordingRow('r1', { label: 'Joy take', tune_id: 'joy' }),
-    recordingRow('r2', { label: 'Hen take', tune_id: 'hen' }),
+    recordingRow('r1', { label: 'Joy recording', tune_id: 'joy' }),
+    recordingRow('r2', { label: 'Hen recording', tune_id: 'hen' }),
   ])
   const { router } = await renderApp({ path: `${RECORDINGS.root}/joy`, db, frame: WIDE })
   const detailTitle = page.getByRole('main', { name: TUNE }).getByRole('heading', { level: 1 })
   await expect.element(detailTitle).toHaveTextContent("Soldier's Joy")
-  await expect.element(row('Joy take')).toBeVisible()
-  await expect.element(row('Hen take')).toBeVisible()
+  await expect.element(row('Joy recording')).toBeVisible()
+  await expect.element(row('Hen recording')).toBeVisible()
   const rows = column().getByRole('row').elements() as HTMLElement[]
   const [first, second] = rows
   first!.focus()
@@ -328,11 +339,11 @@ it('moves between rows with the arrows and leaves the open tune alone on wide', 
 
 it("pushes a filed recording's tune from its tune line on the phone", async () => {
   await seedTunes()
-  await db.recordings.put(recordingRow('r2', { label: 'Joy take', tune_id: 'joy' }))
+  await db.recordings.put(recordingRow('r2', { label: 'Joy recording', tune_id: 'joy' }))
   const { router } = await show(PHONE)
-  await expect.element(row('Joy take')).toBeVisible()
+  await expect.element(row('Joy recording')).toBeVisible()
   const list = column().element()
-  await row('Joy take')
+  await row('Joy recording')
     .getByRole('button', { name: openTuneName("Soldier's Joy") })
     .click()
   await expect.poll(() => router.state.location.pathname).toBe(`${RECORDINGS.root}/joy`)
@@ -347,12 +358,12 @@ it('sits the storage summary after the last group', async () => {
   await seedTunes()
   await db.recordings.bulkPut([
     recordingRow('r1', { label: 'Jam recording' }),
-    recordingRow('r2', { label: 'Joy take', tune_id: 'joy' }),
+    recordingRow('r2', { label: 'Joy recording', tune_id: 'joy' }),
   ])
   await show()
   const storage = column().getByRole('progressbar', { name: STORAGE_USED })
   await expect.element(storage).toBeVisible()
-  await expect.element(row('Joy take')).toBeVisible()
+  await expect.element(row('Joy recording')).toBeVisible()
   const sections = column().element().querySelectorAll('section[aria-labelledby]')
   const last = sections[sections.length - 1]!
   expect(
@@ -435,10 +446,10 @@ it('outlines the column under the pane bar while files are dragged over it', asy
 
 it('outlines the column right under the pinned phone bar once the list has scrolled', async () => {
   await db.recordings.bulkPut(
-    Array.from({ length: 30 }, (_, i) => recordingRow(`r${i}`, { label: `Take ${i}` })),
+    Array.from({ length: 30 }, (_, i) => recordingRow(`r${i}`, { label: `Recording ${i}` })),
   )
   await show(PHONE)
-  await expect.element(row('Take 29')).toBeInTheDocument()
+  await expect.element(row('Recording 29')).toBeInTheDocument()
   const scroller = document.querySelector<HTMLElement>('[data-column="list"]')!
   const bar = document.querySelector<HTMLElement>('[data-root-bar]')!
   const scrolled = new Promise((resolve) =>
@@ -446,7 +457,9 @@ it('outlines the column right under the pinned phone bar once the list has scrol
   )
   scroller.scrollTop = 600
   await scrolled
-  await expect.element(page.elementLocator(bar)).toHaveAttribute('data-collapsed', 'true')
+  await expect
+    .element(column().getByCss('[data-root-bar]'))
+    .toHaveAttribute('data-collapsed', 'true')
   drag('dragenter', [new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })])
   const overlay = column().getByText(DROP_TO_IMPORT)
   await expect.element(overlay).toBeVisible()
@@ -461,33 +474,16 @@ it('outlines the column right under the pinned phone bar once the list has scrol
   await expect.element(overlay).not.toBeInTheDocument()
 })
 
-it('drops the storage summary once the plan lapses to free, which has no quota', async () => {
-  await setStorage(db, { used_bytes: 1_000_000, quota_bytes: 0, max_file_bytes: 500_000 })
-  await db.entitlements.put(
-    entitlementRow({
-      premium_source: 'trial',
-      premium_expires_at: '2099-01-01T00:00:00.000Z',
-      trial_ends_at: '2099-01-01T00:00:00.000Z',
-    }),
-  )
-  await db.recordings.put(recordingRow('r1', { label: 'Jam recording', state: 'ready' }))
-  await db.recording_files.put(
-    recordingFile('r1', { local_state: 'uploaded', blob: new Blob(['audio']) }),
-  )
-  await show()
-  await expect.element(column().getByRole('progressbar', { name: STORAGE_USED })).toBeVisible()
+it('dims the recordings past the fifth on a free plan and answers their play with Premium', async () => {
   await db.entitlements.put(entitlementRow())
-  await expect.element(row('Jam recording')).toHaveAttribute('data-dimmed')
-  await expect.element(column().getByText(/ used$/)).not.toBeInTheDocument()
-})
-
-it('dims every recording on a free plan, filed and unfiled, and answers its play with Premium', async () => {
-  await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings())
   await db.tunes.put(tuneRow('hen', 'Cluck Old Hen'))
   await db.user_tunes.put(userTuneRow('u-hen', 'hen'))
   await db.recordings.put(recordingRow('r1', { label: 'Jam recording', state: 'ready' }))
-  await db.recordings.put(recordingRow('r2', { label: 'Hen take', tune_id: 'hen', state: 'ready' }))
-  for (const id of ['r1', 'r2']) {
+  await db.recordings.put(
+    recordingRow('r2', { label: 'Hen recording', tune_id: 'hen', state: 'ready' }),
+  )
+  for (const id of ['oldest-5', 'r1', 'r2']) {
     await db.recording_files.put(
       recordingFile(id, { local_state: 'uploaded', blob: new Blob(['audio']) }),
     )
@@ -500,12 +496,13 @@ it('dims every recording on a free plan, filed and unfiled, and answers its play
     frame: WIDE,
     wrap: (app) => <AnalyticsProvider client={analytics}>{app}</AnalyticsProvider>,
   })
-  for (const name of ['Jam recording', 'Hen take']) {
+  for (const name of ['Jam recording', 'Hen recording']) {
     await expect.element(column().getByRole('row', { name: new RegExp(`^${name}`) })).toBeVisible()
     await expect.element(row(name)).toHaveAttribute('data-dimmed')
   }
-  await row('Hen take')
-    .getByRole('button', { name: playName('Hen take'), exact: true })
+  await expect.element(row('Oldest 5')).not.toHaveAttribute('data-dimmed')
+  await row('Hen recording')
+    .getByRole('button', { name: playName('Hen recording'), exact: true })
     .click()
   await expect
     .element(
@@ -526,6 +523,7 @@ it('dims every recording on a free plan, filed and unfiled, and answers its play
 
 it('offers a download for a recording the server holds on a free plan, and a tap fetches it', async () => {
   await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings())
   await db.recordings.put(recordingRow('r1', { label: 'Jam recording', state: 'ready' }))
   const download = vi.fn(async () => null)
   listRole = 'region'

@@ -13,7 +13,7 @@ public enum Palette {
         case pageBackground, surface, surfaceRaised, field, fieldHover, groupedBackground, groupedSurface
         case textPrimary, textSecondary, textTertiary, neutralFill
         case accent, accentFill, onAccentFill, accentSelection, accentTrack, inverseAccent
-        case brand, onBrand, brandSecondary, onTintSecondary, playhead
+        case brand, onBrand, brandSecondary, playhead
         case danger, warning, warningFill, onWarningFill, onStatus
         case warningFillStrong, dangerFillStrong, onStatusStrong
         case statusKnown, statusLearning, statusUnknown, statusUnknownOnFill, onRecord
@@ -60,9 +60,6 @@ public enum Palette {
         // Dark in both appearances, since the brand color is light in both.
         case .onBrand: (Primitive.slate950, Primitive.slate950)
         case .brandSecondary: (Primitive.slate600, Primitive.white)
-        // Darker in light mode and lighter in dark mode than the system's secondary label,
-        // which falls short of 4.5:1 on a tint or a Plan sheet card.
-        case .onTintSecondary: (Primitive.gray650, Primitive.gray250)
         case .danger: (Primitive.red700, Primitive.red300)
         case .warning: (Primitive.orange800, Primitive.orange300)
         // The brand color in light mode, where an orange that carries a white label reads brown.
@@ -192,15 +189,6 @@ public enum Palette {
         accent.opacity(tintStrongOpacity(scheme))
     }
 
-    package static func tintStrongestOpacity(_ scheme: ColorScheme) -> Double {
-        scheme == .dark ? 0.5 : 0.3
-    }
-
-    /// The strongest tint, so a track drawn on `tint` still shows. Never under an accent label.
-    public static func tintStrongest(_ scheme: ColorScheme) -> Color {
-        accent.opacity(tintStrongestOpacity(scheme))
-    }
-
     /// Whether `onTint` is the accent. Over a dark surface the tint leaves accent text short of
     /// 4.5:1, so in dark mode the label takes the primary text color.
     public static func onTintIsAccent(_ scheme: ColorScheme) -> Bool {
@@ -210,11 +198,6 @@ public enum Palette {
     /// A label on a tint: the accent in light mode, the primary text color in dark mode.
     public static func onTint(_ scheme: ColorScheme) -> Color {
         onTintIsAccent(scheme) ? accent : textPrimary
-    }
-
-    /// Secondary text on a tint or a Plan sheet card.
-    public static func onTintSecondary(_ scheme: ColorScheme) -> Color {
-        color(hex: hex(.onTintSecondary, scheme))
     }
 
     // MARK: Brand

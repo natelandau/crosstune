@@ -32,9 +32,9 @@ struct RevivalCaseExpected: Decodable, Sendable {
 /// push response goes through the same wire decoding and store apply as a live sync.
 @Suite struct SharedRevivalCases {
     fileprivate static let pullCases: [SharedCase<RevivalPullCaseInput, RevivalCaseExpected>] =
-        SharedCases.loadOrTrap("revival", platform: .apple, minimum: 2, namePrefix: "pull-")
+        SharedCases.loadOrTrap("revival", platform: .apple, minimum: 3, namePrefix: "pull-")
     fileprivate static let pushCases: [SharedCase<RevivalPushCaseInput, RevivalCaseExpected>] =
-        SharedCases.loadOrTrap("revival", platform: .apple, minimum: 4, excludingNamePrefix: "pull-")
+        SharedCases.loadOrTrap("revival", platform: .apple, minimum: 6, excludingNamePrefix: "pull-")
 
     @Test(arguments: pullCases)
     fileprivate func pullAppliesLikeTheSharedCase(

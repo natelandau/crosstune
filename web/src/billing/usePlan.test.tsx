@@ -5,8 +5,7 @@ import { DbContext } from '../db/DbProvider'
 import { openTestDb } from '../test/db'
 import { entitlementRow } from '../test/rows'
 import { FixedNow } from '../ui/useNow'
-import { dueNotice } from './plan'
-import { useEntitlement, usePlan, usePlanCheckOrUnknown, usePlanOrUnknown } from './usePlan'
+import { useEntitlement, usePlan, usePlanOrUnknown } from './usePlan'
 
 class Boundary extends Component<
   { onError: (error: unknown) => void; children: ReactNode },
@@ -34,9 +33,8 @@ describe('usePlan', () => {
     const now = new Date('2026-10-10T12:00:00.000Z')
     await db.entitlements.put(
       entitlementRow({
-        premium_source: 'trial',
+        premium_source: 'stripe',
         premium_expires_at: '2026-10-10T12:00:10.000Z',
-        trial_ends_at: '2026-10-10T12:00:10.000Z',
       }),
     )
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -49,7 +47,6 @@ describe('usePlan', () => {
 
     await vi.advanceTimersByTimeAsync(10_000)
     await vi.waitFor(() => expect(result.current.kind).toBe('free'))
-    expect(result.current.quotaBytes).toBeNull()
   })
 
   describe('after the precise timer is missed', () => {
@@ -57,9 +54,8 @@ describe('usePlan', () => {
       const db = openTestDb()
       await db.entitlements.put(
         entitlementRow({
-          premium_source: 'trial',
+          premium_source: 'stripe',
           premium_expires_at: '2026-10-10T12:30:00.000Z',
-          trial_ends_at: '2026-10-10T12:30:00.000Z',
         }),
       )
       vi.useFakeTimers({
@@ -153,9 +149,8 @@ describe('usePlan', () => {
     const db = openTestDb()
     await db.entitlements.put(
       entitlementRow({
-        premium_source: 'trial',
+        premium_source: 'stripe',
         premium_expires_at: '2026-10-10T12:00:10.000Z',
-        trial_ends_at: '2026-10-10T12:00:10.000Z',
       }),
     )
     vi.useFakeTimers({
@@ -188,46 +183,6 @@ describe('usePlan', () => {
     await act(async () => {})
     expect(removeListener.mock.calls.filter(([type]) => type === 'focus')).toHaveLength(1)
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('renews the check at the trial reminder while the plan stays the same object', async () => {
-    const db = openTestDb()
-    const trialEnd = '2026-10-13T12:01:00.000Z'
-    await db.entitlements.put(
-      entitlementRow({
-        premium_source: 'trial',
-        premium_expires_at: trialEnd,
-        trial_ends_at: trialEnd,
-      }),
-    )
-    vi.useFakeTimers({
-      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
-    })
-    // Three days and a minute before the trial ends.
-    vi.setSystemTime(new Date('2026-10-10T12:00:00.000Z'))
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <DbContext.Provider value={db}>{children}</DbContext.Provider>
-    )
-    const { result } = renderHook(() => ({ plan: usePlan(), check: usePlanCheckOrUnknown() }), {
-      wrapper,
-    })
-    await vi.waitFor(() => expect(result.current.plan.kind).toBe('premium'))
-    const plan = result.current.plan
-    const before = result.current.check
-    expect(dueNotice(before.row, before.now, false)).toBeNull()
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
-    expect(result.current.check).toBe(before)
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
-    const after = result.current.check
-    expect(after).not.toBe(before)
-    expect(dueNotice(after.row, after.now, false)).toBe('trial_reminder')
-    expect(result.current.plan).toBe(plan)
   })
 
   it.each([

@@ -215,7 +215,9 @@
   recordings from its own copies:
   - While that edit is queued, a pull keeps those rows live and the
     recordings filed. The hold is stored, so it survives restarts and
-    page boundaries.
+    page boundaries. A recording that a pull or a push result returns
+    unfiled with an `updated_at` newer than the local copy is another
+    device's later write: stored as sent, never kept filed.
   - A tune result with `revived` makes the device queue its copies of
     the tune's rows again, stamped with the revival's time. A user tune
     result with `revivable_tune_id` makes it queue the tune again,
@@ -352,16 +354,21 @@
   - It changes only when a grant is written, never when one expires or a
     deadline passes.
   - A client judges expiry against its own clock, plus a grace period
-    when `auto_renews`, so an offline device neither keeps a trial
+    when `auto_renews`, so an offline device neither keeps a comp
     forever nor loses a renewal it has not pulled.
 - A one-time notice is a timestamp that the server sets once, never a
   settings field, so an older device cannot reset it.
+- One rule says which recordings an account plays
+  (`fixtures/playing-recordings`). The API and both clients share its
+  cases. A screen asks that rule about a recording, never whether the
+  account is Premium.
 - No plan check on a recording's download, export, or delete, on the
-  server or a client. Clients check the plan before playback, uploads, and
-  recording edits.
+  server or a client. No plan check on scans. Clients check the plan
+  before playback, a new recording, and recording edits.
 - The server refuses only additions. Edits and deletes always go through. A
   refused new row (`premium required`) stays on the client, with its file
-  and outbox entry, and pushes again once the account is Premium.
+  and outbox entry, and pushes again once the plan has room or the account
+  is Premium. A pull that makes a waiting row sendable starts a sync run.
 
 ## Accounts and sign-in
 

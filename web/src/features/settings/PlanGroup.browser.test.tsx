@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import type { Store } from '../../billing/store'
+import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
 import { StoreProvider } from '../../billing/StoreProvider'
 import { useEntitlement } from '../../billing/usePlan'
 import { setStorage } from '../../db/meta'
@@ -11,24 +12,24 @@ import { fakeStore } from '../../test/fakeStore'
 import { dataProviders } from '../../test/providers'
 import { planSheet } from '../../test/planSheet'
 import { renderWithProviders } from '../../test/render'
-import { entitlementRow } from '../../test/rows'
+import { entitlementRow, oldestRecordings } from '../../test/rows'
 import { FixedNow } from '../../ui/useNow'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { addedDay } from '../../text/format'
 import {
   ENDS,
-  FREE_HELP,
+  freeHelp,
+  overLimitCount,
+  planCount,
   MANAGE_APP_STORE,
   MANAGE_SUBSCRIPTION,
   PLAN_FREE,
   PLAN_GROUP,
   PLAN_PREMIUM,
-  PLAN_TRIAL,
   RENEWS,
   SEE_PLAN,
   SUBSCRIBE,
-  trialLeft,
 } from '../plan/planCopy'
 import { PremiumSheetProvider } from '../plan/PremiumSheetProvider'
 import { STORAGE_USED } from '../recordings/recordingsCopy'
@@ -65,12 +66,14 @@ async function mount(row?: Partial<LocalEntitlement>, store: Store | null = fake
     <Providers>
       <AnalyticsProvider client={analytics}>
         <StoreProvider store={store}>
-          <PremiumSheetProvider>
-            <FixedNow value={NOW.getTime()}>
-              <PlanGroup />
-              <SettledProbe />
-            </FixedNow>
-          </PremiumSheetProvider>
+          <PlayingRecordingsProvider>
+            <PremiumSheetProvider>
+              <FixedNow value={NOW.getTime()}>
+                <PlanGroup />
+                <SettledProbe />
+              </FixedNow>
+            </PremiumSheetProvider>
+          </PlayingRecordingsProvider>
         </StoreProvider>
       </AnalyticsProvider>
     </Providers>,
@@ -78,39 +81,33 @@ async function mount(row?: Partial<LocalEntitlement>, store: Store | null = fake
   return { analytics }
 }
 
-const trialRow = (): Partial<LocalEntitlement> => {
-  const ends = new Date(NOW.getTime() + 5 * DAY).toISOString()
-  return { premium_source: 'trial', premium_expires_at: ends, trial_ends_at: ends }
-}
 const row = (name: string) => page.getByRole('button', { name })
 const DATED = new RegExp(`^(${ENDS}|${RENEWS}) `)
 
 describe('PlanGroup', () => {
-  it('shows a trial with its days left', async () => {
-    const ends = new Date(NOW.getTime() + 5 * DAY)
-    await mount({
-      premium_source: 'trial',
-      premium_expires_at: ends.toISOString(),
-      trial_ends_at: ends.toISOString(),
-    })
-    await expect.element(page.getByRole('region', { name: PLAN_GROUP })).toBeVisible()
-    await expect.element(page.getByText(PLAN_TRIAL, { exact: true })).toBeVisible()
-    await expect.element(page.getByText(trialLeft(ends, NOW), { exact: true })).toBeVisible()
-  })
-
-  it('shows the free plan with its help and the storage used, with no quota or meter', async () => {
+  it('shows the free plan with its help and a storage meter', async () => {
     await mount({})
     await expect.element(page.getByText(PLAN_FREE, { exact: true })).toBeVisible()
-    await expect.element(page.getByText(FREE_HELP)).toBeVisible()
-    await expect.element(page.getByText('12 MB used', { exact: true })).toBeVisible()
-    expect(page.getByRole('progressbar', { name: STORAGE_USED }).elements()).toHaveLength(0)
+    await expect.element(page.getByText(freeHelp(5))).toBeVisible()
+    await expect
+      .element(page.getByRole('progressbar', { name: STORAGE_USED }))
+      .toHaveAttribute('aria-valuenow', '12')
+  })
+
+  it.each([
+    { held: 2, count: planCount(2, 5) },
+    { held: 7, count: overLimitCount(5, 7) },
+  ])('counts $held recordings on the free plan', async ({ held, count }) => {
+    await db.recordings.bulkPut(oldestRecordings(held))
+    await mount({})
+    await expect.element(page.getByText(count, { exact: true })).toBeVisible()
   })
 
   it('shows a comp with no end as Premium with no detail', async () => {
     await mount({ premium_source: 'comp' })
     await expect.element(page.getByText(PLAN_PREMIUM, { exact: true })).toBeVisible()
     expect(page.getByText(DATED).elements()).toHaveLength(0)
-    expect(page.getByText(FREE_HELP).elements()).toHaveLength(0)
+    expect(page.getByText(freeHelp(5)).elements()).toHaveLength(0)
   })
 
   it('shows when a comp with an end stops', async () => {
@@ -163,7 +160,6 @@ describe('PlanGroup', () => {
 
   it.each([
     ['a free account', {}],
-    ['a trial', trialRow()],
     ['an App Store subscriber', { premium_source: 'apple' }],
     ['a web subscriber', { premium_source: 'stripe' }],
     ['a comp', { premium_source: 'comp' }],
@@ -191,7 +187,7 @@ describe('PlanGroup', () => {
 
   it('opens the plan row with no store configured', async () => {
     const { analytics } = await mount({}, null)
-    await row(PLAN_FREE).click()
+    await page.getByRole('button', { name: new RegExp(`^${PLAN_FREE} `) }).click()
     await expect
       .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
       .toEqual([

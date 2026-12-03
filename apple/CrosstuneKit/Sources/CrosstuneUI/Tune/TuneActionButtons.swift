@@ -60,7 +60,7 @@ struct TuneActionButtons: View {
 
     /// The buttons the tune offers now. `holds` says whether the player holds an item.
     static func buttons(
-        detail: TuneDetail, playFirst: String, recordingsPlay: Bool, planRead: Bool, showsLyrics: Bool = true,
+        detail: TuneDetail, playFirst: String, playing: PlayingRecordings, planRead: Bool, showsLyrics: Bool = true,
         capturing: Bool = false, online: Bool = true, holds: (PlayerItem.Kind, String) -> Bool
     ) -> Layout {
         guard planRead else {
@@ -71,13 +71,13 @@ struct TuneActionButtons: View {
         }
         var buttons: [Action] = []
         if let primary = primary(
-            detail: detail, playFirst: playFirst, recordingsPlay: recordingsPlay, online: online, holds: holds),
+            detail: detail, playFirst: playFirst, playing: playing, online: online, holds: holds),
             // Playing waits on a recording being recorded; a link out does not touch the audio session.
             !ListRowPlay.isBlocked(primary.action, capturing: capturing)
         {
             buttons.append(.play(primary))
         }
-        if recordingsPlay, !capturing, let item = practiceItem(detail: detail, playFirst: playFirst) {
+        if !capturing, let item = practiceItem(detail: detail, playFirst: playFirst, playing: playing) {
             buttons.append(.practice(item))
         }
         if showsLyrics, detail.hasLyrics { buttons.append(.lyrics) }
@@ -89,7 +89,7 @@ struct TuneActionButtons: View {
     /// only the server holds, or one downloading, plays too: the player fetches it, and a Download
     /// at the top of the page would read as downloading the tune.
     private static func primary(
-        detail: TuneDetail, playFirst: String, recordingsPlay: Bool, online: Bool,
+        detail: TuneDetail, playFirst: String, playing: PlayingRecordings, online: Bool,
         holds: (PlayerItem.Kind, String) -> Bool
     ) -> Primary? {
         let files = Dictionary(detail.recordings.compactMap { row in row.file.map { (row.id, $0) } }) { first, _ in
@@ -101,7 +101,7 @@ struct TuneActionButtons: View {
         let action: ListRowPlay.Action?
         switch rowSource(
             userTune: detail.userTune, recordings: recordings, links: links, playFirst: playFirst,
-            recordingsPlay: recordingsPlay)
+            playing: playing)
         {
         case .recording(let recording)?: action = .play(.recording(recording, tuneTitle: detail.tune.title))
         case .link(let link)?: action = ListRowPlay.linkAction(link)
@@ -120,13 +120,16 @@ struct TuneActionButtons: View {
         }
     }
 
-    /// The tune's pinned or first recording that this device holds, else the first it holds.
-    private static func practiceItem(detail: TuneDetail, playFirst: String) -> PlayerItem? {
-        let held = detail.recordings.filter { RecordingText.holdsAudio($0.file) }
+    /// The tune's pinned or first recording, when this device holds it, else the first it holds, of
+    /// those that `playing` plays.
+    private static func practiceItem(
+        detail: TuneDetail, playFirst: String, playing: PlayingRecordings
+    ) -> PlayerItem? {
+        let held = detail.recordings.filter { RecordingText.holdsAudio($0.file) && playing.plays($0.id) }
         var chosen = held.first
         if let source = rowSource(
             userTune: detail.userTune, recordings: detail.recordings.map(\.recording), links: detail.links,
-            playFirst: playFirst, recordingsPlay: true),
+            playFirst: playFirst, playing: playing),
             case .recording(let recording) = source,
             let match = held.first(where: { $0.id == recording.id })
         {
@@ -137,7 +140,7 @@ struct TuneActionButtons: View {
 
     private var layout: Layout {
         Self.buttons(
-            detail: detail, playFirst: playFirst, recordingsPlay: plan.recordingsPlay,
+            detail: detail, playFirst: playFirst, playing: plan.playing.keeping(loadedIn: player),
             planRead: plan?.isLoaded ?? true, showsLyrics: onReadLyrics != nil,
             capturing: recorders?.isCapturing ?? false, online: session?.hasNetwork ?? true,
             holds: { player?.holds($0, id: $1) ?? false })

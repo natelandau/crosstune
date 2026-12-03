@@ -1,8 +1,8 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The one line a tune page shows on a free plan in place of its recordings. It expands in
-/// place to the dimmed rows, which keep their menus, and collapses again.
+/// The one line a tune page shows in place of its recordings while the plan plays none of them. It
+/// expands in place to the dimmed rows, which keep their menus, and collapses again.
 struct RecordingsLine: View {
     let count: Int
     @Binding var isExpanded: Bool

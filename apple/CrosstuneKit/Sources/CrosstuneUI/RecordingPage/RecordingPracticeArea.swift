@@ -2,7 +2,7 @@ import CrosstuneDesign
 import SwiftUI
 
 /// The page's practice: the practice view once the practice is made, and nothing while the
-/// practice waits on what it writes through or the plan holds recordings back.
+/// practice waits on what it writes through or the plan holds the recording back.
 struct RecordingPracticeArea: View {
     let practice: PracticeModel?
     let rows: ScreenRows

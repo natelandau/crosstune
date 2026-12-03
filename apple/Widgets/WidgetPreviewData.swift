@@ -7,16 +7,16 @@ extension WidgetSummary {
     /// A signed-in summary for previews, with nothing in it but the tuner's reference pitch.
     static func preview(referenceLabel: String?) -> WidgetSummary {
         WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: [], tunerReferenceLabel: referenceLabel, recording: nil,
+            recordings: [], lists: [], tunerReferenceLabel: referenceLabel, recording: nil,
             recordingFreshUntil: nil, listPlayback: nil)
     }
 
     /// A signed-in summary for the Recordings widget's previews.
     static func preview(
-        recordingsPlay: Bool, recordings: [WidgetRecording], recording: RecordingActivityState?
+        recordings: [WidgetRecording], recording: RecordingActivityState?
     ) -> WidgetSummary {
         WidgetSummary(
-            recordingsPlay: recordingsPlay, recordings: recordings, lists: [], tunerReferenceLabel: nil,
+            recordings: recordings, lists: [], tunerReferenceLabel: nil,
             recording: recording, recordingFreshUntil: nil, listPlayback: nil)
     }
 }
@@ -42,6 +42,13 @@ extension WidgetRecording {
             id: "r1", title: "Recording 13", isUnfiled: true, recordedAt: .now.addingTimeInterval(-10 * day),
             recordedPrecision: .time, duration: 1_204),
     ]
+
+    /// The newest recordings with the two newest held back by the plan.
+    static let previewRecordingsPastTheLimit = previewRecordings.enumerated().map { index, recording in
+        var shown = recording
+        shown.plays = index >= 2
+        return shown
+    }
 
     /// A recording whose length is not known yet.
     static let previewRecordingWithNoLength = WidgetRecording(

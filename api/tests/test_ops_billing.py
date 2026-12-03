@@ -1,4 +1,4 @@
-"""The comp and trial operator commands."""
+"""The comp and withdraw operator commands."""
 
 from __future__ import annotations
 
@@ -10,8 +10,7 @@ import anyio.to_thread
 import pytest
 from sqlalchemy import select, text
 
-from crosstune.billing.access import refresh_entitlement
-from crosstune.billing.grants import grant_comp, set_trial_end, sync_paid_grants
+from crosstune.billing.grants import sync_paid_grants
 from crosstune.config import Settings
 from crosstune.db.base import utc_now
 from crosstune.db.locks import advisory_lock_key
@@ -19,7 +18,6 @@ from crosstune.errors import BillingUnavailableError, WithdrawalRefusedError
 from crosstune.models import Entitlement, Grant, PendingComp
 from crosstune.ops import billing
 from crosstune.users.service import get_or_create_user
-from crosstune.vocabulary import GrantSource
 from tests.fakes import FakeMailer, FakeRevenueCat, FakeStripe
 from tests.helpers import premium_ended, web_subscription
 
@@ -42,8 +40,7 @@ EMAIL = "Person@Example.com"
 async def _run(session: AsyncSession, settings: Settings, *argv: str) -> str:
     args = billing.build_parser().parse_args(argv)
     args.by = getattr(args, "by", None) or "tester"
-    command = billing.comp if args.command == "comp" else billing.trial
-    return await command(session, settings, args)
+    return await billing.comp(session, settings, args)
 
 
 async def _user(session: AsyncSession, settings: Settings) -> User:
@@ -153,10 +150,47 @@ def test_pending_takes_revoke_and_an_email(argv: list[str]) -> None:
 async def test_revoke_ends_the_comp(session: AsyncSession, settings: Settings) -> None:
     user = await _user(session, settings)
     await _run(session, settings, "comp", FREE_USER, "--reason", "friend")
-    await _run(session, settings, "comp", FREE_USER, "--revoke")
+    message = await _run(session, settings, "comp", FREE_USER, "--revoke")
+    assert message == "comp revoked"
     row = await _entitlement(session, user)
     assert row.premium_source == "comp"
     assert premium_ended(row.premium_expires_at)
+
+
+@pytest.mark.parametrize("comped", [True, False], ids=["comp revoked", "no comp to revoke"])
+@pytest.mark.parametrize(
+    ("source", "ends", "remaining"),
+    [
+        ("trial", datetime(2999, 1, 2, tzinfo=UTC), "until 2999-01-02T00:00:00+00:00"),
+        ("apple", datetime(2999, 1, 2, tzinfo=UTC), "until 2999-01-02T00:00:00+00:00"),
+        ("stripe", None, "until further notice"),
+    ],
+)
+async def test_revoke_names_the_premium_that_remains(
+    session: AsyncSession,
+    settings: Settings,
+    source: str,
+    ends: datetime | None,
+    remaining: str,
+    *,
+    comped: bool,
+) -> None:
+    user = await _user(session, settings)
+    if comped:
+        await _run(session, settings, "comp", FREE_USER, "--reason", "friend")
+    session.add(
+        Grant(
+            user_id=user.id,
+            kind="premium",
+            source=source,
+            expires_at=ends,
+            external_id=None if source == "trial" else "sub_1",
+        )
+    )
+    await session.flush()
+    message = await _run(session, settings, "comp", FREE_USER, "--revoke")
+    assert message.startswith("comp revoked" if comped else "no active comp to revoke")
+    assert f"{source} {remaining}" in message
 
 
 async def test_addon_adds_storage(session: AsyncSession, settings: Settings) -> None:
@@ -173,129 +207,7 @@ async def test_until_ends_the_comp_on_that_date(session: AsyncSession, settings:
     assert row.premium_expires_at.year == 2999
 
 
-async def _trial(session: AsyncSession, user: User) -> Grant:
-    return (
-        await session.execute(
-            select(Grant)
-            .where(Grant.user_id == user.id, Grant.source == GrantSource.TRIAL.value)
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-
-
-async def test_comp_ends_a_running_trial_even_when_it_ends_sooner(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    before = utc_now()
-    await _run(session, settings, "comp", FREE_USER, "--until", "3d", "--reason", "x")
-    assert (await _trial(session, user)).expires_at <= utc_now()
-    assert (await _trial(session, user)).expires_at >= before
-    row = await _entitlement(session, user)
-    assert row.premium_source == "comp"
-    assert row.premium_quota_bytes == PREMIUM
-
-
-async def test_grant_comp_ends_the_trial_at_now(session: AsyncSession, settings: Settings) -> None:
-    user = await _user(session, settings)
-    await session.commit()
-    now = utc_now()
-    await grant_comp(
-        session,
-        user.id,
-        expires_at=now + timedelta(days=3),
-        storage_addon=False,
-        granted_by="t",
-        reason="r",
-        now=now,
-    )
-    await refresh_entitlement(session, user.id, settings, now)
-    assert (await _trial(session, user)).expires_at == now
-    row = await _entitlement(session, user)
-    assert row.premium_source == "comp"
-    assert row.premium_quota_bytes == PREMIUM
-
-
-async def test_grant_comp_leaves_an_expired_trial_unchanged(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    now = utc_now()
-    ended = now - timedelta(days=2)
-    await set_trial_end(session, user.id, ended)
-    await grant_comp(
-        session,
-        user.id,
-        expires_at=None,
-        storage_addon=False,
-        granted_by="t",
-        reason="r",
-        now=now,
-    )
-    assert (await _trial(session, user)).expires_at == ended
-
-
-async def test_trial_ends_moves_the_trial(session: AsyncSession, settings: Settings) -> None:
-    user = await _user(session, settings)
-    before = utc_now()
-    await _run(session, settings, "trial", FREE_USER, "--ends", "2d")
-    row = await _entitlement(session, user)
-    assert row.trial_ends_at is not None
-    assert timedelta(days=1, hours=23) < row.trial_ends_at - before < timedelta(days=2, minutes=5)
-
-
-async def test_trial_ends_extends_a_running_trial_from_its_start(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    started = (await _trial(session, user)).created_at
-
-    await _run(session, settings, "trial", FREE_USER, "--ends", "60d")
-
-    row = await _entitlement(session, user)
-    assert row.trial_starts_at == started
-    assert (await _trial(session, user)).created_at == started
-
-
-async def test_trial_ends_restarts_an_ended_trial(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    started = (await _trial(session, user)).created_at
-    await set_trial_end(session, user.id, utc_now() - timedelta(days=1))
-    before = utc_now()
-
-    await _run(session, settings, "trial", FREE_USER, "--ends", "14d")
-
-    row = await _entitlement(session, user)
-    assert row.trial_starts_at is not None
-    assert row.trial_starts_at >= before > started
-    assert row.trial_ends_at is not None
-    assert timedelta(days=13, hours=23) < row.trial_ends_at - row.trial_starts_at
-
-
-async def test_trial_ends_is_refused_while_a_comp_holds_premium(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    await _run(session, settings, "comp", FREE_USER, "--until", "10d", "--reason", "r")
-
-    with pytest.raises(billing.BillingCommandError):
-        await _run(session, settings, "trial", FREE_USER, "--ends", "30d")
-    assert (await _entitlement(session, user)).premium_source == GrantSource.COMP
-
-
-async def test_trial_ended_makes_the_account_free(
-    session: AsyncSession, settings: Settings
-) -> None:
-    user = await _user(session, settings)
-    await _run(session, settings, "trial", FREE_USER, "--ended")
-    assert premium_ended((await _entitlement(session, user)).premium_expires_at)
-
-
 async def test_unknown_account_is_an_error(session: AsyncSession, settings: Settings) -> None:
-    with pytest.raises(billing.BillingCommandError):
-        await _run(session, settings, "trial", "user_missing", "--ended")
     with pytest.raises(billing.BillingCommandError):
         await _run(session, settings, "comp", "user_missing", "--reason", "x")
 
@@ -306,7 +218,7 @@ async def test_an_email_matching_two_accounts_lists_their_ids(
     await get_or_create_user(session, "user_a", "dup@example.com", settings)
     await get_or_create_user(session, "user_b", "DUP@example.com", settings)
     with pytest.raises(billing.BillingCommandError, match="user_a, user_b"):
-        await _run(session, settings, "trial", "dup@example.com", "--ended")
+        await _run(session, settings, "comp", "dup@example.com", "--revoke")
 
 
 @pytest.mark.parametrize(
@@ -344,7 +256,7 @@ def test_main_refuses_production_without_yes(
         environment="production", database_url="postgresql+asyncpg://u@db.example/crosstune"
     )
     monkeypatch.setattr(billing, "load_settings", lambda: production)
-    assert billing.main(["trial", "user_x", "--ended"]) == 1
+    assert billing.main(["comp", "user_x", "--revoke"]) == 1
     assert "--yes" in capsys.readouterr().err
 
 
@@ -387,7 +299,7 @@ def test_unusable_settings_print_one_line_and_fail(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _host_environment(monkeypatch, tmp_path, ENVIRONMENT="production")
-    assert billing.main(["trial", "user_x", "--ended"]) == 1
+    assert billing.main(["comp", "user_x", "--revoke"]) == 1
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert "CROSSTUNE_CLERK_ISSUER" in err
@@ -415,17 +327,15 @@ def test_e2e_flag_admits_only_the_e2e_database() -> None:
         billing.check_target(development, yes=False, e2e=True)
 
 
-@pytest.mark.parametrize("command", ["trial", "comp"])
 def test_main_refuses_the_e2e_database_without_the_flag(
-    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(billing, "load_settings", lambda: E2E_SETTINGS)
-    argv = ["trial", "user_x", "--ended"] if command == "trial" else ["comp", "user_x", "--revoke"]
-    assert billing.main(argv) == 1
+    assert billing.main(["comp", "user_x", "--revoke"]) == 1
     assert "e2e" in capsys.readouterr().err
 
 
-async def test_main_with_the_e2e_flag_ends_a_trial_on_the_e2e_database(
+async def test_main_with_the_e2e_flag_comps_then_ends_the_comp_on_the_e2e_database(
     committed_settings: Settings, verify_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(Settings, "e2e_database", property(lambda _self: True))
@@ -434,17 +344,23 @@ async def test_main_with_the_e2e_flag_ends_a_trial_on_the_e2e_database(
     )
     await verify_session.commit()
 
-    code = await anyio.to_thread.run_sync(billing.main, ["trial", "user_main", "--ended", "--e2e"])
+    comp = ["comp", "user_main", "--e2e"]
+    assert await anyio.to_thread.run_sync(billing.main, [*comp, "--reason", "e2e"]) == 0
+    row = await _entitlement(verify_session, user)
+    assert (row.premium_source, row.premium_expires_at) == ("comp", None)
+    await verify_session.commit()
 
-    assert code == 0
-    assert premium_ended((await _entitlement(verify_session, user)).premium_expires_at)
+    assert await anyio.to_thread.run_sync(billing.main, [*comp, "--revoke"]) == 0
+    row = await _entitlement(verify_session, user)
+    assert row.premium_source == "comp"
+    assert premium_ended(row.premium_expires_at)
 
 
 async def test_main_refuses_the_e2e_flag_on_another_database(
     committed_settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert not committed_settings.e2e_database
-    code = await anyio.to_thread.run_sync(billing.main, ["trial", "user_main", "--ended", "--e2e"])
+    code = await anyio.to_thread.run_sync(billing.main, ["comp", "user_main", "--revoke", "--e2e"])
     assert code == 1
     assert "--e2e" in capsys.readouterr().err
 
@@ -503,23 +419,6 @@ async def test_main_comp_commits_and_records_the_login(
     assert (row.premium_source, row.premium_quota_bytes) == ("comp", PREMIUM + ADDON)
 
 
-async def test_main_trial_commits(
-    committed_settings: Settings, verify_session: AsyncSession
-) -> None:
-    user = await get_or_create_user(
-        verify_session, "user_main", "m@example.com", committed_settings
-    )
-    await verify_session.commit()
-    before = utc_now()
-
-    code = await anyio.to_thread.run_sync(billing.main, ["trial", "user_main", "--ends", "2d"])
-
-    assert code == 0
-    row = await _entitlement(verify_session, user)
-    assert row.trial_ends_at is not None
-    assert timedelta(days=1, hours=23) < row.trial_ends_at - before < timedelta(days=2, minutes=5)
-
-
 @pytest.mark.parametrize("bad", ["soon", "2d3h", "2026-13-40"])
 def test_parse_when_rejects_nonsense(bad: str) -> None:
     with pytest.raises(billing.BillingCommandError):
@@ -544,7 +443,6 @@ async def _holds_user_lock(session: AsyncSession, user: User) -> bool:
     [
         ("comp", FREE_USER, "--reason", "friend"),
         ("comp", FREE_USER, "--revoke"),
-        ("trial", FREE_USER, "--ends", "2d"),
     ],
 )
 async def test_commands_lock_the_user(
@@ -566,14 +464,6 @@ async def test_comp_until_in_the_past_is_refused(session: AsyncSession, settings
         )
     assert (await session.scalars(select(Grant).where(Grant.source == "comp"))).all() == []
     assert (await session.scalars(select(PendingComp))).all() == []
-
-
-async def test_trial_ends_in_the_past_is_allowed(session: AsyncSession, settings: Settings) -> None:
-    user = await _user(session, settings)
-    await _run(session, settings, "trial", FREE_USER, "--ends", "2001-01-01")
-    row = await _entitlement(session, user)
-    assert premium_ended(row.premium_expires_at)
-    assert row.trial_ends_at == datetime(2001, 1, 1, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("extra", [("--until", "2d"), ("--addon",)])

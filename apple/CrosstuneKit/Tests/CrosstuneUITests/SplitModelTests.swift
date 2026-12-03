@@ -920,18 +920,26 @@ private final class SplitHolds {
     @Test func aRecordingOver3HoursSaysToSplitItAndAFailedPieceSaysItCouldNotBeSplit() {
         let long = RecordingFile(
             id: "r1", localState: .captured, localDurationMs: RecordingLimits.maxRecordingMs + 1)
-        #expect(RecordingText.fileState(recording(state: "pending_upload"), file: long) == RecordingText.mustSplit)
+        #expect(
+            RecordingText.fileState(recording(state: "pending_upload"), file: long, splits: true)
+                == RecordingText.mustSplit)
+        #expect(
+            RecordingText.fileState(recording(state: "pending_upload"), file: long, splits: false)
+                == RecordingText.mustSplitFree)
         let large = RecordingFile(id: "r1", localState: .captured, bytes: 501, localDurationMs: 60_000)
         #expect(
             RecordingText.fileState(
-                recording(state: "pending_upload"), file: large,
+                recording(state: "pending_upload"), file: large, splits: true,
                 uploadLimits: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 500))
                 == RecordingText.mustSplit)
-        #expect(RecordingText.fileState(recording(state: "pending_upload"), file: large) != RecordingText.mustSplit)
         #expect(
-            RecordingText.fileState(recording(state: "failed", splitFromID: "p1"), file: nil)
+            RecordingText.fileState(recording(state: "pending_upload"), file: large, splits: true)
+                != RecordingText.mustSplit)
+        #expect(
+            RecordingText.fileState(recording(state: "failed", splitFromID: "p1"), file: nil, splits: true)
                 == RecordingText.splitFailed)
-        #expect(RecordingText.fileState(recording(state: "failed"), file: nil) == RecordingText.processFailed)
+        #expect(
+            RecordingText.fileState(recording(state: "failed"), file: nil, splits: true) == RecordingText.processFailed)
     }
 
     @Test func deleteWaitsOnlyWhileAPieceSplitFromTheRecordingWaitsForItsCut() async throws {
@@ -974,7 +982,7 @@ private final class SplitHolds {
     @Test func theMenuOffersSplitAfterTrimAndDisablesDeleteDuringASplit() {
         let items = RecordingMenuItem.items(
             pinned: nil, goesToTune: false, trimDisabledReason: nil, splitDisabledReason: RecordingScreenText.splitBusy,
-            deleteDisabledReason: RecordingScreenText.deleteWhileSplitting, exportDisabledReason: nil
+            deleteDisabledReason: RecordingScreenText.deleteWhileSplitting, exportDisabledReason: nil, splits: true
         ).filter { !$0.sharesOrExports }
         #expect(
             items == [

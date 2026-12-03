@@ -286,8 +286,9 @@ export interface paths {
          *     conflict once the parent no longer holds its audio. An import whose file never
          *     arrived is fetched again, or fails at once when its address is not one the server
          *     imports from. Any other recording whose uploaded object is gone is uploaded again
-         *     through a new slot; this route only re-runs the transcode. Fetching an import again
-         *     needs Premium; a transcode does not. Repeating the call changes nothing.
+         *     through a new slot; this route only re-runs the transcode. A recording with no
+         *     playback file is refused when the plan has no room for it. Repeating the call changes
+         *     nothing.
          */
         post: operations["retry_v1_recordings__recording_id__retry_post"];
         delete?: never;
@@ -417,7 +418,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Slot
-         * @description A presigned PUT for one scan's image, once the file cap, the plan, and its quota allow it.
+         * @description A presigned PUT for one scan's image, once the file cap and its quota allow it.
          */
         post: operations["upload_slot_v1_scans__scan_id__upload_slot_post"];
         delete?: never;
@@ -730,6 +731,10 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Free Quota Bytes */
+            free_quota_bytes: number;
+            /** Free Recording Limit */
+            free_recording_limit: number;
             /**
              * Id
              * Format: uuid
@@ -1421,7 +1426,7 @@ export interface components {
             title: string;
             /**
              * Type
-             * @description `about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the addition needs Premium), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).
+             * @description `about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the free plan does not allow the addition), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).
              * @default about:blank
              */
             type: string;

@@ -7,8 +7,6 @@ public struct WidgetSummary: Codable, Hashable, Sendable {
     /// The most recordings the summary carries, newest first.
     public static let maxRecordings = 5
 
-    /// True when the user may play recordings from a widget.
-    public var recordingsPlay: Bool
     public var recordings: [WidgetRecording]
     public var lists: [WidgetList]
     /// The tuner's reference pitch as the tuner screen shows it, or nil at the standard pitch.
@@ -22,10 +20,9 @@ public struct WidgetSummary: Codable, Hashable, Sendable {
     public var listPlayback: WidgetListPlayback?
 
     public init(
-        recordingsPlay: Bool, recordings: [WidgetRecording], lists: [WidgetList], tunerReferenceLabel: String?,
+        recordings: [WidgetRecording], lists: [WidgetList], tunerReferenceLabel: String?,
         recording: RecordingActivityState?, recordingFreshUntil: Date?, listPlayback: WidgetListPlayback?
     ) {
-        self.recordingsPlay = recordingsPlay
         self.recordings = recordings
         self.lists = lists
         self.tunerReferenceLabel = tunerReferenceLabel
@@ -38,7 +35,6 @@ public struct WidgetSummary: Codable, Hashable, Sendable {
     // file the earlier app wrote lacks it. Optional fields default to nil without this.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        recordingsPlay = try container.decode(Bool.self, forKey: .recordingsPlay)
         recordings = try container.decodeIfPresent([WidgetRecording].self, forKey: .recordings) ?? []
         lists = try container.decodeIfPresent([WidgetList].self, forKey: .lists) ?? []
         tunerReferenceLabel = try container.decodeIfPresent(String.self, forKey: .tunerReferenceLabel)
@@ -99,10 +95,12 @@ public struct WidgetRecording: Codable, Hashable, Sendable, Identifiable {
     public let recordedPrecision: RecordingPrecision
     /// Nil until the length is known, such as before an upload is processed.
     public let duration: TimeInterval?
+    /// False when the plan holds the recording back, so a tap offers Premium.
+    public var plays: Bool
 
     public init(
         id: String, title: String, isUnfiled: Bool, recordedAt: Date, recordedPrecision: RecordingPrecision,
-        duration: TimeInterval?
+        duration: TimeInterval?, plays: Bool = true
     ) {
         self.id = id
         self.title = title
@@ -110,6 +108,19 @@ public struct WidgetRecording: Codable, Hashable, Sendable, Identifiable {
         self.recordedAt = recordedAt
         self.recordedPrecision = recordedPrecision
         self.duration = duration
+        self.plays = plays
+    }
+
+    // As in ``WidgetSummary/init(from:)``, for a file an app without `plays` wrote.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        isUnfiled = try container.decode(Bool.self, forKey: .isUnfiled)
+        recordedAt = try container.decode(Date.self, forKey: .recordedAt)
+        recordedPrecision = try container.decode(RecordingPrecision.self, forKey: .recordedPrecision)
+        duration = try container.decodeIfPresent(TimeInterval.self, forKey: .duration)
+        plays = try container.decodeIfPresent(Bool.self, forKey: .plays) ?? true
     }
 }
 

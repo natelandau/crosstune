@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { waitingParentIds } from '../../commands/recordings'
-import { useRecordingsPlayable } from '../../billing/usePlan'
 import { useDb } from '../../db/DbProvider'
 import { holdsSplitAudio } from '../../domain/recordingLimits'
 import { liveTune } from '../../db/tunes'
 import { useSyncEngine } from '../../sync/SyncProvider'
 import { loadAudioFile } from '../player/playbackWindow'
+import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { formatDuration, recordingDateLabel } from '../../text/format'
 import { recordingTitle } from '../recordings/recordingRow'
 import { LocationState, type PlacePoint } from '../recordings/stagedPlace'
@@ -107,7 +107,7 @@ export function useRecordingPageView(id: string): RecordingPageView {
   const [trimNotice, setTrimNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [shows, setShows] = useState<RecordingPageShows>('main')
-  const audio = useAudioFetch(recording, file, useRecordingsPlayable())
+  const audio = useAudioFetch(recording, file, !useRecordingHeldBack()(id))
 
   const read = recording !== null
   const peaksRev = recording?.peaks_rev ?? null

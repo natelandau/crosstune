@@ -77,8 +77,8 @@ export interface ApiClientOptions {
   apiTimeoutMs?: number
   /** Override the waits between gateway retries in ms. Tests only. */
   gatewayRetryDelaysMs?: readonly number[]
-  /** Called when a response says its request created the account; `trial` is false for a claimed comp. */
-  onAccountCreated?: (trial: boolean) => void
+  /** Called when a response says its request created the account. */
+  onAccountCreated?: () => void
 }
 
 /** The `sub` claim of a JWT, or null when the token is not one. Unverified: only the server trusts it. */
@@ -150,9 +150,9 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
   const accountCreated: Middleware = {
     onResponse({ response }) {
       const kind = response.headers.get('X-Account-Created')
-      if (kind !== 'trial' && kind !== 'comp') return
+      if (kind !== 'free' && kind !== 'comp') return
       try {
-        options.onAccountCreated?.(kind === 'trial')
+        options.onAccountCreated?.()
       } catch {
         // A report about the account must never fail the request that carried it.
       }
@@ -227,9 +227,6 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
             })
           : client.DELETE('/v1/me'),
       )
-    },
-    async recordNotice(notice) {
-      return unwrapEmpty(client.POST('/v1/me/notices', { body: { notice } }))
     },
     async refreshBilling() {
       return unwrapEmpty(client.POST('/v1/me/billing/refresh'))

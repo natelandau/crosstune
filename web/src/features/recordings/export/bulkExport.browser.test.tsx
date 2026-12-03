@@ -82,9 +82,9 @@ const local = (id: string) =>
 /** Two recordings on the server only, and one still recording on this device. */
 async function seedWithCapture() {
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('b', { label: 'Bravo take' }),
-    recordingRow('c', { label: 'Capture take', state: 'pending_upload' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('b', { label: 'Bravo recording' }),
+    recordingRow('c', { label: 'Capture recording', state: 'pending_upload' }),
   ])
   await db.recording_files.put(recordingFile('c', { local_state: 'capturing' }))
 }
@@ -92,16 +92,16 @@ async function seedWithCapture() {
 it('offers Share only where the browser can share and every selected file is here', async () => {
   stubShare(() => true)
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('b', { label: 'Bravo take' }),
-    recordingRow('s', { label: 'Server take' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('b', { label: 'Bravo recording' }),
+    recordingRow('s', { label: 'Server recording' }),
   ])
   await db.recording_files.bulkPut([local('a'), local('b')])
   await show(vi.fn())
-  await select('Alpha take', 'Bravo take')
+  await select('Alpha recording', 'Bravo recording')
   await expect.element(button(DOWNLOAD)).toBeVisible()
   await expect.element(button(SHARE)).toBeVisible()
-  await row('Server take').click()
+  await row('Server recording').click()
   await expect.element(title(3)).toBeVisible()
   await expect.element(button(SHARE)).not.toBeInTheDocument()
   await expect.element(button(DOWNLOAD)).toBeVisible()
@@ -110,12 +110,12 @@ it('offers Share only where the browser can share and every selected file is her
 it('shares each selected file, not a zip, and leaves selecting', async () => {
   const share = stubShare(() => true)
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('b', { label: 'Bravo take' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('b', { label: 'Bravo recording' }),
   ])
   await db.recording_files.bulkPut([local('a'), local('b')])
   await show(vi.fn())
-  await select('Alpha take', 'Bravo take')
+  await select('Alpha recording', 'Bravo recording')
 
   await button(SHARE).click()
   await expect.poll(() => share.mock.calls.length).toBe(1)
@@ -131,10 +131,10 @@ it('shares each selected file, not a zip, and leaves selecting', async () => {
 it("drops a failed share's error once the mode is left", async () => {
   const share = stubShare(() => true)
   share.mockRejectedValueOnce(new Error('Sharing failed'))
-  await db.recordings.put(recordingRow('a', { label: 'Alpha take' }))
+  await db.recordings.put(recordingRow('a', { label: 'Alpha recording' }))
   await db.recording_files.put(local('a'))
   await show(vi.fn())
-  await select('Alpha take')
+  await select('Alpha recording')
 
   await button(SHARE).click()
   await expect.element(page.getByText('Sharing failed')).toBeVisible()
@@ -148,10 +148,10 @@ it("drops a failed share's error once the mode is left", async () => {
 
 it('offers no Share where the browser cannot share the files', async () => {
   stubShare(() => false)
-  await db.recordings.put(recordingRow('a', { label: 'Alpha take' }))
+  await db.recordings.put(recordingRow('a', { label: 'Alpha recording' }))
   await db.recording_files.put(local('a'))
   await show(vi.fn())
-  await select('Alpha take')
+  await select('Alpha recording')
   await expect.element(button(DOWNLOAD)).toBeVisible()
   await expect.element(button(SHARE)).not.toBeInTheDocument()
 })
@@ -161,7 +161,7 @@ it('says how many are skipped, exports none on Cancel, and the rest on Continue'
   await seedWithCapture()
   const { fetchFile, pending } = heldFetches()
   await show(fetchFile)
-  await select('Alpha take', 'Bravo take', 'Capture take')
+  await select('Alpha recording', 'Bravo recording', 'Capture recording')
 
   await button(DOWNLOAD).click()
   await expect.element(sheet()).toHaveTextContent(exportSkipped(1, 3))
@@ -193,13 +193,13 @@ it('keeps what the sheet said it skips when the connection returns', async () =>
   stubShare(undefined)
   const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('s', { label: 'Server take' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('s', { label: 'Server recording' }),
   ])
   await db.recording_files.put(local('a'))
   const fetchFile = vi.fn()
   await show(fetchFile)
-  await select('Alpha take', 'Server take')
+  await select('Alpha recording', 'Server recording')
 
   await button(DOWNLOAD).click()
   await expect.element(sheet()).toHaveTextContent(exportSkipped(1, 2))
@@ -215,12 +215,12 @@ it('keeps what the sheet said it skips when the connection returns', async () =>
 it('downloads nothing and stays selecting when cancelled during progress', async () => {
   stubShare(undefined)
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('b', { label: 'Bravo take' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('b', { label: 'Bravo recording' }),
   ])
   const { fetchFile, pending } = heldFetches()
   await show(fetchFile)
-  await select('Alpha take', 'Bravo take')
+  await select('Alpha recording', 'Bravo recording')
 
   await button(DOWNLOAD).click()
   await expect.poll(() => pending.length).toBe(1)
@@ -238,8 +238,8 @@ it('downloads nothing and stays selecting when cancelled during progress', async
 it('leaves out a recording whose download fails and says so at the end', async () => {
   stubShare(undefined)
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('b', { label: 'Bravo take' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('b', { label: 'Bravo recording' }),
   ])
   const fetched = new Blob(['b'], { type: 'audio/mp4' })
   const fetchFile = vi.fn(async (_kind: string, id: string) => {
@@ -247,7 +247,7 @@ it('leaves out a recording whose download fails and says so at the end', async (
     return fetched
   })
   await show(fetchFile)
-  await select('Alpha take', 'Bravo take')
+  await select('Alpha recording', 'Bravo recording')
 
   await button(DOWNLOAD).click()
   await expect.poll(() => vi.mocked(downloadBlob).mock.calls.length).toBe(1)
@@ -259,12 +259,12 @@ it('leaves out a recording whose download fails and says so at the end', async (
 it('tries the same recordings again after every download fails', async () => {
   stubShare(undefined)
   await db.recordings.bulkPut([
-    recordingRow('a', { label: 'Alpha take' }),
-    recordingRow('b', { label: 'Bravo take' }),
+    recordingRow('a', { label: 'Alpha recording' }),
+    recordingRow('b', { label: 'Bravo recording' }),
   ])
   const { fetchFile, pending } = heldFetches()
   await show(fetchFile)
-  await select('Alpha take', 'Bravo take')
+  await select('Alpha recording', 'Bravo recording')
 
   await button(DOWNLOAD).click()
   await expect.poll(() => pending.length).toBe(1)

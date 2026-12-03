@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { noopAnalytics } from '../usage/client'
 import { recordingAnalytics } from '../usage/testing'
@@ -16,32 +15,37 @@ import {
   getLocalOnlyRows,
   getPullCursor,
   getStorage,
-  keepLocalUntilSubscribed,
+  addLocalOnlyRows,
 } from '../db/meta'
 import { enqueue, pendingBatch, pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
+import type { LocalEntitlement, LocalRecording } from '../db/types'
 import { openTestDb } from '../test/db'
 import { sessionToken } from '../test/sessionToken'
 import { testApiClient } from '../test/testApiClient'
-import { createFakeApi, serverTune } from '../test/fakeApi'
+import { createFakeApi, recordingApplied, serverRecording, serverTune } from '../test/fakeApi'
 import { captureRecording } from '../test/recordings'
-import { entitlementRow, playEventRow, scanViewRow, tuneRow, userTuneRow } from '../test/rows'
-import { dueUnseenNotice, markNoticeSeen, seenNotices } from '../billing/notices'
+import {
+  entitlementRow,
+  oldestRecordings,
+  playEventRow,
+  recordingRow,
+  scanViewRow,
+  tuneRow,
+  userTuneRow,
+} from '../test/rows'
+import { putRow, recordingTx } from '../commands/write'
+import { pollStill } from '../test/stillPoll'
+import { retryDelayMs } from './transfers'
 import { BACKOFF_MS, classifyFailure, createSyncEngine } from './engine'
 import {
   ACCOUNT_DELETED_PROBLEM,
   MISSING_RECORDING_REASON,
-  PREMIUM_REQUIRED_PROBLEM,
   PREMIUM_REQUIRED_REASON,
 } from './errors'
 import type { Provider } from '../api/vocabulary'
 import type { Change, ChangeResult, EventRow, PullRow } from '../api/types'
-import type { SyncApi, SyncStatus } from './types'
-
-vi.mock('@sentry/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof Sentry>()),
-  captureException: vi.fn(),
-}))
+import type { SyncApi, SyncEngine, SyncStatus } from './types'
 
 let db: CrosstuneDb
 let fake: ReturnType<typeof createFakeApi>
@@ -691,10 +695,11 @@ describe('createSyncEngine', () => {
       })
     }
 
-    it('leaves a local-only recording out while free, still sends its delete, and keeps nothing local after', async () => {
+    it('leaves a local-only recording out with no room, still sends its delete, and keeps nothing local after', async () => {
       await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings())
       const id = await captureRecording(db)
-      await keepLocalUntilSubscribed(db, [id])
+      await addLocalOnlyRows(db, [id])
       const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
       const engine = engineFor()
       await engine.sync()
@@ -718,7 +723,7 @@ describe('createSyncEngine', () => {
     it('sends a local-only recording once the plan is premium, and releases it when applied', async () => {
       await db.entitlements.put(entitlementRow({ premium_source: 'comp' }))
       const id = await captureRecording(db)
-      await keepLocalUntilSubscribed(db, [id])
+      await addLocalOnlyRows(db, [id])
       const engine = engineFor()
       await engine.sync()
       expect(fake.pushes.flat().map((c) => c.id)).toContain(id)
@@ -727,7 +732,7 @@ describe('createSyncEngine', () => {
       engine.stop()
     })
 
-    it('keeps a scan refused for Premium local and unreported while free, and sends it once Premium', async () => {
+    it('keeps a scan refused for Premium local and unreported, and sends it in the next run', async () => {
       await db.entitlements.put(entitlementRow())
       const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
       const [scanId] = await addScans(db, tuneId, [
@@ -755,17 +760,6 @@ describe('createSyncEngine', () => {
       expect(await pendingFor(db, 'scans', scanId!)).toBeDefined()
       expect(await getLocalOnlyRows(db)).toEqual(new Set([scanId]))
 
-      // Still free: the local-only scan stays out of the next push.
-      const sentBefore = fake.pushes.length
-      await engine.sync()
-      expect(
-        fake.pushes
-          .slice(sentBefore)
-          .flat()
-          .map((c) => c.id),
-      ).not.toContain(scanId)
-
-      await db.entitlements.put(entitlementRow({ premium_source: 'comp' }))
       fake.respondToPush((changes) =>
         changes.map((c) => ({ table: c.table, id: c.id, status: 'applied' })),
       )
@@ -778,6 +772,7 @@ describe('createSyncEngine', () => {
 
     it("keeps a local-only recording's loop and play with it, and sends them once Premium", async () => {
       await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings())
       const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
       const id = await captureRecording(db, { tuneId })
       const loopId = await addLoop(db, id, { start_ms: 1_000, end_ms: 5_000 })
@@ -815,7 +810,7 @@ describe('createSyncEngine', () => {
         [id, loopId, 'play-1'].toSorted(),
       )
 
-      // Still free: the recording and its rows wait out the next push.
+      // Still free with no room: the recording and its rows wait out the next push.
       const pushed = fake.pushes.length
       await engine.sync()
       expect(fake.pushes.slice(pushed).flat()).toEqual([])
@@ -836,8 +831,194 @@ describe('createSyncEngine', () => {
       expect(await getLocalOnlyRows(db)).toEqual(new Set())
     })
 
+    /** Queue a recording the server has not stored; the later `day` of two is the newer one. */
+    async function queueNew(
+      id: string,
+      day: number,
+      extra: Partial<LocalRecording> = {},
+    ): Promise<void> {
+      const row = recordingRow(id, {
+        created_at: `2026-01-0${day}T00:00:00.000Z`,
+        state: 'pending_upload',
+        ...extra,
+      })
+      await recordingTx(db, () => putRow(db, 'recordings', row))
+    }
+
+    it.each([
+      {
+        name: 'a delete in the same push opens room for a held recording',
+        accepted: 5,
+        queue: async () => {
+          await queueNew('held', 1)
+          await deleteRecording(db, 'oldest-1')
+        },
+        held: ['held'],
+        refused: [] as string[],
+        sent: ['held', 'oldest-1'],
+        kept: [],
+      },
+      {
+        name: 'a new recording sent earlier in the run takes the place of a held one',
+        accepted: 4,
+        queue: async () => {
+          await queueNew('new', 2)
+          await queueNew('held', 1)
+        },
+        held: ['held'],
+        refused: [] as string[],
+        sent: ['new'],
+        kept: ['held'],
+      },
+      {
+        name: 'a held recording refused again is sent once, and no newer one passes it',
+        accepted: 4,
+        queue: async () => {
+          await queueNew('held', 1)
+          await queueNew('newer', 2)
+        },
+        held: ['held', 'newer'],
+        refused: ['held'],
+        sent: ['held'],
+        kept: ['held', 'newer'],
+      },
+      {
+        name: 'the second oldest held recording still goes when the oldest of two is refused',
+        accepted: 3,
+        queue: async () => {
+          await queueNew('held', 1)
+          await queueNew('newer', 2)
+        },
+        held: ['held', 'newer'],
+        refused: ['held'],
+        sent: ['held', 'newer'],
+        kept: ['held'],
+      },
+    ])('on a free plan, $name', async ({ accepted, queue, held, refused, sent, kept }) => {
+      await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings(accepted))
+      await queue()
+      await addLocalOnlyRows(db, held)
+      fake.respondToPush((changes) =>
+        changes.map((c) =>
+          refused.includes(c.id)
+            ? { table: c.table, id: c.id, status: 'invalid', reason: PREMIUM_REQUIRED_REASON }
+            : recordingApplied(c),
+        ),
+      )
+      const engine = engineFor(1)
+      await engine.sync()
+      engine.stop()
+      expect(fake.pushes.flat().map((c) => c.id)).toEqual(sent)
+      expect(await getLocalOnlyRows(db)).toEqual(new Set(kept))
+    })
+
+    const pulledEntitlement = (extra: Partial<LocalEntitlement>) =>
+      ({
+        table: 'entitlements',
+        row: { ...entitlementRow(extra), user_id: 'server-user' },
+      }) as PullRow
+    const pulledDelete = (id: string): PullRow => ({
+      table: 'recordings',
+      row: serverRecording({ id, deleted_at: '2026-09-11T00:00:00Z' }),
+    })
+
+    /** Fill a free plan's places, hold a recording past them, and start an engine whose first pull
+     * brings `pulled`. */
+    async function engineWithHeldRecording(
+      pulled: PullRow[],
+      extra: Partial<LocalRecording> = {},
+    ): Promise<SyncEngine> {
+      await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings())
+      await queueNew('held', 1, extra)
+      await addLocalOnlyRows(db, ['held'])
+      fake.queuePull({ rows: pulled, next_since: 10, has_more: false })
+      const engine = engineFor()
+      onTestFinished(() => engine.stop())
+      return engine
+    }
+
+    it.each([
+      {
+        name: 'a comp arrives',
+        pulled: pulledEntitlement({ premium_source: 'comp' }),
+        row: {},
+      },
+      {
+        name: 'a purchase arrives for a held split piece',
+        pulled: pulledEntitlement({ premium_source: 'stripe', auto_renews: true }),
+        row: { split_from_id: 'oldest-1' },
+      },
+    ])('sends a held recording in one more run when $name in a pull', async ({ pulled, row }) => {
+      fake.respondToPush((changes) => changes.map(recordingApplied))
+      const engine = await engineWithHeldRecording([pulled], row)
+      await engine.sync()
+      expect(fake.pushes.map((batch) => batch.map((c) => c.id))).toEqual([['held']])
+      expect(fake.pulls).toHaveLength(2)
+      expect(await getLocalOnlyRows(db)).toEqual(new Set())
+    })
+
+    it('starts no second run for a held recording the server refuses again', async () => {
+      fake.respondToPush(premiumRequired)
+      const engine = await engineWithHeldRecording([pulledEntitlement({ premium_source: 'comp' })])
+      await engine.sync()
+      // The pull frees it, and the one run that follows sends it and ends.
+      expect(fake.pushes.map((batch) => batch.map((c) => c.id))).toEqual([['held']])
+      expect(fake.pulls).toHaveLength(2)
+
+      // Refused earlier in the same run, it could be sent before this pull too.
+      fake.queuePull({ rows: [pulledDelete('oldest-1')], next_since: 11, has_more: false })
+      await engine.sync()
+      expect(fake.pushes).toHaveLength(2)
+      expect(fake.pulls).toHaveLength(3)
+      expect(await getLocalOnlyRows(db)).toEqual(new Set(['held']))
+    })
+
+    it('starts no run when a pull opens room for a held split piece on a free plan', async () => {
+      const engine = await engineWithHeldRecording([pulledDelete('oldest-1')], {
+        split_from_id: 'oldest-2',
+      })
+      await engine.sync()
+      expect(fake.pushes).toEqual([])
+      expect(fake.pulls).toHaveLength(1)
+    })
+
+    it('starts no run for a recording another tab finds refused during the pull', async () => {
+      // The piece waits for Premium, so the rows are still judged after the pull.
+      const engine = await engineWithHeldRecording([pulledDelete('oldest-1')], {
+        split_from_id: 'oldest-2',
+      })
+      const pull = fake.api.pull
+      vi.spyOn(fake.api, 'pull').mockImplementationOnce(async (since) => {
+        await queueNew('refused', 2)
+        await addLocalOnlyRows(db, ['refused'])
+        return pull(since)
+      })
+      await engine.sync()
+      expect(fake.pushes).toEqual([])
+      expect(fake.pulls).toHaveLength(1)
+    })
+
+    it('starts no run when Premium expires during a pull', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T00:00:00Z') })
+      fake.respondToPush(premiumRequired)
+      const engine = await engineWithHeldRecording([])
+      await db.entitlements.put(
+        entitlementRow({ premium_source: 'comp', premium_expires_at: '2026-06-01T00:01:00Z' }),
+      )
+      const pull = fake.api.pull
+      vi.spyOn(fake.api, 'pull').mockImplementation((since) => {
+        vi.setSystemTime(new Date('2026-06-01T00:02:00Z'))
+        return pull(since)
+      })
+      await engine.sync()
+      expect(fake.pushes).toHaveLength(1)
+      expect(fake.pulls).toHaveLength(1)
+    })
+
     it('drops a local-only recording that has nothing left in the outbox', async () => {
-      await keepLocalUntilSubscribed(db, ['gone'])
+      await addLocalOnlyRows(db, ['gone'])
       const engine = engineFor()
       await engine.sync()
       engine.stop()
@@ -1367,6 +1548,91 @@ describe('an engine bound to one account', () => {
   })
 })
 
+describe('an upload waiting out its backoff', () => {
+  const FIRST_DELAY_MS = retryDelayMs(0)
+  const slotRefusal = new ApiError(404, null)
+
+  const recordingUpload = {
+    capture: () => captureRecording(db),
+    uploaded: async (id: string) => (await db.recording_files.get(id))?.local_state === 'uploaded',
+  }
+  const scanUpload = {
+    capture: async () => {
+      const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+      const [id] = await addScans(db, tuneId, [
+        { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), width: 800, height: 1200 },
+      ])
+      // The fake's answer to a pushed scan holds no row to store.
+      await db.scans.update(id!, { server_seq: 1 })
+      return id!
+    },
+    uploaded: async (id: string) => (await db.scan_files.get(id))?.origin === 'downloaded',
+  }
+
+  /** An engine that has sent the row, and backed its file off after `refuse` made the upload fail. */
+  async function backedOff({ capture }: typeof recordingUpload, refuse: () => void) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    fake.respondToPush((changes) =>
+      changes.map((change) =>
+        change.table === 'recordings'
+          ? recordingApplied(change)
+          : { table: change.table, id: change.id, status: 'applied' as const },
+      ),
+    )
+    const id = await capture()
+    refuse()
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+    onTestFinished(() => engine.stop())
+    await engine.sync()
+    await engine.transfer()
+    fake.failSlot(null)
+    fake.failConfirm(null)
+    // Sends the row a missing slot queued again, as the outbox watch does.
+    await engine.sync()
+    await engine.transfer()
+    return { id, engine }
+  }
+
+  it.each([
+    [
+      'a recording whose slot request found no row',
+      recordingUpload,
+      () => fake.failSlot(slotRefusal),
+    ],
+    [
+      'a recording whose slot expired',
+      recordingUpload,
+      () => fake.failConfirm(new ApiError(409, null)),
+    ],
+    ['a scan whose slot request found no row', scanUpload, () => fake.failSlot(slotRefusal)],
+  ] as const)(
+    'sends %s when the backoff ends, with no other trigger',
+    async (_name, kind, refuse) => {
+      const { id } = await backedOff(kind, refuse)
+      await vi.advanceTimersByTimeAsync(FIRST_DELAY_MS - 1)
+      await drainRealTasks()
+      expect(await kind.uploaded(id)).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      await pollStill(() => kind.uploaded(id)).toBe(true)
+    },
+  )
+
+  it('sends nothing when the backoff ends after a stop, even once resumed', async () => {
+    const { id, engine } = await backedOff(recordingUpload, () => fake.failSlot(slotRefusal))
+    engine.stop()
+    engine.resume()
+    await vi.advanceTimersByTimeAsync(FIRST_DELAY_MS)
+    await drainRealTasks()
+    expect(await recordingUpload.uploaded(id)).toBe(false)
+  })
+})
+
 describe('a response that arrives after a stop', () => {
   it('stores no account details and no sync time', async () => {
     const engine = createSyncEngine({
@@ -1559,140 +1825,6 @@ describe('events', () => {
     release()
     await Promise.all([syncing, pulling])
     expect(order).toEqual(['push', 'events'])
-  })
-})
-
-describe('seen notices', () => {
-  const TRIAL_ENDS = '2026-10-20T00:00:00.000Z'
-  const trial = entitlementRow({
-    premium_source: 'trial',
-    premium_expires_at: TRIAL_ENDS,
-    trial_ends_at: TRIAL_ENDS,
-  })
-
-  function engineFor() {
-    const engine = createSyncEngine({
-      analytics: noopAnalytics,
-      db,
-      api: fake.api,
-      isOnline: () => true,
-    })
-    onTestFinished(() => engine.stop())
-    return engine
-  }
-
-  /** The server's row once it has stamped the notice, as the next pull brings it. */
-  function stamped(): PullRow {
-    const row = { ...trial, recording_notice_seen_at: '2026-10-10T00:00:00.000Z', server_seq: 2 }
-    return { table: 'entitlements', row: { ...row, user_id: 'server-user' } } as unknown as PullRow
-  }
-
-  it('posts a notice seen on this device once, and forgets it once the row carries it', async () => {
-    await db.entitlements.put(trial)
-    await markNoticeSeen(db, 'first_recording')
-    const engine = engineFor()
-
-    fake.queuePull({ rows: [stamped()], next_since: 2, has_more: false })
-    await engine.sync()
-    expect(fake.notices).toEqual(['first_recording'])
-    expect(await seenNotices(db)).toEqual(new Set(['first_recording']))
-
-    await engine.sync()
-    await engine.sync()
-    expect(fake.notices).toEqual(['first_recording'])
-    expect(await seenNotices(db)).toEqual(new Set())
-  })
-
-  it('keeps a notice whose post failed and posts it on the next sync, with the sync clean', async () => {
-    await db.entitlements.put(trial)
-    await markNoticeSeen(db, 'first_recording')
-    const analytics = recordingAnalytics()
-    const engine = createSyncEngine({ analytics, db, api: fake.api, isOnline: () => true })
-    onTestFinished(() => engine.stop())
-
-    const failure = new ApiError(500, null)
-    fake.failNotice(failure)
-    vi.mocked(Sentry.captureException).mockClear()
-    await engine.sync()
-    expect(engine.status()).toBe('idle')
-    expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(failure, { level: 'warning' })
-    expect(fake.notices).toEqual([])
-    expect(await seenNotices(db)).toEqual(new Set(['first_recording']))
-    expect(analytics.sends()).toEqual([])
-
-    fake.failNotice(null)
-    await engine.sync()
-    expect(fake.notices).toEqual(['first_recording'])
-  })
-
-  it('reports a failing notice post once per run of consecutive failed syncs', async () => {
-    await db.entitlements.put(trial)
-    await markNoticeSeen(db, 'first_recording')
-    const engine = engineFor()
-    const failure = new ApiError(500, null)
-    vi.mocked(Sentry.captureException).mockClear()
-
-    fake.failNotice(failure)
-    await engine.sync()
-    await engine.sync()
-    expect(Sentry.captureException).toHaveBeenCalledOnce()
-
-    fake.failNotice(null)
-    await engine.sync()
-    expect(fake.notices).toEqual(['first_recording'])
-    await markNoticeSeen(db, 'trial_reminder')
-    fake.failNotice(failure)
-    await engine.sync()
-    expect(Sentry.captureException).toHaveBeenCalledTimes(2)
-  })
-
-  it('stops posting a notice the server refuses for good, and keeps it seen here', async () => {
-    await db.entitlements.put(trial)
-    await markNoticeSeen(db, 'first_recording')
-    const engine = engineFor()
-    const recordNotice = vi.spyOn(fake.api, 'recordNotice')
-
-    fake.failNotice(new ApiError(422, null))
-    await engine.sync()
-    expect(engine.status()).toBe('idle')
-    expect(recordNotice).toHaveBeenCalledOnce()
-
-    fake.failNotice(null)
-    await engine.sync()
-    expect(recordNotice).toHaveBeenCalledOnce()
-    expect(fake.notices).toEqual([])
-    expect(await seenNotices(db)).toEqual(new Set(['first_recording']))
-    expect(
-      dueUnseenNotice(trial, new Date('2026-10-10T00:00:00.000Z'), true, await seenNotices(db)),
-    ).toBeNull()
-  })
-
-  it('stops posting a notice the plan refuses, without failing the sync', async () => {
-    await db.entitlements.put(trial)
-    await markNoticeSeen(db, 'first_recording')
-    const engine = engineFor()
-    const recordNotice = vi.spyOn(fake.api, 'recordNotice')
-
-    fake.failNotice(
-      new ApiError(403, { type: PREMIUM_REQUIRED_PROBLEM, title: 't', status: 403, detail: 'd' }),
-    )
-    await engine.sync()
-    expect(engine.status()).toBe('idle')
-
-    fake.failNotice(null)
-    await engine.sync()
-    expect(recordNotice).toHaveBeenCalledOnce()
-    expect(await seenNotices(db)).toEqual(new Set(['first_recording']))
-  })
-
-  it('fails the sync as unauthorized when the notice post is refused for the session', async () => {
-    await db.entitlements.put(trial)
-    await markNoticeSeen(db, 'first_recording')
-    const engine = engineFor()
-
-    fake.failNotice(new ApiError(401, null))
-    await engine.sync()
-    expect(engine.status()).toBe('unauthorized')
   })
 })
 

@@ -8,7 +8,6 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { planMode } from '../../billing/plan'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import { useDb } from '../../db/DbProvider'
 import { useOnline } from '../../sync/SyncProvider'
@@ -57,22 +56,21 @@ const NOTHING: PremiumSheetLauncher = { open: () => {}, checkout: async () => {}
 
 const PremiumSheetContext = createContext<PremiumSheetLauncher>(NOTHING)
 
-// Apart from the launcher, so the launcher keeps its identity while a checkout comes and goes.
-const CheckoutOpenContext = createContext(false)
+// Apart from the launcher, so the launcher keeps its identity while a purchase settles.
 const SettledContext = createContext(false)
 
 /** Holds the one Plan sheet, so any gated control can answer a tap with it. */
 export function PremiumSheetProvider({ children }: { children: ReactNode }) {
   const analytics = useAnalytics()
   const purchase = usePurchase()
-  const mode = planMode(usePlanOrUnknown())
+  const member = usePlanOrUnknown().kind === 'premium'
   // The database is per account, so it names whose purchase went through.
   const db = useDb()
   const dbRef = useLatest(db)
   // A purchase that went through, held until the synced plan changes, so the sheet never sells
   // again to an account that just bought. Another account never inherits it.
   const [settled, setSettled] = useState(false)
-  useResetOnChange(mode, () => setSettled(false))
+  useResetOnChange(member, () => setSettled(false))
   useResetOnChange(db, () => setSettled(false))
   const [shown, setShown] = useState<{
     reason: PremiumReason | null
@@ -95,10 +93,6 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
   const { context, subjectView } = usePlanContext(shown.reason, shown.subject)
   // Set once the sheet has left, so RevenueCat's checkout never opens under its inert backdrop.
   const [checkout, setCheckout] = useState<Checkout | null>(null)
-  // Checkouts asked for and not yet answered, counted from the moment one is asked for, so
-  // nothing opens over the store's window in the commit before it appears.
-  const [inFlight, setInFlight] = useState(0)
-  const settle = useCallback(() => setInFlight((count) => count - 1), [])
   const purchaseRef = useLatest(purchase)
   const buy = useCallback(
     async ({ period, from }: Checkout) => {
@@ -109,8 +103,8 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
     [purchaseRef, dbRef],
   )
   useEffect(() => {
-    if (checkout) void buy(checkout).finally(settle)
-  }, [checkout, buy, settle])
+    if (checkout) void buy(checkout)
+  }, [checkout, buy])
   const close = () => setShown((current) => ({ ...current, open: false }))
   const launcher = useMemo<PremiumSheetLauncher>(
     () => ({
@@ -119,18 +113,13 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
         setShown({ reason: next, from, subject: subject ?? null, open: true })
         analytics.send('premium_sheet_shown', { reason: next, from, presentation: 'sheet' })
       },
-      checkout: (period, from) => {
-        setInFlight((count) => count + 1)
-        return buy({ period, from }).finally(settle)
-      },
+      checkout: (period, from) => buy({ period, from }),
     }),
-    [analytics, buy, settle],
+    [analytics, buy],
   )
   return (
     <PremiumSheetContext value={launcher}>
-      <CheckoutOpenContext value={inFlight > 0}>
-        <SettledContext value={settled}>{children}</SettledContext>
-      </CheckoutOpenContext>
+      <SettledContext value={settled}>{children}</SettledContext>
       <PlanSheet
         open={shown.open}
         context={context}
@@ -145,7 +134,6 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
           afterClose.current = null
           switch (next?.kind) {
             case 'checkout':
-              setInFlight((count) => count + 1)
               setCheckout(next.checkout)
               break
             case 'recording':
@@ -183,12 +171,6 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
       {exportingAll && <ExportSheet open onClosed={() => setExportingAll(false)} />}
     </PremiumSheetContext>
   )
-}
-
-/** Whether a checkout is open, or asked for and about to open, from the Plan sheet or a notice. */
-// eslint-disable-next-line react-refresh/only-export-components
-export function useCheckoutOpen(): boolean {
-  return useContext(CheckoutOpenContext)
 }
 
 /**

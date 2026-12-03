@@ -51,10 +51,10 @@ public struct PushResultsOutcome: Sendable {
 }
 
 /// The reason a push result gives for a recording or scan a free account may not add. The
-/// change stays queued, kept local until the plan is Premium again.
+/// change stays queued, kept local until there is room or the account is Premium.
 public let premiumRequiredReason = "premium required"
 /// The reason a push result gives for a row whose recording the server does not have, as for
-/// a loop on a recording kept local until subscribed.
+/// a loop on a recording kept local.
 public let missingRecordingReason = "recording_id does not reference one of your recordings"
 
 /// A push the server refused, so the local edit will never reach it.
@@ -141,8 +141,8 @@ extension StoreWriter {
     /// replaced meanwhile, or one that names other `cascaded` rows than the sent one, keeps its
     /// entry for the next push.
     ///
-    /// A recording or scan refused as Premium only is neither reported nor settled: its entry
-    /// stays and its id is kept local until a later result for it settles. A row refused because its
+    /// A recording or scan refused with ``premiumRequiredReason`` is neither reported nor settled: its
+    /// entry stays and its id is kept local until a later result for it settles. A row refused because its
     /// recording is local-only stays queued the same way, to go out with it. `keptLocal` names
     /// the recordings and scans this batch kept local, and each recording such a row waits on.
     ///
@@ -217,11 +217,11 @@ extension StoreWriter {
                 && Set(current?.cascaded ?? []) == Set(entry.cascaded ?? [])
             guard unchanged else { continue }
 
-            if result.status == .invalid, SyncTable.premiumOnly.contains(entry.tableName), entry.op != .delete,
+            if result.status == .invalid, SyncTable.fileTables.contains(entry.tableName), entry.op != .delete,
                 result.reason == premiumRequiredReason
             {
-                // The entry carries the row once the account subscribes. Not counted as
-                // settled, since its entry stays in the outbox.
+                // The entry carries the row in a later push. Not counted as settled, since it
+                // stays in the outbox.
                 keptLocal.append(entry.rowID)
                 continue
             }
@@ -232,7 +232,7 @@ extension StoreWriter {
                 orphans.append((entry, result, recordingID))
                 continue
             }
-            if SyncTable.premiumOnly.contains(entry.tableName) { released.append(entry.rowID) }
+            if SyncTable.fileTables.contains(entry.tableName) { released.append(entry.rowID) }
             try settle(entry, result)
         }
 
@@ -250,7 +250,7 @@ extension StoreWriter {
 
         try OutboxEntry.deleteAll(db, keys: settledSeqs)
         try releaseLocalOnlyRows(released)
-        try keepLocalUntilSubscribed(keptLocal)
+        try addLocalOnlyRows(keptLocal)
         if !invalid.isEmpty {
             let priorCount = try meta(.invalidChanges, as: Int.self) ?? 0
             try setMeta(.invalidChanges, to: priorCount + invalid.count)
@@ -300,7 +300,7 @@ extension StoreWriter {
             try pulled.save()
             if let entry = pending[key], entry.op != .delete, entry.cascaded?.isEmpty ?? true, let seq = entry.seq {
                 supersededSeqs.append(seq)
-                if SyncTable.premiumOnly.contains(table) { supersededHolds.append(pulled.id) }
+                if SyncTable.fileTables.contains(table) { supersededHolds.append(pulled.id) }
                 pending.removeValue(forKey: key)
             }
         }

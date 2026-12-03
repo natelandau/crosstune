@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FAQ } from '../src/components/faq'
 import { FEATURES } from '../src/components/features'
-import { BILLING, PLAN_FREE, PLAN_PREMIUM } from '../src/components/pricing'
+import { BILLING, PLAN_CHART, PLAN_FREE, PLAN_PREMIUM } from '../src/components/pricing'
 import { readDist } from './dist'
 
 const text = readDist('/llms.txt')
@@ -20,6 +20,13 @@ describe('/llms.txt', () => {
     for (const { question, answer } of FAQ) expect(text).toContain(`### ${question}\n\n${answer}`)
   })
 
+  it('carries every row of the plan chart', () => {
+    const rows = PLAN_CHART.groups.flatMap((group) => group.rows)
+    for (const { feature, free, premium } of rows) {
+      expect(text).toContain(`| ${feature} | ${free} | ${premium} |`)
+    }
+  })
+
   it('links home', () => {
     expect(text).toContain('](https://crosstune.app/)')
   })
@@ -31,7 +38,7 @@ describe('/llms.txt', () => {
     expect(text).toContain('https://crosstune.app/help/tuner')
   })
 
-  it('never says notation or song', () => {
-    expect(text).not.toMatch(/\bnotation\b|\bsong\b/i)
+  it('never says notation', () => {
+    expect(text).not.toMatch(/\bnotation\b/i)
   })
 })

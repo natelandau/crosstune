@@ -24,10 +24,12 @@ export type SharedLiveQuery<T> = (() => T | undefined) & {
  * A live query that every component reading it shares, as `useLiveQuery` would give each one its
  * own. Use it for a query several mounted views run at once, such as counts the sidebar and a
  * screen both show. It runs while anything reads it, and a reader after a gap starts from
- * undefined, as a fresh `useLiveQuery` does.
+ * undefined, as a fresh `useLiveQuery` does. A result that `isSame` as the one before it keeps that
+ * one, and no reader renders.
  */
 export function createSharedLiveQuery<T>(
   query: (db: CrosstuneDb) => Promise<T>,
+  isSame: (next: T, previous: T) => boolean = () => false,
 ): SharedLiveQuery<T> {
   const byDb = new WeakMap<CrosstuneDb, Shared<T>>()
 
@@ -47,6 +49,8 @@ export function createSharedLiveQuery<T>(
         listeners.add(listener)
         subscription ??= liveQuery(() => query(db)).subscribe({
           next: (next) => {
+            const { value, failure } = snapshot
+            if (value !== undefined && !failure && isSame(next, value)) return
             snapshot = { value: next }
             notify()
           },

@@ -131,6 +131,20 @@ export function recordingRow(id: string, extra: Partial<LocalRecording> = {}): L
   }
 }
 
+/**
+ * The account's oldest recordings, unfiled and accepted by the server. Five fill a free plan, so a
+ * plain `recordingRow` beside them does not play on it.
+ */
+export function oldestRecordings(count = 5): LocalRecording[] {
+  return Array.from({ length: count }, (_, i) =>
+    recordingRow(`oldest-${i + 1}`, {
+      created_at: `2025-01-0${i + 1}T00:00:00.000Z`,
+      server_seq: i + 1,
+      label: `Oldest ${i + 1}`,
+    }),
+  )
+}
+
 export function recordingFile(id: string, extra: Partial<RecordingFile> = {}): RecordingFile {
   return {
     id,
@@ -257,7 +271,7 @@ export function practiceSessionRow(
   }
 }
 
-/** A stored entitlements row: a free account with no grant and no trial. */
+/** A stored entitlements row: a free account with no grant. */
 export function entitlementRow(extra: Partial<LocalEntitlement> = {}): LocalEntitlement {
   return {
     id: 'entitlement-1',
@@ -274,6 +288,8 @@ export function entitlementRow(extra: Partial<LocalEntitlement> = {}): LocalEnti
     paid_grants: [],
     withdraw_until: null,
     withdrawal_used: false,
+    free_recording_limit: 5,
+    free_quota_bytes: 100_000_000,
     recording_notice_seen_at: null,
     trial_reminder_seen_at: null,
     trial_end_seen_at: null,

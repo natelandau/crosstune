@@ -231,7 +231,7 @@
             "Links/FindRecordingsSheet.swift", "Lyrics/LyricsReader.swift", "Scans/ScanViewer.swift",
             "Stats/StatsSheet.swift", "Account/ExportDataSheet.swift", "Account/DeleteAccountSheet.swift",
             "Settings/MusicServicesSheet.swift", "Account/AccountSections.swift", "Plan/PlanSheet.swift",
-            "Plan/NoticeSheet.swift", "Shell/UpdatePrompt.swift", "Recordings/NameLocationSheet.swift",
+            "Shell/UpdatePrompt.swift", "Recordings/NameLocationSheet.swift",
             "Settings/SavedLocationDetail.swift",
         ]
 
@@ -309,7 +309,7 @@
         }
 
         /// The titles a purchase button wears.
-        private static let purchaseTitles = ["PlanText.subscribe", "NoticeText.subscribeAnnual"]
+        private static let purchaseTitles = ["PlanText.subscribe"]
 
         /// ``MacSheetAction/subscribe(title:isEnabled:action:)`` is the one way to build a
         /// purchase, so no sheet can make one its default: any other initializer handed a purchase
@@ -318,7 +318,7 @@
             let builders = #"(MacSheetAction|MacSheet\.Action|Action|\.init)\(\s*"#
             let titles = Self.purchaseTitles.map { NSRegularExpression.escapedPattern(for: $0) }
             let pattern = try NSRegularExpression(pattern: builders + "(" + titles.joined(separator: "|") + ")")
-            let slip = "MacSheet.Action(\n    NoticeText.subscribeAnnual(price)) {}"
+            let slip = "MacSheet.Action(\n    PlanText.subscribe) {}"
             #expect(pattern.firstMatch(in: slip, range: NSRange(slip.startIndex..., in: slip)) != nil)
             for file in SourceScan.files() {
                 let text = SourceScan.withoutComments(try SourceScan.text(at: file))
@@ -332,7 +332,7 @@
         /// What a call that may build a footer action starts with: the type's name, or `.init`
         /// handed to a footer slot.
         nonisolated(unsafe) private static let actionBuilder =
-            /(?:\bMacSheetAction|\bMacSheet\.Action|\bAction|(?:primary|secondary|cancel):\s*\.init|=\s*\.init)\(/
+            /(?:\bMacSheetAction|\bMacSheet\.Action|\bAction|(?:primary|cancel):\s*\.init|=\s*\.init)\(/
 
         /// A call into a purchase: subscribing, buying, or purchasing, under any name that says so.
         nonisolated(unsafe) private static let purchaseCall =
@@ -353,7 +353,7 @@
         @Test func purchaseScanCatchesAClosureThatBuys() {
             #expect(Self.purchaseViolations("primary: .init(\"Go\") { Task { await purchase.buy(from: entry) } }") == 1)
             #expect(Self.purchaseViolations("MacSheetAction(PlanText.go, action: onSubscribe)") == 1)
-            #expect(Self.purchaseViolations("secondary: .init(\"Go\", isDefault: false) {\n    macSubscribe()\n}") == 1)
+            #expect(Self.purchaseViolations("primary: .init(\"Go\", isDefault: false) {\n    macSubscribe()\n}") == 1)
             #expect(Self.purchaseViolations(".subscribe(title: PlanText.subscribe, action: subscribe)") == 0)
             #expect(Self.purchaseViolations("primary: .init(SheetCloseButton.close, action: close)") == 0)
             #expect(

@@ -666,14 +666,14 @@ struct TunePageTests {
     }
 
     private func addLine(
-        _ detail: TuneDetail, scans: Int, loaded: Bool = true, adding: Bool = false, scanAddable: Bool = true
+        _ detail: TuneDetail, scans: Int, loaded: Bool = true, adding: Bool = false
     ) -> [TunePageColumn.AddLineItem] {
         TunePageColumn.addLine(
-            detail, scans: scans, scansLoaded: loaded, addingScans: adding, scanAddable: scanAddable)
+            detail, scans: scans, scansLoaded: loaded, addingScans: adding)
     }
 
-    private func sections(_ detail: TuneDetail, scans: Int, scanAddable: Bool = true) -> [TunePageColumn.Section] {
-        TunePageColumn.sections(detail, scans: scans, addLine: addLine(detail, scans: scans, scanAddable: scanAddable))
+    private func sections(_ detail: TuneDetail, scans: Int) -> [TunePageColumn.Section] {
+        TunePageColumn.sections(detail, scans: scans, addLine: addLine(detail, scans: scans))
     }
 
     @Test func theLyricsAddLineOpensTheFormOnLyricsAndEditAllOpensItPlain() {
@@ -709,12 +709,6 @@ struct TunePageTests {
     @Test func theAddLineOffersAScanOnlyOnceScansHaveReadAndNoneIsAdding() {
         #expect(addLine(detail(), scans: 0, loaded: false) == [.lyrics])
         #expect(addLine(detail(), scans: 0, adding: true) == [.lyrics])
-    }
-
-    @Test func theAddLineGoesWhenNothingInItCanAct() {
-        let worded = detail(lyrics: "My old hen")
-        #expect(addLine(worded, scans: 0, scanAddable: false).isEmpty)
-        #expect(sections(worded, scans: 0, scanAddable: false) == [.recordings, .lyrics, .notes])
     }
 
     @Test func listsEndThePageOnlyWhereTheAttributesShowAsACard() {

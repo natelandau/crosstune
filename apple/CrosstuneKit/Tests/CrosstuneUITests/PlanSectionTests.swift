@@ -1,7 +1,9 @@
 import CrosstuneAnalytics
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -17,7 +19,7 @@ import Testing
         let row = Entitlement(
             id: "entitlement-\(source ?? "free")", createdAt: noon, premiumSource: source,
             premiumExpiresAt: source == nil || source == "comp" ? nil : Timestamp(ends), autoRenews: source != nil,
-            trialEndsAt: source == "trial" ? Timestamp(ends) : nil, premiumQuotaBytes: 10_000)
+            premiumQuotaBytes: 10_000)
         try await store.write { writer in try row.upsert(writer.db) }
         let model = PlanModel(store: store, now: { noon.date })
         try await eventually(sourceLocation: sourceLocation) { model.isLoaded && model.plan.kind != .unknown }
@@ -46,4 +48,36 @@ import Testing
     @Test func thePlanRowSaysItOpensThePlan() {
         #expect(PlanSection.hint == PlanText.seePlan)
     }
+
+    #if os(macOS)
+        /// At the width the Settings window opens at, where the help alone runs wider than the row.
+        /// No count is zero, which text recognition reads as a letter.
+        @Test(arguments: [2, 7])
+        func theMacPlanRowShowsTheRecordingCountBesideItsHelp(held: Int) async throws {
+            let playing = PlayingRecordings.from(acceptedRecordings(held), limit: 5)
+            let count = try #require(PlanText.limitCount(playing, within: PlanText.planCount))
+            let section = PlanSection(plan: Plan(kind: .free, recordingLimit: 5), playing: playing, storage: nil)
+                .padding(MacStyle.sheetMargin)
+
+            let text = try await DrawnView(section, size: CGSize(width: MacSettingsTabs.size.width, height: 200)).text()
+
+            #expect(text.contains(count))
+            #expect(text.contains(String(PlanText.freeHelp(5).suffix(12))))
+        }
+
+        /// At the widest the Settings window grows, where the second sentence has room to start on
+        /// the first one's line.
+        @Test func theMacPlanRowStartsEachSentenceOfItsHelpOnItsOwnLine() async throws {
+            let section = PlanSection(
+                plan: Plan(kind: .free, recordingLimit: 5), playing: .from(acceptedRecordings(2), limit: 5),
+                storage: nil
+            )
+            .padding(MacStyle.sheetMargin)
+
+            let lines = try await DrawnView(section, size: CGSize(width: MacSettingsTabs.maxWidth, height: 200)).lines()
+
+            #expect(lines.filter { $0.hasSuffix(".") }.count == 2, "\(lines)")
+            #expect(lines.allSatisfy { $0.dropLast().contains(".") == false }, "\(lines)")
+        }
+    #endif
 }

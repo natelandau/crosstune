@@ -149,8 +149,6 @@ import CrosstuneDesign
                 // The tune page stays mounted under a recording page, so closing that returns to
                 // the tune as it was left, scrolled where it was.
                 tunePage
-                    // Inside the dock, so the banner rises clear of it.
-                    .addedTuneBanner()
                     .opacity(covered ? 0 : 1)
                     .disabled(covered)
                     .accessibilityHidden(covered)
@@ -166,6 +164,8 @@ import CrosstuneDesign
                     .frame(minWidth: RecordingScreen.minimumWidth)
                 }
             }
+            // Inside the dock, so the banner rises clear of it.
+            .windowBanner()
             // One dock for the column, so the embed it hosts never moves to a layer that is hidden.
             .playerDock(player, stage: stage)
         }

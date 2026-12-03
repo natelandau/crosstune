@@ -1,0 +1,84 @@
+{
+  "description": "A failed recording with no playback file plays even when five other recordings fill the limit and it is the newest. It takes no place, so room stays 0. A deleted failed recording with no playback file does not play.",
+  "input": {
+    "limit": 5,
+    "recordings": [
+      {
+        "id": "bb3c0e6b-646e-4b40-beb1-5e0f7a30b7bd",
+        "created_at": "2026-11-09T09:00:00.000Z",
+        "server_seq": 6,
+        "deleted_at": null,
+        "state": "failed",
+        "playback_bytes": null,
+        "split_from_id": null
+      },
+      {
+        "id": "ebfd8168-a143-4edf-b3cd-235155abefde",
+        "created_at": "2026-11-01T09:00:00.000Z",
+        "server_seq": 1,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "32833106-536e-45df-80b2-d002cc92d33d",
+        "created_at": "2026-11-07T09:00:00.000Z",
+        "server_seq": 7,
+        "deleted_at": "2026-11-08T09:00:00.000Z",
+        "state": "failed",
+        "playback_bytes": null,
+        "split_from_id": null
+      },
+      {
+        "id": "cce01ca6-be41-41b2-9a60-cc5e2019355b",
+        "created_at": "2026-11-05T09:00:00.000Z",
+        "server_seq": 5,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "a8cda495-74da-427c-9825-4373add73b23",
+        "created_at": "2026-11-02T09:00:00.000Z",
+        "server_seq": 2,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "2e8b6376-eb70-4d93-b258-59e6ef53d51a",
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "server_seq": 3,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "16d0ddef-d84e-4e6e-842c-a82d77299d62",
+        "created_at": "2026-11-04T09:00:00.000Z",
+        "server_seq": 4,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      }
+    ]
+  },
+  "expected": {
+    "playing": [
+      "ebfd8168-a143-4edf-b3cd-235155abefde",
+      "a8cda495-74da-427c-9825-4373add73b23",
+      "2e8b6376-eb70-4d93-b258-59e6ef53d51a",
+      "16d0ddef-d84e-4e6e-842c-a82d77299d62",
+      "cce01ca6-be41-41b2-9a60-cc5e2019355b",
+      "bb3c0e6b-646e-4b40-beb1-5e0f7a30b7bd"
+    ],
+    "counted": 5,
+    "room": 0,
+    "unread_plays": false
+  }
+}

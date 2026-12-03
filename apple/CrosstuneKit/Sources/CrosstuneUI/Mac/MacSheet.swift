@@ -69,7 +69,7 @@ import CrosstuneDesign
         }
 
         /// The key each footer slot answers: Escape for the cancel slot unless the sheet gives
-        /// Escape its own action, and Return for a default primary. The secondary answers none.
+        /// Escape its own action, and Return for a default primary.
         static func keyboardRoles(cancel: Self?, primary: Self?, ownEscape: Bool = false) -> KeyRoles {
             KeyRoles(
                 cancel: cancel == nil || ownEscape ? nil : .cancellation,
@@ -103,7 +103,6 @@ import CrosstuneDesign
     /// sheet's keys can be checked.
     struct MacSheetFooter {
         var cancel: MacSheetAction?
-        var secondary: MacSheetAction?
         var primary: MacSheetAction?
         /// What Escape does in place of Cancel.
         var escape: (@MainActor () -> Void)?
@@ -122,7 +121,7 @@ import CrosstuneDesign
         /// What kind of sheet it is, which sets how its title reads.
         enum Style {
             case sheet
-            /// A plan notice: the CT mark over the title.
+            /// A sheet from Crosstune itself, such as the Plan sheet: the CT mark over the title.
             case notice
             /// The lyrics or the scans filling the sheet: the musician's own title, masked from
             /// replay, as a page title at the page margin.
@@ -167,10 +166,9 @@ import CrosstuneDesign
         let subtitle: String?
         let size: MacSheetSize
         let cancel: Action?
-        let secondary: Action?
         let primary: Action?
-        /// What Escape does in place of Cancel, such as a notice whose OK closes it, or a picker
-        /// that empties its search first.
+        /// What Escape does in place of Cancel, such as a Plan sheet whose primary is Close, or
+        /// a picker that empties its search first.
         let escape: (@MainActor () -> Void)?
         let style: Style
         let leading: Leading
@@ -184,7 +182,7 @@ import CrosstuneDesign
         @State private var fitted = MacSheetFittedParts()
 
         fileprivate init(
-            title: String, subtitle: String?, size: MacSheetSize, cancel: Action?, secondary: Action?, primary: Action?,
+            title: String, subtitle: String?, size: MacSheetSize, cancel: Action?, primary: Action?,
             escape: (@MainActor () -> Void)?, openingFocus: MacSheetOpeningFocus, style: Style, leading: Leading,
             accessory: Accessory, content: Content
         ) {
@@ -194,7 +192,6 @@ import CrosstuneDesign
             self.subtitle = subtitle
             self.size = size
             self.cancel = cancel
-            self.secondary = secondary
             self.primary = primary
             self.escape = escape
             self.leading = leading
@@ -205,7 +202,7 @@ import CrosstuneDesign
         var body: some View {
             let fittedHeight = size.maxHeight.flatMap(fitted.height(max:))
             MacSheetChrome(
-                title: title, subtitle: subtitle, style: style, cancel: cancel, secondary: secondary, primary: primary,
+                title: title, subtitle: subtitle, style: style, cancel: cancel, primary: primary,
                 escape: escape, fitted: size.isFitted ? $fitted : nil, leading: leading, accessory: accessory,
                 content: content
             )
@@ -239,7 +236,6 @@ import CrosstuneDesign
         let subtitle: String?
         let style: Style
         let cancel: Action?
-        let secondary: Action?
         let primary: Action?
         /// What Escape does in place of Cancel.
         let escape: (@MainActor () -> Void)?
@@ -348,14 +344,13 @@ import CrosstuneDesign
         }
 
         private var hasFooter: Bool {
-            cancel != nil || secondary != nil || primary != nil || Leading.self != EmptyView.self
+            cancel != nil || primary != nil || Leading.self != EmptyView.self
         }
 
         private var footer: some View {
             let keys = Action.keyboardRoles(cancel: cancel, primary: primary, ownEscape: escape != nil)
             return MacActionBar(
                 cancel: cancel.map { Self.item($0, key: keys.cancel) },
-                secondary: secondary.map { Self.item($0, key: nil) },
                 primary: primary.map { Self.item($0, key: keys.primary) }
             ) {
                 leading
@@ -372,12 +367,12 @@ import CrosstuneDesign
     extension MacSheet where Accessory == EmptyView {
         init(
             title: String, subtitle: String? = nil, style: Style = .sheet, size: MacSheetSize, cancel: Action?,
-            secondary: Action? = nil, primary: Action?, escape: (@MainActor () -> Void)? = nil,
+            primary: Action?, escape: (@MainActor () -> Void)? = nil,
             openingFocus: MacSheetOpeningFocus = .anchor,
             @ViewBuilder leading: () -> Leading, @ViewBuilder content: () -> Content
         ) {
             self.init(
-                title: title, subtitle: subtitle, size: size, cancel: cancel, secondary: secondary, primary: primary,
+                title: title, subtitle: subtitle, size: size, cancel: cancel, primary: primary,
                 escape: escape, openingFocus: openingFocus, style: style, leading: leading(), accessory: EmptyView(),
                 content: content())
         }
@@ -387,13 +382,13 @@ import CrosstuneDesign
         /// A sheet with `accessory` trailing on its title's line, such as a live state's mark. The
         /// body comes first, so its trailing closures never read as a leading slot's.
         init(
-            title: String, subtitle: String? = nil, size: MacSheetSize, cancel: Action?, secondary: Action? = nil,
+            title: String, subtitle: String? = nil, size: MacSheetSize, cancel: Action?,
             primary: Action?, escape: (@MainActor () -> Void)? = nil,
             openingFocus: MacSheetOpeningFocus = .anchor, @ViewBuilder content: () -> Content,
             @ViewBuilder accessory: () -> Accessory
         ) {
             self.init(
-                title: title, subtitle: subtitle, size: size, cancel: cancel, secondary: secondary, primary: primary,
+                title: title, subtitle: subtitle, size: size, cancel: cancel, primary: primary,
                 escape: escape, openingFocus: openingFocus, style: .sheet, leading: EmptyView(), accessory: accessory(),
                 content: content())
         }
@@ -407,7 +402,7 @@ import CrosstuneDesign
             @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
         ) {
             self.init(
-                title: title, subtitle: subtitle, size: size, cancel: cancel, secondary: nil, primary: primary,
+                title: title, subtitle: subtitle, size: size, cancel: cancel, primary: primary,
                 escape: escape, openingFocus: openingFocus, style: .reading, leading: EmptyView(),
                 accessory: accessory(), content: content())
         }
@@ -416,12 +411,12 @@ import CrosstuneDesign
     extension MacSheet where Leading == EmptyView, Accessory == EmptyView {
         init(
             title: String, subtitle: String? = nil, style: Style = .sheet, size: MacSheetSize, cancel: Action?,
-            secondary: Action? = nil, primary: Action?, escape: (@MainActor () -> Void)? = nil,
+            primary: Action?, escape: (@MainActor () -> Void)? = nil,
             openingFocus: MacSheetOpeningFocus = .anchor,
             @ViewBuilder content: () -> Content
         ) {
             self.init(
-                title: title, subtitle: subtitle, size: size, cancel: cancel, secondary: secondary, primary: primary,
+                title: title, subtitle: subtitle, size: size, cancel: cancel, primary: primary,
                 escape: escape, openingFocus: openingFocus, style: style, leading: EmptyView(), accessory: EmptyView(),
                 content: content())
         }

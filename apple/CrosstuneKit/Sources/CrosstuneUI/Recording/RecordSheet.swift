@@ -163,9 +163,15 @@ struct RecordSheetBody: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.plan) private var plan
+
+    /// Held here, since the readout is made again when it starts to scroll.
+    @State private var waveformFeeds = WaveformFeeds()
+
+    private static let gap: CGFloat = 24
 
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: Self.gap) {
             if model.asksLocation {
                 #if os(macOS)
                     // Read as a notice under the title, with Continue in the footer.
@@ -173,26 +179,15 @@ struct RecordSheetBody: View {
                     Spacer(minLength: 0)
                 #else
                     filing
-                    Spacer(minLength: 0)
-                    LocationNoteCard()
-                    Spacer(minLength: 0)
+                    FitOrScroll(margin: Self.gap) { LocationNoteCard() }
                 #endif
             } else {
                 #if os(iOS)
                     status
                 #endif
                 filing
-                Spacer(minLength: 0)
-                VStack(spacing: 16) {
-                    if model.isLive {
-                        LiveWaveform(recorder: model.recorder, paused: model.phase != .recording)
-                    }
-                    if model.showsTimer {
-                        RecordTimer(model: model)
-                    }
-                    notes
-                }
-                Spacer(minLength: 0)
+                // Opens on the time and the messages, below the waveform.
+                FitOrScroll(margin: Self.gap, start: .bottom) { readout }
                 controls
             }
         }
@@ -200,6 +195,25 @@ struct RecordSheetBody: View {
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Motion.stateChange(phone: .default, reduceMotion: reduceMotion), value: model.phase)
+    }
+
+    private var readout: some View {
+        VStack(spacing: 16) {
+            if model.isLive {
+                LiveWaveform(recorder: model.recorder, feeds: waveformFeeds, paused: model.phase != .recording)
+            }
+            if model.showsTimer {
+                RecordTimer(model: model)
+            }
+            if model.isLive, let place = PlanText.nextPlace(plan.playing) {
+                Text(place)
+                    .font(.platform(.footnote, mac: .body))
+                    .foregroundStyle(.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            notes
+        }
     }
 
     #if os(iOS)
@@ -242,6 +256,7 @@ struct RecordSheetBody: View {
                 .font(.platform(.footnote))
                 .foregroundStyle(Palette.warning)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         if let message = model.message {
             Text(message)
@@ -255,6 +270,7 @@ struct RecordSheetBody: View {
                         model.phase == .saved ? Palette.textSecondary : Palette.danger)
                 #endif
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         if model.recorder.permissionDenied, let url = MicrophoneAccess.settingsURL {
             Button(RecordSheetModel.openSettings) { openURL(url) }
@@ -360,6 +376,7 @@ struct RecordSheetBody: View {
                     .accessibilityHidden(true)
                 Text(RecordSheetModel.locationNoteTitle)
                     .font(.platform(.headline))
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(RecordSheetModel.locationNoteBody)
                     .font(.platform(.subheadline))

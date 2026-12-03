@@ -27,14 +27,14 @@ export interface Playlist {
   held: ReadonlySet<string>
 }
 
-/** What `playlist` can play with the network as `online` says, on a plan that plays
- * recordings when `recordingsPlay` is true. */
+/** What `playlist` can play with the network as `online` says, on a plan that plays the
+ * recordings `plays` names. */
 export function playlistAvailability(
   playlist: Playlist,
   online: boolean,
-  recordingsPlay: boolean,
+  plays: Availability['plays'],
 ): Availability {
-  return { online, hasAudio: (id) => playlist.held.has(id), recordingsPlay }
+  return { online, hasAudio: (id) => playlist.held.has(id), plays }
 }
 
 /**

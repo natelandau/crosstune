@@ -5,6 +5,7 @@ import { createTune } from '../../commands/tunes'
 import { STATUS_LABELS } from '../../constants'
 import { capoLabel, tuningLabel } from '../../domain/instruments'
 import { openTestDb } from '../../test/db'
+import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { spokenKey } from '../../ui/keyName'
@@ -81,8 +82,7 @@ async function open(
   return { db, tuneId, onCommit }
 }
 
-const dismiss = () =>
-  userEvent.click(page.elementLocator(document.body), { position: { x: 1200, y: 700 } })
+const dismiss = () => pressPage({ position: { x: 1200, y: 700 } })
 const closed = () =>
   expect.element(page.getByRole('dialog', { name: LABEL })).not.toBeInTheDocument()
 

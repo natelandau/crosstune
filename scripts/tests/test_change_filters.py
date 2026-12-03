@@ -95,6 +95,7 @@ AREAS = {
             "analytics/tracking-plan.json",
             "web/src/**/*Copy.ts",
             "web/src/sync/labels.ts",
+            "web/src/text/format.ts",
             "scripts/gate-cache.sh",
             "scripts/settings.just",
             ".github/workflows/apple.yml",

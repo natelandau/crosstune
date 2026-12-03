@@ -29,7 +29,7 @@ from tests.helpers import (
     T2,
     USER_A_SETTINGS,
     change,
-    end_trial,
+    end_premium,
     pull,
     push,
     recording,
@@ -450,7 +450,7 @@ async def test_push_of_a_new_import_queues_an_import_job(
 async def test_push_of_an_import_for_an_account_with_no_room_fails_it_without_a_fetch(
     app, client, auth_headers, verify_session
 ) -> None:
-    app.state.settings = app.state.settings.model_copy(update={"trial_quota_bytes": 0})
+    app.state.settings = app.state.settings.model_copy(update={"free_quota_bytes": 0})
     rec = uid()
     [result] = await push(client, auth_headers("user_a"), _import(rec))
     assert result["status"] == "applied"
@@ -822,9 +822,9 @@ async def test_push_without_a_place_queues_no_job(client, auth_headers, verify_s
     assert await _place_jobs(verify_session, rec) == 0
 
 
-async def test_push_piece_keeps_split_columns(client, auth_headers) -> None:
+async def test_push_piece_keeps_split_columns(client, premium_headers) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     await push(client, headers, recording(parent, T1, split_id=split, split_size=2))
     [result] = await push(
@@ -846,9 +846,11 @@ async def test_push_piece_keeps_split_columns(client, auth_headers) -> None:
     assert rows[parent]["split_completed_id"] is None
 
 
-async def test_split_from_id_and_created_by_split_id_are_insert_only(client, auth_headers) -> None:
+async def test_split_from_id_and_created_by_split_id_are_insert_only(
+    client, premium_headers
+) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     await push(client, headers, recording(piece, split_from_id=parent, created_by_split_id=split))
     await push(client, headers, recording(piece, T1, split_from_id=None, created_by_split_id=uid()))
@@ -897,9 +899,9 @@ async def test_an_edit_that_echoes_a_stored_split_id_without_time_applies(
     assert result["row"]["label"] == "Edited"
 
 
-async def test_piece_without_created_by_split_id_is_refused(client, auth_headers) -> None:
+async def test_piece_without_created_by_split_id_is_refused(client, premium_headers) -> None:
     parent, piece = uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     [result] = await push(client, headers, recording(piece, T1, split_from_id=parent))
     assert result["status"] == "invalid"
@@ -918,9 +920,9 @@ async def test_piece_of_another_users_recording_is_refused(client, auth_headers)
     assert result["reason"] == "split_from_id does not reference one of your recordings"
 
 
-async def test_piece_of_a_soft_deleted_parent_is_accepted(client, auth_headers) -> None:
+async def test_piece_of_a_soft_deleted_parent_is_accepted(client, premium_headers) -> None:
     parent, piece = uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     await push(client, headers, change("recordings", parent, T1, op="delete"))
     [result] = await push(
@@ -930,11 +932,11 @@ async def test_piece_of_a_soft_deleted_parent_is_accepted(client, auth_headers) 
 
 
 async def test_a_parent_undeleted_with_its_split_still_has_its_waiting_pieces_cut(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     """A delete leaves a waiting piece to the grace, since a newer push can bring the split."""
     parent, piece, split_id = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     await push(
         client, headers, recording(piece, T1, split_from_id=parent, created_by_split_id=split_id)
@@ -988,10 +990,10 @@ async def _piece_state(verify_session, piece: str) -> str:
 
 
 async def test_new_piece_is_processing_and_queues_split_on_ready_parent(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent, split_id=split, split_size=2)
     [result] = await push(
         client, headers, recording(piece, T1, split_from_id=parent, created_by_split_id=split)
@@ -1001,9 +1003,11 @@ async def test_new_piece_is_processing_and_queues_split_on_ready_parent(
     assert await _job_kinds(verify_session, parent) == ["split"]
 
 
-async def test_new_piece_waits_when_parent_not_ready(client, auth_headers, verify_session) -> None:
+async def test_new_piece_waits_when_parent_not_ready(
+    client, premium_headers, verify_session
+) -> None:
     parent, piece = uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     await push(
         client, headers, recording(piece, T1, split_from_id=parent, created_by_split_id=uid())
@@ -1013,10 +1017,10 @@ async def test_new_piece_waits_when_parent_not_ready(client, auth_headers, verif
 
 
 async def test_piece_trim_clamps_to_parent_source_not_playback(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, piece = uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(
         client,
         headers,
@@ -1044,7 +1048,7 @@ async def test_piece_trim_clamps_to_parent_source_not_playback(
 
 @pytest.mark.parametrize("older_first", [True, False], ids=["older split first", "newer first"])
 async def test_a_piece_of_a_split_another_device_replaced_is_stored_failed(
-    client, auth_headers, verify_session, *, older_first: bool
+    client, premium_headers, verify_session, *, older_first: bool
 ) -> None:
     parent, older_piece, newer_piece, older, newer = (
         uid(),
@@ -1053,7 +1057,7 @@ async def test_a_piece_of_a_split_another_device_replaced_is_stored_failed(
         split_uid(T0),
         split_uid(T1),
     )
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     older_split = [
         recording(parent, T1, split_id=older, split_size=2, trim_end_ms=60_000),
@@ -1163,10 +1167,10 @@ async def _split_state(verify_session, parent: str, *pieces: str) -> _SplitState
     ],
 )
 async def test_the_later_of_two_splits_wins_in_either_order(
-    client, auth_headers, verify_session, *, loser: str, winner: str, loser_first: bool
+    client, premium_headers, verify_session, *, loser: str, winner: str, loser_first: bool
 ) -> None:
     parent, losing_piece, winning_piece = uid(), uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     losing_split = _split_push(parent, losing_piece, loser, T1, 60_000)
     winning_split = _split_push(parent, winning_piece, winner, T2, 90_000)
@@ -1183,11 +1187,11 @@ async def test_the_later_of_two_splits_wins_in_either_order(
 
 
 async def test_a_stale_newer_split_replaces_the_stored_one(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, earlier_piece, later_piece = uid(), uid(), uid()
     earlier, later = split_uid(T1), split_uid(T2)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     await push(client, headers, *_split_push(parent, earlier_piece, earlier, T1, 60_000))
     edit = recording(parent, T3, label="Edited", split_id=earlier, split_size=2, trim_end_ms=60_000)
@@ -1204,11 +1208,11 @@ async def test_a_stale_newer_split_replaces_the_stored_one(
 
 
 async def test_an_applied_push_with_an_older_split_keeps_the_stored_one(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, earlier_piece, later_piece = uid(), uid(), uid()
     earlier, later = split_uid(T1), split_uid(T2)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     await push(client, headers, *_split_push(parent, later_piece, later, T2, 90_000))
     # A device split the parent before the stored split, then edited it, wider, after it.
@@ -1225,16 +1229,16 @@ async def test_an_applied_push_with_an_older_split_keeps_the_stored_one(
 
 
 async def test_a_free_plan_stale_push_never_changes_the_stored_split(
-    client, auth_headers, verify_session, settings
+    client, premium_headers, verify_session, settings
 ) -> None:
     parent, earlier_piece = uid(), uid()
     earlier, later = split_uid(T1), split_uid(T2)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     await push(client, headers, *_split_push(parent, earlier_piece, earlier, T1, 60_000))
     edit = recording(parent, T3, label="Edited", split_id=earlier, split_size=2, trim_end_ms=60_000)
     await push(client, headers, edit)
-    await end_trial(client, headers, verify_session, settings)
+    await end_premium(client, headers, verify_session, settings)
     await push(
         client, headers, recording(parent, T2, split_id=later, split_size=2, trim_end_ms=90_000)
     )
@@ -1244,10 +1248,10 @@ async def test_a_free_plan_stale_push_never_changes_the_stored_split(
 
 
 async def test_a_split_fails_waiting_pieces_of_another_split_pushed_before_it(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, stray_piece, piece = uid(), uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     stray = _split_push(parent, stray_piece, split_uid(T1), T1, 60_000)[1]
     await push(client, headers, stray)
@@ -1261,11 +1265,11 @@ async def test_a_split_fails_waiting_pieces_of_another_split_pushed_before_it(
     "later_piece_first", [True, False], ids=["later piece first", "earlier split first"]
 )
 async def test_a_piece_of_a_later_split_waits_through_an_earlier_split(
-    client, auth_headers, verify_session, *, later_piece_first: bool
+    client, premium_headers, verify_session, *, later_piece_first: bool
 ) -> None:
     parent, earlier_piece, later_piece = uid(), uid(), uid()
     earlier, later = split_uid(T1), split_uid(T2)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     earlier_split = _split_push(parent, earlier_piece, earlier, T1, 60_000)
     later_parent, later_split_piece = _split_push(parent, later_piece, later, T2, 90_000)
@@ -1282,9 +1286,11 @@ async def test_a_piece_of_a_later_split_waits_through_an_earlier_split(
     )
 
 
-async def test_piece_is_accepted_before_the_parent_carries_a_split_id(client, auth_headers) -> None:
+async def test_piece_is_accepted_before_the_parent_carries_a_split_id(
+    client, premium_headers
+) -> None:
     parent, piece = uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     [result] = await push(
         client, headers, recording(piece, T1, split_from_id=parent, created_by_split_id=uid())
@@ -1293,10 +1299,10 @@ async def test_piece_is_accepted_before_the_parent_carries_a_split_id(client, au
 
 
 async def test_parent_trim_job_held_while_a_piece_is_processing(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, split = uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent, split_id=split, split_size=2)
     await push(
         client, headers, recording(uid(), T1, split_from_id=parent, created_by_split_id=split)
@@ -1324,10 +1330,10 @@ async def test_parent_trim_job_runs_when_no_piece_is_processing(
 
 
 async def test_piece_of_a_failed_parent_fails_with_its_error(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(
         client,
         headers,
@@ -1350,10 +1356,10 @@ async def test_piece_of_a_failed_parent_fails_with_its_error(
 
 
 async def test_tune_delete_that_removes_a_piece_lets_the_sweep_queue_its_parent_split_job(
-    client, auth_headers, verify_session, engine
+    client, premium_headers, verify_session, engine
 ) -> None:
     parent, piece, split, tune = uid(), uid(), split_uid(T0), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Angeline"))
     await _ready_parent(client, headers, verify_session, parent, split_id=split, split_size=2)
     await push(
@@ -1373,10 +1379,10 @@ async def test_tune_delete_that_removes_a_piece_lets_the_sweep_queue_its_parent_
 
 
 async def test_tune_delete_unfiles_a_held_parent_and_keeps_its_loops(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, piece, other, loop, split, tune = uid(), uid(), uid(), uid(), split_uid(T0), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Angeline"))
     await _ready_parent(
         client, headers, verify_session, parent, split_id=split, split_size=2, tune_id=tune
@@ -1417,9 +1423,11 @@ async def test_tune_delete_unfiles_a_held_parent_and_keeps_its_loops(
     assert (row["deleted_at"], row["tune_id"]) == (None, None)
 
 
-async def test_piece_beyond_its_split_size_is_refused(client, auth_headers, verify_session) -> None:
+async def test_piece_beyond_its_split_size_is_refused(
+    client, premium_headers, verify_session
+) -> None:
     parent, split = uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent, split_id=split, split_size=2)
     [first] = await push(
         client, headers, recording(uid(), T1, split_from_id=parent, created_by_split_id=split)
@@ -1461,9 +1469,9 @@ async def _split_parent(client, headers, verify_session) -> tuple[str, str]:
 
 
 async def test_push_without_split_columns_keeps_the_stored_split_and_trim(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     parent, split = await _split_parent(client, headers, verify_session)
     [result] = await push(client, headers, recording(parent, T2, label="Renamed"))
     assert result["status"] == "applied"
@@ -1474,9 +1482,9 @@ async def test_push_without_split_columns_keeps_the_stored_split_and_trim(
 
 
 async def test_push_never_widens_a_split_parent_past_its_pieces(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     parent, split = await _split_parent(client, headers, verify_session)
     [result] = await push(
         client,
@@ -1490,10 +1498,10 @@ async def test_push_never_widens_a_split_parent_past_its_pieces(
 @pytest.mark.parametrize("premium", [True, False], ids=["premium", "free"])
 @pytest.mark.parametrize("split_first", [True, False], ids=["split first", "edit first"])
 async def test_a_split_and_a_newer_edit_without_it_agree_in_either_order(
-    client, auth_headers, verify_session, settings, *, split_first: bool, premium: bool
+    client, premium_headers, verify_session, settings, *, split_first: bool, premium: bool
 ) -> None:
     parent, piece, split, loop = uid(), uid(), split_uid(T0), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     # A loop that runs past where the split's first piece begins.
     await push(
@@ -1509,10 +1517,8 @@ async def test_a_split_and_a_newer_edit_without_it_agree_in_either_order(
             color=2,
         ),
     )
-    unsplit = await verify_session.get(Recording, uuid.UUID(parent))
-    unsplit_trim = (unsplit.trim_start_ms, unsplit.trim_end_ms)
     if not premium:
-        await end_trial(client, headers, verify_session, settings)
+        await end_premium(client, headers, verify_session, settings)
     split_push = [
         recording(
             parent, T1, split_id=split, split_size=2, trim_start_ms=1_000, trim_end_ms=60_000
@@ -1545,16 +1551,16 @@ async def test_a_split_and_a_newer_edit_without_it_agree_in_either_order(
         assert "split" in await _job_kinds(verify_session, parent)
     else:
         assert (stored.split_id, stored.split_size) == (None, None)
-        assert (stored.trim_start_ms, stored.trim_end_ms) == unsplit_trim
+        assert (stored.trim_start_ms, stored.trim_end_ms) == (0, 120_000)
         assert (stored_loop.start_ms, stored_loop.end_ms) == (50_000, 80_000)
 
 
 @pytest.mark.parametrize("split_first", [True, False], ids=["split first", "delete first"])
 async def test_a_split_and_a_tune_delete_that_named_its_parent_agree_in_either_order(
-    client, auth_headers, verify_session, *, split_first: bool
+    client, premium_headers, verify_session, *, split_first: bool
 ) -> None:
     parent, piece, split, tune = uid(), uid(), split_uid(T0), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Gone"))
     await _ready_parent(client, headers, verify_session, parent, tune_id=tune)
     tune_delete = change("tunes", tune, T1, op="delete")
@@ -1602,11 +1608,11 @@ async def test_a_split_and_a_tune_delete_that_named_its_parent_agree_in_either_o
 
 
 async def test_a_split_older_than_the_stored_one_never_revives_a_tune_deleted_parent(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, tune = uid(), uid()
     stored_split, older_split = split_uid(T0), split_uid(T0 - timedelta(minutes=1))
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Gone"))
     await _ready_parent(
         client, headers, verify_session, parent, tune_id=tune, split_id=stored_split, split_size=2
@@ -1629,11 +1635,11 @@ async def test_a_split_older_than_the_stored_one_never_revives_a_tune_deleted_pa
 
 @pytest.mark.parametrize("split_first", [True, False], ids=["split first", "delete first"])
 async def test_a_split_reaching_a_parent_its_tune_delete_removed_ignores_the_quota(
-    client, app, auth_headers, verify_session, *, split_first: bool
+    client, app, premium_headers, verify_session, *, split_first: bool
 ) -> None:
-    app.state.settings.trial_quota_bytes = 1000
+    app.state.settings.premium_quota_bytes = 1000
     parent, piece, split, tune, other = uid(), uid(), split_uid(T0), uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Gone"), recording(other))
     await _ready_parent(client, headers, verify_session, parent, tune_id=tune, playback_bytes=800)
     await verify_session.execute(
@@ -1665,10 +1671,10 @@ async def test_a_split_reaching_a_parent_its_tune_delete_removed_ignores_the_quo
     ],
 )
 async def test_a_newer_split_revives_a_removed_failed_parent_but_not_a_purged_one(
-    client, auth_headers, verify_session, state: str, *, revived: bool
+    client, premium_headers, verify_session, state: str, *, revived: bool
 ) -> None:
     parent, piece, split, tune = uid(), uid(), split_uid(T0), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Gone"))
     await _ready_parent(client, headers, verify_session, parent, tune_id=tune)
     tune_delete = change("tunes", tune, T1, op="delete")
@@ -1706,10 +1712,10 @@ async def test_a_newer_split_revives_a_removed_failed_parent_but_not_a_purged_on
     ids=["tune delete", "own delete", "tune delete then own delete"],
 )
 async def test_a_new_piece_revives_only_a_parent_a_tune_delete_removed(
-    client, auth_headers, verify_session, *, by_tune_delete: bool, own_delete_at: datetime | None
+    client, premium_headers, verify_session, *, by_tune_delete: bool, own_delete_at: datetime | None
 ) -> None:
     parent, piece, tune = uid(), uid(), uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, change("tunes", tune, T0, title="Gone"))
     await _ready_parent(client, headers, verify_session, parent, tune_id=tune)
     if by_tune_delete:
@@ -1734,8 +1740,8 @@ async def test_a_new_piece_revives_only_a_parent_a_tune_delete_removed(
         assert (stored.deleted_at, stored.tune_id) == (own_delete_at, uuid.UUID(tune))
 
 
-async def test_push_may_narrow_a_split_parent(client, auth_headers, verify_session) -> None:
-    headers = auth_headers("user_a")
+async def test_push_may_narrow_a_split_parent(client, premium_headers, verify_session) -> None:
+    headers = await premium_headers("user_a")
     parent, split = await _split_parent(client, headers, verify_session)
     [result] = await push(
         client,
@@ -1748,9 +1754,9 @@ async def test_push_may_narrow_a_split_parent(client, auth_headers, verify_sessi
 
 
 async def test_push_with_a_new_split_id_applies_the_new_split(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     parent, _ = await _split_parent(client, headers, verify_session)
     again = split_uid(T2)
     [result] = await push(
@@ -1767,10 +1773,10 @@ async def test_push_with_a_new_split_id_applies_the_new_split(
 
 
 async def test_piece_before_its_parents_split_waits_then_queues_the_split(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     [result] = await push(
         client,
@@ -1815,11 +1821,11 @@ async def _push_piece(client, headers, parent: str, split: str) -> str:
     ],
 )
 async def test_a_parent_holds_at_most_one_split_of_unfinished_pieces(
-    client, auth_headers, verify_session, monkeypatch, one_split, parent_has_split, third
+    client, premium_headers, verify_session, monkeypatch, one_split, parent_has_split, third
 ) -> None:
     monkeypatch.setattr(rules, "MAX_SPLIT_PIECES", 3)
     parent, split = uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     reasons = []
     for n in range(3):
@@ -1834,11 +1840,11 @@ async def test_a_parent_holds_at_most_one_split_of_unfinished_pieces(
 
 
 async def test_a_parent_holds_a_bounded_number_of_replaced_pieces(
-    client, auth_headers, verify_session, monkeypatch
+    client, premium_headers, verify_session, monkeypatch
 ) -> None:
     monkeypatch.setattr(rules, "MAX_SPLIT_PIECES", 3)
     parent = uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(
         client, headers, verify_session, parent, split_id=split_uid(T0), split_size=2
     )
@@ -1847,11 +1853,11 @@ async def test_a_parent_holds_a_bounded_number_of_replaced_pieces(
 
 
 async def test_cut_pieces_leave_room_for_another_split(
-    client, auth_headers, verify_session, monkeypatch
+    client, premium_headers, verify_session, monkeypatch
 ) -> None:
     monkeypatch.setattr(rules, "MAX_SPLIT_PIECES", 3)
     parent = uid()
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent)
     for _ in range(2):
         await _push_piece(client, headers, parent, uid())
@@ -1863,10 +1869,10 @@ async def test_cut_pieces_leave_room_for_another_split(
 
 
 async def test_deleting_a_failed_piece_lets_the_sweep_queue_the_parent_split_job(
-    client, auth_headers, verify_session, engine
+    client, premium_headers, verify_session, engine
 ) -> None:
     parent, piece, split = uid(), uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await _ready_parent(client, headers, verify_session, parent, split_id=split, split_size=2)
     await push(
         client, headers, recording(piece, T1, split_from_id=parent, created_by_split_id=split)
@@ -1885,10 +1891,10 @@ async def test_deleting_a_failed_piece_lets_the_sweep_queue_the_parent_split_job
 
 
 async def test_pull_returns_split_completion_and_push_cannot_write_it(
-    client, auth_headers, verify_session
+    client, premium_headers, verify_session
 ) -> None:
     parent, split = uid(), split_uid(T0)
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     await push(client, headers, recording(parent))
     await push(client, headers, recording(parent, T1, split_id=split, split_size=2))
     [ignored] = await push(client, headers, recording(parent, T2, split_completed_id=split))

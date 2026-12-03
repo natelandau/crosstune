@@ -304,7 +304,7 @@ import Testing
                 Recording(id: recordingID, createdAt: noon, tuneID: tuneID, source: "microphone", addedAt: noon),
                 at: noon)
             try RecordingFile(id: recordingID, localState: .captured, updatedAt: noon).insert(writer.db)
-            try writer.keepLocalUntilSubscribed([recordingID])
+            try writer.addLocalOnlyRows([recordingID])
         }
 
         let deleteTime = later(60 * 60 * 1000)

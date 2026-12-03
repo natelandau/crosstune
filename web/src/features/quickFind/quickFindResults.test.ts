@@ -31,7 +31,7 @@ const lists = [
 
 const recordings: RecordingView[] = [
   {
-    recording: recordingRow('r1', { label: 'Porch take' }),
+    recording: recordingRow('r1', { label: 'Porch recording' }),
     file: undefined,
     tuneId: null,
     tuneTitle: null,
@@ -106,7 +106,7 @@ describe('rankResults', () => {
       name: `Reel set ${i}`,
     }))
     const manyRecordings: RecordingView[] = Array.from({ length: count }, (_, i) => ({
-      recording: recordingRow(`r${i}`, { label: `Reel take ${i}` }),
+      recording: recordingRow(`r${i}`, { label: `Reel recording ${i}` }),
       file: undefined,
       tuneId: null,
       tuneTitle: null,

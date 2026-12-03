@@ -119,6 +119,10 @@ package struct ChipMenu<Items: View, Label: View>: View {
     private let items: Items
     private let label: Label
 
+    #if !os(macOS)
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
+
     package init(
         isSet: Bool, purpose: Purpose = .filter, @ViewBuilder items: () -> Items, @ViewBuilder label: () -> Label
     ) {
@@ -156,7 +160,8 @@ package struct ChipMenu<Items: View, Label: View>: View {
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(ChipButtonStyle(kind: kind, color: nil, labelColor: nil))
-            .fixedSize()
+            // Left free to narrow at the sizes where the label wraps.
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
         #endif
     }
 }
@@ -224,7 +229,13 @@ package struct ChipLabel: View {
                 Image(systemName: systemImage)
                     .font(PageStyle.secondary)
                     .foregroundStyle(.textSecondary)
-                Text(text).contentMask()
+                #if os(macOS)
+                    // The Mac chip's height is fixed, so its own one-line limit must reach the name.
+                    Text(text).contentMask()
+                #else
+                    // Past a row's limit the capsule's round ends would leave letters outside the fill.
+                    Text(text).contentMask().rowLineLimit(.person)
+                #endif
             }
         } else {
             #if os(macOS)
@@ -308,13 +319,18 @@ package struct ChipLabel: View {
 
         private var wraps: Bool { dynamicTypeSize.isAccessibilitySize && !isCompact }
 
+        private var isMenu: Bool {
+            if case .menu = kind { true } else { false }
+        }
+
         var body: some View {
             HStack(spacing: spacing(6)) {
-                // A long value wraps at the accessibility sizes rather than truncating. A compact
-                // chip sits in a line of row metadata and stays on one line.
+                // A long value wraps at the accessibility sizes rather than truncating or running
+                // past the column. A compact chip sits in a line of row metadata and stays on one
+                // line.
                 content
                     .lineLimit(wraps ? nil : 1)
-                    .fixedSize(horizontal: kind != .removable || isCompact, vertical: !isCompact)
+                    .fixedSize(horizontal: isCompact || (kind != .removable && !wraps), vertical: !isCompact)
                 if case .menu = kind {
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                 }
@@ -325,7 +341,10 @@ package struct ChipLabel: View {
             .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
             .tabularDigits(tabularDigits)
             .foregroundStyle(disabled ? Palette.onDisabled : text)
-            .padding(.horizontal, spacing(isCompact ? 8 : 14))
+            .padding(.leading, spacing(isCompact ? 8 : 14))
+            // A menu's chevron sits at the capsule's widest point, so where the value wraps it can go
+            // nearer the edge and leave a long word more room.
+            .padding(.trailing, spacing(isCompact ? 8 : wraps && isMenu ? 6 : 14))
             .padding(.vertical, isCompact ? 0 : spacing.chipVertical)
             .frame(minHeight: isCompact ? compactHeight : nil)
             .background(disabled ? AnyShapeStyle(.clear) : fill, in: .capsule)

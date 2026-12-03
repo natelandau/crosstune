@@ -1,6 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { scansOpen } from '../../billing/plan'
-import { usePlanOrUnknown } from '../../billing/usePlan'
 import { createSharedLiveQuery } from '../../db/sharedLiveQuery'
 import { useDb } from '../../db/DbProvider'
 import { sortScans, type ScanFile } from '../../db/scans'
@@ -33,12 +31,6 @@ const useTunesWithScansQuery = createSharedLiveQuery(async (db): Promise<Readonl
 })
 
 const NO_TUNES: ReadonlySet<string> = new Set()
-
-/** Whether the plan opens scans. A failed entitlements read counts as unknown, which opens them,
- * so it never takes a screen of tunes down; the server still enforces. */
-export function useScansOpen(): boolean {
-  return scansOpen(usePlanOrUnknown())
-}
 
 /** The ids of every tune with a live scan, read once for a whole screen of tune rows. */
 export function useTunesWithScans(): ReadonlySet<string> {

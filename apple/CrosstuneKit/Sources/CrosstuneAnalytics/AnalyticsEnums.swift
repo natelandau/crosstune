@@ -277,7 +277,7 @@ public enum AssistiveTechnology: String, CaseIterable, Sendable {
     case boldText = "bold_text"
 }
 
-/// What Premium holds that a free account tapped.
+/// What the Plan sheet or overlay showed for.
 public enum PremiumReason: String, CaseIterable, Sendable {
     case recordings
     case scans
@@ -295,23 +295,16 @@ public enum PremiumEntry: String, CaseIterable, Sendable {
     case scan
     case addScan = "add_scan"
     case planGroup = "plan_group"
-    case trialReminder = "trial_reminder"
-    case trialEnded = "trial_ended"
     case linkRecordings = "link_recordings"
     case share
+    case recordingSaved = "recording_saved"
 }
 
-/// How the Plan sheet showed: a sheet that closes, or an overlay on a page that needs Premium.
+/// How the Plan sheet showed: a sheet that closes, or an overlay on the page of a recording that the
+/// plan holds back.
 public enum PremiumPresentation: String, CaseIterable, Sendable {
     case sheet
     case overlay
-}
-
-/// A one-time plan notice, named as the API names it.
-public enum NoticeKind: String, CaseIterable, Sendable {
-    case firstRecording = "first_recording"
-    case trialReminder = "trial_reminder"
-    case trialEnded = "trial_ended"
 }
 
 /// The billing period of a Premium purchase.

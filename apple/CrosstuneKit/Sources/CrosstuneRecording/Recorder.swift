@@ -198,9 +198,6 @@ public final class Recorder {
             sizeCap = cap.map { Int64(Double($0) * Self.sizeLimitFraction) }
             endedEarly = nil
             elapsed = 0
-            inputLevels.removeAll()
-            levels = []
-            levelCount = 0
             resumeAvailable = false
             state = .recording
         } catch {
@@ -381,6 +378,10 @@ public final class Recorder {
     private func reset(_ recordingID: String) {
         capture = nil
         Self.active.remove(recordingID)
+        // Cleared here, not at the next start, which shows the waveform before the microphone is on.
+        inputLevels.removeAll()
+        levels = []
+        levelCount = 0
         resumeAvailable = false
         state = .idle
     }

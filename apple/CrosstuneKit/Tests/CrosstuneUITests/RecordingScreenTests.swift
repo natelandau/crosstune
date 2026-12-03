@@ -500,25 +500,34 @@ private final class Writes {
         #expect(
             RecordingMenuItem.items(
                 pinned: true, goesToTune: true, trimDisabledReason: RecordingScreenText.trimBusy,
-                exportDisabledReason: nil) == [
+                exportDisabledReason: nil, splits: true) == [
                     .pin(pinned: true), .goToTune, .trim(disabledReason: RecordingScreenText.trimBusy),
                     .split(disabledReason: nil),
                 ] + exportItems() + [.delete(disabledReason: nil)])
         #expect(RecordingMenuItem.delete(disabledReason: nil).label == RecordingRowActions.delete)
     }
 
-    /// A plan that stops recordings playing leaves out every editing item, and still exports.
-    @Test func aFreePlansMoreMenuHoldsNoEditingItemButKeepsExportAndDelete() {
+    @Test func aMenuWithoutSplitKeepsTheOtherEditingItems() {
         #expect(
             RecordingMenuItem.items(
-                pinned: false, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, edits: false)
+                pinned: false, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, splits: false)
+                == [.pin(pinned: false), .goToTune, .trim(disabledReason: nil)] + exportItems()
+                + [.delete(disabledReason: nil)])
+    }
+
+    /// A recording the plan holds back has no editing item, and still exports.
+    @Test func aHeldBackRecordingsMenuHoldsNoEditingItemButKeepsExportAndDelete() {
+        #expect(
+            RecordingMenuItem.items(
+                pinned: false, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, edits: false,
+                splits: true)
                 == [.goToTune] + exportItems() + [.delete(disabledReason: nil)])
     }
 
     @Test func theExportItemsShowWhyTheyCannotRunNow() {
         let items = RecordingMenuItem.items(
             pinned: nil, goesToTune: false, trimDisabledReason: nil,
-            exportDisabledReason: RecordingExportText.capturing)
+            exportDisabledReason: RecordingExportText.capturing, splits: true)
         let exports = items.filter(\.sharesOrExports)
         #expect(exports == exportItems(RecordingExportText.capturing))
         #expect(exports.allSatisfy { $0.disabledReason == RecordingExportText.capturing })
@@ -549,7 +558,8 @@ private final class Writes {
         #expect(open.label == RecordingRowActions.openOn("Slippery-Hill"))
         #expect(
             RecordingMenuItem.items(
-                pinned: true, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, openOrigin: open)
+                pinned: true, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, openOrigin: open,
+                splits: true)
                 == [.pin(pinned: true), .goToTune, open, .trim(disabledReason: nil), .split(disabledReason: nil)]
                 + exportItems() + [.delete(disabledReason: nil)])
         #expect(RecordingMenuItem.openOrigin(for: imported("javascript:alert(1)")) == nil)

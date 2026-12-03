@@ -1,5 +1,5 @@
 {
-  "description": "A pulled recording that supersedes a queued upsert kept local until subscribed removes the entry and releases the hold, since the server already has the row.",
+  "description": "A pulled recording that supersedes the queued upsert of a held recording removes the entry and releases the hold, since the server already has the row.",
   "input": {
     "local": {
       "rows": {

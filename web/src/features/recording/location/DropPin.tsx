@@ -112,6 +112,7 @@ export function DropPin({
           variant="primary"
           label={USE_THIS_SPOT}
           fullWidth
+          size="large"
           isDisabled={!point}
           onPress={pick}
         />

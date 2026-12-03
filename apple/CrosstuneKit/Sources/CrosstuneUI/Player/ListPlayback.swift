@@ -256,8 +256,10 @@ public final class ListPlayback: PlayerQueue {
         }
     }
 
-    public func playerCouldNotPlay() {
+    public func playerCouldNotPlay(wasPaused: Bool) {
         guard isActive, isSettled else { return }
+        // The player's own pause never reaches the intent, which the skip carries on.
+        if wasPaused { playIntended = false }
         skip()
     }
 

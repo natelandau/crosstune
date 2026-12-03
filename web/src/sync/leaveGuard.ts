@@ -1,7 +1,10 @@
 import { liveQuery } from 'dexie'
+import { getLocalOnlyRows, getStorage, type StorageUsage } from '../db/meta'
+import { pendingByRow } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
+import { rowKey } from '../db/types'
 import { clamp, MAX_TIMER_MS } from '../math'
-import { isLiveHandoff, pageWouldUpload, readUploadQueue } from './transfers'
+import { isLiveHandoff, pageWouldUpload, readUploads, type RecordingUpload } from './transfers'
 
 interface Evaluation {
   waiting: boolean
@@ -9,17 +12,38 @@ interface Evaluation {
   wakeAt: number | null
 }
 
+/** The files that upload as soon as they can: the server has accepted the recording, or its change
+ * is queued and not held. A held or refused recording can wait for days, so it never asks. */
+function readWaitingUploads(
+  db: CrosstuneDb,
+): Promise<{ uploads: RecordingUpload[]; storage: StorageUsage | null }> {
+  // One read, so a push that lands midway never makes a recording look refused.
+  const tables = [db.recordings, db.recording_files, db.outbox, db.meta]
+  return db.transaction('r', tables, async () => {
+    const files = await readUploads(db, ['captured', 'uploading'])
+    if (files.length === 0) return { uploads: [], storage: null }
+    const held = await getLocalOnlyRows(db)
+    const queued = await pendingByRow(db, ['recordings'])
+    const uploads = files.filter(
+      ({ row }) =>
+        !row.deleted_at &&
+        (row.server_seq > 0 ||
+          (queued.get(rowKey('recordings', row.id))?.op === 'upsert' && !held.has(row.id))),
+    )
+    return { uploads, storage: await getStorage(db) }
+  })
+}
+
 async function evaluate(db: CrosstuneDb, isOnline: () => boolean): Promise<Evaluation> {
   if (!isOnline()) return { waiting: false, wakeAt: null }
-  const queue = await readUploadQueue(db, ['captured', 'uploading'])
-  if (!queue) return { waiting: false, wakeAt: null }
+  const { uploads, storage } = await readWaitingUploads(db)
   const nowMs = Date.now()
   let waiting = false
   let wakeAt: number | null = null
-  for (const [i, file] of queue.files.entries()) {
+  for (const { file, row } of uploads) {
     // A live hand-off belongs to the worker, which finishes it with the tab closed.
     if (isLiveHandoff(file, nowMs)) wakeAt = Math.min(wakeAt ?? Infinity, file.handoff.expires_at)
-    else if (pageWouldUpload(queue.rows[i], file, queue.storage, nowMs)) waiting = true
+    else if (pageWouldUpload(row, file, storage, nowMs)) waiting = true
   }
   return { waiting, wakeAt }
 }

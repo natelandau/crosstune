@@ -5,7 +5,7 @@ import type { RecordingFile } from '../../db/recordings'
 import { destination } from '../../layout/destinations'
 import { recordingPath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
-import { entitlementRow, recordingFile, recordingRow } from '../../test/rows'
+import { entitlementRow, oldestRecordings, recordingFile, recordingRow } from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
 import { CANCEL } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
@@ -64,6 +64,7 @@ async function mount(
 ) {
   const db = openTestDb()
   await db.entitlements.put(entitlementRow())
+  await db.recordings.bulkPut(oldestRecordings())
   await db.recordings.put(
     recordingRow('rA', { label: 'Jam', state: file ? 'pending_upload' : 'ready' }),
   )

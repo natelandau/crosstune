@@ -93,6 +93,7 @@ function ReaderSurface({
                 variant="secondary"
                 label={EDIT_LYRICS}
                 fullWidth
+                size="large"
                 onPress={() => reader.setEditing(true)}
               />
             </div>

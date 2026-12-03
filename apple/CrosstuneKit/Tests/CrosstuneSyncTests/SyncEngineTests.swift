@@ -727,12 +727,12 @@ import Testing
 
     // MARK: Plan
 
-    func putRecording(_ id: String) async throws {
+    func putRecording(_ id: String, createdAt: Timestamp = noon, splitFromID: String? = nil) async throws {
         try await store.write { writer in
             try writer.put(
                 Recording(
-                    id: id, createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon,
-                    state: "pending_upload"), at: noon)
+                    id: id, createdAt: createdAt, tuneID: nil, source: "microphone", addedAt: noon,
+                    state: "pending_upload", splitFromID: splitFromID), at: noon)
         }
     }
 
@@ -740,11 +740,11 @@ import Testing
         try await store.read { db in try StoreWriter.localOnlyRows(in: db) }
     }
 
-    @Test func aFreePlanLeavesALocalOnlyRecordingOutButSendsItsDelete() async throws {
-        try await storeEntitlement(store, source: nil)
+    @Test func aFreePlanWithNoRoomLeavesALocalOnlyRecordingOutButSendsItsDelete() async throws {
+        try await storeEntitlement(store, source: nil, freeRecordingLimit: 0)
         let tune = try await createTune(store, title: "X")
         try await putRecording("r1")
-        try await store.write { writer in try writer.keepLocalUntilSubscribed(["r1"]) }
+        try await store.write { writer in try writer.addLocalOnlyRows(["r1"]) }
         let engine = engine()
 
         await engine.sync()
@@ -768,7 +768,7 @@ import Testing
         // Ended by the real clock, but not by the engine's.
         try await storeEntitlement(store, source: "trial", expiresAt: later(3_600_000))
         try await putRecording("r1")
-        try await store.write { writer in try writer.keepLocalUntilSubscribed(["r1"]) }
+        try await store.write { writer in try writer.addLocalOnlyRows(["r1"]) }
         api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
         let engine = engine(now: { noon.date })
 
@@ -784,7 +784,7 @@ import Testing
         try await storeEntitlement(store, source: nil)
         try await putRecording("r1")
         try await store.write { writer in
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
             try writer.tombstone(Recording.self, id: "r1", at: later(1_000))
         }
         api.respondToPush = { changes in
@@ -855,12 +855,12 @@ import Testing
         #expect(try await localOnlyRows().isEmpty)
     }
 
-    @Test func aFreePlanLeavesALocalOnlyRecordingsLoopOut() async throws {
-        try await storeEntitlement(store, source: nil)
+    @Test func aFreePlanWithNoRoomLeavesALocalOnlyRecordingsLoopOut() async throws {
+        try await storeEntitlement(store, source: nil, freeRecordingLimit: 0)
         let tune = try await createTune(store, title: "X")
         try await putRecording("r1")
         try await putLoop("l1", on: "r1")
-        try await store.write { writer in try writer.keepLocalUntilSubscribed(["r1"]) }
+        try await store.write { writer in try writer.addLocalOnlyRows(["r1"]) }
 
         await engine().sync()
 
@@ -880,7 +880,7 @@ import Testing
         }
     }
 
-    /// Refuses every recording as Premium only and every row that names one as missing it.
+    /// Refuses every recording for the free plan and every row that names one as missing it.
     func refuseRecordingsAndTheirRows() {
         api.respondToPush = { changes in
             changes.map { change in
@@ -927,7 +927,7 @@ import Testing
         try await putRecording("r1")
         try await recordPlay(store, id: "e1")
         try await store.write { writer in
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
             try writer.tombstone(Recording.self, id: "r1", at: later(1_000))
         }
         api.respondToPush = { changes in
@@ -953,7 +953,7 @@ import Testing
         try await putRecording("r1")
         try await recordPlay(store, id: "e1")
         try await store.write { writer in
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
             try writer.tombstone(Recording.self, id: "r1", at: later(1_000), enqueueDelete: false)
         }
         refuseRecordingsAndTheirRows()
@@ -982,91 +982,121 @@ import Testing
         #expect(try await localOnlyRows() == ["r1"])
     }
 
-    // MARK: Seen notices
-
-    @Test func postsASeenNoticeOnceAndDropsItOnceThePulledRowCarriesIt() async throws {
-        try await storeEntitlement(store, source: "trial", expiresAt: later(86_400_000))
-        try await store.write { writer in try writer.markNoticeSeen(.firstRecording) }
-        api.pullQueue = [
-            PullPage(
-                rows: [
-                    PulledRow(table: .entitlements, row: serverEntitlement(serverSeq: 5, recordingNoticeSeen: true))
-                ],
-                nextSince: 5, hasMore: false)
-        ]
-        let engine = engine()
-
-        await engine.sync()
-        #expect(api.noticeRequests == [.firstRecording])
-
-        await engine.sync()
-        #expect(api.noticeRequests == [.firstRecording])
-        #expect(try await store.seenNotices().isEmpty)
-        #expect(engine.status == .idle)
+    /// What a free plan with five places holds, and what one run of single-change pushes does.
+    struct SendingRoomCase: CustomTestStringConvertible, Sendable {
+        let testDescription: String
+        let accepted: Int
+        /// The new recordings in queue order, each with its place in creation order.
+        let queued: [(id: String, age: Int64)]
+        var deletesAccepted = false
+        let held: [String]
+        var refused: Set<String> = []
+        let sent: [String]
+        let stillHeld: Set<String>
     }
 
-    @Test func anAuthFailureFromANoticePostEndsTheRun() async throws {
-        try await storeEntitlement(store, source: "trial", expiresAt: later(86_400_000))
-        try await store.write { writer in try writer.markNoticeSeen(.trialReminder) }
-        api.noticeFailure = APIStatusError(status: 401)
-        let engine = engine()
+    @Test(arguments: [
+        SendingRoomCase(
+            testDescription: "a delete queued here opens room", accepted: 5, queued: [("held", 11)],
+            deletesAccepted: true, held: ["held"], sent: ["held", "r1"], stillHeld: []),
+        SendingRoomCase(
+            testDescription: "a new recording sent earlier takes the place", accepted: 4,
+            queued: [("new", 12), ("held", 11)], held: ["held"], sent: ["new"], stillHeld: ["held"]),
+        SendingRoomCase(
+            testDescription: "one refused again is sent once and no newer one passes it", accepted: 4,
+            queued: [("held", 11), ("newer", 12)], held: ["held", "newer"], refused: ["held"], sent: ["held"],
+            stillHeld: ["held", "newer"]),
+    ])
+    func aFreePlanSendsTheHeldRecordingsThatFit(room: SendingRoomCase) async throws {
+        try await storeEntitlement(store, source: nil)
+        try await storeAcceptedRecordings(store, count: room.accepted)
+        for (id, age) in room.queued { try await putRecording(id, createdAt: later(age)) }
+        try await store.write { writer in
+            try writer.addLocalOnlyRows(room.held)
+            if room.deletesAccepted { try writer.tombstone(Recording.self, id: "r1") }
+        }
+        api.respondToPush = { changes in
+            changes.map { room.refused.contains($0.id) ? FakeSyncAPI.refusedForPlan($0) : FakeSyncAPI.applied($0) }
+        }
 
-        await engine.sync()
+        await engine(batchSize: 1).sync()
 
-        #expect(api.noticeRequests == [.trialReminder])
-        #expect(engine.status == .unauthorized)
-        #expect(api.pulls.isEmpty)
-        #expect(engine.lastSyncedAt == nil)
-        engine.stop()
+        #expect(api.pushes.flatMap { $0.map(\.id) } == room.sent)
+        #expect(try await localOnlyRows() == room.stillHeld)
     }
 
-    @Test func aNoticePostRefusedForGoodStaysSeenAndIsNeverSentAgain() async throws {
-        try await storeEntitlement(store, source: "trial", expiresAt: later(86_400_000))
-        try await store.write { writer in try writer.markNoticeSeen(.trialReminder) }
-        api.noticeFailure = APIStatusError(status: 422)
-        let engine = engine()
-
-        await engine.sync()
-        #expect(engine.status == .idle)
-        await engine.sync()
-
-        #expect(api.noticeRequests == [.trialReminder])
-        #expect(try await store.seenNotices() == [.trialReminder])
+    /// Fills a free plan's five places, holds a recording past them, and queues `pages` for the next
+    /// pull.
+    func holdRecording(splitFromID: String? = nil, pulling pages: [PullPage]) async throws {
+        try await storeEntitlement(store, source: nil)
+        try await storeAcceptedRecordings(store, count: 5)
+        try await putRecording("held", createdAt: later(11), splitFromID: splitFromID)
+        try await store.write { writer in try writer.addLocalOnlyRows(["held"]) }
+        api.pullQueue = pages
     }
 
-    @Test func aNoticeRefusalThatArrivesAfterAStopIsNotStored() async throws {
-        try await storeEntitlement(store, source: "trial", expiresAt: later(86_400_000))
-        try await store.write { writer in try writer.markNoticeSeen(.trialReminder) }
-        api.noticeFailure = APIStatusError(status: 422)
-        let engine = engine()
-        api.onNotice = { engine.stop() }
+    /// The purchase flow asks for one sync, which pushes before its pull brings the grant.
+    @Test(
+        arguments: [
+            (source: "comp", splitFromID: nil), (source: "apple", splitFromID: "r1"),
+        ] as [(String, String?)])
+    func aPulledGrantThatFreesAHeldRecordingStartsOneMoreRun(source: String, splitFromID: String?) async throws {
+        try await holdRecording(splitFromID: splitFromID, pulling: [pulledPage(pulledEntitlement(source: source))])
+        let edited = try await createTune(store, title: "X")
+        var pullsBeforePush: [Int] = []
+        api.respondToPush = { [api] changes in
+            pullsBeforePush.append(api.pulls.count)
+            return changes.map(FakeSyncAPI.applied)
+        }
 
-        await engine.sync()
-        #expect(api.pulls.isEmpty)
+        await engine().sync()
 
-        api.onNotice = {}
-        api.noticeFailure = nil
-        engine.resume()
-        await engine.sync()
-        #expect(api.noticeRequests == [.trialReminder, .trialReminder])
+        #expect(api.pushes.map { $0.contains { $0.id == edited.id } } == [true, false])
+        #expect(api.pushes.map { $0.contains { $0.id == "held" } } == [false, true])
+        #expect(pullsBeforePush == [0, 1])
+        #expect(api.pulls == [0, 10])
+        #expect(try await localOnlyRows().isEmpty)
     }
 
-    @Test func aFailedNoticePostLeavesTheSyncCleanAndRetriesOnTheNext() async throws {
-        try await storeEntitlement(store, source: "trial", expiresAt: later(86_400_000))
-        try await store.write { writer in try writer.markNoticeSeen(.trialReminder) }
-        api.noticeFailure = APIStatusError(status: 500)
+    @Test func aHeldRecordingRefusedAgainStartsNoOtherRun() async throws {
+        try await holdRecording(pulling: [pulledPage(pulledEntitlement(source: "comp"))])
         let engine = engine()
+        api.respondToPush = { [api, weak engine] changes in
+            // Ends runs that would otherwise follow each other forever, so the counts below fail.
+            if api.pushes.count > 3 { engine?.stop() }
+            return changes.map(FakeSyncAPI.refusedForPlan)
+        }
 
         await engine.sync()
-        #expect(api.noticeRequests == [.trialReminder])
-        #expect(engine.status == .idle)
-        #expect(engine.lastSyncedAt != nil)
+
+        // The pull frees it, and the run that follows sends it and ends.
+        #expect(api.pushes.map { $0.map(\.id) } == [["held"]])
+        #expect(api.pulls == [0, 10])
+
+        // Refused in this run too, it could be sent before the pull as well as after it.
+        api.pullQueue = [pulledPage(pulledRecordingDelete(id: "r1"), nextSince: 11)]
+        await engine.sync()
+
+        #expect(api.pushes.count == 2)
+        #expect(api.pulls == [0, 10, 10])
+        #expect(try await localOnlyRows() == ["held"])
+    }
+
+    /// A held piece waits for Premium, so the rows are still judged after the pull.
+    @Test(arguments: [nil, "refused"])
+    func aPullThatFreesNoHeldRecordingStartsNoOtherRun(heldDuringPull: String?) async throws {
+        try await holdRecording(
+            splitFromID: "r2", pulling: [pulledPage(pulledRecordingDelete(id: "r1"))])
+        api.onPull = { [api] in
+            guard let heldDuringPull, api.pulls.isEmpty else { return }
+            try await putRecording(heldDuringPull, createdAt: later(12))
+            try await store.write { writer in try writer.addLocalOnlyRows([heldDuringPull]) }
+        }
+
+        await engine().sync()
+
+        #expect(api.pushes.isEmpty)
         #expect(api.pulls == [0])
-        #expect(try await store.seenNotices() == [.trialReminder])
-
-        api.noticeFailure = nil
-        await engine.sync()
-        #expect(api.noticeRequests == [.trialReminder, .trialReminder])
     }
 }
 

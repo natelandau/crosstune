@@ -125,9 +125,9 @@ files, never here.
 | `tint-subtle`                                                                 | A hover on a row or plain control; the playing row                                                          |                                                             |
 | `tint`                                                                        | Selection, the current item, a set filter, a tinted control                                                 |                                                             |
 | `tint-strong`                                                                 | A hover on a tint; the strongest step an accent label can sit on                                            |                                                             |
-| `tint-strongest`                                                              | A tinted control's hover, a ring                                                                            | An accent label                                             |
+| `tint-strongest`                                                              | A tinted control's hover                                                                                    | An accent label                                             |
 | `on-tint`                                                                     | A label on `tint-subtle`, `tint`, or `tint-strong`                                                          |                                                             |
-| `inverse-surface`, `on-inverse-surface`, `inverse-accent`                     | Tooltips and the undo banner: the other appearance's page, its text, its action                             |                                                             |
+| `inverse-surface`, `on-inverse-surface`, `inverse-accent`                     | Tooltips and a banner on the inverse surface: the other appearance's page, its text, its action             |                                                             |
 | `brand`, `on-brand`                                                           | The mark's T, the selected sidebar row's glyph, what marks Premium, the light warning fill; the label on it | Text in `brand`                                             |
 | `playhead`                                                                    | The playhead line and the dock scrubber's thumb; brand falls under 3:1 there in light                       | A loop or range handle                                      |
 | `brand-secondary`                                                             | The mark's C                                                                                                | The accent                                                  |
@@ -299,9 +299,10 @@ A role only one platform has is on that platform's page.
   deleting the extra items is opt-in, never the default action or the
   default button. The action that deletes them names them and their
   count.
-- Toast: only for Undo, or for an outcome that arrives after the musician
-  left the screen. One at a time, above the bottom chrome. A platform
-  page can replace it with system undo.
+- Toast: only for Undo, for an outcome that arrives after the musician
+  left the screen, or for an action that filled the last place on the
+  plan, with a button to the Plan sheet. One at a time, above the bottom
+  chrome. A platform page can replace it with system undo or a banner.
 - A gated control stays in place and answers a tap with the Plan sheet.
   A menu item the plan blocks is hidden.
 

@@ -292,14 +292,6 @@ describe.each(['light', 'dark'] as const)('tints in %s', (scheme) => {
     ['Premium check on its tint', '--text-primary', '--tint-strong', '--surface', 3],
     // A feature's icon tile, on the card its row sits on.
     ['feature icon on its tile', '--text-secondary', '--tint', '--surface', 3],
-    [
-      'trial card secondary text on its tint',
-      '--text-secondary',
-      '--tint',
-      '--page-background',
-      4.5,
-    ],
-    ['trial card text on its tint', '--text-primary', '--tint', '--page-background', 4.5],
     ['secondary text on a selected row', '--text-secondary', '--tint', '--page-background', 4.5],
     // A dimmed row, such as an archived tune, under each tint a row takes.
     ...(['--tint-subtle', '--tint'] as const).flatMap(

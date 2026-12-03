@@ -30,7 +30,7 @@ struct ListPlaybackWiring: ViewModifier {
                 store: store, access: player.appleMusic?.access ?? NoAppleMusic(),
                 online: { session?.hasNetwork ?? true },
                 playFirst: { choice.value ?? UserSettings.defaultPlayFirst },
-                recordingsPlay: { [player] in player.recordingsPlay })
+                playing: { [player] in player.playing })
         }
     }
 }

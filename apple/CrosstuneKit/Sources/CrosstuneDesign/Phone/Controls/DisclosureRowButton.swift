@@ -55,7 +55,7 @@ package struct DisclosureRowButton<Label: View>: View {
     /// The opens-more row's label and value: the value trails, just before the chevron.
     private struct MacDisclosureRowContentStyle: LabeledContentStyle {
         func makeBody(configuration: Configuration) -> some View {
-            MacFormRow(placement: .trailing) {
+            MacFormRow(placement: .trailing, wrapsLabelFirst: true) {
                 configuration.content
                     .font(MacStyle.body)
                     .monospacedDigit()

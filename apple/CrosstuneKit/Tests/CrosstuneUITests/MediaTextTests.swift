@@ -1,6 +1,7 @@
 import CrosstuneRecordingActivity
 import CrosstuneStore
 import CrosstuneSync
+import CrosstuneTestSupport
 import Foundation
 import Testing
 
@@ -89,16 +90,17 @@ struct RecordingTitleTests {
 struct RecordingMetaTests {
     @Test func namesNoSiteForAnImportedRecording() {
         let imported = recording(durationMs: 192_000, origin: "slippery_hill", source: "import")
-        #expect(RecordingText.meta(imported, file: file(.downloaded), dateInTitle: true) == ["3:12"])
+        #expect(RecordingText.meta(imported, file: file(.downloaded), splits: true, dateInTitle: true) == ["3:12"])
         #expect(
-            RecordingText.meta(imported, file: nil, offline: true) == ["3:12", SyncStatus.offlineLabel])
+            RecordingText.meta(imported, file: nil, splits: true, offline: true) == ["3:12", SyncStatus.offlineLabel])
         #expect(RecordingText.originLabel("own") == nil)
         #expect(RecordingText.originLabel("future_site") == LinkText.providerLabel("other"))
     }
 
     @Test func showsWhenARecordingWasAddedUnderDateAdded() {
         let year = recording(addedAt: "2026-10-04T15:00:00.000Z", recorded: ("1937-01-01T00:00:00.000Z", "year"))
-        let meta = RecordingText.meta(year, file: file(.downloaded), sort: .added, locale: locale, timeZone: utc)
+        let meta = RecordingText.meta(
+            year, file: file(.downloaded), splits: true, sort: .added, locale: locale, timeZone: utc)
         #expect(meta == ["0:42", "Added Oct 4, 2026"])
     }
 
@@ -106,88 +108,119 @@ struct RecordingMetaTests {
         let added = "2026-10-04T15:00:00.000Z"
         let month = recording(durationMs: nil, addedAt: added, recorded: ("1998-05-01T00:00:00.000Z", "month"))
         #expect(
-            RecordingText.meta(month, file: file(.downloaded), sort: .recorded, locale: locale, timeZone: utc) == [
-                "May 1998"
-            ])
+            RecordingText.meta(
+                month, file: file(.downloaded), splits: true, sort: .recorded, locale: locale, timeZone: utc) == [
+                    "May 1998"
+                ])
         let unknown = recording(durationMs: nil, addedAt: added, recorded: nil)
         #expect(
-            RecordingText.meta(unknown, file: file(.downloaded), sort: .recorded, locale: locale, timeZone: utc) == [
-                "Added Oct 4, 2026"
-            ])
+            RecordingText.meta(
+                unknown, file: file(.downloaded), splits: true, sort: .recorded, locale: locale, timeZone: utc) == [
+                    "Added Oct 4, 2026"
+                ])
     }
 
     @Test func keepsTheAddedDateUnderDateAddedWhenTheTitleShowsTheRecordedDate() {
         let year = recording(
             durationMs: nil, addedAt: "2026-10-04T15:00:00.000Z", recorded: ("1937-01-01T00:00:00.000Z", "year"))
         let meta = RecordingText.meta(
-            year, file: file(.downloaded), dateInTitle: true, sort: .added, locale: locale, timeZone: utc)
+            year, file: file(.downloaded), splits: true, dateInTitle: true, sort: .added, locale: locale, timeZone: utc)
         #expect(meta == ["Added Oct 4, 2026"])
     }
 
     @Test func leavesTheAddedDateOutUnderDateAddedWhenTheTitleAlreadyShowsIt() {
         let unknown = recording(durationMs: nil, recorded: nil)
-        #expect(RecordingText.meta(unknown, file: file(.downloaded), dateInTitle: true, sort: .added).isEmpty)
+        #expect(
+            RecordingText.meta(unknown, file: file(.downloaded), splits: true, dateInTitle: true, sort: .added).isEmpty)
     }
 
     @Test func treatsARecordedDateWhosePrecisionThisClientPredatesAsUnknown() {
         let newer = recording(
             durationMs: nil, addedAt: "2026-10-04T15:00:00.000Z", recorded: ("1930-01-01T00:00:00.000Z", "decade"))
         #expect(
-            RecordingText.meta(newer, file: file(.downloaded), sort: .recorded, locale: locale, timeZone: utc) == [
-                "Added Oct 4, 2026"
-            ])
+            RecordingText.meta(
+                newer, file: file(.downloaded), splits: true, sort: .recorded, locale: locale, timeZone: utc) == [
+                    "Added Oct 4, 2026"
+                ])
         #expect(RecordingText.title(newer, tuneTitle: nil, locale: locale, timeZone: utc) == "Recording, Oct 4, 2026")
     }
 
     @Test func showsTheDateWhenNothingNeedsAttention() {
-        let meta = RecordingText.meta(recording(), file: file(.downloaded), locale: locale, timeZone: utc)
+        let meta = RecordingText.meta(recording(), file: file(.downloaded), splits: true, locale: locale, timeZone: utc)
         #expect(meta == ["0:42", recordedAtText])
     }
 
     @Test func leavesTheDateOutWhenTheTitleCarriesIt() {
-        #expect(RecordingText.meta(recording(), file: file(.downloaded), dateInTitle: true) == ["0:42"])
+        #expect(RecordingText.meta(recording(), file: file(.downloaded), splits: true, dateInTitle: true) == ["0:42"])
         #expect(
-            RecordingText.meta(recording(state: "processing"), file: nil, dateInTitle: true) == ["0:42", "Processing"])
+            RecordingText.meta(recording(state: "processing"), file: nil, splits: true, dateInTitle: true) == [
+                "0:42", "Processing",
+            ])
     }
 
     @Test func showsAStatusInPlaceOfTheDate() {
         #expect(
-            RecordingText.meta(recording(state: "pending_upload"), file: file(.captured)) == [
+            RecordingText.meta(recording(state: "pending_upload"), file: file(.captured), splits: true) == [
                 "0:42", "Waiting to upload",
             ])
-        #expect(RecordingText.meta(recording(state: "processing"), file: nil) == ["0:42", "Processing"])
-        #expect(RecordingText.meta(recording(state: "failed", durationMs: nil), file: nil) == ["Couldn't process"])
+        #expect(RecordingText.meta(recording(state: "processing"), file: nil, splits: true) == ["0:42", "Processing"])
+        #expect(
+            RecordingText.meta(recording(state: "failed", durationMs: nil), file: nil, splits: true) == [
+                "Couldn't process"
+            ])
     }
 
     @Test func addsStorageUsageWhenBlockedByTheQuota() {
         let storage = StorageUsage(usedBytes: 1_950_000_000, quotaBytes: 2_000_000_000, maxFileBytes: 100_000_000)
-        let meta = RecordingText.meta(recording(state: "pending_upload"), file: file(.blockedQuota), storage: storage)
+        let meta = RecordingText.meta(
+            recording(state: "pending_upload"), file: file(.blockedQuota), splits: true, storage: storage)
         #expect(meta == ["0:42", "Storage full", "1.9 GB of 2 GB used"])
     }
 
-    @Test func saysALocalOnlyRecordingSyncsOnSubscribingInPlaceOfItsStatus() {
+    @Test func theRecordingPlanWordsMatchTheWeb() throws {
+        try expectMatchesWeb(
+            "web/src/features/recordings/recordingCopy.ts", [("WAITS_FOR_ROOM", RecordingText.waitsForRoom)])
+        try expectMatchesWeb("web/src/text/format.ts", [("MUST_SPLIT_FREE", RecordingText.mustSplitFree)])
+    }
+
+    @Test func saysALocalOnlyRecordingWaitsInPlaceOfItsStatus() {
         var waiting = file(.captured)
         waiting.uploadAttempts = 2
         let localOnly = RecordingText.meta(
-            recording(state: "pending_upload"), file: waiting, isLocalUntilSubscribed: true)
-        #expect(localOnly == ["0:42", RecordingText.isLocalUntilSubscribed])
+            recording(state: "pending_upload"), file: waiting, splits: true, isLocalOnly: true)
+        #expect(localOnly == ["0:42", RecordingText.waitsForRoom])
         let row = RecordingRowContent(
             recording: recording(state: "pending_upload"), file: file(.captured), uploadLimits: nil, tuneTitle: nil,
-            isLocalUntilSubscribed: true,
-            recordingsPlay: false)
-        #expect(row.meta == "0:42 · \(RecordingText.isLocalUntilSubscribed)")
+            isLocalOnly: true,
+            playing: .none)
+        #expect(row.meta == "0:42 · \(RecordingText.waitsForRoom)")
     }
 
-    @Test func leavesTheLocalOnlyLabelOffOncePremium() {
+    /// Too long to sync on any plan, so room for it would not help.
+    @Test(arguments: [false, true]) func aRecordingTooLongForAFreePlanPlaysAndSaysItStaysHere(isLocalOnly: Bool) {
+        let recording = recording(state: "pending_upload")
+        var long = file(.captured)
+        long.localDurationMs = RecordingLimits.maxRecordingMs + 1
+        let row = RecordingRowContent(
+            recording: recording, file: long, uploadLimits: nil, tuneTitle: nil, isLocalOnly: isLocalOnly,
+            playing: .from([recording], limit: 5))
+        #expect(row.meta.contains(RecordingText.mustSplitFree))
+        #expect(row.tap == .play)
+    }
+
+    @Test func leavesTheLocalOnlyLabelOffWithoutALimit() {
         let row = RecordingRowContent(
             recording: recording(state: "pending_upload"), file: file(.captured), uploadLimits: nil, tuneTitle: nil,
-            isLocalUntilSubscribed: true,
-            recordingsPlay: true)
-        #expect(row.meta.contains(RecordingText.isLocalUntilSubscribed) == false)
+            isLocalOnly: true,
+            playing: .unknown)
+        #expect(row.meta.contains(RecordingText.waitsForRoom) == false)
     }
 
     @Test func saysOfflineForADownloadThatCannotStart() {
-        #expect(RecordingText.meta(recording(), file: nil, offline: true) == ["0:42", SyncStatus.offlineLabel])
+        #expect(
+            RecordingText.meta(recording(), file: nil, splits: true, offline: true) == [
+                "0:42", SyncStatus.offlineLabel,
+            ])
     }
 
     @Test(arguments: [
@@ -195,38 +228,38 @@ struct RecordingMetaTests {
         (.blockedQuota, "Storage full"), (.failedUpload, "Upload failed"), (.downloading, "Downloading"),
     ])
     func namesEachLocalState(state: LocalFileState, label: String) {
-        #expect(RecordingText.fileState(recording(), file: file(state)) == label)
+        #expect(RecordingText.fileState(recording(), file: file(state), splits: true) == label)
     }
 
     @Test func callsAnImportWithNoFileYetProcessing() {
         let pending = recording(state: "pending_upload", origin: "slippery_hill", source: "import")
-        #expect(RecordingText.fileState(pending, file: nil) == "Processing")
-        #expect(RecordingText.fileState(recording(state: "pending_upload"), file: nil) == nil)
+        #expect(RecordingText.fileState(pending, file: nil, splits: true) == "Processing")
+        #expect(RecordingText.fileState(recording(state: "pending_upload"), file: nil, splits: true) == nil)
     }
 
     @Test func saysNothingForAPlayableRecording() {
-        #expect(RecordingText.fileState(recording(), file: file(.downloaded)) == nil)
-        #expect(RecordingText.fileState(recording(), file: file(.uploaded)) == nil)
-        #expect(RecordingText.fileState(recording(), file: nil) == nil)
+        #expect(RecordingText.fileState(recording(), file: file(.downloaded), splits: true) == nil)
+        #expect(RecordingText.fileState(recording(), file: file(.uploaded), splits: true) == nil)
+        #expect(RecordingText.fileState(recording(), file: nil, splits: true) == nil)
     }
 
     @Test func countsFailedTriesOnAnUploadStillWaiting() {
         var waiting = file(.captured)
         waiting.uploadAttempts = 1
         #expect(
-            RecordingText.meta(recording(state: "pending_upload"), file: waiting) == [
+            RecordingText.meta(recording(state: "pending_upload"), file: waiting, splits: true) == [
                 "0:42", RecordingText.waitingToUpload, "1 failed try",
             ])
         waiting.localState = .uploading
         waiting.uploadAttempts = 3
         #expect(
-            RecordingText.meta(recording(state: "pending_upload"), file: waiting) == [
+            RecordingText.meta(recording(state: "pending_upload"), file: waiting, splits: true) == [
                 "0:42", RecordingText.uploading, "3 failed tries",
             ])
         var refused = file(.failedUpload)
         refused.uploadAttempts = 2
         #expect(
-            RecordingText.meta(recording(state: "pending_upload"), file: refused) == [
+            RecordingText.meta(recording(state: "pending_upload"), file: refused, splits: true) == [
                 "0:42", RecordingText.uploadFailed,
             ])
     }
@@ -234,8 +267,10 @@ struct RecordingMetaTests {
     @Test func showsTheFilesOwnLengthUntilTheServerReportsOne() {
         var captured = file(.captured)
         captured.localDurationMs = 65_000
-        #expect(RecordingText.meta(recording(state: "pending_upload", durationMs: nil), file: captured).first == "1:05")
-        #expect(RecordingText.meta(recording(durationMs: 42_000), file: captured).first == "0:42")
+        #expect(
+            RecordingText.meta(recording(state: "pending_upload", durationMs: nil), file: captured, splits: true).first
+                == "1:05")
+        #expect(RecordingText.meta(recording(durationMs: 42_000), file: captured, splits: true).first == "0:42")
     }
 }
 
@@ -387,6 +422,7 @@ struct RecordingRowContentTests {
             recording: recording(), file: file(.downloaded), uploadLimits: nil, tuneTitle: nil, locale: locale,
             timeZone: utc)
         #expect(row.title == "Recording, \(recordedAtText)")
+        #expect(row.titleIsDate)
         #expect(row.meta == "0:42")
     }
 

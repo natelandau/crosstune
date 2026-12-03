@@ -1,6 +1,7 @@
 import { ArrowUpDown, type LucideIcon } from 'lucide-react'
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { Button as AriaButton, GridListItem, type Key } from 'react-aria-components'
+import { ControlDescription } from './ControlDescription'
 import { useStampedDensity } from '../platform/density'
 import { useLatest } from './useLatest'
 import { IconButton, type IconButtonVariant } from './IconButton'
@@ -43,6 +44,7 @@ const ACTION_VARIANT = {
 export function Row({
   id,
   textValue,
+  description,
   leading,
   title,
   detail,
@@ -59,6 +61,8 @@ export function Row({
 }: {
   id: Key
   textValue: string
+  /** Read after the row's name, and never shown. */
+  description?: string
   leading?: ReactNode
   title: string
   detail?: ReactNode
@@ -128,6 +132,13 @@ export function Row({
     row.setAttribute('aria-current', 'page')
     return () => row.removeAttribute('aria-current')
   }, [row, current])
+  // Nor aria-describedby.
+  const descriptionId = useId()
+  useEffect(() => {
+    if (!row || !description) return
+    row.setAttribute('aria-describedby', descriptionId)
+    return () => row.removeAttribute('aria-describedby')
+  }, [row, description, descriptionId])
   const touch = density === 'touch'
   const titleText = (
     <span
@@ -251,6 +262,7 @@ export function Row({
           )}
         </>
       )}
+      <ControlDescription id={descriptionId} text={description} />
       {items.length > 0 && (
         <div
           className="contents"

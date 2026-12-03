@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { PlayFirst } from '../../api/vocabulary'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { waitingParentIds } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import { withLocalAudioAll } from '../../db/recordings'
@@ -11,6 +11,7 @@ import { linkControl } from '../links/linkControl'
 import { recordingPlaysNow } from '../player/listSource'
 import { readTuneSources } from '../player/readPlaylist'
 import { chooseRowSource } from '../player/tuneSource'
+import { playsOrLoaded } from '../player/useRecordingHeldBack'
 import type { RecordingView } from '../recordings/useRecordings'
 import type { ListItemView } from './useLists'
 
@@ -79,13 +80,13 @@ export function sourceFor({
   pin,
   media,
   playFirst,
-  recordingsPlay,
+  plays,
 }: {
   tuneId: string
   pin: { recordingId: string | null; linkId: string | null }
   media: TuneMedia
   playFirst: PlayFirst
-  recordingsPlay: boolean
+  plays: (recordingId: string) => boolean
 }): RowSource | null {
   const { views, links } = media
   const chosen = chooseRowSource({
@@ -94,7 +95,7 @@ export function sourceFor({
     recordings: views.map((view) => view.recording),
     links,
     playFirst,
-    recordingsPlay,
+    plays,
   })
   if (!chosen) return null
   if (chosen.kind === 'link') {
@@ -117,7 +118,7 @@ export function useListRowSources(
   loadedRecordingId: string | null = null,
 ): ReadonlyMap<string, RowSource | null> | undefined {
   const db = useDb()
-  const recordingsPlay = useRecordingsPlayable()
+  const { plays } = usePlayingRecordings()
   // Keyed by the set of tunes, since the caller builds its rows afresh each render and a
   // reorder changes nothing to read.
   const key = [...new Set(rows.map((row) => row.tune.id))].sort().join(' ')
@@ -135,7 +136,7 @@ export function useListRowSources(
           linkId: row.userTune.play_link_id ?? null,
         },
         playFirst,
-        recordingsPlay,
+        plays: playsOrLoaded(plays, loadedRecordingId),
       }
       // Counted online, so a recording only the server holds keeps its Download, which says
       // Offline. A tune with nothing playable falls back to all its media, so its row keeps

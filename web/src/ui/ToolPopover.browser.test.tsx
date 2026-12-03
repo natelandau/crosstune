@@ -2,6 +2,7 @@ import { Gauge, Music2 } from 'lucide-react'
 import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it } from 'vitest'
+import { pressPage } from '../test/pressPage'
 import { renderWithProviders } from '../test/render'
 import { ToolPopover } from './ToolPopover'
 
@@ -56,7 +57,7 @@ it('closes from its button and from a press outside', async () => {
 
   await rate().click()
   await expect.element(dialog()).toBeVisible()
-  await userEvent.click(document.body, { position: { x: 5, y: 5 } })
+  await pressPage({ position: { x: 5, y: 5 } })
   await expect.element(dialog()).not.toBeInTheDocument()
 })
 
@@ -64,7 +65,7 @@ it('shows one popover at a time', async () => {
   renderWithProviders(<Toolbar />)
   await rate().click()
   await expect.element(dialog()).toBeVisible()
-  await userEvent.click(document.body, { position: { x: 5, y: 5 } })
+  await pressPage({ position: { x: 5, y: 5 } })
   await page.getByRole('button', { name: /^Tone/ }).click()
   await expect.element(page.getByRole('dialog', { name: 'Tone' })).toBeVisible()
   await expect.poll(() => page.getByRole('dialog').elements()).toHaveLength(1)

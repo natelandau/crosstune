@@ -702,7 +702,7 @@ private struct V4Fixture {
     #expect(file == ScanFile(scanID: "p-1", fileName: "p-1-a.jpg", origin: .captured))
     let image = store.scansFolder.appending(path: "p-1-a.jpg")
     #expect(FileManager.default.fileExists(atPath: image.path(percentEncoded: false)))
-    #expect(try await store.notUploadedScanCount() == 1)
+    #expect(try await store.unsentWork() == .scans)
 
     let after = try await store.read { db in try Row.fetchAll(db, sql: outbox).map { Array($0.databaseValues) } }
     // Every column but the table name stays as it was, `seq` included, so the queue keeps its order.
@@ -1224,8 +1224,6 @@ private let v16Schema = """
             ])
         #expect(rows.map { $0["extra"] as String } == [#"{"storage_addon":true}"#, "{}"])
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
-        let stored = try Entitlement.fetchOne(db, key: "e-1")
-        #expect(stored?.paidGrants == [PaidGrant(source: "stripe", autoRenews: true)])
     }
 }
 
@@ -1255,10 +1253,10 @@ private let v16Schema = """
         #expect(columns.contains("free_quota_bytes") == false)
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'scan_requeues'") == nil)
-        let stored = try Entitlement.fetchOne(db, key: "e-1")
-        #expect(stored?.premiumSource == "trial")
-        #expect(stored?.premiumQuotaBytes == 10)
-        #expect(stored?.extra == ["storage_addon": .bool(true)])
+        let stored = try Row.fetchOne(db, sql: "SELECT * FROM entitlements")
+        #expect(stored?["premium_source"] as String? == "trial")
+        #expect(stored?["premium_quota_bytes"] as Int64? == 10)
+        #expect(stored?["extra"] as String? == #"{"storage_addon":true}"#)
     }
 }
 
@@ -1477,4 +1475,34 @@ private let v16Schema = """
     let entry = try queue.read { db in try OutboxEntry.fetchOne(db) }
     #expect(entry?.rowID == "ut-1")
     #expect(entry?.isRevivalResend == false)
+}
+
+@Test func theV28MigrationAddsTheFreeLimitsAndKeepsRowsAndThePullCursor() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v27")
+    let time = "2026-12-02T12:00:00.000Z"
+    try queue.write { db in
+        try db.execute(
+            sql: """
+                INSERT INTO entitlements (id, created_at, updated_at, server_seq, auto_renews, premium_quota_bytes,
+                    paid_grants, extra)
+                VALUES ('e-1', ?, ?, 1, 0, 10,
+                        '[{"source":"stripe","expires_at":null,"auto_renews":true}]',
+                        '{"free_recording_limit":7,"free_quota_bytes":200,"storage_addon":true}'),
+                       ('e-2', ?, ?, 2, 0, 10, '[]', '{}')
+                """,
+            arguments: [time, time, time, time])
+        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
+    }
+
+    try Schema.migrator.migrate(queue, upTo: "v28")
+
+    try queue.read { db in
+        let rows = try Entitlement.order(Entitlement.CodingKeys.id).fetchAll(db)
+        #expect(rows.map(\.freeRecordingLimit) == [7, 5])
+        #expect(rows.map(\.freeQuotaBytes) == [200, 100_000_000])
+        #expect(rows.map(\.paidGrants) == [[PaidGrant(source: "stripe", autoRenews: true)], []])
+        #expect(rows.map(\.extra) == [["storage_addon": .bool(true)], [:]])
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
+    }
 }

@@ -2,10 +2,7 @@ import { scansLive } from './scans'
 import { getMeta, setMeta } from './meta'
 import { pendingByRow } from './outbox'
 import { rowsTable, type CrosstuneDb } from './schema'
-import { rowKey, type PREMIUM_TABLES } from './types'
-
-/** The tables whose rows own a file on this device: a recording's audio and a scan's image. */
-export type FileTable = (typeof PREMIUM_TABLES)[number]
+import { rowKey, type FileTable } from './types'
 
 /**
  * The rows this device deleted while their file was not uploaded yet, by row key. The file stays

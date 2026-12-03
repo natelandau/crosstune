@@ -208,12 +208,11 @@ describe('scanUploadPass', () => {
     expect(await pendingFor(db, 'scans', scanId)).toBeUndefined()
   })
 
-  it('stops retrying a scan whose row the server refused on push', async () => {
+  it('requests no slot for a scan whose row the server refused on push, and says so', async () => {
     const { scanId } = await capturedScan()
     fake.respondToPush((changes) =>
       changes.map((c) => ({ table: c.table, id: c.id, status: 'invalid', reason: 'scan limit' })),
     )
-    fake.failSlot(new ApiError(404, null), scanId)
     const slot = vi.spyOn(fake.api, 'requestScanUploadSlot')
     const engine = createSyncEngine({
       analytics: noopAnalytics,
@@ -226,7 +225,6 @@ describe('scanUploadPass', () => {
     await transfersSettled(engine)
     engine.stop()
     expect(await pendingFor(db, 'scans', scanId)).toBeUndefined()
-    expect(slot).toHaveBeenCalledOnce()
     expect(await db.scan_files.get(scanId)).toMatchObject({
       origin: 'captured',
       error: SCAN_REFUSED_ERROR,
@@ -234,7 +232,7 @@ describe('scanUploadPass', () => {
     })
 
     await scanUploadPass(db, fake.api)
-    expect(slot).toHaveBeenCalledOnce()
+    expect(slot).not.toHaveBeenCalled()
     expect(await db.outbox.count()).toBe(0)
   })
 
@@ -319,22 +317,18 @@ describe('scan transfers under the plan', () => {
     new ApiError(403, { type: PREMIUM_REQUIRED_PROBLEM, title: 't', status: 403, detail: 'd' })
   const COMP = { premium_source: 'comp' }
 
-  it('uploads nothing while the plan is free, and uploads once it is Premium', async () => {
+  it('uploads a captured scan the server accepted, and downloads a ready one, on a free plan', async () => {
+    await db.entitlements.put(entitlementRow())
     const { scanId } = await capturedScan()
     await pushedEverything()
-    await db.entitlements.put(entitlementRow())
-    const slot = vi.spyOn(fake.api, 'requestScanUploadSlot')
+    await readyOnServer('p1')
     expect(await scanUploadPass(db, fake.api)).toBeNull()
-    expect(slot).not.toHaveBeenCalled()
-    expect(await db.scan_files.get(scanId)).toMatchObject({ origin: 'captured', error: null })
-
-    await db.entitlements.put(entitlementRow(COMP))
-    await scanUploadPass(db, fake.api)
-    expect(slot).toHaveBeenCalledOnce()
+    await scanDownloadPass(db, fake.api, createDownloadRetries())
     expect(await db.scan_files.get(scanId)).toMatchObject({ origin: 'downloaded', error: null })
+    expect(await (await db.scan_files.get('p1'))?.blob.text()).toBe(IMAGE)
   })
 
-  it('stops the pass on a slot refused for Premium, and leaves every file as it was', async () => {
+  it('leaves every file as it was when slots are refused for Premium, and sends them later', async () => {
     await db.entitlements.put(entitlementRow(COMP))
     const { tuneId, scanId } = await capturedScan()
     const [second] = await addScans(db, tuneId, [
@@ -344,7 +338,7 @@ describe('scan transfers under the plan', () => {
     fake.failSlot(premiumRequired())
     const slot = vi.spyOn(fake.api, 'requestScanUploadSlot')
     expect(await scanUploadPass(db, fake.api)).toBeNull()
-    expect(slot).toHaveBeenCalledOnce()
+    expect(slot).toHaveBeenCalledTimes(2)
     for (const id of [scanId, second!]) {
       expect(await db.scan_files.get(id)).toMatchObject({
         origin: 'captured',
@@ -363,14 +357,17 @@ describe('scan transfers under the plan', () => {
 
   it('holds a scan refused for Premium on push, then pushes and uploads it once Premium', async () => {
     await db.entitlements.put(entitlementRow())
-    const { scanId } = await capturedScan()
+    const { tuneId, scanId } = await capturedScan()
     let serverPremium = false
     fake.respondToPush((changes) =>
-      changes.map((c) =>
-        c.table === 'scans' && !serverPremium
-          ? { table: c.table, id: c.id, status: 'invalid', reason: PREMIUM_REQUIRED_REASON }
-          : { table: c.table, id: c.id, status: 'applied' },
-      ),
+      changes.map((c) => {
+        if (c.table !== 'scans') return { table: c.table, id: c.id, status: 'applied' }
+        if (!serverPremium) {
+          return { table: 'scans', id: c.id, status: 'invalid', reason: PREMIUM_REQUIRED_REASON }
+        }
+        const row = serverScan({ id: c.id, tune_id: tuneId, state: 'pending_upload' })
+        return { table: 'scans', id: c.id, status: 'applied', row }
+      }),
     )
     const engine = createSyncEngine({
       analytics: noopAnalytics,
@@ -392,20 +389,6 @@ describe('scan transfers under the plan', () => {
     expect(await pendingFor(db, 'scans', scanId)).toBeUndefined()
     expect(await fake.objects.get(`${scanId}/scan.jpg`)?.text()).toBe(IMAGE)
     expect(await db.scan_files.get(scanId)).toMatchObject({ origin: 'downloaded', error: null })
-  })
-
-  it('downloads no scan while the plan is free, and every scan once it is Premium', async () => {
-    await db.entitlements.put(entitlementRow())
-    await readyOnServer('p1')
-    await readyOnServer('p2')
-    const url = vi.spyOn(fake.api, 'scanDownloadUrl')
-    await scanDownloadPass(db, fake.api, createDownloadRetries())
-    expect(url).not.toHaveBeenCalled()
-    expect(await db.scan_files.count()).toBe(0)
-
-    await db.entitlements.put(entitlementRow(COMP))
-    await scanDownloadPass(db, fake.api, createDownloadRetries())
-    expect(url.mock.calls.map(([id]) => id).sort()).toEqual(['p1', 'p2'])
   })
 })
 

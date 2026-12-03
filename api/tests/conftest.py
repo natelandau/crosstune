@@ -51,6 +51,7 @@ from tests.helpers import (
     LONG_STALL_GAP_MS,
     STEPPED_BACK_MS,
     WEBM_START_OFFSET_S,
+    give_premium,
 )
 
 if TYPE_CHECKING:
@@ -643,6 +644,18 @@ def make_token(rsa_keypair, settings: Settings):
 def auth_headers(make_token):
     def _headers(clerk_user_id: str) -> dict[str, str]:
         return {"Authorization": f"Bearer {make_token(clerk_user_id)}"}
+
+    return _headers
+
+
+@pytest.fixture
+def premium_headers(client, auth_headers, verify_session, settings):
+    """Like `auth_headers`, for an account that Premium lets split and pass the recording limit."""
+
+    async def _headers(clerk_user_id: str) -> dict[str, str]:
+        headers = auth_headers(clerk_user_id)
+        await give_premium(client, headers, verify_session, settings)
+        return headers
 
     return _headers
 

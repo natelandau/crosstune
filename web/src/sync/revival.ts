@@ -81,6 +81,24 @@ function unfileEdgeOf(table: string): CascadeEdge | undefined {
   return edge?.action === 'unfile' ? edge : undefined
 }
 
+/** Whether a row from the server is live and filed under no parent. */
+function isUnfiled(edge: CascadeEdge, row: object): boolean {
+  return isLiveRow(row) && stringField(row, edge.column) === null
+}
+
+/**
+ * Whether the server's row is unfiled and newer than the local one. A tune delete unfiles a row
+ * without moving its `updated_at`, so a newer one is another device's later write, whatever it
+ * changed: the row is stored as the server sent it and never sent again with a revived tune.
+ */
+function isUnfiledByNewerWrite(
+  edge: CascadeEdge,
+  row: { updated_at: string },
+  local: { updated_at: string },
+): boolean {
+  return isUnfiled(edge, row) && compareTimestamps(row.updated_at, local.updated_at) > 0
+}
+
 /** Where a row that the server unfiled is filed locally: its parent, and that parent's tune. */
 interface LocalFiling {
   parentId: string
@@ -214,9 +232,10 @@ export async function pullHoldsForPage(
 /**
  * The row a pull stores for `pulled` while `holds.held` tunes wait to come back, or null to
  * skip it. A held tune keeps its tune, user tunes, links, and list entries live, and its
- * live recordings stay filed under it. A scan's or a recording's tombstone applies, since a
- * revival never brings those back. Each row kept this way joins `holds.kept`. Call inside the
- * pull page's transaction.
+ * live recordings stay filed under it, unless the pulled row is newer (see
+ * `isUnfiledByNewerWrite`). A scan's or a recording's tombstone applies, since a revival never
+ * brings those back. Each row kept this way joins `holds.kept`. Call inside the pull page's
+ * transaction.
  */
 export async function rowKeptForRevival(
   db: CrosstuneDb,
@@ -227,8 +246,10 @@ export async function rowKeptForRevival(
   if (holds.held.size === 0) return row
   const unfileEdge = unfileEdgeOf(pulled.table)
   if (unfileEdge !== undefined) {
-    if (stringField(pulled.row, unfileEdge.column) !== null || !isLiveRow(pulled.row)) return row
-    const filing = await filingOf(db, unfileEdge, await rowsTable(db, unfileEdge.child).get(row.id))
+    if (!isUnfiled(unfileEdge, row)) return row
+    const local = await rowsTable(db, unfileEdge.child).get(row.id)
+    if (local === undefined || isUnfiledByNewerWrite(unfileEdge, row, local)) return row
+    const filing = await filingOf(db, unfileEdge, local)
     if (filing === null || !holds.held.has(filing.tuneId)) return row
     const filed = keepFiled(pulled.table, row, filing)
     addKeptRow(holds.kept, filing.tuneId, filed.kept)
@@ -317,8 +338,9 @@ export async function storePullHolds(
  * not earlier, in the order the cascade edges list their child tables, a row's own children
  * right after it, rows of one table by id, each marked as a re-send. A row with the musician's
  * own queued change keeps it, unless its key is in `answered`, a change the server already
- * answered in this push, and its children are still sent again. Scans are left out: the server
- * never brings them back with a revived tune. Returns how many rows it queued.
+ * answered in this push, and its children are still sent again. A row whose key is in
+ * `unfiledByNewerWrite` is left out, even with an earlier re-send queued. Scans are left out: the
+ * server never brings them back with a revived tune. Returns how many rows it queued.
  */
 async function resendDependents(
   db: CrosstuneDb,
@@ -326,6 +348,7 @@ async function resendDependents(
   id: string,
   revivedAt: string,
   answered: ReadonlySet<string>,
+  unfiledByNewerWrite: ReadonlySet<string>,
 ): Promise<number> {
   let queued = 0
   for (const edge of CASCADE_EDGES) {
@@ -341,15 +364,13 @@ async function resendDependents(
       .toArray()
     const queuedByRow = new Map(queuedChanges.map((entry) => [entry.row_id, entry]))
     for (const child of children) {
+      const key = rowKey(edge.child, child.id)
+      if (unfiledByNewerWrite.has(key)) continue
       const queuedChange = queuedByRow.get(child.id)
       // The musician's own queued change goes out as it is, with its own stamp and reported if
       // refused, so a later and newer delete still wins over it. Only a row with no change of
       // its own, or only an earlier re-send, is sent again.
-      if (
-        queuedChange === undefined ||
-        queuedChange.resend === true ||
-        answered.has(rowKey(edge.child, child.id))
-      ) {
+      if (queuedChange === undefined || queuedChange.resend === true || answered.has(key)) {
         await putRow<SyncTableName>(
           db,
           edge.child,
@@ -360,7 +381,14 @@ async function resendDependents(
       }
       // An unfiled row keeps its own dependents, so only a deleted one's are sent again.
       if (edge.action === 'delete') {
-        queued += await resendDependents(db, edge.child, child.id, revivedAt, answered)
+        queued += await resendDependents(
+          db,
+          edge.child,
+          child.id,
+          revivedAt,
+          answered,
+          unfiledByNewerWrite,
+        )
       }
     }
   }
@@ -429,39 +457,51 @@ interface UnfiledRow {
   filing: LocalFiling
 }
 
+/** The rows a push's results return unfiled while the local copy is filed under a tune. */
+interface UnfiledResults {
+  /** Those that keep their local filing while the tune is held or comes back, by row key. */
+  keepingFiling: Map<string, UnfiledRow>
+  /** The keys of those a newer write unfiled, which lose their local filing. */
+  byNewerWrite: Set<string>
+}
+
 /** What acting on a push's revival signals did before the results settle. */
 export interface RevivalPushOutcome {
   /** Keys of the results whose queued entries stay queued instead of settling. */
   keepQueued: Set<string>
   /** Whether it queued changes or released held-back entries that the push must still send. */
   moreToSend: boolean
-  /** The rows the server returned unfiled from a held tune, by row key, with where they are
-   * filed here: the stored result keeps the filing, as a pull keeps it. */
+  /** The rows the server returned unfiled from a held tune, and no newer than the local ones, by
+   * row key, with where they are filed here: the stored result keeps the filing, as a pull keeps
+   * it. */
   keepFiled: Map<string, LocalFiling>
 }
 
 /**
- * The rows these results return unfiled while the local copy is filed under a tune, by row key.
- * Read before any result applies, since the order of results is not fixed.
+ * Find the rows these results return unfiled while the local copy is filed under a tune. Call
+ * before any result applies, since the order of results is not fixed.
  */
 async function unfiledRows(
   db: CrosstuneDb,
   results: readonly ChangeResult[],
-): Promise<Map<string, UnfiledRow>> {
-  const unfiled = new Map<string, UnfiledRow>()
-  const byTable = new Map<string, string[]>()
+): Promise<UnfiledResults> {
+  const unfiled: UnfiledResults = { keepingFiling: new Map(), byNewerWrite: new Set() }
+  const byTable = new Map<string, LocalRow[]>()
   for (const result of results) {
     const edge = unfileEdgeOf(result.table)
-    if (edge === undefined || result.row == null) continue
-    if (!isLiveRow(result.row) || stringField(result.row, edge.column) !== null) continue
-    byTable.set(result.table, [...(byTable.get(result.table) ?? []), result.id])
+    if (edge === undefined || result.row == null || !isUnfiled(edge, result.row)) continue
+    byTable.set(result.table, [...(byTable.get(result.table) ?? []), result.row as LocalRow])
   }
-  for (const [table, ids] of byTable) {
+  for (const [table, rows] of byTable) {
     const edge = unfileEdgeOf(table)!
-    const locals = await rowsTable(db, edge.child).bulkGet(ids)
-    for (const [i, id] of ids.entries()) {
-      const filing = await filingOf(db, edge, locals[i])
-      if (filing !== null) unfiled.set(rowKey(table, id), { table, id, filing })
+    const locals = await rowsTable(db, edge.child).bulkGet(rows.map((row) => row.id))
+    for (const [i, row] of rows.entries()) {
+      const local = locals[i]
+      const filing = await filingOf(db, edge, local)
+      if (local === undefined || filing === null) continue
+      const key = rowKey(table, row.id)
+      if (isUnfiledByNewerWrite(edge, row, local)) unfiled.byNewerWrite.add(key)
+      else unfiled.keepingFiling.set(key, { table, id: row.id, filing })
     }
   }
   return unfiled
@@ -533,7 +573,10 @@ export async function applyRevivalResults(
   let moreToSend = false
   const stored = await readRevivalHolds(db)
   const held = new Set(stored.map((hold) => hold.tune_id))
-  const unfiled = canHold(stored, results) ? await unfiledRows(db, results) : new Map()
+  const { keepingFiling, byNewerWrite } = await unfiledRows(
+    db,
+    canHold(stored, results) ? results : [],
+  )
   const tuneResults = new Map<string, TuneChangeResult>()
   for (const result of results) {
     if (result.table !== 'tunes') continue
@@ -560,14 +603,21 @@ export async function applyRevivalResults(
       const revivedAt = revivalStamp(result, sent)
       // A row this push unfiled from the tune goes again even with its own entry queued: the
       // server already answered that entry.
-      const refile = [...unfiled].filter(([, row]) => row.filing.tuneId === result.id)
-      for (const [key] of refile) unfiled.delete(key)
+      const refile = [...keepingFiling].filter(([, row]) => row.filing.tuneId === result.id)
+      for (const [key] of refile) keepingFiling.delete(key)
       const answered = await stillSent(
         db,
         refile.map(([, row]) => row),
         sent,
       )
-      const queued = await resendDependents(db, 'tunes', result.id, revivedAt, answered)
+      const queued = await resendDependents(
+        db,
+        'tunes',
+        result.id,
+        revivedAt,
+        answered,
+        byNewerWrite,
+      )
       if (queued > 0) moreToSend = true
     }
     revived.add(result.id)
@@ -629,7 +679,7 @@ export async function applyRevivalResults(
   if (next !== stored) await writeRevivalHolds(db, next)
   const heldNow = new Set(next.map((hold) => hold.tune_id))
   const keepFiled = new Map(
-    [...unfiled]
+    [...keepingFiling]
       .filter(([, row]) => heldNow.has(row.filing.tuneId))
       .map(([key, row]) => [key, row.filing]),
   )

@@ -37,6 +37,14 @@ export function ListPlayRow({
   const nothingPlays = report?.playable.length === 0
   const disabled = !report || nothingPlays || recording
 
+  // The player keeps a tune whose recording lost its place, which the report of a fresh start
+  // leaves out.
+  const loadedTuneId = run?.settled ? run.tuneId : null
+  const playable = new Set(report?.playable)
+  const willPlay = rows.filter(
+    ({ tune }) => playable.has(tune.id) || tune.id === loadedTuneId,
+  ).length
+
   const start = (shuffle: boolean) => playback.start(listId, { shuffle })
   const failed = (caught: unknown) => onError(messageFor(caught))
 
@@ -79,9 +87,7 @@ export function ListPlayRow({
       <div className="flex min-h-(--size-regular) items-center">
         {report && (
           <p className="t-secondary text-secondary">
-            {report.playable.length === 0
-              ? NOTHING_PLAYS
-              : willPlayLabel(report.playable.length, report.total)}
+            {willPlay === 0 ? NOTHING_PLAYS : willPlayLabel(willPlay, report.total)}
           </p>
         )}
       </div>

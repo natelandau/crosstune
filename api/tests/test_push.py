@@ -229,13 +229,13 @@ async def test_cannot_reference_another_users_tune(client, auth_headers) -> None
     ids=["tune", "recording"],
 )
 async def test_cannot_overwrite_another_users_row_by_id(
-    client, auth_headers, verify_session: AsyncSession, model, mine, stolen, column
+    client, premium_headers, verify_session: AsyncSession, model, mine, stolen, column
 ) -> None:
     row_id = uid()
-    await push(client, auth_headers("user_a"), mine(row_id, T0))
+    await push(client, await premium_headers("user_a"), mine(row_id, T0))
     stored = await verify_session.get(model, uuid.UUID(row_id))
     before = (getattr(stored, column), stored.updated_at, stored.server_seq)
-    results = await push(client, auth_headers("user_b"), stolen(row_id, T2))
+    results = await push(client, await premium_headers("user_b"), stolen(row_id, T2))
     assert results[0]["status"] == "invalid"
     assert results[0]["reason"] == "id is not yours"
     assert results[0]["row"] is None
@@ -524,8 +524,8 @@ async def test_a_replay_never_revives_a_cascaded_child(
     assert user_tune.deleted_at == T1
 
 
-async def test_a_move_beats_the_delete_of_the_parent_it_left(client, auth_headers) -> None:
-    headers = auth_headers("user_a")
+async def test_a_move_beats_the_delete_of_the_parent_it_left(client, premium_headers) -> None:
+    headers = await premium_headers("user_a")
     old_tune, new_tune, rec_id = uid(), uid(), uid()
     await push(
         client,
@@ -619,9 +619,9 @@ async def test_a_tune_another_user_stores_files_no_recording_that_waits_for_its_
 
 @pytest.mark.parametrize("deletes_first", [True, False], ids=["deletes first", "move first"])
 async def test_a_move_newer_than_a_tune_delete_that_named_the_recording_keeps_it_unfiled(
-    client, auth_headers, verify_session: AsyncSession, *, deletes_first: bool
+    client, premium_headers, verify_session: AsyncSession, *, deletes_first: bool
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     old_tune, new_tune, rec_id = uid(), uid(), uid()
     await push(
         client,
@@ -652,9 +652,9 @@ async def test_a_move_newer_than_a_tune_delete_that_named_the_recording_keeps_it
 
 @pytest.mark.parametrize("delete_first", [True, False], ids=["delete first", "edit first"])
 async def test_an_edit_newer_than_a_tune_delete_that_named_the_recording_keeps_it_unfiled(
-    client, auth_headers, verify_session: AsyncSession, *, delete_first: bool
+    client, premium_headers, verify_session: AsyncSession, *, delete_first: bool
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     tune_id, rec_id = uid(), uid()
     await push(
         client,
@@ -713,9 +713,9 @@ async def test_a_move_into_a_tune_another_device_deletes_keeps_the_recording(
 
 @pytest.mark.parametrize("deletes_first", [True, False], ids=["deletes first", "edit first"])
 async def test_an_edit_of_a_recording_deleted_before_its_tune_keeps_it_unfiled(
-    client, auth_headers, verify_session: AsyncSession, *, deletes_first: bool
+    client, premium_headers, verify_session: AsyncSession, *, deletes_first: bool
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     tune_id, rec_id = uid(), uid()
     tune_deleted_at = T2 + timedelta(seconds=10)
     await push(
@@ -747,9 +747,9 @@ async def test_an_edit_of_a_recording_deleted_before_its_tune_keeps_it_unfiled(
 
 @pytest.mark.parametrize("a_first", [True, False], ids=["unfile first", "recording delete first"])
 async def test_a_tune_brought_back_keeps_its_recording_filed_in_either_push_order(
-    client, auth_headers, verify_session: AsyncSession, *, a_first: bool
+    client, premium_headers, verify_session: AsyncSession, *, a_first: bool
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     tune_id, rec_id = uid(), uid()
     await push(
         client,
@@ -1081,7 +1081,7 @@ async def test_a_tune_change_that_keeps_the_tune_resends_the_recordings_it_left_
 )
 async def test_a_resent_recording_never_brings_back_a_deleted_recording(
     client,
-    auth_headers,
+    premium_headers,
     verify_session: AsyncSession,
     *,
     deleted: bool,
@@ -1089,7 +1089,7 @@ async def test_a_resent_recording_never_brings_back_a_deleted_recording(
     status: str,
     expected: tuple[datetime | None, datetime],
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     tune_id, rec_id = uid(), uid()
     await push(
         client,
@@ -1160,13 +1160,13 @@ async def test_a_resent_recording_never_brings_back_a_deleted_recording(
 )
 async def test_a_recording_delete_is_judged_against_the_last_write_before_a_re_send(
     client,
-    auth_headers,
+    premium_headers,
     verify_session: AsyncSession,
     steps: tuple[tuple[str, datetime], ...],
     statuses: list[str],
     expected: tuple[datetime | None, datetime],
 ) -> None:
-    headers = auth_headers("user_a")
+    headers = await premium_headers("user_a")
     tune_id, rec_id = uid(), uid()
     await push(
         client,

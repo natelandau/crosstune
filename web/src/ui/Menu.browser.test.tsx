@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import { act } from '@testing-library/react'
+import { pressPage } from '../test/pressPage'
 import { renderWithProviders } from '../test/render'
 import { elementStill } from '../test/stillPoll'
 import { Button } from './Button'
@@ -286,7 +287,7 @@ it('confirm resolves false from a backdrop click on pointer', async () => {
   renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density: 'pointer' })
   await page.getByRole('button', { name: 'Ask' }).click()
   await expect.element(page.getByRole('alertdialog')).toBeVisible()
-  await userEvent.click(page.elementLocator(document.body), { position: { x: 10, y: 10 } })
+  await pressPage({ position: { x: 10, y: 10 } })
   await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
   await expect.poll(() => page.getByRole('alertdialog').query()).toBeNull()
 })

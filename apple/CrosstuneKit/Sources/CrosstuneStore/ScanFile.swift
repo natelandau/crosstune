@@ -66,13 +66,6 @@ extension ScanRecord {
 }
 
 extension CrosstuneStore {
-    /// How many scans exist only on this device: captured here and not yet on the server, while
-    /// live or while this device's delete of them waits for the server to confirm it. Any other
-    /// scan that is deleted, or whose tune is, never counts, since its file goes with it.
-    public func notUploadedScanCount() async throws -> Int {
-        try await read { db in try ScanFile.notUploadedCount(db) }
-    }
-
     /// Keeps a scan file in device backups while it is the only copy, and out of them once the
     /// server holds it, where a backup would only duplicate it. Call when the file is written
     /// and again when its origin changes.
@@ -82,6 +75,9 @@ extension CrosstuneStore {
 }
 
 extension ScanFile {
+    /// How many scans exist only on this device: captured here and not yet on the server, while
+    /// live or while this device's delete of them waits for the server to confirm it. Any other
+    /// scan that is deleted, or whose tune is, never counts, since its file goes with it.
     static func notUploadedCount(_ db: Database) throws -> Int {
         let live = try String.fetchSet(
             db,

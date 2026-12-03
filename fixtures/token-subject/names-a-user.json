@@ -1,0 +1,9 @@
+{
+  "description": "A payload with a sub claim names that user.",
+  "input": {
+    "payload": "{\"sub\":\"user_a\"}"
+  },
+  "expected": {
+    "subject": "user_a"
+  }
+}

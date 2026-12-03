@@ -32,8 +32,8 @@ export function writeTx<T>(
   return db.transaction('rw', [...syncTables(db), db.outbox, ...local], fn)
 }
 
-/** A write that touches the local audio and scan files and the Premium holds as well as the
- * synced ones, such as a delete that cascades to recordings or scans. */
+/** A write that touches the local audio and scan files and the list of local-only rows as well
+ * as the synced tables, such as a delete that cascades to recordings or scans. */
 export function recordingTx<T>(db: CrosstuneDb, fn: () => Promise<T>): Promise<T> {
   return writeTx(db, fn, [db.recording_files, db.recording_chunks, db.scan_files, db.meta])
 }

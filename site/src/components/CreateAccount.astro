@@ -7,8 +7,8 @@ import {
   ALREADY_SIGNED_UP,
   APP_URL,
   CONTINUE_ON_WEB,
+  FREE_INCLUDED,
   NO_CARD,
-  PREMIUM_INCLUDED,
   SIGN_IN,
   SIGN_UP_URL,
 } from './actions'
@@ -33,7 +33,7 @@ const { onWash = false, placement } = Astro.props
     <AppStoreButton placement={placement} />
   </div>
   <ul class="checks">
-    {[PREMIUM_INCLUDED, NO_CARD].map((item) => (
+    {[FREE_INCLUDED, NO_CARD].map((item) => (
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <use href="#i-tick" />

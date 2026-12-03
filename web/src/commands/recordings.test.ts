@@ -164,7 +164,7 @@ describe('capture', () => {
   /** The stamp the recording's save left on its row. */
   const savedAt = async (id: string) => (await db.recordings.get(id))!.updated_at
 
-  it('returns the stamp the finished take was saved with', async () => {
+  it('returns the stamp the finished recording was saved with', async () => {
     const id = newId()
     await beginCapture(db, id, { tuneId: null, recordedAt: AT })
     await appendChunk(db, id, 0, new Blob(['ab'], { type: 'audio/mp4' }))
@@ -231,7 +231,7 @@ describe('capture', () => {
     expect(before).toMatchObject({ place_lat: null, place_lon: null })
   })
 
-  it('never fills a deleted or missing take', async () => {
+  it('never fills a deleted or missing recording', async () => {
     const id = await captured()
     await deleteRecording(db, id)
     const before = await db.recordings.get(id)

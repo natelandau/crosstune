@@ -8,6 +8,7 @@ import { STATUS_LABELS } from '../../constants'
 import type { Instrument } from '../../api/vocabulary'
 import { addedDay } from '../../text/format'
 import { openTestDb } from '../../test/db'
+import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
@@ -104,8 +105,7 @@ async function setup(
 
 const row = (name: string) => page.getByRole('button', { name })
 // Held as long as a person holds a click, so the page draws frames between press and release.
-const dismiss = () =>
-  userEvent.click(page.elementLocator(document.body), { position: { x: 1200, y: 700 }, delay: 100 })
+const dismiss = () => pressPage({ position: { x: 1200, y: 700 }, delay: 100 })
 
 it('chooses the attributes column only with room beside a readable content column', () => {
   const least = COLUMN_WIDTH + COLUMN_GAP + MIN_CONTENT_WIDTH

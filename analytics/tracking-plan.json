@@ -332,10 +332,9 @@
       "scan",
       "add_scan",
       "plan_group",
-      "trial_reminder",
-      "trial_ended",
       "link_recordings",
-      "share"
+      "share",
+      "recording_saved"
     ],
     "premium_presentation": [
       "sheet",
@@ -368,11 +367,6 @@
       "practice",
       "listen",
       "tuner"
-    ],
-    "plan_notice": [
-      "first_recording",
-      "trial_reminder",
-      "trial_ended"
     ]
   },
   "super_properties": {
@@ -624,7 +618,7 @@
     "tune_to_first_audio": "How soon does a new tune get its first audio?",
     "distinct_tunes_practiced": "How many different tunes does a person practice each week?",
     "practice_time_by_platform": "How long do people practice, on each platform?",
-    "free_tier_pressure": "How soon do people reach the free storage limit?",
+    "free_tier_pressure": "How soon do people reach the free storage limit or the free recording limit?",
     "purchase_funnel": "What leads people to subscribe, and where do purchases stop?",
     "friction_and_churn": "Do failed uploads, syncs, and exports drive people away?",
     "account_churn": "How many people sign out or start to delete their account, and how many back out?",
@@ -689,12 +683,7 @@
       "answers": [
         "activation"
       ],
-      "properties": {
-        "trial": {
-          "type": "bool",
-          "required": true
-        }
-      }
+      "properties": {}
     },
     "signed_out": {
       "description": "The user signed out.",
@@ -1976,8 +1965,19 @@
         }
       }
     },
+    "recording_limit_reached": {
+      "description": "A saved recording filled the last place on the free plan.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "free_tier_pressure"
+      ],
+      "properties": {}
+    },
     "premium_sheet_shown": {
-      "description": "The Plan sheet opened: for a locked tap, from the plan row in Settings, from Compare plans on a trial notice, or over a page that needs Premium",
+      "description": "The Plan sheet opened: for a press the plan holds back, from the plan row in Settings, from the message after a saved recording fills the last free place, or over the page of a recording the plan holds back",
       "clients": [
         "apple",
         "web"
@@ -2000,23 +2000,6 @@
         "presentation": {
           "type": "string",
           "enum": "premium_presentation",
-          "required": true
-        }
-      }
-    },
-    "notice_shown": {
-      "description": "A one-time plan notice appeared",
-      "clients": [
-        "apple",
-        "web"
-      ],
-      "answers": [
-        "free_tier_pressure"
-      ],
-      "properties": {
-        "notice": {
-          "type": "string",
-          "enum": "plan_notice",
           "required": true
         }
       }

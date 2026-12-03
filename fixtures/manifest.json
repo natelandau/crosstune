@@ -329,6 +329,34 @@
       "apple_suites": [
         "CrosstuneSyncTests/SharedRevivalCases"
       ]
+    },
+    "playing-recordings": {
+      "sources": [
+        "api/src/crosstune/recordings/limit.py",
+        "web/src/billing/playingRecordings.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneStore/PlayingRecordings.swift"
+      ],
+      "readers": [
+        "api/tests/test_recording_limit.py",
+        "web/src/billing/playingRecordings.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneStoreTests/SharedPlayingRecordingsCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneStoreTests/SharedPlayingRecordingsCases"
+      ]
+    },
+    "token-subject": {
+      "sources": [
+        "web/src/api/client.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneAPI/SessionToken.swift"
+      ],
+      "readers": [
+        "web/src/api/tokenSubject.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneAPITests/SharedTokenSubjectCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneAPITests/SharedTokenSubjectCases"
+      ]
     }
   }
 }

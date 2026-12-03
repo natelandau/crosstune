@@ -12,7 +12,7 @@ import Testing
 
     private func recording(_ id: String = "r1", state: String = "ready", held: Bool = false) -> TuneRecording {
         TuneRecording(
-            recording: Recording(id: id, tuneID: tune.id, source: "microphone", state: state),
+            recording: Recording(id: id, createdAt: noon, tuneID: tune.id, source: "microphone", state: state),
             file: held ? RecordingFile(id: id, localState: .downloaded, fileName: "\(id).m4a") : nil)
     }
 
@@ -36,11 +36,11 @@ import Testing
     }
 
     private func buttons(
-        _ detail: TuneDetail, recordingsPlay: Bool = true, planRead: Bool = true, showsLyrics: Bool = true,
+        _ detail: TuneDetail, playing: PlayingRecordings = .unknown, planRead: Bool = true, showsLyrics: Bool = true,
         capturing: Bool = false, online: Bool = true, loaded: Set<String> = []
     ) -> TuneActionButtons.Layout {
         TuneActionButtons.buttons(
-            detail: detail, playFirst: UserSettings.playFirstRecordings, recordingsPlay: recordingsPlay,
+            detail: detail, playFirst: UserSettings.playFirstRecordings, playing: playing,
             planRead: planRead, showsLyrics: showsLyrics, capturing: capturing, online: online,
             holds: { loaded.contains($1) })
     }
@@ -81,12 +81,36 @@ import Testing
         #expect(buttons(detail(lyrics: "Grasshopper sitting"), showsLyrics: false) == .buttons([]))
     }
 
-    @Test func showsNoRowOnAFreePlanWithOnlyRecordings() {
-        #expect(buttons(detail(recordings: [recording(held: true)]), recordingsPlay: false) == .buttons([]))
+    @Test func showsNoRowWithOnlyRecordingsThePlanHoldsBack() {
+        #expect(buttons(detail(recordings: [recording(held: true)]), playing: .none) == .buttons([]))
     }
 
-    @Test func keepsALinkOnAFreePlanWithoutPractice() {
-        let layout = buttons(detail(recordings: [recording(held: true)], links: [video()]), recordingsPlay: false)
+    @Test func playsAndPracticesTheRecordingWithinTheLimit() throws {
+        let recordings = [recording("r2", held: true), recording("r1", held: true)]
+        let playing = PlayingRecordings.from(recordings.map(\.recording), limit: 1)
+        let layout = buttons(detail(recordings: recordings), playing: playing)
+        guard case .buttons(let actions) = layout else {
+            Issue.record("expected buttons, got \(layout)")
+            return
+        }
+        let first = PlayerItem.recording(recordings[1].recording, tuneTitle: tune.title)
+        #expect(actions.contains(.practice(first)))
+        #expect(
+            actions.contains { if case .play(let primary) = $0 { primary.action == .play(first) } else { false } })
+    }
+
+    @Test(arguments: [(0, true), (1, false), (2, false)])
+    func foldsTheRecordingsOnlyWhenNoneOfThemPlays(limit: Int, folds: Bool) {
+        let recordings = [recording("r1"), recording("r2")]
+        let playing = PlayingRecordings.from(recordings.map(\.recording), limit: limit)
+        #expect(TuneMediaRows.collapses(recordings, playing: playing) == folds)
+        #expect(TuneMediaRows.collapses([], playing: playing) == false)
+        let gone = PlayingRecordings.from(recordings.map { deleted($0.recording) }, limit: limit)
+        #expect(TuneMediaRows.collapses(recordings, playing: gone) == false)
+    }
+
+    @Test func keepsALinkWithoutPracticeWhenThePlanHoldsTheRecordingsBack() {
+        let layout = buttons(detail(recordings: [recording(held: true)], links: [video()]), playing: .none)
         #expect(names(layout) == ["Play"])
     }
 

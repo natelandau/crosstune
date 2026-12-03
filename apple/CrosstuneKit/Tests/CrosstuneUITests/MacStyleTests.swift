@@ -50,7 +50,7 @@
                 .statusUnknownOnFill: Palette.color(.statusUnknownOnFill), .onTuner: Palette.onTuner,
                 .onTunerSecondary: Palette.onTunerSecondary,
                 .tunerBackground: Palette.tunerBackground(scheme),
-                .onTintSecondary: Palette.onTintSecondary(scheme), .tunerClose: Palette.color(.tunerClose),
+                .tunerClose: Palette.color(.tunerClose),
                 .tunerInTuneBackground: Palette.color(.tunerInTuneBackground), .fieldHover: Palette.fieldHover,
                 .textTertiary: Palette.textTertiary, .neutralFill: Palette.neutralFill,
                 .warningFill: Palette.warningFill, .onWarningFill: Palette.onWarningFill, .onStatus: Palette.onStatus,

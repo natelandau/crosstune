@@ -27,7 +27,7 @@ and pull requests. Never commit:
 - Feature specs, plans, or design records.
 - Host settings, credentials, or account details.
 - A command an operator runs against production, such as a grant of a
-  comp or a trial.
+  comp.
 - Anything else that is not for the public.
 
 ## Documentation

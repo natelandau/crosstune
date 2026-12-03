@@ -210,16 +210,22 @@
         private let label: Label
         private let content: Content
         private let placement: MacFormValues?
+        private let wrapsLabelFirst: Bool
 
         @Environment(\.macFormValues) private var formValues
         @Environment(\.macFormLabelColumn) private var labelColumn
 
-        /// - Parameter placement: Where the control goes, or nil for where the form puts its values.
+        /// - Parameters:
+        ///   - placement: Where the control goes, or nil for where the form puts its values.
+        ///   - wrapsLabelFirst: Whether a trailing value keeps its width and the label's help wraps in
+        ///     the rest, for a text value, which can shrink to nothing beside long help. A value
+        ///     with no room beside the label's first line goes under the label.
         package init(
-            placement: MacFormValues? = nil, @ViewBuilder content: () -> Content,
+            placement: MacFormValues? = nil, wrapsLabelFirst: Bool = false, @ViewBuilder content: () -> Content,
             @ViewBuilder label: () -> Label
         ) {
             self.placement = placement
+            self.wrapsLabelFirst = wrapsLabelFirst
             self.content = content()
             self.label = label()
         }
@@ -227,35 +233,57 @@
         private var leads: Bool { (placement ?? formValues) == .leading }
 
         package var body: some View {
-            HStack(spacing: 12) {
-                Group(subviews: label) { lines in
+            if wrapsLabelFirst && !leads {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        labelLines
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        content
+                            .layoutPriority(1)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        if let first = lines.first {
-                            first
-                                .font(MacStyle.body)
-                                .foregroundStyle(Palette.textPrimary)
-                                .background {
-                                    if leads { labelWidth(first) }
-                                }
-                        }
-                        ForEach(lines.dropFirst()) { line in
-                            line
-                                .font(MacStyle.secondary)
-                                .foregroundStyle(Palette.textSecondary)
-                        }
+                        labelLines
+                        content
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    labelLines
+                        // Until the column is measured a label runs to the widest the column may be,
+                        // so a long one never wraps in the first pass that sizes a fitted sheet.
+                        .frame(
+                            minWidth: leads ? labelColumn ?? MacForm.labelMinWidth : MacForm.labelMinWidth,
+                            maxWidth: leads ? labelColumn ?? MacForm.labelMaxWidth : nil, alignment: .leading
+                        )
+                        .layoutPriority(1)
+                    content
+                        .frame(maxWidth: .infinity, alignment: leads ? .leading : .trailing)
+                }
+            }
+        }
+
+        private var labelLines: some View {
+            Group(subviews: label) { lines in
+                VStack(alignment: .leading, spacing: 2) {
+                    if let first = lines.first {
+                        first
+                            .font(MacStyle.body)
+                            .foregroundStyle(Palette.textPrimary)
+                            .background {
+                                if leads { labelWidth(first) }
+                            }
+                    }
+                    ForEach(lines.dropFirst()) { line in
+                        line
+                            .font(MacStyle.secondary)
+                            .foregroundStyle(Palette.textSecondary)
+                            // Help wraps, so its one-line width never decides where the value goes.
+                            .frame(idealWidth: wrapsLabelFirst ? 0 : nil, alignment: .leading)
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                // Until the column is measured a label runs to the widest the column may be, so
-                // a long one never wraps in the first pass that sizes a fitted sheet.
-                .frame(
-                    minWidth: leads ? labelColumn ?? MacForm.labelMinWidth : MacForm.labelMinWidth,
-                    maxWidth: leads ? labelColumn ?? MacForm.labelMaxWidth : nil, alignment: .leading
-                )
-                .layoutPriority(1)
-                content
-                    .frame(maxWidth: .infinity, alignment: leads ? .leading : .trailing)
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
 
         /// Reports the label's one-line width, measured on a hidden copy so the shared column it

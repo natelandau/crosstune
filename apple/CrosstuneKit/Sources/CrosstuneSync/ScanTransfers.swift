@@ -10,8 +10,8 @@ let scanContentType = "image/jpeg"
 func downloadedScanName(_ scanID: String) throws -> String { "\(try fileNamePart(scanID)).jpg" }
 
 /// One run's scan work: uploads every captured image whose scan row has reached the server, and
-/// downloads every ready scan with no image here while the plan opens scans. Scans download
-/// whatever keep offline says: a scan is small, and the reading view has to work with no signal.
+/// downloads every ready scan with no image here. Scans download whatever keep offline says: a
+/// scan is small, and the reading view has to work with no signal.
 ///
 /// Every request is preceded by `checkStopped`, as in ``Transfers``.
 @MainActor
@@ -19,18 +19,14 @@ struct ScanTransfers {
     let store: CrosstuneStore
     let api: any SyncAPI
     let checkStopped: @MainActor () throws -> Void
-    /// The clock the plan is judged by.
-    var now: @MainActor () -> Date = Date.init
 
     // MARK: Upload
 
     /// Uploads every captured image waiting to go. A scan's own transient failure does not stop
-    /// the rest; the first one is returned, nil when every scan settled. A stop or an auth
-    /// failure ends the pass at once. While the plan is free nothing is sent, and a plan refusal
-    /// ends only this pass; either way the files keep their state.
-    func uploadPass() async throws -> (any Error)? {
+    /// the rest. A stop or an auth failure ends the pass at once. A scan waits for the server to
+    /// accept its row, whatever the plan.
+    func uploadPass() async throws -> UploadPassResult {
         try await dropTombstonedFiles()
-        guard try await store.plan(at: self.now()).scansOpen else { return nil }
 
         let waiting = try await store.read { db -> [(file: ScanFile, serverSeq: Int64)] in
             let files = try ScanFile.filter(ScanFile.CodingKeys.origin == ScanOrigin.captured).fetchAll(db)
@@ -54,15 +50,24 @@ struct ScanTransfers {
             if let next = file.nextAttemptAt, next > now { continue }
             do {
                 try await uploadOne(file.scanID)
-            } catch is RefusedByPlan {
-                // Every later scan would draw the same refusal.
-                break
             } catch {
                 if endsThePass(error) { throw error }
                 firstError = firstError ?? error
             }
         }
-        return firstError
+        return UploadPassResult(firstError: firstError, nextAttemptAt: try await earliestBackoffEnd(after: now))
+    }
+
+    /// The earliest end of a backoff still to come among the captured scans.
+    private func earliestBackoffEnd(after now: Timestamp) async throws -> Timestamp? {
+        try await store.read { db in
+            // Stored as ISO 8601 text, which sorts in time order.
+            try ScanFile
+                .filter(ScanFile.CodingKeys.origin == ScanOrigin.captured)
+                .filter(ScanFile.CodingKeys.nextAttemptAt > now)
+                .select(min(ScanFile.CodingKeys.nextAttemptAt), as: Timestamp.self)
+                .fetchOne(db)
+        }
     }
 
     private func uploadOne(_ id: String) async throws {
@@ -70,17 +75,18 @@ struct ScanTransfers {
             guard let file = try ScanFile.fetchOne(db, key: id), file.origin == .captured,
                 let scan = try ScanRecord.fetchOne(db, key: id)
             else { return nil }
-            let queued =
-                try OutboxEntry.filter(
-                    OutboxEntry.CodingKeys.tableName == SyncTable.scans.rawValue
-                        && OutboxEntry.CodingKeys.rowID == id
-                ).fetchCount(db) > 0
+            let queued = try OutboxEntry.isQueued(db, table: .scans, rowID: id)
             return (file, scan, queued)
         }
         // A tombstone that lands mid-pass is settled by the next pass's dropTombstonedFiles.
         guard let (file, scan, queued) = found, scan.deletedAt == nil else { return }
         // The server gives a slot only to a scan row it has.
         if queued { return }
+        // With no change queued, the server refused the row on push.
+        if scan.serverSeq == 0 {
+            try await settleUpload(id, error: ScanFile.refusedError)
+            return
+        }
         let url = store.scansFolder.appending(path: file.fileName)
         let onDisk = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         guard scan.state == ScanRecord.pendingUpload else {
@@ -111,22 +117,18 @@ struct ScanTransfers {
                     try await settleUpload(id, error: ScanFile.storageFullError)
                     return
                 }
-                if isPlanRefusal(refusal) { throw RefusedByPlan() }
+                // The server answers this while the account has no room. The file waits as it is, and
+                // the rest still go.
+                if isPlanRefusal(refusal) { return }
                 switch refusal.status {
                 case 409:
                     // Already past pending on the server, so an earlier confirmation landed.
                     try await settleUploaded(file)
                     return
                 case 404:
-                    // A row the server never stored was refused on push and can never take a
-                    // slot. One it did store has since been deleted there, with it or its tune;
-                    // pushing it again would win over that tombstone, so the pull brings it
-                    // instead.
-                    if scan.serverSeq == 0 {
-                        try await settleUpload(id, error: ScanFile.refusedError)
-                    } else {
-                        try await scheduleRetry(id, after: error)
-                    }
+                    // The server has since deleted the scan, with it or its tune. Pushing it again
+                    // would win over that tombstone, so the pull brings it instead.
+                    try await scheduleRetry(id, after: error)
                     return
                 default:
                     if refusesTheRequestItself(refusal) {
@@ -209,14 +211,12 @@ struct ScanTransfers {
 
     // MARK: Download
 
-    /// Fetches the image of every ready scan with none here while the plan opens scans, a few at
-    /// a time. A stop, no connection, or a refused session ends the pass; any other failure is that
-    /// scan's alone, so it backs off in `retries` and the rest still download.
+    /// Fetches the image of every ready scan with none here, a few at a time. A stop, no
+    /// connection, or a refused session ends the pass; any other failure is that scan's alone, so
+    /// it backs off in `retries` and the rest still download.
     func downloadPass(retries: DownloadRetries) async throws {
-        let instant = now()
-        let ids = try await store.read { db -> [String] in
-            guard Plan.from(try Entitlement.current(db), now: instant).scansOpen else { return [] }
-            return try String.fetchAll(
+        let ids = try await store.read { db in
+            try String.fetchAll(
                 db,
                 sql: """
                     SELECT s.id FROM scans s

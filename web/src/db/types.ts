@@ -69,11 +69,13 @@ export function isEventTable(name: TableName): name is EventTable {
   return (EVENT_TABLES as readonly string[]).includes(name)
 }
 
-/** The tables whose rows the server takes only from a Premium account. */
-export const PREMIUM_TABLES = ['recordings', 'scans'] as const satisfies readonly TableName[]
+/** The tables whose rows own a file: a recording's audio and a scan's image. Only their changes wait
+ * in the outbox when the server refuses them for the plan. */
+export const FILE_TABLES = ['recordings', 'scans'] as const satisfies readonly TableName[]
+export type FileTable = (typeof FILE_TABLES)[number]
 
-export function isPremiumTable(name: TableName): boolean {
-  return (PREMIUM_TABLES as readonly string[]).includes(name)
+export function isFileTable(name: TableName): boolean {
+  return (FILE_TABLES as readonly string[]).includes(name)
 }
 
 /** One string per row of one table, to key a map or set of rows across tables. */

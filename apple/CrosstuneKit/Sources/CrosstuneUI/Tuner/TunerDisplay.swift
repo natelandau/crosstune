@@ -49,6 +49,7 @@ struct TunerDisplay: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var status: TunerModel.Status { model?.status ?? .idle }
 
@@ -113,7 +114,22 @@ struct TunerDisplay: View {
         .accessibilityLabel(TunerText.spokenReading(note))
     }
 
-    private func message(heading: String?, body: String, opensSettings: Bool) -> some View {
+    @ViewBuilder private func message(heading: String?, body: String, opensSettings: Bool) -> some View {
+        let words = messageWords(heading: heading, body: body, opensSettings: opensSettings)
+        if dynamicTypeSize.isAccessibilitySize {
+            // Not `FitOrScroll`: a scroll collapses the large title, and the room that frees could
+            // end the scroll partway.
+            ScrollView {
+                words.frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+        } else {
+            words
+        }
+    }
+
+    private func messageWords(heading: String?, body: String, opensSettings: Bool) -> some View {
         VStack(spacing: 8) {
             if let heading {
                 Text(heading)

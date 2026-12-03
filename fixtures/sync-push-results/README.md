@@ -8,7 +8,7 @@ Each case starts from a local database, applies the server's results for one pus
 - `input.results`: the push response's results, in server order, as `{table, id, status, reason?, row?}`. `status` is `applied`, `stale`, or `invalid`.
 - `expected.invalid`: the refused changes the client reports, as `{table, id, reason}`, in batch order.
 - `expected.settled`: how many sent entries left the outbox.
-- `expected.kept_local`: the recordings and scans this batch keeps local until the account is Premium, in batch order.
+- `expected.kept_local`: the recordings and scans this batch keeps local until there is room or the account is Premium, in batch order.
 
 The cases pin these rules:
 

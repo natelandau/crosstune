@@ -5,7 +5,6 @@ extension PlanSheet {
     /// What one plan holds of a feature.
     enum Cell: Equatable {
         case included
-        case excluded
         /// How much of it, such as "3 GB".
         case value(String)
     }
@@ -19,31 +18,36 @@ extension PlanSheet {
         let symbol: String
     }
 
-    /// The pricing spec's Free and Premium table, row for row.
-    nonisolated static let comparison: [Feature] = [
-        Feature(title: PlanText.featureCatalog, free: .included, premium: .included, symbol: "music.note.list"),
-        Feature(
-            title: PlanText.featureSync, free: .included, premium: .included, symbol: "arrow.triangle.2.circlepath"),
-        Feature(title: PlanText.featureRecord, free: .excluded, premium: .included, symbol: "record.circle"),
-        Feature(title: PlanText.featurePlay, free: .excluded, premium: .included, symbol: "play"),
-        Feature(title: PlanText.featurePractice, free: .excluded, premium: .included, symbol: "slider.horizontal.3"),
-        Feature(title: PlanText.featureScans, free: .excluded, premium: .included, symbol: "doc.richtext"),
-        Feature(
-            title: PlanText.featureStorage, free: .excluded, premium: .value(PlanText.storagePremium),
-            symbol: "icloud"),
-    ]
+    /// What each plan holds. `recordingLimit` is how many recordings the free plan plays.
+    nonisolated static func comparison(recordingLimit: Int) -> [Feature] {
+        [
+            Feature(title: PlanText.featureCatalog, free: .included, premium: .included, symbol: "music.note.list"),
+            Feature(title: PlanText.featureScans, free: .included, premium: .included, symbol: "doc.richtext"),
+            Feature(
+                title: PlanText.featurePractice, free: .included, premium: .included, symbol: "slider.horizontal.3"),
+            Feature(
+                title: PlanText.featureRecordings, free: .value(String(recordingLimit)),
+                premium: .value(PlanText.recordingsUnlimited), symbol: "record.circle"),
+            Feature(
+                title: PlanText.featureSyncedStorage, free: .value(PlanText.storageFree),
+                premium: .value(PlanText.storagePremium), symbol: "icloud"),
+        ]
+    }
 }
 
 /// Free beside Premium, a row per feature. Premium's header is a brand-colored tab over a column in
 /// the strong tint, its checks and values in `Palette.onTint`. The tint is one band behind every
 /// row, so the dividers cross it rather than cut it into blocks.
 struct PlanComparison: View {
-    /// What VoiceOver reads for a check and a dash.
+    /// What VoiceOver reads for a check.
     nonisolated static let includedLabel = "Included"
-    nonisolated static let excludedLabel = "Not included"
+
+    let recordingLimit: Int
 
     /// The card's edge above the tab, so the tab's rounded top reads as a tab.
     private static let tabInset: CGFloat = 8
+    /// The tab's outline, which the tint band behind it shares so no corner shows past it.
+    private static let tabShape = UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -56,13 +60,14 @@ struct PlanComparison: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ForEach(PlanSheet.comparison, id: \.title) { feature in
+            ForEach(PlanSheet.comparison(recordingLimit: recordingLimit), id: \.title) { feature in
                 PlanDivider()
                 row(feature)
             }
         }
         .background(alignment: .trailing) {
             premiumTint
+                .clipShape(Self.tabShape)
                 .frame(width: premiumWidth ?? columnWidth)
                 .padding(.top, Self.tabInset)
         }
@@ -78,13 +83,13 @@ struct PlanComparison: View {
             Spacer(minLength: 0)
             Text(PlanText.compareFree)
                 .foregroundStyle(Palette.textSecondary)
-                .modifier(ComparisonColumn(width: columnWidth))
+                .modifier(ComparisonColumn(width: columnWidth, premium: false))
                 .padding(.vertical, 6)
             Text(PlanText.comparePremium)
                 .foregroundStyle(Palette.onBrand)
-                .modifier(ComparisonColumn(width: columnWidth))
+                .modifier(ComparisonColumn(width: columnWidth, premium: true))
                 .padding(.vertical, 6)
-                .background(Palette.brand, in: UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
+                .background(Palette.brand, in: Self.tabShape)
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.width
                 } action: { width in
@@ -144,10 +149,10 @@ struct PlanComparison: View {
     @ViewBuilder
     private func cells(_ feature: PlanSheet.Feature) -> some View {
         cell(feature.free, column: PlanText.compareFree, premium: false)
-            .modifier(ComparisonColumn(width: columnWidth))
+            .modifier(ComparisonColumn(width: columnWidth, premium: false))
             .frame(maxHeight: .infinity)
         cell(feature.premium, column: PlanText.comparePremium, premium: true)
-            .modifier(ComparisonColumn(width: columnWidth))
+            .modifier(ComparisonColumn(width: columnWidth, premium: true))
             .frame(maxHeight: .infinity)
     }
 
@@ -157,34 +162,61 @@ struct PlanComparison: View {
         let valueColor = color
         switch cell {
         case .included:
-            Image(systemName: "checkmark")
-                .font(.platform(.subheadline).weight(.semibold))
-                .foregroundStyle(color)
-                .accessibilityLabel("\(column), \(Self.includedLabel)")
-        case .excluded:
-            Image(systemName: "minus")
-                .font(.platform(.subheadline))
-                .foregroundStyle(Palette.textSecondary)
-                .accessibilityLabel("\(column), \(Self.excludedLabel)")
+            // The checkmark symbol carries the selected trait, and nothing here is a choice, so the
+            // label is on an element around the hidden image.
+            ZStack {
+                Image(systemName: "checkmark")
+                    .font(.platform(.subheadline).weight(.semibold))
+                    .foregroundStyle(color)
+                    .accessibilityHidden(true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(column), \(Self.includedLabel)")
         case .value(let amount):
             Text(amount)
                 .font(.platform(.footnote).weight(premium ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(valueColor)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.5)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.5)
                 .accessibilityLabel("\(column), \(amount)")
         }
     }
 }
 
 /// A Free or Premium column: `width` wide while the row has room, and narrower at the largest
-/// text sizes, where two scaled columns would push the table past the screen's edge.
+/// text sizes, where two scaled columns would push the table past the screen's edge. There the
+/// Premium column is never narrower than its widest word, and the Free column's text wraps in
+/// the room left.
 private struct ComparisonColumn: ViewModifier {
     let width: CGFloat
+    let premium: Bool
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
-        content.frame(minWidth: 0, idealWidth: width, maxWidth: width)
+        if premium && dynamicTypeSize.isAccessibilitySize {
+            ZStack {
+                // In every row, so the column has one width from the header down.
+                widestWords
+                content.fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(idealWidth: width, maxWidth: width)
+        } else {
+            content.frame(minWidth: 0, idealWidth: width, maxWidth: width)
+        }
+    }
+
+    private var widestWords: some View {
+        VStack {
+            Text(PlanText.comparePremium)
+            Text(PlanText.recordingsUnlimited)
+        }
+        .font(.platform(.footnote).weight(.semibold))
+        .fixedSize()
+        .frame(height: 0)
+        .hidden()
     }
 }
 
@@ -214,13 +246,9 @@ struct FeatureTile: View {
     }
 }
 
-/// The Plan sheet's inset card: the grouped row fill on iPhone and iPad, where a tinted card
-/// takes the accent tint instead; on the Mac every card is `surface` with no stroke.
+/// The Plan sheet's inset card: the grouped row fill on iPhone and iPad, and `surface` with no
+/// stroke on the Mac.
 private struct PlanCard: ViewModifier {
-    let tinted: Bool
-
-    @Environment(\.colorScheme) private var scheme
-
     func body(content: Content) -> some View {
         #if os(macOS)
             content
@@ -229,17 +257,10 @@ private struct PlanCard: ViewModifier {
                 .macSurfaceContainer()
         #else
             content
-                .background(fill)
+                .background(Palette.groupedSurface)
                 .clipShape(RoundedRectangle(cornerRadius: ControlMetrics.containerRadius))
         #endif
     }
-
-    #if !os(macOS)
-        private var fill: AnyShapeStyle {
-            if tinted { return AnyShapeStyle(Palette.tint(scheme)) }
-            return AnyShapeStyle(Palette.groupedSurface)
-        }
-    #endif
 }
 
 /// A rule between a plan card's rows: the Mac's hairline, the system divider elsewhere.
@@ -254,8 +275,8 @@ struct PlanDivider: View {
 }
 
 extension View {
-    func planCard(tinted: Bool = false) -> some View {
-        modifier(PlanCard(tinted: tinted))
+    func planCard() -> some View {
+        modifier(PlanCard())
     }
 
     #if os(macOS)

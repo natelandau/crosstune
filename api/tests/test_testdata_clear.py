@@ -70,7 +70,7 @@ async def test_clear_does_not_denylist(session: AsyncSession, settings: Settings
     assert (await get_or_create_user(session, CLERK_ID, EMAIL, settings)).clerk_user_id == CLERK_ID
 
 
-async def test_clear_starts_fresh_trial(session: AsyncSession, settings: Settings) -> None:
+async def test_clear_leaves_a_free_account(session: AsyncSession, settings: Settings) -> None:
     store = FakeObjectStore()
     old = await _seeded(session, settings, store)
     old_id = old.id
@@ -83,7 +83,7 @@ async def test_clear_starts_fresh_trial(session: AsyncSession, settings: Setting
         .execution_options(populate_existing=True)
     )
     assert new.id != old_id
-    assert ent.premium_source == "trial"
+    assert ent.premium_source is None
     assert ent.recording_notice_seen_at is None
     assert ent.trial_reminder_seen_at is None
     assert ent.trial_end_seen_at is None

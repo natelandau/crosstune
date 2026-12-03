@@ -31,6 +31,7 @@ function playback(active: Partial<ListPlaybackActive>): ListPlayback {
     active: {
       listId: 'l1',
       listName: 'Thursday jam',
+      tuneId: 't1',
       position: 2,
       count: 3,
       shuffled: false,

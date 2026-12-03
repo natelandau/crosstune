@@ -12,6 +12,7 @@ import {
   type LocalFileState,
   type RecordingFile,
 } from '../db/recordings'
+import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
 import type { Undo } from './bulk'
@@ -456,7 +457,7 @@ function checkRecordedDate(patch: {
 }
 
 /** Put a file back in the upload queue with a clean slate: no error, no backoff. */
-export async function requeueFile(db: CrosstuneDb, id: string): Promise<void> {
+async function requeueFile(db: CrosstuneDb, id: string): Promise<void> {
   await db.recording_files.update(id, {
     local_state: 'captured',
     error: null,
@@ -465,11 +466,15 @@ export async function requeueFile(db: CrosstuneDb, id: string): Promise<void> {
   })
 }
 
-/** Put a refused or backed-off upload at the front of the queue, so the next pass tries it now. */
+/** Put a refused or backed-off upload at the front of the queue, so the next pass tries it now. A
+ * recording the server refused goes out again first, since its file needs the row there. */
 export async function retryUpload(db: CrosstuneDb, id: string): Promise<void> {
-  await db.transaction('rw', db.recording_files, async () => {
+  await recordingTx(db, async () => {
     const file = await db.recording_files.get(id)
     if (file?.local_state !== 'failed_upload' && file?.local_state !== 'captured') return
+    const row = await db.recordings.get(id)
+    if (row && !row.deleted_at && row.server_seq === 0 && !(await pendingFor(db, 'recordings', id)))
+      await putRow(db, 'recordings', { ...row, updated_at: now() })
     await requeueFile(db, id)
   })
 }

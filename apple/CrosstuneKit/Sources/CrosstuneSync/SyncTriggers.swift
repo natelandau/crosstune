@@ -67,7 +67,10 @@ public final class SyncTriggers {
         guard !started else { return }
         started = true
         // Each queued edit's place and stamp, which a second edit to a row still queued changes
-        // too. An event row is left out, so recording a play never schedules a sync.
+        // too. An event row is left out, so recording a play never schedules a sync. A push that
+        // settles one edit while others stay queued also schedules a sync, which sends a held recording
+        // once the delete that makes its room is applied. A push that settles nothing changes no entry,
+        // so held recordings alone never start another run.
         let edits = OutboxEntry.edits.select(
             OutboxEntry.CodingKeys.seq, OutboxEntry.CodingKeys.updatedAt, as: QueuedEdit.self)
         watch(ValueObservation.tracking { db in try edits.fetchAll(db) }.removeDuplicates()) { [weak self] edits in

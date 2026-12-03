@@ -5,35 +5,38 @@ import OpenAPIURLSession
 extension Client {
     /// The API client every screen uses: the API's date format, URLSession, a session token
     /// plus the client version and platform on every request, and retries while the API wakes from sleep.
-    /// `onAccountCreated` hears whether the request that created the account started a trial.
+    /// The client is for `userID` alone: it never sends another user's token.
+    /// `onAccountCreated` runs when a request created the account.
     /// `onUpdateRequired` runs when the API refuses this build as too old.
     /// `onServerError` hears the status and API trace ID of every answer of 500 or above.
     /// `transport` replaces URLSession in tests.
     public static func crosstune(
         origin: URL,
+        userID: String,
         tokens: any TokenProvider,
         clientVersion: String,
         onUnauthorized: @escaping @Sendable () async -> Void,
         onAccountDeleted: @escaping @Sendable () async -> Void,
-        onAccountCreated: @escaping @Sendable (Bool) async -> Void = { _ in },
+        onAccountCreated: @escaping @Sendable () async -> Void = {},
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
         onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
         transport: any ClientTransport = URLSessionTransport.crosstune
     ) -> Client {
         crosstune(
-            origin: origin, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
-            onAccountDeleted: onAccountDeleted, onAccountCreated: onAccountCreated,
+            origin: origin, userID: userID, tokens: tokens, clientVersion: clientVersion,
+            onUnauthorized: onUnauthorized, onAccountDeleted: onAccountDeleted, onAccountCreated: onAccountCreated,
             onUpdateRequired: onUpdateRequired, onServerError: onServerError, transport: transport,
             gatewayRetry: GatewayRetryMiddleware())
     }
 
     static func crosstune(
         origin: URL,
+        userID: String,
         tokens: any TokenProvider,
         clientVersion: String,
         onUnauthorized: @escaping @Sendable () async -> Void,
         onAccountDeleted: @escaping @Sendable () async -> Void,
-        onAccountCreated: @escaping @Sendable (Bool) async -> Void = { _ in },
+        onAccountCreated: @escaping @Sendable () async -> Void = {},
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
         onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
         transport: any ClientTransport,
@@ -48,7 +51,7 @@ extension Client {
             // sits outside the retries, so it reads only the response that came back last.
             middlewares: [
                 AuthMiddleware(
-                    tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
+                    userID: userID, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
                     onAccountDeleted: onAccountDeleted, onUpdateRequired: onUpdateRequired),
                 AccountCreatedMiddleware(onAccountCreated: onAccountCreated),
                 // Outside the retries, so only the answer after the last retry is reported.

@@ -24,6 +24,7 @@ final class SessionSync: LeavingSync {
     private let userID: String
     private let triggers: SyncTriggers
     private var connectivity: ConnectivityEdge
+    private var isShutDown = false
 
     /// - Parameter uploads: The transport that holds the user's recording uploads.
     /// - Parameter isOffline: Whether the app is offline now. The launch sync covers the
@@ -50,7 +51,9 @@ final class SessionSync: LeavingSync {
         await engine.stopAndWait()
     }
 
+    /// Does nothing after ``shutDown()``: the store may be closed, and the user gone.
     func resume() {
+        guard !isShutDown else { return }
         engine.resume()
     }
 
@@ -61,6 +64,7 @@ final class SessionSync: LeavingSync {
     /// Stops the triggers and the engine for good. A run in flight ends at its next request;
     /// ``finished()`` waits for it.
     func shutDown() {
+        isShutDown = true
         triggers.stop()
         engine.stop()
     }

@@ -1,0 +1,9 @@
+{
+  "description": "An empty payload names no user.",
+  "input": {
+    "payload": ""
+  },
+  "expected": {
+    "subject": null
+  }
+}

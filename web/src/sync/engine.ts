@@ -4,9 +4,8 @@ import { syncFailureReason } from '../usage/failure'
 import { ApiError, NetworkError, NoTokenError } from '../api/client'
 import type { Change, DeleteAccountOptions, ResolveResponse } from '../api/types'
 import { readPlan } from '../billing/entitlement'
-import { postSeenNotices } from '../billing/notices'
 import { countInvalidChanges, getEventsCursor, getPullCursor } from '../db/meta'
-import { PUSH_BATCH_SIZE, pendingBatch } from '../db/outbox'
+import { PUSH_BATCH_SIZE, type HeldRows, pendingBatch, readHeldRows } from '../db/outbox'
 import { readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import { type BackgroundUploads, browserBackgroundUploads } from '../platform/backgroundSync'
@@ -19,6 +18,8 @@ import {
   downloadOne,
   downloadPass,
   joinChunkedCaptures,
+  nextUploadAttemptAt,
+  RETRY_MAX_MS,
   fetchUnstored,
   fetchPeaks,
   recoverInterruptedCaptures,
@@ -206,10 +207,9 @@ export function createSyncEngine({
   let accountDeleted = false
   const accountDeletedListeners = new Set<() => void>()
   let syncedAt: string | null = null
-  let noticeFailureReported = false
 
   async function push(): Promise<void> {
-    const premium = (await readPlan(db, new Date())).kind !== 'free'
+    const { recordingLimit } = await readPlan(db, new Date())
     // Kept local this push: each is sent at most once, so a full batch of them never stops the
     // entries queued behind.
     const keptLocalThisPush = new Set<string>()
@@ -217,7 +217,7 @@ export function createSyncEngine({
     for (;;) {
       if (stopped) return
       const batch = await pendingBatch(db, batchSize, {
-        premium,
+        recordingLimit,
         skip: keptLocalThisPush,
         holdBack: heldBackRows(revivalPush),
       })
@@ -274,6 +274,29 @@ export function createSyncEngine({
       (since) => api.pull(since),
       (page) => applyPullPage(db, page.rows, page.next_since),
     )
+
+  /** The held rows as a push started now would judge them. */
+  const judgeHeldRows = () =>
+    db.transaction(
+      'r',
+      [db.entitlements, db.meta, db.outbox, db.recordings],
+      async (): Promise<HeldRows> =>
+        readHeldRows(db, (await readPlan(db, new Date())).recordingLimit),
+    )
+
+  /**
+   * Pull, and report whether a held recording that waited before it can be sent after it. One the
+   * server refuses although this device judges it sendable did not wait, so it never counts, nor
+   * does one first held during the pull.
+   */
+  async function pullFreesHeldRecording(): Promise<boolean> {
+    const { waiting } = await judgeHeldRows()
+    await pull()
+    if (stopped || waiting.size === 0) return false
+    const { sendable } = await judgeHeldRows()
+    return [...waiting].some((id) => sendable.has(id))
+  }
+
   const pullEvents = () =>
     pullPages(
       getEventsCursor,
@@ -297,8 +320,30 @@ export function createSyncEngine({
   const downloadRetries = createDownloadRetries()
   const scanRetries = createDownloadRetries()
 
+  let uploadWake: ReturnType<typeof setTimeout> | null = null
+  function cancelUploadWake() {
+    if (uploadWake) clearTimeout(uploadWake)
+    uploadWake = null
+  }
+
+  /** Run the transfers again when the earliest upload backoff ends, since nothing else may trigger
+   * a run then. */
+  async function scheduleUploadWake(): Promise<void> {
+    const now = Date.now()
+    const next = await nextUploadAttemptAt(db, now)
+    cancelUploadWake()
+    if (stopped || next === null) return
+    // Capped, since a clock set back can leave a time further off than any backoff.
+    const delay = Math.min(next - now, RETRY_MAX_MS)
+    uploadWake = setTimeout(() => {
+      uploadWake = null
+      void transfers.trigger()
+    }, delay)
+  }
+
   function stop() {
     stopped = true
+    cancelUploadWake()
     syncing.cancelRetry()
     transfers.cancelRetry()
   }
@@ -340,6 +385,8 @@ export function createSyncEngine({
         if (stopped) return
         const uploadError = await uploadPass(db, api, uploadReports, isStopped, background)
         if (stopped) return
+        await scheduleUploadWake()
+        if (stopped) return
         await joinChunkedCaptures(db)
         if (stopped) return
         await downloadPass(db, api, {
@@ -373,20 +420,7 @@ export function createSyncEngine({
               await recoverInterruptedCaptures(db)
               await push()
               if (stopped) return
-              try {
-                await postSeenNotices(db, api, isStopped)
-                noticeFailureReported = false
-              } catch (error) {
-                // A notice that failed to post waits for the next sync; only an auth failure
-                // fails this one.
-                if (isAuthFailure(error)) throw error
-                // Reported once until a post succeeds: a retry that fails the same way adds nothing.
-                if (!noticeFailureReported && classifyFailure(error, isOnline) !== 'offline') {
-                  noticeFailureReported = true
-                  Sentry.captureException(error, { level: 'warning' })
-                }
-              }
-              await pull()
+              const freesHeldRecording = await pullFreesHeldRecording()
               if (stopped) return
               try {
                 await refreshAccount(db, api, isStopped)
@@ -397,6 +431,9 @@ export function createSyncEngine({
               }
               if (stopped) return
               syncedAt = new Date().toISOString()
+              // Queued behind this run, which waiting for it would block forever. A run that fails
+              // before this line is retried, and the retry sends the recording.
+              if (freesHeldRecording) void syncing.trigger()
             }),
       ),
     classify: (error) => classifyFailure(error, isOnline),

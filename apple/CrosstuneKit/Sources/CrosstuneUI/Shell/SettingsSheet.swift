@@ -8,6 +8,8 @@
         @Bindable var place: ShellPlace
 
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.premium) private var premium
+        @Environment(\.purchase) private var purchase
 
         var body: some View {
             NavigationStack(path: $place.settingsPath) {
@@ -19,6 +21,7 @@
                         }
                     }
             }
+            .modifier(PlanSheets(presenter: premium, purchase: purchase, host: .settingsSheet, place: place))
             .shellSheet()
         }
     }

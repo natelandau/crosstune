@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 
 from crosstune.auth.account_created import ACCOUNT_CREATED_STATE_KEY
 from crosstune.auth.tokens import verify_clerk_token
+from crosstune.client_version import client_version
 from crosstune.client_versions import CLIENT_VERSION_USER_STATE_KEY
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
@@ -85,6 +86,7 @@ async def current_user(request: Request, session: DbSession) -> User:
         claims["sub"],
         email=verified_email(claims, require_claim=settings.clerk_require_email_verified),
         settings=settings,
+        client=client_version(request.headers),
         lock_wait_seconds=settings.request_lock_timeout_seconds,
     )
     if started is not None:

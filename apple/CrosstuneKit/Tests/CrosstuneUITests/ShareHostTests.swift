@@ -165,9 +165,16 @@ import Testing
         await finish(host)
     }
 
-    @Test func showsThePlanOnceForSharedRecordingsOnAFreeAccount() async throws {
+    /// Two files are shared to an account that holds `held` recordings on a plan that plays five.
+    @Test(arguments: [
+        (held: 2, fillsLastPlace: false, showsPlan: false), (3, true, false), (4, true, true), (5, false, true),
+    ])
+    func addsSharedRecordingsAndSaysWhatTheyDidToThePlan(
+        held: Int, fillsLastPlace: Bool, showsPlan: Bool
+    ) async throws {
         let store = try root.open()
         try await storeEntitlement(store, source: nil)
+        try await storeAcceptedRecordings(store, count: held)
         try shareAudio("one.m4a", userID: store.userID)
         try shareAudio("two.m4a", userID: store.userID)
         let host = host()
@@ -175,9 +182,12 @@ import Testing
 
         await host.becameActive()
 
-        #expect(try await recordings(store).count == 2)
-        #expect(host.plan.take())
+        #expect(try await recordings(store).count == held + 2)
+        #expect(host.plan.take() == showsPlan)
         #expect(!host.plan.take())
+        let places = RecordingPlaces(store: store, analytics: sink.client)
+        await places.saved(host.addedRecordings.take())
+        #expect((places.banner != nil) == fillsLastPlace)
         await finish(host)
     }
 
@@ -200,6 +210,7 @@ import Testing
         let store = try root.open()
         try await store.setMeta(.storage, to: StorageUsage(usedBytes: 0, quotaBytes: 1_000_000, maxFileBytes: 500))
         try await storeEntitlement(store, source: nil)
+        try await storeAcceptedRecordings(store, count: 5)
         try shareAudio("long.m4a", userID: store.userID)
         try shareAudio("memo.m4a", userID: store.userID, bytes: 100)
         let host = host()

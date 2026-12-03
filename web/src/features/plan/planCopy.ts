@@ -1,24 +1,12 @@
-import type { Lapse } from '../../billing/plan'
+import type { PlayingRecordings } from '../../billing/playingRecordings'
 import { addedDay, recordedTime } from '../../text/format'
-import { localDaysBetween } from '../../text/localDate'
 import type { PremiumReason, PurchasePeriod } from '../../usage/events'
 
 export const PLAN_GROUP = 'Plan'
 export const PLAN_FREE = 'Free'
 export const PLAN_PREMIUM = 'Premium'
-export const PLAN_TRIAL = 'Premium trial'
-export const FREE_HELP =
-  'Free includes your catalog, lists, links, sync, and export. Recordings and scans are part of Premium.'
-export const TRIAL_ENDS_TODAY = 'Ends today'
-export const PREMIUM_RECORDINGS_TITLE = 'Recordings are part of Premium'
-export const PREMIUM_SCANS_TITLE = 'Scans are part of Premium'
-export const RECORDINGS_COST =
-  'We wish all of Crosstune could be free, but transcoding recordings and syncing them between devices has real costs.'
-export const SUBSCRIBE_OR_EXPORT = 'Subscribe to keep playing them, or export them anytime.'
-export const PREMIUM_SCANS_BODY =
-  'We wish all of Crosstune could be free, but storing scans and syncing them between devices has real costs. You can always export or delete the scans you have.'
+export const PREMIUM_RECORDINGS_TITLE = 'Keep every recording with its tune'
 export const LAPSED_PREMIUM_TITLE = 'Your Premium has ended'
-export const LAPSED_TRIAL_TITLE = 'Your trial has ended'
 export const EXPORT_THIS_RECORDING = 'Export this recording'
 export const EXPORT_EVERYTHING = 'Export everything'
 export const SEE_PLAN = 'See your plan'
@@ -50,34 +38,87 @@ export const PRIVACY_POLICY = 'Privacy Policy'
 export const TERMS_URL = 'https://crosstune.app/terms'
 export const PRIVACY_URL = 'https://crosstune.app/privacy'
 export const PREMIUM_PITCH =
-  'Premium pays for the real costs of transcoding your recordings and syncing them between devices.'
-export const TRIAL_STORAGE = '100 MB of storage during the trial.'
-export const TRIAL_KEEPS = 'Everything you make stays and exports after.'
+  "Unlimited recordings, with 3 GB synced across all your devices. That's about 800 three-minute recordings."
 export const COMPARE_FREE = 'Free'
 export const COMPARE_PREMIUM = 'Premium'
 export const FEATURE_CATALOG = 'Tunes, lists, links, lyrics'
-export const FEATURE_SYNC = 'Sync and export'
-export const FEATURE_RECORD = 'Record and upload'
-export const FEATURE_PLAY = 'Play recordings'
-export const FEATURE_PRACTICE = 'Practice: speed, pitch, loops'
+export const FEATURE_PRACTICE = 'Practice'
 export const FEATURE_SCANS = 'Scans'
-export const FEATURE_STORAGE = 'Storage'
 export const STORAGE_PREMIUM = '3 GB'
+export const STORAGE_FREE = '100 MB'
+export const FEATURE_RECORDINGS = 'Recordings'
+export const FEATURE_SYNCED_STORAGE = 'Synced storage'
+export const RECORDINGS_UNLIMITED = 'Unlimited'
+export const SEE_PREMIUM = 'See Premium'
 export const ON_PREMIUM = "You're on Premium"
 export const THANKS = 'Thanks for keeping Crosstune going.'
 export const RENEWS = 'Renews'
 export const ENDS = 'Ends'
 export const COMP_GRANT = 'Premium from Crosstune'
 export const INCLUDED = "What's included"
-export const INCLUDED_RECORD = 'Record and upload'
+export const INCLUDED_RECORD = 'Unlimited recordings'
 export const INCLUDED_RECORD_DETAIL = 'From any device, saved to your tunes'
 export const INCLUDED_EVERY_DEVICE = 'Recordings on every device'
 export const INCLUDED_EVERY_DEVICE_DETAIL = 'Stored on our servers, 3 GB'
-export const INCLUDED_PRACTICE = 'Practice mode'
-export const INCLUDED_PRACTICE_DETAIL = 'Speed, pitch, and loops'
-export const INCLUDED_SCANS = 'Scans'
-export const INCLUDED_SCANS_DETAIL = 'Up to 20 pages a tune'
-export const COMPARE_PLANS = 'Compare plans'
+
+/** The Plan group's help line on a free account, which names its recording limit. */
+export function freeHelp(limit: number): string {
+  return `Free includes your tunes, scans, and ${limit} recordings, with ${STORAGE_FREE} synced. Premium adds unlimited recordings.`
+}
+
+/** The Plan sheet's line for a free account that holds as many recordings as its plan allows. */
+export function atLimitBody(limit: number): string {
+  return `You have ${limit} of ${limit} free recordings. Delete one to make room, or get Premium to record more.`
+}
+
+/** The Plan sheet's line for an account that holds more recordings than its limit lets play. */
+export function overLimitBody(limit: number, counted: number): string {
+  return `Your ${limit} oldest recordings play. Get Premium to play all ${counted}.`
+}
+
+/** The Recordings screen's count of a free account's recordings. */
+export function freeCount(counted: number, limit: number): string {
+  return `${counted} of ${limit} free recordings`
+}
+
+/** The Settings count of a free account's recordings. */
+export function planCount(counted: number, limit: number): string {
+  return `${counted} of ${limit} recordings`
+}
+
+/** The count of an account that holds more recordings than its limit lets play. */
+export function overLimitCount(limit: number, counted: number): string {
+  return `${limit} of ${counted} recordings play`
+}
+
+/**
+ * A free account's count, worded by `withinLimit` until it holds more recordings than play.
+ * Null for a plan with no limit.
+ */
+export function limitCount(
+  { counted, limit }: Pick<PlayingRecordings, 'counted' | 'limit'>,
+  withinLimit: (counted: number, limit: number) => string,
+): string | null {
+  if (limit === null) return null
+  return counted > limit ? overLimitCount(limit, counted) : withinLimit(counted, limit)
+}
+
+/** The place a recording being made takes among a free account's recordings. */
+export function recordingPlace(place: number, limit: number): string {
+  return `Free recording ${place} of ${limit}`
+}
+
+/** What a recording says when it takes the last place of the free plan. Five reads as a word. */
+export function lastPlaceFilled(limit: number): string {
+  const all = limit === 5 ? 'five' : String(limit)
+  return `That's ${limit} of ${limit} free recordings. All ${all} keep playing. Delete one to make room, or get Premium to record more.`
+}
+
+/** The message for picked recording files a free plan had no room for. */
+export function notAdded(count: number, limit: number): string {
+  const files = count === 1 ? '1 file was' : `${count} files were`
+  return `${files} not added. Your free plan holds ${limit} recordings.`
+}
 
 /** When the withdrawal window closes. The time is shown since the row hides at that instant. */
 export function withdrawUntil(date: Date): string {
@@ -125,29 +166,6 @@ export function monthlyPrice(price: string): string {
   return `${price} a month`
 }
 
-/** Local calendar days from `now` to `endsAt`: 0 on the day itself, negative after it. */
-export function calendarDaysLeft(endsAt: Date, now: Date): number {
-  return localDaysBetween(now, endsAt)
-}
-
-/** What is left of the trial in local calendar days, or that it ends today. */
-export function trialDaysLeft(endsAt: Date, now: Date): string {
-  const days = calendarDaysLeft(endsAt, now)
-  if (days <= 0) return TRIAL_ENDS_TODAY
-  return `${days} ${days === 1 ? 'day' : 'days'} left`
-}
-
-/** The day the trial ends. */
-export function trialEnds(endsAt: Date): string {
-  return `Ends ${addedDay(endsAt.toISOString())}`
-}
-
-/** The trial's end and what is left of it, counted in local calendar days. */
-export function trialLeft(endsAt: Date, now: Date): string {
-  if (calendarDaysLeft(endsAt, now) <= 0) return TRIAL_ENDS_TODAY
-  return `${trialEnds(endsAt)}, ${trialDaysLeft(endsAt, now)}`
-}
-
 /** The recording a Plan sheet opened from, whose export it offers. */
 export interface PremiumSubject {
   recordingId: string
@@ -160,58 +178,42 @@ export interface PlanContext {
   action: PlanAction | null
 }
 
-/** A lapsed account's title, after the grant it lost. */
-function lapsedTitle(lapse: Lapse): string {
-  return lapse === 'trial' ? LAPSED_TRIAL_TITLE : LAPSED_PREMIUM_TITLE
-}
+/** What an account holds against its plan's limit. */
+type RecordingCounts = Pick<PlayingRecordings, 'room' | 'counted' | 'limit'>
 
-/** The recordings line, which asks to subscribe or export only when there is something to export. */
-function recordingsBody(action: PlanAction | null): string {
-  return action ? `${RECORDINGS_COST} ${SUBSCRIBE_OR_EXPORT}` : RECORDINGS_COST
+/** The recordings line. With room left, such as on a recording the server has not accepted, there
+ * is no limit to explain. */
+function recordingsBody({ room, counted, limit }: RecordingCounts): string {
+  if (limit === null || room !== 0) return PREMIUM_PITCH
+  return counted > limit ? overLimitBody(limit, counted) : atLimitBody(limit)
 }
 
 /** The export a recordings context offers: its subject's, else the account's, if it holds any. */
-function recordingsAction(
-  lapse: Lapse,
-  subject: PremiumSubject | null,
-  recordingCount: number,
-): PlanAction | null {
-  if (subject && (lapse !== null || recordingCount > 0)) return 'export_recording'
-  return recordingCount > 0 ? 'export_all' : null
+function recordingsAction(subject: PremiumSubject | null, counted: number): PlanAction | null {
+  if (subject) return 'export_recording'
+  return counted > 0 ? 'export_all' : null
 }
 
 /**
- * The Plan sheet's headline, the line under it, and the export it offers. A lapsed account's
- * title follows the grant it lost; a subject is honored only for a recordings context.
+ * The Plan sheet's headline, the line under it, and the export it offers. A subject is honored
+ * only for a recordings context.
  */
-export function planContext(input: {
-  reason: PremiumReason
-  lapse: Lapse
-  recordingCount: number
-  subject: PremiumSubject | null
-}): PlanContext {
-  const { reason, lapse, recordingCount, subject } = input
+export function planContext(
+  input: {
+    reason: PremiumReason
+    hadPremium: boolean
+    subject: PremiumSubject | null
+  } & RecordingCounts,
+): PlanContext {
+  const { reason, hadPremium, subject } = input
   switch (reason) {
-    case 'recordings': {
-      const action = recordingsAction(lapse, subject, recordingCount)
+    case 'recordings':
       return {
-        title: lapse === null ? PREMIUM_RECORDINGS_TITLE : lapsedTitle(lapse),
-        body: recordingsBody(action),
-        action,
-      }
-    }
-    case 'scans':
-      return {
-        title: lapse === null ? PREMIUM_SCANS_TITLE : lapsedTitle(lapse),
-        body: PREMIUM_SCANS_BODY,
-        action: null,
+        title: hadPremium ? LAPSED_PREMIUM_TITLE : PREMIUM_RECORDINGS_TITLE,
+        body: recordingsBody(input),
+        action: recordingsAction(subject, input.counted),
       }
     case 'plan':
       return { title: PREMIUM_PLAN_TITLE, body: PREMIUM_PITCH, action: null }
   }
-}
-
-/** The trial card's date line, which drops on the trial's last day, when its headline says so. */
-export function trialEndsLine(endsAt: Date, now: Date): string | null {
-  return calendarDaysLeft(endsAt, now) <= 0 ? null : trialEnds(endsAt)
 }

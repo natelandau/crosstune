@@ -2,6 +2,7 @@ import { act, useEffect, useRef, useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { afterAll, expect, it, vi, type Mock } from 'vitest'
 import { dragDown } from '../../test/gestures'
+import { pressPage } from '../../test/pressPage'
 import { renderWithProviders } from '../../test/render'
 import { DONE } from '../confirmCopy'
 import { SHEET } from '../sheetGeometry'
@@ -101,7 +102,7 @@ async function type(text: string): Promise<void> {
 it('saves typed text when the popover is dismissed by a click outside', async () => {
   const { onCommit } = await openOn('wide')
   await type('Kenny Baker')
-  await userEvent.click(page.elementLocator(document.body), { position: { x: 1200, y: 700 } })
+  await pressPage({ position: { x: 1200, y: 700 } })
   await expect.element(dialog()).not.toBeInTheDocument()
   await expect.poll(() => onCommit.mock.calls).toEqual([[{ composer: 'Kenny Baker' }]])
 })
@@ -141,8 +142,7 @@ it.each(['phone', 'wide'] as const)(
     // Only whitespace differs, which the form trims away.
     await type(`  ${STORED} `)
     if (frame === 'phone') await page.getByRole('button', { name: DONE }).click()
-    else
-      await userEvent.click(page.elementLocator(document.body), { position: { x: 1200, y: 700 } })
+    else await pressPage({ position: { x: 1200, y: 700 } })
     await expect.element(dialog()).not.toBeInTheDocument()
     expect(onCommit).not.toHaveBeenCalled()
   },

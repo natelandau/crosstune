@@ -103,7 +103,6 @@ struct TunePageColumn: View {
     var onTitleShows: (Bool) -> Void = { _ in }
 
     @Environment(\.tuneScreenActions) private var actions
-    @Environment(\.premium) private var premium
     @State private var editingScans = false
     @State private var lyricsOpen = false
 
@@ -133,12 +132,12 @@ struct TunePageColumn: View {
     }
 
     /// Lyrics while the tune has none; a scan once the scans have read and none is being added,
-    /// so it never offers one the tune may already hold, and only where adding can act.
+    /// so it never offers one the tune may already hold.
     nonisolated static func addLine(
-        _ detail: TuneDetail, scans: Int, scansLoaded: Bool, addingScans: Bool, scanAddable: Bool
+        _ detail: TuneDetail, scans: Int, scansLoaded: Bool, addingScans: Bool
     ) -> [AddLineItem] {
         (detail.hasLyrics ? [] : [.lyrics])
-            + (scansLoaded && scans == 0 && !addingScans && scanAddable ? [.scan] : [])
+            + (scansLoaded && scans == 0 && !addingScans ? [.scan] : [])
     }
 
     /// The verses the Lyrics section shows under its heading: none while closed, else the whole
@@ -211,9 +210,7 @@ struct TunePageColumn: View {
         let scans = model.scans
         let layout = scans.layout
         return Self.addLine(
-            detail, scans: layout.scanCount, scansLoaded: scans.isLoaded, addingScans: scans.isAdding,
-            // A free plan's add offers Premium, which needs the presenter to open.
-            scanAddable: !layout.gatesAdd || premium != nil)
+            detail, scans: layout.scanCount, scansLoaded: scans.isLoaded, addingScans: scans.isAdding)
     }
 
     private var content: some View {
@@ -353,15 +350,11 @@ struct TunePageColumn: View {
 
     /// Small actions for the sections the tune lacks, at the column's end.
     private func addLineView(_ items: [AddLineItem]) -> some View {
-        let layout = model.scans.layout
-        return FlowLayout(spacing: 4, lineSpacing: PageStyle.tokenLineGap(4)) {
+        FlowLayout(spacing: 4, lineSpacing: PageStyle.tokenLineGap(4)) {
             ForEach(items, id: \.self) { item in
                 switch item {
                 case .scan:
-                    ScanAddMenu(
-                        isEnabled: true, choice: $addingScans,
-                        onGate: layout.gatesAdd ? offerPremiumForScans : nil
-                    ) {
+                    ScanAddMenu(isEnabled: true, choice: $addingScans) {
                         Label(TuneScreen.addScanText, systemImage: "plus")
                     }
                     .textButtonMenuAppearance()
@@ -379,10 +372,6 @@ struct TunePageColumn: View {
         .textButtonAlignedToLeadingEdge()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(TuneScreen.addToTune)
-    }
-
-    private func offerPremiumForScans() {
-        ScansSection.offerPremiumForAdd(premium)
     }
 }
 

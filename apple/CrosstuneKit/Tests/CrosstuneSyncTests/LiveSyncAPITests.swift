@@ -497,14 +497,13 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
 
     /// Each call the API can refuse because the account is busy or past a limit.
     enum RefusableCall: CaseIterable, Sendable {
-        case push, pull, events, notice, recordingSlot, recordingConfirmed, retry, scanSlot, scanUploaded
+        case push, pull, events, recordingSlot, recordingConfirmed, retry, scanSlot, scanUploaded
 
         func send(_ api: LiveSyncAPI) async throws {
             switch self {
             case .push: _ = try await api.push([])
             case .pull: _ = try await api.pull(since: 0)
             case .events: _ = try await api.events(since: 0)
-            case .notice: try await api.recordNotice(.firstRecording)
             case .recordingSlot:
                 _ = try await api.requestUploadSlot(recordingID: "r1", bytes: 42, contentType: "audio/mp4")
             case .recordingConfirmed: try await api.confirmUpload(recordingID: "r1", token: "token-r1")

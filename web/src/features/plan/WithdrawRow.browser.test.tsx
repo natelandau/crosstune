@@ -28,7 +28,14 @@ import {
 
 vi.mock('@clerk/react', () => import('../../fixture/clerkStub'))
 
-const PLAN = planContext({ reason: 'plan', lapse: null, recordingCount: 0, subject: null })
+const PLAN = planContext({
+  reason: 'plan',
+  hadPremium: false,
+  room: null,
+  counted: 0,
+  limit: null,
+  subject: null,
+})
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-10-10T12:00:00.000Z')

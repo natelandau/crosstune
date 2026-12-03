@@ -9,9 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from crosstune.billing.access import access_for
 from crosstune.db.base import bump_server_seq
-from crosstune.files.quota import OVER_QUOTA, used_bytes
+from crosstune.files.quota import OVER_QUOTA, room_bytes
 from crosstune.jobs.attempt import (
     attempt_timeout,
     fail_recording,
@@ -22,7 +21,6 @@ from crosstune.jobs.attempt import (
 )
 from crosstune.jobs.importer import (
     IMPORT_MIME,
-    PREMIUM_REQUIRED_IMPORT,
     ImportRefused,
     fetch_import,
 )
@@ -105,20 +103,16 @@ async def run(ctx: JobContext, job: Job) -> None:
 async def _fetch_within_room(
     ctx: JobContext, session: AsyncSession, recording: Recording, path: Path
 ) -> FetchedImport:
-    """Download the import only while the owner's plan and room can still take it.
+    """Download the import only while the owner's quota has room.
 
     The quota check under the lock in `_commit` stays the one that counts; this one keeps
     an account with no room from making the server download, store, and delete a file.
 
     Raises:
-        ImportRefused: When the plan has no Premium or the account has no room left.
+        ImportRefused: When the account has no room left.
     """
     async with session.begin():
-        access = await access_for(session, recording.user_id, ctx.settings)
-        used = await used_bytes(session, recording.user_id, exclude=(recording.id,))
-    if not access.premium:
-        raise ImportRefused(PREMIUM_REQUIRED_IMPORT)
-    room = access.quota_bytes - used
+        room = await room_bytes(session, recording.user_id, ctx.settings, exclude=(recording.id,))
     if room <= 0:
         raise ImportRefused(OVER_QUOTA)
     return await fetch_import(
@@ -141,7 +135,7 @@ def _client(ctx: JobContext) -> httpx2.AsyncClient:
 async def _commit(
     ctx: JobContext, session: AsyncSession, job: Job, fetched: FetchedImport, write: _ImportWrite
 ) -> None:
-    """Under the user's lock, check the plan and quota and hand the uploaded file to a transcode.
+    """Under the user's lock, check the quota and hand the uploaded file to a transcode.
 
     Dates the recording from its page's year unless it already has a recorded date, and
     names its players from the page's artist unless it already has players; the user may
@@ -149,19 +143,15 @@ async def _commit(
     job is no longer this attempt's to finish.
 
     Raises:
-        ImportRefused: When the plan has no Premium, or the file would take the user
-            past their quota.
+        ImportRefused: When the file would take the user past their quota.
     """
     async with session.begin():
         prepared = await load_locked(session, job)
         if prepared is None:
             return
         recording, stored_job = prepared
-        access = await access_for(session, recording.user_id, ctx.settings)
-        if not access.premium:
-            raise ImportRefused(PREMIUM_REQUIRED_IMPORT)
-        used = await used_bytes(session, recording.user_id, exclude=(recording.id,))
-        if used + fetched.size > access.quota_bytes:
+        room = await room_bytes(session, recording.user_id, ctx.settings, exclude=(recording.id,))
+        if fetched.size > room:
             raise ImportRefused(OVER_QUOTA)
         if fetched.year is not None and recording.recorded_at is None:
             recording.recorded_at = datetime(fetched.year, 1, 1, tzinfo=UTC)

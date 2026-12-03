@@ -11,6 +11,7 @@ import {
   joinCapturedChunks,
   storeDownloadedBlob,
   storePeaks,
+  retryUpload,
 } from '../commands/recordings'
 import { addLink } from '../commands/links'
 import { splitRecording } from '../commands/split'
@@ -37,7 +38,7 @@ import type { CrosstuneDb } from '../db/schema'
 import { newId } from '../commands/write'
 import { openTestDb } from '../test/db'
 import { transfersSettled } from '../test/transfers'
-import { createFakeApi, serverRecording, serverTune } from '../test/fakeApi'
+import { createFakeApi, recordingApplied, serverRecording, serverTune } from '../test/fakeApi'
 import { entitlementRow, recordingFile, recordingRow } from '../test/rows'
 import { applyPullPage, applyPushResults } from './apply'
 import { FakeLockManager } from '../test/fakeLocks'
@@ -266,21 +267,47 @@ describe('uploadPass', () => {
     })
   })
 
-  it('queues the row again and keeps the recording waiting when the slot request finds no row', async () => {
+  it('queues the row again and backs the upload off when the slot request finds no row', async () => {
     const id = await captured()
     fake.failSlot(
       new ApiError(404, { type: 'about:blank', title: 't', status: 404, detail: 'gone' }),
     )
     // As if the row had been pushed and then lost on the server.
     await db.outbox.clear()
+    await db.recordings.update(id, { server_seq: 1 })
     const before = (await db.recordings.get(id))!.updated_at
     await uploadPass(db, fake.api, createUploadReports(noopAnalytics))
-    expect(await db.recording_files.get(id)).toMatchObject({ local_state: 'captured', error: null })
+    const file = await db.recording_files.get(id)
+    expect(file).toMatchObject({ local_state: 'captured', upload_attempts: 1 })
+    expect(file!.next_attempt_at).toBeGreaterThan(Date.now())
     const queued = await pendingFor(db, 'recordings', id)
     expect(queued?.op).toBe('upsert')
     expect(queued!.updated_at >= before).toBe(true)
 
     fake.failSlot(null)
+    const slot = vi.spyOn(fake.api, 'requestUploadSlot')
+    await pushed(id)
+    expect(slot).not.toHaveBeenCalled()
+
+    await db.recording_files.update(id, { next_attempt_at: Date.now() - 1 })
+    await uploadPass(db, fake.api, createUploadReports(noopAnalytics))
+    expect((await db.recording_files.get(id))?.local_state).toBe('uploaded')
+  })
+
+  it('settles a recording refused on push as a failed upload, and sends it on a retry', async () => {
+    const id = await captured()
+    fake.respondToPush((changes) =>
+      changes.map((c) => ({ table: c.table, id: c.id, status: 'invalid', reason: 'bad' })),
+    )
+    const slot = vi.spyOn(fake.api, 'requestUploadSlot')
+    await pushed(id)
+    expect(slot).not.toHaveBeenCalled()
+    const file = await db.recording_files.get(id)
+    expect(file?.local_state).toBe('failed_upload')
+    expect(await (await readLocalAudio(db, file))?.text()).toBe('abc')
+
+    await retryUpload(db, id)
+    fake.respondToPush((changes) => changes.map(recordingApplied))
     await pushed(id)
     expect((await db.recording_files.get(id))?.local_state).toBe('uploaded')
   })
@@ -696,6 +723,7 @@ describe('uploadPass with background uploads', () => {
   async function onServer(): Promise<string> {
     const id = await captured()
     await db.outbox.clear()
+    await db.recordings.update(id, { server_seq: 1 })
     return id
   }
 
@@ -1028,18 +1056,25 @@ describe('transfers under the plan', () => {
   const premiumRequired = () =>
     new ApiError(403, { type: PREMIUM_REQUIRED_PROBLEM, title: 't', status: 403, detail: 'd' })
 
-  it('requests no slot for a captured recording while the plan is free', async () => {
-    await db.entitlements.put(entitlementRow())
+  it('uploads a recording the server accepted after Premium ends', async () => {
+    await db.entitlements.put(
+      entitlementRow({ premium_source: 'comp', premium_expires_at: '2026-01-02T00:00:00.000Z' }),
+    )
     const id = await captured()
     await db.outbox.clear()
-    const slot = vi.spyOn(fake.api, 'requestUploadSlot')
+    await db.recordings.update(id, { server_seq: 3 })
     expect(await uploadPass(db, fake.api, createUploadReports(noopAnalytics))).toBeNull()
-    expect(slot).not.toHaveBeenCalled()
-    expect(await db.recording_files.get(id)).toMatchObject({
-      local_state: 'captured',
-      error: null,
-      upload_attempts: 0,
-    })
+    expect((await db.recording_files.get(id))?.local_state).toBe('uploaded')
+  })
+
+  it('sends the recordings behind one whose slot is refused for Premium', async () => {
+    const [refused, sent] = [await captured(), await captured()]
+    await db.outbox.clear()
+    await db.recordings.toCollection().modify({ server_seq: 1 })
+    fake.failSlot(premiumRequired(), refused)
+    expect(await uploadPass(db, fake.api, createUploadReports(noopAnalytics))).toBeNull()
+    expect((await db.recording_files.get(refused))?.local_state).toBe('captured')
+    expect((await db.recording_files.get(sent))?.local_state).toBe('uploaded')
   })
 
   it('leaves a recording refused for Premium as it was and carries on with the pass', async () => {
@@ -1057,8 +1092,7 @@ describe('transfers under the plan', () => {
     expect(engine.status()).toBe('idle')
     expect(engine.transferStatus()).toBe('idle')
     expect(analytics.sends()).toEqual([])
-    // The refusal speaks for the plan, so the rest of the recordings wait too.
-    expect(slot).toHaveBeenCalledTimes(1)
+    expect(slot).toHaveBeenCalledTimes(2)
     for (const id of [first, second]) {
       expect(await db.recording_files.get(id)).toMatchObject({
         local_state: 'captured',
@@ -1512,7 +1546,8 @@ describe('createSyncEngine recovery and downloads', () => {
       api: fake.api,
       isOnline: () => true,
     })
-    await engine.sync()
+    // Its transfers end here, so the wait below is for the later sync's own run.
+    await syncAndTransfer(engine)
     expect((await db.recording_files.get(id))?.local_state).toBe('capturing')
     await db.recording_files.update(id, { last_chunk_at: Date.now() - STALE_CAPTURE_MS - 1 })
     await syncAndTransfer(engine)

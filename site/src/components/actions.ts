@@ -16,7 +16,7 @@ export const CREATE_FREE_ACCOUNT = 'Create free account'
 export const CONTINUE_ON_WEB = 'Continue on web'
 /** Where "free" does not fit or reads oddly: the nav and the Premium card. */
 export const CREATE_ACCOUNT = 'Create account'
-export const PREMIUM_INCLUDED = '30 days of Premium included'
+export const FREE_INCLUDED = '5 recordings free'
 export const NO_CARD = 'No card needed'
 /** The closing band's anchor. */
 export const START_ID = 'start'

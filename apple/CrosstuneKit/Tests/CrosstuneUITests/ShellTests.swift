@@ -829,7 +829,7 @@ struct ShellPlaceTests {
         #expect(place.tab == .recordings)
     }
 
-    @Test func seePlanOnACompactWindowPresentsSettingsAndPushesAccount() {
+    @Test func aSettingsPageOnACompactWindowPresentsSettingsAndPushesIt() {
         let place = ShellPlace()
         place.isCompact = true
         place.tab = .recordings

@@ -30,7 +30,7 @@ public struct ListRow: View {
                 .font(.platform(.subheadline))
                 .monospacedDigit()
                 .foregroundStyle(.textSecondary)
-                .rowLineLimit()
+                .rowLineLimit(.app)
         }
         .accessibilityElement(children: .combine)
     }

@@ -1,4 +1,5 @@
 import CrosstuneStore
+import CrosstuneTestSupport
 import Foundation
 import Testing
 
@@ -12,6 +13,16 @@ struct PlanTextTests {
         return calendar
     }()
     private static let now = Date(timeIntervalSince1970: 1_791_633_600)  // 2026-10-10 12:00 GMT
+
+    @Test(arguments: [
+        (PlanText.lastPlaceFilled(5), "All five keep playing."),
+        (PlanText.lastPlaceFilled(8), "All 8 keep playing."),
+        (PlanText.notAdded(1, 5), "1 file was not added. Your free plan holds 5 recordings."),
+        (PlanText.notAdded(3, 5), "3 files were not added. Your free plan holds 5 recordings."),
+    ])
+    func wordsTheFreePlanRecordingLimit(actual: String, expected: String) {
+        #expect(actual.contains(expected))
+    }
 
     @Test func savesSeventeenPercentOnTheStorePrices() {
         #expect(PlanText.saving(annual: 49.99, monthly: 4.99) == 17)
@@ -47,80 +58,12 @@ struct PlanTextTests {
         #expect(PlanText.privacyURL == "https://crosstune.app/privacy")
     }
 
-    @Test func countsTheDaysLeftInATrial() {
-        let ends = Self.now.addingTimeInterval(5 * 86_400)
-        #expect(
-            PlanText.trialLeft(endsAt: ends, now: Self.now, calendar: Self.calendar, locale: Self.locale)
-                == "Ends Oct 15, 2026, 5 days left")
-    }
-
-    @Test func saysOneDayLeft() {
-        let ends = Self.now.addingTimeInterval(86_400)
-        #expect(
-            PlanText.trialLeft(endsAt: ends, now: Self.now, calendar: Self.calendar, locale: Self.locale)
-                == "Ends Oct 11, 2026, 1 day left")
-    }
-
-    @Test func saysEndsTodayOnTheLastDay() {
-        let ends = Self.now.addingTimeInterval(3_600)
-        #expect(
-            PlanText.trialLeft(endsAt: ends, now: Self.now, calendar: Self.calendar, locale: Self.locale)
-                == "Ends today")
-    }
-
-    @Test func trialDaysCountsWholeCalendarDays() {
-        let days = { (offset: TimeInterval) in
-            PlanText.trialDays(endsAt: Self.now.addingTimeInterval(offset), now: Self.now, calendar: Self.calendar)
-        }
-        #expect(days(3 * 86_400) == 3)
-        // Midnight tomorrow is a day away, however few hours that is.
-        #expect(days(12 * 3_600) == 1)
-        #expect(days(8 * 3_600) == 0)
-        #expect(days(-16 * 3_600) == -1)
-    }
-
-    @Test func theTrialCardCountsTheDaysLeft() {
-        let left = { (days: Double) in
-            PlanText.trialDaysLeft(
-                endsAt: Self.now.addingTimeInterval(days * 86_400), now: Self.now, calendar: Self.calendar)
-        }
-        #expect(left(5) == "5 days left")
-        #expect(left(1) == "1 day left")
-        // Later the same calendar day is the last day.
-        #expect(left(3_600 / 86_400) == PlanText.trialEndsToday)
-        #expect(left(-1) == PlanText.trialEndsToday)
-    }
-
-    @Test func theTrialCardNamesTheDayItEnds() {
-        let ends = Self.now.addingTimeInterval(5 * 86_400)
-        #expect(PlanText.trialEnds(ends, calendar: Self.calendar, locale: Self.locale) == "Ends Oct 15, 2026")
-    }
-
-    @Test(arguments: [1.0, 5, 29])
-    func theSettingsLineJoinsTheCardsTwoLines(days: Double) {
-        let ends = Self.now.addingTimeInterval(days * 86_400)
-        #expect(
-            PlanText.trialLeft(endsAt: ends, now: Self.now, calendar: Self.calendar, locale: Self.locale)
-                == "\(PlanText.trialEnds(ends, calendar: Self.calendar, locale: Self.locale)), \(PlanText.trialDaysLeft(endsAt: ends, now: Self.now, calendar: Self.calendar))"
-        )
-    }
-
-    @Test func namesThePlanByKindAndSource() {
+    @Test func namesThePlanByKind() {
         #expect(PlanText.name(.unknown) == nil)
         #expect(PlanText.name(Plan(kind: .free)) == "Free")
-        #expect(PlanText.name(Plan(kind: .premium, source: .trial)) == "Premium trial")
+        #expect(PlanText.name(Plan(kind: .premium, source: .trial)) == "Premium")
         #expect(PlanText.name(Plan(kind: .premium, source: .comp)) == "Premium")
         #expect(PlanText.name(Plan(kind: .premium, source: .apple)) == "Premium")
-    }
-
-    @Test func detailsATrialByItsEndAndFallsBackToTheGrantEnd() {
-        let ends = Self.now.addingTimeInterval(5 * 86_400)
-        let expected = "Ends Oct 15, 2026, 5 days left"
-        let byTrial = Plan(kind: .premium, source: .trial, trialEndsAt: ends)
-        let byGrant = Plan(kind: .premium, source: .trial, premiumEndsAt: ends)
-        for plan in [byTrial, byGrant] {
-            #expect(PlanText.detail(plan, now: Self.now, calendar: Self.calendar, locale: Self.locale) == expected)
-        }
     }
 
     @Test func detailsAGrantByItsEndOrNotAtAll() {
@@ -129,8 +72,27 @@ struct PlanTextTests {
             PlanText.detail(comp, now: Self.now, calendar: Self.calendar, locale: Self.locale) == "Ends Oct 10, 2026")
         let open = Plan(kind: .premium, source: .comp)
         #expect(PlanText.detail(open, now: Self.now, calendar: Self.calendar, locale: Self.locale) == nil)
-        #expect(PlanText.detail(Plan(kind: .free), now: Self.now) == nil)
         #expect(PlanText.detail(.unknown, now: Self.now) == nil)
+    }
+
+    /// Only a free account has a limit to count against.
+    @Test(
+        arguments: [
+            (held: 0, limit: 5, count: PlanText.planCount(0, 5)), (5, 5, PlanText.planCount(5, 5)),
+            (7, 5, PlanText.overLimitCount(5, 7)), (7, nil, nil),
+        ] as [(held: Int, limit: Int?, count: String?)])
+    func detailsAFreePlanByItsRecordings(held: Int, limit: Int?, count: String?) {
+        let playing = PlayingRecordings.from(acceptedRecordings(held), limit: limit)
+        #expect(PlanText.detail(Plan(kind: .free, recordingLimit: limit), playing: playing, now: Self.now) == count)
+    }
+
+    /// The place a recording under way takes. Another device can fill the last one meanwhile.
+    @Test(
+        arguments: [
+            (held: 4, limit: 5, place: PlanText.recordingPlace(5, 5)), (5, 5, nil), (4, nil, nil),
+        ] as [(held: Int, limit: Int?, place: String?)])
+    func namesThePlaceOfTheNextRecording(held: Int, limit: Int?, place: String?) {
+        #expect(PlanText.nextPlace(.from(acceptedRecordings(held), limit: limit)) == place)
     }
 
     @Test(arguments: [PlanSource.apple, .stripe])
@@ -153,9 +115,7 @@ struct PlanTextTests {
         #expect(reported.measured(against: Plan(kind: .premium, quotaBytes: 50)).quotaBytes == 50)
         #expect(reported.measured(against: Plan(kind: .premium)) == reported)
         #expect(reported.measured(against: .unknown) == reported)
-        // A free plan has no quota, even under a report from before it lapsed.
-        #expect(
-            reported.measured(against: Plan(kind: .free))
-                == StorageUsage(usedBytes: 1, quotaBytes: 0, maxFileBytes: 1))
+        // A lapsed account's report can still hold the quota from before.
+        #expect(reported.measured(against: Plan(kind: .free, quotaBytes: 50)).quotaBytes == 50)
     }
 }

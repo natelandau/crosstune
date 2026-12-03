@@ -1,0 +1,55 @@
+{
+  "description": "A recording the server has not accepted yet plays after the accepted ones when the limit leaves room, even if it is the oldest. The room it leaves is what remains after it.",
+  "input": {
+    "limit": 5,
+    "recordings": [
+      {
+        "id": "6f3032c9-3672-481e-8350-33ee1f3f91bd",
+        "created_at": "2026-11-02T09:00:00.000Z",
+        "server_seq": 2,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "7269df6f-d3a3-4f4b-98a4-d1df6fc494e0",
+        "created_at": "2026-11-03T09:00:00.000Z",
+        "server_seq": 3,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "ba7f055d-ecad-4fd3-b6ae-c1c00d27c667",
+        "created_at": "2026-11-04T09:00:00.000Z",
+        "server_seq": 4,
+        "deleted_at": null,
+        "state": "ready",
+        "playback_bytes": 1400000,
+        "split_from_id": null
+      },
+      {
+        "id": "a0c910e7-4e04-4ab0-812a-e1cf5189c473",
+        "created_at": "2026-11-01T09:00:00.000Z",
+        "server_seq": 0,
+        "deleted_at": null,
+        "state": "pending_upload",
+        "playback_bytes": null,
+        "split_from_id": null
+      }
+    ]
+  },
+  "expected": {
+    "playing": [
+      "6f3032c9-3672-481e-8350-33ee1f3f91bd",
+      "7269df6f-d3a3-4f4b-98a4-d1df6fc494e0",
+      "ba7f055d-ecad-4fd3-b6ae-c1c00d27c667",
+      "a0c910e7-4e04-4ab0-812a-e1cf5189c473"
+    ],
+    "counted": 4,
+    "room": 1,
+    "unread_plays": true
+  }
+}

@@ -3,6 +3,7 @@
 import importlib.util
 import re
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -4492,3 +4493,357 @@ async def test_0068_marks_user_tunes_their_tunes_delete_removed(
             .all()
         )
     assert flags == {cascaded: True, removed: False}
+
+
+async def test_0070_gives_existing_entitlements_the_free_limits_and_marks_them_for_pull(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    user = "018f0000-0000-7000-8000-000000000001"
+    snapshot = text("select server_seq from entitlements")
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0069")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            await conn.execute(
+                text(
+                    "insert into entitlements (id, user_id, auto_renews, premium_quota_bytes, "
+                    "created_at, updated_at) "
+                    "values (gen_random_uuid(), :id, false, 0, now(), now())"
+                ),
+                {"id": user},
+            )
+            before = (await conn.execute(snapshot)).scalar_one()
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+    async with engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text("select free_recording_limit, free_quota_bytes, server_seq from entitlements")
+            )
+        ).one()
+    assert (row.free_recording_limit, row.free_quota_bytes) == (5, 100_000_000)
+    assert row.server_seq > before
+
+
+TRIAL_END = datetime(2100, 1, 1, tzinfo=UTC)
+TRIAL_STARTED = datetime(2026, 11, 1, tzinfo=UTC)
+PAID_END = datetime(2101, 1, 1, tzinfo=UTC)
+PAST = datetime(2026, 1, 1, tzinfo=UTC)
+TRIAL_QUOTA = 100_000_000
+PREMIUM_QUOTA = 3_000_000_000
+PREMIUM_AND_ADDON_QUOTA = 53_000_000_000
+
+
+@dataclass(frozen=True)
+class _TrialCase:
+    """A user before 0071, and the one Premium comp and entitlements row 0071 must leave."""
+
+    trial_end: datetime
+    row_source: str
+    row_end: datetime | None
+    comp_end: datetime | None = None
+    has_comp: bool = False
+    # None ends the comp's add-on with the comp.
+    addon_end: datetime | None = None
+    has_apple: bool = False
+    expected_source: str = "comp"
+    expected_comp_end: datetime | None = TRIAL_END
+    expected_row_end: datetime | None = TRIAL_END
+    quota: int = TRIAL_QUOTA
+    expected_quota: int = PREMIUM_QUOTA
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(_TrialCase(TRIAL_END, "trial", TRIAL_END), id="running trial"),
+        pytest.param(
+            _TrialCase(PAST, "trial", PAST, expected_comp_end=PAST, expected_row_end=PAST),
+            id="ended trial",
+        ),
+        pytest.param(
+            _TrialCase(TRIAL_END, "trial", TRIAL_END, comp_end=PAST, has_comp=True),
+            id="ended comp and running trial",
+        ),
+        pytest.param(
+            _TrialCase(
+                TRIAL_END,
+                "trial",
+                TRIAL_END,
+                comp_end=TRIAL_END - timedelta(days=9),
+                has_comp=True,
+                expected_quota=PREMIUM_AND_ADDON_QUOTA,
+            ),
+            id="running comp that ends before the trial",
+        ),
+        pytest.param(
+            _TrialCase(
+                TRIAL_END,
+                "comp",
+                TRIAL_END,
+                comp_end=TRIAL_END,
+                has_comp=True,
+                quota=PREMIUM_AND_ADDON_QUOTA,
+                expected_quota=PREMIUM_AND_ADDON_QUOTA,
+            ),
+            id="running comp that ends with the trial",
+        ),
+        pytest.param(
+            _TrialCase(
+                TRIAL_END,
+                "comp",
+                PAID_END,
+                comp_end=PAID_END,
+                has_comp=True,
+                expected_comp_end=PAID_END,
+                expected_row_end=PAID_END,
+                quota=PREMIUM_AND_ADDON_QUOTA,
+                expected_quota=PREMIUM_AND_ADDON_QUOTA,
+            ),
+            id="running comp that ends after the trial",
+        ),
+        pytest.param(
+            _TrialCase(
+                TRIAL_END,
+                "comp",
+                None,
+                has_comp=True,
+                expected_comp_end=None,
+                expected_row_end=None,
+                quota=PREMIUM_AND_ADDON_QUOTA,
+                expected_quota=PREMIUM_AND_ADDON_QUOTA,
+            ),
+            id="comp with no end",
+        ),
+        pytest.param(
+            _TrialCase(
+                TRIAL_END,
+                "apple",
+                PAID_END,
+                has_apple=True,
+                expected_source="apple",
+                expected_row_end=PAID_END,
+                quota=PREMIUM_QUOTA,
+            ),
+            id="subscription that outlasts the trial",
+        ),
+        pytest.param(
+            _TrialCase(
+                PAST,
+                "trial",
+                PAST,
+                comp_end=PAST - timedelta(days=9),
+                has_comp=True,
+                addon_end=TRIAL_END,
+                expected_comp_end=PAST,
+                expected_row_end=PAST,
+            ),
+            id="ended trial and running add-on",
+        ),
+        pytest.param(
+            _TrialCase(
+                PAST,
+                "comp",
+                PAST + timedelta(days=9),
+                comp_end=PAST + timedelta(days=9),
+                has_comp=True,
+                expected_comp_end=PAST + timedelta(days=9),
+                expected_row_end=PAST + timedelta(days=9),
+            ),
+            id="comp that ended after the trial",
+        ),
+        pytest.param(
+            _TrialCase(
+                PAST,
+                "comp",
+                PAST + timedelta(days=9),
+                comp_end=PAST + timedelta(days=9),
+                has_comp=True,
+                expected_comp_end=PAST + timedelta(days=9),
+                expected_row_end=PAST + timedelta(days=9),
+                quota=PREMIUM_AND_ADDON_QUOTA,
+            ),
+            id="ended comp and add-on on a row stored while both ran",
+        ),
+    ],
+)
+async def test_0071_leaves_each_trial_user_one_comp_with_the_later_end(
+    engine, database_url: str, truncate_all: None, case: _TrialCase
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    user = "018f0000-0000-7000-8000-000000000001"
+    insert_grant = text(
+        "insert into grants (id, user_id, kind, source, environment, expires_at, auto_renews, "
+        "external_id, granted_by, reason, created_at, updated_at) values (gen_random_uuid(), "
+        ":user, :kind, :source, 'production', :end, false, :external_id, :by, :reason, "
+        ":created, now())"
+    )
+    addon = text("select expires_at, granted_by from grants where kind = 'storage_addon'")
+    grants = [
+        {"kind": "premium", "source": "trial", "end": case.trial_end, "by": None, "reason": None}
+    ]
+    if case.has_comp:
+        grants += [
+            {"kind": kind, "source": "comp", "end": end, "by": "ops", "reason": "friend"}
+            for kind, end in (
+                ("premium", case.comp_end),
+                ("storage_addon", case.addon_end or case.comp_end),
+            )
+        ]
+    if case.has_apple:
+        grants.append(
+            {"kind": "premium", "source": "apple", "end": PAID_END, "by": None, "reason": None}
+        )
+    row_query = text(
+        "select premium_source, premium_expires_at, premium_quota_bytes, trial_starts_at, "
+        "trial_ends_at, trial_reminder_seen_at, trial_end_seen_at, server_seq from entitlements"
+    )
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0070")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            for grant in grants:
+                external_id = "sub_1" if grant["source"] == "apple" else None
+                await conn.execute(
+                    insert_grant,
+                    {**grant, "user": user, "external_id": external_id, "created": TRIAL_STARTED},
+                )
+            await conn.execute(
+                text(
+                    "insert into entitlements (id, user_id, premium_source, premium_expires_at, "
+                    "auto_renews, premium_quota_bytes, trial_starts_at, trial_ends_at, "
+                    "trial_reminder_seen_at, trial_end_seen_at, created_at, updated_at) values "
+                    "(gen_random_uuid(), :user, :source, :end, false, :quota, :started, "
+                    ":trial_end, :seen, :seen, now(), now())"
+                ),
+                {
+                    "user": user,
+                    "source": case.row_source,
+                    "end": case.row_end,
+                    "quota": case.quota,
+                    "started": TRIAL_STARTED,
+                    "trial_end": case.trial_end,
+                    "seen": PAST,
+                },
+            )
+            before = (await conn.execute(row_query)).one()
+            addon_before = (await conn.execute(addon)).all()
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+    async with engine.connect() as conn:
+        comp = (
+            await conn.execute(
+                text(
+                    "select source, expires_at, granted_by, reason from grants "
+                    "where kind = 'premium' and source in ('trial', 'comp')"
+                )
+            )
+        ).one()
+        row = (await conn.execute(row_query)).one()
+        addon_after = (await conn.execute(addon)).all()
+    assert (comp.source, comp.expires_at) == ("comp", case.expected_comp_end)
+    if case.has_comp:
+        assert (comp.granted_by, comp.reason) == ("ops", "friend")
+    else:
+        assert comp.granted_by == "system"
+        assert comp.reason
+    assert addon_after == addon_before
+    assert (row.premium_source, row.premium_expires_at) == (
+        case.expected_source,
+        case.expected_row_end,
+    )
+    assert row.premium_quota_bytes == case.expected_quota
+    assert (row.trial_starts_at, row.trial_ends_at) == (None, None)
+    assert (row.trial_reminder_seen_at, row.trial_end_seen_at) == (PAST, PAST)
+    assert row.server_seq > before.server_seq
+
+
+@pytest.mark.parametrize(
+    ("source", "end", "quota", "expected_quota"),
+    [
+        pytest.param("comp", None, PREMIUM_QUOTA, PREMIUM_QUOTA, id="running comp"),
+        pytest.param(
+            "comp", None, PREMIUM_AND_ADDON_QUOTA, PREMIUM_AND_ADDON_QUOTA, id="comp with add-on"
+        ),
+        pytest.param("apple", PAST, TRIAL_QUOTA, PREMIUM_QUOTA, id="lapsed subscription"),
+        pytest.param("comp", PAST, TRIAL_QUOTA, PREMIUM_QUOTA, id="ended comp"),
+        pytest.param(None, None, TRIAL_QUOTA, PREMIUM_QUOTA, id="no grant"),
+    ],
+)
+async def test_0071_changes_only_a_trial_sized_quota_for_a_user_without_a_trial(
+    engine,
+    database_url: str,
+    truncate_all: None,
+    source: str | None,
+    end: datetime | None,
+    quota: int,
+    expected_quota: int,
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    user = "018f0000-0000-7000-8000-000000000001"
+    grants = text("select * from grants")
+    entitlement = text("select * from entitlements")
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0070")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            if source is not None:
+                await conn.execute(
+                    text(
+                        "insert into grants (id, user_id, kind, source, environment, expires_at, "
+                        "auto_renews, external_id, created_at, updated_at) values "
+                        "(gen_random_uuid(), :id, 'premium', :source, 'production', :end, false, "
+                        ":external_id, now(), now())"
+                    ),
+                    {
+                        "id": user,
+                        "source": source,
+                        "end": end,
+                        "external_id": "sub_1" if source == "apple" else None,
+                    },
+                )
+            await conn.execute(
+                text(
+                    "insert into entitlements (id, user_id, premium_source, premium_expires_at, "
+                    "auto_renews, premium_quota_bytes, created_at, updated_at) "
+                    "values (gen_random_uuid(), :id, :source, :end, false, :quota, now(), now())"
+                ),
+                {"id": user, "source": source, "end": end, "quota": quota},
+            )
+            grants_before = (await conn.execute(grants)).all()
+            before = dict((await conn.execute(entitlement)).mappings().one())
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+    async with engine.connect() as conn:
+        assert (await conn.execute(grants)).all() == grants_before
+        after = dict((await conn.execute(entitlement)).mappings().one())
+    assert after["premium_quota_bytes"] == expected_quota
+    assert (after["server_seq"] > before["server_seq"]) is (quota != expected_quota)
+    for row in (before, after):
+        del row["premium_quota_bytes"], row["server_seq"]
+    assert after == before

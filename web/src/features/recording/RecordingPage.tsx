@@ -12,7 +12,9 @@ import { createPortal } from 'react-dom'
 import { Dialog } from 'react-aria-components'
 import { useLocation, useNavigate } from 'react-router'
 import { useOnline } from '../../sync/SyncProvider'
-import { useRecordingsPlayable } from '../../billing/usePlan'
+import { canSplit } from '../../billing/plan'
+import { usePlanOrUnknown } from '../../billing/usePlan'
+import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useLeaveTo, useLeaveWhenMissing } from '../../layout/backHistory'
 import { destination } from '../../layout/destinations'
 import { usePaneHeight } from '../../layout/pane'
@@ -36,7 +38,7 @@ import { springEasing } from '../../theme/motion'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { RecordingPageLayout, Source } from '../../usage/events'
 import { isMonoFromRow, isolateFromRow } from '../player/isolate/isolateSetting'
-import { LapsedGate } from '../plan/LapsedGate'
+import { RecordingPlanGate } from '../plan/RecordingPlanGate'
 import {
   practiceBlock,
   splitDisabledReason,
@@ -47,6 +49,7 @@ import { usePracticeHolds } from '../practice/practiceHolds'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
 import type { PlaybackEngine } from '../player/playbackEngine'
 import { useShowsRecordingPage } from '../player/pagePlayback'
+import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { useRecordingEngine } from '../practice/useRecordingEngine'
 import { PracticeView, type SavedFocus } from '../practice/PracticeView'
@@ -99,7 +102,9 @@ export function RecordingPage({
   useShowsRecordingPage(recordingId)
   const state = useRecordingPageView(recordingId)
   const { view, shows } = state
-  const recordingsPlay = useRecordingsPlayable()
+  const plays = !useRecordingHeldBack()(recordingId)
+  const trims = !usePlayingRecordings().holdsBack(recordingId)
+  const splits = canSplit(usePlanOrUnknown())
 
   // The page's own width, not the device's, picks the layout.
   const root = useRef<HTMLDivElement>(null)
@@ -154,7 +159,7 @@ export function RecordingPage({
   // One engine for Details, practice, and the editors, so a scrub or loop in one holds in the next.
   const recordingEngine = useRecordingEngine(view)
   // A recording practiced with the device propped up with the hands on the violin, must not dim.
-  useWakeLock(recordingsPlay && (practiceShown || editing))
+  useWakeLock(plays && (practiceShown || editing))
 
   const leaveTo = useLeaveTo()
   const openTune = (tuneId: string) => {
@@ -173,7 +178,7 @@ export function RecordingPage({
       : undefined,
     onTrim: () => state.openEditor('trim'),
     trimBlocked: view
-      ? trimDisabledReason(view.recording, view.file, uploadLimits, state.audio)
+      ? trimDisabledReason(view.recording, view.file, uploadLimits, state.audio, splits)
       : undefined,
     onSplit: () => state.openEditor('split'),
     splitBlocked: view
@@ -198,12 +203,13 @@ export function RecordingPage({
     }
   }, [editing, overlayOpen])
 
-  // A plan that turns free mid-edit leaves the editor, so the Plan sheet covers the page, nothing
-  // saves a trim or split the plan no longer allows, and a later purchase never reopens it.
+  // A plan that stops allowing the edit leaves the editor, so nothing saves a trim or split the
+  // plan no longer allows, and a later purchase never reopens it.
+  const editAllowed = shows === 'split' ? splits : trims
   const leaveEditorRef = useLatest(state.leaveEditor)
   useEffect(() => {
-    if (editing && !recordingsPlay) leaveEditorRef.current()
-  }, [editing, recordingsPlay, leaveEditorRef])
+    if (editing && !editAllowed) leaveEditorRef.current()
+  }, [editing, editAllowed, leaveEditorRef])
 
   const paneHeight = usePaneHeight()
   // Practice and the editors fill the pane. An editor keeps that height; practice grows past it
@@ -211,10 +217,8 @@ export function RecordingPage({
   const fills = (practiceShown || editing) && paneHeight > 0
   const fillHeight = `calc(${paneHeight}px - var(--float-clearance))`
   const error = actions.error ?? recordingExport.error ?? state.error
-  // Why practice cannot play the recording yet, a plan that plays none first.
-  const blocked = view
-    ? practiceBlock(view.recording, view.file, state.audio, recordingsPlay)
-    : undefined
+  // Why practice cannot play the recording yet, a plan that does not play it first.
+  const blocked = view ? practiceBlock(view.recording, view.file, state.audio, plays) : undefined
   // The body's own layout, which the gate's wrappers pass through.
   const bodyClass = fills ? 'flex min-h-0 flex-1 flex-col' : ''
 
@@ -248,8 +252,9 @@ export function RecordingPage({
               />
             }
           />
-          <LapsedGate
+          <RecordingPlanGate
             view={view}
+            plays={plays}
             error={error}
             // A page's Plan offers only its own recording's export.
             onAction={() => {
@@ -320,7 +325,7 @@ export function RecordingPage({
                 </>
               )
             }
-          </LapsedGate>
+          </RecordingPlanGate>
         </>
       )}
       <RecordingExportSheet {...recordingExport.sheet} />
