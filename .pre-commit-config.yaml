@@ -245,4 +245,4 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
-        files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|fixtures/|api/openapi\.json$|analytics/tracking-plan\.json$|web/src/(.*/)?[^/]*Copy\.ts$|web/src/sync/labels\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
+        files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|fixtures/|api/openapi\.json$|analytics/tracking-plan\.json$|web/src/(.*/)?[^/]*Copy\.ts$|web/src/sync/labels\.ts$|web/src/text/format\.ts$|scripts/(gate-cache\.sh|settings\.just)$)

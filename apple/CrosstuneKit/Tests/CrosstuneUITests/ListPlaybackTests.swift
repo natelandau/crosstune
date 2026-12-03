@@ -584,6 +584,50 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         #expect(fixture.playback.isSettled)
     }
 
+    enum Drop: CaseIterable {
+        case limitChanged
+        case deleted
+    }
+
+    /// The recording is paused from the player's own transport, as the Now Playing controls do.
+    @Test(arguments: Drop.allCases, [true, false])
+    func aDroppedRecordingHandsItsPauseToTheNextTune(drop: Drop, paused: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        // `ra` is the newest, so a limit of two holds it back.
+        try await store.write { writer in
+            for (index, id) in ["rb", "rc", "ra"].enumerated() {
+                try Recording(
+                    id: id, createdAt: Timestamp(noon.date.addingTimeInterval(Double(index))),
+                    serverSeq: Int64(index + 1), tuneID: nil, source: "microphone", state: "ready"
+                ).insert(writer.db)
+            }
+        }
+        let plan = PlanModel(store: store)
+        try await eventually { plan.isLoaded }
+        let fixture = fixture()
+        fixture.player.plan = plan
+        start(fixture)
+        try await playing(fixture, "ra")
+        if paused { fixture.player.transport?.pause() }
+
+        switch drop {
+        case .limitChanged:
+            try await store.write { writer in
+                try Entitlement(id: "e-1", createdAt: noon, premiumQuotaBytes: 10, freeRecordingLimit: 2)
+                    .upsert(writer.db)
+            }
+        case .deleted:
+            let row = deleted(try #require(recording("a").recording))
+            fixture.player.recordingChanged(id: "ra", to: row, audioFile: nil, tuneTitle: nil)
+        }
+
+        // The load settles whether the tune plays in the turn that marks it loaded.
+        try await eventually { fixture.player.item?.id == "rb" && fixture.player.recordingAudio == .loaded }
+        #expect(fixture.audio.isPlaying == !paused)
+        #expect(fixture.playback.isActive)
+    }
+
     /// The widgets show playing through a tune change, so each change does not write and reload
     /// them twice.
     @Test func aTuneChangeKeepsTheWidgetsPlayingUntilPaused() async throws {

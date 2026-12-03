@@ -12,7 +12,7 @@
         @Test func aDeletedListIsNotOffered() async throws {
             let container = ShareContainer(root: try root.folder())
             let summary = WidgetSummary(
-                recordingsPlay: true, recordings: [],
+                recordings: [],
                 lists: [WidgetList(id: "list_kept", name: "Session", tunes: [])],
                 tunerReferenceLabel: nil, recording: nil, recordingFreshUntil: nil, listPlayback: nil)
             try WidgetSummaryFile.write(summary, userID: "user_a", in: container)

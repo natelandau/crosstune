@@ -283,7 +283,7 @@ import CrosstuneDesign
                         place.tabPaths[destination]?.recording = nil
                     }
                 }
-                .addedTuneBanner()
+                .windowBanner()
                 // A tune page opens one of its lists on the Lists tab, never over the detail column.
                 .environment(\.sidebarSelection, openList)
             }

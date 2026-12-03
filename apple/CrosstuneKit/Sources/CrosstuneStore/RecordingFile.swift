@@ -113,16 +113,9 @@ extension RecordingFile {
     }
 }
 
-extension CrosstuneStore {
-    /// How many recordings exist only on this device, their audio not yet on the server.
-    public func notUploadedRecordingCount() async throws -> Int {
-        try await read { db in try RecordingFile.notUploadedCount(db) }
-    }
-}
-
 extension RecordingFile {
-    /// Every file whose audio the server does not have, but one whose delete the server has
-    /// confirmed: the transfer pass drops that one.
+    /// How many recordings exist only on this device: every file whose audio the server does not
+    /// have, but one whose delete the server has confirmed: the transfer pass drops that one.
     static func notUploadedCount(_ db: Database) throws -> Int {
         let confirmed = try StoreWriter.fileDeleteStates(.recordings, in: db).confirmed
         return try filter(LocalFileState.notUploaded.contains(CodingKeys.localState))

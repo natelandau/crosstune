@@ -26,8 +26,8 @@ let retryBackoff: [Duration] = [1, 2, 4, 8, 16, 32, 60].map { .seconds($0) }
 ///
 /// A trigger while a run is in flight coalesces into one more run after it. A failed run backs
 /// off and retries, and the first of consecutive failures is logged. A persistent failure is handed
-/// to `onPersistentFailure` once. A run can also ask, through ``runAgain(after:)``, for one more
-/// run once a wait of its own ends.
+/// to `onPersistentFailure` once. A run can also ask for one more run: right after it through
+/// ``runAgain()``, or once a wait of its own ends through ``runAgain(after:)``.
 @MainActor @Observable
 final class SyncLoop<Status: LoopStatus> {
     private(set) var status = Status.idle
@@ -125,6 +125,12 @@ final class SyncLoop<Status: LoopStatus> {
     func cancelRetry() {
         retry?.cancel()
         retry = nil
+    }
+
+    /// Ask, from inside a run, for one more run right after it, as a trigger during the run does. A
+    /// run that awaited ``trigger()`` would wait for itself.
+    func runAgain() {
+        again = true
     }
 
     /// Ask, from inside a run, for another run once `delay` passes, so work the run left waiting

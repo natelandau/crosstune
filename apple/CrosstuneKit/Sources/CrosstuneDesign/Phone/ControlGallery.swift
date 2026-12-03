@@ -577,13 +577,15 @@
                                     Text("Yearly").font(.headline)
                                     Badge("Save 17%", kind: .brand)
                                 }
-                                Text("$29.99/year").font(.subheadline).foregroundStyle(Palette.textSecondary)
+                                Text("$29.99/year").font(.subheadline)
+                                    .foregroundStyle(.textSecondary)
                             }
                         }
                         OptionCard(isChosen: !yearly, action: { yearly = false }) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Monthly").font(.headline)
-                                Text("$2.99/month").font(.subheadline).foregroundStyle(Palette.textSecondary)
+                                Text("$2.99/month").font(.subheadline)
+                                    .foregroundStyle(.textSecondary)
                             }
                         }
                     }
@@ -1334,6 +1336,14 @@
                         }
                         .buttonStyle(.macRow)
                         .disabled(true)
+                        DisclosureRowButton(action: {}) {
+                            LabeledContent {
+                                Text("Summary").foregroundStyle(Palette.textSecondary)
+                            } label: {
+                                Text("Opens more, with help")
+                                Text("Help for the row: one or two sentences, which wrap beside the value.")
+                            }
+                        }
                     }
                     .frame(maxWidth: 480)
                 }

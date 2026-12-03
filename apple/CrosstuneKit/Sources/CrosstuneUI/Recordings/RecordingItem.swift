@@ -7,8 +7,8 @@ import SwiftUI
 
 /// The one row every list of recordings shows: a press on it opens the recording's page, and its
 /// action slot plays what this device holds, fetches what it does not, and asks the musician to
-/// retry whichever of an upload or a transcode has stuck it. While the plan holds recordings
-/// back, the press and the play show the Plan sheet for the recording instead.
+/// retry whichever of an upload or a transcode has stuck it. While the plan holds the recording
+/// back, the press and the play show the Plan sheet for it instead.
 struct RecordingItem: View {
     let view: RecordingView
     /// The screen the row is on, which its plays and page opens are reported as started from.
@@ -24,7 +24,7 @@ struct RecordingItem: View {
     var sort: RecordingSort?
     /// Opens the recording's tune from a tune line under the row's meta. Nil leaves the line out.
     var onOpenTune: (() -> Void)?
-    /// Where a free plan's press on the row or its slot is reported as coming from.
+    /// Where a press on a row the plan holds back is reported as coming from.
     var premiumEntry: PremiumEntry = .recordingRow
     /// True while the list selects rows, when a press on the row selects it and does nothing
     /// else.
@@ -49,29 +49,32 @@ struct RecordingItem: View {
             loaded: player?.holds(.recording, id: id) ?? false, downloading: transfers?.isDownloading(id) ?? false,
             downloadFailed: transfers?.failedDownloads.contains(id) ?? false, offline: offline,
             playBlocked: recorders?.isCapturing ?? false, storage: storage, sort: sort,
-            isLocalUntilSubscribed: plan?.isLocalUntilSubscribed.contains(id) ?? false,
-            recordingsPlay: plan.recordingsPlay)
+            isLocalOnly: plan?.localOnlyRows.contains(id) ?? false,
+            playing: plan.playing.keeping(loadedIn: player))
         MediaRow(
             recording: row,
             sourceLine: MediaRow.SourceLine(recording: view.recording),
             tuneLine: onOpenTune.flatMap { open in view.tuneTitle.map { MediaRow.TuneLine(title: $0, action: open) } },
-            open: { openPage(openRecordingPage, premium: premium) },
+            open: { openPage(openRecordingPage, player: player, premium: premium) },
             perform: { tap in
                 press(
                     tap, player: player, offline: offline, download: { await transfers?.download($0) },
                     premium: premium)
             },
-            onRetry: onRetry
+            onRetry: { retry($0, premium: premium) }
         )
         .allowsHitTesting(!isSelecting)
-        .modifier(SelectingRowAccessibility(isSelecting: isSelecting, name: row.title, details: [row.meta]))
+        .modifier(
+            SelectingRowAccessibility(
+                isSelecting: isSelecting, name: row.title,
+                details: [row.meta, row.lockedLabel].compactMap(\.self)))
     }
 
     /// Opens the recording's page, whatever the player holds and whether or not this device can
-    /// play it, and leaves playback as it is. While the plan holds recordings back, shows the Plan
+    /// play it, and leaves playback as it is. While the plan holds the recording back, shows the Plan
     /// sheet instead.
-    func openPage(_ open: RecordingPageOpener?, premium: PremiumPresenter?) {
-        guard premium?.gate(.recordings, from: premiumEntry, subject: subject) ?? true else { return }
+    func openPage(_ open: RecordingPageOpener?, player: PlayerModel?, premium: PremiumPresenter?) {
+        guard premium?.gatePlay(of: subject, from: premiumEntry, player: player) != true else { return }
         open?(view.id, source: source)
     }
 
@@ -90,14 +93,23 @@ struct RecordingItem: View {
                 let id = view.id
                 Task { await download(id) }
             }
-        case .retry(let kind): onRetry(kind)
-        case .premium: offerPremium(premium)
+        case .retry(let kind): retry(kind, premium: premium)
+        case .premium: offerPremium(premium, player: player)
         }
     }
 
+    /// Retries the recording. A failed import takes a place once it succeeds, so with no room for it
+    /// the Plan sheet shows instead.
+    func retry(_ kind: RecordingText.Retry, premium: PremiumPresenter?) {
+        if RecordingLimitRow(view.recording).playsWithoutPlace {
+            guard premium?.gateAddition(from: premiumEntry) != true else { return }
+        }
+        onRetry(kind)
+    }
+
     /// Shows the Plan sheet for a press the plan holds back.
-    func offerPremium(_ premium: PremiumPresenter?) {
-        _ = premium?.gate(.recordings, from: premiumEntry, subject: subject)
+    func offerPremium(_ premium: PremiumPresenter?, player: PlayerModel?) {
+        _ = premium?.gatePlay(of: subject, from: premiumEntry, player: player)
     }
 
     private var subject: PremiumSubject {

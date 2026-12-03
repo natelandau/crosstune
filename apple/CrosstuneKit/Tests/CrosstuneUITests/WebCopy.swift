@@ -1,14 +1,29 @@
 import Foundation
 import Testing
 
-/// The web's string constants by name, read from one of its copy files, `path` relative to the
-/// repository root. Only plain quoted strings are read; template literals and functions are not.
-func webCopy(_ path: String) throws -> [String: String] {
+/// The source of one of the web's files, `path` relative to the repository root.
+private func webSource(_ path: String) throws -> String {
     let file = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: path)
-    let text = try String(contentsOf: file, encoding: .utf8)
+    return try String(contentsOf: file, encoding: .utf8)
+}
+
+/// The template literal the function `name` returns in the web's copy file at `path`, its
+/// `${argument}` places unfilled.
+func webTemplate(_ name: String, in path: String) throws -> String? {
+    let source = try webSource(path)
+    guard let start = source.range(of: "export function \(name)("),
+        let end = source.range(of: "\n}", range: start.upperBound..<source.endIndex)
+    else { return nil }
+    return source[start.upperBound..<end.lowerBound].firstMatch(of: /return `([^`]*)`/).map { String($0.1) }
+}
+
+/// The web's string constants by name, read from one of its copy files, `path` relative to the
+/// repository root. Only plain quoted strings are read; template literals and functions are not.
+func webCopy(_ path: String) throws -> [String: String] {
+    let text = try webSource(path)
     let pattern = try NSRegularExpression(
         pattern: #"export const (\w+) =\s*(['"])(.*?)\2\n"#, options: [.dotMatchesLineSeparators])
     var found: [String: String] = [:]

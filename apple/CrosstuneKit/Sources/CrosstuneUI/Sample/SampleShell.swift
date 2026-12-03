@@ -24,7 +24,6 @@
         @State private var recorders: RecorderHost
         @State private var tuner: TunerModel
         @State private var plan: PlanModel?
-        @State private var noticeClaim = NoticeClaim()
         @State private var place: ShellPlace
         @State private var samplePurchases = SamplePurchases.fromArguments()
         @Environment(\.purchases) private var purchases
@@ -78,7 +77,6 @@
                     // A capture never shows the system review request.
                     .environment(\.reviewPrompt, nil)
                     .environment(\.plan, plan)
-                    .environment(\.noticeClaim, noticeClaim)
                     .environment(\.purchases, samplePurchases ?? purchases)
                 } else if let failure {
                     ContentUnavailableView(
@@ -124,7 +122,7 @@
                 }
                 #if os(macOS)
                     if let tab = SampleScreen.settingsTab() ?? screen?.settingsTab {
-                        MacSettingsTabs.select(tab)
+                        UserDefaults.standard.set(tab.rawValue, forKey: MacSettingsTabs.tabStorageKey)
                         openSettings()
                     }
                 #endif
@@ -138,7 +136,6 @@
         func push(_ changes: [Change]) async throws -> [PushResult] { throw URLError(.notConnectedToInternet) }
         func pull(since: Int64) async throws -> PullPage { throw URLError(.notConnectedToInternet) }
         func events(since: Int64) async throws -> EventsPage { throw URLError(.notConnectedToInternet) }
-        func recordNotice(_ notice: PlanNotice) async throws { throw URLError(.notConnectedToInternet) }
         func refreshBilling() async throws { throw URLError(.notConnectedToInternet) }
         func account() async throws -> AccountSummary { throw URLError(.notConnectedToInternet) }
         func resolveLink(url: String) async throws -> ResolvedLink { throw URLError(.notConnectedToInternet) }

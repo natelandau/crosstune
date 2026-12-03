@@ -50,6 +50,13 @@ final class WaveformFeed {
     }
 }
 
+/// The bars of one recording, for either way they move.
+@MainActor
+final class WaveformFeeds {
+    let scrolling = WaveformFeed(mode: .scrolling)
+    let fixed = WaveformFeed(mode: .fixed)
+}
+
 /// The live level waveform of a recording: bars that scroll in from the right, or under Reduce
 /// Motion stay in place and change height. It holds still while `paused`.
 struct LiveWaveform: View {
@@ -58,14 +65,13 @@ struct LiveWaveform: View {
 
     /// Read here rather than by the sheet, so each new buffer of levels redraws only the bars.
     let recorder: Recorder
+    let feeds: WaveformFeeds
     let paused: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scrolling = WaveformFeed(mode: .scrolling)
-    @State private var fixed = WaveformFeed(mode: .fixed)
 
     var body: some View {
-        let feed = reduceMotion ? fixed : scrolling
+        let feed = reduceMotion ? feeds.fixed : feeds.scrolling
         let levels = recorder.levels
         let levelCount = recorder.levelCount
         TimelineView(.animation(paused: paused)) { timeline in

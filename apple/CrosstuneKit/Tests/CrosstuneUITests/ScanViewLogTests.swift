@@ -262,7 +262,7 @@ struct ScanViewLogTests {
         for origin in [ScanViewOrigin.row, .list(id: "l1")] {
             let action = try #require(
                 TuneRowActions.scansAction(
-                    tuneID: tuneID, tunesWithScans: tunes, premium: nil, origin: origin, actions: actions))
+                    tuneID: tuneID, tunesWithScans: tunes, origin: origin, actions: actions))
             action()
         }
 
@@ -300,7 +300,7 @@ struct ScanViewLogTests {
         let stored = { try await store.read { db in try ScanView.fetchAll(db) } }
         try await eventually { try await stored().count == 1 }
         #expect(try await stored().map(\.tuneID) == ["t1"])
-        #expect(try await store.pendingEditCount() == 0)
+        #expect(try await store.unsentWork() == nil)
         #expect(try await store.pendingChangeCount() == 1)
     }
 }

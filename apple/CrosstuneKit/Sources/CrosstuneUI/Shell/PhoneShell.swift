@@ -100,6 +100,7 @@ enum TabSlot: Hashable {
         @Bindable var place: ShellPlace
         /// Made once, so the screens' environment stays the same from one shell pass to the next.
         @State private var stackPath: ShellValue<PagePath>
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
         init(destination: Destination, place: ShellPlace) {
             self.destination = destination
@@ -122,15 +123,21 @@ enum TabSlot: Hashable {
                 }
             }
             // Over the stack, so it stays as a new tune's page is pushed.
-            .addedTuneBanner()
+            .windowBanner()
         }
 
         private var root: some View {
             DestinationScreen(destination: destination)
-                .toolbarTitleDisplayMode(.inlineLarge)
+                .toolbarTitleDisplayMode(titleDisplayMode)
                 .syncBadgeToolbar(leading: destination == .catalog)
                 .environment(\.showAccount, MenuAction(id: ObjectIdentifier(place)) { place.showSettings() })
                 .environment(\.stackPath, stackPath)
+        }
+
+        /// On one line with the toolbar buttons, or on a line of its own at the accessibility text
+        /// sizes, where the buttons and the sync badge leave the title too little room.
+        private var titleDisplayMode: ToolbarTitleDisplayMode {
+            dynamicTypeSize.isAccessibilitySize ? .large : .inlineLarge
         }
     }
 

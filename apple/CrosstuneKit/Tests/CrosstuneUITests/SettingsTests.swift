@@ -17,7 +17,6 @@ private struct SilentSyncAPI: SyncAPI {
     func push(_ changes: [Change]) async throws -> [PushResult] { [] }
     func pull(since: Int64) async throws -> PullPage { PullPage(rows: [], nextSince: since, hasMore: false) }
     func events(since: Int64) async throws -> EventsPage { EventsPage(rows: [], nextSince: since, hasMore: false) }
-    func recordNotice(_ notice: PlanNotice) async throws {}
     func refreshBilling() async throws {}
     func account() async throws -> AccountSummary {
         AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
@@ -209,9 +208,6 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
         #expect(model.storage(plan: premium)?.quotaBytes == 50_000_000)
         #expect(model.storage(plan: premium)?.usedBytes == SampleCatalog.storage.usedBytes)
         #expect(SampleCatalog.storage.quotaBytes != 50_000_000)
-        // Free has no quota, so its usage shows alone.
-        #expect(model.storage(plan: Plan(kind: .free))?.quotaBytes == 0)
-        #expect(model.storage(plan: Plan(kind: .free))?.usedBytes == SampleCatalog.storage.usedBytes)
     }
 
     @Test func fallsBackToTheMetaQuotaWhileThePlanIsUnknown() async throws {

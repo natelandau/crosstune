@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneBilling
 import CrosstuneCommands
+import CrosstuneDiagnostics
 import CrosstuneRecording
 import CrosstuneStore
 import CrosstuneSync
@@ -24,19 +25,17 @@ public struct AppShell: View {
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(\.analytics) private var analytics
+    @Environment(\.diagnostics) private var diagnostics
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
     @Environment(\.plan) private var plan
-    @Environment(\.noticeClaim) private var noticeClaim
     @Environment(\.purchases) private var purchases
     @Environment(\.locationAccess) private var locationAccess
-    #if os(macOS)
-        @Environment(\.openSettings) private var openSettings
-    #endif
     @State private var catalog: CatalogModel?
     @State private var recordings: RecordingsModel?
+    @State private var places: RecordingPlaces?
     @State private var addedTune: AddedTuneUndo?
     @State private var counts: LiveQuery<CatalogCounts?>?
     @State private var recordSheetItem: RecordSheetItem?
@@ -44,6 +43,7 @@ public struct AppShell: View {
     /// Above the layout, so the shell's own sheets disable the iPhone record slot too.
     @State private var recordCover = ShellCover()
     @State private var selecting = ShellCover()
+    @State private var undoBanners = ShellCover()
     /// Bumped to bring the Recordings screen forward.
     @State private var recordingsShown = 0
     @State private var place = ShellPlace()
@@ -53,10 +53,6 @@ public struct AppShell: View {
     @State private var premium: PremiumPresenter?
     /// Made again for each plan, as `premium` is, and only in a build that offers purchases.
     @State private var purchase: PurchaseModel?
-    /// Made again for each plan, as `premium` is.
-    @State private var notices: NoticeModel?
-    /// Used when the app shares no claim across windows, as in previews.
-    @State private var ownNoticeClaim = NoticeClaim()
     /// Why the recording or list a widget tap asked for could not be read.
     @State private var widgetFailure: String?
     #if os(iOS)
@@ -108,19 +104,14 @@ public struct AppShell: View {
             )
             // The sheet claims the shell only once it shows; this holds the menus from the request.
             .coversShellMenus(premium?.presented != nil)
-            .modifier(PlanSheets(presenter: premium, purchase: purchase))
-            .modifier(ShareHostWiring(premium: premium, recordings: recordings))
+            .modifier(PlanSheets(presenter: premium, purchase: purchase, place: place))
+            .modifier(ShareHostWiring(premium: premium, recordings: recordings, places: places))
             #if DEBUG
                 .opensForSample(.record) { startRecording(tuneID: nil, source: .menu) }
                 .opensForSample(.plan, when: premium != nil) { premium?.present(.plan, from: .planGroup) }
                 .opensForSample(.planMember, when: premium != nil) { premium?.present(.plan, from: .planGroup) }
                 .opensSampleSettingsPage(place)
             #endif
-            .modifier(
-                NoticeSheets(
-                    model: notices, plan: plan?.plan ?? .unknown, purchase: purchase, onSeePlan: seePlan,
-                    onComparePlans: { premium?.present(.plan, from: $0) })
-            )
             .coversShell(widgetFailure != nil)
             .alert(CatalogModel.actionFailed, item: $widgetFailure) { _ in
             } message: { failure in
@@ -133,11 +124,11 @@ public struct AppShell: View {
             .modifier(PlayerRecordingWatch(store: store, player: player))
             .modifier(ListPlaybackWiring(store: store, player: player, playback: listPlayback))
             .updatePrompt(session)
-            // Waits out what a plan notice waits out, a capture, a notice that is up, and a build
-            // the API no longer supports.
             .requestsReview(
-                isClear: !isNoticeCovered && !recorders.isCapturing && notices?.showing == nil
-                    && session?.updateRequired != true
+                isClear: Self.reviewMayShow(
+                    shellCovered: openSheets.isCovered || selecting.isCovered,
+                    premiumRequested: premium?.presented != nil, phase: scenePhase)
+                    && !recorders.isCapturing && session?.updateRequired != true
             )
             .environment(\.store, store)
             .environment(\.commands, Commands(store: store))
@@ -147,12 +138,14 @@ public struct AppShell: View {
             .environment(catalog)
             .environment(recordings)
             .environment(addedTune)
+            .environment(places)
             .environment(tuner)
             .environment(\.tunerSelected, tunerSelected)
             .environment(\.catalogCounts, counts)
             .environment(\.openSheets, openSheets)
             .environment(\.recordCover, recordCover)
             .environment(\.selecting, selecting)
+            .environment(\.undoBanners, undoBanners)
             .environment(\.premium, premium)
             .environment(\.purchase, purchase)
             .environment(\.playerWindow, playerWindow)
@@ -183,7 +176,10 @@ public struct AppShell: View {
                     sort: UserDefaults.standard.string(forKey: CatalogSortChoice.storageKey)
                         .flatMap(CatalogSortChoice.init(rawValue:)) ?? .default,
                     analytics: analytics)
-                recordings = RecordingsModel(store: store, analytics: analytics)
+                let places = RecordingPlaces(store: store, analytics: analytics, diagnostics: diagnostics)
+                places.premium = premium
+                self.places = places
+                recordings = RecordingsModel(store: store, analytics: analytics, places: places)
                 addedTune = AddedTuneUndo(store: store, analytics: analytics)
                 addedTune?.undoManager = undoManager
                 addedTune?.voiceOverRunning = voiceOver
@@ -192,21 +188,9 @@ public struct AppShell: View {
             .onChange(of: plan.map(ObjectIdentifier.init), initial: true) {
                 (premium, purchase) = PremiumPresenter.forPlan(
                     plan, purchases: purchases, engine: engine, session: session, analytics: analytics)
-                notices?.leave()
-                notices = plan.map {
-                    NoticeModel(store: store, plan: $0, analytics: analytics, claim: noticeClaim ?? ownNoticeClaim)
-                }
-                notices?.coverChanged(covered: isNoticeCovered, capturing: recorders.isCapturing)
+                places?.premium = premium
             }
-            .onChange(of: isNoticeCovered) {
-                notices?.coverChanged(covered: isNoticeCovered, capturing: recorders.isCapturing)
-            }
-            .onChange(of: recorders.isCapturing) {
-                notices?.coverChanged(covered: isNoticeCovered, capturing: recorders.isCapturing)
-            }
-            // A closed window hands a notice it showed, unseen, to another window.
-            .onDisappear { notices?.leave() }
-            .onAppear { notices?.rejoin() }
+            .modifier(OutdatedPlacesBannerWatch(places: places))
             .onChange(of: scenePhase) {
                 if scenePhase == .background { catalog?.leftForeground() }
             }
@@ -254,21 +238,12 @@ public struct AppShell: View {
         #endif
     }
 
-    /// Whether a sheet, dialog, or selection is over the shell, which a plan notice waits out.
-    private var isShellCovered: Bool {
-        openSheets.isCovered || selecting.isCovered
-    }
-
-    private var isNoticeCovered: Bool {
-        Self.noticeCovered(shellCovered: isShellCovered, premiumRequested: premium?.presented != nil, phase: scenePhase)
-    }
-
-    /// Whether a plan notice waits: while something covers the shell, while the Plan sheet is
-    /// asked for, or while the window is not the active one, so a notice never lands in a
-    /// background or minimized window that another window could show it in. The request is read
-    /// from the presenter because a cover's claim lands only in the update after it.
-    static func noticeCovered(shellCovered: Bool, premiumRequested: Bool, phase: ScenePhase) -> Bool {
-        shellCovered || premiumRequested || phase != .active
+    /// Whether a review request may show over this window: not while a sheet, dialog, or selection
+    /// covers the shell, while the Plan sheet is asked for, or while the window is not active. The
+    /// Plan sheet's request is read from the presenter because a cover's claim lands only in the
+    /// update after it.
+    static func reviewMayShow(shellCovered: Bool, premiumRequested: Bool, phase: ScenePhase) -> Bool {
+        !shellCovered && !premiumRequested && phase == .active
     }
 
     private var canRecord: Bool {
@@ -319,32 +294,21 @@ public struct AppShell: View {
     }
 
     /// Opens the record sheet, unless another window's sheet has the microphone or the plan
-    /// holds recordings back, which shows the Plan sheet instead. The sheet takes the
+    /// has no room for a recording, which shows the Plan sheet instead. The sheet takes the
     /// recorder only once it shows, so a presentation refused while another sheet is up holds
     /// nothing.
     private func startRecording(tuneID: String?, source: ActionSource) {
         guard RecordSheetItem.mayReplace(recordSheetItem), recorders.isFree(for: store) else { return }
-        guard premium?.gate(.recordings, from: .record) ?? true else { return }
+        guard premium?.gateAddition(from: .record) != true else { return }
         // Playback would be recorded along with the instrument.
         PlayerBar.closePlayer(player, listPlayback)
         let model = RecordSheetModel(
             recorder: recorders.recorder(for: store), tuneID: tuneID, recentRecording: recentRecordingForPlatform,
             source: source,
-            analytics: analytics, locationAccess: locationAccess)
+            analytics: analytics, locationAccess: locationAccess, places: places)
         recordSheetItem = RecordSheetItem(model: model)
         #if os(iOS)
             Task { await model.loadTuneTitle(from: store) }
-        #endif
-    }
-
-    /// Opens the Plan group: the Settings window's Account tab on the Mac, Settings › Account
-    /// elsewhere, in the Settings sheet in a compact window.
-    private func seePlan() {
-        #if os(macOS)
-            MacSettingsTabs.select(.account)
-            openSettings()
-        #else
-            place.showSettingsPage(.account)
         #endif
     }
 
@@ -375,12 +339,13 @@ extension AppShell: WidgetShellActions {
             let request = WidgetRequestRouter.takeRequest(
                 from: .shared, planLoaded: plan.isLoaded, sceneActive: scenePhase == .active)
         else { return }
-        // The model judges its plan only after the row lands, so this judges it from the row now.
-        let current = Plan.from(plan.entitlement, now: .now)
-        WidgetRequestRouter.route(request, recordingsPlay: current.recordingsPlay, to: self)
+        // A grant may have ended while the app was in the background.
+        plan.judgeAgain()
+        WidgetRequestRouter.route(request, playing: plan.playing.keeping(loadedIn: player), to: self)
     }
 
     func startRecording(source: ActionSource) {
+        player.isExpanded = false
         startRecording(tuneID: nil, source: source)
     }
 
@@ -419,7 +384,7 @@ extension AppShell: WidgetShellActions {
     }
 
     /// Opens the list instead when nothing in it can play now, so the list shows why.
-    func playList(id: String, shuffled: Bool, fromTune tuneID: String?, recordingsPlay: Bool) {
+    func playList(id: String, shuffled: Bool, fromTune tuneID: String?) {
         guard let listPlayback, !recorders.isCapturing else {
             openList(id: id)
             return
@@ -428,7 +393,7 @@ extension AppShell: WidgetShellActions {
             do {
                 let outcome = try await listPlayback.start(
                     listID: id, from: store, online: session?.hasNetwork ?? true, appleMusic: player.appleMusic,
-                    recordingsPlay: recordingsPlay, shuffled: shuffled, at: tuneID)
+                    playing: plan.playing, shuffled: shuffled, at: tuneID)
                 switch outcome {
                 case .started: break
                 case .listGone: showRoot(.lists)
@@ -465,9 +430,9 @@ extension AppShell: WidgetShellActions {
         #endif
     }
 
-    func showPlan() {
+    func showPlan(forRecording id: String) {
         player.isExpanded = false
-        seePlan()
+        premium?.present(.recordings, from: .recordingRow, subject: PremiumSubject(recordingID: id))
     }
 }
 

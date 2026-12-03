@@ -316,6 +316,10 @@ extension Components {
             public var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/EntitlementRow/deleted_at`.
             public var deletedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/EntitlementRow/free_quota_bytes`.
+            public var freeQuotaBytes: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/EntitlementRow/free_recording_limit`.
+            public var freeRecordingLimit: Swift.Int
             /// - Remark: Generated from `#/components/schemas/EntitlementRow/id`.
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/EntitlementRow/paid_grants`.
@@ -352,6 +356,8 @@ extension Components {
             ///   - autoRenews:
             ///   - createdAt:
             ///   - deletedAt:
+            ///   - freeQuotaBytes:
+            ///   - freeRecordingLimit:
             ///   - id:
             ///   - paidGrants:
             ///   - premiumExpiresAt:
@@ -371,6 +377,8 @@ extension Components {
                 autoRenews: Swift.Bool,
                 createdAt: Foundation.Date,
                 deletedAt: Foundation.Date? = nil,
+                freeQuotaBytes: Swift.Int,
+                freeRecordingLimit: Swift.Int,
                 id: Swift.String,
                 paidGrants: [Components.Schemas.PaidGrantRow],
                 premiumExpiresAt: Foundation.Date? = nil,
@@ -390,6 +398,8 @@ extension Components {
                 self.autoRenews = autoRenews
                 self.createdAt = createdAt
                 self.deletedAt = deletedAt
+                self.freeQuotaBytes = freeQuotaBytes
+                self.freeRecordingLimit = freeRecordingLimit
                 self.id = id
                 self.paidGrants = paidGrants
                 self.premiumExpiresAt = premiumExpiresAt
@@ -410,6 +420,8 @@ extension Components {
                 case autoRenews = "auto_renews"
                 case createdAt = "created_at"
                 case deletedAt = "deleted_at"
+                case freeQuotaBytes = "free_quota_bytes"
+                case freeRecordingLimit = "free_recording_limit"
                 case id
                 case paidGrants = "paid_grants"
                 case premiumExpiresAt = "premium_expires_at"
@@ -2163,7 +2175,7 @@ extension Components {
             public var status: Swift.Int
             /// - Remark: Generated from `#/components/schemas/Problem/title`.
             public var title: Swift.String
-            /// `about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the addition needs Premium), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).
+            /// `about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the free plan does not allow the addition), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).
             ///
             /// - Remark: Generated from `#/components/schemas/Problem/type`.
             public var _type: Swift.String?
@@ -2175,7 +2187,7 @@ extension Components {
             ///   - reason:
             ///   - status:
             ///   - title:
-            ///   - _type: `about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the addition needs Premium), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).
+            ///   - _type: `about:blank`, or a problem a client branches on: `urn:crosstune:account-deleted` (401, the account was deleted, so the client drops its local data), `urn:crosstune:premium-required` (403, the free plan does not allow the addition), `urn:crosstune:quota-exceeded` (413), `urn:crosstune:file-too-large` (413), `urn:crosstune:billing-unavailable` (503, purchases are not configured, or Stripe or RevenueCat did not confirm), `urn:crosstune:billing-failed` (502, the billing provider did not answer), `urn:crosstune:withdrawal-refused` (409, the withdrawal is not allowed; `reason` says why), `urn:crosstune:update-required` (426, this build of the app is below the supported version, so the client asks for an update).
             public init(
                 detail: Swift.String,
                 errors: Components.Schemas.Problem.ErrorsPayload? = nil,

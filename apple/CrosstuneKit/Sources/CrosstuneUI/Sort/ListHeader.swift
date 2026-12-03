@@ -36,7 +36,7 @@ struct ListHeader<Sort: SortKind>: View {
                 .foregroundStyle(.textSecondary)
             #endif
             .monospacedDigit()
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var sort: some View {

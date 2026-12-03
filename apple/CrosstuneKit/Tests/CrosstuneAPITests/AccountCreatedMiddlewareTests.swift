@@ -6,14 +6,14 @@ import Testing
 
 @testable import CrosstuneAPI
 
-/// Records each value the middleware reports.
+/// Counts the accounts the middleware reports.
 final class AccountCreatedReports: Sendable {
-    private let reports = Mutex<[Bool]>([])
+    private let reports = Mutex(0)
 
-    var trials: [Bool] { reports.withLock { $0 } }
+    var count: Int { reports.withLock { $0 } }
 
-    func record(_ trial: Bool) async {
-        reports.withLock { $0.append(trial) }
+    func record() async {
+        reports.withLock { $0 += 1 }
     }
 }
 
@@ -43,43 +43,38 @@ private func intercept(_ sent: HTTPResponse, reports: AccountCreatedReports) asy
     return received
 }
 
-@Test(.timeLimit(.minutes(1))) func reportsATrialAccount() async throws {
+@Test(.timeLimit(.minutes(1)), arguments: ["free", "comp"])
+func reportsANewAccount(_ value: String) async throws {
     let reports = AccountCreatedReports()
-    _ = try await intercept(response(accountCreated: "trial"), reports: reports)
-    #expect(reports.trials == [true])
+    _ = try await intercept(response(accountCreated: value), reports: reports)
+    #expect(reports.count == 1)
 }
 
-@Test(.timeLimit(.minutes(1))) func reportsACompAccount() async throws {
-    let reports = AccountCreatedReports()
-    _ = try await intercept(response(accountCreated: "comp"), reports: reports)
-    #expect(reports.trials == [false])
-}
-
-@Test(.timeLimit(.minutes(1)), arguments: [nil, "", "yes", "Trial"])
+@Test(.timeLimit(.minutes(1)), arguments: [nil, "", "yes", "Free", "trial"])
 func reportsNothingWithoutAKnownValue(_ value: String?) async throws {
     let reports = AccountCreatedReports()
     _ = try await intercept(response(accountCreated: value), reports: reports)
-    #expect(reports.trials.isEmpty)
+    #expect(reports.count == 0)
 }
 
 @Test(.timeLimit(.minutes(1))) func passesTheResponseThroughUnchanged() async throws {
-    let sent = response(.created, accountCreated: "trial")
+    let sent = response(.created, accountCreated: "free")
     let received = try await intercept(sent, reports: AccountCreatedReports())
     #expect(received == sent)
 }
 
 @Test(.timeLimit(.minutes(1))) func crosstuneClientReadsTheResponseAfterAGatewayRetry() async throws {
     let server = ResponseServer(
-        response(.badGateway, accountCreated: "trial"), response(.noContent, accountCreated: "comp"))
+        response(.badGateway, accountCreated: "free"), response(.noContent, accountCreated: "comp"))
     let reports = AccountCreatedReports()
     let client = Client.crosstune(
-        origin: baseURL, tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: {},
+        origin: baseURL, userID: "user_a", tokens: CountingTokens(), clientVersion: "0.7.0", onUnauthorized: {},
         onAccountDeleted: {}, onAccountCreated: reports.record, transport: ResponseTransport(server: server),
         gatewayRetry: GatewayRetryMiddleware(sleep: RecordingSleep().sleep))
 
     _ = try await client.deleteMeV1MeDelete()
 
-    #expect(reports.trials == [false])
+    #expect(reports.count == 1)
 }
 
 /// Sends every request to a server of scripted responses, in place of URLSession.

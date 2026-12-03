@@ -70,7 +70,7 @@ private func pulledRow<Record: SyncedRecord>(_ row: Record, serverSeq: Int64) th
             try writer.put(
                 Recording(id: "r1", createdAt: noon, tuneID: "t1", source: "microphone", addedAt: noon), at: noon)
             try RecordingFile(id: "r1", localState: .captured, fileName: "r1.m4a", updatedAt: noon).insert(writer.db)
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
         }
         let upload = try #require(try await queuedChange(store, .recordings, "r1"))
 
@@ -114,7 +114,7 @@ private func pulledRow<Record: SyncedRecord>(_ row: Record, serverSeq: Int64) th
             try writer.put(
                 RecordingLoop(id: "p1", createdAt: noon, recordingID: "r1", startMs: 0, endMs: 1000, color: 1),
                 at: noon)
-            try writer.keepLocalUntilSubscribed(["r1"])
+            try writer.addLocalOnlyRows(["r1"])
             try OutboxEntry.deleteAll(writer.db)
         }
         let deleteTime = later(60_000)
@@ -173,7 +173,7 @@ private func pulledRow<Record: SyncedRecord>(_ row: Record, serverSeq: Int64) th
         deletedTune.deletedAt = later(1_000)
         var unfiledRecording = recording
         unfiledRecording.tuneID = nil
-        unfiledRecording.updatedAt = later(1_000)
+        unfiledRecording.updatedAt = noon
         let page = [try pulledRow(deletedTune, serverSeq: 10), try pulledRow(unfiledRecording, serverSeq: 11)]
         try await store.write { writer in try writer.applyPullPage(rows: page, nextSince: 11) }
         #expect(try await store.read { db in try StoreWriter.revivalHeldTuneIDs(in: db) } == ["t1"])

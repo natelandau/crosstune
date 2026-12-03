@@ -27,7 +27,7 @@ struct ListWidgetStateTests {
                     isPlaying: playback != .paused, position: 2, count: 12, nextTuneID: next)
             }
         return WidgetSummary(
-            recordingsPlay: true, recordings: [],
+            recordings: [],
             lists: [WidgetList(id: "list", name: "Practice", tunes: tunes(tuneCount))],
             tunerReferenceLabel: nil, recording: nil, recordingFreshUntil: nil, listPlayback: listPlayback)
     }

@@ -7,10 +7,12 @@ import Testing
 
 @testable import CrosstuneUI
 
-private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement {
+/// A free row plays no recording unless `freeRecordingLimit` is given.
+private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingLimit: Int64 = 0) -> Entitlement {
     Entitlement(
         id: "entitlement-1", createdAt: noon, premiumSource: source, premiumExpiresAt: expiresAt.map(Timestamp.init),
-        autoRenews: false, trialEndsAt: expiresAt.map(Timestamp.init), premiumQuotaBytes: 10_000)
+        autoRenews: false, premiumQuotaBytes: 10_000,
+        freeRecordingLimit: freeRecordingLimit)
 }
 
 @MainActor
@@ -33,7 +35,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        #expect(presenter.gate(.recordings, from: .record) == false)
+        #expect(presenter.gateAddition(from: .record))
         #expect(presenter.presented == .recordings)
         #expect(
             sink.captures == [
@@ -43,6 +45,20 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
                         "reason": .string("recordings"), "from": .string("record"), "presentation": .string("sheet"),
                     ])
             ])
+    }
+
+    /// The account holds `held` recordings on a plan that plays five. Files that partly fit open no
+    /// sheet, since the ones that fit are added.
+    @Test(arguments: [
+        (held: 4, adding: 1, opens: false), (4, 7, false), (5, 1, true), (5, 0, false), (7, 1, true),
+    ])
+    func anAdditionOpensThePlanSheetOnlyWithNoRoom(held: Int, adding: Int, opens: Bool) async throws {
+        try await storeAcceptedRecordings(try root.open(), count: held)
+        let presenter = PremiumPresenter(
+            plan: try await plan(entitlement(source: nil, freeRecordingLimit: 5), kind: .free), analytics: sink.client)
+
+        #expect(presenter.gateAddition(adding, from: .record) == opens)
+        #expect(presenter.presented == (opens ? .recordings : nil))
     }
 
     @Test func presentingForgetsAnEarlierOutcomeBeforeTheSheetShows() async throws {
@@ -71,29 +87,12 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         #expect(purchase.period == .annual)
     }
 
-    @Test func aFreePlanGatesScans() async throws {
-        let presenter = PremiumPresenter(
-            plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
-
-        #expect(presenter.gate(.scans, from: .addScan) == false)
-        #expect(presenter.presented == .scans)
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "premium_sheet_shown",
-                    properties: [
-                        "reason": .string("scans"), "from": .string("add_scan"), "presentation": .string("sheet"),
-                    ])
-            ])
-    }
-
-    @Test func aTrialActsAndSendsNothing() async throws {
+    @Test func aPremiumPlanActsAndSendsNothing() async throws {
         let ends = noon.date.addingTimeInterval(86_400)
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: "trial", expiresAt: ends), kind: .premium), analytics: sink.client)
 
-        #expect(presenter.gate(.recordings, from: .upload) == true)
-        #expect(presenter.gate(.scans, from: .scan) == true)
+        #expect(!presenter.gateAddition(from: .upload))
         #expect(presenter.presented == nil)
         #expect(sink.captures.isEmpty)
     }
@@ -102,7 +101,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         let store = try root.open()
         let presenter = PremiumPresenter(plan: PlanModel(store: store), analytics: sink.client)
 
-        #expect(presenter.gate(.recordings, from: .addToRecordings) == true)
+        #expect(!presenter.gateAddition(from: .addToRecordings))
         #expect(presenter.presented == nil)
         #expect(sink.captures.isEmpty)
     }
@@ -111,12 +110,12 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        _ = presenter.gate(.recordings, from: .record)
+        _ = presenter.gateAddition(from: .record)
         // A second tap while the sheet is still up shows nothing new.
-        _ = presenter.gate(.recordings, from: .record)
+        _ = presenter.gateAddition(from: .record)
         #expect(sink.captures.count == 1)
         presenter.presentation = nil
-        _ = presenter.gate(.recordings, from: .upload)
+        _ = presenter.gateAddition(from: .upload)
         #expect(sink.captures.count == 2)
     }
 
@@ -125,7 +124,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         await purchase.restore()
         purchase.period = .monthly
 
-        LapsedOverlay.reportShowing(from: RecordingPage.planEntry, analytics: sink.client, purchase: purchase)
+        RecordingPlanOverlay.reportShowing(from: RecordingPage.planEntry, analytics: sink.client, purchase: purchase)
 
         #expect(purchase.line == nil)
         #expect(purchase.period == .annual)
@@ -149,7 +148,8 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client, purchase: purchase)
 
         if asOverlay {
-            LapsedOverlay.reportShowing(from: RecordingPage.planEntry, analytics: sink.client, purchase: purchase)
+            RecordingPlanOverlay.reportShowing(
+                from: RecordingPage.planEntry, analytics: sink.client, purchase: purchase)
         } else {
             presenter.present(.recordings, from: .recordingRow)
         }
@@ -159,20 +159,14 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
     }
 
     @Test func theCopyMatchesTheWeb() throws {
-        let web = try webCopy("web/src/features/plan/planCopy.ts")
+        let path = "web/src/features/plan/planCopy.ts"
+        let web = try webCopy(path)
         let shared: [(String, String)] = [
             ("PLAN_GROUP", PlanText.group),
             ("PLAN_FREE", PlanText.free),
             ("PLAN_PREMIUM", PlanText.premium),
-            ("PLAN_TRIAL", PlanText.trial),
-            ("FREE_HELP", PlanText.freeHelp),
             ("PREMIUM_RECORDINGS_TITLE", PlanText.premiumRecordingsTitle),
-            ("PREMIUM_SCANS_TITLE", PlanText.premiumScansTitle),
-            ("RECORDINGS_COST", PlanText.recordingsCost),
-            ("SUBSCRIBE_OR_EXPORT", PlanText.subscribeOrExport),
-            ("PREMIUM_SCANS_BODY", PlanText.premiumScansBody),
             ("LAPSED_PREMIUM_TITLE", PlanText.lapsedPremiumTitle),
-            ("LAPSED_TRIAL_TITLE", PlanText.lapsedTrialTitle),
             ("EXPORT_THIS_RECORDING", PlanText.exportThisRecording),
             ("EXPORT_EVERYTHING", PlanText.exportEverything),
             ("SEE_PLAN", PlanText.seePlan),
@@ -190,19 +184,17 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
             ("SUBSCRIBE_FAILED_MESSAGE", PlanText.subscribeFailedMessage),
             ("APP_STORE_SUBSCRIPTIONS_URL", RevenueCatPurchases.appleSubscriptionsURL.absoluteString),
             ("PREMIUM_PITCH", PlanText.premiumPitch),
-            ("TRIAL_STORAGE", PlanText.trialStorage),
-            ("TRIAL_KEEPS", PlanText.trialKeeps),
-            ("TRIAL_ENDS_TODAY", PlanText.trialEndsToday),
             ("COMPARE_FREE", PlanText.compareFree),
             ("COMPARE_PREMIUM", PlanText.comparePremium),
             ("FEATURE_CATALOG", PlanText.featureCatalog),
-            ("FEATURE_SYNC", PlanText.featureSync),
-            ("FEATURE_RECORD", PlanText.featureRecord),
-            ("FEATURE_PLAY", PlanText.featurePlay),
             ("FEATURE_PRACTICE", PlanText.featurePractice),
             ("FEATURE_SCANS", PlanText.featureScans),
-            ("FEATURE_STORAGE", PlanText.featureStorage),
             ("STORAGE_PREMIUM", PlanText.storagePremium),
+            ("STORAGE_FREE", PlanText.storageFree),
+            ("FEATURE_RECORDINGS", PlanText.featureRecordings),
+            ("FEATURE_SYNCED_STORAGE", PlanText.featureSyncedStorage),
+            ("RECORDINGS_UNLIMITED", PlanText.recordingsUnlimited),
+            ("SEE_PREMIUM", PlanText.seePremium),
             ("ON_PREMIUM", PlanText.onPremium),
             ("THANKS", PlanText.thanks),
             ("RENEWS", PlanText.renews),
@@ -213,11 +205,6 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
             ("INCLUDED_RECORD_DETAIL", PlanText.includedRecordDetail),
             ("INCLUDED_EVERY_DEVICE", PlanText.includedEveryDevice),
             ("INCLUDED_EVERY_DEVICE_DETAIL", PlanText.includedEveryDeviceDetail),
-            ("INCLUDED_PRACTICE", PlanText.includedPractice),
-            ("INCLUDED_PRACTICE_DETAIL", PlanText.includedPracticeDetail),
-            ("INCLUDED_SCANS", PlanText.includedScans),
-            ("INCLUDED_SCANS_DETAIL", PlanText.includedScansDetail),
-            ("COMPARE_PLANS", PlanText.comparePlans),
             ("TERMS_OF_USE", PlanText.termsOfUse),
             ("PRIVACY_POLICY", PlanText.privacyPolicy),
             ("TERMS_URL", PlanText.termsURL),
@@ -227,36 +214,31 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
             let expected = try #require(web[name], "planCopy.ts has no constant \(name)")
             #expect(value == expected, "\(name)")
         }
-        let notices = try webCopy("web/src/features/plan/noticeCopy.ts")
-        let sharedNotices: [(String, String)] = [
-            ("LOSE_PLAYBACK", NoticeText.losePlayback),
-            ("LOSE_RECORDING", NoticeText.loseRecording),
-            ("LOSE_SCANS", NoticeText.loseScans),
-            ("NOTICE_KEEPS", NoticeText.keeps),
+        // The web builds these from its arguments, so its template is filled with the same ones.
+        let built: [(String, [String: String], String)] = [
+            ("freeHelp", ["limit": "5", "STORAGE_FREE": PlanText.storageFree], PlanText.freeHelp(5)),
+            ("atLimitBody", ["limit": "5"], PlanText.atLimitBody(5)),
+            ("overLimitBody", ["limit": "5", "counted": "40"], PlanText.overLimitBody(5, 40)),
+            ("freeCount", ["counted": "2", "limit": "5"], PlanText.freeCount(2, 5)),
+            ("planCount", ["counted": "2", "limit": "5"], PlanText.planCount(2, 5)),
+            ("overLimitCount", ["limit": "5", "counted": "40"], PlanText.overLimitCount(5, 40)),
+            ("recordingPlace", ["place": "2", "limit": "5"], PlanText.recordingPlace(2, 5)),
+            ("lastPlaceFilled", ["limit": "5", "all": "five"], PlanText.lastPlaceFilled(5)),
+            ("notAdded", ["files": "3 files were", "limit": "5"], PlanText.notAdded(3, 5)),
+            ("save", ["percent": "17"], PlanText.save(17)),
+            ("annualPrice", ["price": "$10"], PlanText.annualPrice("$10")),
+            ("monthlyPrice", ["price": "$1"], PlanText.monthlyPrice("$1")),
         ]
-        for (name, value) in sharedNotices {
-            let expected = try #require(notices[name], "noticeCopy.ts has no constant \(name)")
+        for (name, arguments, value) in built {
+            var expected = try #require(try webTemplate(name, in: path), "planCopy.ts has no template in \(name)")
+            for (argument, text) in arguments {
+                expected = expected.replacing("${\(argument)}", with: text)
+            }
             #expect(value == expected, "\(name)")
         }
-        #expect(PlanText.save(17) == "Save 17%")
-        #expect(NoticeText.subscribeAnnual("$49.99") == "Subscribe for $49.99 a year")
-        // The web builds these and the next from functions, so they are compared by shape.
-        #expect(PlanText.annualPrice("$10") == "$10 a year")
-        #expect(PlanText.monthlyPrice("$1") == "$1 a month")
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        let now = Date(timeIntervalSince1970: 1_791_633_600)  // 2026-10-10 12:00 GMT
-        let ends = now.addingTimeInterval(5 * 86_400)
-        let locale = Locale(identifier: "en_US")
-        #expect(PlanText.trialDaysLeft(endsAt: ends, now: now, calendar: calendar) == "5 days left")
-        #expect(
-            PlanText.trialDaysLeft(endsAt: now.addingTimeInterval(86_400), now: now, calendar: calendar) == "1 day left"
-        )
-        #expect(PlanText.trialDaysLeft(endsAt: now, now: now, calendar: calendar) == "Ends today")
-        #expect(PlanText.trialEnds(ends, calendar: calendar, locale: locale) == "Ends Oct 15, 2026")
     }
 
-    @Test func seePlanOpensTheAccountPageFromTheSettingsRoot() {
+    @Test func openingASettingsPageReplacesTheOneShown() {
         let place = ShellPlace()
         place.tab = .recordings
         place.showSettingsPage(.stats)
@@ -268,17 +250,6 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         #expect(place.settingsPath.count == 1)
     }
 
-    #if os(macOS)
-        @Test func seePlanPicksTheAccountTab() throws {
-            let defaults = try #require(UserDefaults(suiteName: "PremiumPresenterTests"))
-            defer { defaults.removePersistentDomain(forName: "PremiumPresenterTests") }
-
-            MacSettingsTabs.select(.account, in: defaults)
-
-            #expect(defaults.string(forKey: MacSettingsTabs.tabStorageKey) == "account")
-        }
-    #endif
-
     @Test func presentShowsTheSheetFromAnEntry() async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
@@ -287,7 +258,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         #expect(presenter.presented == .plan)
         #expect(presenter.presentation?.entry == .planGroup)
         // A second ask while the sheet is up shows nothing new.
-        presenter.present(.plan, from: .trialEnded)
+        presenter.present(.plan, from: .upload)
         #expect(presenter.presentation?.entry == .planGroup)
         #expect(
             sink.captures == [
@@ -299,12 +270,48 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
             ])
     }
 
+    @Test(arguments: [
+        (settingsSheetShown: false, host: PlanSheetHost.window, other: PlanSheetHost.settingsSheet),
+        (settingsSheetShown: true, host: .settingsSheet, other: .window),
+    ])
+    func onlyTheFrontmostHostShowsThePlanSheet(
+        settingsSheetShown: Bool, host: PlanSheetHost, other: PlanSheetHost
+    ) async throws {
+        let presenter = PremiumPresenter(
+            plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
+        let place = ShellPlace()
+        place.settingsSheetShown = settingsSheetShown
+        presenter.present(.plan, from: .planGroup)
+
+        #expect(host.shown(presenter, place: place).wrappedValue?.reason == .plan)
+        #expect(other.shown(presenter, place: place).wrappedValue == nil)
+
+        // The sheet that a resize takes down must not close the one that replaces it.
+        other.shown(presenter, place: place).wrappedValue = nil
+        #expect(presenter.presented == .plan)
+        host.shown(presenter, place: place).wrappedValue = nil
+        #expect(presenter.presented == nil)
+    }
+
+    @Test func aDeletedRecordingOpensNoPlanSheet() async throws {
+        let store = try root.open()
+        try await storeAcceptedRecordings(store, count: 1)
+        try await store.write { writer in
+            try Recording.filter(key: "r1").updateAll(writer.db, Recording.CodingKeys.deletedAt.set(to: noon))
+        }
+        let presenter = PremiumPresenter(
+            plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
+
+        #expect(!presenter.gatePlay(of: PremiumSubject(recordingID: "r1"), from: .recordingRow, player: nil))
+        #expect(presenter.presented == nil)
+    }
+
     @Test func aShowingKeepsTheRecordingItOpenedFromUntilItCloses() async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
         let subject = PremiumSubject(recordingID: "r1")
 
-        #expect(presenter.gate(.recordings, from: .recordingRow, subject: subject) == false)
+        #expect(presenter.gatePlay(of: subject, from: .recordingRow, player: nil))
 
         #expect(presenter.presentation?.subject == subject)
         #expect(
@@ -324,19 +331,20 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        _ = presenter.gate(.recordings, from: .upload)
+        _ = presenter.gateAddition(from: .upload)
         #expect(presenter.presentation?.entry == .upload)
         presenter.presentation = nil
         #expect(presenter.presentation?.entry == nil)
     }
 
-    @Test func aDimmedRowUnderTheTunePagesRecordingsLineReportsTheLine() async throws {
+    @Test(arguments: [(true, "recordings_line"), (false, "recording_row")])
+    func aDimmedRowOnTheTunePageReportsTheLineOnlyUnderIt(underLine: Bool, from: String) async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
         let recording = Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, state: "ready")
         let view = RecordingView(recording: recording, file: nil, tuneID: "t1", tuneTitle: "Kitchen Girl")
 
-        TuneMediaRows.item(view, uploadLimits: nil) { _ in }.offerPremium(presenter)
+        TuneMediaRows.item(view, underLine: underLine, uploadLimits: nil) { _ in }.offerPremium(presenter, player: nil)
 
         #expect(presenter.presented == .recordings)
         #expect(
@@ -344,7 +352,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
                 .init(
                     name: "premium_sheet_shown",
                     properties: [
-                        "reason": .string("recordings"), "from": .string("recordings_line"),
+                        "reason": .string("recordings"), "from": .string(from),
                         "presentation": .string("sheet"),
                     ])
             ])
@@ -356,7 +364,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement
         let recording = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready")
         let view = RecordingView(recording: recording, file: nil, tuneID: nil, tuneTitle: nil)
 
-        RecordingItem(view: view, source: .recordingsList) { _ in }.offerPremium(presenter)
+        RecordingItem(view: view, source: .recordingsList) { _ in }.offerPremium(presenter, player: nil)
 
         #expect(
             sink.captures == [

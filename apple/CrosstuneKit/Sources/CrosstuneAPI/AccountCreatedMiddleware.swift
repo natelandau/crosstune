@@ -3,13 +3,13 @@ import HTTPTypes
 import OpenAPIRuntime
 
 /// Reports the response of the request that created the account, which the API marks with
-/// `X-Account-Created: trial` or `comp`. The callback hears true for a trial.
+/// `X-Account-Created: free` or `comp`.
 struct AccountCreatedMiddleware: ClientMiddleware {
     static let header = HTTPField.Name("X-Account-Created")!
 
-    let onAccountCreated: @Sendable (Bool) async -> Void
+    let onAccountCreated: @Sendable () async -> Void
 
-    init(onAccountCreated: @escaping @Sendable (Bool) async -> Void) {
+    init(onAccountCreated: @escaping @Sendable () async -> Void) {
         self.onAccountCreated = onAccountCreated
     }
 
@@ -22,8 +22,7 @@ struct AccountCreatedMiddleware: ClientMiddleware {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let sent = try await next(request, body, baseURL)
         switch sent.0.headerFields[Self.header] {
-        case "trial": await onAccountCreated(true)
-        case "comp": await onAccountCreated(false)
+        case "free", "comp": await onAccountCreated()
         default: break
         }
         return sent

@@ -256,18 +256,24 @@ private func problem(_ status: Int) -> Components.Schemas.Problem {
 func aDeletionReportedWhileSignedInLeavesThatUser(confirmed: Bool) {
     #expect(
         AccountSession.deletionReport(
-            phase: .signedIn(userID: "user_a", confirmed: confirmed), isLeavingDeleted: false)
-            == .leave(userID: "user_a"))
+            of: "user_a", phase: .signedIn(userID: "user_a", confirmed: confirmed), isLeavingDeleted: false)
+            == .leave)
+}
+
+@Test func aDeletionReportedForAnyoneButTheOpenUserIsIgnored() {
+    #expect(
+        AccountSession.deletionReport(
+            of: "user_a", phase: .signedIn(userID: "user_b", confirmed: true), isLeavingDeleted: false) == .ignore)
 }
 
 @Test func aDeletionReportedWithNoUserOpenGoesToTheUserClerkLetGo() {
-    #expect(AccountSession.deletionReport(phase: .signedOut, isLeavingDeleted: false) == .afterClerkLetGo)
-    #expect(AccountSession.deletionReport(phase: .loading, isLeavingDeleted: false) == .afterClerkLetGo)
+    #expect(AccountSession.deletionReport(of: "user_a", phase: .signedOut, isLeavingDeleted: false) == .afterClerkLetGo)
+    #expect(AccountSession.deletionReport(of: "user_a", phase: .loading, isLeavingDeleted: false) == .afterClerkLetGo)
 }
 
 @Test func aDeletionReportedWhileAlreadyLeavingIsIgnored() {
     for phase: AccountSession.Phase in [.signedIn(userID: "user_a", confirmed: true), .signedOut, .loading] {
-        #expect(AccountSession.deletionReport(phase: phase, isLeavingDeleted: true) == .ignore)
+        #expect(AccountSession.deletionReport(of: "user_a", phase: phase, isLeavingDeleted: true) == .ignore)
     }
 }
 
@@ -492,6 +498,40 @@ struct ClerkFailed: Error {}
         try await putScan(origin: .captured)
 
         await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) {
+            try await leave()
+        }
+    }
+
+    /// A recording refused for the free limit, with no file here, such as one added from a link.
+    func holdRecording(withEditBeside hasOtherEdit: Bool = false) async throws {
+        try await store.write { writer in
+            try writer.put(Recording(id: "r1", tuneID: nil, source: "link", state: "processing"))
+            try writer.put(RecordingLoop(recordingID: "r1", startMs: 0, endMs: 1_000, color: 0))
+            try writer.addLocalOnlyRows(["r1"])
+            if hasOtherEdit { try writer.put(Tune(title: "Leather Britches")) }
+        }
+    }
+
+    @Test(arguments: [
+        (hasOtherEdit: false, error: AccountSession.LeaveError.unuploadedRecordings),
+        (hasOtherEdit: true, error: .unsyncedChanges),
+    ])
+    func signOutNamesRecordingsWhenEveryEditWaitsForAHeldOne(
+        hasOtherEdit: Bool, error: AccountSession.LeaveError
+    ) async throws {
+        try await holdRecording(withEditBeside: hasOtherEdit)
+
+        await #expect(throws: error) { try await leave() }
+
+        #expect(folderExists)
+    }
+
+    @Test(arguments: [true, false])
+    func signOutNamesFilesNotUploadedBeforeQueuedEdits(isRecording: Bool) async throws {
+        try await queueChange()
+        if isRecording { try await putRecordingFile(.captured) } else { try await putScan(origin: .captured) }
+
+        await #expect(throws: isRecording ? AccountSession.LeaveError.unuploadedRecordings : .unuploadedScans) {
             try await leave()
         }
     }
@@ -822,7 +862,7 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
 
         identity.userChanged(to: nil, from: "user_a", isLeaving: true, signedUpAt: nil)
         identity.userChanged(to: nil, from: nil, isLeaving: false, signedUpAt: nil)
-        identity.accountDeletedAfterClerkLetGo()
+        identity.accountDeletedAfterClerkLetGo(of: "user_a")
 
         #expect(sink.calls.isEmpty)
     }
@@ -833,8 +873,8 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
 
         identity.userChanged(to: nil, from: "user_a", isLeaving: false, signedUpAt: nil)
         // True once, so the deleted notice shows for the user Clerk let go of.
-        let first = identity.accountDeletedAfterClerkLetGo()
-        let second = identity.accountDeletedAfterClerkLetGo()
+        let first = identity.accountDeletedAfterClerkLetGo(of: "user_a")
+        let second = identity.accountDeletedAfterClerkLetGo(of: "user_a")
         #expect(first)
         #expect(second == false)
 
@@ -884,18 +924,19 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
     @Test func aDeletionReportedWithNoUserLetGoSendsNothing() {
         var identity = AnalyticsIdentity(analytics: sink.client)
 
-        let counted = identity.accountDeletedAfterClerkLetGo()
+        let counted = identity.accountDeletedAfterClerkLetGo(of: "user_a")
         #expect(counted == false)
 
         #expect(sink.calls.isEmpty)
     }
 
-    @Test func aDeletionReportedAfterTheNextSignInIsNotTheNextUsers() {
+    @Test func aDeletionReportedAfterTheNextUserCameAndWentIsNotTheirs() {
         var identity = AnalyticsIdentity(analytics: sink.client)
         identity.userChanged(to: nil, from: "user_a", isLeaving: false, signedUpAt: nil)
         identity.userChanged(to: "user_b", from: nil, isLeaving: false, signedUpAt: nil)
+        identity.userChanged(to: nil, from: "user_b", isLeaving: false, signedUpAt: nil)
 
-        identity.accountDeletedAfterClerkLetGo()
+        identity.accountDeletedAfterClerkLetGo(of: "user_a")
 
         #expect(sink.captures.contains { $0.name == "account_deleted" } == false)
     }
@@ -1145,47 +1186,24 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }
-    let uploads = CancelRecordingUploads(watching: folders[1])
+    let uploads = HookedUploads()
+    var keptUserIDs: [Set<String>] = []
+    var folderExistedAtCancel: Bool?
+    uploads.onCancelOthers = {
+        keptUserIDs.append($0)
+        folderExistedAtCancel = folderExists(folders[1])
+    }
 
     try await AccountSession.deleteFolders(root: root.url, uploads: uploads) { ["user_a"] }
 
-    #expect(uploads.keptUserIDs == [["user_a"]])
-    #expect(uploads.watchedFolderExistedAtCancel == true)
+    #expect(keptUserIDs == [["user_a"]])
+    #expect(folderExistedAtCancel == true)
     #expect(folderExists(folders[0]))
     #expect(folderExists(folders[1]) == false)
 }
 
 private func folderExists(_ folder: URL) -> Bool {
     FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
-}
-
-/// Records each cancel of other users' uploads, and whether `watched` still existed then; every
-/// other call does nothing.
-@MainActor
-private final class CancelRecordingUploads: RecordingUploadTransport {
-    private let watched: URL
-    private(set) var keptUserIDs: [Set<String>] = []
-    private(set) var watchedFolderExistedAtCancel: Bool?
-
-    init(watching watched: URL) {
-        self.watched = watched
-    }
-
-    func startPut(_ tag: UploadTaskTag, file: URL, contentType: String) {}
-    func startConfirm(_ tag: UploadTaskTag, token: String) {}
-    func runningRecordingIDs(userID: String) async -> Set<String> { [] }
-    func cancel(recordingIDs: Set<String>, userID: String) async {}
-    func cancelAll(userID: String) async {}
-    func cancelAll(exceptUserIDs userIDs: Set<String>) async {
-        keptUserIDs.append(userIDs)
-        watchedFolderExistedAtCancel = folderExists(watched)
-    }
-    func attach(
-        userID: String, handler: @escaping @MainActor (UploadEvent) async -> Void
-    ) -> UploadHandlerAttachment {
-        UploadHandlerAttachment(userID: userID)
-    }
-    func detach(_ attachment: UploadHandlerAttachment) {}
 }
 
 @Test func aStoreOpenedOnlineDoesNotFireAgainForTheSameConnection() {
@@ -1221,7 +1239,6 @@ final class CountingSyncAPI: SyncAPI {
         EventsPage(rows: [], nextSince: since, hasMore: false)
     }
 
-    func recordNotice(_ notice: PlanNotice) async throws {}
     func refreshBilling() async throws {}
 
     func account() async throws -> AccountSummary {
@@ -1277,14 +1294,32 @@ final class Offline {
         store = try root.open()
     }
 
-    func session(batchSize: Int = SyncEngine.pushBatchSize) -> SessionSync {
+    func session(
+        batchSize: Int = SyncEngine.pushBatchSize, uploads: any RecordingUploadTransport = UploadsDisabled()
+    ) -> SessionSync {
         let offline = offline
         // Retries wait for good, so every run a test sees comes from a trigger.
         let engine = SyncEngine(
-            store: store, api: api, uploads: UploadsDisabled(), isOffline: { offline.isOn }, batchSize: batchSize,
+            store: store, api: api, uploads: uploads, isOffline: { offline.isOn }, batchSize: batchSize,
             sleep: { _ in try await Task.sleep(for: .seconds(86_400)) })
         return SessionSync(
-            store: store, engine: engine, uploads: UploadsDisabled(), isActive: true, isOffline: offline.isOn)
+            store: store, engine: engine, uploads: uploads, isActive: true, isOffline: offline.isOn)
+    }
+
+    /// As when the session ended by itself during a delete that then fails.
+    @Test func resumingAfterShuttingDownTakesNoUploadEvents() async {
+        let uploads = HookedUploads()
+        let session = session(uploads: uploads)
+        await session.stop()
+        session.resume()
+        let beforeShutDown = uploads.attachCount
+        #expect(beforeShutDown == 2)
+
+        session.shutDown()
+        session.resume()
+
+        #expect(uploads.attachCount == beforeShutDown)
+        await session.finished()
     }
 
     @Test func resumingAfterAFailedSignOutDoesNotSyncByItself() async throws {
@@ -1350,30 +1385,30 @@ final class Offline {
 }
 
 /// Answers every request with an empty 204 that marks the request as the one that created a
-/// trial account.
-private struct TrialCreatedTransport: ClientTransport {
+/// free account.
+private struct FreeCreatedTransport: ClientTransport {
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        (HTTPResponse(status: .noContent, headerFields: [HTTPField.Name("X-Account-Created")!: "trial"]), nil)
+        (HTTPResponse(status: .noContent, headerFields: [HTTPField.Name("X-Account-Created")!: "free"]), nil)
     }
 }
 
 private struct FixedToken: TokenProvider {
-    func token(refresh: Bool) async throws -> String? { "token" }
+    func token(refresh: Bool) async throws -> String? { sessionToken("user_a") }
 }
 
 @MainActor
-@Test(.timeLimit(.minutes(1))) func reportsACreatedTrialAccountToAnalytics() async throws {
+@Test(.timeLimit(.minutes(1))) func reportsACreatedFreeAccountToAnalytics() async throws {
     let sink = RecordingAnalyticsSink()
     let client = AccountSession.makeClient(
-        origin: URL(string: "https://api.example.com")!, tokens: FixedToken(), clientVersion: "0.7.0",
-        analytics: sink.client, transport: TrialCreatedTransport(), onUnauthorized: {}, onAccountDeleted: {},
+        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(), clientVersion: "0.7.0",
+        analytics: sink.client, transport: FreeCreatedTransport(), onUnauthorized: {}, onAccountDeleted: {},
         onUpdateRequired: {})
 
     _ = try await client.deleteMeV1MeDelete()
 
-    #expect(sink.calls == [.capture("account_created", ["trial": .bool(true)])])
+    #expect(sink.calls == [.capture("account_created", [:])])
 }
 
 /// Answers every request with a 500 that names its trace.
@@ -1391,7 +1426,7 @@ private struct ServerErrorTransport: ClientTransport {
 @Test(.timeLimit(.minutes(1))) func notesAServerErrorAndItsTraceForDiagnostics() async throws {
     let sink = RecordingDiagnosticsSink()
     let client = AccountSession.makeClient(
-        origin: URL(string: "https://api.example.com")!, tokens: FixedToken(), clientVersion: "0.7.0",
+        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(), clientVersion: "0.7.0",
         analytics: .noop, diagnostics: sink.client, transport: ServerErrorTransport(), onUnauthorized: {},
         onAccountDeleted: {}, onUpdateRequired: {})
 
@@ -1424,7 +1459,7 @@ private final class UpdateRequiredTransport: ClientTransport {
     let transport = UpdateRequiredTransport()
     let updateRequired = Offline(false)
     let client = AccountSession.makeClient(
-        origin: URL(string: "https://api.example.com")!, tokens: FixedToken(), clientVersion: "0.7.0",
+        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(), clientVersion: "0.7.0",
         analytics: .noop, transport: transport, onUnauthorized: {}, onAccountDeleted: {},
         onUpdateRequired: { await MainActor.run { updateRequired.isOn = true } })
     let engine = SyncEngine(
@@ -1441,7 +1476,7 @@ private final class UpdateRequiredTransport: ClientTransport {
     await engine.sync()
 
     #expect(transport.requests == 1)
-    #expect(try await store.pendingEditCount() == 1)
+    #expect(try await store.unsentWork() == .edits)
     await engine.stopAndWait()
 }
 

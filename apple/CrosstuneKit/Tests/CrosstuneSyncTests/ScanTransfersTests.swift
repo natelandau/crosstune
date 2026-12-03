@@ -76,7 +76,7 @@ import Testing
             ).insert(writer.db)
             try writer.put(
                 Recording(
-                    id: id, createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon,
+                    id: id, createdAt: noon, serverSeq: 1, tuneID: nil, source: "microphone", addedAt: noon,
                     state: "pending_upload"))
             try OutboxEntry.deleteAll(writer.db)
         }
@@ -277,13 +277,11 @@ import Testing
 
     @Test func marksAScanTheServerNeverStoredRefusedWithoutQueuingItAgain() async throws {
         let image = try await capturedScan("p1", serverSeq: 0)
-        api.transferFailures["scan-slot p1"] = APIStatusError(status: 404)
         let engine = engine()
 
         await engine.transfer()
-        await engine.transfer()
 
-        #expect(api.transfers == ["scan-slot p1"])
+        #expect(api.transfers.isEmpty)
         let file = try #require(try await file("p1"))
         #expect(file.error == ScanFile.refusedError)
         #expect(file.origin == .captured)
@@ -359,6 +357,26 @@ import Testing
         await engine().transfer()
 
         #expect(api.transfers.isEmpty)
+    }
+
+    /// Nothing else may start a run when the backoff ends.
+    @Test func runsTheTransfersAgainWhenAScansBackoffEnds() async throws {
+        try await capturedScan(
+            "p1", attempts: 1, nextAttemptAt: Timestamp(milliseconds: Timestamp.now.milliseconds + 60_000))
+        let engine = engine()
+
+        await engine.transfer()
+
+        #expect(api.transfers.isEmpty)
+        try await eventually { sleeper.pendingCount == 1 }
+        let wait = try #require(sleeper.requested.first)
+        #expect(wait > .zero && wait <= .seconds(60))
+        try await store.write { writer in
+            try writer.db.execute(sql: "UPDATE scan_files SET next_attempt_at = NULL")
+        }
+        sleeper.fire()
+        try await eventually { api.transfers == ["scan-slot p1", "put p1", "scan-confirm p1"] }
+        engine.stop()
     }
 
     @Test func backsOffARefusalOfTheRequestWithoutFailingTheRun() async throws {
@@ -459,7 +477,7 @@ import Testing
 
         #expect(try await file("p1") == nil)
         #expect(exists(image) == false)
-        #expect(try await store.notUploadedScanCount() == 0)
+        #expect(try await store.unsentWork() != .scans)
     }
 
     @Test func dropsTheFileOfAScanWhoseTuneIsNotHere() async throws {
@@ -568,7 +586,7 @@ import Testing
             try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
         }
         try await Commands(store: store).deleteTune("t1", deleteRecordings: false, at: later(120_000))
-        #expect(try await store.notUploadedScanCount() == 0)
+        #expect(try await store.unsentWork() != .scans)
 
         await engine().transfer()
 
@@ -582,7 +600,7 @@ import Testing
             try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
         }
         try await Commands(store: store).deleteScan("p1", at: later(120_000))
-        #expect(try await store.notUploadedScanCount() == 0)
+        #expect(try await store.unsentWork() != .scans)
 
         await engine().transfer()
 
@@ -599,7 +617,7 @@ import Testing
             try writer.applyPushResults(sent: sent, results: [PushResult(table: .scans, id: "p1", status: .applied)])
         }
         try await commands.deleteTune("t1", deleteRecordings: false, at: later(2_000))
-        #expect(try await store.notUploadedScanCount() == 0)
+        #expect(try await store.unsentWork() != .scans)
 
         await engine().transfer()
 
@@ -688,90 +706,69 @@ import Testing
 
     // MARK: Plan
 
-    @Test func aFreePlanUploadsNoScanAndLeavesItsFileAsItWas() async throws {
+    @Test func aFreePlanUploadsAndDownloadsScans() async throws {
         try await storeEntitlement(store, source: nil)
         try await capturedScan("p1")
-        let engine = engine()
+        try await readyScan("p2")
 
-        await engine.transfer()
+        await engine().transfer()
 
-        #expect(api.transfers.isEmpty)
-        let waiting = try #require(try await file("p1"))
-        #expect(waiting.origin == .captured)
-        #expect(waiting.error == nil)
-
-        try await storeEntitlement(store, source: "comp")
-        await engine.transfer()
-
-        #expect(api.transfers == ["scan-slot p1", "put p1", "scan-confirm p1"])
-        #expect(try await file("p1")?.origin == .downloaded)
+        #expect(api.transfers == ["scan-slot p1", "put p1", "scan-confirm p1", "scan-url p2", "get p2"])
     }
 
-    @Test func aPremiumRefusalOfASlotEndsThePassAndLeavesTheFilesAsTheyWere() async throws {
-        // Premium here, while the server judges the account free.
-        try await storeEntitlement(store, source: "comp")
+    @Test func aPlanRefusalOfASlotLeavesTheScanAsItWasAndTheRestStillGo() async throws {
         try await capturedScan("p1")
         try await capturedScan("p2")
         api.transferFailures["scan-slot p1"] = APIStatusError(status: 403, problemType: premiumRequiredProblem)
-        api.transferFailures["scan-slot p2"] = APIStatusError(status: 403, problemType: premiumRequiredProblem)
         let engine = engine()
+        let before = try #require(try await file("p1"))
 
         await engine.transfer()
 
-        #expect(api.transfers.count(where: { $0.hasPrefix("scan-slot") }) == 1)
+        #expect(api.transfers == ["scan-slot p1", "scan-slot p2", "put p2", "scan-confirm p2"])
+        #expect(try await file("p1") == before)
         #expect(engine.transferStatus == .idle)
-        for id in ["p1", "p2"] {
-            let waiting = try #require(try await file(id))
-            #expect(waiting.origin == .captured)
-            #expect(waiting.error == nil)
-            #expect(waiting.uploadAttempts == 0)
-        }
 
         api.transferFailures = [:]
         await engine.transfer()
 
         #expect(try await file("p1")?.origin == .downloaded)
-        #expect(try await file("p2")?.origin == .downloaded)
     }
 
-    @Test func aScanRowKeptLocalUntilSubscribedWaitsWhileFreeAndIsPushedOncePremium() async throws {
-        try await storeEntitlement(store, source: "trial", expiresAt: later(86_400_000))
+    @Test func slotsRefusedForThePlanStartNoOtherSync() async throws {
+        try await capturedRecording("r1")
+        try await capturedScan("p1")
+        let refusal = APIStatusError(status: 403, problemType: premiumRequiredProblem)
+        api.transferFailures = ["slot r1": refusal, "scan-slot p1": refusal]
+        let engine = engine()
+        let triggers = SyncTriggers(
+            store: store, isActive: true, sleep: sleeper.sleep, sync: { Task { await engine.sync() } })
+
+        triggers.start()
+        try await eventually { api.transfers.count == 2 && engine.transferStatus == .idle }
+        // The watch answers in commit order, so once it has seen this edit it has seen the refusals.
+        try await createTune(store, title: "A")
+        try await eventually { triggers.outboxCount == 2 && sleeper.pendingCount == 1 }
+
+        #expect(sleeper.requested == [SyncTriggers.writeDebounce])
+        #expect(api.transfers == ["scan-slot p1", "slot r1"])
+        #expect(api.pulls.count == 1)
+        triggers.stop()
+        engine.stop()
+    }
+
+    @Test func aHeldScansImageWaitsForItsRow() async throws {
+        try await storeEntitlement(store, source: nil)
         try await capturedScan("p1", serverSeq: 0, queued: true)
-        api.respondToPush = { changes in
-            changes.map { PushResult(table: $0.table, id: $0.id, status: .invalid, reason: premiumRequiredReason) }
-        }
-        let engine = SyncEngine(
-            store: store, api: api, uploads: FakeUploadTransport(), isOffline: { false }, sleep: sleeper.sleep,
-            now: { noon.date })
-        func pushesOfP1() -> Int { api.pushes.count(where: { $0.contains { $0.id == "p1" } }) }
+        api.respondToPush = { $0.map(FakeSyncAPI.refusedForPlan) }
+        let engine = engine()
 
         await engine.sync()
-        #expect(pushesOfP1() == 1)
+        await engine.transfer()
+
         #expect(try await store.read { db in try StoreWriter.localOnlyRows(in: db) } == ["p1"])
-
-        // Still free: the held scan stays out of the push, and its image waits.
-        try await storeEntitlement(store, source: nil)
-        await engine.sync()
-        #expect(pushesOfP1() == 1)
-        #expect(api.transfers.contains { $0.hasSuffix(" p1") } == false)
-
-        api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
-        try await storeEntitlement(store, source: "comp")
-        await engine.sync()
-
-        #expect(pushesOfP1() == 2)
-        #expect(try await store.read { db in try StoreWriter.localOnlyRows(in: db) }.isEmpty)
-        #expect(try await file("p1")?.error == nil)
-    }
-
-    @Test func aFreePlanDownloadsNoScan() async throws {
-        try await storeEntitlement(store, source: nil)
-        try await readyScan("p1")
-
-        await engine().transfer()
-
         #expect(api.transfers.isEmpty)
-        #expect(try await file("p1") == nil)
+        #expect(try await file("p1")?.error == nil)
     }
 
     @Test func aPremiumRefusalOfARecordingSlotStillLetsScansUploadAndIsNotASignInFailure() async throws {

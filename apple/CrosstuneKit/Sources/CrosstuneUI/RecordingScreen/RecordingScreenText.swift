@@ -157,14 +157,14 @@ public enum RecordingScreenText {
     /// load it: still being recorded or downloaded, not on this device while offline, or with no
     /// audio ready anywhere yet, as while another device uploads it, which its row's state says.
     static func loadUnavailableReason(
-        _ recording: Recording, file: RecordingFile?, downloading: Bool, offline: Bool
+        _ recording: Recording, file: RecordingFile?, splits: Bool, downloading: Bool, offline: Bool
     ) -> String? {
         if let reason = screenUnavailableReason(file: file, downloading: downloading) { return reason }
         return switch RecordingText.control(recording, file: file, loaded: false, downloading: downloading) {
         case .play, .close: nil
         case .download: offline ? SyncStatus.offlineLabel : nil
         case .downloading: RecordingText.downloading
-        case .none: RecordingText.fileState(recording, file: file) ?? RecordingText.processing
+        case .none: RecordingText.fileState(recording, file: file, splits: splits) ?? RecordingText.processing
         }
     }
 

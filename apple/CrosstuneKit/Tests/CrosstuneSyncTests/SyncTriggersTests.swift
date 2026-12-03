@@ -221,6 +221,62 @@ import Testing
         triggers.stop()
     }
 
+    /// The server judges a push in order, so a recording queued before a delete is refused, and the
+    /// delete then makes room for it.
+    @Test(arguments: [
+        // The run that sends it leaves a change queued, so one more run starts, and sends nothing.
+        (onlyOnServer: 0, runs: 3),
+        // Another device took the place. The run settles nothing, so it starts no other.
+        (onlyOnServer: 1, runs: 2),
+    ])
+    func aRecordingRefusedBeforeADeleteGoesOutInOneLaterRun(onlyOnServer: Int, runs: Int) async throws {
+        try await storeEntitlement(store, source: nil)
+        try await storeAcceptedRecordings(store, count: 5)
+        try await store.write { writer in
+            for (id, age) in [("older", 11), ("newer", 12)] as [(String, Int64)] {
+                try writer.put(
+                    Recording(id: id, createdAt: later(age), tuneID: nil, source: "microphone", addedAt: noon))
+            }
+            try writer.tombstone(Recording.self, id: "r1")
+        }
+        let api = FakeSyncAPI()
+        var stored = 5 + onlyOnServer
+        api.respondToPush = { changes in
+            changes.map { change in
+                if change.op == .delete {
+                    stored -= 1
+                } else if stored >= 5 {
+                    return FakeSyncAPI.refusedForPlan(change)
+                } else {
+                    stored += 1
+                }
+                return FakeSyncAPI.applied(change)
+            }
+        }
+        let engine = SyncEngine(
+            store: store, api: api, uploads: FakeUploadTransport(), isOffline: { false }, sleep: sleeper.sleep)
+        let triggers = SyncTriggers(
+            store: store, isActive: true, sleep: sleeper.sleep, sync: { Task { await engine.sync() } })
+
+        triggers.start()
+        for run in 1..<runs {
+            try await eventually { api.pulls.count == run && engine.status == .idle }
+            // Each of these runs settles one of the three queued changes.
+            try await eventually { triggers.outboxCount == 3 - run && sleeper.pendingCount == 1 }
+            sleeper.fire()
+        }
+        try await eventually { api.pulls.count == runs && engine.status == .idle }
+
+        #expect(api.pushes.map { $0.map(\.id) } == [["older", "newer", "r1"], ["older"]])
+        let waits = sleeper.requested.count
+        // The watch answers in commit order, so once it has seen this edit it has seen the last run.
+        try await createTune(store, title: "A")
+        try await eventually { triggers.outboxCount == 6 - runs && sleeper.pendingCount == 1 }
+        #expect(sleeper.requested.count == waits + 1)
+        triggers.stop()
+        engine.stop()
+    }
+
     @Test func leavingTheForegroundFlushesAPendingEdit() async throws {
         let triggers = triggers(isActive: true)
         try await started(triggers)

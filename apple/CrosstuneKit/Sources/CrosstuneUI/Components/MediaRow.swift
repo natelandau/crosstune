@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The row shape recordings and links share: the title, a second line, the site an imported
 /// recording came from, the tune line for a filed recording, a red line for a transfer error, and
-/// at the trailing edge a slot holding the item's state glyph, or Retry in its place.
+/// at the trailing edge a slot holding the item's state glyph, or Retry in its place. At the
+/// accessibility text sizes Retry goes under the text.
 ///
 /// The row is the control. Its spoken name is its actionLabel plus the lines it shows. A row that
 /// opens a page is instead two controls: the row opens the page, and the glyph in the action slot
@@ -59,6 +60,7 @@ public struct MediaRow: View {
 
     private let glyph: MediaGlyph
     private let title: String
+    private let titleIsAppText: Bool
     private let secondLine: SecondLine?
     private let actionLabel: String?
     private let action: (() -> Void)?
@@ -68,27 +70,32 @@ public struct MediaRow: View {
     private let error: String?
     private let notice: String?
     private let retry: Retry?
-    /// How far a row that cannot act fades. Scans the plan does not open fade the same.
-    static let dimmedOpacity = 0.6
+    /// Spoken after the lines the row shows, and not shown.
+    private let spokenState: String?
+    /// How far a row that cannot act fades.
+    private static let dimmedOpacity = 0.6
     private let isDimmed: Bool
 
     private let metrics = RowSlotMetrics()
     @Environment(\.spacing) private var spacing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
     @Environment(\.mediaNoticeInHeading) private var noticeInHeading
 
-    /// `actionLabel` names what the row does or would do, "Play" or "Downloading"; with no `action`
-    /// the row is inert. `open`, when set, is the row's own press, and `action` moves to the glyph
-    /// in the action slot. `dimmed` marks a row whose control cannot act right now, such as a
-    /// download offline.
+    /// `titleIsAppText` marks a title the app worded, such as a date, which is never cut at the
+    /// accessibility text sizes. `actionLabel` names what the row does or would do, "Play" or
+    /// "Downloading"; with no `action` the row is inert. `open`, when set, is the row's own press,
+    /// and `action` moves to the glyph in the action slot. `dimmed` marks a row whose control
+    /// cannot act right now, such as a download offline.
     public init(
-        glyph: MediaGlyph, title: String, secondLine: SecondLine?, actionLabel: String? = nil,
-        action: (() -> Void)? = nil, open: (() -> Void)? = nil, sourceLine: SourceLine? = nil,
-        tuneLine: TuneLine? = nil, error: String? = nil, notice: String? = nil, retry: Retry? = nil,
-        dimmed: Bool = false
+        glyph: MediaGlyph, title: String, titleIsAppText: Bool = false, secondLine: SecondLine?,
+        actionLabel: String? = nil, action: (() -> Void)? = nil, open: (() -> Void)? = nil,
+        sourceLine: SourceLine? = nil, tuneLine: TuneLine? = nil, error: String? = nil, notice: String? = nil,
+        retry: Retry? = nil, spokenState: String? = nil, dimmed: Bool = false
     ) {
         self.glyph = glyph
         self.title = title
+        self.titleIsAppText = titleIsAppText
         self.secondLine = secondLine
         self.actionLabel = actionLabel
         self.action = action
@@ -98,6 +105,7 @@ public struct MediaRow: View {
         self.error = error
         self.notice = notice
         self.retry = retry
+        self.spokenState = spokenState
         isDimmed = dimmed
     }
 
@@ -114,7 +122,7 @@ public struct MediaRow: View {
                 Text(title)
                     .contentMask()
                     .font(Self.titleFont)
-                    .rowLineLimit()
+                    .rowLineLimit(titleIsAppText ? .app : .person)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 if case .text(let meta) = secondLine {
@@ -122,7 +130,7 @@ public struct MediaRow: View {
                         .font(Self.lineFont)
                         .monospacedDigit()
                         .foregroundStyle(.textSecondary)
-                        .rowLineLimit()
+                        .rowLineLimit(.app)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -143,12 +151,17 @@ public struct MediaRow: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                if let retry, dynamicTypeSize.isAccessibilitySize {
+                    // Beside the text it would leave a column too narrow for whole words.
+                    retryButton(retry)
+                        .textButtonAlignedToLeadingEdge()
+                }
             }
             Spacer(minLength: 0)
             if let retry {
                 // Retry stands where the glyph would, so a stuck row's text ends on the same
                 // edge as its neighbors' and the slot never holds two controls.
-                retryButton(retry)
+                if !dynamicTypeSize.isAccessibilitySize { retryButton(retry) }
             } else if open != nil {
                 slotControl
                     .environment(\.rowGlyphBase, PageStyle.mediaRowGlyphSize)
@@ -219,7 +232,8 @@ public struct MediaRow: View {
         return controls
     }
 
-    /// The controls among the row's lines. Retry sits at the trailing edge instead.
+    /// The controls among the row's lines. Retry sits at the trailing edge instead, or under every
+    /// line at the accessibility text sizes.
     private var lineControls: [InnerControl] {
         innerControls.filter {
             if case .retry = $0 { return false }
@@ -271,7 +285,8 @@ public struct MediaRow: View {
             HStack(spacing: 4) {
                 Text(line.title)
                     .contentMask()
-                    .lineLimit(1)
+                    .rowLineLimit(.app)
+                    .multilineTextAlignment(.leading)
                 Image(systemName: "arrow.up.right.square")
                     .imageScale(.small)
                     .accessibilityHidden(true)
@@ -336,6 +351,7 @@ public struct MediaRow: View {
         if case .text(let meta) = secondLine { details.append(meta) }
         if let notice { details.append(notice) }
         if let error { details.append(error) }
+        if let spokenState { details.append(spokenState) }
         guard open == nil else { return Self.accessibilityName(actionLabel: nil, title: title, details: details) }
         return Self.accessibilityName(actionLabel: actionLabel, title: title, details: details)
     }
@@ -450,11 +466,11 @@ extension MediaRow {
         onRetry: @escaping (RecordingText.Retry) -> Void
     ) {
         self.init(
-            glyph: row.glyph, title: row.title, secondLine: .text(row.meta), actionLabel: row.actionLabel,
-            action: row.tap.map { tap in { perform(tap) } }, open: open, sourceLine: sourceLine, tuneLine: tuneLine,
-            error: row.error, notice: row.notice,
+            glyph: row.glyph, title: row.title, titleIsAppText: row.titleIsDate, secondLine: .text(row.meta),
+            actionLabel: row.actionLabel, action: row.tap.map { tap in { perform(tap) } }, open: open,
+            sourceLine: sourceLine, tuneLine: tuneLine, error: row.error, notice: row.notice,
             retry: row.retry.flatMap { retry in row.retryName.map { Retry(name: $0) { onRetry(retry) } } },
-            dimmed: row.isDimmed)
+            spokenState: row.lockedLabel, dimmed: row.isDimmed)
     }
 
     /// A linked recording's row. `perform` runs what a tap on the row does.

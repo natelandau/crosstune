@@ -70,7 +70,7 @@ private struct RecordingPageContent: View {
 }
 
 /// The page once its recording's rows have been read.
-private struct RecordingPageBody: View {
+struct RecordingPageBody: View {
     @Bindable var model: RecordingPageModel
     let rows: ScreenRows
     let player: PlayerModel
@@ -100,7 +100,13 @@ private struct RecordingPageBody: View {
         let rowRev: String?
     }
 
-    private var recordingsPlay: Bool { plan.recordingsPlay }
+    private var playing: PlayingRecordings { plan.playing.keeping(loadedIn: player) }
+
+    private var heldBack: Bool { playing.holdsBack(rows.recording.id) }
+
+    /// The plan's own set, which decides the page's edits. The loaded recording is no exception: the
+    /// server drops a trim of one without a place.
+    private var planPlaying: PlayingRecordings { plan.playing }
 
     private var allowsWide: Bool {
         #if os(macOS)
@@ -112,7 +118,7 @@ private struct RecordingPageBody: View {
 
     private func layout(width: CGFloat, tab: RecordingPageTab? = nil) -> RecordingPageLayout {
         RecordingPageArrangement.layout(
-            width: width, allowsWide: allowsWide, tab: tab ?? self.tab, recordingsPlay: recordingsPlay)
+            width: width, allowsWide: allowsWide, tab: tab ?? self.tab, recordingPlays: !heldBack)
     }
 
     /// Takes a request for this page still to report: shows the tab it asks for, and reports the open in the layout that shows.
@@ -191,7 +197,13 @@ private struct RecordingPageBody: View {
                 makePractice()
                 model.shown(.page, on: player, window: window, practice: practice)
             }
-            .onChange(of: recordingsPlay) { _, _ in makePractice() }
+            .onChange(of: heldBack) { _, _ in
+                makePractice()
+            }
+            .onChange(of: planPlaying.holdsBack(rows.recording.id)) { _, _ in
+                model.leaveEditor(unlessAllowedBy: planPlaying)
+            }
+            .onChange(of: planPlaying.canSplit) { _, _ in model.leaveEditor(unlessAllowedBy: planPlaying) }
             // The shell's commands can arrive after the page first shows.
             .onChange(of: commands == nil) { _, _ in makePractice() }
             // Play on the page loads the recording, and the visit starts with it.
@@ -233,14 +245,14 @@ private struct RecordingPageBody: View {
             #if os(macOS)
                 RecordingPageHeader(title: title, subtitle: model.subtitle)
             #endif
-            let lapsed = !recordingsPlay
+            let heldBack = heldBack
             pageBody(layout)
-                .dimmedWhenDisabled(lapsed)
-                .allowsHitTesting(!lapsed)
-                .accessibilityHidden(lapsed)
+                .dimmedWhenDisabled(heldBack)
+                .allowsHitTesting(!heldBack)
+                .accessibilityHidden(heldBack)
                 .overlay {
-                    if lapsed {
-                        LapsedOverlay(
+                    if heldBack {
+                        RecordingPlanOverlay(
                             subject: PremiumSubject(recordingID: rows.recording.id),
                             entry: RecordingPage.planEntry, onAction: runPlanAction)
                     }
@@ -251,7 +263,7 @@ private struct RecordingPageBody: View {
     private func pageBody(_ layout: RecordingPageLayout) -> some View {
         VStack(spacing: 0) {
             if RecordingPageArrangement.showsTabs(layout) {
-                RecordingPageTabPicker(tab: $tab, recordingsPlay: recordingsPlay)
+                RecordingPageTabPicker(tab: $tab, recordingPlays: !heldBack)
                 if layout == .practice {
                     practiceArea
                 } else {
@@ -302,7 +314,8 @@ private struct RecordingPageBody: View {
         let offline = session?.isOffline == true
         guard practice.isCurrent else {
             return RecordingScreenText.loadUnavailableReason(
-                rows.recording, file: rows.file, downloading: downloading, offline: offline)
+                rows.recording, file: rows.file, splits: playing.canSplit, downloading: downloading,
+                offline: offline)
         }
         return RecordingScreenText.screenUnavailableReason(file: rows.file, downloading: downloading)
             ?? RecordingPlayerText.status(player.recordingAudio, hasFailed: player.audio.hasFailed, offline: offline)
@@ -318,9 +331,9 @@ private struct RecordingPageBody: View {
     #endif
 
     /// Makes the page's practice once the commands it writes through are at hand and the plan
-    /// lets recordings play; a plan that stops them takes it away.
+    /// does not hold the recording back; a plan that does takes it away.
     private func makePractice() {
-        guard recordingsPlay else {
+        guard !heldBack else {
             practice?.leave()
             practice = nil
             model.closeVisit()
@@ -384,7 +397,7 @@ private struct RecordingPageBody: View {
         RecordingPageMenu(
             rows: rows, goesToTune: goToTune != nil, trimDisabledReason: trimDisabledReason,
             splitDisabledReason: splitDisabledReason,
-            exportDisabledReason: RecordingExportText.disabledReason(readiness), recordingsPlay: recordingsPlay
+            exportDisabledReason: RecordingExportText.disabledReason(readiness), playing: planPlaying
         ) { item in
             model.trimNotice = nil
             choose(item)
@@ -417,11 +430,11 @@ private struct RecordingPageBody: View {
         switch item {
         case .trim:
             model.openTrim(
-                rows, disabledReason: trimDisabledReason, recordingsPlay: recordingsPlay, commands: commands,
+                rows, disabledReason: trimDisabledReason, playing: planPlaying, commands: commands,
                 player: player)
         case .split:
             model.openSplit(
-                rows, disabledReason: splitDisabledReason, recordingsPlay: recordingsPlay, commands: commands,
+                rows, disabledReason: splitDisabledReason, playing: planPlaying, commands: commands,
                 player: player)
         case .pin(let pinned): model.togglePin(pinned: pinned, rows: rows, commands: commands)
         case .goToTune: goToTune?()

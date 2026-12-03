@@ -23,28 +23,6 @@ enum ScansSection {
     static func open(tuneID: String, index: Int, actions: TuneScreenActions) {
         actions.viewScans?(tuneID, index, .tune)
     }
-
-    /// A thumbnail's tap: the viewer for a scan the plan opens, else the Plan sheet.
-    @MainActor
-    static func tap(opens: Bool, tuneID: String, index: Int, actions: TuneScreenActions, premium: PremiumPresenter?) {
-        if opens {
-            open(tuneID: tuneID, index: index, actions: actions)
-        } else {
-            _ = premium?.gate(.scans, from: .scan)
-        }
-    }
-
-    /// Whether a thumbnail's tap has anything to do, so one with nothing is disabled.
-    @MainActor
-    static func tileActs(opens: Bool, actions: TuneScreenActions, premium: PremiumPresenter?) -> Bool {
-        opens ? actions.viewScans != nil : premium != nil
-    }
-
-    /// Add on a tune whose scans do not open.
-    @MainActor
-    static func offerPremiumForAdd(_ premium: PremiumPresenter?) {
-        _ = premium?.gate(.scans, from: .addScan)
-    }
 }
 
 /// The Scans header's controls: Edit or Done once there is a scan to act on, then add.
@@ -54,7 +32,6 @@ struct ScanHeaderControls: View {
     @Binding var adding: ScanAddChoice?
 
     @Environment(\.spacing) private var spacing
-    @Environment(\.premium) private var premium
 
     var body: some View {
         let layout = model.layout
@@ -71,21 +48,14 @@ struct ScanHeaderControls: View {
                         .accessibilityLabel(editing ? ScanCopy.doneEditingScans : ScanCopy.editScans)
                 #endif
             }
-            ScanAddMenu(
-                isEnabled: layout.canAdd && !model.isAdding && (!layout.gatesAdd || premium != nil),
-                choice: $adding, onGate: layout.gatesAdd ? offerPremium : nil
-            )
-            #if os(macOS)
-                .help(ScanCopy.addScans)
-            #endif
+            ScanAddMenu(isEnabled: layout.canAdd && !model.isAdding, choice: $adding)
+                #if os(macOS)
+                    .help(ScanCopy.addScans)
+                #endif
         }
         .onChange(of: layout.showsEdit) { _, shows in
             if !shows { editing = false }
         }
-    }
-
-    private func offerPremium() {
-        ScansSection.offerPremiumForAdd(premium)
     }
 }
 
@@ -96,7 +66,6 @@ struct ScanStrip: View {
     let tuneID: String
 
     @Environment(\.tuneScreenActions) private var actions
-    @Environment(\.premium) private var premium
     @Environment(\.scanZoom) private var scanZoom
     @Environment(\.spacing) private var spacing
     /// The split's columns report a compact width even on a wide iPad.
@@ -104,10 +73,9 @@ struct ScanStrip: View {
 
     var body: some View {
         let height = tileHeight
-        let opens = model.opens
         FlowLayout(spacing: spacing(12), lineSpacing: spacing(12)) {
             ForEach(model.scans.enumerated(), id: \.element.id) { index, scan in
-                tile(scan, index: index, height: height, opens: opens)
+                tile(scan, index: index, height: height)
             }
         }
         .accessibilityElement(children: .contain)
@@ -122,13 +90,12 @@ struct ScanStrip: View {
         #endif
     }
 
-    /// A scan the plan does not open stays in place, dimmed, and a tap offers Premium.
-    private func tile(_ scan: Scan, index: Int, height: CGFloat, opens: Bool) -> some View {
+    private func tile(_ scan: Scan, index: Int, height: CGFloat) -> some View {
         let status = ScanCopy.status(for: scan)
         let width = height * scan.aspectRatio
         return VStack(alignment: .leading, spacing: spacing(4)) {
             Button {
-                ScansSection.tap(opens: opens, tuneID: tuneID, index: index, actions: actions, premium: premium)
+                ScansSection.open(tuneID: tuneID, index: index, actions: actions)
             } label: {
                 ScanThumbnail(scan: scan, index: index, height: height)
                     .scanThumbnailEdge(cornerRadius: 6)
@@ -136,8 +103,8 @@ struct ScanStrip: View {
             }
             .buttonStyle(.labelOnly)
             .zoomSource(id: ScanScreens.sourceID(tuneID: tuneID, index: index), in: scanZoom)
-            .disabled(!ScansSection.tileActs(opens: opens, actions: actions, premium: premium))
-            .accessibilityLabel(ScanCopy.thumbnailName(index, opens: opens))
+            .disabled(actions.viewScans == nil)
+            .accessibilityLabel(ScanCopy.openScan(index))
             .accessibilityHint(status ?? "", isEnabled: status != nil)
             if let status {
                 Text(status)
@@ -147,13 +114,12 @@ struct ScanStrip: View {
                     .accessibilityHidden(true)
             }
         }
-        .opacity(opens ? 1 : MediaRow.dimmedOpacity)
         // A note under a narrow scan widens its column rather than wrapping one word to a line.
         .frame(width: status == nil ? width : max(width, 128), alignment: .leading)
     }
 }
 
-/// A row per scan to reorder and delete, in edit mode. Scans the plan does not open only delete.
+/// A row per scan to reorder and delete, in edit mode.
 struct ScanEditRows: View {
     let model: ScansModel
 
@@ -162,18 +128,16 @@ struct ScanEditRows: View {
 
     var body: some View {
         let scans = model.scans
-        let layout = model.layout
         ForEach(scans.enumerated(), id: \.element.id) { index, scan in
-            editRow(scan, index: index, count: scans.count, layout: layout)
+            editRow(scan, index: index, count: scans.count)
         }
     }
 
-    private func editRow(_ scan: Scan, index: Int, count: Int, layout: ScansSectionLayout) -> some View {
+    private func editRow(_ scan: Scan, index: Int, count: Int) -> some View {
         let status = ScanCopy.status(for: scan)
         return HStack(spacing: spacing(12)) {
             ScanThumbnail(scan: scan, index: index, height: ScansSection.rowThumbnailHeight)
                 .scanThumbnailEdge(cornerRadius: 4)
-                .opacity(layout.dimsScans ? MediaRow.dimmedOpacity : 1)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: spacing.rowLineGap) {
                 Text(ScanCopy.scan(index))
@@ -199,7 +163,7 @@ struct ScanEditRows: View {
             #if os(macOS)
                 .help(ScanCopy.deleteScan(index))
             #endif
-            if count > 1 && layout.showsReorder {
+            if count > 1 {
                 moveMenu(scan, index: index)
             }
         }

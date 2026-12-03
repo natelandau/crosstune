@@ -8,7 +8,6 @@ public enum WidgetRequest: Equatable, Sendable {
     case playListFromTune(id: String, tuneID: String)
     case openList(id: String)
     case openTuner
-    case openPlan
     case openApp
 }
 

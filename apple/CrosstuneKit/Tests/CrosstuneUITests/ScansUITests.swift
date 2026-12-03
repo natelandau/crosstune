@@ -448,200 +448,33 @@ struct ScanZoomSourceTests {
     }
 }
 
-private func entitlement(source: String?, expiresAt: Date? = nil) -> Entitlement {
-    Entitlement(
-        id: "entitlement-1", createdAt: noon, premiumSource: source, premiumExpiresAt: expiresAt.map(Timestamp.init),
-        autoRenews: false, premiumQuotaBytes: 10_000)
-}
-
-/// A store with a plan row and two scans on each of two tunes.
 @MainActor
-private struct ScannedTunes {
-    let root = TemporaryRoot()
-    let store: CrosstuneStore
-    let plan: PlanModel
-    let tuneA: String
-    let tuneB: String
-
-    init(source: String?, expiresAt: Date? = nil) async throws {
-        store = try root.open()
-        let row = entitlement(source: source, expiresAt: expiresAt)
-        try await store.write { writer in try row.upsert(writer.db) }
-        tuneA = try await makeTune(store, "Soldier's Joy")
-        tuneB = try await makeTune(store, "Kitchen Girl")
-        let commands = Commands(store: store)
-        try await commands.addScans(tuneID: tuneA, scans: [preparedScan(), preparedScan()], at: noon)
-        try await commands.addScans(tuneID: tuneB, scans: [preparedScan(), preparedScan()], at: later(1))
-        plan = PlanModel(store: store, now: { noon.date })
-    }
-
-    func model(_ tuneID: String) -> TuneModel {
-        TuneModel(store: store, tuneID: tuneID, plan: plan)
-    }
-}
-
-@MainActor
-@Suite struct ScansPlanTests {
-    @Test func aFreePlanOpensNoScan() async throws {
-        let fixture = try await ScannedTunes(source: nil)
-        let a = fixture.model(fixture.tuneA)
-        let b = fixture.model(fixture.tuneB)
-
-        try await eventually { fixture.plan.plan.kind == .free }
-        try await eventually { a.scans.scans.count == 2 && b.scans.scans.count == 2 }
-        #expect(a.scans.opens == false)
-        #expect(b.scans.opens == false)
-
-        let locked = a.scans.layout
-        #expect(locked.dimsScans)
-        #expect(locked.gatesAdd)
-        #expect(locked.showsReorder == false)
-        // Edit mode still deletes.
-        #expect(locked.showsEdit)
-    }
-
-    @Test func aTrialOpensEveryTune() async throws {
-        let fixture = try await ScannedTunes(source: "trial", expiresAt: noon.date.addingTimeInterval(86_400 * 30))
-        let a = fixture.model(fixture.tuneA)
-        let b = fixture.model(fixture.tuneB)
-
-        try await eventually { fixture.plan.plan.kind == .premium }
-        #expect(a.scans.opens)
-        #expect(b.scans.opens)
-        let open = b.scans.layout
-        #expect(open.dimsScans == false)
-        #expect(open.gatesAdd == false)
-        #expect(open.showsReorder)
-    }
-
-    @Test func aFreePlanGatesAddOnATuneWithNoScans() async throws {
+@Suite struct ScansFreePlanTests {
+    @Test func scansOpenAddAndReorderOnAFreePlan() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        let row = entitlement(source: nil)
+        let row = Entitlement(id: "entitlement-1", createdAt: noon, autoRenews: false, premiumQuotaBytes: 10_000)
         try await store.write { writer in try row.upsert(writer.db) }
         let tuneID = try await makeTune(store)
-        let plan = PlanModel(store: store)
-        let model = TuneModel(store: store, tuneID: tuneID, plan: plan)
-
-        try await eventually { plan.plan.kind == .free && model.scans.isLoaded }
-        #expect(model.scans.opens == false)
-        #expect(model.scans.layout.gatesAdd)
-    }
-
-    @Test func noPlanOpensEveryTune() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let tuneID = try await makeTune(store)
-        let model = TuneModel(store: store, tuneID: tuneID)
-        #expect(model.scans.opens)
-    }
-
-    @Test func aRowsScansActionOffersPremiumOnAFreePlanAndOpensTheViewerOtherwise() async throws {
-        let fixture = try await ScannedTunes(source: nil)
-        try await eventually { fixture.plan.plan.kind == .free }
-        let tunes = ScanTunes(store: fixture.store)
-        try await eventually { tunes.ids.count == 2 }
-        let sink = RecordingAnalyticsSink()
-        let presenter = PremiumPresenter(plan: fixture.plan, analytics: sink.client)
-        var viewed: [String] = []
-        var actions = TuneScreenActions()
-        actions.viewScans = { tuneID, _, _ in viewed.append(tuneID) }
-
-        let action = try #require(
-            TuneRowActions.scansAction(
-                tuneID: fixture.tuneA, tunesWithScans: tunes, premium: presenter, origin: .row, actions: actions))
-        action()
-
-        #expect(viewed.isEmpty)
-        #expect(presenter.presented == .scans)
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "premium_sheet_shown",
-                    properties: ["reason": .string("scans"), "from": .string("scan"), "presentation": .string("sheet")])
-            ])
-
-        let ungated = try #require(
-            TuneRowActions.scansAction(
-                tuneID: fixture.tuneB, tunesWithScans: tunes, premium: nil, origin: .row, actions: actions))
-        ungated()
-        #expect(viewed == [fixture.tuneB])
-    }
-
-    @Test func aLockedThumbnailNamesPremiumAndNoActionLabel() {
-        #expect(ScanCopy.thumbnailName(0, opens: true) == ScanCopy.openScan(0))
-        #expect(ScanCopy.thumbnailName(1, opens: false) == "Scan 2, \(ScanCopy.subscribeToOpen)")
-    }
-}
-
-@MainActor
-@Suite struct ScansPlanFollowTests {
-    @Test func followsThePlanItIsGiven() async throws {
-        let fixture = try await ScannedTunes(source: nil)
-        let b = TuneModel(store: fixture.store, tuneID: fixture.tuneB)
-        try await eventually { fixture.plan.plan.kind == .free }
-        #expect(b.scans.opens)
-
-        b.scans.plan = fixture.plan
-        try await eventually { !b.scans.opens }
-
-        // Another account's plan starts unknown, which gates nothing.
-        b.scans.plan = PlanModel(store: try fixture.root.open("user_b"))
-        try await eventually { b.scans.opens }
-    }
-
-    @Test func aLockedTileOffersPremiumFromTheScan() async throws {
-        let fixture = try await ScannedTunes(source: nil)
-        try await eventually { fixture.plan.plan.kind == .free }
-        let sink = RecordingAnalyticsSink()
-        let presenter = PremiumPresenter(plan: fixture.plan, analytics: sink.client)
+        let model = TuneModel(store: store, tuneID: tuneID).scans
+        let tunes = ScanTunes(store: store)
         var viewed: [Int] = []
         var actions = TuneScreenActions()
         actions.viewScans = { _, index, _ in viewed.append(index) }
 
-        ScansSection.tap(opens: false, tuneID: fixture.tuneB, index: 1, actions: actions, premium: presenter)
+        await model.add((1...2).map { _ in ScanPick(name: "page") { try await preparedScan() } }, via: .file)
+        try await eventually { model.scans.count == 2 && tunes.ids == [tuneID] }
 
-        #expect(viewed.isEmpty)
-        #expect(presenter.presented == .scans)
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "premium_sheet_shown",
-                    properties: ["reason": .string("scans"), "from": .string("scan"), "presentation": .string("sheet")])
-            ])
+        let added = model.scans.map(\.id)
+        model.move(from: 0, to: 1)
+        let reordered = Array(added.reversed())
+        #expect(model.scans.map(\.id) == reordered)
+        try await eventually { try await store.read { db in try db.liveScanOrder(tuneID: tuneID) } == reordered }
 
-        ScansSection.tap(opens: true, tuneID: fixture.tuneA, index: 1, actions: actions, premium: presenter)
-        #expect(viewed == [1])
-        #expect(sink.captures.count == 1)
-    }
-
-    @Test func aGatedAddOffersPremiumFromAddScan() async throws {
-        let fixture = try await ScannedTunes(source: nil)
-        try await eventually { fixture.plan.plan.kind == .free }
-        let sink = RecordingAnalyticsSink()
-        let presenter = PremiumPresenter(plan: fixture.plan, analytics: sink.client)
-
-        ScansSection.offerPremiumForAdd(presenter)
-
-        #expect(presenter.presented == .scans)
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "premium_sheet_shown",
-                    properties: [
-                        "reason": .string("scans"), "from": .string("add_scan"), "presentation": .string("sheet"),
-                    ])
-            ])
-    }
-
-    @Test func aTileWithNothingToDoIsDisabled() async throws {
-        let fixture = try await ScannedTunes(source: nil)
-        let presenter = PremiumPresenter(plan: fixture.plan, analytics: .noop)
-        var actions = TuneScreenActions()
-        #expect(ScansSection.tileActs(opens: true, actions: actions, premium: presenter) == false)
-        #expect(ScansSection.tileActs(opens: false, actions: actions, premium: nil) == false)
-        #expect(ScansSection.tileActs(opens: false, actions: actions, premium: presenter))
-        actions.viewScans = { _, _, _ in }
-        #expect(ScansSection.tileActs(opens: true, actions: actions, premium: nil))
+        ScansSection.open(tuneID: tuneID, index: 1, actions: actions)
+        let rowAction = try #require(
+            TuneRowActions.scansAction(tuneID: tuneID, tunesWithScans: tunes, origin: .row, actions: actions))
+        rowAction()
+        #expect(viewed == [1, 0])
     }
 }

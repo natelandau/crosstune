@@ -69,17 +69,34 @@ func serverTune(id: String, title: String = "Server Tune", serverSeq: Int64) -> 
     ]
 }
 
-/// The account's entitlements row as the pull sends it: a trial ending a day after noon.
-func serverEntitlement(serverSeq: Int64, recordingNoticeSeen: Bool = false) -> JSONObject {
-    [
-        "id": .string("entitlement-1"), "created_at": .string(noon.iso), "updated_at": .string(noon.iso),
-        "deleted_at": .null, "server_seq": .integer(serverSeq), "user_id": .string("server-user"),
-        "premium_source": .string("trial"), "premium_expires_at": .string(later(86_400_000).iso),
-        "auto_renews": .bool(false), "trial_starts_at": .string(noon.iso),
-        "trial_ends_at": .string(later(86_400_000).iso), "premium_quota_bytes": .integer(10_000),
-        "recording_notice_seen_at": recordingNoticeSeen ? .string(later(1_000).iso) : .null,
-        "trial_reminder_seen_at": .null, "trial_end_seen_at": .null,
-    ]
+/// A deleted recording as a pull sends it.
+func pulledRecordingDelete(id: String) -> PulledRow {
+    PulledRow(
+        table: .recordings,
+        row: [
+            "id": .string(id), "created_at": .string(noon.iso), "updated_at": .string(later(1_000).iso),
+            "deleted_at": .string(later(1_000).iso), "server_seq": .integer(10), "source": .string("microphone"),
+            "added_at": .string(noon.iso), "state": .string("ready"), "position": .integer(0),
+            "isolate_effect": .string("mute"), "isolate_low_hz": .integer(300),
+        ])
+}
+
+/// The row of ``storeEntitlement(_:source:expiresAt:serverSeq:freeRecordingLimit:)`` as a pull sends
+/// it, with a live Premium grant from `source`.
+func pulledEntitlement(source: String) -> PulledRow {
+    PulledRow(
+        table: .entitlements,
+        row: [
+            "id": .string("entitlement-1"), "created_at": .string(noon.iso), "updated_at": .string(later(1_000).iso),
+            "deleted_at": .null, "server_seq": .integer(10), "premium_source": .string(source),
+            "premium_expires_at": .null, "auto_renews": .bool(source != "comp"),
+            "premium_quota_bytes": .integer(10_000),
+        ])
+}
+
+/// One pulled page that holds `row` alone.
+func pulledPage(_ row: PulledRow, nextSince: Int64 = 10) -> PullPage {
+    PullPage(rows: [row], nextSince: nextSince, hasMore: false)
 }
 
 /// A server that answers from memory, recording every request.
@@ -113,8 +130,12 @@ final class FakeSyncAPI: SyncAPI {
         return try await respondToPush(changes)
     }
 
+    /// Called in every pull, before it is answered.
+    var onPull: @MainActor () async throws -> Void = {}
+
     func pull(since: Int64) async throws -> PullPage {
         onRequest()
+        try await onPull()
         if let failure { throw failure }
         pulls.append(since)
         return pullQueue.isEmpty ? PullPage(rows: [], nextSince: since, hasMore: false) : pullQueue.removeFirst()
@@ -135,21 +156,6 @@ final class FakeSyncAPI: SyncAPI {
         eventPulls.append(since)
         return try eventsQueue.isEmpty
             ? EventsPage(rows: [], nextSince: since, hasMore: false) : eventsQueue.removeFirst().get()
-    }
-
-    /// Every notice post in order, including those that failed.
-    var noticeRequests: [PlanNotice] = []
-    /// Thrown by a notice post alone while set.
-    var noticeFailure: (any Error)?
-
-    /// Called on every notice post, before it is answered.
-    var onNotice: @MainActor () -> Void = {}
-
-    func recordNotice(_ notice: PlanNotice) async throws {
-        noticeRequests.append(notice)
-        onNotice()
-        if let failure { throw failure }
-        if let noticeFailure { throw noticeFailure }
     }
 
     /// Every billing refresh, including those that failed.
@@ -286,6 +292,18 @@ final class FakeSyncAPI: SyncAPI {
         try (isPeaks ? peaksData : objectData).write(to: destination)
     }
 
+    /// The result of a change the server stored. A recording's row carries the state the server sets.
+    static func applied(_ change: Change) -> PushResult {
+        var row = echo(change)
+        if change.table == .recordings { row?["state"] = .string("pending_upload") }
+        return PushResult(table: change.table, id: change.id, status: .applied, row: row)
+    }
+
+    /// The result of a recording or scan the server refuses for the account's plan.
+    static func refusedForPlan(_ change: Change) -> PushResult {
+        PushResult(table: change.table, id: change.id, status: .invalid, reason: premiumRequiredReason)
+    }
+
     /// The row the server stores for an upsert, as push returns it.
     static func echo(_ change: Change) -> JSONObject? {
         guard change.op == .upsert, var row = change.data else { return nil }
@@ -378,7 +396,7 @@ struct FixedTokens: TokenProvider {
 /// A live API whose generated client sends every request through `transport`, signed in with
 /// `token`.
 func liveSyncAPI(
-    _ transport: some ClientTransport, token: String? = "token", session: URLSession = .shared,
+    _ transport: some ClientTransport, token: String? = sessionToken("user_a"), session: URLSession = .shared,
     storageOrigin: URL? = nil, tokenTransport: (any ClientTransport)? = nil
 ) -> LiveSyncAPI {
     LiveSyncAPI(
@@ -386,7 +404,7 @@ func liveSyncAPI(
             serverURL: URL(string: "https://api.example.test")!,
             configuration: .crosstune,
             transport: transport,
-            middlewares: [AuthMiddleware(tokens: FixedTokens(value: token), clientVersion: "test")]
+            middlewares: [AuthMiddleware(userID: "user_a", tokens: FixedTokens(value: token), clientVersion: "test")]
         ),
         tokenClient: .tokenConfirm(
             origin: URL(string: "https://api.example.test")!, transport: tokenTransport ?? transport),
@@ -508,7 +526,7 @@ func insertHandedOffFile(
         ).insert(writer.db)
         try writer.put(
             Recording(
-                id: id, createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon,
+                id: id, createdAt: noon, serverSeq: 1, tuneID: nil, source: "microphone", addedAt: noon,
                 state: "pending_upload"))
         try OutboxEntry.deleteAll(writer.db)
     }

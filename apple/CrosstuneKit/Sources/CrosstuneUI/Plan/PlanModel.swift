@@ -2,24 +2,33 @@ import CrosstuneStore
 import Foundation
 import Observation
 
-/// The signed-in account's plan, kept current as the entitlements row changes and as the clock
-/// passes the row's next turning point. One per store, so another account's plan never carries
-/// over.
+/// The signed-in account's plan and the recordings it plays, kept current as the store changes and
+/// as the clock passes the entitlements row's next turning point. One per store, so another
+/// account's plan never carries over.
 @MainActor
 @Observable
 public final class PlanModel {
     public private(set) var plan: Plan = .unknown
-    /// When the plan was last judged: on each row change and at each instant the row turns, so
-    /// something else judged by the clock can follow the same turning points without a timer.
-    public private(set) var judgedAt: Date?
-    /// The stored row, nil until the first pull that carries it.
-    public var entitlement: Entitlement? { row.value ?? nil }
-    /// Whether the first read of the row has landed, so unknown is not claimed before it has.
-    public var isLoaded: Bool { row.value != nil }
-    /// The recordings and scans the server refused as Premium only, which wait on this device.
-    public var isLocalUntilSubscribed: Set<String> { holds.value }
+    /// The recordings ``plan`` plays, judged with it, so the two never disagree.
+    public private(set) var playing: PlayingRecordings = .unknown
+    /// How many recordings the free plan plays, as the account's row says, whatever its plan is now.
+    public var freeRecordingLimit: Int {
+        Int(inputs.value?.entitlement?.freeRecordingLimit ?? Entitlement.defaultFreeRecordingLimit)
+    }
+    /// Whether the first read of the store has been judged, so unknown is not claimed before it has.
+    public private(set) var isLoaded = false
+    /// The recordings and scans the server refused for the free plan, which wait on this device.
+    public var localOnlyRows: Set<String> { holds.value }
 
-    private let row: LiveQuery<Entitlement??>
+    /// What the plan is judged from, read in one transaction so a limit never meets recordings from
+    /// another moment.
+    private struct Inputs: Equatable, Sendable {
+        /// The stored row, nil until the first pull that carries it.
+        let entitlement: Entitlement?
+        let recordings: [RecordingLimitRow]
+    }
+
+    private let inputs: LiveQuery<Inputs?>
     private let holds: LiveQuery<Set<String>>
     private let now: @MainActor () -> Date
     private let sleep: @MainActor (TimeInterval) async throws -> Void
@@ -38,11 +47,13 @@ public final class PlanModel {
         self.now = now
         self.sleep = sleep
         self.notifications = notifications
-        let row = LiveQuery<Entitlement??>(store, initial: nil) { db in .some(try Entitlement.current(db)) }
-        self.row = row
+        let inputs = LiveQuery<Inputs?>(store, initial: nil) { db in
+            Inputs(entitlement: try Entitlement.current(db), recordings: try RecordingLimitRow.fetchAllRecordings(db))
+        }
+        self.inputs = inputs
         holds = LiveQuery<Set<String>>(store, initial: []) { db in try StoreWriter.localOnlyRows(in: db) }
         following = Task { [weak self] in
-            for await _ in Observations({ @MainActor in row.value }) {
+            for await _ in Observations({ @MainActor in inputs.value }) {
                 self?.judge()
             }
         }
@@ -67,14 +78,17 @@ public final class PlanModel {
     }
 
     /// Judges the plan now and sets one timer for the next instant the answer changes, replacing
-    /// any timer set for an older row.
+    /// any timer set for an older row. Before the first read there is nothing to judge.
     private func judge() {
         timer?.cancel()
         timer = nil
+        guard let inputs = inputs.value else { return }
         let instant = now()
-        plan = Plan.from(entitlement, now: instant)
-        judgedAt = instant
-        guard let next = PlanRules.nextChange(entitlement, now: instant) else { return }
+        let judged = Plan.from(inputs.entitlement, now: instant)
+        plan = judged
+        playing = PlayingRecordings.from(rows: inputs.recordings, limit: judged.recordingLimit)
+        isLoaded = true
+        guard let next = PlanRules.nextChange(inputs.entitlement, now: instant) else { return }
         timer = Task { [weak self, sleep] in
             do {
                 try await sleep(next.timeIntervalSince(instant))
@@ -89,6 +103,9 @@ public final class PlanModel {
 
 @MainActor
 extension PlanModel? {
-    /// Whether recordings play. Until a plan model is around the plan is unknown, which plays them.
-    var recordingsPlay: Bool { self?.plan.recordingsPlay ?? Plan.unknown.recordingsPlay }
+    /// The recordings that play. Until a plan model is around the plan is unknown, which plays all.
+    var playing: PlayingRecordings { self?.playing ?? .unknown }
+
+    /// How many recordings the free plan plays.
+    var freeRecordingLimit: Int { self?.freeRecordingLimit ?? Int(Entitlement.defaultFreeRecordingLimit) }
 }

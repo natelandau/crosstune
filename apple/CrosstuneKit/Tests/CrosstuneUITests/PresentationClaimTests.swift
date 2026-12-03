@@ -92,6 +92,15 @@ struct PresentationClaimTests {
         #expect(previous?.trimmingCharacters(in: .whitespaces) == ".coversShellMenus(premium?.presented != nil)")
     }
 
+    /// The window presents no Plan sheet while the Settings sheet is up, so the Settings sheet
+    /// presents it, or it would show nowhere.
+    @Test func theSettingsSheetPresentsThePlanSheet() throws {
+        let settings = try #require(try Self.readSources().first { $0.name == "SettingsSheet.swift" })
+        let host = try #require(
+            settings.lines.first { $0.trimmingCharacters(in: .whitespaces).hasPrefix(".modifier(PlanSheets(") })
+        #expect(host.contains("host: .settingsSheet, place: place"))
+    }
+
     /// The update prompt's cover reads the shell's covers from the environment, so it sits inside
     /// the shell, above the lines that supply them; outside it the cover would claim nothing.
     @Test func theUpdatePromptCoversTheShellFromInsideIt() throws {

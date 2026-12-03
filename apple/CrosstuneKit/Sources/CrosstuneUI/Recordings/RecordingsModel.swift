@@ -92,13 +92,16 @@ public final class RecordingsModel {
 
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
+    /// How many more recordings the plan takes; nil takes every one.
+    private let places: RecordingPlaces?
     private let recordings: LiveQuery<RecordingsSnapshot?>
     private let settings: LiveQuery<RecordingsSettings?>
     @ObservationIgnored private var arranged: (key: ArrangementKey, arrangement: RecordingArrangement)?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "recordings")
 
-    public init(store: CrosstuneStore, analytics: AnalyticsClient = .noop) {
+    init(store: CrosstuneStore, analytics: AnalyticsClient = .noop, places: RecordingPlaces? = nil) {
         self.store = store
+        self.places = places
         self.analytics = analytics
         recordings = LiveQuery(store, initial: nil, fetch: Self.fetch)
         settings = LiveQuery(store, initial: nil, fetch: Self.fetchSettings)
@@ -135,9 +138,13 @@ public final class RecordingsModel {
     }
 
     /// The list header's count of what `arrangement` shows, out of every live recording whatever
-    /// the source or query.
-    public func countLabel(_ arrangement: RecordingArrangement) -> String {
-        RecordingsListText.countLabel(visible: arrangement.count, total: snapshot?.views.count ?? 0)
+    /// the source or query. A limited account's whole list counts against the limit instead.
+    func countLabel(_ arrangement: RecordingArrangement, playing: PlayingRecordings) -> String {
+        let total = snapshot?.views.count ?? 0
+        if arrangement.count == total, let count = PlanText.limitCount(playing, within: PlanText.freeCount) {
+            return count
+        }
+        return RecordingsListText.countLabel(visible: arrangement.count, total: total)
     }
 
     /// Whether the store holds no live recordings at all, whatever the source or query. False
@@ -227,19 +234,13 @@ public final class RecordingsModel {
         (snapshot?.unfinished ?? []).filter { !Recorder.isRecording($0.id) }
     }
 
-    /// The account's storage, once the server has said what its quota is.
-    public var storage: StorageUsage? {
-        guard let storage = settings.value?.storage, storage.quotaBytes > 0 else { return nil }
-        return storage
-    }
-
     /// The server's per-file upload caps, nil until it has reported them.
     public var uploadLimits: StorageUsage? { settings.value?.storage }
 
-    /// The account's storage measured against the plan's quota when the plan is known, nil when
-    /// the plan has no quota.
+    /// The account's storage measured against the plan's quota when the plan is known, nil until
+    /// there is a quota to measure against.
     public func storage(plan: Plan) -> StorageUsage? {
-        guard let usage = storage?.measured(against: plan), usage.quotaBytes > 0 else { return nil }
+        guard let usage = settings.value?.storage?.measured(against: plan), usage.quotaBytes > 0 else { return nil }
         return usage
     }
 
@@ -304,14 +305,21 @@ public final class RecordingsModel {
 
     /// Adds audio files picked or dropped from the device as unfiled recordings, each in turn,
     /// so one refusal never costs the rest of the batch. Keeps the first refusal, named for its
-    /// file when there were several.
+    /// file when there were several, and how many files the plan had no room left for.
     public func importAudio(from urls: [URL]) async {
         failure = nil
         var refusal: String?
+        var notAdded: String?
         var added: [AudioFormat: Int] = [:]
-        for url in urls {
+        var addedIDs: [String] = []
+        for (index, url) in urls.enumerated() {
+            // Read for each file, since a file refused above took no place and a sync can fill one.
+            if let playing = await places?.current(), playing.room == 0, let limit = playing.limit {
+                notAdded = PlanText.notAdded(urls.count - index, limit)
+                break
+            }
             do {
-                try await RecordingImport.add(url, to: store, tuneID: nil)
+                addedIDs.append(try await RecordingImport.add(url, to: store, tuneID: nil))
                 added[AudioFormat(pathExtension: url.pathExtension), default: 0] += 1
             } catch {
                 Self.logger.warning("An audio import failed: \(error)")
@@ -320,12 +328,14 @@ public final class RecordingsModel {
                     refusal ?? (urls.count > 1 ? AudioFileCheck.refused(url.lastPathComponent, message) : message)
             }
         }
-        if let refusal { failure = refusal }
+        let problems = [refusal, notAdded].compactMap(\.self)
+        if !problems.isEmpty { failure = problems.joined(separator: " ") }
         for format in AudioFormat.allCases {
             if let count = added[format] {
                 analytics.send(.audioImported(fileCount: count, format: format, via: .picker))
             }
         }
+        await places?.saved(addedIDs)
     }
 
     /// Shows the first of the files shared from other apps that were refused, as an import names

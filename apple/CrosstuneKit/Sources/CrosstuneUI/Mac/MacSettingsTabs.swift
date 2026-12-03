@@ -65,11 +65,6 @@
         /// windows do.
         static let tabStorageKey = "macSettingsTab"
 
-        /// Picks the tab the window shows, now if it is open or else when it next opens.
-        static func select(_ pane: Pane, in defaults: UserDefaults = .standard) {
-            defaults.set(pane.rawValue, forKey: tabStorageKey)
-        }
-
         private let version: String?
         /// Kept as the stored name, so a tab saved under an older name still opens its settings.
         @AppStorage(Self.tabStorageKey) private var storedTab = Pane.general.rawValue

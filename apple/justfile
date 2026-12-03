@@ -16,7 +16,7 @@ gate := "../scripts/gate-cache.sh"
 # and the shared settings. Each gate adds the other paths it reads.
 paths := "--path apple/ --path scripts/gate-cache.sh --path scripts/settings.just"
 # The web copy files the UI tests compare their labels against
-web_copy_paths := "--path ':(glob)web/src/**/*Copy.ts' --path web/src/sync/labels.ts"
+web_copy_paths := "--path ':(glob)web/src/**/*Copy.ts' --path web/src/sync/labels.ts --path web/src/text/format.ts"
 # Marketing captures land here: each simulator pass's result bundle and exported attachments,
 # and the Mac window still. `capture-test` clears it, so it only ever holds the latest run.
 capture := ".build/capture"

@@ -20,8 +20,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case accountDeletionStarted
     /// The confirmation closed without deleting.
     case accountDeletionCancelled
-    /// This device's request created the account; `trial` is false for a comped one.
-    case accountCreated(trial: Bool)
+    /// This device's request created the account.
+    case accountCreated
     /// The explanation of why an account is needed opened from the welcome screens.
     case accountReasonOpened
     /// A sign-up method was chosen on the welcome screens, with the furthest carousel slide reached.
@@ -105,8 +105,9 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case usageSharingDisabled
 
     case storageLimitReached(bytesUsed: Int64)
+    /// A saved recording filled the last place of the free plan.
+    case recordingLimitReached
     case premiumSheetShown(reason: PremiumReason, from: PremiumEntry, presentation: PremiumPresentation)
-    case noticeShown(notice: NoticeKind)
     case purchaseStarted(period: PurchasePeriod, from: PremiumEntry)
     case purchaseCompleted(period: PurchasePeriod)
     case purchaseFailed(period: PurchasePeriod, reason: PurchaseFailure)
@@ -186,8 +187,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .settingChanged: "setting_changed"
         case .usageSharingDisabled: "usage_sharing_disabled"
         case .storageLimitReached: "storage_limit_reached"
+        case .recordingLimitReached: "recording_limit_reached"
         case .premiumSheetShown: "premium_sheet_shown"
-        case .noticeShown: "notice_shown"
         case .purchaseStarted: "purchase_started"
         case .purchaseCompleted: "purchase_completed"
         case .purchaseFailed: "purchase_failed"
@@ -204,10 +205,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
         switch self {
         case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled,
             .accountReasonOpened, .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
-            .locationOpenedInMaps:
+            .locationOpenedInMaps, .recordingLimitReached, .accountCreated:
             [:]
-        case .accountCreated(let trial):
-            ["trial": .bool(trial)]
         case .signUpStarted(let method, let furthestSlide):
             ["method": .string(method.rawValue), "furthest_slide": .string(furthestSlide.rawValue)]
         case .tuneCreated(let source, let fields, let tuneID):
@@ -333,8 +332,6 @@ public enum AnalyticsEvent: Sendable, Equatable {
                 "reason": .string(reason.rawValue), "from": .string(from.rawValue),
                 "presentation": .string(presentation.rawValue),
             ]
-        case .noticeShown(let notice):
-            ["notice": .string(notice.rawValue)]
         case .purchaseStarted(let period, let from):
             ["period": .string(period.rawValue), "from": .string(from.rawValue)]
         case .purchaseCompleted(let period):

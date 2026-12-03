@@ -31,16 +31,14 @@ public enum TuneRowActions {
     }
 
     /// The row's Scans action from what the shell supplies, nil outside it. `origin` is where
-    /// the look at the scans is logged as opened from. When the plan does not open scans, the
-    /// action shows the Plan sheet instead; with no presenter, scans open.
+    /// the look at the scans is logged as opened from.
     @MainActor
     static func scansAction(
-        tuneID: String, tunesWithScans: ScanTunes?, premium: PremiumPresenter?, origin: ScanViewOrigin,
+        tuneID: String, tunesWithScans: ScanTunes?, origin: ScanViewOrigin,
         actions: TuneScreenActions
     ) -> (@MainActor () -> Void)? {
         guard let tunesWithScans, let view = actions.viewScans else { return nil }
         return scansAction(tuneID: tuneID, tunesWithScans: tunesWithScans.ids) { tuneID in
-            guard premium?.gate(.scans, from: .scan) ?? true else { return }
             view(tuneID, 0, origin)
         }
     }

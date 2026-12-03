@@ -1,21 +1,23 @@
 import CrosstuneAnalytics
+import CrosstuneStore
+import CrosstuneTestSupport
 import CrosstuneWidgetIntents
 import Testing
 
 @testable import CrosstuneUI
 
-/// A widget tap reaches the shell action it asks for, and a recording tap without Premium shows
-/// the plans instead.
+/// A widget tap reaches the shell action it asks for, and a recording tap the plan holds back
+/// shows the plans instead.
 @MainActor
 @Suite struct WidgetRequestRouterTests {
     enum Call: Equatable {
         case startRecording(ActionSource)
         case openRecordingPage(id: String, source: ActionSource)
         case playRecording(id: String, source: ActionSource)
-        case playList(id: String, shuffled: Bool, fromTune: String?, recordingsPlay: Bool)
+        case playList(id: String, shuffled: Bool, fromTune: String?)
         case openList(id: String)
         case showTuner
-        case showPlan
+        case showPlan(recordingID: String)
     }
 
     @MainActor final class ShellLog: WidgetShellActions {
@@ -26,17 +28,17 @@ import Testing
             calls.append(.openRecordingPage(id: id, source: source))
         }
         func playRecording(id: String, source: ActionSource) { calls.append(.playRecording(id: id, source: source)) }
-        func playList(id: String, shuffled: Bool, fromTune: String?, recordingsPlay: Bool) {
-            calls.append(.playList(id: id, shuffled: shuffled, fromTune: fromTune, recordingsPlay: recordingsPlay))
+        func playList(id: String, shuffled: Bool, fromTune: String?) {
+            calls.append(.playList(id: id, shuffled: shuffled, fromTune: fromTune))
         }
         func openList(id: String) { calls.append(.openList(id: id)) }
         func showTuner() { calls.append(.showTuner) }
-        func showPlan() { calls.append(.showPlan) }
+        func showPlan(forRecording id: String) { calls.append(.showPlan(recordingID: id)) }
     }
 
-    private static func routed(_ request: WidgetRequest, recordingsPlay: Bool) -> [Call] {
+    private static func routed(_ request: WidgetRequest, playing: PlayingRecordings) -> [Call] {
         let shell = ShellLog()
-        WidgetRequestRouter.route(request, recordingsPlay: recordingsPlay, to: shell)
+        WidgetRequestRouter.route(request, playing: playing, to: shell)
         return shell.calls
     }
 
@@ -49,28 +51,41 @@ import Testing
             ),
             (
                 .playList(id: "list_1", shuffled: false),
-                [.playList(id: "list_1", shuffled: false, fromTune: nil, recordingsPlay: true)]
+                [.playList(id: "list_1", shuffled: false, fromTune: nil)]
             ),
             (
                 .playList(id: "list_1", shuffled: true),
-                [.playList(id: "list_1", shuffled: true, fromTune: nil, recordingsPlay: true)]
+                [.playList(id: "list_1", shuffled: true, fromTune: nil)]
             ),
             (
                 .playListFromTune(id: "list_1", tuneID: "tune_2"),
-                [.playList(id: "list_1", shuffled: false, fromTune: "tune_2", recordingsPlay: true)]
+                [.playList(id: "list_1", shuffled: false, fromTune: "tune_2")]
             ),
             (.openList(id: "list_1"), [.openList(id: "list_1")]),
             (.openTuner, [.showTuner]),
-            (.openPlan, [.showPlan]),
             (.openApp, []),
         ] as [(WidgetRequest, [Call])])
     func eachRequestRunsItsShellAction(request: WidgetRequest, expected: [Call]) {
-        #expect(Self.routed(request, recordingsPlay: true) == expected)
+        #expect(Self.routed(request, playing: .unknown) == expected)
     }
 
-    @Test(arguments: [WidgetRequest.record, .playRecording(id: "rec_1")])
-    func recordingRequestsOpenThePlanWithoutPremium(request: WidgetRequest) {
-        #expect(Self.routed(request, recordingsPlay: false) == [.showPlan])
+    @Test func aRecordingThePlanHoldsBackOpensThePlanSheet() {
+        #expect(
+            Self.routed(.playRecording(id: "rec_1"), playing: .none) == [.showPlan(recordingID: "rec_1")])
+    }
+
+    /// Starting a recording holds the gate, so the widget's request never judges the room itself.
+    @Test func recordingStartsThroughTheShellAtTheLimit() {
+        #expect(Self.routed(.record, playing: .none) == [.startRecording(.widget)])
+    }
+
+    /// The plan never held it back, so a Premium account is not offered Premium.
+    @Test func aDeletedRecordingDoesNotOpenThePlan() {
+        let playing = PlayingRecordings.from([deleted(acceptedRecordings(1)[0])], limit: nil)
+        #expect(
+            Self.routed(.playRecording(id: "r1"), playing: playing) == [
+                .openRecordingPage(id: "r1", source: .widget), .playRecording(id: "r1", source: .widget),
+            ])
     }
 
     /// Every window's shell watches the one inbox, so only the window in front takes a request.
@@ -83,12 +98,11 @@ import Testing
         #expect(inbox.pending == nil)
     }
 
-    /// The app's playability rules decide what a list plays on a plan without recordings, judged
-    /// by the plan the router was given rather than one still catching up.
+    /// The app's playability rules decide what a list plays on every plan.
     @Test func aListPlaysWithoutPremium() {
         #expect(
-            Self.routed(.playList(id: "list_1", shuffled: false), recordingsPlay: false) == [
-                .playList(id: "list_1", shuffled: false, fromTune: nil, recordingsPlay: false)
+            Self.routed(.playList(id: "list_1", shuffled: false), playing: .none) == [
+                .playList(id: "list_1", shuffled: false, fromTune: nil)
             ])
     }
 }

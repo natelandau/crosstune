@@ -168,16 +168,17 @@ public struct RecordingArrangement: Equatable, Sendable {
     /// How many recordings both sections show.
     public var count: Int { views.count }
 
-    /// The sections the iPhone list shows, in order: absent ones left out, storage last. While
-    /// an empty state shows over the list, the storage row hides so it never sits under
+    /// The sections the iPhone list shows, in order: absent ones left out, storage last. The
+    /// count rides on the first group's header, and `showsCountAlone` gives it a row with no
+    /// group. While an empty state shows over the list, the storage row hides so it never sits under
     /// the empty state's words.
     public static func sectionOrder(
-        hasUnfinished: Bool, hasUnfiled: Bool, tuneCount: Int, narrowedToNothing: Bool = false,
+        hasUnfinished: Bool, hasUnfiled: Bool, tuneCount: Int, showsCountAlone: Bool = false,
         showsEmptyState: Bool = false
     ) -> [RecordingsSection] {
         var order: [RecordingsSection] = []
         if hasUnfinished { order.append(.unfinished) }
-        if narrowedToNothing { order.append(.count) }
+        if showsCountAlone { order.append(.count) }
         if hasUnfiled { order.append(.unfiled) }
         if tuneCount > 0 { order.append(.tunes) }
         return showsEmptyState ? order : order + [.storage]

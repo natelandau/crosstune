@@ -533,8 +533,7 @@ public final class SettingsModel {
                 capitalizationContext: inSentence ? .middleOfSentence : .unknown))
     }
 
-    /// The account's storage usage, once the server has reported it. A free account's carries
-    /// no quota.
+    /// The account's storage usage, once the server has reported it.
     public var storage: StorageUsage? { stored.value?.storage }
 
     /// The storage usage with the plan's quota in place of the reported one. Used bytes always

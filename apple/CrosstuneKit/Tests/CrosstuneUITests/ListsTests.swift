@@ -669,7 +669,7 @@ struct PendingMovesTests {
             links: [])
         #expect(recordingsOnly.recordings.isEmpty == false)
         #expect(
-            ListRowPlay.action(for: recordingsOnly, playFirst: UserSettings.playFirstRecordings, recordingsPlay: false)
+            ListRowPlay.action(for: recordingsOnly, playFirst: UserSettings.playFirstRecordings, playing: .none)
                 == .inert)
     }
 

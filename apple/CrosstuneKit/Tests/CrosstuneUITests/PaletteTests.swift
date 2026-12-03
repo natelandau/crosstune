@@ -50,7 +50,8 @@ struct PaletteTests {
     }
 
     /// A set filter's label, the accent in light mode and the primary text color in dark mode,
-    /// on its tint over every background and card a filter sits on, on every platform.
+    /// on its tint over every background and card a filter sits on, on every platform. A chosen
+    /// option card draws the same label on the same tint, and its price in primary text.
     @Test(arguments: [ColorScheme.light, .dark])
     func setFilterLabelPassesContrastOnItsTint(scheme: ColorScheme) {
         let accent = Palette.hex(.accent, scheme)
@@ -58,7 +59,22 @@ struct PaletteTests {
         let backgrounds: [Palette.Token] = [.pageBackground, .surface, .groupedBackground, .groupedSurface]
         for background in backgrounds {
             let tint = blend(accent, over: Palette.hex(background, scheme), opacity: Palette.tintOpacity(scheme))
-            #expect(contrastRatio(label, tint) >= 4.5, "\(scheme) on \(background)")
+            for text in [label, Palette.hex(.textPrimary, scheme)] {
+                #expect(contrastRatio(text, tint) >= 4.5, "\(text), \(scheme) on \(background)")
+            }
+        }
+    }
+
+    /// The banner's glass shows the screen under it, so its button holds 4.5:1 on every
+    /// background and card a screen draws.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func undoBannerButtonPassesContrastOffTheMac(scheme: ColorScheme) {
+        let button = Palette.hex(UndoBanner.touchButtonColor, scheme)
+        let backgrounds: [Palette.Token] = [
+            .pageBackground, .surface, .surfaceRaised, .groupedBackground, .groupedSurface,
+        ]
+        for background in backgrounds {
+            #expect(contrastRatio(button, Palette.hex(background, scheme)) >= 4.5, "\(scheme) on \(background)")
         }
     }
 
@@ -93,15 +109,6 @@ struct PaletteTests {
     @Test(arguments: PlanSurface.phone)
     func freeColumnPassesContrast(surface: PlanSurface) {
         #expect(contrastRatio(Palette.hex(.textSecondary, surface.scheme), surface.card) >= 4.5, "\(surface)")
-    }
-
-    /// The trial card's secondary lines on its accent tint, which lies on the sheet's background.
-    @Test(arguments: PlanSurface.phone)
-    func trialCardTextPassesContrastOnItsTint(surface: PlanSurface) {
-        let tint = blend(
-            Palette.hex(.accent, surface.scheme), over: surface.page,
-            opacity: Palette.tintOpacity(surface.scheme))
-        #expect(contrastRatio(Palette.hex(.onTintSecondary, surface.scheme), tint) >= 4.5, "\(surface)")
     }
 
     #if os(macOS)
@@ -170,13 +177,12 @@ struct PaletteTests {
     }
 }
 
-/// Where the Plan sheet draws on iPhone and iPad in each appearance: the grouped page and the
-/// card on it. The Mac draws its own tints and cards, which its own tests measure.
+/// The Plan sheet's card on iPhone and iPad in each appearance. The Mac draws its own tints and
+/// cards, which its own tests measure.
 struct PlanSurface: CustomStringConvertible, Sendable {
     let scheme: ColorScheme
 
     var description: String { "iPhone \(scheme)" }
-    var page: String { Palette.hex(.groupedBackground, scheme) }
     var card: String { Palette.hex(.groupedSurface, scheme) }
 
     static let phone = [PlanSurface(scheme: .light), PlanSurface(scheme: .dark)]

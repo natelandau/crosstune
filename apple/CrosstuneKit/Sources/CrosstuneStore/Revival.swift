@@ -77,9 +77,19 @@ struct RevivalResultsOutcome {
     /// The tunes queued again because a queued user tune edit can bring them back, so their
     /// refusal in this batch does not count.
     var tunesRequeuedForQueuedUserTuneEdits: Set<String>
-    /// The rows these results return unfiled from a tune held after them, with that tune. Each
-    /// is stored filed and kept, as a pull keeps it.
+    /// The rows these results return unfiled, and no newer than the local ones, from a tune held
+    /// after them, with that tune. Each is stored filed and kept, as a pull keeps it.
     var rowsKeptFiled: [StoreWriter.RowKey: String]
+}
+
+/// The rows the server returns live and unfiled while the local copy is filed under a tune.
+private struct RowsReturnedUnfiled {
+    /// Those no newer than the local copy, with its tune. Each stays filed under that tune while
+    /// the tune is held, or goes again when it comes back.
+    var keepingFiling: [StoreWriter.RowKey: String] = [:]
+    /// Those newer than the local copy. Each is stored as returned and never goes again with a
+    /// revived tune.
+    var byNewerWrite: Set<StoreWriter.RowKey> = []
 }
 
 /// What a pull does with one pulled row of a held tune: skip it, or store `refiledRow` in its
@@ -160,8 +170,9 @@ extension StoreWriter {
         // Read before any result applies, since the order of results is not fixed.
         var unfiled =
             canHold
-            ? try localTunesOfRowsReturnedUnfiled(
-                results.compactMap { result in result.row.map { (result.table, result.id, $0) } }) : [:]
+            ? try rowsReturnedUnfiled(
+                results.compactMap { result in result.row.map { (result.table, result.id, $0) } })
+            : RowsReturnedUnfiled()
         // A duplicate result for one row keeps the last, as the settle does.
         var tuneResults: [String: PushResult] = [:]
         var tuneIDsInOrder: [String] = []
@@ -175,12 +186,13 @@ extension StoreWriter {
             guard let result = tuneResults[tuneID], result.bringsBackTune(held: held.contains(tuneID)) else { continue }
             // A row this batch unfiled from the tune goes again although its own entry is queued,
             // since the server already answered that entry; a newer edit stays queued.
-            let refiled = unfiled.filter { $0.value == tuneID }.map(\.key)
-            for key in refiled { unfiled.removeValue(forKey: key) }
+            let refiled = unfiled.keepingFiling.filter { $0.value == tuneID }.map(\.key)
+            for key in refiled { unfiled.keepingFiling.removeValue(forKey: key) }
             let answered = try Set(refiled.filter { try isStillTheSentEntry($0.table, id: $0.id, sent: sent) })
             if try Tune.fetchOne(db, key: tuneID)?.deletedAt == nil,
                 try resendDependents(
-                    of: .tunes, id: tuneID, at: try revivalStamp(of: result, sent: sent), answered: answered) > 0
+                    of: .tunes, id: tuneID, at: try revivalStamp(of: result, sent: sent), answered: answered,
+                    leavingOut: unfiled.byNewerWrite) > 0
             {
                 outcome.moreToSend = true
                 queuedChanges = true
@@ -242,7 +254,7 @@ extension StoreWriter {
             holds = next
         }
         let heldNow = Set(holds.map(\.tuneID))
-        outcome.rowsKeptFiled = unfiled.filter { heldNow.contains($0.value) }
+        outcome.rowsKeptFiled = unfiled.keepingFiling.filter { heldNow.contains($0.value) }
         if queuedChanges { pending = try pendingByRow() }
         return outcome
     }
@@ -257,26 +269,37 @@ extension StoreWriter {
             return (table, edge.column)
         })
 
-    /// The tune each local copy is still filed under, by row, for each of `rows` that a tune's
-    /// delete unfiles and that comes back live and unfiled. Call before the rows are stored, so
-    /// that such a row of a tune held for a revival stays filed under it, as a pull or a push
-    /// result keeps it.
-    private func localTunesOfRowsReturnedUnfiled(
+    /// Finds each of `rows` that a tune's delete unfiles and that comes back live and unfiled
+    /// while the local copy is filed under a tune, and decides whether it keeps that filing. Call
+    /// before the rows are stored, for a pulled row or a batch of push results.
+    ///
+    /// A tune's delete unfiles a row without moving its `updated_at`, so a row no newer than the
+    /// local copy keeps the filing. A newer one is a later write, whatever it changed.
+    private func rowsReturnedUnfiled(
         _ rows: [(table: SyncTable, id: String, row: JSONObject)]
-    ) throws -> [RowKey: String] {
-        var idsByTable: [SyncTable: (column: String, ids: Set<String>)] = [:]
+    ) throws -> RowsReturnedUnfiled {
+        var returnedByTable: [SyncTable: (column: String, rows: [String: JSONObject])] = [:]
         for (table, id, row) in rows {
             guard let column = Self.tuneFilingColumns[table], row.isLive, row[column] ?? .null == .null else {
                 continue
             }
-            idsByTable[table, default: (column, [])].ids.insert(id)
+            returnedByTable[table, default: (column, [:])].rows[id] = row
         }
-        var tunes: [RowKey: String] = [:]
-        for (table, filed) in idsByTable {
-            let stored = try storedValues(Self.cascadeRecordType(table), column: filed.column, ids: filed.ids)
-            for (id, tuneID) in stored { tunes[RowKey(table: table, id: id)] = tuneID }
+        var unfiled = RowsReturnedUnfiled()
+        for (table, returned) in returnedByTable {
+            let filings = try storedFilings(
+                Self.cascadeRecordType(table), column: returned.column, ids: Set(returned.rows.keys))
+            for (id, filing) in filings {
+                guard let row = returned.rows[id] else { continue }
+                let key = RowKey(table: table, id: id)
+                if try decodeWireRow(table: table, row).updatedAt > filing.updatedAt {
+                    unfiled.byNewerWrite.insert(key)
+                } else {
+                    unfiled.keepingFiling[key] = filing.tuneID
+                }
+            }
         }
-        return tunes
+        return unfiled
     }
 
     /// `row` filed under `tuneID` again, for a row of a table in ``tuneFilingColumns``.
@@ -420,9 +443,10 @@ extension StoreWriter {
     /// row's own children right after it, rows of one table by id. Scans are left out: the
     /// server never brings them back with a revived tune. A row with the musician's own change
     /// queued keeps that entry. Returns how many rows it queued.
-    /// A row in `answered` goes again even with its own entry queued.
+    /// A row in `answered` goes again even with its own entry queued, and a row in `leftOut` never
+    /// does, even with an earlier re-send queued.
     private func resendDependents(
-        of table: SyncTable, id: String, at time: Timestamp, answered: Set<RowKey> = []
+        of table: SyncTable, id: String, at time: Timestamp, answered: Set<RowKey>, leavingOut leftOut: Set<RowKey>
     ) throws -> Int {
         var queued = 0
         for edge in Vocabulary.cascadeEdges
@@ -433,31 +457,37 @@ extension StoreWriter {
             let childType = try Self.cascadeRecordType(childTable)
             let children = try putLiveChildren(
                 childType, column: edge.column, parentID: id, at: time,
-                answered: Set(answered.filter { $0.table == childTable }.map(\.id)))
+                answered: answered, leavingOut: leftOut)
             queued += children.queued
             // An unfiled row keeps its own dependents, so only a deleted one's are sent again.
             guard edge.action == .delete else { continue }
             for childID in children.ids {
-                queued += try resendDependents(of: childTable, id: childID, at: time, answered: answered)
+                queued += try resendDependents(
+                    of: childTable, id: childID, at: time, answered: answered, leavingOut: leftOut)
             }
         }
         return queued
     }
 
     /// Queues a re-send of each live child of `parentID`, but for a child with the musician's
-    /// own change queued and not in `answered`. Returns every live child's id and how many it
-    /// queued.
+    /// own change queued and not in `answered`, and for a child in `leftOut`. Returns every live
+    /// child's id and how many it queued.
     private func putLiveChildren<Record: SyncedRecord>(
-        _: Record.Type, column: String, parentID: String, at time: Timestamp, answered: Set<String>
+        _: Record.Type, column: String, parentID: String, at time: Timestamp, answered: Set<RowKey>,
+        leavingOut leftOut: Set<RowKey>
     ) throws -> (ids: [String], queued: Int) {
         let children = try Record.filter(Column(column) == parentID && Column("deleted_at") == nil)
             .order(Column("id")).fetchAll(db)
         var queued = 0
         for child in children {
+            let key = RowKey(table: Record.table, id: child.id)
+            // A new re-send would replace the entry the server answered, and its result would not
+            // be stored.
+            if leftOut.contains(key) { continue }
             // The musician's own queued change keeps its entry and its own stamp. The server's
             // cascade keeps each dependent's own updated_at, so the edit still applies once its
             // parent is back, and a user tune's edit is what can bring the tune back.
-            if !answered.contains(child.id), let entry = try Outbox.entry(db, table: Record.table, rowID: child.id),
+            if !answered.contains(key), let entry = try Outbox.entry(db, table: Record.table, rowID: child.id),
                 !entry.isRevivalResend
             {
                 continue
@@ -491,15 +521,17 @@ extension StoreWriter {
 
     /// Decides what a pull does with a row of a `held` tune, or returns nil to store the row as
     /// pulled. A held tune keeps its tune, user tunes, links, and list entries live, and its live
-    /// unfiled rows, such as recordings, stay filed under it. A scan's or a recording's tombstone
-    /// applies, since a revival never brings either back.
+    /// unfiled rows, such as recordings, stay filed under it unless the pulled row is newer than
+    /// the local one. A scan's or a recording's tombstone applies, since a revival never brings
+    /// either back.
     func rowKeptForRevival(
         _ table: SyncTable, id: String, _ wire: JSONObject, pulledUpdatedAt: Timestamp, held: Set<String>
     ) throws -> RevivalKeep? {
         if Self.tuneFilingColumns[table] != nil {
-            guard let tuneID = try localTunesOfRowsReturnedUnfiled([(table, id, wire)])[RowKey(table: table, id: id)],
-                held.contains(tuneID)
-            else { return nil }
+            let unfiled = try rowsReturnedUnfiled([(table, id, wire)])
+            guard let tuneID = unfiled.keepingFiling[RowKey(table: table, id: id)], held.contains(tuneID) else {
+                return nil
+            }
             let kept = RevivalKeptRow(table: table, id: id, keptUpdatedAt: pulledUpdatedAt, pulled: wire)
             return RevivalKeep(
                 tuneID: tuneID, row: kept, refiledRow: Self.refiled(wire, table: table, under: tuneID))
@@ -651,7 +683,7 @@ extension StoreWriter {
                 {
                     try entry.delete(db)
                     removedEntry = true
-                    if SyncTable.premiumOnly.contains(kept.table) { try releaseLocalOnlyRows([kept.id]) }
+                    if SyncTable.fileTables.contains(kept.table) { try releaseLocalOnlyRows([kept.id]) }
                 }
             }
         }
@@ -666,13 +698,17 @@ extension StoreWriter {
         try Record.filter(Column("id") == id).select(Column(column), as: Value.self).fetchOne(db)
     }
 
-    /// The non-null stored values of `column` on the rows `ids`, by id.
-    private func storedValues<Record: SyncedRecord>(
+    /// The tune in `column` and the `updated_at` of each of the rows `ids` filed under a tune, by
+    /// id.
+    private func storedFilings<Record: SyncedRecord>(
         _: Record.Type, column: String, ids: Set<String>
-    ) throws -> [String: String] {
+    ) throws -> [String: (tuneID: String, updatedAt: Timestamp)] {
         let rows = try Record.filter(ids.contains(Column("id")) && Column(column) != nil)
-            .select(Column("id"), Column(column)).asRequest(of: Row.self).fetchAll(db)
-        return Dictionary(uniqueKeysWithValues: rows.map { ($0[0] as String, $0[1] as String) })
+            .select(Column("id"), Column(column), Column("updated_at")).asRequest(of: Row.self).fetchAll(db)
+        return Dictionary(
+            uniqueKeysWithValues: rows.map { row in
+                (row[0] as String, (tuneID: row[1] as String, updatedAt: row[2] as Timestamp))
+            })
     }
 
     /// The stored holds. Read once per transaction and pass them along, since each read decodes

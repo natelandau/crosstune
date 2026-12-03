@@ -73,19 +73,19 @@ extension RecordingActivityState {
 
 extension WidgetEntry {
     fileprivate static func preview(
-        recordingsPlay: Bool = true, recordings: [WidgetRecording] = WidgetRecording.previewRecordings,
+        recordings: [WidgetRecording] = WidgetRecording.previewRecordings,
         recording: RecordingActivityState? = nil
     ) -> WidgetEntry {
         WidgetEntry(
             date: .now,
-            current: .available(.preview(recordingsPlay: recordingsPlay, recordings: recordings, recording: recording)))
+            current: .available(.preview(recordings: recordings, recording: recording)))
     }
 
     /// Every state the Recordings widget draws, for each size's preview.
     fileprivate static let previewStates: [WidgetEntry] = [
         .preview(), .preview(recording: .previewRecording), .preview(recording: .previewInterrupted),
         .preview(recording: .previewSaving), .preview(recording: .previewSaved), .preview(recording: .previewFailed),
-        .preview(recordings: []), .preview(recordingsPlay: false),
+        .preview(recordings: []), .preview(recordings: WidgetRecording.previewRecordingsPastTheLimit),
         .preview(recordings: [WidgetRecording.previewRecordingWithNoLength]),
         WidgetEntry(date: .now, current: .unavailable),
         WidgetEntry(date: .now, current: .signedOut),

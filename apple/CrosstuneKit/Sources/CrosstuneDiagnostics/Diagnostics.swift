@@ -10,6 +10,8 @@ public enum DiagnosticArea: String, Sendable, CaseIterable {
     case purchase
     case restore
     case share
+    case plan
+    case account
 }
 
 /// A moment worth noting before a crash: the app moving between foreground and background, and

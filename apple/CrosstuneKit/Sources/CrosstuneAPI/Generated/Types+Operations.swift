@@ -4028,8 +4028,9 @@ public enum Operations {
     /// conflict once the parent no longer holds its audio. An import whose file never
     /// arrived is fetched again, or fails at once when its address is not one the server
     /// imports from. Any other recording whose uploaded object is gone is uploaded again
-    /// through a new slot; this route only re-runs the transcode. Fetching an import again
-    /// needs Premium; a transcode does not. Repeating the call changes nothing.
+    /// through a new slot; this route only re-runs the transcode. A recording with no
+    /// playback file is refused when the plan has no room for it. Repeating the call changes
+    /// nothing.
     ///
     /// - Remark: HTTP `POST /v1/recordings/{recording_id}/retry`.
     /// - Remark: Generated from `#/paths//v1/recordings/{recording_id}/retry/post(retry_v1_recordings__recording_id__retry_post)`.
@@ -6395,7 +6396,7 @@ public enum Operations {
     }
     /// Upload Slot
     ///
-    /// A presigned PUT for one scan's image, once the file cap, the plan, and its quota allow it.
+    /// A presigned PUT for one scan's image, once the file cap and its quota allow it.
     ///
     /// - Remark: HTTP `POST /v1/scans/{scan_id}/upload-slot`.
     /// - Remark: Generated from `#/paths//v1/scans/{scan_id}/upload-slot/post(upload_slot_v1_scans__scan_id__upload_slot_post)`.

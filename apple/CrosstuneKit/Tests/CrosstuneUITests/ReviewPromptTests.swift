@@ -1,6 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneTestSupport
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -145,5 +146,22 @@ struct ReviewPromptTests {
         prompt.note(.importCompleted(reader: .plain, added: 4, skipped: 0, list: .none))
 
         #expect(prompt.isDue)
+    }
+}
+
+@MainActor
+struct ReviewRequestTests {
+    @Test(
+        arguments: [
+            (shellCovered: false, premiumRequested: false, phase: ScenePhase.active, shows: true),
+            (true, false, .active, false), (false, true, .active, false), (false, false, .inactive, false),
+            (false, false, .background, false),
+        ])
+    func waitsWhileTheWindowIsCoveredOrNotActive(
+        shellCovered: Bool, premiumRequested: Bool, phase: ScenePhase, shows: Bool
+    ) {
+        #expect(
+            AppShell.reviewMayShow(shellCovered: shellCovered, premiumRequested: premiumRequested, phase: phase)
+                == shows)
     }
 }

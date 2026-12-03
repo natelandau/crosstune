@@ -55,17 +55,14 @@ extension PlanSheet {
     nonisolated static func membership(
         _ plan: Plan, now: Date, calendar: Calendar = .current, locale: Locale = .current
     ) -> (label: String, value: String)? {
-        guard mode(plan) == .member else { return nil }
-        let day = { PlanText.day($0, calendar: calendar, locale: locale) }
-        switch plan.source {
-        case .comp:
-            return plan.premiumEndsAt.map { (PlanText.ends, day($0)) } ?? (PlanText.compGrant, "")
-        case .apple, .stripe:
-            guard let end = plan.premiumEndsAt, !(plan.autoRenews && end <= now) else { return nil }
-            return (plan.autoRenews ? PlanText.renews : PlanText.ends, day(end))
-        case .trial, nil:
-            return nil
+        guard plan.kind == .premium else { return nil }
+        guard let end = plan.premiumEndsAt else {
+            return plan.source == .comp ? (PlanText.compGrant, "") : nil
         }
+        guard !(plan.autoRenews && end <= now) else { return nil }
+        return (
+            plan.autoRenews ? PlanText.renews : PlanText.ends, PlanText.day(end, calendar: calendar, locale: locale)
+        )
     }
 
     /// The outcome under Restore: a restore's, never a purchase's.

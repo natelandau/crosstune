@@ -114,28 +114,33 @@ public final class AccountSession {
     /// Keeps the open store in step with the API. Nil while no store is open.
     public var syncEngine: SyncEngine? { sync?.engine }
 
-    /// The API client every request goes through. A request the API refuses even with a fresh
-    /// token sets ``needsSignIn``.
-    @ObservationIgnored public private(set) lazy var client: CrosstuneAPI.Client = Self.makeClient(
-        origin: apiOrigin,
-        tokens: ClerkTokens(),
-        clientVersion: clientVersion,
-        analytics: analytics,
-        diagnostics: diagnostics,
-        onUnauthorized: { [weak self] in await self?.sessionRejected() },
-        // Not awaited: leaving waits out the sync run whose request is reporting this.
-        onAccountDeleted: { [weak self] in
-            Task { @MainActor in await self?.accountDeletedElsewhere() }
-        },
-        // Awaited, so the run that met the refusal already reads offline when it fails.
-        onUpdateRequired: { [weak self] in await self?.updateRequiredByServer() }
-    )
+    /// Makes the API client for `userID`'s requests: one per open store, and one per account delete.
+    /// A request the API refuses even with a fresh token sets ``needsSignIn``.
+    /// `transport` replaces the session's own.
+    private func makeClient(
+        for userID: String, transport: (any ClientTransport)? = nil
+    ) -> CrosstuneAPI.Client {
+        Self.makeClient(
+            origin: apiOrigin,
+            userID: userID,
+            tokens: services.tokens,
+            clientVersion: clientVersion,
+            analytics: analytics,
+            diagnostics: diagnostics,
+            transport: transport ?? services.transport,
+            onUnauthorized: { [weak self] in await self?.sessionRejected(userID) },
+            onAccountDeleted: { [weak self] in await self?.startDeletionReport(of: userID) },
+            // Awaited, so the run that met the refusal already reads offline when it fails.
+            onUpdateRequired: { [weak self] in await self?.updateRequiredByServer() }
+        )
+    }
 
-    /// The API client ``client`` holds, which reports a created account to `analytics` and
+    /// An API client that sends only `userID`'s token, reports a created account to `analytics`, and
     /// notes each server error for `diagnostics`.
     /// `transport` replaces URLSession in tests.
     static func makeClient(
         origin: URL,
+        userID: String,
         tokens: any TokenProvider,
         clientVersion: String,
         analytics: AnalyticsClient,
@@ -146,12 +151,14 @@ public final class AccountSession {
         onUpdateRequired: @escaping @Sendable () async -> Void
     ) -> CrosstuneAPI.Client {
         .crosstune(
-            origin: origin, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
-            onAccountDeleted: onAccountDeleted, onAccountCreated: { analytics.send(.accountCreated(trial: $0)) },
+            origin: origin, userID: userID, tokens: tokens, clientVersion: clientVersion,
+            onUnauthorized: onUnauthorized, onAccountDeleted: onAccountDeleted,
+            onAccountCreated: { analytics.send(.accountCreated) },
             onUpdateRequired: onUpdateRequired,
             onServerError: { diagnostics.serverError(status: $0, traceID: $1) }, transport: transport)
     }
 
+    private let services: SessionServices
     private let remembered: RememberedUser
     private let storeRoot: URL
     private let apiOrigin: URL
@@ -169,11 +176,20 @@ public final class AccountSession {
     @ObservationIgnored private var opens: [String: (number: Int, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var openCount = 0
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
+    /// The latest report that an account is gone, for tests to wait for.
+    @ObservationIgnored private(set) var deletionReportTask: Task<Void, Never>?
     /// True while this device is deleting the account or forgetting a deleted one.
     @ObservationIgnored private var isLeavingDeleted = false
-    /// Set through sign-out, so a change of Clerk's user meanwhile leaves the analytics reset to
-    /// leaving, which sends `signed_out` first.
-    @ObservationIgnored private var isSigningOut = false
+    /// The sign-out under way. `hasEndedSession` is true once Clerk ended the session it is for, so
+    /// a later call is for a new one.
+    @ObservationIgnored private var signingOut: (userID: String, hasEndedSession: Bool, task: Task<Void, any Error>)?
+    /// The user a sign-out or deletion under way ends the analytics person of, so a change of
+    /// Clerk's user meanwhile leaves the reset to it, which sends its event first. Nil again once
+    /// someone signs in: their person is theirs, and ends with their session.
+    @ObservationIgnored private var leavingPerson: LeavingPerson?
+    /// The sign-out that is checking and deleting a user's folder. It never waits for a store to
+    /// open or close, so both can wait for it.
+    @ObservationIgnored private var leaving: (userID: String, task: Task<Void, any Error>)?
     /// Whether a sync of the open store has identified the person with the API's usage.
     @ObservationIgnored private var syncedUsageReported = false
     @ObservationIgnored private let analytics: AnalyticsClient
@@ -198,7 +214,7 @@ public final class AccountSession {
     ///     in the background finishes.
     ///   - storeOpened: Work to start each time a user's store opens. It runs in the background, and
     ///     nothing waits for it.
-    public init(
+    public convenience init(
         publishableKey: String, apiOrigin: URL, clientVersion: String, storageOrigin: URL? = nil,
         remembered: RememberedUser = RememberedUser(), storeRoot: URL = CrosstuneStore.defaultRoot,
         analytics: AnalyticsClient = .noop, diagnostics: DiagnosticsClient = .noop,
@@ -208,6 +224,24 @@ public final class AccountSession {
         holdBackgroundTime: @escaping BackgroundTimeHolder,
         storeOpened: @escaping @MainActor (CrosstuneStore) async -> Void = { _ in }
     ) {
+        Clerk.configure(publishableKey: publishableKey)
+        self.init(
+            services: .live, apiOrigin: apiOrigin, clientVersion: clientVersion, storageOrigin: storageOrigin,
+            remembered: remembered, storeRoot: storeRoot, analytics: analytics, diagnostics: diagnostics,
+            deviceSettings: deviceSettings, assistiveTech: assistiveTech, uploads: uploads,
+            holdBackgroundTime: holdBackgroundTime, storeOpened: storeOpened)
+    }
+
+    /// Makes a session on `services`, which a test replaces.
+    init(
+        services: SessionServices, apiOrigin: URL, clientVersion: String, storageOrigin: URL?,
+        remembered: RememberedUser, storeRoot: URL, analytics: AnalyticsClient, diagnostics: DiagnosticsClient,
+        deviceSettings: @escaping @MainActor () -> [SettingChange],
+        assistiveTech: @escaping @MainActor () -> [AssistiveTechnology]?,
+        uploads: any RecordingUploadTransport, holdBackgroundTime: @escaping BackgroundTimeHolder,
+        storeOpened: @escaping @MainActor (CrosstuneStore) async -> Void
+    ) {
+        self.services = services
         self.analytics = analytics
         self.storeOpened = storeOpened
         self.uploads = uploads
@@ -220,7 +254,6 @@ public final class AccountSession {
         self.apiOrigin = apiOrigin
         self.clientVersion = clientVersion
         self.storageOrigin = storageOrigin
-        Clerk.configure(publishableKey: publishableKey)
         // A signed-out launch never sweeps other users' folders, so a sign-out's deletion that a
         // quit interrupted is finished here.
         CrosstuneStore.removeTrash(root: storeRoot)
@@ -228,6 +261,7 @@ public final class AccountSession {
             try? await Task.sleep(for: Self.loadGrace)
             self?.graceElapsed = true
         }
+        guard services.watchesNetwork else { return }
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let hasNetwork = path.status == .satisfied
             Task { @MainActor in
@@ -243,10 +277,9 @@ public final class AccountSession {
     }
 
     public var phase: Phase {
-        let clerk = Clerk.shared
-        return Self.phase(
-            clerkLoaded: clerk.isLoaded,
-            clerkUserID: clerk.user?.id,
+        Self.phase(
+            clerkLoaded: services.account.isLoaded,
+            clerkUserID: services.account.user?.id,
             rememberedUserID: remembered.userID,
             graceElapsed: graceElapsed,
             signedOutUserID: signedOutUserID
@@ -254,7 +287,7 @@ public final class AccountSession {
     }
 
     /// The signed-in Clerk user, for views that watch it change.
-    public var clerkUserID: String? { Clerk.shared.user?.id }
+    public var clerkUserID: String? { services.account.user?.id }
 
     /// The signed-in user's email, from Clerk's cache when offline. Nil until Clerk loads.
     public var email: String? { Clerk.shared.user?.primaryEmailAddress?.emailAddress }
@@ -280,10 +313,11 @@ public final class AccountSession {
 
     /// Records the signed-in user, or forgets them on sign-out. Call when Clerk's user changes.
     public func clerkUserChanged() {
-        let clerk = Clerk.shared
-        guard clerk.isLoaded else { return }
+        guard services.account.isLoaded else { return }
+        let user = services.account.user
+        if let signedInID = user?.id, signedInID != signedOutUserID { releaseLeavingPerson(to: signedInID) }
         let userID = Self.follow(
-            clerkUserID: clerk.user?.id, signedUpAt: clerk.user?.createdAt, isLeaving: isSigningOut || isLeavingDeleted,
+            clerkUserID: user?.id, signedUpAt: user?.createdAt, isLeaving: leavingPerson != nil,
             signedOutUserID: &signedOutUserID, remembered: remembered, identity: &identity)
         identifyWithStorageUsage()
         if userID == nil {
@@ -291,6 +325,67 @@ public final class AccountSession {
         } else {
             showsDeletedNotice = false
         }
+    }
+
+    /// The analytics person of a user who is leaving. A class, so a sign-out that ends after the same
+    /// user signed in and started to leave again never lets go of the later departure's person.
+    @MainActor
+    private final class LeavingPerson {
+        let userID: String
+        /// How many of a sign-out and a deletion of the user are under way. The last one to end lets
+        /// go of the person.
+        var holders = 0
+        /// Whether the person has been reset.
+        var isEnded = false
+        /// Whether the account is known to be deleted, so a sign-out under way can find its store
+        /// closed and its folder gone.
+        var isAccountDeleted = false
+
+        init(userID: String) {
+            self.userID = userID
+        }
+    }
+
+    /// Call as a sign-out or deletion of `userID` starts, and ``stopLeavingPerson(_:)`` as it ends.
+    private func holdLeavingPerson(of userID: String) -> LeavingPerson {
+        let person =
+            if let leavingPerson, leavingPerson.userID == userID { leavingPerson } else {
+                LeavingPerson(userID: userID)
+            }
+        person.holders += 1
+        leavingPerson = person
+        return person
+    }
+
+    /// Hands analytics to whoever signed in, ending the leaving person first when nothing has yet.
+    private func releaseLeavingPerson(to signedInID: String) {
+        guard let leavingPerson, leavingPerson.isEnded || leavingPerson.userID != signedInID else { return }
+        if !leavingPerson.isEnded { resetLeavingPerson() }
+        // The sign-out or deletion that holds the person must not end them again.
+        leavingPerson.isEnded = true
+        self.leavingPerson = nil
+    }
+
+    private func resetLeavingPerson() {
+        // A deletion sends its own event, once it knows the account is gone.
+        if signingOut != nil, !isLeavingDeleted { analytics.send(.signedOut) }
+        analytics.reset()
+    }
+
+    /// Call as a sign-out or deletion that holds `person` ends, however it ends. Catches up with a
+    /// change of Clerk's user the view has not reported, then resets the person when Clerk let go of
+    /// the user and nothing has reset it, as after a failed request that still signed out on this
+    /// device.
+    private func stopLeavingPerson(_ person: LeavingPerson) {
+        if services.account.user?.id != remembered.userID { clerkUserChanged() }
+        person.holders -= 1
+        guard leavingPerson === person, person.holders == 0 else { return }
+        if !person.isEnded, hasClerkLetGo(of: person.userID) { resetLeavingPerson() }
+        leavingPerson = nil
+    }
+
+    private func hasClerkLetGo(of userID: String) -> Bool {
+        services.account.isLoaded && services.account.user?.id != userID
     }
 
     /// Follows Clerk's user: drops the deleted-user mask once Clerk lets go of that user, keeps
@@ -400,7 +495,7 @@ public final class AccountSession {
 
     /// A sign-out that ran meanwhile has reset the person; identifying again would revive it.
     private func mayIdentify(_ userID: String) -> Bool {
-        guard !isSigningOut, !isLeavingDeleted, case .signedIn(userID, confirmed: true) = phase else { return false }
+        guard leavingPerson == nil, case .signedIn(userID, confirmed: true) = phase else { return false }
         return true
     }
 
@@ -442,8 +537,10 @@ public final class AccountSession {
         }
     }
 
-    /// Called by the API client when the API refuses the session twice.
-    public func sessionRejected() {
+    /// Called by the API client when the API refuses the session of `userID` twice. A late refusal of
+    /// a user who left asks nothing of the one who is open.
+    private func sessionRejected(_ userID: String) {
+        guard case .signedIn(userID, _) = phase else { return }
         needsSignIn = true
     }
 
@@ -490,25 +587,96 @@ public final class AccountSession {
     public var settleBeforeLeaving: (@MainActor () async -> Void)?
 
     /// Called with the user's ID once they signed out or their account was deleted, so the app
-    /// drops what else it holds for them. Never called when only the session ended. Set by the app.
+    /// drops what else it holds for them. Never called when only the session ended, or after a
+    /// ``signOut()`` whose request to Clerk failed. Set by the app.
     public var userLeft: (@MainActor (_ userID: String) -> Void)?
 
     /// Syncs, then signs out and deletes this device's copy of the user's catalog. Refuses while
     /// any change or recording is still only on this device, since it would go with the catalog.
+    ///
+    /// A second call for the same session, as from another window, ends as the first does. One for
+    /// someone who signed in before the first call is done waits for it, then signs them out.
     public func signOut() async throws {
         let userID = try confirmedUserID()
-        isSigningOut = true
-        defer { isSigningOut = false }
+        while let running = signingOut {
+            if running.userID == userID, !running.hasEndedSession { return try await running.task.value }
+            // Its failure goes to its own caller.
+            _ = await running.task.result
+            guard isStillSignedIn(userID) else { return }
+            _ = try confirmedUserID()
+        }
+        // Before the task starts, so a sign-in reported first still takes the person over.
+        let person = holdLeavingPerson(of: userID)
+        let task = Task { try await signOut(userID, person: person) }
+        signingOut = (userID, false, task)
+        try await task.value
+    }
+
+    /// Call with `person`, that of `userID`, held.
+    private func signOut(_ userID: String, person: LeavingPerson) async throws {
+        defer {
+            stopLeavingPerson(person)
+            signingOut = nil
+        }
         // Leaving checks the open store for unsent work, so it waits for one still opening.
         await opens[userID]?.task.value
         guard isStillSignedIn(userID) else { return }
-        try await Self.leave(
-            userID: userID, store: store, root: storeRoot, sync: sync, analytics: analytics,
-            settle: { await self.settleBeforeLeaving?() },
-            userLeft: { self.userLeft?($0) },
-            endSession: { try await Clerk.shared.auth.signOut() }
-        )
-        forget()
+        let (store, sync) = (store, sync)
+        let task = Task {
+            var requestFailure: (any Error)?
+            var endsPerson = false
+            try await Self.leave(
+                userID: userID, store: store, root: storeRoot, sync: sync, analytics: analytics,
+                diagnostics: diagnostics,
+                settle: { await self.settleBeforeLeaving?() },
+                removeExports: services.removeExports,
+                // It drops shared items not yet added, which the check for unsent work does not cover.
+                userLeft: { if requestFailure == nil { self.userLeft?($0) } },
+                hasSignedInAgain: { self.phase == .signedIn(userID: userID, confirmed: true) },
+                endsPerson: { endsPerson }, isAccountDeleted: { person.isAccountDeleted },
+                endSession: {
+                    // The request ends the session of whoever is signed in now.
+                    if !self.isAnotherUserSignedIn(than: userID) {
+                        do {
+                            try await self.services.account.signOut()
+                        } catch {
+                            // Clerk can sign out on this device even when its request fails. The folder
+                            // then goes as after any sign-out, but never without a store to check.
+                            guard store != nil, self.hasClerkLetGo(of: userID) else { throw error }
+                            requestFailure = error
+                        }
+                    }
+                    self.signingOut?.hasEndedSession = true
+                    // Someone else's session may have started, and ended, during the request. Their
+                    // sign-in ends the person, and `sessionEnded` would hide the end of their session.
+                    if self.hasClerkLetGo(of: userID) { self.clerkUserChanged() }
+                    self.sessionEnded(for: store)
+                    // A deletion under way ends the person with its own event. If it fails,
+                    // `stopLeavingPerson` ends them.
+                    endsPerson = !person.isEnded && !self.isLeavingDeleted
+                    if endsPerson { person.isEnded = true }
+                }
+            )
+            if let requestFailure { throw requestFailure }
+        }
+        leaving = (userID, task)
+        defer {
+            leaving = nil
+            // The view reports no change when the same user signed in before it saw the sign-out, and
+            // may not have reported a sign-out that then failed. A store that did not open keeps its
+            // failure on screen rather than opening again.
+            if storeFailure == nil { phaseChanged() }
+        }
+        try await task.value
+    }
+
+    /// Lets go of the store being left, which leaving still locks and closes, so whoever signs in
+    /// next gets one opened for them. Keeps what already belongs to them.
+    private func sessionEnded(for left: CrosstuneStore?) {
+        if store === left { closeStore() }
+        needsSignIn = false
+        if case .signedIn(_, confirmed: true) = phase { return }
+        remembered.userID = nil
     }
 
     /// Deletes the account on the API, then this device's copy of it. Unsent changes are lost
@@ -529,21 +697,37 @@ public final class AccountSession {
         )
     }
 
-    private func delete(userID: String, body: Operations.DeleteMeV1MeDelete.Input.Body?) async throws {
+    func delete(userID: String, body: Operations.DeleteMeV1MeDelete.Input.Body?) async throws {
         // Apple's sheet can stay up for as long as the musician leaves it.
         guard isStillSignedIn(userID) else { throw LeaveError.deleteFailed }
         isLeavingDeleted = true
-        defer { isLeavingDeleted = false }
-        let client = client
+        let person = holdLeavingPerson(of: userID)
+        defer {
+            stopLeavingPerson(person)
+            isLeavingDeleted = false
+        }
+        let transport = LostAnswerTransport(base: services.transport)
+        let client = makeClient(for: userID, transport: transport)
         await opens[userID]?.task.value
         guard isStillSignedIn(userID) else { throw LeaveError.deleteFailed }
+        // Read before any further wait, so they are never those of whoever signs in meanwhile.
+        let (store, sync) = (store, sync)
         await settleBeforeLeaving?()
         do {
             try await Self.deleteAndLeave(
                 userID: userID, store: store, root: storeRoot, sync: sync, analytics: analytics,
-                deleteRemote: { try await Self.deleteRemote { try await client.deleteMeV1MeDelete(body: body) } },
+                deleteRemote: {
+                    // Refused here rather than by the client, so the failure says that nothing changed.
+                    guard isStillSignedIn(userID) else { throw LeaveError.deleteFailed }
+                    try await Self.deleteRemote(wasAnswerLost: { transport.wasAnswerLost }) {
+                        try await client.deleteMeV1MeDelete(body: body)
+                    }
+                    person.isAccountDeleted = true
+                },
+                removeExports: services.removeExports,
                 userLeft: { self.userLeft?($0) },
-                endSession: { try await Clerk.shared.auth.signOut() }
+                isAnotherUserSignedIn: { self.isAnotherUserSignedIn(than: userID) },
+                endSession: { try await endDeletedSession(of: person) }
             )
         } catch LeaveError.deleteUnconfirmed {
             throw LeaveError.deleteUnconfirmed
@@ -589,49 +773,84 @@ public final class AccountSession {
         return "Apple did not confirm the account delete: \(failure.domain) \(failure.code)"
     }
 
+    /// Acts on a report that the account is gone in a task of its own: leaving waits out the sync run
+    /// whose request is reporting this.
+    private func startDeletionReport(of userID: String) {
+        deletionReportTask = Task { await accountDeletedElsewhere(userID) }
+    }
+
     /// Another device deleted the account: this one drops its copy as if it had made the
     /// delete, without a request of its own.
-    func accountDeletedElsewhere() async {
-        let userID: String
-        switch Self.deletionReport(phase: phase, isLeavingDeleted: isLeavingDeleted) {
+    ///
+    /// - Parameter userID: The user whose request the API refused, who may no longer be the one the
+    ///   app is open for.
+    func accountDeletedElsewhere(_ userID: String) async {
+        switch Self.deletionReport(of: userID, phase: phase, isLeavingDeleted: isLeavingDeleted) {
         case .ignore:
             return
         case .afterClerkLetGo:
-            if identity.accountDeletedAfterClerkLetGo() { showsDeletedNotice = true }
+            if identity.accountDeletedAfterClerkLetGo(of: userID) { showsDeletedNotice = true }
             return
-        case .leave(let leaving):
-            userID = leaving
+        case .leave:
+            break
         }
         isLeavingDeleted = true
-        defer { isLeavingDeleted = false }
+        let person = holdLeavingPerson(of: userID)
+        defer {
+            stopLeavingPerson(person)
+            isLeavingDeleted = false
+        }
         await opens[userID]?.task.value
         guard isStillSignedIn(userID) else { return }
+        person.isAccountDeleted = true
+        let (store, sync) = (store, sync)
         await settleBeforeLeaving?()
         await Self.forgetDeleted(
             userID: userID, store: store, root: storeRoot, sync: sync, analytics: analytics,
+            removeExports: services.removeExports,
             userLeft: { self.userLeft?($0) },
-            endSession: { try await Clerk.shared.auth.signOut() })
+            isAnotherUserSignedIn: { self.isAnotherUserSignedIn(than: userID) },
+            endSession: { try await endDeletedSession(of: person) })
         finishLeaving(deleted: userID)
+    }
+
+    /// The person ends with the account even when Clerk fails, unless another user's sign-in, which
+    /// ends it, came first.
+    private func endDeletedSession(of person: LeavingPerson) async throws {
+        defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
+        try await services.account.signOut()
     }
 
     /// What a report that the account is gone asks of the session.
     enum DeletionReport: Equatable {
-        /// This device is already deleting or forgetting the account.
+        /// This device is already deleting or forgetting an account, or the report is for someone
+        /// other than the open user.
         case ignore
         /// No user is open, so the report is for one Clerk already let go of, if any.
         case afterClerkLetGo
         /// Drop this device's copy of the open user's account.
-        case leave(userID: String)
+        case leave
     }
 
-    nonisolated static func deletionReport(phase: Phase, isLeavingDeleted: Bool) -> DeletionReport {
+    nonisolated static func deletionReport(of deletedUserID: String, phase: Phase, isLeavingDeleted: Bool)
+        -> DeletionReport
+    {
         guard !isLeavingDeleted else { return .ignore }
         guard case .signedIn(let userID, _) = phase else { return .afterClerkLetGo }
-        return .leave(userID: userID)
+        return userID == deletedUserID ? .leave : .ignore
     }
 
     /// Signed out whether or not Clerk ended its session, since the account it belongs to is gone.
+    /// Another user who signed in meanwhile keeps their store, and has no notice to see.
     private func finishLeaving(deleted userID: String) {
+        guard !isAnotherUserSignedIn(than: userID) else {
+            if store?.userID == userID { closeStore() }
+            return
+        }
+        // Someone else's session may have started and ended meanwhile. Forgetting them first would
+        // hide that end, and their person would never be reset. While Clerk still holds the deleted
+        // user, following it would identify them again.
+        if services.account.user?.id != userID { clerkUserChanged() }
         forget()
         signedOutUserID = userID
         showsDeletedNotice = true
@@ -640,11 +859,27 @@ public final class AccountSession {
     /// Only the status distinguishes a refusal here; the problem body has nothing the musician
     /// needs to see. A documented answer is the API's own, raised before anything committed. A
     /// thrown request, or an undocumented server error such as a gateway's or a 500 that may
-    /// follow Clerk's delete, leaves the outcome unknown.
-    static func deleteRemote(_ send: () async throws -> Operations.DeleteMeV1MeDelete.Output) async throws {
+    /// follow Clerk's delete, leaves the outcome unknown. So does any refusal once `wasAnswerLost` says
+    /// that an earlier attempt of the same request got no such answer.
+    static func deleteRemote(
+        wasAnswerLost: () -> Bool = { false }, _ send: () async throws -> Operations.DeleteMeV1MeDelete.Output
+    ) async throws {
+        do {
+            try await readDeleteAnswer(send)
+        } catch {
+            throw wasAnswerLost() ? LeaveError.deleteUnconfirmed : error
+        }
+    }
+
+    private static func readDeleteAnswer(
+        _ send: () async throws -> Operations.DeleteMeV1MeDelete.Output
+    ) async throws {
         let response: Operations.DeleteMeV1MeDelete.Output
         do {
             response = try await send()
+        } catch let error as ClientError where error.underlyingError is NotSignedIn {
+            // Thrown in place of a first send, or of a resend after the API refused the first.
+            throw LeaveError.deleteFailed
         } catch {
             throw LeaveError.deleteUnconfirmed
         }
@@ -667,7 +902,9 @@ public final class AccountSession {
 
     /// Ends the session, then empties the shared URL cache, deletes export files no hand-off
     /// still reads, and deletes the user's folder. The catalog is private data on a possibly
-    /// shared device, so it goes with the session; if ending the session fails, it stays.
+    /// shared device, so it goes with the session. It stays when `endSession` throws. A sign-out's
+    /// throws only when Clerk's request fails and either Clerk keeps the user or there is no store
+    /// to check.
     ///
     /// `settle` first finishes the writes the app holds back, so none lands after the store
     /// closes. It then syncs and refuses while any edit is still only on this device, since the
@@ -676,11 +913,23 @@ public final class AccountSession {
     ///
     /// The store stays writable while sync stops and the session ends, so the check runs again
     /// after each. An edit that lands while the session ends keeps the folder, signed out, for
-    /// the same account to sync on its next sign-in.
+    /// the same account to sync on its next sign-in. So does a check that fails, which is reported.
+    ///
+    /// `hasSignedInAgain` says whether the same user is back once the session has ended. Their
+    /// folder then stays, and they have not left.
+    ///
+    /// `endsPerson` says, once the session has ended, whether the analytics person is still the
+    /// leaving user's to end: someone else's sign-in or a deletion may have ended it, or will.
+    ///
+    /// `isAccountDeleted` says whether a deletion of the same account may have closed the store. A
+    /// check that fails then still keeps the folder, but is no failure to report.
     static func leave(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
-        settle: () async -> Void = {}, removeExports: () -> Void = ExportWorkFolder.removeLeftovers,
-        userLeft: (String) -> Void = { _ in }, endSession: () async throws -> Void
+        diagnostics: DiagnosticsClient = .noop, settle: () async -> Void = {},
+        removeExports: () -> Void = ExportWorkFolder.removeLeftovers,
+        userLeft: (String) -> Void = { _ in }, hasSignedInAgain: () -> Bool = { false },
+        endsPerson: () -> Bool = { true }, isAccountDeleted: () -> Bool = { false },
+        endSession: () async throws -> Void
     ) async throws {
         await settle()
         if let store {
@@ -696,17 +945,30 @@ public final class AccountSession {
             sync?.resume()
             throw error
         }
-        await sync?.cancelUploads()
         // Only an ended session forgets the person, so a refused sign-out keeps sending as them.
-        analytics.send(.signedOut)
-        analytics.reset()
+        // Before any wait, so it never forgets whoever signs in next.
+        if endsPerson() {
+            analytics.send(.signedOut)
+            analytics.reset()
+        }
+        await sync?.cancelUploads()
         // With writes locked, the store refuses any write still on its way, so the check holds
         // until the folder goes.
         var keepsFolder = false
-        if let store { keepsFolder = (try? await store.lockWritesUnlessUnsent()) != true }
+        if let store {
+            do {
+                keepsFolder = try await !store.lockWritesUnlessUnsent()
+            } catch {
+                keepsFolder = true
+                if !isAccountDeleted() { diagnostics.report(FolderCheckFailure(error), area: .account) }
+            }
+        }
+        // Nothing below waits, so no one can sign in between this check and the delete.
+        let isBack = hasSignedInAgain()
         try? store?.close()
         URLCache.shared.removeAllCachedResponses()
         removeExports()
+        guard !isBack else { return }
         // The session has ended, so the user has left even when the folder below fails to go.
         userLeft(userID)
         if !keepsFolder { try CrosstuneStore.delete(userID: userID, root: root) }
@@ -714,9 +976,12 @@ public final class AccountSession {
 
     /// Throws the ``LeaveError`` for the first kind of work still only on this device.
     private static func refuseUnsent(in store: CrosstuneStore) async throws {
-        if try await store.pendingEditCount() > 0 { throw LeaveError.unsyncedChanges }
-        if try await store.notUploadedRecordingCount() > 0 { throw LeaveError.unuploadedRecordings }
-        if try await store.notUploadedScanCount() > 0 { throw LeaveError.unuploadedScans }
+        switch try await store.unsentWork() {
+        case .recordings: throw LeaveError.unuploadedRecordings
+        case .scans: throw LeaveError.unuploadedScans
+        case .edits: throw LeaveError.unsyncedChanges
+        case nil: return
+        }
     }
 
     /// Deletes the account remotely, then this device's folder regardless of whether ending the
@@ -726,7 +991,8 @@ public final class AccountSession {
     static func deleteAndLeave(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
         deleteRemote: () async throws -> Void, removeExports: () -> Void = ExportWorkFolder.removeLeftovers,
-        userLeft: (String) -> Void = { _ in }, endSession: () async throws -> Void
+        userLeft: (String) -> Void = { _ in }, isAnotherUserSignedIn: () -> Bool = { false },
+        endSession: () async throws -> Void
     ) async throws {
         await sync?.stop()
         // Starts uploading the user's queued events before the request without waiting for it.
@@ -740,7 +1006,7 @@ public final class AccountSession {
         }
         await dropDeleted(
             userID: userID, store: store, root: root, sync: sync, analytics: analytics, removeExports: removeExports,
-            userLeft: userLeft, endSession: endSession)
+            userLeft: userLeft, isAnotherUserSignedIn: isAnotherUserSignedIn, endSession: endSession)
     }
 
     /// Stops syncing, then drops this device's copy of an account another device deleted. It
@@ -748,23 +1014,29 @@ public final class AccountSession {
     static func forgetDeleted(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
         removeExports: () -> Void = ExportWorkFolder.removeLeftovers, userLeft: (String) -> Void = { _ in },
-        endSession: () async throws -> Void
+        isAnotherUserSignedIn: () -> Bool = { false }, endSession: () async throws -> Void
     ) async {
         await sync?.stop()
         await dropDeleted(
             userID: userID, store: store, root: root, sync: sync, analytics: analytics, removeExports: removeExports,
-            userLeft: userLeft, endSession: endSession)
+            userLeft: userLeft, isAnotherUserSignedIn: isAnotherUserSignedIn, endSession: endSession)
     }
 
+    /// Clerk can let go of a deleted user by itself, so another may have signed in. Their session
+    /// and their analytics person stay: their sign-in has already ended the deleted user's person.
     private static func dropDeleted(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
-        removeExports: () -> Void, userLeft: (String) -> Void, endSession: () async throws -> Void
+        removeExports: () -> Void, userLeft: (String) -> Void, isAnotherUserSignedIn: () -> Bool,
+        endSession: () async throws -> Void
     ) async {
-        try? await endSession()
+        if !isAnotherUserSignedIn() { try? await endSession() }
+        // Before any wait, so it never forgets whoever signs in next.
+        if !isAnotherUserSignedIn() {
+            // Reset first, so the event goes out unidentified rather than recreating the person.
+            analytics.reset()
+            analytics.send(.accountDeleted)
+        }
         await sync?.cancelUploads()
-        // Reset first, so the event goes out unidentified rather than recreating the person.
-        analytics.reset()
-        analytics.send(.accountDeleted)
         try? store?.close()
         URLCache.shared.removeAllCachedResponses()
         removeExports()
@@ -784,14 +1056,28 @@ public final class AccountSession {
         return current == userID
     }
 
+    /// Whether someone other than `userID` is signed in, so what the app holds for whoever is
+    /// signed in is not dropped when `userID` leaves.
+    public func isAnotherUserSignedIn(than userID: String) -> Bool {
+        guard case .signedIn(let current, _) = phase else { return false }
+        return current != userID
+    }
+
     private func forget() {
         closeStore()
         remembered.userID = nil
         needsSignIn = false
     }
 
-    /// Stops syncing at once, since the next request would carry whichever user's token Clerk
-    /// holds by then, and closes the store once the run in flight has ended.
+    /// The sign-out of `userID` under way, if any.
+    private func leavingTask(for userID: String) -> Task<Void, any Error>? {
+        leaving?.userID == userID ? leaving?.task : nil
+    }
+
+    /// Stops syncing at once, since the API client refuses every later request once Clerk holds
+    /// another user's token or none, and closes the store once the run in flight has ended. A store its user is
+    /// signing out of stays open until leaving has checked it for unsent work: a closed store
+    /// cannot be checked, and an unchecked folder is never deleted.
     private func closeStore() {
         let (sync, store) = (self.sync, self.store)
         sync?.shutDown()
@@ -800,7 +1086,10 @@ public final class AccountSession {
         storeFailure = nil
         guard let store else { return }
         let userID = store.userID
+        let leaving = leavingTask(for: userID)
         closing[userID] = Task { [weak self] in
+            // Its failure goes to the caller of `signOut()`.
+            _ = await leaving?.result
             await sync?.finished()
             try? store.close()
             self?.closing[userID] = nil
@@ -808,16 +1097,19 @@ public final class AccountSession {
     }
 
     /// Opens the user's store off the main actor, first waiting out their previous one if it is
-    /// still closing or an earlier open of it is still under way. Migrations and the folder scan
-    /// can take a while on a large catalog, so the main actor never waits on them.
+    /// still closing, an earlier open of it is still under way, or a sign-out may still delete its
+    /// folder. Migrations and the folder scan can take a while on a large catalog, so the main actor
+    /// never waits on them.
     private func openStore(for userID: String) {
         let previous = [closing[userID], opens[userID]?.task].compactMap(\.self)
+        let leaving = leavingTask(for: userID)
         let root = storeRoot
         let diagnostics = diagnostics
         opening = userID
         openCount += 1
         let number = openCount
         let task = Task { [weak self] in
+            _ = await leaving?.result
             for earlier in previous { await earlier.value }
             guard self?.wantsStore(for: userID) == true else {
                 self?.finishOpen(userID, number: number)
@@ -870,7 +1162,8 @@ public final class AccountSession {
         let engine = SyncEngine(
             store: opened,
             api: LiveSyncAPI(
-                client: client, tokenClient: .tokenConfirm(origin: apiOrigin), storageOrigin: storageOrigin),
+                client: makeClient(for: opened.userID), tokenClient: .tokenConfirm(origin: apiOrigin),
+                storageOrigin: storageOrigin),
             uploads: uploads,
             isOffline: { [weak self] in self?.isOffline ?? true }, holdBackgroundTime: holdBackgroundTime,
             analytics: analytics, diagnostics: diagnostics)
@@ -954,6 +1247,21 @@ public final class AccountSession {
         }
         guard graceElapsed else { return .loading }
         return rememberedUserID.map { .signedIn(userID: $0, confirmed: false) } ?? .signedOut
+    }
+}
+
+/// Why sign-out could not check a user's folder for unsent work, as crash reporting gets it. Only
+/// the error's domain and code: its description can hold SQL, a path with the user's ID, or a value
+/// from a row.
+struct FolderCheckFailure: Error, Equatable {
+    let domain: String
+    let code: Int
+}
+
+extension FolderCheckFailure {
+    init(_ error: any Error) {
+        let failure = error as NSError
+        self.init(domain: failure.domain, code: failure.code)
     }
 }
 

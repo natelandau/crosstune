@@ -39,9 +39,10 @@ enum ListsPlayability {
     /// The report for each list with a tune that plays, by list id. A list missing here offers no
     /// Play. Empty until `snapshot` and `fullTracks` have read, so a count never flashes a
     /// subscription skip, and while `canStart` is false: a recording is under way, or no playlist player
-    /// is there. `recordingsPlay` false plays no recording, as on a free plan.
+    /// is there. Only recordings that `playing` plays count.
     static func reports(
-        _ snapshot: Snapshot?, canStart: Bool, fullTracks: Bool?, online: Bool, recordingsPlay: Bool = true
+        _ snapshot: Snapshot?, canStart: Bool, fullTracks: Bool?, online: Bool,
+        playing: PlayingRecordings = .unknown
     ) -> [String: PlaylistReport] {
         guard let snapshot, let fullTracks, canStart else { return [:] }
         var reports: [String: PlaylistReport] = [:]
@@ -49,7 +50,7 @@ enum ListsPlayability {
             let shown = contents.entries.shown(showArchived: snapshot.showArchived)
             let report = playlistReport(
                 entries: shown.map { $0.playlistEntry(online: online) }, playFirst: snapshot.playFirst,
-                fullTracks: fullTracks, online: online, recordingsPlay: recordingsPlay)
+                fullTracks: fullTracks, online: online, playing: playing)
             if !report.playable.isEmpty { reports[contents.list.id] = report }
         }
         return reports
@@ -77,9 +78,9 @@ enum ListStartOutcome {
 extension ListPlayback {
     /// Plays list `listID` as Play and Shuffle on the Lists screen do, from tune `tuneID` when
     /// the list holds it, else from the top. Use it where the list's playability is not already
-    /// read, as for a widget tap. `recordingsPlay` false plays no recording, as on a free plan.
+    /// read, as for a widget tap. Only recordings that `playing` plays count.
     func start(
-        listID: String, from store: CrosstuneStore, online: Bool, appleMusic: AppleMusic?, recordingsPlay: Bool,
+        listID: String, from store: CrosstuneStore, online: Bool, appleMusic: AppleMusic?, playing: PlayingRecordings,
         shuffled: Bool, at tuneID: String?
     ) async throws -> ListStartOutcome {
         let settings = settingsID(clerkUserID: store.userID)
@@ -89,7 +90,7 @@ extension ListPlayback {
         guard let contents = snapshot.lists.first else { return .listGone }
         let fullTracks = online ? await appleMusic?.access.current() == .fullTracks : false
         let reports = ListsPlayability.reports(
-            snapshot, canStart: true, fullTracks: fullTracks, online: online, recordingsPlay: recordingsPlay)
+            snapshot, canStart: true, fullTracks: fullTracks, online: online, playing: playing)
         guard let report = reports[listID] else { return .nothingPlays }
         start(listID: listID, name: contents.list.name, report: report, shuffled: shuffled, at: tuneID)
         return .started

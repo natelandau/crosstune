@@ -3,9 +3,11 @@ import CrosstuneStore
 import SwiftUI
 
 /// The Account page's Plan group: which plan the account is on, as a row that opens the Plan
-/// sheet, and its storage against the plan's quota. Nothing shows while the plan is unknown.
+/// sheet, and its storage against the plan's quota. A free account's row counts its recordings.
+/// Nothing shows while the plan is unknown.
 struct PlanSection: View {
     let plan: Plan
+    let playing: PlayingRecordings
     let storage: StorageUsage?
 
     @Environment(\.premium) private var premium
@@ -13,7 +15,7 @@ struct PlanSection: View {
     /// What VoiceOver adds to the plan row, which opens the plan rather than changing it here.
     nonisolated static let hint = PlanText.seePlan
 
-    /// Opens the Plan sheet, which shows purchase options to a free or trial account and confirms a Premium one.
+    /// Opens the Plan sheet, which shows purchase options to a free account and confirms a Premium one.
     static func open(_ premium: PremiumPresenter?) {
         premium?.present(.plan, from: .planGroup)
     }
@@ -33,7 +35,18 @@ struct PlanSection: View {
         #endif
     }
 
-    #if !os(macOS)
+    #if os(macOS)
+        /// Starts each sentence of `text` on its own line, so a string the web shares needs no
+        /// line break of its own.
+        private static func sentencePerLine(_ text: String) -> String {
+            var sentences: [String] = []
+            // The system finds the sentences, so a period inside a number or a size ends none.
+            text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
+                if let sentence { sentences.append(sentence.trimmingCharacters(in: .whitespaces)) }
+            }
+            return sentences.joined(separator: "\n")
+        }
+    #else
         @ViewBuilder private var phoneBody: some View {
             if let name = PlanText.name(plan) {
                 Section {
@@ -43,42 +56,33 @@ struct PlanSection: View {
                     }
                 } header: {
                     SettingsHelp(
-                        plan.kind == .free ? PlanText.freeHelp : nil,
-                        title: PlanText.group)
+                        plan.recordingLimit.map(PlanText.freeHelp), title: PlanText.group)
                 }
             }
         }
     #endif
 
-    /// A trial's row counts days against the clock; every other row is static.
-    @ViewBuilder private func planRow(_ name: String) -> some View {
-        if plan.isTrial {
-            TimelineView(.everyMinute) { context in
-                row(name, detail: PlanText.detail(plan, now: context.date))
-            }
-        } else {
-            row(name, detail: PlanText.detail(plan, now: .now))
-        }
-    }
-
     private func openPlan() {
         Self.open(premium)
     }
 
-    private func row(_ name: String, detail: String?) -> some View {
+    private func planRow(_ name: String) -> some View {
+        let detail = PlanText.detail(plan, playing: playing, now: .now)
         #if os(macOS)
-            MacSettingsLinkRow(value: detail, hint: Self.hint, action: openPlan) {
+            return MacSettingsLinkRow(value: detail, hint: Self.hint, action: openPlan) {
                 if plan.kind == .premium {
                     Badge(name, kind: .brand)
                 } else {
                     Text(name)
                 }
-                if plan.kind == .free {
-                    Text(PlanText.freeHelp)
+                if let limit = plan.recordingLimit {
+                    let help = PlanText.freeHelp(limit)
+                    Text(Self.sentencePerLine(help))
+                        .accessibilityLabel(help)
                 }
             }
         #else
-            SettingsFieldRow(title: name, value: detail ?? "", hint: Self.hint) { Self.open(premium) }
+            return SettingsFieldRow(title: name, value: detail ?? "", hint: Self.hint) { Self.open(premium) }
         #endif
     }
 }

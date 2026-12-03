@@ -50,7 +50,6 @@ public struct TuneScreen: View {
 
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
-    @Environment(\.plan) private var plan
     @Environment(\.inPadSplit) private var inPadSplit
     @Environment(\.heldDraftChanged) private var heldDraftChanged
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -104,7 +103,6 @@ public struct TuneScreen: View {
         }
         .task(id: tuneID) { load() }
         .onChange(of: held, initial: true) { heldDraftChanged?(held) }
-        .onChange(of: plan.map(ObjectIdentifier.init), initial: true) { followPlan() }
     }
 
     private var heldPage: some View {
@@ -176,14 +174,8 @@ public struct TuneScreen: View {
             arriving = nil
             return
         }
-        let next = TuneModel(store: store, tuneID: tuneID, analytics: analytics, plan: plan)
+        let next = TuneModel(store: store, tuneID: tuneID, analytics: analytics)
         if holdsPage { arriving = next } else { model = next }
-    }
-
-    /// The plan is replaced when the account changes, which may come after the model was made.
-    private func followPlan() {
-        model?.scans.plan = plan
-        arriving?.scans.plan = plan
     }
 }
 
@@ -539,15 +531,16 @@ struct TuneMediaRows: View {
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
+    @Environment(RecordingPlaces.self) private var places: RecordingPlaces?
     @Environment(\.openURL) private var openURL
     @Environment(\.premium) private var premium
     @Environment(\.plan) private var plan
-    /// Whether a free plan's recordings line is open to the rows below it, for this visit only.
+    /// Whether the recordings line is open to the rows below it, for this visit only.
     @State private var showsRecordings = false
     @State private var deleting: RecordingView?
 
     var body: some View {
-        let collapses = !plan.recordingsPlay && !detail.recordings.isEmpty
+        let collapses = Self.collapses(detail.recordings, playing: plan.playing.keeping(loadedIn: player))
         #if os(macOS)
             if blocksPlay(showsRecordings: !collapses || showsRecordings) {
                 Text(MediaText.stopRecordingToPlay)
@@ -561,11 +554,11 @@ struct TuneMediaRows: View {
         if !collapses || showsRecordings {
             #if os(macOS)
                 ForEach(detail.recordings) { recording in
-                    recordingRow(recording)
+                    recordingRow(recording, underLine: collapses)
                 }
             #else
                 SwipeRows(data: detail.recordings, rowGap: TunePageColumn.mediaRowGap) { recording in
-                    recordingRow(recording)
+                    recordingRow(recording, underLine: collapses)
                 }
             #endif
         }
@@ -597,14 +590,14 @@ struct TuneMediaRows: View {
         }
     #endif
 
-    private func recordingRow(_ entry: TuneRecording) -> some View {
+    private func recordingRow(_ entry: TuneRecording, underLine: Bool) -> some View {
         let view = RecordingView(
             recording: entry.recording, file: entry.file, tuneID: detail.tune.id, tuneTitle: detail.tune.title,
             holdsSplitAudio: entry.holdsSplitAudio)
         // The screen's own title above already names the tune.
         let pinned = detail.userTune.playRecordingID == view.id
         return HStack {
-            Self.item(view, uploadLimits: detail.uploadLimits) { kind in retry(view.id, kind) }
+            Self.item(view, underLine: underLine, uploadLimits: detail.uploadLimits) { kind in retry(view.id, kind) }
             if pinned { PinnedMark() }
         }
         .newRecordingHighlight(view.id)
@@ -620,13 +613,21 @@ struct TuneMediaRows: View {
         Task { await model.deleteRecording(view.recording) }
     }
 
-    /// A recording's row on the page. A free plan shows it only under the recordings line, so
-    /// a press on its slot is reported as coming from the line.
+    /// Whether the tune's recordings fold into one line, which they do only when the plan holds all
+    /// of them back.
+    static func collapses(_ recordings: [TuneRecording], playing: PlayingRecordings) -> Bool {
+        !recordings.isEmpty && recordings.allSatisfy { playing.holdsBack($0.id) }
+    }
+
+    /// A recording's row on the page. A press the plan holds back is reported as coming from the
+    /// recordings line for a row under it.
     static func item(
-        _ view: RecordingView, uploadLimits: StorageUsage?, onRetry: @escaping (RecordingText.Retry) -> Void
+        _ view: RecordingView, underLine: Bool, uploadLimits: StorageUsage?,
+        onRetry: @escaping (RecordingText.Retry) -> Void
     ) -> RecordingItem {
         RecordingItem(
-            view: view, source: .tune, tuneNamedAbove: true, uploadLimits: uploadLimits, premiumEntry: .recordingsLine,
+            view: view, source: .tune, tuneNamedAbove: true, uploadLimits: uploadLimits,
+            premiumEntry: underLine ? .recordingsLine : .recordingRow,
             onRetry: onRetry)
     }
 
@@ -647,8 +648,8 @@ struct TuneMediaRows: View {
         let addToRecordings: (() -> Void)? =
             canAddToRecordings(link: link, recordings: detail.recordings.map(\.recording))
             ? {
-                guard premium?.gate(.recordings, from: .addToRecordings) ?? true else { return }
-                Task { await model.addRecordingFromLink(link.id) }
+                guard premium?.gateAddition(from: .addToRecordings) != true else { return }
+                Task { await model.addRecordingFromLink(link.id, places: places) }
             } : nil
         return HStack {
             MediaRow(link: row) { tap in

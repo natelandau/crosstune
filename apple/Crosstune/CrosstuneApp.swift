@@ -34,8 +34,6 @@ struct CrosstuneApp: App {
     @State private var deviceLocation = DeviceLocationProvider()
     /// The open store's plan, made again for each store so another account starts unknown.
     @State private var plan: PlanModel?
-    /// Which window shows the plan notices, made again with each store's plan.
-    @State private var noticeClaim: NoticeClaim?
     @State private var reviewPrompt: ReviewPrompt
     /// Which window shows the update prompt.
     @State private var updatePromptClaim = UpdatePromptClaim()
@@ -114,9 +112,10 @@ struct CrosstuneApp: App {
             let controls = widgets.controls(listPlayback: listPlayback, recorders: recorders)
             AppDependencyManager.shared.add(dependency: controls as any RecordingControl)
             AppDependencyManager.shared.add(dependency: controls as any WidgetPlaybackControl)
-            session.userLeft = { [shareHost, widgets] in
-                shareHost.userLeft($0)
-                widgets.userLeft()
+            session.userLeft = { [shareHost, widgets, weak session] userID in
+                shareHost.userLeft(userID)
+                // The pages are not kept per user, so they can be the next user's by now.
+                if session?.isAnotherUserSignedIn(than: userID) != true { widgets.userLeft() }
             }
             _shareHost = State(initialValue: shareHost)
         #endif
@@ -128,7 +127,6 @@ struct CrosstuneApp: App {
                 .environment(\.analytics, analytics)
                 .environment(\.diagnostics, diagnostics)
                 .environment(\.plan, plan)
-                .environment(\.noticeClaim, noticeClaim)
                 .environment(\.reviewPrompt, reviewPrompt)
                 .environment(\.updatePromptClaim, updatePromptClaim)
                 .environment(\.purchases, purchases)
@@ -162,7 +160,7 @@ struct CrosstuneApp: App {
                 reviewPrompt.leftForeground()
             }
             if scenePhase == .active {
-                // A trial may have ended while the app was away.
+                // A grant may have ended while the app was away.
                 plan?.judgeAgain()
                 reviewPrompt.opened()
                 #if os(iOS)
@@ -171,14 +169,13 @@ struct CrosstuneApp: App {
             }
         }
         .onChange(of: session.store?.userID, initial: true) { oldUserID, _ in
-            let bound = StorePlan.bind(session.store, player: player, purchases: purchases)
-            plan = bound.plan
-            noticeClaim = bound.noticeClaim
+            let plan = StorePlan.bind(session.store, player: player, purchases: purchases)
+            self.plan = plan
             #if os(iOS)
                 shareHost.storeChanged(session.store)
                 widgets.storeChanged(
                     from: oldUserID, to: session.store, shareHost: shareHost, recorders: recorders,
-                    listPlayback: listPlayback, plan: bound.plan)
+                    listPlayback: listPlayback, plan: plan)
             #endif
         }
         #if os(iOS)

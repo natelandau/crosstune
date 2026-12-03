@@ -8,7 +8,7 @@ import SwiftUI
 /// The words a recording's row editors show.
 public enum RecordingEditorText {
     public static let nameLabel = "Recording name"
-    public static let placeholder = "Jam at Tom’s, take 2, …"
+    public static let placeholder = "Jam at Tom’s, recording 2, …"
     public static let year = "Year"
     public static let month = "Month"
     public static let day = "Day"

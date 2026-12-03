@@ -21,7 +21,7 @@ public enum SyncCaseDatabase {
             for row in rows { try caseTable(table).insert(row, writer.db) }
         }
         try SharedCaseOutboxEntry.enqueue(local.outbox, in: writer.db)
-        try writer.keepLocalUntilSubscribed(local.localOnly ?? [])
+        try writer.addLocalOnlyRows(local.localOnly ?? [])
         try writer.holdForRevival(local.revivalHolds ?? [])
         try seedKeptRows(local.revivalKeptRows ?? [], in: writer.db)
         try writer.setMeta(.pullCursor, to: local.pullCursor)

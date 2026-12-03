@@ -70,8 +70,13 @@ final class ChannelSetting {
         #expect(recorder.levelCount == 4 * InputLevels.perSecond)
 
         await recorder.stop()
-        await recorder.start(tuneID: nil)
+        #expect(recorder.levels.isEmpty)
         #expect(recorder.levelCount == 0)
+
+        await recorder.start(tuneID: nil)
+        try input.play(seconds: 1)
+        #expect(recorder.levels.count == InputLevels.perSecond)
+        #expect(recorder.levelCount == InputLevels.perSecond)
     }
 
     @Test func stoppingSavesTheRecordingUnderItsTune() async throws {

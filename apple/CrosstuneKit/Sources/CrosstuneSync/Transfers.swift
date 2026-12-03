@@ -12,7 +12,8 @@ private let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "tra
 /// Also the single download a play asks for.
 ///
 /// Every request is preceded by `checkStopped`, so a pass on an engine that has stopped for a
-/// sign-out never sends the next user's token on the previous user's behalf.
+/// sign-out ends there, rather than recording a failure for each file whose request the API client
+/// refuses.
 @MainActor
 struct Transfers {
     let store: CrosstuneStore
@@ -20,38 +21,29 @@ struct Transfers {
     let checkStopped: @MainActor () throws -> Void
     /// Sends each recording's upload and token confirm as tasks that outlive the app.
     let uploads: any RecordingUploadTransport
-    /// The clock the plan is judged by.
-    var now: @MainActor () -> Date = Date.init
     var downloadRetries = DownloadRetries()
     var analytics = AnalyticsClient.noop
     var diagnostics = DiagnosticsClient.noop
 
-    /// What one upload pass leaves for the transfer loop.
-    struct UploadPassResult {
-        /// The first transient failure of a file, nil when every file settled, so the run can
-        /// still fail.
-        var firstError: (any Error)?
-        /// The earliest time a file's backoff ends, so the loop runs again then. Nil when no
-        /// file waits out a backoff.
-        var nextAttemptAt: Timestamp?
-    }
+    /// The states of a file an upload pass still has to send.
+    nonisolated private static let waitingStates: [LocalFileState] = [.captured, .blockedQuota, .uploading]
 
     /// Hands every file waiting to go to the upload session, and starts again a hand-off whose
     /// task has ended. A file's own transient failure does not stop the rest. A stop or an auth
-    /// failure ends the pass at once. While the plan is free nothing is sent, and a plan refusal
-    /// ends only this pass's uploads; either way the files keep their state.
+    /// failure ends the pass at once. A file waits for the server to accept its recording, whatever
+    /// the plan, since the server enforces the storage a plan gives.
     func uploadPass() async throws -> UploadPassResult {
         // Before the quota skip below, so a blocked file whose recording was deleted elsewhere is
         // cleaned up instead of being skipped forever by the usage check.
         try await dropTombstonedFiles()
-        guard try await store.plan(at: now()).recordingsPlay else { return UploadPassResult() }
+        try await settleRefusedUploads()
 
         // Listed before the files are read: a task that finishes in between has written its
         // result to the row by the time the row is read, or is still in this list.
         let running = await uploads.runningRecordingIDs(userID: userID)
-        let waiting: [LocalFileState] = [.captured, .blockedQuota, .uploading]
         let (files, rows, handedOff) = try await store.read { db in
-            let files = try RecordingFile.filter(waiting.contains(RecordingFile.CodingKeys.localState)).fetchAll(db)
+            let files = try RecordingFile.filter(Self.waitingStates.contains(RecordingFile.CodingKeys.localState))
+                .fetchAll(db)
             let rows = try Recording.fetchAll(db, keys: files.map(\.id))
             let handedOff = try String.fetchSet(
                 db,
@@ -73,12 +65,13 @@ struct Transfers {
         if !cancelled.isEmpty { await uploads.cancel(recordingIDs: cancelled, userID: userID) }
         var firstError: (any Error)?
         for file in files {
-            // A file kept while its recording's delete waits for the server sends nothing.
-            if rows[file.id]?.deletedAt != nil { continue }
+            // A file kept while its recording's delete waits for the server sends nothing, and the
+            // server gives a slot only to a recording it has accepted.
+            guard let row = rows[file.id], row.deletedAt == nil, row.serverSeq > 0 else { continue }
             do {
                 if let handoff = file.handoff {
                     let settlement = try await settleHandoff(
-                        file, handoff, running: running, row: rows[file.id], now: now)
+                        file, handoff, running: running, row: row, now: now)
                     if case .waits(let failure) = settlement {
                         // Not thrown: a recorded failure is one file's, never a reason to end the pass.
                         firstError = firstError ?? failure
@@ -94,19 +87,41 @@ struct Transfers {
                 }
                 if let next = file.nextAttemptAt, next > now { continue }
                 // Held until a split replaces it with pieces the server accepts.
-                if let row = rows[file.id], RecordingLimits.mustSplitToUpload(row, file: file, uploadLimits: storage) {
-                    continue
-                }
+                if RecordingLimits.mustSplitToUpload(row, file: file, uploadLimits: storage) { continue }
                 try await uploadOne(file.id)
-            } catch is RefusedByPlan {
-                // Every later recording would draw the same refusal.
-                break
             } catch {
                 if endsThePass(error) { throw error }
                 firstError = firstError ?? error
             }
         }
         return UploadPassResult(firstError: firstError, nextAttemptAt: try await earliestBackoffEnd(after: now))
+    }
+
+    /// Marks the file of every recording the server refused outright as a failed upload, which keeps
+    /// its audio and offers Retry. With no change queued and no row on the server, nothing else would
+    /// ever send it.
+    private func settleRefusedUploads() async throws {
+        // Read first so a pass with none never takes the write lock.
+        guard try await store.read({ db in try !Self.refusedRecordings(db).isEmpty }) else { return }
+        let refused = try await store.write { writer in
+            let refused = try Self.refusedRecordings(writer.db)
+            for row in refused { try writer.updateFile(row.id) { $0.leaveRetryLoop(.failedUpload) } }
+            return refused
+        }
+        for row in refused { analytics.send(.uploadFailed(reason: .other, origin: RecordingOrigin(row))) }
+    }
+
+    /// The live recordings with a file waiting to upload that the server has not accepted and that
+    /// have no change queued.
+    nonisolated private static func refusedRecordings(_ db: Database) throws -> [Recording] {
+        let waiting = RecordingFile.filter(waitingStates.contains(RecordingFile.CodingKeys.localState))
+            .select(RecordingFile.CodingKeys.id)
+        let queued = OutboxEntry.filter(OutboxEntry.CodingKeys.tableName == SyncTable.recordings.rawValue)
+            .select(OutboxEntry.CodingKeys.rowID)
+        return try Recording.filter(
+            Recording.CodingKeys.deletedAt == nil && Recording.CodingKeys.serverSeq == 0
+                && waiting.contains(Recording.CodingKeys.id) && !queued.contains(Recording.CodingKeys.id)
+        ).fetchAll(db)
     }
 
     /// Start again, or take back, a file the pass finds handed off. The pass has already
@@ -151,11 +166,7 @@ struct Transfers {
             guard let file = try RecordingFile.fetchOne(db, key: id), let fileName = file.fileName,
                 let row = try Recording.fetchOne(db, key: id)
             else { return nil }
-            let queued =
-                try OutboxEntry.filter(
-                    OutboxEntry.CodingKeys.tableName == SyncTable.recordings.rawValue
-                        && OutboxEntry.CodingKeys.rowID == id
-                ).fetchCount(db) > 0
+            let queued = try OutboxEntry.isQueued(db, table: .recordings, rowID: id)
             return (file, fileName, row, queued)
         }
         // A tombstone that lands mid-pass is settled by the next pass's dropTombstonedFiles.
@@ -174,7 +185,6 @@ struct Transfers {
             diagnostics.report(MissingAudio(), area: .upload)
             return
         }
-        try await setFileState(id, .uploading)
         let contentType = baseContentType(file.contentType)
 
         let slot: UploadSlot
@@ -185,10 +195,9 @@ struct Transfers {
         } catch let stop as RunStopped {
             throw stop
         } catch {
-            if isPlanRefusal(error) {
-                try await restore(file)
-                throw RefusedByPlan()
-            }
+            // The server answers this while the account has no room. The file waits as it is, and the
+            // rest still go.
+            if isPlanRefusal(error) { return }
             if let refusal = underlying(error) as? APIStatusError {
                 if refusal.problemType == quotaProblem {
                     try await settleUpload(id, .blockedQuota, error: refusal.message)
@@ -204,7 +213,7 @@ struct Transfers {
                 case 404:
                     // The server has no live row for this recording; pushing it again gives the
                     // slot request one.
-                    try await requeueRecording(id)
+                    try await requeueRecording(id, after: error)
                     return
                 case _ where refusesTheRequestItself(refusal):
                     try await settleUpload(id, .failedUpload, error: refusal.message)
@@ -225,10 +234,7 @@ struct Transfers {
         let handedOff = try await store.write { writer -> Bool in
             // A background task sends a hand-off without reading the row, so a delete made while
             // the slot was requested stops the upload here.
-            guard try Recording.fetchOne(writer.db, key: id)?.deletedAt == nil else {
-                try writer.updateFile(id) { $0.localState = .captured }
-                return false
-            }
+            guard try Recording.fetchOne(writer.db, key: id)?.deletedAt == nil else { return false }
             try writer.updateFile(id) { stored in
                 stored.handoff = handoff
                 stored.localState = .uploading
@@ -243,17 +249,6 @@ struct Transfers {
         // A stop during the write leaves a hand-off with no task, which the next pass starts.
         try checkStopped()
         uploads.startPut(tag(id, .put, handoff), file: url, contentType: contentType)
-    }
-
-    /// Puts a file back as it was before this attempt, so a refusal the plan lifts costs it no
-    /// try and no message.
-    private func restore(_ file: RecordingFile) async throws {
-        try await store.write { writer in
-            try writer.updateFile(file.id) { stored in
-                stored.localState = file.localState
-                stored.error = file.error
-            }
-        }
     }
 
     /// Reports the limit at the storage use the usage shows. Without it nothing is sent, since
@@ -289,14 +284,16 @@ struct Transfers {
         }
     }
 
-    /// Queues the recording row again with a fresh time and puts its file back in the upload
-    /// queue.
-    private func requeueRecording(_ id: String) async throws {
+    /// Queues the recording row again with a fresh time, and its file after a backoff: the server
+    /// can refuse the row again, and each queued row starts a sync that would ask for a slot at once.
+    private func requeueRecording(_ id: String, after error: any Error) async throws {
+        let message = transferMessage(error)
         try await store.write { writer in
+            let now = Timestamp.now
             if let row = try Recording.fetchOne(writer.db, key: id), row.deletedAt == nil {
                 try writer.put(row)
             }
-            try writer.updateFile(id) { $0.leaveRetryLoop(.captured) }
+            try writer.updateFile(id, at: now) { file in file.scheduleRetry(at: now, error: message) }
         }
     }
 

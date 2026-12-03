@@ -166,22 +166,28 @@ extension PlayerModel {
         }
     }
 
-    /// Lets go of a loaded item whose row is gone: a queue moves on to its next track, and
-    /// otherwise the player closes.
+    /// Lets go of a loaded item whose row is gone or that the plan stops: a queue moves on to its
+    /// next track, and otherwise the player closes.
     func dropGoneItem() {
         if queuedNowPlaying != nil {
-            queuedItemCannotPlay()
+            queuedItemCannotPlay(wasPaused: isLoadedPaused)
         } else {
             close()
         }
     }
 
+    /// Whether the loaded item is ready and paused. One still loading or being decided is not.
+    var isLoadedPaused: Bool {
+        (recordingAudio == .loaded || linkAudio == .native) && transport?.isPlaying != true
+    }
+
     /// Closes the queued item, which cannot play here, and tells the queue. The queue stays
     /// attached, with its session held, for the track it picks next, which the player shows as
-    /// it was: in full or not.
-    func queuedItemCannotPlay() {
+    /// it was: in full or not. `wasPaused` is for an item that had loaded; one that failed to load
+    /// was never paused.
+    func queuedItemCannotPlay(wasPaused: Bool = false) {
         unloadItem(keepsExpansion: queue != nil)
-        queue?.playerCouldNotPlay()
+        queue?.playerCouldNotPlay(wasPaused: wasPaused)
     }
 
     /// Ends the decision with the link's embed, in full unless `expanding` is false.

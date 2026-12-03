@@ -256,11 +256,17 @@ extension StoreWriter {
     }
 
     /// Puts a file that failed to upload, or keeps failing, back at the front of the queue. The
-    /// next transfer pass sends it.
+    /// next transfer pass sends it. A recording the server refused is queued again first, since its
+    /// file needs the row there.
     public func retryUpload(_ recordingID: String, at time: Timestamp = .now) throws {
         guard var file = try RecordingFile.fetchOne(db, key: recordingID),
             file.localState == .failedUpload || file.localState == .captured
         else { return }
+        if let recording = try Recording.fetchOne(db, key: recordingID), recording.deletedAt == nil,
+            recording.serverSeq == 0, try !OutboxEntry.isQueued(db, table: .recordings, rowID: recordingID)
+        {
+            try put(recording, at: time)
+        }
         file.leaveRetryLoop(.captured)
         file.updatedAt = time
         try file.update(db)

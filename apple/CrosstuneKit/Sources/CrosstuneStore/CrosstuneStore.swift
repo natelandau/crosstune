@@ -224,10 +224,7 @@ public final class CrosstuneStore: Sendable {
     /// run one at a time, so no write can land between the check and the lock.
     public func lockWritesUnlessUnsent() async throws -> Bool {
         try await database.write { [self] db in
-            let unsent =
-                try OutboxEntry.edits.fetchCount(db) + RecordingFile.notUploadedCount(db)
-                + ScanFile.notUploadedCount(db)
-            guard unsent == 0 else { return false }
+            guard try UnsentWork.first(in: db) == nil else { return false }
             writesLocked.withLock { $0 = true }
             return true
         }
@@ -289,19 +286,23 @@ public final class CrosstuneStore: Sendable {
         try await database.read { db in try OutboxEntry.fetchCount(db) }
     }
 
-    /// How many changes other than event rows are waiting to be pushed.
-    public func pendingEditCount() async throws -> Int {
-        try await database.read { db in try OutboxEntry.edits.fetchCount(db) }
+    /// The first kind of work that exists only on this device, nil when a sign-out would lose none. Any
+    /// answer but nil also keeps ``lockWritesUnlessUnsent()`` from locking.
+    public func unsentWork() async throws -> UnsentWork? {
+        try await database.read { db in try UnsentWork.first(in: db) }
     }
 
-    /// The oldest pending changes, in the order they were first queued. While `premium` is false
-    /// the upsert of a recording or scan kept local until subscribed is left out, with every upsert
-    /// that names such a recording in `recording_id`, which the server would refuse without it; a
-    /// delete never is, so deleting a local-only row still reaches the server. The rows in `skipping`
-    /// are left out the same way whatever the plan. Every change to a row in `holdingBack` is left
-    /// out, such as a user tune edit waiting for its tune to go first.
+    /// The oldest pending changes, in the order they were first queued. `recordingLimit` is the plan's,
+    /// nil without one. The room it leaves beside the server's recordings is read with the changes, so a
+    /// write never comes between them: the upserts of the held recordings past it are left out, and held
+    /// scans go. The upserts of the rows in `skipping` are left out too, but such a recording keeps its
+    /// place in the room, so a newer one never passes an older one. Every
+    /// upsert that names a recording left out in `recording_id` is left out with it, since the server
+    /// would refuse it. A delete never is, so deleting a local-only row still reaches the server. Every
+    /// change to a row in `holdingBack` is left out, such as a user tune edit waiting for its tune to
+    /// go first.
     public func pendingChanges(
-        limit: Int, premium: Bool = true, skipping: Set<String> = [], holdingBack: Set<RowRef> = []
+        limit: Int, recordingLimit: Int? = nil, skipping: Set<String> = [], holdingBack: Set<RowRef> = []
     ) async throws -> [OutboxEntry] {
         try await database.read { db in
             typealias Column = OutboxEntry.CodingKeys
@@ -309,16 +310,16 @@ public final class CrosstuneStore: Sendable {
             for (table, refs) in Dictionary(grouping: holdingBack, by: \.table) {
                 request = request.filter(!(Column.tableName == table.rawValue && refs.map(\.id).contains(Column.rowID)))
             }
-            let localOnly = (premium ? [] : try StoreWriter.localOnlyRows(in: db)).union(skipping)
-            if !localOnly.isEmpty {
+            let leftOut = try HeldRows.read(db, recordingLimit: recordingLimit).waiting.union(skipping)
+            if !leftOut.isEmpty {
                 let upsert = Column.op == OutboxEntry.Operation.upsert.rawValue
                 let recordingID = SQL("json_extract(\(Column.data), '$.recording_id')").sqlExpression
                 request = request.filter(
-                    !(SyncTable.premiumOnly.map(\.rawValue).contains(Column.tableName) && upsert
-                        && localOnly.contains(Column.rowID)))
+                    !(SyncTable.fileTables.map(\.rawValue).contains(Column.tableName) && upsert
+                        && leftOut.contains(Column.rowID)))
                 request = request.filter(
                     !(SyncTable.recordingDependents.map(\.rawValue).contains(Column.tableName) && upsert
-                        && localOnly.contains(recordingID)))
+                        && leftOut.contains(recordingID)))
             }
             return try request.limit(limit).fetchAll(db)
         }

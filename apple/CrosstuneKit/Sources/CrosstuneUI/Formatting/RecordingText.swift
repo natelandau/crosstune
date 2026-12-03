@@ -19,9 +19,11 @@ public enum RecordingText {
     public static let processFailed = "Couldn't process"
     /// A recording too long to upload until it is split.
     public static let mustSplit = "Too long to upload. Split it into shorter recordings."
+    /// A recording too long to upload on a free plan, which cannot be split.
+    public static let mustSplitFree = "Too long to upload. It stays on this device, and you can export it."
     public static let splitFailed = "The piece could not be split."
-    /// A recording the server refused as Premium only, which waits here until the account subscribes.
-    public static let isLocalUntilSubscribed = "On this device only. Syncs when you subscribe."
+    /// A recording the server refused for the free plan, which waits here until there is room or the account subscribes.
+    public static let waitsForRoom = "On this device only. Syncs when there is room or you subscribe."
 
     /// Whether a tune page's recordings line shows the rows below it, spoken as its value.
     nonisolated public static let recordingsLineExpanded = "Expanded"
@@ -108,13 +110,16 @@ public enum RecordingText {
     }
 
     /// What to tell the musician about a recording that is not simply playable. Nil when it is.
-    /// `uploadLimits` are the server's per-file upload caps, nil when unknown.
+    /// `uploadLimits` are the server's per-file upload caps, nil when unknown. `splits` is whether the
+    /// plan can split a recording.
     public static func fileState(
-        _ recording: Recording, file: RecordingFile?, uploadLimits: StorageUsage? = nil
+        _ recording: Recording, file: RecordingFile?, splits: Bool, uploadLimits: StorageUsage? = nil
     ) -> String? {
         // An import has no file to upload: until the server answers, it is already being fetched.
         if recording.source == "import", recording.state == "pending_upload", file == nil { return processing }
-        if RecordingLimits.mustSplitToUpload(recording, file: file, uploadLimits: uploadLimits) { return mustSplit }
+        if RecordingLimits.mustSplitToUpload(recording, file: file, uploadLimits: uploadLimits) {
+            return splits ? mustSplit : mustSplitFree
+        }
         switch file?.localState {
         case .capturing: return Self.recording
         case .captured: return waitingToUpload
@@ -136,17 +141,19 @@ public enum RecordingText {
     /// that needs nothing shows a date in place of a status, unless `dateInTitle` says its title
     /// already shows the same one. Under Date added the date is when the recording was added;
     /// under every other sort, or none, it is when it was played. `offline` marks a download that
-    /// cannot start, and replaces the status. A recording kept local until subscribed says so in place
-    /// of its status. The file's own length is shown until the server reports the recording's.
+    /// cannot start, and replaces the status. An `isLocalOnly` recording, which waits for room or for
+    /// Premium, says so in place of its status, unless it is too long to upload on any plan. The
+    /// file's own length is shown until the server reports the recording's.
     public static func meta(
-        _ recording: Recording, file: RecordingFile?, storage: StorageUsage? = nil, uploadLimits: StorageUsage? = nil,
-        offline: Bool = false,
-        dateInTitle: Bool = false, sort: RecordingSort? = nil, isLocalUntilSubscribed: Bool = false,
+        _ recording: Recording, file: RecordingFile?, splits: Bool, storage: StorageUsage? = nil,
+        uploadLimits: StorageUsage? = nil, offline: Bool = false,
+        dateInTitle: Bool = false, sort: RecordingSort? = nil, isLocalOnly: Bool = false,
         locale: Locale = .current, timeZone: TimeZone = .current
     ) -> [String] {
         let length = duration(milliseconds: recording.durationMs ?? file?.localDurationMs)
         if offline { return [length, SyncStatus.offlineLabel].compactMap { $0 } }
-        if isLocalUntilSubscribed { return [length, Self.isLocalUntilSubscribed].compactMap { $0 } }
+        let mustSplit = RecordingLimits.mustSplitToUpload(recording, file: file, uploadLimits: uploadLimits)
+        if isLocalOnly, !mustSplit { return [length, Self.waitsForRoom].compactMap { $0 } }
         // The title's date is the recorded one when known, so under Date added it differs and stays.
         let titleShowsSameDate = dateInTitle && (sort != .added || recording.knownRecordedDate == nil)
         let date: String? =
@@ -157,7 +164,7 @@ public enum RecordingText {
             } else {
                 Self.date(recording, locale: locale, timeZone: timeZone)
             }
-        let status = fileState(recording, file: file, uploadLimits: uploadLimits) ?? date
+        let status = fileState(recording, file: file, splits: splits, uploadLimits: uploadLimits) ?? date
         let waiting = file?.localState == .captured || file?.localState == .uploading
         let attempts = file?.uploadAttempts ?? 0
         let tries = waiting && attempts > 0 ? failedTries(attempts) : nil

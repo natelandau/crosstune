@@ -9,13 +9,6 @@ public enum PlanKind: Sendable, Equatable {
     case free
 }
 
-/// A one-time notice, named as `POST /v1/me/notices` names it.
-public enum PlanNotice: String, Sendable, CaseIterable {
-    case firstRecording = "first_recording"
-    case trialReminder = "trial_reminder"
-    case trialEnded = "trial_ended"
-}
-
 /// Where the live Premium grant came from, as the server names it.
 public enum PlanSource: String, Sendable {
     case trial
@@ -27,12 +20,6 @@ public enum PlanSource: String, Sendable {
     public static let paid: [PlanSource] = [.apple, .stripe]
 }
 
-/// Which grant a free account lost.
-public enum PlanLapse: Sendable, Equatable {
-    case paid
-    case trial
-}
-
 /// What the account may use at one instant, judged on the device from the stored entitlements
 /// row and the device clock, so an offline device still turns free on time.
 public struct Plan: Sendable, Equatable {
@@ -42,48 +29,30 @@ public struct Plan: Sendable, Equatable {
     public var source: PlanSource?
     /// The reported grant's expiry, before any leeway.
     public var premiumEndsAt: Date?
-    public var trialStartsAt: Date?
-    public var trialEndsAt: Date?
-    /// The Premium quota; nil unless Premium, since a free account adds nothing the quota counts.
+    /// The plan's synced storage, nil while the plan is unknown.
     public var quotaBytes: Int64?
+    /// How many recordings play; nil unless free.
+    public var recordingLimit: Int?
     /// Whether the live Premium grant renews on its own; false unless Premium.
     public var autoRenews: Bool
     /// Every store still billing the account, the reported grant's included; empty unless
     /// Premium. A comp that outlasts a subscription is reported over it.
     public var paidSources: [PlanSource]
-    /// The grant a free account lost; nil unless free with a grant history.
-    public var lapse: PlanLapse?
-
-    /// Whether the account is on a Premium trial.
-    public var isTrial: Bool { kind == .premium && source == .trial }
-
-    /// Whether buying Premium makes sense: a free account, or one still on a trial. A grant that
-    /// is paid, comped, or of unknown source is not replaced by a purchase.
-    public var canSubscribe: Bool {
-        switch kind {
-        case .free: true
-        case .premium: isTrial
-        case .unknown: false
-        }
-    }
-
-    public var recordingsPlay: Bool { kind != .free }
-    /// Whether scans open, upload, and download.
-    public var scansOpen: Bool { kind != .free }
+    /// Whether a free account's Premium ended, whatever its grant's source; false unless free.
+    public var hadPremium: Bool
 
     public init(
-        kind: PlanKind, source: PlanSource? = nil, premiumEndsAt: Date? = nil, trialStartsAt: Date? = nil,
-        trialEndsAt: Date? = nil, quotaBytes: Int64? = nil, autoRenews: Bool = false,
-        paidSources: [PlanSource] = [], lapse: PlanLapse? = nil
+        kind: PlanKind, source: PlanSource? = nil, premiumEndsAt: Date? = nil, quotaBytes: Int64? = nil,
+        recordingLimit: Int? = nil, autoRenews: Bool = false,
+        paidSources: [PlanSource] = [], hadPremium: Bool = false
     ) {
         self.kind = kind
         self.source = source
         self.premiumEndsAt = premiumEndsAt
-        self.trialStartsAt = trialStartsAt
-        self.trialEndsAt = trialEndsAt
         self.quotaBytes = quotaBytes
+        self.recordingLimit = kind == .free ? recordingLimit : nil
         self.autoRenews = autoRenews
-        self.lapse = kind == .free ? lapse : nil
+        self.hadPremium = kind == .free && hadPremium
         let billed = Set(paidSources + [source].compactMap { $0 })
         self.paidSources = kind == .premium ? PlanSource.paid.filter(billed.contains) : []
     }
@@ -94,18 +63,16 @@ public struct Plan: Sendable, Equatable {
         guard let row else { return .unknown }
         let premium = PlanRules.isPremium(row, now: now)
         let source = row.premiumSource
-        // The server keeps premium_source after a grant lapses, so a free row that names one lost it.
-        let lapse: PlanLapse? = premium ? nil : source.map { $0 == PlanSource.trial.rawValue ? .trial : .paid }
         return Plan(
             kind: premium ? .premium : .free,
             source: premium ? source.flatMap(PlanSource.init(rawValue:)) : nil,
             premiumEndsAt: source == nil ? nil : row.premiumExpiresAt?.date,
-            trialStartsAt: row.trialStartsAt?.date,
-            trialEndsAt: row.trialEndsAt?.date,
-            quotaBytes: premium ? row.premiumQuotaBytes : nil,
+            quotaBytes: premium ? row.premiumQuotaBytes : row.freeQuotaBytes,
+            recordingLimit: Int(row.freeRecordingLimit),
             autoRenews: premium && row.autoRenews,
             paidSources: premium ? PlanRules.livePaidSources(row, now: now) : [],
-            lapse: lapse)
+            // The server keeps premium_source after a grant lapses, so a free row that names one lost it.
+            hadPremium: source != nil)
     }
 }
 
@@ -113,8 +80,6 @@ public enum PlanRules {
     /// How long past its reported expiry an auto-renewing grant still counts, for a device that
     /// has not pulled the renewal.
     public static let offlineLeeway: TimeInterval = 604_800
-    /// How long before a trial ends the reminder shows.
-    public static let trialReminder: TimeInterval = 259_200
 
     /// The instant a grant stops counting, or nil when it never expires.
     private static func grantEnd(_ row: Entitlement) -> Date? {
@@ -138,70 +103,16 @@ public enum PlanRules {
         return end > now
     }
 
-    /// The one notice to show now, in precedence order. Only a trial or a lapsed trial sees any.
-    public static func dueNotice(_ row: Entitlement?, now: Date, holdsRecordings: Bool) -> PlanNotice? {
-        guard let row else { return nil }
-        let plan = Plan.from(row, now: now)
-        let trialEnd = row.trialEndsAt?.date
-        // The row is not rewritten when a grant expires, so an ended trial may still name its source.
-        if plan.kind == .free, let trialEnd, trialEnd <= now, row.trialEndSeenAt == nil,
-            row.premiumSource == nil || row.premiumSource == "trial"
-        {
-            return .trialEnded
-        }
-        guard plan.isTrial else { return nil }
-        if let trialEnd, now < trialEnd, now >= trialEnd.addingTimeInterval(-trialReminder),
-            row.trialReminderSeenAt == nil
-        {
-            return .trialReminder
-        }
-        if holdsRecordings, row.recordingNoticeSeenAt == nil { return .firstRecording }
-        return nil
-    }
-
-    /// The next instant ``Plan/from(_:now:)`` or ``dueNotice(_:now:holdsRecordings:)`` would
-    /// answer differently for this row, or nil when none is ahead, so one timer replaces polling.
+    /// The next instant ``Plan/from(_:now:)`` would answer differently for this row, or nil when none is
+    /// ahead, so one timer replaces polling.
     public static func nextChange(_ row: Entitlement?, now: Date) -> Date? {
-        guard let row else { return nil }
-        var candidates: [Date] = []
-        if row.premiumSource != nil {
-            if let end = grantEnd(row) { candidates.append(end) }
-            candidates += row.paidGrants.compactMap { end($0.expiresAt, autoRenews: $0.autoRenews) }
-        }
-        // Only a trial, or no grant, has trial instants; dueNotice never shows a comp or purchase any.
-        if let trialEnd = row.trialEndsAt?.date,
-            row.premiumSource == nil || row.premiumSource == PlanSource.trial.rawValue
-        {
-            candidates.append(trialEnd)
-            candidates.append(trialEnd.addingTimeInterval(-trialReminder))
-        }
-        return candidates.filter { $0 > now }.min()
+        guard let row, row.premiumSource != nil else { return nil }
+        let ends = [grantEnd(row)] + row.paidGrants.map { end($0.expiresAt, autoRenews: $0.autoRenews) }
+        return ends.compactMap { $0 }.filter { $0 > now }.min()
     }
 }
 
 extension Entitlement {
-    /// Whether the row records the account as having seen `notice`.
-    public func hasSeen(_ notice: PlanNotice) -> Bool {
-        switch notice {
-        case .firstRecording: recordingNoticeSeenAt != nil
-        case .trialReminder: trialReminderSeenAt != nil
-        case .trialEnded: trialEndSeenAt != nil
-        }
-    }
-
-    /// This row as it will read once the server has heard of `notices`.
-    public func seeing(_ notices: Set<PlanNotice>, at time: Timestamp) -> Entitlement {
-        var row = self
-        for notice in notices where !row.hasSeen(notice) {
-            switch notice {
-            case .firstRecording: row.recordingNoticeSeenAt = time
-            case .trialReminder: row.trialReminderSeenAt = time
-            case .trialEnded: row.trialEndSeenAt = time
-            }
-        }
-        return row
-    }
-
     /// The account's live row, nil until the first pull that carries it.
     public static func current(_ db: Database) throws -> Entitlement? {
         try Entitlement.filter(CodingKeys.deletedAt == nil).fetchOne(db)

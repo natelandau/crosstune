@@ -75,6 +75,19 @@ import Testing
         ShareInbox.pending(userID: store.userID, in: container)
     }
 
+    /// The audio is added whatever the plan says, so only the report can tell that the read failed.
+    @Test func reportsAPlanThatCannotBeReadAfterAddingAudio() async throws {
+        let store = try root.open()
+        try shareAudio("a.m4a", label: "Reel", in: store)
+        try await store.write { writer in try writer.db.drop(table: "entitlements") }
+
+        let report = await intake().addPending(to: store)
+
+        #expect(report.recordingIDs.count == 1)
+        #expect(try await recordings(store).count == 1)
+        #expect(diagnostics.reports.map(\.area) == [.plan])
+    }
+
     @Test func addsALinkToThePickedTune() async throws {
         let store = try root.open()
         let tune = try await Commands(store: store).createTitleOnly(title: "Drowsy Maggie")

@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneSync
@@ -94,20 +95,20 @@ private let noLoopWrites = LoopWriter(
     @Test func compactOpensOnPracticeAndListsItFirst() {
         #expect(
             RecordingPageArrangement.layout(
-                width: 390, allowsWide: false, tab: .details, recordingsPlay: true) == .details)
+                width: 390, allowsWide: false, tab: .details, recordingPlays: true) == .details)
         #expect(
             RecordingPageArrangement.layout(
-                width: 390, allowsWide: false, tab: .practice, recordingsPlay: true) == .practice)
+                width: 390, allowsWide: false, tab: .practice, recordingPlays: true) == .practice)
         #expect(RecordingPageTab.allCases == [.practice, .details])
     }
 
     @Test func regularWidthShowsTheAttributesColumnAndNoTabs() {
-        let layout = RecordingPageArrangement.layout(width: 1000, allowsWide: true, tab: .details, recordingsPlay: true)
+        let layout = RecordingPageArrangement.layout(width: 1000, allowsWide: true, tab: .details, recordingPlays: true)
         #expect(layout == .wide)
         #expect(RecordingPageArrangement.showsTabs(layout) == false)
         // A width that would fit the column never shows it where the page is pushed full screen.
         #expect(
-            RecordingPageArrangement.layout(width: 1000, allowsWide: false, tab: .details, recordingsPlay: true)
+            RecordingPageArrangement.layout(width: 1000, allowsWide: false, tab: .details, recordingPlays: true)
                 == .details)
     }
 
@@ -115,10 +116,10 @@ private let noLoopWrites = LoopWriter(
         let fold = PageStyle.attributesColumnWidth + PageStyle.attributesColumnGap + RecordingScreen.minimumWidth
         #expect(RecordingPageArrangement.foldWidth == fold)
         #expect(
-            RecordingPageArrangement.layout(width: fold, allowsWide: true, tab: .practice, recordingsPlay: true)
+            RecordingPageArrangement.layout(width: fold, allowsWide: true, tab: .practice, recordingPlays: true)
                 == .wide)
         let folded = RecordingPageArrangement.layout(
-            width: fold - 1, allowsWide: true, tab: .practice, recordingsPlay: true)
+            width: fold - 1, allowsWide: true, tab: .practice, recordingPlays: true)
         #expect(folded == .practice)
         #expect(RecordingPageArrangement.showsTabs(folded))
     }
@@ -194,6 +195,45 @@ private let noLoopWrites = LoopWriter(
         RecordingPageModel(recordingID: id, parent: RecordingPageParent(showsClose: false) {}, analytics: .noop)
     }
 
+    @Test(arguments: [(limit: Int?.none, opens: true), (limit: 5, opens: false)])
+    func splitOpensOnlyWithoutARecordingLimit(limit: Int?, opens: Bool) throws {
+        let root = TemporaryRoot()
+        let recording = pageRecording("b")
+        let rows = ScreenRows(
+            recording: recording, file: nil, tuneID: nil, tuneTitle: nil, partStructure: nil, shownPlace: nil)
+        let page = editingPage("b")
+        page.openSplit(
+            rows, disabledReason: nil, playing: .from([recording], limit: limit),
+            commands: CrosstuneCommands.Commands(store: try root.open()), player: player)
+        #expect((page.route == .split) == opens)
+        #expect(player.isLoaded == opens)
+    }
+
+    @Test(arguments: [
+        (route: RecordingRoute.split, limit: Int?.none, stays: true), (route: .split, limit: 5, stays: false),
+        (route: .trim, limit: 5, stays: true), (route: .trim, limit: 0, stays: false),
+    ])
+    func anEditorClosesOnceThePlanDoesNotAllowIt(route: RecordingRoute, limit: Int?, stays: Bool) throws {
+        let root = TemporaryRoot()
+        let commands = CrosstuneCommands.Commands(store: try root.open())
+        let recording = pageRecording("b")
+        let rows = ScreenRows(
+            recording: recording, file: nil, tuneID: nil, tuneTitle: nil, partStructure: nil, shownPlace: nil)
+        let page = editingPage("b")
+        let unlimited = PlayingRecordings.from([recording], limit: nil)
+        switch route {
+        case .trim:
+            page.openTrim(rows, disabledReason: nil, playing: unlimited, commands: commands, player: player)
+        case .split:
+            page.openSplit(rows, disabledReason: nil, playing: unlimited, commands: commands, player: player)
+        }
+        try #require(page.route == route)
+
+        page.leaveEditor(unlessAllowedBy: .from([recording], limit: limit))
+
+        #expect(page.route == (stays ? route : nil))
+    }
+
     @Test func anEditorClosedWithoutAPlayLeavesNothingLoaded() async throws {
         let page = editingPage("b")
         #expect(page.loadForEditing(.recording(pageRecording("b"), tuneTitle: nil), on: player))
@@ -235,21 +275,20 @@ private let noLoopWrites = LoopWriter(
     }
 
     /// A lapsed account's page offers to export the page's own recording.
-    @Test(arguments: [PlanLapse.paid, .trial])
-    func aLapsedPagesOverlayExportsThePagesRecording(lapse: PlanLapse) {
+    @Test func aLapsedPagesOverlayExportsThePagesRecording() {
         let rows = ScreenRows(
             recording: Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready"),
             file: nil, tuneID: nil, tuneTitle: nil, partStructure: nil, shownPlace: nil)
         let subject = PremiumSubject(recordingID: rows.recording.id)
         let context = PlanContext.make(
-            reason: .recordings, lapse: lapse, inputs: PlanContextInputs(presuming: subject))
+            reason: .recordings, hadPremium: true, playing: .from([rows.recording], limit: 0), subject: subject)
         #expect(context.action == .exportRecording(id: "r1"))
     }
 
     @Test func aLapsedAccountsPageDisablesPlayAndPractice() {
         // A remembered Practice opens on Details while it cannot be used.
         #expect(
-            RecordingPageArrangement.layout(width: 390, allowsWide: false, tab: .practice, recordingsPlay: false)
+            RecordingPageArrangement.layout(width: 390, allowsWide: false, tab: .practice, recordingPlays: false)
                 == .details)
     }
 
@@ -348,7 +387,8 @@ private let noLoopWrites = LoopWriter(
         )
             -> String?
         {
-            RecordingScreenText.loadUnavailableReason(recording, file: file, downloading: downloading, offline: offline)
+            RecordingScreenText.loadUnavailableReason(
+                recording, file: file, splits: true, downloading: downloading, offline: offline)
         }
         let here = RecordingFile(id: "b", localState: .downloaded, fileName: "b.m4a")
         #expect(reason(file: here) == nil)
@@ -705,24 +745,25 @@ enum PushOrder: CaseIterable {
     @MainActor
     @Suite(.enabled(if: CGSessionCopyCurrentDictionary() != nil, "Needs a window server"))
     struct RecordingPageOverlayTests {
-        private nonisolated static func entitlement(premium: Bool) -> Entitlement {
+        private nonisolated static func entitlement(premium: Bool, freeRecordingLimit: Int64 = 0) -> Entitlement {
             Entitlement(
                 id: "entitlement-1", createdAt: noon, premiumSource: premium ? "stripe" : nil,
                 premiumExpiresAt: premium ? Timestamp(noon.date.addingTimeInterval(200 * 86_400)) : nil,
-                autoRenews: premium, premiumQuotaBytes: 10_000)
+                autoRenews: premium, premiumQuotaBytes: 10_000, freeRecordingLimit: freeRecordingLimit)
         }
 
-        /// The page on a recording, which records each plan kind it has drawn with.
+        /// The page on a recording, which notes the plans it has drawn with.
         private struct PageHost: View {
             let recordingID: String
             let plan: PlanModel
-            let drawn: @MainActor (PlanKind) -> Void
+            let drawn: DrawnPlans
 
             var body: some View {
                 RecordingPage(recordingID: recordingID, parent: RecordingPageParent(showsClose: false, leave: {}))
                     // Runs after the update that redraws the page for the plan, so the page has
                     // dropped or added its overlay by then.
-                    .onChange(of: plan.plan.kind, initial: true) { _, kind in drawn(kind) }
+                    .onChange(of: plan.plan.kind, initial: true) { _, kind in drawn.kinds.append(kind) }
+                    .onChange(of: plan.playing, initial: true) { _, playing in drawn.playing = playing }
             }
         }
 
@@ -736,7 +777,7 @@ enum PushOrder: CaseIterable {
             let player: PlayerModel
             let hosting: NSHostingView<AnyView>
             let window: NSWindow
-            let drawn: DrawnKinds
+            let drawn: DrawnPlans
 
             var overlayShowings: Int {
                 sink.captures.count { $0.properties["presentation"] == .string("overlay") }
@@ -744,7 +785,7 @@ enum PushOrder: CaseIterable {
 
             func show(_ recordingID: String) {
                 hosting.rootView = AnyView(
-                    PageHost(recordingID: recordingID, plan: plan) { [drawn] in drawn.kinds.append($0) }
+                    PageHost(recordingID: recordingID, plan: plan, drawn: drawn)
                         .environment(\.store, store)
                         .environment(\.plan, plan)
                         .environment(\.premium, presenter)
@@ -753,12 +794,14 @@ enum PushOrder: CaseIterable {
             }
         }
 
-        @MainActor private final class DrawnKinds {
+        @MainActor private final class DrawnPlans {
             var kinds: [PlanKind] = []
+            var playing: PlayingRecordings?
         }
 
-        /// Hosts a lapsed account's page on `r1`, with `r2` also in the store.
-        private func host() async throws -> Hosted {
+        /// Hosts a page on `r1`, with `r2` also in the store, on a lapsed account. The plan reads
+        /// `planStore`, or the page's own store without one.
+        private func host(planStore: CrosstuneStore? = nil) async throws -> Hosted {
             let root = TemporaryRoot()
             let store = try root.open()
             try await store.write { writer in
@@ -767,7 +810,7 @@ enum PushOrder: CaseIterable {
                 }
                 try Self.entitlement(premium: false).upsert(writer.db)
             }
-            let plan = PlanModel(store: store, now: { noon.date })
+            let plan = PlanModel(store: planStore ?? store, now: { noon.date })
             try await eventually { plan.isLoaded && plan.plan.kind == .free }
             let window = hiddenWindow(
                 size: CGSize(width: 1000, height: 800), styleMask: [.borderless], appearance: .aqua)
@@ -778,7 +821,7 @@ enum PushOrder: CaseIterable {
             let hosted = Hosted(
                 root: root, store: store, plan: plan, sink: sink,
                 presenter: PremiumPresenter(plan: plan, analytics: sink.client),
-                player: PlayerModel(audio: FakeAudio()), hosting: hosting, window: window, drawn: DrawnKinds())
+                player: PlayerModel(audio: FakeAudio()), hosting: hosting, window: window, drawn: DrawnPlans())
             hosted.show("r1")
             return hosted
         }
@@ -795,6 +838,105 @@ enum PushOrder: CaseIterable {
 
             try await hosted.store.write { writer in try Self.entitlement(premium: false).upsert(writer.db) }
             try await eventually { hosted.overlayShowings == 2 }
+        }
+
+        /// The plan can read a delete before the page's own rows do. A plan over another store holds
+        /// that moment still. The overlay that comes back is a new showing, so it had gone.
+        @Test func aDeletedRecordingShowsNoOverlayWhileItsPageIsStillOpen() async throws {
+            let planRoot = TemporaryRoot()
+            let planStore = try planRoot.open()
+            let recording = Recording(id: "r1", tuneID: nil, source: "microphone")
+            try await planStore.write { writer in
+                try recording.insert(writer.db)
+                try Self.entitlement(premium: false).upsert(writer.db)
+            }
+            let hosted = try await host(planStore: planStore)
+            defer { hosted.window.close() }
+            try await eventually { hosted.overlayShowings == 1 }
+
+            try await planStore.write { writer in try deleted(recording).upsert(writer.db) }
+            try await eventually { hosted.drawn.playing?.counted == 0 }
+
+            try await planStore.write { writer in try recording.upsert(writer.db) }
+            try await eventually { hosted.overlayShowings == 2 }
+        }
+
+        /// The overlay stands for the whole lock, since the page takes its practice away with it. It
+        /// shows first here, so the page is known to have drawn before the recording loads.
+        @Test func aLoadedRecordingKeepsItsPageWhenASyncMovesItPastTheLimit() async throws {
+            let planRoot = TemporaryRoot()
+            let planStore = try planRoot.open()
+            let older = Recording(
+                id: "r0", createdAt: Timestamp(noon.date.addingTimeInterval(-10)), serverSeq: 2, tuneID: nil,
+                source: "microphone")
+            try await planStore.write { writer in
+                try Recording(id: "r1", createdAt: noon, serverSeq: 1, tuneID: nil, source: "microphone")
+                    .insert(writer.db)
+                try older.insert(writer.db)
+                try Self.entitlement(premium: false, freeRecordingLimit: 1).upsert(writer.db)
+            }
+            let hosted = try await host(planStore: planStore)
+            defer { hosted.window.close() }
+            hosted.player.plan = hosted.plan
+            try await eventually { hosted.overlayShowings == 1 }
+
+            try await planStore.write { writer in try deleted(older).upsert(writer.db) }
+            try await eventually { hosted.drawn.playing?.plays("r1") == true }
+            #expect(hosted.player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl")))
+
+            try await planStore.write { writer in try older.upsert(writer.db) }
+            try await eventually { hosted.drawn.playing?.holdsBack("r1") == true }
+            #expect(hosted.overlayShowings == 1)
+            #expect(hosted.player.holds(.recording, id: "r1"))
+
+            hosted.player.close()
+            try await eventually { hosted.overlayShowings == 2 }
+        }
+
+        @Test func aLoadedRecordingThatLosesItsPlaceClosesItsTrimEditor() async throws {
+            let root = TemporaryRoot()
+            let store = try root.open()
+            let recording = Recording(
+                id: "r1", createdAt: noon, serverSeq: 1, tuneID: nil, source: "microphone", state: "ready",
+                sourceDurationMs: 60_000)
+            let older = Recording(
+                id: "r0", createdAt: Timestamp(noon.date.addingTimeInterval(-10)), serverSeq: 2, tuneID: nil,
+                source: "microphone")
+            try await store.write { writer in
+                try recording.insert(writer.db)
+                try Self.entitlement(premium: false, freeRecordingLimit: 1).upsert(writer.db)
+            }
+            let plan = PlanModel(store: store, now: { noon.date })
+            try await eventually { plan.isLoaded && plan.playing.limit == 1 }
+            let player = PlayerModel(audio: FakeAudio())
+            player.plan = plan
+            #expect(player.play(.recording(recording, tuneTitle: nil)))
+
+            let model = RecordingPageModel(
+                recordingID: "r1", parent: RecordingPageParent(showsClose: false, leave: {}),
+                analytics: RecordingAnalyticsSink().client)
+            model.follow(store)
+            try await eventually { model.rows != nil }
+            let rows = try #require(model.rows)
+            let window = hiddenWindow(
+                size: CGSize(width: 1000, height: 800), styleMask: [.borderless], appearance: .aqua)
+            defer { window.close() }
+            window.contentView = NSHostingView(
+                rootView: NavigationStack { RecordingPageBody(model: model, rows: rows, player: player) }
+                    .environment(\.store, store)
+                    .environment(\.plan, plan)
+                    .environment(player))
+            window.orderFrontRegardless()
+            // The page has drawn once it shows itself to the player.
+            try await eventually { player.shownPages[model.screen] != nil }
+            model.openTrim(
+                rows, disabledReason: nil, playing: plan.playing, commands: CrosstuneCommands.Commands(store: store),
+                player: player)
+            try #require(model.route == .trim)
+
+            try await store.write { writer in try older.insert(writer.db) }
+            try await eventually { model.route == nil }
+            #expect(player.holds(.recording, id: "r1"))
         }
 
         /// A live page moved to another recording shows that recording's overlay as a new showing.

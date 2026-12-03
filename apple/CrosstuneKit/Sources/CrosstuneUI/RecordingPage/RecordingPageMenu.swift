@@ -1,8 +1,10 @@
+import CrosstuneStore
 import SwiftUI
 
 /// The page's More actions menu: trim, split, the pin, Go to tune, the recording's origin, Share,
 /// Export… on the Mac, and Delete, each disabled with its reason when it cannot be used now. A
-/// plan that stops recordings playing leaves out trim, split, and the pin.
+/// recording the plan holds back has no trim, split, or pin, and a plan with a recording limit has no
+/// split.
 struct RecordingPageMenu: View {
     let rows: ScreenRows
     let goesToTune: Bool
@@ -10,7 +12,7 @@ struct RecordingPageMenu: View {
     let splitDisabledReason: String?
     /// Why the recording cannot be shared or exported now. The plan never stops it.
     let exportDisabledReason: String?
-    let recordingsPlay: Bool
+    let playing: PlayingRecordings
     let onChoose: (RecordingMenuItem) -> Void
 
     /// Read here rather than on the page: on the Mac the action changes on every update while an
@@ -26,7 +28,8 @@ struct RecordingPageMenu: View {
                     splitDisabledReason: splitDisabledReason,
                     deleteDisabledReason: RecordingScreenText.deleteDisabledReason(rows.view),
                     exportDisabledReason: exportDisabledReason,
-                    openOrigin: RecordingMenuItem.openOrigin(for: rows.recording), edits: recordingsPlay),
+                    openOrigin: RecordingMenuItem.openOrigin(for: rows.recording),
+                    edits: !playing.holdsBack(rows.recording.id), splits: playing.canSplit),
                 id: \.self
             ) { item in
                 if case .delete = item { Divider() }

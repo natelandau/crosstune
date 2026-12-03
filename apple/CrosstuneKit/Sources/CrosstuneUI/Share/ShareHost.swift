@@ -21,6 +21,9 @@ public final class ShareHost {
     /// Shared recordings were added on a plan that does not play them, until a window takes it
     /// to show the Plan sheet.
     public let plan = Pending(false)
+    /// The shared recordings that were added, until a window takes them to say whether they filled
+    /// the plan's last place.
+    public let addedRecordings = Pending<[String]>([])
 
     @ObservationIgnored private let container: ShareContainer?
     @ObservationIgnored private let intake: ShareIntake?
@@ -62,6 +65,7 @@ public final class ShareHost {
         if next?.userID != store?.userID {
             refusals.clear()
             plan.clear()
+            addedRecordings.clear()
         }
         retire(publishing)
         publishing = []
@@ -174,7 +178,8 @@ public final class ShareHost {
         // Another user signed in during the pass.
         guard self.store === store else { return }
         refusals.value += report.refusedFiles
-        if report.needsPremium { plan.value = true }
+        addedRecordings.value += report.recordingIDs
+        if report.exceedsPlan { plan.value = true }
     }
 
     /// Every live tune with the user's row, as the extension lists it, written on each change.

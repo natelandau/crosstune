@@ -25,18 +25,13 @@ public enum WidgetTimeline {
 
 /// What the Recordings widget's controls offer.
 public enum RecordingsWidgetMode: Equatable, Sendable {
-    /// The plan holds recordings back, so every tap opens the plan screen.
-    case premium
     case ready
     /// A recording under way or just ended, in the Live Activity's states.
     case live(RecordingActivityState)
 
-    /// A live recording comes first, so an account that lapses mid-recording can still stop it.
     public init(_ summary: WidgetSummary) {
         if let recording = summary.recording, recording.status != .notRecording {
             self = .live(recording)
-        } else if !summary.recordingsPlay {
-            self = .premium
         } else {
             self = .ready
         }
@@ -46,7 +41,6 @@ public enum RecordingsWidgetMode: Equatable, Sendable {
     /// failed save opens the app, which says why.
     public var primaryAction: RecordingsWidgetAction? {
         switch self {
-        case .premium: .openPlan
         case .ready: .record
         case .live(let state):
             switch state.status {
@@ -61,7 +55,6 @@ public enum RecordingsWidgetMode: Equatable, Sendable {
 /// What a Recordings widget control runs.
 public enum RecordingsWidgetAction: Equatable, Sendable {
     case record
-    case openPlan
     case stop
     case resume
     case openApp

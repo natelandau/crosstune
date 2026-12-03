@@ -9,8 +9,8 @@ public enum WidgetKind: String, CaseIterable, Sendable {
     public static func showingChanges(from old: WidgetSummary?, to new: WidgetSummary) -> Set<WidgetKind> {
         guard let old else { return Set(allCases) }
         var kinds = Set<WidgetKind>()
-        if old.recordingsPlay != new.recordingsPlay || old.recordings != new.recordings
-            || old.recording != new.recording || old.recordingFreshUntil != new.recordingFreshUntil
+        if old.recordings != new.recordings || old.recording != new.recording
+            || old.recordingFreshUntil != new.recordingFreshUntil
         {
             kinds.insert(.recordings)
         }

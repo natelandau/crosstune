@@ -82,7 +82,7 @@ struct RecordingScreen: View {
     let peaks: ShownPeaks?
     /// Why the page's last write did not land, or why the trim editor gave way.
     let notice: String?
-    /// Why the practice view cannot be used now, as for a plan that holds recordings back.
+    /// Why the practice view cannot be used now, as for a recording the plan holds back.
     let blockedReason: String?
     /// Escape with no name field open and no loop selected.
     let onClose: () -> Void

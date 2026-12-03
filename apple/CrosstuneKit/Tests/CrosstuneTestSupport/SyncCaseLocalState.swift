@@ -1,8 +1,8 @@
 import CrosstuneStore
 
 /// A local database as a sync case states it: rows by table, the outbox, both cursors, the
-/// recordings and scans kept local until subscribed, the tunes held for a revival with the rows
-/// kept for them, and the fields no stored row of a table may carry.
+/// recordings and scans kept local for the plan, the tunes held for a revival with the rows kept
+/// for them, and the fields no stored row of a table may carry.
 public struct SyncCaseLocalState: Decodable, Sendable {
     /// A row kept live or filed for a held tune: its local `updated_at` when kept, and the
     /// `deleted_at` of the tombstone it drops to, or nil for a recording kept filed.

@@ -2,35 +2,62 @@ import SwiftUI
 
 /// An action the musician can take back, shown in a short banner. System undo (Cmd-Z, the
 /// Edit menu, shake) carries the same undo; the banner makes it visible. An item with no undo
-/// is a notice, such as why an undo did not run.
+/// is a notice, such as why an undo did not run, which can hold a button of its own.
 public struct UndoBannerItem: Identifiable {
+    /// What the banner's button does.
+    enum Action {
+        case undo(() -> Void)
+        case named(String, () -> Void)
+    }
+
     public let id: UUID
     public let message: String
-    public let undo: (() -> Void)?
+    let action: Action?
+
+    /// The button's Undo, nil on a notice.
+    public var undo: (() -> Void)? {
+        if case .undo(let undo) = action { undo } else { nil }
+    }
+
+    /// The button of a notice, nil on an undo or a notice with no button.
+    public var noticeAction: (() -> Void)? {
+        if case .named(_, let action) = action { action } else { nil }
+    }
+
+    /// Runs the banner's button, whatever it is.
+    func perform() {
+        undo?()
+        noticeAction?()
+    }
 
     /// `message` says what happened: "Archived 3 tunes".
     public init(message: String, undo: @escaping () -> Void) {
-        self.init(id: UUID(), message: message, undo: undo)
+        self.init(id: UUID(), message: message, action: .undo(undo))
     }
 
     /// A notice with no Undo.
     public init(message: String) {
-        self.init(id: UUID(), message: message, undo: nil)
+        self.init(id: UUID(), message: message, action: nil)
     }
 
-    private init(id: UUID, message: String, undo: (() -> Void)?) {
+    /// A notice with a button titled `actionTitle`. Its message shows in full, however long.
+    public init(message: String, actionTitle: String, action: @escaping () -> Void) {
+        self.init(id: UUID(), message: message, action: .named(actionTitle, action))
+    }
+
+    private init(id: UUID, message: String, action: Action?) {
         self.id = id
         self.message = message
-        self.undo = undo
+        self.action = action
     }
 
     /// The same banner with its Undo taken away, kept on screen as it was rather than shown anew.
     public func withoutUndo() -> UndoBannerItem {
-        UndoBannerItem(id: id, message: message, undo: nil)
+        UndoBannerItem(id: id, message: message, action: nil)
     }
 }
 
-/// A floating banner with a message and an Undo button, or the message alone.
+/// A floating banner with a message and its button, Undo or a notice's own, or the message alone.
 public struct UndoBanner: View {
     nonisolated public static let undo = "Undo"
     /// How long a banner stays before it leaves on its own.
@@ -43,16 +70,31 @@ public struct UndoBanner: View {
         voiceOver ? voiceOverDuration : duration
     }
 
-    private let message: String
-    private let onUndo: (() -> Void)?
+    /// The button's color on iPhone and iPad, where the banner's glass takes the page's own
+    /// appearance rather than the inverse one the Mac banner fills with.
+    nonisolated package static let touchButtonColor = Palette.Token.accent
 
-    /// - Parameter onUndo: Nil leaves Undo out.
-    public init(message: String, onUndo: (() -> Void)?) {
-        self.message = message
-        self.onUndo = onUndo
+    private let message: String
+    /// Nil leaves the button out.
+    private let buttonTitle: String?
+    /// Nil shows the whole message.
+    private let lineLimit: Int?
+    private let onPress: () -> Void
+
+    init(item: UndoBannerItem, onPress: @escaping () -> Void) {
+        message = item.message
+        self.onPress = onPress
+        switch item.action {
+        case .undo: (buttonTitle, lineLimit) = (Self.undo, 2)
+        case .named(let title, _): (buttonTitle, lineLimit) = (title, nil)
+        case nil: (buttonTitle, lineLimit) = (nil, 2)
+        }
     }
 
     @Environment(\.spacing) private var spacing
+    #if !os(macOS)
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
 
     public var body: some View {
         #if os(macOS)
@@ -73,17 +115,18 @@ public struct UndoBanner: View {
                     .font(MacStyle.body)
                     .foregroundStyle(Palette.onInverseSurface)
                     // A narrow column wraps a long tune name rather than cutting it.
-                    .lineLimit(2)
+                    .lineLimit(lineLimit)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 8)
-                if let onUndo {
-                    Button(action: onUndo) {
-                        Text(Self.undo)
+                if let buttonTitle {
+                    Button(action: onPress) {
+                        Text(buttonTitle)
                             .font(MacStyle.body.weight(.semibold))
                             .foregroundStyle(Palette.inverseAccent)
                             // A fixed target, since a flexible one would stretch the banner to
                             // the full height of the overlay that holds it.
                             .frame(minHeight: MacStyle.undoBannerHeight)
+                            .fixedSize()
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -97,31 +140,51 @@ public struct UndoBanner: View {
         }
     #else
         private var touchBody: some View {
-            HStack(spacing: spacing(12)) {
-                // Messages name lists and tunes.
-                Text(message)
-                    .contentMask()
-                    .font(.platform(.subheadline, mac: .body))
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let onUndo {
-                    Button(action: onUndo) {
-                        Text(Self.undo)
+            let showsWholeMessage = lineLimit == nil
+            // Beside a button, a whole message at the largest text sizes has no width left to read in.
+            let stacks = showsWholeMessage && dynamicTypeSize.isAccessibilitySize
+            let layout =
+                stacks
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: spacing(12)))
+            return layout {
+                if showsWholeMessage {
+                    // Scrolls where the page is too short for it, so the button stays on the page.
+                    ViewThatFits(in: .vertical) {
+                        touchMessage
+                        ScrollView { touchMessage }
+                    }
+                } else {
+                    touchMessage
+                }
+                if let buttonTitle {
+                    Button(action: onPress) {
+                        Text(buttonTitle)
                             .font(.platform(.subheadline, mac: .body).weight(.semibold))
                             .frame(minWidth: minimumTapTarget, minHeight: minimumTapTarget)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Palette.inverseAccent)
+                    .foregroundStyle(Palette.color(Self.touchButtonColor))
                 }
             }
             // A notice keeps the height a banner with Undo has.
             .frame(minHeight: minimumTapTarget)
             .padding(.leading, 20)
             .padding(.trailing, 16)
-            .padding(.vertical, spacing(4))
+            .padding(.vertical, spacing(showsWholeMessage ? 12 : 4))
             .frame(maxWidth: 480)
-            .modifier(GlassCapsule())
+            .modifier(GlassCapsule(cornerRadius: showsWholeMessage ? ControlMetrics.containerRadius : nil))
+        }
+
+        private var touchMessage: some View {
+            // Messages name lists and tunes.
+            Text(message)
+                .contentMask()
+                .font(.platform(.subheadline, mac: .body))
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: lineLimit == nil)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     #endif
 }
@@ -166,21 +229,19 @@ private struct UndoBannerModifier: ViewModifier {
             .overlay(alignment: .bottom) {
                 if let current = item {
                     UndoBanner(
-                        message: current.message,
-                        onUndo: current.undo.map { undo in
-                            {
-                                #if os(macOS)
+                        item: current,
+                        onPress: {
+                            #if os(macOS)
+                                item = nil
+                                current.perform()
+                            #else
+                                // The list's removal and the restored row animate in this
+                                // transaction, so the row returns to where it was.
+                                withAnimation(restoreMotion) {
                                     item = nil
-                                    undo()
-                                #else
-                                    // The list's removal and the restored row animate in this
-                                    // transaction, so the row returns to where it was.
-                                    withAnimation(restoreMotion) {
-                                        item = nil
-                                        undo()
-                                    }
-                                #endif
-                            }
+                                    current.perform()
+                                }
+                            #endif
                         }
                     )
                     .padding(.horizontal, 16)
@@ -204,7 +265,11 @@ private struct UndoBannerModifier: ViewModifier {
             #endif
             // Every item is announced, including one that replaces another on screen.
             .onChange(of: item?.id, initial: true) {
-                if let item { AccessibilityNotification.Announcement(item.message).post() }
+                guard let item else { return }
+                // High priority, so the screen change or button press behind it does not cut it off.
+                var message = AttributedString(item.message)
+                message.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(message).post()
             }
             .task(id: item?.id) {
                 guard timesOut, let shown = item?.id else { return }

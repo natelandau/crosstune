@@ -524,6 +524,24 @@ enum Schema {
                 t.add(column: "is_revival_resend", .boolean).notNull().defaults(to: false)
             }
         }
+        migrator.registerMigration("v28") { db in
+            // The defaults match the server's, so a row pulled before it had the fields needs no
+            // repull.
+            try db.alter(table: "entitlements") { t in
+                t.add(column: "free_recording_limit", .integer).notNull().defaults(to: 5)
+                t.add(column: "free_quota_bytes", .integer).notNull().defaults(to: 100_000_000)
+            }
+            // A row pulled from a server that already had the fields kept them in `extra`.
+            for column in ["free_recording_limit", "free_quota_bytes"] {
+                try db.execute(
+                    sql: """
+                        UPDATE entitlements
+                        SET \(column) = json_extract(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') = 'integer'
+                        """)
+                try db.execute(sql: "UPDATE entitlements SET extra = json_remove(extra, '$.\(column)')")
+            }
+        }
         return migrator
     }()
 

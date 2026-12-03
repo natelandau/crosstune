@@ -157,7 +157,7 @@ extension ListWidgetEntry {
                 listID: "practice", currentTuneID: "t2", isPlaying: $0, position: 2, count: 12, nextTuneID: "t3")
         }
         let summary = WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: [WidgetList(id: "practice", name: "Practice", tunes: tunes)],
+            recordings: [], lists: [WidgetList(id: "practice", name: "Practice", tunes: tunes)],
             tunerReferenceLabel: nil, recording: nil, recordingFreshUntil: nil, listPlayback: playback)
         return ListWidgetEntry(date: .now, current: .available(summary), listID: listID, page: page)
     }

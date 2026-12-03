@@ -95,7 +95,6 @@ private struct CatalogContent: View {
     @Environment(\.openSheets) private var openSheets
     @Environment(\.spacing) private var spacing
     @Environment(ScanTunes.self) private var scanTunes: ScanTunes?
-    @Environment(\.premium) private var premium
     @Environment(\.tuneScreenActions) private var tuneScreenActions
     @Environment(AddedTuneUndo.self) private var addedTune: AddedTuneUndo?
     @AppStorage(CatalogSortChoice.storageKey) private var sort = CatalogSortChoice.default
@@ -429,7 +428,7 @@ private struct CatalogContent: View {
             onArchive: { Task { await model.setArchived(entry, archived: !entry.isArchived) } },
             onDelete: { Task { deleting = await model.deleteQuestion(entry) } },
             onScans: TuneRowActions.scansAction(
-                tuneID: entry.tune.id, tunesWithScans: scanTunes, premium: premium, origin: .row,
+                tuneID: entry.tune.id, tunesWithScans: scanTunes, origin: .row,
                 actions: tuneScreenActions),
             onSelect: { selection.enter(with: entry.tune.id) }
         )

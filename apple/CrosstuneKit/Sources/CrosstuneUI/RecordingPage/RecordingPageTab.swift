@@ -34,13 +34,13 @@ enum RecordingPageArrangement {
     }
 
     /// Wide where `allowsWide` and the column is at least ``foldWidth``, otherwise the tab that
-    /// shows. Practice cannot be used while the plan holds recordings back, so Details shows then.
+    /// shows. Practice cannot be used while the plan holds the recording back, so Details shows then.
     /// `allowsWide` is false where the page is pushed over a compact window, which is never wide.
     static func layout(
-        width: CGFloat, allowsWide: Bool, tab: RecordingPageTab, recordingsPlay: Bool
+        width: CGFloat, allowsWide: Bool, tab: RecordingPageTab, recordingPlays: Bool
     ) -> RecordingPageLayout {
         if allowsWide, width >= foldWidth { return .wide }
-        return recordingsPlay && tab == .practice ? .practice : .details
+        return recordingPlays && tab == .practice ? .practice : .details
     }
 
     static func showsTabs(_ layout: RecordingPageLayout) -> Bool {

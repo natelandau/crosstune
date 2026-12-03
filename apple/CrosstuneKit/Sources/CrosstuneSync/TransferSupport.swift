@@ -7,20 +7,16 @@ import os
 /// The problem type the API answers a slot request with when the recording would pass the
 /// account's quota.
 let quotaProblem = "urn:crosstune:quota-exceeded"
-/// The problem type of a 403 refusing what only Premium may add, such as a recording's or a
+/// The problem type of a 403 refusing what the account has no room for, such as a recording's or a
 /// scan's upload.
 let premiumRequiredProblem = "urn:crosstune:premium-required"
 
-/// The server refusing what the plan does not allow, which a subscription lifts. Never a session
-/// problem.
+/// The server refusing what the account has no room for, which a delete or a subscription lifts.
+/// Never a session problem.
 func isPlanRefusal(_ error: any Error) -> Bool {
     guard let refusal = underlying(error) as? APIStatusError, refusal.status == 403 else { return false }
     return refusal.problemType == premiumRequiredProblem
 }
-
-/// The server refused an upload as Premium only, so every later upload in the pass would draw
-/// the same refusal.
-struct RefusedByPlan: Error {}
 
 /// How many recordings the download pass fetches at once. Uploads stay one at a time.
 let downloadConcurrency = 3
@@ -61,6 +57,16 @@ private final class DownloadFailure {
             throw error
         }
     }
+}
+
+/// What one pass of recording or scan uploads leaves for the transfer loop.
+struct UploadPassResult {
+    /// The first transient failure of a file, nil when every file settled, so the run can
+    /// still fail.
+    var firstError: (any Error)?
+    /// The earliest time a file's backoff ends, so the loop runs again then. Nil when no
+    /// file waits out a backoff.
+    var nextAttemptAt: Timestamp?
 }
 
 /// The first backoff after a transient upload failure, doubling with each one after it.

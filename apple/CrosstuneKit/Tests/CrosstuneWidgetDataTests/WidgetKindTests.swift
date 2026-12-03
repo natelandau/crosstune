@@ -7,7 +7,7 @@ import Testing
 /// A summary write reloads only the widgets that show what changed.
 struct WidgetKindTests {
     private static let base = WidgetSummary(
-        recordingsPlay: true, recordings: [], lists: [], tunerReferenceLabel: nil, recording: nil,
+        recordings: [], lists: [], tunerReferenceLabel: nil, recording: nil,
         recordingFreshUntil: nil, listPlayback: nil)
 
     struct Change: Sendable, CustomTestStringConvertible {
@@ -17,7 +17,6 @@ struct WidgetKindTests {
     }
 
     static let changes: [Change] = [
-        Change(testDescription: "plan", expected: [.recordings]) { $0.recordingsPlay = false },
         Change(testDescription: "recordings", expected: [.recordings]) {
             $0.recordings = [
                 WidgetRecording(

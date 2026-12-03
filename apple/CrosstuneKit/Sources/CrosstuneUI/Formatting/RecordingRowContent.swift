@@ -1,4 +1,5 @@
 import CrosstuneStore
+import CrosstuneWidgetData
 import Foundation
 
 /// Everything a recording's row shows, worked out from the recording, its local file, and
@@ -15,12 +16,14 @@ public struct RecordingRowContent: Hashable, Sendable {
         case download
         /// A stuck row with nothing to play retries.
         case retry(RecordingText.Retry)
-        /// The plan holds recordings back, so the slot's play shows the Plan sheet.
+        /// The plan holds the recording back, so the slot's play shows the Plan sheet.
         case premium
     }
 
     public let glyph: MediaGlyph
     public let title: String
+    /// Whether the title is the app's own date wording, not a name.
+    public let titleIsDate: Bool
     /// The second line's parts joined with middle dots.
     public let meta: String
     /// What the action slot is doing or would do, spoken before the title: "Play", "Downloading".
@@ -37,6 +40,9 @@ public struct RecordingRowContent: Hashable, Sendable {
     /// Reads dimmed: a download that cannot start offline, a play while a recording is recorded,
     /// or a play the plan holds back, each of which keeps its name and slot.
     public let isDimmed: Bool
+    /// What VoiceOver says after the row's lines while the plan holds the recording back, downloaded
+    /// or not. Nothing shows it.
+    public let lockedLabel: String?
     /// Why a dimmed play does nothing, under the second line.
     public let notice: String?
 
@@ -56,20 +62,22 @@ public struct RecordingRowContent: Hashable, Sendable {
         recording: Recording, file: RecordingFile?, uploadLimits: StorageUsage?, tuneTitle: String?,
         tuneNamedAbove: Bool = false, loaded: Bool = false, downloading: Bool = false, downloadFailed: Bool = false,
         offline: Bool = false, playBlocked: Bool = false, storage: StorageUsage? = nil, sort: RecordingSort? = nil,
-        isLocalUntilSubscribed: Bool = false, recordingsPlay: Bool = true,
+        isLocalOnly: Bool = false, playing: PlayingRecordings = .unknown,
         locale: Locale = .current, timeZone: TimeZone = .current
     ) {
         let title = RecordingText.title(
             recording, tuneTitle: tuneTitle, tuneNamedAbove: tuneNamedAbove, locale: locale, timeZone: timeZone)
         self.title = title
+        titleIsDate = RecordingText.titleIsDate(recording, tuneTitle: tuneTitle, tuneNamedAbove: tuneNamedAbove)
         control = RecordingText.control(recording, file: file, loaded: loaded, downloading: downloading)
         let offlineDownload = control == .download && offline
         meta = RecordingText.meta(
-            recording, file: file, storage: storage, uploadLimits: uploadLimits, offline: offlineDownload,
-            dateInTitle: RecordingText.titleIsDate(recording, tuneTitle: tuneTitle, tuneNamedAbove: tuneNamedAbove),
-            // A row stays local-only until the next push, but a Premium plan sends the recording on it.
-            sort: sort, isLocalUntilSubscribed: isLocalUntilSubscribed && !recordingsPlay, locale: locale,
-            timeZone: timeZone
+            recording, file: file, splits: playing.canSplit, storage: storage, uploadLimits: uploadLimits,
+            offline: offlineDownload,
+            dateInTitle: titleIsDate,
+            // A row stays local-only until the next push, but a plan with no limit sends the recording on it.
+            sort: sort, isLocalOnly: isLocalOnly && playing.limit != nil,
+            locale: locale, timeZone: timeZone
         ).joined(separator: " · ")
         let blockedPlay = playBlocked && Self.blocksPlay(control)
         notice = blockedPlay ? MediaText.stopRecordingToPlay : nil
@@ -88,12 +96,14 @@ public struct RecordingRowContent: Hashable, Sendable {
             ?? (downloadFailed && control == .download ? RecordingText.downloadFailed : nil)
         // A held-back recording cannot be loaded from this row, so its slot is a play that shows
         // the Plan sheet.
-        let gated = !recordingsPlay && (control == .play || control == .close)
+        let isHeldBack = playing.holdsBack(recording.id)
+        lockedLabel = isHeldBack ? RecordingLabels.locked : nil
+        let gated = isHeldBack && control == .play
         let shownActionLabel: String?
         let shown: Tap?
         switch control {
         case .play: (glyph, shownActionLabel, shown) = (.play, MediaText.play, .play)
-        case .close: (glyph, shownActionLabel, shown) = (gated ? .play : .stop, MediaText.closePlayer, .close)
+        case .close: (glyph, shownActionLabel, shown) = (.stop, MediaText.closePlayer, .close)
         case .download: (glyph, shownActionLabel, shown) = (.download, Self.download, .download)
         case .downloading: (glyph, shownActionLabel, shown) = (.downloading, RecordingText.downloading, nil)
         case .none:

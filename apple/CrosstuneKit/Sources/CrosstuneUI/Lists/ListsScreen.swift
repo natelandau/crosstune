@@ -124,7 +124,7 @@ public struct ListsScreen: View {
         .onChange(of: playabilityInputs, initial: true) { _, inputs in
             reports = ListsPlayability.reports(
                 inputs.snapshot, canStart: inputs.canStart, fullTracks: inputs.fullTracks, online: inputs.online,
-                recordingsPlay: inputs.recordingsPlay)
+                playing: inputs.playing)
         }
     }
 
@@ -133,7 +133,7 @@ public struct ListsScreen: View {
         var canStart: Bool
         var fullTracks: Bool?
         var online: Bool
-        var recordingsPlay: Bool
+        var playing: PlayingRecordings
     }
 
     private var playabilityInputs: PlayabilityInputs {
@@ -141,7 +141,7 @@ public struct ListsScreen: View {
             snapshot: playable?.value ?? nil, canStart: listPlayback != nil && !(recorders?.isCapturing ?? false),
             // Unread until the Apple Music access reads, where there is one to read.
             fullTracks: player?.appleMusic?.access == nil ? false : appleMusic.map { $0 == .fullTracks },
-            online: session?.hasNetwork ?? true, recordingsPlay: plan.recordingsPlay)
+            online: session?.hasNetwork ?? true, playing: plan.playing)
     }
 
     private func start(_ summary: ListSummary, report: PlaylistReport, shuffled: Bool) {

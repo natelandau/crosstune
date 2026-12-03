@@ -10,8 +10,6 @@ enum WidgetText {
     static let signIn = "Sign in to Crosstune"
     static let noRecordings = "No recordings yet"
     static let noRecordingsHint = "Recordings you make show here"
-    static let needsPremium = "Recordings need Premium"
-    static let needsPremiumHint = "Tap to see plans"
     static let recentRecordings = "Recent recordings"
     static let tapToPlay = "Tap to play"
     static let emptyList = "No tunes in this list"

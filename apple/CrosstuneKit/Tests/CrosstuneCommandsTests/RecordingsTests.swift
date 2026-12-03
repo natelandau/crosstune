@@ -786,12 +786,16 @@ struct DefaultRecordingLabelTests {
     /// A recording in `state` on the server whose file on this device is in `local`, with
     /// `bytes` of audio on disk.
     @discardableResult
-    func recording(_ id: String, state: String, local: LocalFileState, bytes: Int = 3) async throws -> URL {
+    func recording(_ id: String, state: String, local: LocalFileState, bytes: Int = 3, serverSeq: Int64 = 0)
+        async throws -> URL
+    {
         let url = store.audioFolder.appending(path: "\(id).m4a")
         try Data(repeating: 1, count: bytes).write(to: url)
         try await store.write { writer in
-            try Recording(id: id, createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon, state: state)
-                .insert(writer.db)
+            try Recording(
+                id: id, createdAt: noon, serverSeq: serverSeq, tuneID: nil, source: "microphone", addedAt: noon,
+                state: state
+            ).insert(writer.db)
             try RecordingFile(id: id, localState: local, fileName: "\(id).m4a", bytes: Int64(bytes)).insert(writer.db)
         }
         return url
@@ -839,8 +843,10 @@ struct DefaultRecordingLabelTests {
         #expect(try await store.read(RecordingFile.localAudioBytes) == 20)
     }
 
-    @Test func retryingAnUploadPutsItBackAtTheFrontOfTheQueue() async throws {
-        try await recording("f1", state: "pending_upload", local: .failedUpload)
+    /// A recording the server refused goes out again first, since its file needs the row there.
+    @Test(arguments: [(0, ["f1"]), (1, [])] as [(Int64, [String])])
+    func retryingAnUploadPutsItBackAtTheFrontOfTheQueue(serverSeq: Int64, queued: [String]) async throws {
+        try await recording("f1", state: "pending_upload", local: .failedUpload, serverSeq: serverSeq)
         try await store.write { writer in
             var file = try #require(try RecordingFile.fetchOne(writer.db, key: "f1"))
             file.error = "The file is too large."
@@ -856,6 +862,7 @@ struct DefaultRecordingLabelTests {
         #expect(file.error == nil)
         #expect(file.uploadAttempts == 0)
         #expect(file.nextAttemptAt == nil)
+        #expect(try await store.pendingChanges(limit: 10).map(\.rowID) == queued)
     }
 
     @Test func retryingLeavesAnUploadedFileAlone() async throws {

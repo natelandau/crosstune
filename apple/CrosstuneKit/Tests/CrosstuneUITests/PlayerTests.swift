@@ -12,20 +12,22 @@ import Testing
     import WebKit
 #endif
 
-private func entitlement(source: String?, trialEndsAt: Date? = nil) -> Entitlement {
+private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingLimit: Int64 = 5) -> Entitlement {
     Entitlement(
         id: "entitlement-1", createdAt: noon, premiumSource: source,
-        premiumExpiresAt: trialEndsAt.map(Timestamp.init), autoRenews: false,
-        trialEndsAt: trialEndsAt.map(Timestamp.init), premiumQuotaBytes: 10_000)
+        premiumExpiresAt: expiresAt.map(Timestamp.init), autoRenews: false,
+        premiumQuotaBytes: 10_000,
+        freeRecordingLimit: freeRecordingLimit)
 }
 
 @MainActor
 private func planModel(
-    _ row: Entitlement, clock: PlanClock = PlanClock(), root: TemporaryRoot = TemporaryRoot(),
+    _ row: Entitlement, clock: PlanClock = PlanClock(), root: TemporaryRoot = TemporaryRoot(), recordings: Int = 0,
     sourceLocation: SourceLocation = #_sourceLocation
 ) async throws -> PlanModel {
     let store = try root.open()
     try await store.write { writer in try row.upsert(writer.db) }
+    try await storeAcceptedRecordings(store, count: recordings)
     let model = PlanModel(store: store, now: { clock.now }, sleep: { try await clock.sleep($0) })
     try await eventually(sourceLocation: sourceLocation) { model.plan.kind != .unknown }
     return model
@@ -344,41 +346,149 @@ struct PlayerItemLinkTests {
         #expect(player.holds(.recording, id: "l1"))
     }
 
-    @Test func refusesARecordingWhileThePlanIsFree() async throws {
+    @Test func loadsTheFifthRecordingAndRefusesTheSixthOnAFreePlan() async throws {
         let root = TemporaryRoot()
-        let plan = try await planModel(entitlement(source: nil), root: root)
-        #expect(plan.plan.kind == .free)
         let player = PlayerModel()
-        player.plan = plan
+        player.plan = try await planModel(entitlement(source: nil), root: root, recordings: 7)
+        let sixth = PlayerItem(kind: .recording, id: "r6", title: "Kitchen Girl")
 
-        #expect(player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl")) == false)
-        #expect(player.loadPaused(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl")) == false)
+        #expect(player.play(sixth) == false)
+        #expect(player.loadPaused(sixth) == false)
+        #expect(
+            player.playQueued(sixth, nowPlaying: NowPlaying(title: "Kitchen Girl", tuneTitle: nil), trigger: .tap)
+                == false)
         #expect(player.isLoaded == false)
+        #expect(player.play(PlayerItem(kind: .recording, id: "r5", title: "Kitchen Girl")))
         // Links are not Premium's to hold.
         #expect(player.play(try #require(PlayerItem.link(youtube()))))
     }
 
-    /// The trial runs out while a recording plays, with no sync to say so.
-    @Test func stopsAndUnloadsAPlayingRecordingWhenThePlanTurnsFree() async throws {
+    /// Notes the plan's limit at the moment the loaded item changes.
+    @MainActor private final class LimitAtUnload {
+        private(set) var limit: Int?
+        private(set) var hasChanged = false
+        /// The latest set seen by a follower that started after the player's own.
+        private(set) var seen = PlayingRecordings.unknown
+        private var following: Task<Void, Never>?
+
+        init(_ player: PlayerModel, _ plan: PlanModel) {
+            withObservationTracking {
+                _ = player.item
+            } onChange: { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.limit = plan.playing.limit
+                    self?.hasChanged = true
+                }
+            }
+            following = Task { [weak self] in
+                for await playing in Observations({ @MainActor in plan.playing }) { self?.seen = playing }
+            }
+        }
+
+        isolated deinit { following?.cancel() }
+    }
+
+    /// Changes the limit to one that does unload the recording, and checks that nothing did before.
+    private func expectUnloadOnlyAtANewLimit(
+        _ player: PlayerModel, _ plan: PlanModel, _ store: CrosstuneStore, _ drops: LimitAtUnload
+    ) async throws {
+        try await eventually { drops.seen == plan.playing }
+        try await store.write { writer in
+            try entitlement(source: nil, freeRecordingLimit: 0).upsert(writer.db)
+        }
+        try await eventually { drops.hasChanged }
+        #expect(drops.limit == 0)
+        #expect(player.isLoaded == false)
+    }
+
+    enum RowChange: CaseIterable {
+        case anotherDeleted
+        /// An older recording synced from another device takes the loaded one's place.
+        case olderOneSynced
+    }
+
+    @Test(arguments: RowChange.allCases)
+    func keepsALoadedRecordingWhenAnotherRowChanges(change: RowChange) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in try entitlement(source: nil).upsert(writer.db) }
+        try await storeAcceptedRecordings(store, count: 7)
+        let plan = PlanModel(store: store)
+        try await eventually { plan.isLoaded }
+        let player = PlayerModel()
+        player.plan = plan
+        #expect(player.play(PlayerItem(kind: .recording, id: "r5", title: "Kitchen Girl")))
+        let drops = LimitAtUnload(player, plan)
+
+        try await store.write { writer in
+            switch change {
+            case .anotherDeleted:
+                try Recording.filter(key: "r1").updateAll(writer.db, Recording.CodingKeys.deletedAt.set(to: noon))
+            case .olderOneSynced:
+                try Recording(
+                    id: "r0", createdAt: Timestamp(noon.date.addingTimeInterval(-10)), serverSeq: 8, tuneID: nil,
+                    source: "microphone", state: "ready"
+                ).insert(writer.db)
+            }
+        }
+
+        try await eventually {
+            change == .anotherDeleted ? plan.playing.plays("r6") : plan.playing.holdsBack("r5")
+        }
+        try await expectUnloadOnlyAtANewLimit(player, plan, store, drops)
+    }
+
+    /// A recording loaded before the plan is read stays loaded, also once the plan plays it.
+    @Test func anUnreadPlanNeverUnloadsTheLoadedRecording() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in try entitlement(source: nil).upsert(writer.db) }
+        try await storeAcceptedRecordings(store, count: 7)
+        let player = PlayerModel()
+        #expect(player.play(PlayerItem(kind: .recording, id: "r5", title: "Kitchen Girl")))
+
+        let plan = PlanModel(store: store)
+        player.plan = plan
+        let drops = LimitAtUnload(player, plan)
+        try await eventually { plan.isLoaded }
+        try await expectUnloadOnlyAtANewLimit(player, plan, store, drops)
+    }
+
+    enum LimitChange: CaseIterable {
+        /// The clock passes the end, with no sync to say so.
+        case premiumEnds
+        case firstRead
+    }
+
+    @Test(arguments: LimitChange.allCases)
+    func stopsAndUnloadsAPlayingRecordingWhenTheLimitChanges(change: LimitChange) async throws {
         let root = TemporaryRoot()
         let clock = PlanClock()
         let end = clock.now.addingTimeInterval(10)
-        let plan = try await planModel(entitlement(source: "trial", trialEndsAt: end), clock: clock, root: root)
-        #expect(plan.plan.kind == .premium)
+        let store = try root.open()
+        try await store.write { writer in
+            try entitlement(
+                source: change == .premiumEnds ? "trial" : nil, expiresAt: change == .premiumEnds ? end : nil,
+                freeRecordingLimit: 0
+            ).upsert(writer.db)
+        }
         let audio = FakeAudio()
         let player = PlayerModel(audio: audio)
         player.audioSource = { _ in
             RecordingAudioFile(
                 url: URL(filePath: "/tmp/r1.m4a"), file: RecordingFile(id: "r1", localState: .downloaded))
         }
-        player.plan = plan
         let recording = Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, state: "ready")
         #expect(player.play(.recording(recording, tuneTitle: "Kitchen Girl")))
         try await eventually { audio.isPlaying }
-        // The plan's sleep is relative, so it must start before the clock moves.
-        try await eventually { clock.sleeps.count == 1 }
 
-        clock.now = end
+        player.plan = PlanModel(store: store, now: { clock.now }, sleep: { try await clock.sleep($0) })
+        if change == .premiumEnds {
+            // The plan's sleep is relative, so it must start before the clock moves.
+            try await eventually { clock.sleeps.count == 1 }
+            #expect(player.isLoaded)
+            clock.now = end
+        }
         try await eventually { !player.isLoaded }
         #expect(audio.isPlaying == false)
         #expect(audio.loaded == nil)
@@ -389,7 +499,7 @@ struct PlayerItemLinkTests {
     @Test func followsANewStoresPlanInPlaceOfTheLast() async throws {
         let first = TemporaryRoot()
         let store = try first.open()
-        try await store.write { writer in try entitlement(source: nil).upsert(writer.db) }
+        try await store.write { writer in try entitlement(source: nil, freeRecordingLimit: 0).upsert(writer.db) }
         let free = PlanModel(store: store)
         try await eventually { free.plan.kind == .free }
         let player = PlayerModel()
@@ -406,7 +516,7 @@ struct PlayerItemLinkTests {
         // The last store's plan turns free again; a follower left on it would close the recording.
         try await store.write { writer in try entitlement(source: "comp").upsert(writer.db) }
         try await eventually { free.plan.kind == .premium }
-        try await store.write { writer in try entitlement(source: nil).upsert(writer.db) }
+        try await store.write { writer in try entitlement(source: nil, freeRecordingLimit: 0).upsert(writer.db) }
         try await eventually { free.plan.kind == .free }
         #expect(player.holds(.recording, id: "r1"))
     }
@@ -415,7 +525,7 @@ struct PlayerItemLinkTests {
         let root = TemporaryRoot()
         let clock = PlanClock()
         let end = clock.now.addingTimeInterval(10)
-        let plan = try await planModel(entitlement(source: "trial", trialEndsAt: end), clock: clock, root: root)
+        let plan = try await planModel(entitlement(source: "trial", expiresAt: end), clock: clock, root: root)
         let player = PlayerModel()
         player.plan = plan
         player.play(try #require(PlayerItem.link(youtube())))

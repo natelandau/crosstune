@@ -19,8 +19,10 @@ import Testing
 
     private var container: ShareContainer { ShareContainer(root: root.url.appending(path: "group")) }
 
-    /// Runs a publisher over `store` with no recorder, list playback, or plan, until `body` ends.
-    private func publishing(_ store: CrosstuneStore, _ body: () async throws -> Void) async throws {
+    /// Runs a publisher over `store` with no recorder or list playback, until `body` ends.
+    private func publishing(
+        _ store: CrosstuneStore, plan: PlanModel? = nil, _ body: () async throws -> Void
+    ) async throws {
         let (container, reloads, userID) = (container, reloads, store.userID)
         let publisher = WidgetPublisher(
             container: container, pageStore: nil,
@@ -29,7 +31,7 @@ import Testing
         // so it runs user-initiated. At a test's default priority, its reads and writes off the
         // main actor queue behind every other test in the bundle.
         let task = Task(priority: .userInitiated) {
-            await publisher.run(store: store, recorders: RecorderHost(), listPlayback: nil, plan: nil)
+            await publisher.run(store: store, recorders: RecorderHost(), listPlayback: nil, plan: plan)
         }
         defer { task.cancel() }
         try await body()
@@ -51,7 +53,6 @@ import Testing
     @Test func writesTheRealRecordingAndListStateFirst() async throws {
         let store = try root.open()
         let leftover = WidgetSummary(
-            recordingsPlay: true,
             recordings: [
                 WidgetRecording(
                     id: "left", title: "Warm-up", isUnfiled: true, recordedAt: noon.date,
@@ -108,7 +109,7 @@ import Testing
         draft.recordings = []
         draft.listsPart = WidgetListsPart(lists: [], tunerReferenceLabel: nil)
         let inputs = { (state: Recorder.State) in
-            WidgetLiveInputs(recorder: snapshot(state, elapsed: 1), recordingsPlay: true, listPlayback: nil)
+            WidgetLiveInputs(recorder: snapshot(state, elapsed: 1), listPlayback: nil)
         }
         let start = noon.date
         let interval = WidgetPublisher.refreshInterval / .seconds(1)
@@ -138,7 +139,7 @@ import Testing
             listID: "l1", currentTuneID: "t1", isPlaying: false, position: 1, count: 2, nextTuneID: "t2")
 
         draft.observe(
-            WidgetLiveInputs(recorder: snapshot(recorder, elapsed: 1), recordingsPlay: true, listPlayback: paused),
+            WidgetLiveInputs(recorder: snapshot(recorder, elapsed: 1), listPlayback: paused),
             now: noon.date)
 
         #expect(draft.unwritten?.listPlayback == paused)
@@ -148,7 +149,7 @@ import Testing
 
     @Test func theAppEndingClearsAPausedListAndAnInterruptedRecording() throws {
         let summary = WidgetSummary(
-            recordingsPlay: true, recordings: [], lists: [], tunerReferenceLabel: nil,
+            recordings: [], lists: [], tunerReferenceLabel: nil,
             recording: RecordingActivityState(status: .interrupted, timerStart: nil, elapsed: 4, canResume: true),
             recordingFreshUntil: nil,
             listPlayback: WidgetListPlayback(
@@ -193,21 +194,43 @@ import Testing
         #expect(draft.unwritten?.recording == nil)
     }
 
-    /// Until the plan's first read lands, the widgets keep the plan they last showed.
-    @Test func thePlanLastWrittenHoldsUntilThePlanLoads() {
+    /// Until the plan's first read lands, each recording keeps what the widgets last showed for it,
+    /// and one they never showed plays.
+    @Test func whatPlaysHoldsUntilThePlanLoads() {
         let leftover = WidgetSummary(
-            recordingsPlay: false, recordings: [], lists: [], tunerReferenceLabel: nil, recording: nil,
-            recordingFreshUntil: nil, listPlayback: nil)
+            recordings: [Self.widgetRecording("r1", plays: false)], lists: [], tunerReferenceLabel: nil,
+            recording: nil, recordingFreshUntil: nil, listPlayback: nil)
         var draft = WidgetSummaryDraft(leftover: leftover)
 
-        draft.observe(
-            WidgetLiveInputs(recorder: snapshot(.idle, elapsed: 0), recordingsPlay: nil, listPlayback: nil),
-            now: noon.date)
-        let beforeLoad = draft.unwritten
-        draft.observe(Self.inputs(snapshot(.idle, elapsed: 0)), now: noon.date)
+        draft.recordings = [Self.widgetRecording("r2"), Self.widgetRecording("r1")]
+        let beforeLoad = draft.unwritten?.recordings.map(\.plays)
+        draft.playing = .unknown
+        let onPremium = draft.unwritten?.recordings.map(\.plays)
+        draft.playing = .from(acceptedRecordings(2), limit: 1)
+        let pastTheLimit = draft.unwritten?.recordings.map(\.plays)
 
-        #expect(beforeLoad == nil)
-        #expect(draft.unwritten?.recordingsPlay == true)
+        #expect(beforeLoad == [true, false])
+        #expect(onPremium == [true, true])
+        #expect(pastTheLimit == [false, true])
+    }
+
+    /// A plan change reaches the widgets with no change to the recordings.
+    @Test func aPlanChangeRewritesWhatPlays() async throws {
+        let store = try root.open()
+        try await storeAcceptedRecordings(store, count: 6)
+        let plan = PlanModel(store: store)
+
+        try await publishing(store, plan: plan) {
+            try await eventually { reloads.summaries.last??.recordings.allSatisfy(\.plays) == true }
+            try await storeEntitlement(store, source: nil)
+            try await eventually { reloads.summaries.last??.recordings.filter { !$0.plays }.map(\.id) == ["r6"] }
+        }
+    }
+
+    private static func widgetRecording(_ id: String, plays: Bool = true) -> WidgetRecording {
+        WidgetRecording(
+            id: id, title: "Kesh", isUnfiled: false, recordedAt: noon.date, recordedPrecision: .time, duration: 60,
+            plays: plays)
     }
 
     /// A draft with the store's parts read, so it has a summary to write.
@@ -219,7 +242,7 @@ import Testing
     }
 
     private static func inputs(_ recorder: RecorderSnapshot) -> WidgetLiveInputs {
-        WidgetLiveInputs(recorder: recorder, recordingsPlay: true, listPlayback: nil)
+        WidgetLiveInputs(recorder: recorder, listPlayback: nil)
     }
 
     private func snapshot(_ state: Recorder.State, elapsed: TimeInterval, savedRecordingID: String? = nil)

@@ -13,9 +13,6 @@ extension PlanSheet {
     nonisolated static let included: [Included] = [
         Included(title: PlanText.includedRecord, detail: PlanText.includedRecordDetail, symbol: "record.circle"),
         Included(title: PlanText.includedEveryDevice, detail: PlanText.includedEveryDeviceDetail, symbol: "icloud"),
-        Included(
-            title: PlanText.includedPractice, detail: PlanText.includedPracticeDetail, symbol: "slider.horizontal.3"),
-        Included(title: PlanText.includedScans, detail: PlanText.includedScansDetail, symbol: "doc.richtext"),
     ]
 }
 

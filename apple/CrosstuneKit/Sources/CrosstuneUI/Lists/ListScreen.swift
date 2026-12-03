@@ -115,7 +115,6 @@ private struct ListTunes: View {
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
     @Environment(\.plan) private var plan
-    @Environment(\.premium) private var premium
     @Environment(\.scenePhase) private var scenePhase
     @Environment(ScanTunes.self) private var scanTunes: ScanTunes?
     @Environment(\.tuneScreenActions) private var tuneScreenActions
@@ -302,13 +301,11 @@ private struct ListTunes: View {
         appleMusic = await access.current()
     }
 
-    private var recordingsPlay: Bool { plan.recordingsPlay }
-
     private func playReport(_ rows: [ListEntry]) -> PlaylistReport {
         let online = session?.hasNetwork ?? true
         return playlistReport(
             entries: rows.map { $0.playlistEntry(online: online) }, playFirst: model.playFirst,
-            fullTracks: appleMusic == .fullTracks, online: online, recordingsPlay: recordingsPlay)
+            fullTracks: appleMusic == .fullTracks, online: online, playing: plan.playing)
     }
 
     private func startPlaylist(_ report: PlaylistReport, shuffled: Bool) {
@@ -389,7 +386,7 @@ private struct ListTunes: View {
         let moves = MovePlace.places(at: index, count: count)
         let playAction = ListRowPlay.action(
             for: entry, playFirst: model.playFirst, loaded: { player?.holds(.recording, id: $0) ?? false },
-            downloading: { transfers?.isDownloading($0) ?? false }, recordingsPlay: recordingsPlay,
+            downloading: { transfers?.isDownloading($0) ?? false }, playing: plan.playing.keeping(loadedIn: player),
             online: session?.hasNetwork ?? true)
         let isCurrent = ListRowPlay.isNowPlaying(
             listID: list.id, playingListID: listPlayback?.listID, currentTuneID: listPlayback?.currentTuneID,
@@ -401,7 +398,7 @@ private struct ListTunes: View {
         let edit = { open(entry.tune.id) }
         let remove: () -> Void = { Task { await model.remove(entry) } }
         let scans = TuneRowActions.scansAction(
-            tuneID: entry.tune.id, tunesWithScans: scanTunes, premium: premium, origin: .list(id: list.id),
+            tuneID: entry.tune.id, tunesWithScans: scanTunes, origin: .list(id: list.id),
             actions: tuneScreenActions)
         return HStack(spacing: spacing(4)) {
             if detailTune != nil || selection.isActive {

@@ -109,6 +109,11 @@ public final class WidgetPublisher {
                     .live(Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback, plan: plan)))
             }
         }
+        let playing = Task {
+            for await playing in Observations({ Self.loadedPlaying(plan) }) {
+                if let playing { continuation.yield(.playing(playing)) }
+            }
+        }
         var dismissal: Task<Void, Never>?
         var keepingAlive: Task<Void, Never>?
         var catalogWrite: Task<Void, Never>?
@@ -129,6 +134,10 @@ public final class WidgetPublisher {
                 continue
             case .lists(let part):
                 draft.listsPart = part
+                writeCatalogLater()
+                continue
+            case .playing(let playing):
+                draft.playing = playing
                 writeCatalogLater()
                 continue
             case .catalogSettled: catalogWrite = nil
@@ -158,7 +167,7 @@ public final class WidgetPublisher {
             }
             await write(&draft, userID: userID)
         }
-        for task in [recordings, lists, live] + [dismissal, keepingAlive, catalogWrite].compactMap(\.self) {
+        for task in [recordings, lists, live, playing] + [dismissal, keepingAlive, catalogWrite].compactMap(\.self) {
             task.cancel()
             await task.value
         }
@@ -262,18 +271,14 @@ public final class WidgetPublisher {
                 errorMessage: recorder.errorMessage)
         }
         return WidgetLiveInputs(
-            recorder: recorder ?? .idle, recordingsPlay: loadedRecordingsPlay(plan),
-            listPlayback: listPlayback.flatMap(WidgetListPlayback.init))
+            recorder: recorder ?? .idle, listPlayback: listPlayback.flatMap(WidgetListPlayback.init))
     }
 
-    /// Whether `plan` plays recordings, or nil before its row's first read, when the unknown plan
-    /// would show every account's widgets as Premium for a moment at each launch. Judged from
-    /// the row, since the model judges its plan only after the row lands. Reads the model's plan
-    /// too, so an observation wakes when the row turns with the clock.
-    private static func loadedRecordingsPlay(_ plan: PlanModel?) -> Bool? {
+    /// The recordings `plan` plays, or nil before its first read, when the unknown plan would show
+    /// every recording as playing for a moment at each launch.
+    private static func loadedPlaying(_ plan: PlanModel?) -> PlayingRecordings? {
         guard let plan, plan.isLoaded else { return nil }
-        _ = plan.plan
-        return Plan.from(plan.entitlement, now: .now).recordingsPlay
+        return plan.playing
     }
 }
 
@@ -282,6 +287,8 @@ enum WidgetSummaryChange: Equatable, Sendable {
     case recordings([WidgetRecording])
     case lists(WidgetListsPart)
     case live(WidgetLiveInputs)
+    /// The recordings the plan plays.
+    case playing(PlayingRecordings)
     /// The ended recording state set at `token` has stayed on screen long enough.
     case recordingDismissed(token: Int)
     /// Time to check whether a fresh-until date is due to move ahead.
@@ -293,8 +300,6 @@ enum WidgetSummaryChange: Equatable, Sendable {
 /// What the summary takes from the app's running state rather than from the store.
 struct WidgetLiveInputs: Equatable, Sendable {
     var recorder: RecorderSnapshot
-    /// Nil until the plan has loaded, which keeps the value last written.
-    var recordingsPlay: Bool?
     var listPlayback: WidgetListPlayback?
 }
 
@@ -315,7 +320,8 @@ struct WidgetSummaryDraft {
     var recordings: [WidgetRecording]?
     var listsPart: WidgetListsPart?
     var written: WidgetSummary?
-    private var recordingsPlay: Bool
+    /// Nil until the plan has loaded, which keeps what each recording last showed.
+    var playing: PlayingRecordings?
     private var listPlayback: WidgetListPlayback?
     private var recording = RecordingStateFollower()
     private var recordingFreshness = LiveFreshness()
@@ -324,7 +330,6 @@ struct WidgetSummaryDraft {
     /// lists until the store's are read.
     init(leftover: WidgetSummary?) {
         written = leftover
-        recordingsPlay = leftover?.recordingsPlay ?? Plan.unknown.recordingsPlay
         recordings = leftover?.recordings
         listsPart = leftover.map { WidgetListsPart(lists: $0.lists, tunerReferenceLabel: $0.tunerReferenceLabel) }
     }
@@ -340,17 +345,24 @@ struct WidgetSummaryDraft {
     var unwritten: WidgetSummary? {
         guard let recordings, let listsPart else { return nil }
         let summary = WidgetSummary(
-            recordingsPlay: recordingsPlay, recordings: recordings, lists: listsPart.lists,
+            recordings: recordings.map(withPlays), lists: listsPart.lists,
             tunerReferenceLabel: listsPart.tunerReferenceLabel, recording: recording.shown,
             recordingFreshUntil: recordingFreshness.freshUntil, listPlayback: listPlayback)
         return summary == written ? nil : summary
+    }
+
+    private func withPlays(_ recording: WidgetRecording) -> WidgetRecording {
+        var shown = recording
+        shown.plays =
+            playing.map { !$0.holdsBack(recording.id) }
+            ?? written?.recordings.first { $0.id == recording.id }?.plays ?? true
+        return shown
     }
 
     /// Takes `input`. Returns how long an ended recording state stays before
     /// ``dismissRecording(token:)`` clears it, when one just began.
     @discardableResult
     mutating func observe(_ input: WidgetLiveInputs, now: Date) -> Duration? {
-        if let play = input.recordingsPlay { recordingsPlay = play }
         listPlayback = input.listPlayback
         let wait = recording.observe(RecordingActivityController.activityState(for: input.recorder, now: now))
         recordingFreshness.follow(isLive: isRecording, now: now)

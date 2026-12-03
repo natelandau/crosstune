@@ -2,10 +2,10 @@ import CrosstuneAnalytics
 import CrosstuneDesign
 import SwiftUI
 
-/// The Plan sheet that a page which does nothing without Premium draws over its body: the
-/// context area and what the account can buy, with no way to close it. The page's header and
-/// the app's navigation stay live around it, so leaving the page is the way out.
-struct LapsedOverlay: View {
+/// The Plan sheet drawn over the body of a recording's page while the plan holds the recording
+/// back: the context area and what the account can buy, with no way to close it. The page's header
+/// and the app's navigation stay live around it, so leaving the page is the way out.
+struct RecordingPlanOverlay: View {
     /// The recording the page shows, as the page reads it, which the context names and exports.
     let subject: PremiumSubject
     /// Where a purchase from the overlay reports it was made.
@@ -27,9 +27,9 @@ struct LapsedOverlay: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
-        // The page's recording is live while the page shows, so the context reads no store.
+        // The page's recording is live while the page shows, so the context follows no subject.
         let context = PlanContext.make(
-            reason: .recordings, lapse: plan?.plan.lapse, inputs: PlanContextInputs(presuming: subject))
+            reason: .recordings, hadPremium: plan?.plan.hadPremium == true, playing: plan.playing, subject: subject)
         let panel = PlanPanel(context: context, purchase: purchase, entry: entry, onAction: onAction, host: .overlay)
         Group {
             #if os(macOS)
@@ -65,7 +65,7 @@ struct LapsedOverlay: View {
             // No window to size and no opening focus, which would take focus from the page.
             return MacSheetChrome(
                 title: chrome.title, subtitle: chrome.subtitle, style: .notice, cancel: chrome.footer.cancel,
-                secondary: nil, primary: chrome.footer.primary, escape: chrome.footer.escape, fitted: $fitted,
+                primary: chrome.footer.primary, escape: chrome.footer.escape, fitted: $fitted,
                 leading: restore(offered: chrome.offersRestore), accessory: EmptyView(), content: panel
             )
             .frame(maxHeight: fitted.height(max: .infinity))

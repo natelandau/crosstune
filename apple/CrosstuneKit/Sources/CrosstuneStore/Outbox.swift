@@ -53,6 +53,11 @@ extension OutboxEntry {
     public static var edits: QueryInterfaceRequest<OutboxEntry> {
         filter(!SyncTable.eventTables.map(\.rawValue).contains(CodingKeys.tableName))
     }
+
+    /// Whether a change to the row waits to be pushed, so the server may not have the row yet.
+    public static func isQueued(_ db: Database, table: SyncTable, rowID: String) throws -> Bool {
+        try filter(CodingKeys.tableName == table.rawValue && CodingKeys.rowID == rowID).fetchCount(db) > 0
+    }
 }
 
 enum Outbox {

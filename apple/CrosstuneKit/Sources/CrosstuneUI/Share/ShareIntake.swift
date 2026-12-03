@@ -23,12 +23,17 @@ public struct SharedFileRefusal: Equatable, Sendable {
 public struct ShareIntakeReport: Equatable, Sendable {
     /// The shared files refused for good, oldest first.
     public var refusedFiles: [SharedFileRefusal]
-    /// Recordings were added on an account whose plan does not play them.
-    public var needsPremium: Bool
+    /// The recordings that were added, oldest first.
+    public var recordingIDs: [String]
+    /// The plan does not play every recording that was added.
+    public var exceedsPlan: Bool
 
-    public init(refusedFiles: [SharedFileRefusal] = [], needsPremium: Bool = false) {
+    public init(
+        refusedFiles: [SharedFileRefusal] = [], recordingIDs: [String] = [], exceedsPlan: Bool = false
+    ) {
         self.refusedFiles = refusedFiles
-        self.needsPremium = needsPremium
+        self.recordingIDs = recordingIDs
+        self.exceedsPlan = exceedsPlan
     }
 }
 
@@ -119,7 +124,9 @@ public final class ShareIntake {
             failures[key] = nil
             if case .link(_, _, .new(let id, _), _) = pending.item { newTunesWaiting.remove(id) }
             switch outcome {
-            case .addedRecording(let format): importedFormats[format, default: 0] += 1
+            case .addedRecording(let format):
+                importedFormats[format, default: 0] += 1
+                report.recordingIDs.append(sharedItemRowID(for: key))
             case .addedLink, .alreadyAdded: break
             case .refused(let file?): report.refusedFiles.append(file)
             case .refused(nil): break
@@ -136,12 +143,14 @@ public final class ShareIntake {
                 analytics.send(.audioImported(fileCount: count, format: format, via: .share))
             }
         }
-        if !importedFormats.isEmpty {
+        if !report.recordingIDs.isEmpty {
             do {
-                let row = try await store.read { db in try Entitlement.current(db) }
-                report.needsPremium = !Plan.from(row, now: now).recordingsPlay
+                let playing = try await store.read { db in try PlayingRecordings.fetch(db, now: now) }
+                report.exceedsPlan = !report.recordingIDs.allSatisfy(playing.plays)
             } catch {
                 Self.logger.warning("The plan could not be read: \(error)")
+                // Signing out closes the store under a pass.
+                if !store.isClosed { diagnostics.report(error, area: .plan) }
             }
         }
         return report

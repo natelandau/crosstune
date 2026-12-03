@@ -53,9 +53,10 @@ public enum SyncTable: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The tables whose new rows the server takes only from a Premium account. A refused upsert
-    /// is kept local until subscribed rather than reported.
-    public static let premiumOnly: Set<SyncTable> = [.recordings, .scans]
+    /// The tables whose rows each hold a file, and whose new rows the server can refuse with
+    /// ``premiumRequiredReason``. Such an upsert stays queued and its row stays on this device,
+    /// rather than being reported.
+    public static let fileTables: Set<SyncTable> = [.recordings, .scans]
 
     /// The tables whose rows name a recording in `recording_id`, which the server refuses while
     /// it does not have that recording.
@@ -935,23 +936,34 @@ public struct PaidGrant: Codable, Hashable, Sendable {
 /// stored, never written here and never pushed. ``Plan`` judges it against the device clock.
 public struct Entitlement: SyncedRecord, Hashable {
     public static let table = SyncTable.entitlements
-    public static var wireDefaults: JSONObject { ["paid_grants": .array([])] }
+    public static var wireDefaults: JSONObject {
+        [
+            "paid_grants": .array([]), "free_recording_limit": .integer(defaultFreeRecordingLimit),
+            "free_quota_bytes": .integer(defaultFreeQuotaBytes),
+        ]
+    }
+    public static let defaultFreeRecordingLimit: Int64 = 5
+    public static let defaultFreeQuotaBytes: Int64 = 100_000_000
 
     public var id: String
     public var createdAt: Timestamp
     public var updatedAt: Timestamp
     public var deletedAt: Timestamp?
     public var serverSeq: Int64
-    /// Where the reported Premium grant came from: `trial`, `apple`, `stripe`, or `comp`. Nil
-    /// when no Premium grant was live when the row was written.
+    /// Where the reported Premium grant came from: `trial`, `apple`, `stripe`, or `comp`. It stays
+    /// once the grant ends. Nil when the account never had one.
     public var premiumSource: String?
     /// When the reported grant ends, nil when it never does.
     public var premiumExpiresAt: Timestamp?
     public var autoRenews: Bool
-    /// When the account's trial began, nil when it never had one.
+    /// Always nil, as is ``trialEndsAt``: there are no trials. Kept for the wire format.
     public var trialStartsAt: Timestamp?
     public var trialEndsAt: Timestamp?
     public var premiumQuotaBytes: Int64
+    /// How many recordings a free plan plays.
+    public var freeRecordingLimit: Int64
+    /// The synced storage of a free plan.
+    public var freeQuotaBytes: Int64
     /// Each store's longest live paid grant, which the reported grant alone can hide.
     public var paidGrants: [PaidGrant]
     public var recordingNoticeSeenAt: Timestamp?
@@ -971,6 +983,8 @@ public struct Entitlement: SyncedRecord, Hashable {
         case trialStartsAt = "trial_starts_at"
         case trialEndsAt = "trial_ends_at"
         case premiumQuotaBytes = "premium_quota_bytes"
+        case freeRecordingLimit = "free_recording_limit"
+        case freeQuotaBytes = "free_quota_bytes"
         case paidGrants = "paid_grants"
         case recordingNoticeSeenAt = "recording_notice_seen_at"
         case trialReminderSeenAt = "trial_reminder_seen_at"
@@ -983,6 +997,7 @@ public struct Entitlement: SyncedRecord, Hashable {
         deletedAt: Timestamp? = nil, serverSeq: Int64 = 0, premiumSource: String? = nil,
         premiumExpiresAt: Timestamp? = nil, autoRenews: Bool = false, trialStartsAt: Timestamp? = nil,
         trialEndsAt: Timestamp? = nil, premiumQuotaBytes: Int64,
+        freeRecordingLimit: Int64 = defaultFreeRecordingLimit, freeQuotaBytes: Int64 = defaultFreeQuotaBytes,
         paidGrants: [PaidGrant] = [], recordingNoticeSeenAt: Timestamp? = nil, trialReminderSeenAt: Timestamp? = nil,
         trialEndSeenAt: Timestamp? = nil, extra: JSONObject = [:]
     ) {
@@ -997,6 +1012,8 @@ public struct Entitlement: SyncedRecord, Hashable {
         self.trialStartsAt = trialStartsAt
         self.trialEndsAt = trialEndsAt
         self.premiumQuotaBytes = premiumQuotaBytes
+        self.freeRecordingLimit = freeRecordingLimit
+        self.freeQuotaBytes = freeQuotaBytes
         self.paidGrants = paidGrants
         self.recordingNoticeSeenAt = recordingNoticeSeenAt
         self.trialReminderSeenAt = trialReminderSeenAt

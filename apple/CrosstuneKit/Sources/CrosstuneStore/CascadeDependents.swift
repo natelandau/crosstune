@@ -89,7 +89,7 @@ extension StoreWriter {
 
     /// Lets go of the local-only hold of the deleted recordings and scans among `rows`.
     public func releaseLocalOnlyHolds(of rows: [RowRef]) throws {
-        try releaseLocalOnlyRows(rows.filter { SyncTable.premiumOnly.contains($0.table) }.map(\.id))
+        try releaseLocalOnlyRows(rows.filter { SyncTable.fileTables.contains($0.table) }.map(\.id))
     }
 
     /// Drops a user tune's queued edit ahead of its tune's delete, which names the user tune in

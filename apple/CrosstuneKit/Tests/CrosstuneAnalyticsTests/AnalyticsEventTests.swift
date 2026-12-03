@@ -191,8 +191,3 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
             "widget",
         ])
 }
-
-@Test func reportsWhetherANewAccountStartedATrial() {
-    #expect(AnalyticsEvent.accountCreated(trial: false).name == "account_created")
-    #expect(AnalyticsEvent.accountCreated(trial: false).properties == ["trial": .bool(false)])
-}

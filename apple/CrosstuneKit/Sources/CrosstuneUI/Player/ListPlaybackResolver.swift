@@ -11,7 +11,8 @@ extension ListPlayback {
     /// tune that is gone, no longer in the list, or has nothing to play.
     public static func resolver(
         store: CrosstuneStore, access: any AppleMusicAccess, online: @escaping @MainActor () -> Bool,
-        playFirst: @escaping @MainActor () -> String, recordingsPlay: @escaping @MainActor () -> Bool = { true }
+        playFirst: @escaping @MainActor () -> String,
+        playing: @escaping @MainActor () -> PlayingRecordings = { .unknown }
     ) -> @MainActor (_ listID: String, _ tuneID: String) async -> Turn? {
         { listID, tuneID in
             let entry: ListEntry?
@@ -32,7 +33,7 @@ extension ListPlayback {
             let source = playlistSource(
                 userTune: sources.userTune, recordings: sources.recordings, playable: sources.playable,
                 links: sources.links, playFirst: playFirst(), fullTracks: fullTracks, online: isOnline,
-                recordingsPlay: recordingsPlay())
+                playing: playing())
             let title = entry.tune.title
             switch source {
             case .recording(let recording)?:

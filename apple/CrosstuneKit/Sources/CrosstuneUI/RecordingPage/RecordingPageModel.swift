@@ -177,11 +177,11 @@ final class RecordingPageModel {
 
     /// Opens the trim editor over the page, unless it cannot open now.
     func openTrim(
-        _ rows: ScreenRows, disabledReason: String?, recordingsPlay: Bool, commands: CrosstuneCommands.Commands?,
+        _ rows: ScreenRows, disabledReason: String?, playing: PlayingRecordings, commands: CrosstuneCommands.Commands?,
         player: PlayerModel
     ) {
         guard let commands,
-            canOpenEditor(rows, disabledReason: disabledReason, recordingsPlay: recordingsPlay, player: player)
+            canOpenEditor(rows, disabledReason: disabledReason, playing: playing, player: player)
         else { return }
         let id = rows.recording.id
         let editor = TrimModel(
@@ -194,13 +194,13 @@ final class RecordingPageModel {
         route = .trim
     }
 
-    /// Opens the split editor over the page, unless it cannot open now.
+    /// Opens the split editor over the page, unless it cannot open now or the plan does not split.
     func openSplit(
-        _ rows: ScreenRows, disabledReason: String?, recordingsPlay: Bool, commands: CrosstuneCommands.Commands?,
+        _ rows: ScreenRows, disabledReason: String?, playing: PlayingRecordings, commands: CrosstuneCommands.Commands?,
         player: PlayerModel
     ) {
-        guard let commands,
-            canOpenEditor(rows, disabledReason: disabledReason, recordingsPlay: recordingsPlay, player: player)
+        guard let commands, playing.canSplit,
+            canOpenEditor(rows, disabledReason: disabledReason, playing: playing, player: player)
         else { return }
         let id = rows.recording.id
         let editor = SplitModel(
@@ -214,12 +214,12 @@ final class RecordingPageModel {
     }
 
     /// Whether the trim or split editor can open, once the recording is loaded for it: false when
-    /// the plan holds recordings back, an editor is open already, the menu says why not, or the
+    /// the plan holds the recording back, an editor is open already, the menu says why not, or the
     /// recording does not load.
     private func canOpenEditor(
-        _ rows: ScreenRows, disabledReason: String?, recordingsPlay: Bool, player: PlayerModel
+        _ rows: ScreenRows, disabledReason: String?, playing: PlayingRecordings, player: PlayerModel
     ) -> Bool {
-        guard recordingsPlay, route == nil, disabledReason == nil else { return false }
+        guard playing.plays(rows.recording.id), route == nil, disabledReason == nil else { return false }
         return loadForEditing(.recording(rows.recording, tuneTitle: rows.tuneTitle), on: player)
     }
 
@@ -228,6 +228,15 @@ final class RecordingPageModel {
         trim?.leave()
         split?.leave()
         route = nil
+    }
+
+    /// Leaves an open trim or split screen once `playing` no longer allows the edit, so nothing
+    /// saves a trim or split that the plan does not, and a later purchase never reopens the screen.
+    func leaveEditor(unlessAllowedBy playing: PlayingRecordings) {
+        switch route {
+        case .trim where playing.holdsBack(recordingID), .split where !playing.canSplit: leaveEditor()
+        case .trim, .split, nil: break
+        }
     }
 
     /// The trim or split screen gives way to a trim from elsewhere, and the page says why.

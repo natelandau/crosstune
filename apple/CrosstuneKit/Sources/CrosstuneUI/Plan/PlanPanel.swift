@@ -4,19 +4,16 @@ import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI
 
-/// What a free or trial account can buy: the context area with its export action, a trial's
-/// card, the comparison, and the period choice with Subscribe. It loads the store's offers and
-/// shows the store's alerts. Closing is left to its host. On the Mac its host draws the frame
-/// that ``macChrome(plan:context:purchase:entry:close:)`` names: the title, the line, and
-/// Subscribe.
+/// What a free account can buy: the context area with its export action, the comparison, and the
+/// period choice with Subscribe. It loads the store's offers and shows the store's alerts. Closing
+/// is left to its host. On the Mac its host draws the frame that
+/// ``macChrome(plan:context:purchase:entry:close:)`` names: the title, the line, and Subscribe.
 struct PlanPanel: View {
     let context: PlanContext
     /// Nil in a build that offers no purchase.
     let purchase: PurchaseModel?
     /// Where the panel was opened from, which a purchase reports.
     let entry: PremiumEntry
-    /// The instant the trial card counts from, nil to follow the clock.
-    let now: Date?
     let onAction: (PlanContextAction) -> Void
     let host: Host
 
@@ -52,13 +49,12 @@ struct PlanPanel: View {
     }
 
     init(
-        context: PlanContext, purchase: PurchaseModel?, entry: PremiumEntry, now: Date? = nil,
+        context: PlanContext, purchase: PurchaseModel?, entry: PremiumEntry,
         onAction: @escaping (PlanContextAction) -> Void, host: Host
     ) {
         self.context = context
         self.purchase = purchase
         self.entry = entry
-        self.now = now
         self.onAction = onAction
         self.host = host
     }
@@ -66,7 +62,7 @@ struct PlanPanel: View {
     var body: some View {
         let currentPlan = plan?.plan ?? .unknown
         let sale = PlanSheet.sale(plan: currentPlan, offers: purchase?.offers, line: purchase?.line)
-        content(currentPlan, sale: sale)
+        content(sale)
             .storeAlert(
                 showsAlerts
                     ? PlanSheet.storeAlert(
@@ -98,30 +94,22 @@ struct PlanPanel: View {
     }
 
     #if os(macOS)
-        /// The export action over a trial's card and the comparison, then the period choice and
-        /// its terms.
-        private func content(_ plan: Plan, sale: PlanSheet.Sale) -> some View {
+        /// The export action over the comparison, then the period choice and its terms.
+        private func content(_ sale: PlanSheet.Sale) -> some View {
             VStack(alignment: .leading, spacing: 16) {
                 PlanActionButton(action: context.action, onAction: onAction)
-                if plan.isTrial {
-                    TrialCard(startsAt: plan.trialStartsAt, endsAt: plan.trialEndsAt ?? plan.premiumEndsAt, now: now)
-                }
-                PlanComparison()
+                PlanComparison(recordingLimit: plan.freeRecordingLimit)
                 PlanMacSale(sale: sale, purchase: purchase, alertsUnavailable: host.alertsUnavailable)
             }
             .font(MacStyle.body)
             .foregroundStyle(Palette.textPrimary)
         }
     #else
-        private func content(_ plan: Plan, sale: PlanSheet.Sale) -> some View {
+        private func content(_ sale: PlanSheet.Sale) -> some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PlanHeadline(context: context)
-                    if plan.isTrial {
-                        TrialCard(
-                            startsAt: plan.trialStartsAt, endsAt: plan.trialEndsAt ?? plan.premiumEndsAt, now: now)
-                    }
-                    PlanComparison()
+                    PlanComparison(recordingLimit: plan.freeRecordingLimit)
                     PlanInlineActions(
                         sale: sale, purchase: purchase, alertsUnavailable: host.alertsUnavailable,
                         export: PlanSheet.pinsAction(sale, hasPurchase: purchase != nil)
@@ -183,6 +171,7 @@ private struct PlanExportButton: View {
     var body: some View {
         Button(PlanPanel.label(action)) { onAction(action) }
             .buttonStyle(.text)
+            .multilineTextAlignment(.center)
     }
 }
 
@@ -345,6 +334,10 @@ struct RestorePurchasesButton: View {
         }
         .disabled(purchase.isWorking)
         .buttonStyle(.text)
+        #if !os(macOS)
+            // Every iPhone and iPad host centers it, so wrapped lines center too.
+            .multilineTextAlignment(.center)
+        #endif
     }
 }
 

@@ -26,16 +26,17 @@ enum RecordingMenuItem: Hashable {
     /// The menu in order: the pin while `pinned` is set, Go to tune when `goesToTune`, Open on
     /// when the recording has a page to open, Trim, Split, Share, Export… on the Mac, then
     /// Delete. `pinned` nil leaves the pin out, for a recording with no tune. `edits` false leaves
-    /// out the pin, Trim, and Split, as on a free plan; Share and Export… stay on every plan.
+    /// out the pin, Trim, and Split, for a recording the plan holds back. `splits` false leaves out
+    /// Split. Share and Export… stay on every plan.
     static func items(
         pinned: Bool?, goesToTune: Bool, trimDisabledReason: String?, splitDisabledReason: String? = nil,
         deleteDisabledReason: String? = nil, exportDisabledReason: String?, openOrigin: RecordingMenuItem? = nil,
-        edits: Bool = true
+        edits: Bool = true, splits: Bool
     ) -> [RecordingMenuItem] {
         let pin: [RecordingMenuItem] = pinned.map { [.pin(pinned: $0)] } ?? []
-        let tools: [RecordingMenuItem] = [
-            .trim(disabledReason: trimDisabledReason), .split(disabledReason: splitDisabledReason),
-        ]
+        let tools: [RecordingMenuItem] =
+            [.trim(disabledReason: trimDisabledReason)]
+            + (splits ? [.split(disabledReason: splitDisabledReason)] : [])
         #if os(macOS)
             let exports: [RecordingMenuItem] = [
                 .share(disabledReason: exportDisabledReason), .export(disabledReason: exportDisabledReason),
@@ -49,7 +50,7 @@ enum RecordingMenuItem: Hashable {
         return all.filter { edits || !$0.isEdit }
     }
 
-    /// Whether the item changes the recording or how it plays, which a free plan leaves out.
+    /// Whether the item changes the recording or how it plays, which one the plan holds back leaves out.
     private var isEdit: Bool {
         switch self {
         case .pin, .trim, .split: true

@@ -36,13 +36,6 @@ public enum ScanCopy {
 
     public static func scan(_ index: Int) -> String { "Scan \(index + 1)" }
     public static func openScan(_ index: Int) -> String { "Open scan \(index + 1)" }
-    /// What a thumbnail the plan does not open says instead of opening.
-    nonisolated public static let subscribeToOpen = "Subscribe to open"
-    /// A thumbnail's spoken name. One the plan does not open promises no viewer, since a tap
-    /// offers Premium.
-    public static func thumbnailName(_ index: Int, opens: Bool) -> String {
-        opens ? openScan(index) : "\(scan(index)), \(subscribeToOpen)"
-    }
     public static func deleteScan(_ index: Int) -> String { "Delete scan \(index + 1)" }
     public static func reorderScan(_ index: Int) -> String { "Reorder scan \(index + 1)" }
     public static func moveScan(_ index: Int) -> String { "Move scan \(index + 1)" }

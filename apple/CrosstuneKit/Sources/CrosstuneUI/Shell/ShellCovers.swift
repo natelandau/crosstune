@@ -29,6 +29,9 @@ extension EnvironmentValues {
     /// Counts the screens that are selecting, whose toolbar replaces the commands that make
     /// things. Supplied by the shell; nil outside it.
     @Entry var selecting: ShellCover?
+    /// Counts the undo banners that screens show, which the shell's own banner waits out. Supplied
+    /// by the shell; nil outside it.
+    @Entry var undoBanners: ShellCover?
     /// Whether the shell's window is regular width. A sheet's own environment carries the
     /// presentation's size class rather than the window's, so the shell hands the window's down.
     @Entry var windowIsRegular = false
@@ -84,6 +87,11 @@ extension View {
     func claimsSelection(_ isSelecting: Bool) -> some View {
         modifier(Covers(cover: \.recordCover, isCovering: isSelecting))
             .modifier(Covers(cover: \.selecting, isCovering: isSelecting))
+    }
+
+    /// Marks this screen as showing its own undo banner while `isShowing` is true.
+    func claimsUndoBanner(_ isShowing: Bool) -> some View {
+        modifier(Covers(cover: \.undoBanners, isCovering: isShowing))
     }
 }
 

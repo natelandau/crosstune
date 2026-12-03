@@ -18,62 +18,46 @@ private let day: TimeInterval = 86_400
 private let instant = noon.date
 private let portal = URL(string: "https://billing.example.com/portal")!
 
+private let band = PremiumSubject(recordingID: "rec-1")
+
+/// An account that holds `count` recordings, on a plan that plays five unless `limit` says otherwise.
+private func holding(_ count: Int, limit: Int? = 5) -> PlayingRecordings {
+    .from(acceptedRecordings(count), limit: limit)
+}
+
 struct ContextCase: Sendable, CustomTestStringConvertible {
-    let reason: PremiumReason
-    let lapse: PlanLapse?
-    let count: Int
-    let subject: PremiumSubject?
+    var reason: PremiumReason = .recordings
+    var hadPremium = false
+    let playing: PlayingRecordings
+    var subject: PremiumSubject?
     let title: String
     let body: String
-    let action: PlanContextAction?
+    var action: PlanContextAction?
 
     var testDescription: String {
-        "\(reason) \(String(describing: lapse)) \(count) \(subject?.recordingID ?? "no subject")"
+        "\(reason) \(hadPremium) \(playing.counted) \(subject?.recordingID ?? "no subject")"
     }
 }
 
-private let band = PremiumSubject(recordingID: "rec-1")
-
-/// The recordings line asks to subscribe or export only when the sheet offers an export.
-private let asksToSubscribeOrExport = "\(PlanText.recordingsCost) \(PlanText.subscribeOrExport)"
-
 private let contextCases: [ContextCase] = [
     ContextCase(
-        reason: .recordings, lapse: .paid, count: 12, subject: nil, title: PlanText.lapsedPremiumTitle,
-        body: asksToSubscribeOrExport, action: .exportAll),
+        hadPremium: true, playing: holding(12), title: PlanText.lapsedPremiumTitle, body: PlanText.overLimitBody(5, 12),
+        action: .exportAll),
     ContextCase(
-        reason: .recordings, lapse: .trial, count: 1, subject: nil, title: PlanText.lapsedTrialTitle,
-        body: asksToSubscribeOrExport, action: .exportAll),
+        hadPremium: true, playing: holding(12), subject: band, title: PlanText.lapsedPremiumTitle,
+        body: PlanText.overLimitBody(5, 12), action: .exportRecording(id: band.recordingID)),
     ContextCase(
-        reason: .recordings, lapse: .paid, count: 12, subject: band, title: PlanText.lapsedPremiumTitle,
-        body: asksToSubscribeOrExport, action: .exportRecording(id: band.recordingID)),
+        playing: holding(5), title: PlanText.premiumRecordingsTitle, body: PlanText.atLimitBody(5), action: .exportAll),
     ContextCase(
-        reason: .recordings, lapse: .trial, count: 0, subject: nil, title: PlanText.lapsedTrialTitle,
-        body: PlanText.recordingsCost, action: nil),
+        playing: holding(4), title: PlanText.premiumRecordingsTitle, body: PlanText.premiumPitch, action: .exportAll),
+    ContextCase(playing: holding(0), title: PlanText.premiumRecordingsTitle, body: PlanText.premiumPitch),
+    // A Premium plan, or one not read yet, has no limit to name.
     ContextCase(
-        reason: .recordings, lapse: .paid, count: 0, subject: nil, title: PlanText.lapsedPremiumTitle,
-        body: PlanText.recordingsCost, action: nil),
+        playing: holding(12, limit: nil), title: PlanText.premiumRecordingsTitle, body: PlanText.premiumPitch,
+        action: .exportAll),
     ContextCase(
-        reason: .recordings, lapse: nil, count: 0, subject: nil, title: PlanText.premiumRecordingsTitle,
-        body: PlanText.recordingsCost, action: nil),
-    ContextCase(
-        reason: .recordings, lapse: nil, count: 3, subject: nil, title: PlanText.premiumRecordingsTitle,
-        body: asksToSubscribeOrExport, action: .exportAll),
-    ContextCase(
-        reason: .recordings, lapse: nil, count: 3, subject: band, title: PlanText.premiumRecordingsTitle,
-        body: asksToSubscribeOrExport, action: .exportRecording(id: band.recordingID)),
-    ContextCase(
-        reason: .scans, lapse: .paid, count: 5, subject: nil, title: PlanText.lapsedPremiumTitle,
-        body: PlanText.premiumScansBody, action: nil),
-    ContextCase(
-        reason: .scans, lapse: .trial, count: 5, subject: nil, title: PlanText.lapsedTrialTitle,
-        body: PlanText.premiumScansBody, action: nil),
-    ContextCase(
-        reason: .scans, lapse: nil, count: 5, subject: nil, title: PlanText.premiumScansTitle,
-        body: PlanText.premiumScansBody, action: nil),
-    ContextCase(
-        reason: .plan, lapse: .paid, count: 5, subject: nil, title: PlanText.premiumPlanTitle,
-        body: PlanText.premiumPitch, action: nil),
+        reason: .plan, hadPremium: true, playing: holding(5), title: PlanText.premiumPlanTitle,
+        body: PlanText.premiumPitch),
 ]
 
 @MainActor
@@ -81,117 +65,48 @@ private let contextCases: [ContextCase] = [
     private let root = TemporaryRoot()
     private let sink = RecordingAnalyticsSink()
 
-    @Test func aFreeOrTrialPlanSellsAndAPremiumPlanIsAMember() {
-        #expect(PlanSheet.mode(Plan(kind: .free)) == .purchasable)
-        #expect(PlanSheet.mode(Plan(kind: .premium, source: .trial, trialEndsAt: instant)) == .purchasable)
-        #expect(PlanSheet.mode(Plan(kind: .premium, source: .comp)) == .member)
-        #expect(PlanSheet.mode(Plan(kind: .premium, source: .apple)) == .member)
-        #expect(PlanSheet.mode(Plan(kind: .premium, source: .stripe)) == .member)
-        // A plan not yet read is not purchasable, but is not taken for a member either.
-        #expect(PlanSheet.mode(.unknown) == .purchasable)
+    @Test func aPlanNotReadYetIsNotPurchasable() {
         #expect(PlanSheet.sale(plan: .unknown, offers: .ready(offers), line: nil) == .notPurchasable)
     }
 
     @Test(arguments: contextCases) func theContextFollowsTheReasonAndTheAccountsHistory(_ row: ContextCase) {
         let context = PlanContext.make(
-            reason: row.reason, lapse: row.lapse,
-            inputs: PlanContextInputs(recordingCount: row.count, subject: row.subject))
+            reason: row.reason, hadPremium: row.hadPremium, playing: row.playing, subject: row.subject)
         #expect(context.title == row.title)
         #expect(context.body == row.body)
         #expect(context.action == row.action)
     }
 
-    /// A sheet with no subject never opens on the no-recordings text while the count is read.
-    @Test(
-        arguments: [
-            (reading: true, subject: nil, read: nil, failed: false, waits: true),
-            (reading: true, subject: band, read: nil, failed: false, waits: false),
-            (
-                reading: true, subject: nil, read: PlanContextInputs(recordingCount: 5, subject: nil), failed: false,
-                waits: false
-            ),
-            (reading: true, subject: nil, read: nil, failed: true, waits: false),
-            (reading: false, subject: nil, read: nil, failed: false, waits: false),
-        ] as [(reading: Bool, subject: PremiumSubject?, read: PlanContextInputs?, failed: Bool, waits: Bool)])
-    func aSheetWithNoSubjectWaitsForTheFirstCount(
-        _ row: (reading: Bool, subject: PremiumSubject?, read: PlanContextInputs?, failed: Bool, waits: Bool)
-    ) {
-        #expect(
-            PlanContextReader<EmptyView>.waitsForCount(
-                reading: row.reading, subject: row.subject, read: row.read, failed: row.failed) == row.waits)
-    }
-
     @Test func theContextFollowsTheSubjectWhileTheSheetShows() async throws {
         let store = try root.open()
-        try await store.write { writer in
-            for id in ["r1", "r2"] {
-                try writer.put(
-                    Recording(id: id, createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon, label: id),
-                    at: noon)
-            }
-        }
-        let query = PlanContextInputs.live(store, subject: PremiumSubject(recordingID: "r1"))
-        func context() throws -> PlanContext {
-            PlanContext.make(reason: .recordings, lapse: .paid, inputs: try #require(query.value))
-        }
-        try await eventually { query.value != nil }
-        #expect(try context().action == .exportRecording(id: "r1"))
+        try await storeAcceptedRecordings(store, count: 2)
+        let subject = PremiumSubject(recordingID: "r1")
+        let query = PlanContext.liveSubject(subject, in: store)
+        try await eventually { query.value == subject }
 
         // Deleted while the sheet shows: the action falls back to everything the account holds.
         try await store.write { writer in try writer.tombstone(Recording.self, id: "r1", at: noon) }
-        try await eventually { query.value?.subject == nil }
-        let deleted = try context()
-        #expect(deleted.action == .exportAll)
+        try await eventually { query.value == nil }
     }
 
-    @Test func theComparisonListsTheSpecsRowsInOrder() {
-        let rows = PlanSheet.comparison
+    @Test func theComparisonListsWhatEachPlanHolds() {
+        let rows = PlanSheet.comparison(recordingLimit: 8)
         #expect(
-            rows.map(\.title) == [
-                PlanText.featureCatalog, PlanText.featureSync, PlanText.featureRecord, PlanText.featurePlay,
-                PlanText.featurePractice, PlanText.featureScans, PlanText.featureStorage,
+            rows.map(\.free) == [
+                .included, .included, .included, .value("8"), .value(PlanText.storageFree),
             ])
-        #expect(rows.map(\.free) == [.included, .included, .excluded, .excluded, .excluded, .excluded, .excluded])
         #expect(
             rows.map(\.premium) == [
-                .included, .included, .included, .included, .included, .included, .value(PlanText.storagePremium),
+                .included, .included, .included, .value(PlanText.recordingsUnlimited), .value(PlanText.storagePremium),
             ])
     }
 
-    @Test func aRowInBothListsWearsTheSameSymbolInEach() {
-        let comparison = Dictionary(uniqueKeysWithValues: PlanSheet.comparison.map { ($0.title, $0.symbol) })
+    @Test func aRowInBothListsWearsTheSameSymbolInEach() throws {
+        let comparison = Dictionary(
+            uniqueKeysWithValues: PlanSheet.comparison(recordingLimit: 5).map { ($0.title, $0.symbol) })
         let included = Dictionary(uniqueKeysWithValues: PlanSheet.included.map { ($0.title, $0.symbol) })
-        #expect(comparison[PlanText.featureRecord] == included[PlanText.includedRecord])
-        #expect(comparison[PlanText.featurePractice] == included[PlanText.includedPractice])
-        #expect(comparison[PlanText.featureScans] == included[PlanText.includedScans])
-        #expect(comparison[PlanText.featureStorage] == included[PlanText.includedEveryDevice])
-    }
-
-    /// A trial's progress `started` days ago, ending `ends` days from now.
-    private func progress(started: Double, ends: Double) -> Double {
-        PlanSheet.trialProgress(
-            startsAt: instant.addingTimeInterval(-started * day), endsAt: instant.addingTimeInterval(ends * day),
-            now: instant)
-    }
-
-    @Test func aTrialsProgressMeasures14_30And60DayTrialsByTheirOwnLength() {
-        #expect(progress(started: 0, ends: 14) == 0)
-        #expect(progress(started: 7, ends: 7) == 0.5)
-        #expect(progress(started: 15, ends: 15) == 0.5)
-        #expect(progress(started: 30, ends: 0) == 1)
-        #expect(progress(started: 15, ends: 45) == 0.25)
-    }
-
-    @Test func aTrialsProgressClampsToTheTrial() {
-        #expect(progress(started: -1, ends: 31) == 0)
-        #expect(progress(started: 31, ends: -1) == 1)
-    }
-
-    @Test func aTrialsProgressIsZeroWithoutBothDatesOrAnEndAfterTheStart() {
-        #expect(PlanSheet.trialProgress(startsAt: nil, endsAt: instant.addingTimeInterval(14 * day), now: instant) == 0)
-        #expect(PlanSheet.trialProgress(startsAt: instant.addingTimeInterval(-day), endsAt: nil, now: instant) == 0)
-        #expect(PlanSheet.trialProgress(startsAt: nil, endsAt: nil, now: instant) == 0)
-        #expect(progress(started: 1, ends: -1) == 0)
+        #expect(try #require(comparison[PlanText.featureRecordings]) == included[PlanText.includedRecord])
+        #expect(try #require(comparison[PlanText.featureSyncedStorage]) == included[PlanText.includedEveryDevice])
     }
 
     @Test func annualCarriesTheSavingAndMonthlyDoesNot() {
@@ -225,21 +140,15 @@ private let contextCases: [ContextCase] = [
     }
 
     @Test func aPurchaseHoldsTheSettledLineUntilThePlanTurnsPremium() {
-        let trial = Plan(kind: .premium, source: .trial, trialEndsAt: instant.addingTimeInterval(day))
-        let sale = PlanSheet.sale(plan: trial, offers: .ready(offers), line: .subscribed)
+        let free = Plan(kind: .free)
+        let sale = PlanSheet.sale(plan: free, offers: .ready(offers), line: .subscribed)
         #expect(sale == .subscribed)
         #expect(PlanSheet.outcomeLine(sale, line: .subscribed) == PlanText.subscribed)
-        #expect(PlanSheet.mode(trial) == .purchasable)
-        // Once the sync lands, the sheet confirms the plan instead.
-        #expect(PlanSheet.mode(Plan(kind: .premium, source: .apple)) == .member)
     }
 
     @Test func theSheetSellsOnlyWithReadyOffers() {
         let free = Plan(kind: .free)
         #expect(PlanSheet.sale(plan: free, offers: .ready(offers), line: nil) == .choice(offers))
-        #expect(
-            PlanSheet.sale(plan: Plan(kind: .premium, source: .trial), offers: .ready(offers), line: nil)
-                == .choice(offers))
         #expect(PlanSheet.sale(plan: free, offers: .loading, line: nil) == .loading)
         #expect(PlanSheet.sale(plan: free, offers: .ready([]), line: nil) == .notPurchasable)
         #expect(PlanSheet.sale(plan: free, offers: nil, line: nil) == .notPurchasable)
@@ -343,10 +252,8 @@ private let contextCases: [ContextCase] = [
 
     @Test func whileTheStoreAnswersSubscribesPlaceIsHeld() {
         let free = Plan(kind: .free)
-        let trial = Plan(kind: .premium, source: .trial, trialEndsAt: instant.addingTimeInterval(day))
         #expect(PlanSheet.sale(plan: free, offers: .loading, line: nil) == .loading)
-        #expect(PlanSheet.sale(plan: trial, offers: .loading, line: nil) == .loading)
-        // Only a plan that can subscribe waits for the store.
+        // Only a free plan waits for the store.
         #expect(
             PlanSheet.sale(plan: Plan(kind: .premium, source: .comp), offers: .loading, line: nil) == .notPurchasable)
         #expect(PlanSheet.sale(plan: .unknown, offers: .loading, line: nil) == .notPurchasable)
@@ -355,10 +262,9 @@ private let contextCases: [ContextCase] = [
         #expect(PlanSheet.outcomeLine(.loading, line: .nothingToRestore) == PlanText.nothingToRestore)
     }
 
-    @Test func onlyAPurchasableSheetForAPlanThatCanSubscribeAsksForOffers() {
+    @Test func onlyAFreePlanAsksForOffers() {
         #expect(PlanSheet.asksForOffers(Plan(kind: .free)))
-        #expect(PlanSheet.asksForOffers(Plan(kind: .premium, source: .trial, trialEndsAt: instant)))
-        for plan in [Plan(kind: .premium, source: .apple), Plan(kind: .premium, source: .stripe), comp, .unknown] {
+        for plan in [Plan(kind: .premium, source: .trial), apple, stripe, comp, .unknown] {
             #expect(PlanSheet.asksForOffers(plan) == false)
         }
     }
@@ -444,7 +350,7 @@ private let contextCases: [ContextCase] = [
     @Test func aPurchaseReportsWhereTheSheetCameFrom() async throws {
         let store = try root.open()
         try await store.write { writer in
-            try Entitlement(id: "entitlement-1", createdAt: noon, premiumQuotaBytes: 10_000)
+            try Entitlement(id: "entitlement-1", createdAt: noon, premiumQuotaBytes: 10_000, freeRecordingLimit: 0)
                 .upsert(writer.db)
         }
         let plan = PlanModel(store: store)
@@ -453,7 +359,7 @@ private let contextCases: [ContextCase] = [
         let model = PurchaseModel(client: FakePurchaseClient(), refresh: {}, sync: {}, analytics: sink.client)
         await model.loadOffers()
 
-        _ = presenter.gate(.recordings, from: .record)
+        _ = presenter.gateAddition(from: .record)
         await PlanSheet.subscribe(model, from: try #require(presenter.presentation?.entry))
 
         #expect(
@@ -548,7 +454,7 @@ private let contextCases: [ContextCase] = [
 
     @Test func aRenewingSubscriptionSaysRenewsAndALapsingOneSaysEnds() throws {
         let ends = instant.addingTimeInterval(30 * day)
-        for source in [PlanSource.apple, .stripe] {
+        for source in [PlanSource.apple, .stripe, .trial] {
             let renewing = try #require(
                 PlanSheet.membership(
                     Plan(kind: .premium, source: source, premiumEndsAt: ends, autoRenews: true), now: instant))
@@ -565,21 +471,19 @@ private let contextCases: [ContextCase] = [
         #expect(
             PlanSheet.membership(
                 Plan(kind: .premium, source: .stripe, premiumEndsAt: lapsed, autoRenews: true), now: instant) == nil)
-        // Nothing to show for a purchasable plan.
+        // Nothing to show for a purchasable plan, or a grant with no end.
         #expect(PlanSheet.membership(Plan(kind: .free), now: instant) == nil)
-        #expect(PlanSheet.membership(Plan(kind: .premium, source: .trial, premiumEndsAt: ends), now: instant) == nil)
+        #expect(PlanSheet.membership(Plan(kind: .premium, source: .trial), now: instant) == nil)
     }
 
-    @Test func theIncludedListNamesTheFourPremiumFeatures() {
+    @Test func theIncludedListNamesThePremiumFeatures() {
         #expect(
             PlanSheet.included.map(\.title) == [
-                PlanText.includedRecord, PlanText.includedEveryDevice, PlanText.includedPractice,
-                PlanText.includedScans,
+                PlanText.includedRecord, PlanText.includedEveryDevice,
             ])
         #expect(
             PlanSheet.included.map(\.detail) == [
-                PlanText.includedRecordDetail, PlanText.includedEveryDeviceDetail, PlanText.includedPracticeDetail,
-                PlanText.includedScansDetail,
+                PlanText.includedRecordDetail, PlanText.includedEveryDeviceDetail,
             ])
         #expect(PlanSheet.included.allSatisfy { !$0.symbol.isEmpty })
     }
@@ -615,25 +519,22 @@ private let contextCases: [ContextCase] = [
             let row = Entitlement(
                 id: "entitlement-1", createdAt: noon, premiumSource: source,
                 premiumExpiresAt: source == nil ? nil : ends, autoRenews: source == "apple",
-                trialStartsAt: Timestamp(instant.addingTimeInterval(-20 * day)), trialEndsAt: ends,
                 premiumQuotaBytes: 10_000)
             try await store.write { writer in try row.upsert(writer.db) }
         }
-        try await write("trial")
+        try await write(nil)
         let plan = PlanModel(store: store, now: { instant })
-        try await eventually { plan.plan.isTrial }
+        try await eventually { plan.plan.kind == .free }
         let presenter = PremiumPresenter(plan: plan, analytics: sink.client)
         presenter.present(.plan, from: .planGroup)
-        #expect(PlanSheet.mode(plan.plan) == .purchasable)
 
         try await write("apple")
-        try await eventually { PlanSheet.mode(plan.plan) == .member }
+        try await eventually { plan.plan.kind == .premium }
         #expect(presenter.presented == .plan)
 
         // A refund lapses the grant: the row loses its source.
         try await write(nil)
         try await eventually { plan.plan.kind == .free }
-        #expect(PlanSheet.mode(plan.plan) == .purchasable)
         #expect(presenter.presented == .plan)
     }
 }
@@ -697,12 +598,12 @@ private let contextCases: [ContextCase] = [
         /// can be bought, as on the phone.
         @Test func offlineKeepsTheContextLine() {
             let context = PlanContext.make(
-                reason: .recordings, lapse: .trial, inputs: PlanContextInputs(recordingCount: 3, subject: nil))
+                reason: .recordings, hadPremium: true, playing: .from(acceptedRecordings(6), limit: 5), subject: nil)
             let purchase = PurchaseModel(
                 client: FakePurchaseClient(), refresh: {}, sync: {}, isOffline: { true },
                 analytics: RecordingAnalyticsSink().client)
             let chrome = PlanPanel.macChrome(
-                plan: Plan(kind: .free, lapse: .trial), context: context, purchase: purchase, entry: .recordingRow,
+                plan: Plan(kind: .free, hadPremium: true), context: context, purchase: purchase, entry: .recordingRow,
                 close: nil)
             #expect(chrome.title == context.title)
             #expect(chrome.subtitle == context.body)

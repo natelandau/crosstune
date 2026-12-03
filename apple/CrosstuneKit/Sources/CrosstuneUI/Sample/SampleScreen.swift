@@ -42,9 +42,6 @@
         case scans
         case plan
         case planMember = "plan-member"
-        case noticeFirstRecording = "notice-first-recording"
-        case noticeTrialReminder = "notice-trial-reminder"
-        case noticeTrialEnded = "notice-trial-ended"
         case updatePrompt = "update-prompt"
         case importTunes = "import"
         case export
@@ -133,9 +130,6 @@
             switch self {
             case .plan: .free
             case .planMember: .premium
-            case .noticeFirstRecording: .trialEarly
-            case .noticeTrialReminder: .trial
-            case .noticeTrialEnded: .trialEnded
             default: nil
             }
         }

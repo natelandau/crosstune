@@ -21,13 +21,12 @@ extension PlayerModel {
                 // A queued link plays only as a guarded song, and the queue moves on when it cannot.
                 // A paused song stays paused, as with a single link.
                 if case .song? = next.link?.appleMusic {
-                    let autoplay = linkAudio == .deciding || music?.isPlaying == true
                     // The same link at a new address is still the play under way.
                     _ = loadQueued(
-                        next, nowPlaying: nowPlaying, autoplay: autoplay, origin: activity.plays.origin ?? .dock,
+                        next, nowPlaying: nowPlaying, autoplay: !isLoadedPaused, origin: activity.plays.origin ?? .dock,
                         trigger: activity.plays.attribution?.trigger ?? .autoAdvance, keepsPlay: true)
                 } else {
-                    queuedItemCannotPlay()
+                    queuedItemCannotPlay(wasPaused: isLoadedPaused)
                 }
                 return
             }

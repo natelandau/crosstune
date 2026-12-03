@@ -61,6 +61,7 @@ public final class RecordSheetModel {
     public let source: ActionSource
     private let analytics: AnalyticsClient
     private let locationAccess: LocationAccess?
+    private let places: RecordingPlaces?
     /// True while the sheet says why it will ask for location, before the system prompt does.
     /// Shown only while the device has never been asked.
     public private(set) var asksLocation = false
@@ -70,6 +71,8 @@ public final class RecordSheetModel {
     private var isGone = false
     /// Set once the recording's save or discard is reported, so a recording is reported ending once.
     private var reportedEnd = false
+    /// The saved recording's report to the window's places, which a test waits for.
+    @ObservationIgnored private(set) var placesReport: Task<Void, Never>?
     /// The title of the tune the recording is filed under, once read; nil for an unfiled recording.
     public private(set) var tuneTitle: String?
     private let recentRecording: RecentRecording?
@@ -87,9 +90,15 @@ public final class RecordSheetModel {
     /// Set by the first Stop or Cancel, so a second press in the same moment does nothing.
     private var ending = false
 
-    public init(
+    #if DEBUG
+        /// Shows the sheet in this phase with the recorder idle, for looking at a layout that
+        /// otherwise needs a microphone or a phone call.
+        var samplePhase: RecordPhase?
+    #endif
+
+    init(
         recorder: Recorder, tuneID: String?, recentRecording: RecentRecording? = nil, source: ActionSource = .dock,
-        analytics: AnalyticsClient = .noop, locationAccess: LocationAccess? = nil
+        analytics: AnalyticsClient = .noop, locationAccess: LocationAccess? = nil, places: RecordingPlaces? = nil
     ) {
         self.recorder = recorder
         self.tuneID = tuneID
@@ -97,6 +106,7 @@ public final class RecordSheetModel {
         self.source = source
         self.analytics = analytics
         self.locationAccess = locationAccess
+        self.places = places
     }
 
     /// Reads the title of the tune the recording is filed under, for the sheet's "Filing under" line.
@@ -115,6 +125,9 @@ public final class RecordSheetModel {
     }
 
     public var phase: RecordPhase {
+        #if DEBUG
+            if let samplePhase { return samplePhase }
+        #endif
         // Until this sheet's start runs, the recorder still describes the last recording.
         guard hasBegun else { return .starting }
         if recorder.isStarting { return .starting }
@@ -313,5 +326,7 @@ public final class RecordSheetModel {
         guard !reportedEnd, phase == .saved, let recordingID = recorder.savedRecordingID else { return }
         reportedEnd = true
         analytics.send(.recordingSaved(seconds: recorder.elapsed, recordingID: recordingID, tuneID: tuneID))
+        // Apart from the sheet, which closes on the save whatever the plan says.
+        if let places { placesReport = Task { await places.saved([recordingID]) } }
     }
 }

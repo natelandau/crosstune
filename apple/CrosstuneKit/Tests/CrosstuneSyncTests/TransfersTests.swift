@@ -36,8 +36,8 @@ import Testing
     @discardableResult
     func captured(
         _ id: String, audio: String = "captured audio", state: LocalFileState = .captured,
-        recordingState: String =
-            "pending_upload", attempts: Int = 0, nextAttemptAt: Timestamp? = nil, queued: Bool = false
+        recordingState: String = "pending_upload", serverSeq: Int64 = 1, attempts: Int = 0,
+        nextAttemptAt: Timestamp? = nil, queued: Bool = false
     ) async throws -> URL {
         let name = "\(id).m4a"
         let url = store.audioFolder.appending(path: name)
@@ -50,7 +50,7 @@ import Testing
             ).insert(writer.db)
             try writer.put(
                 Recording(
-                    id: id, createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon,
+                    id: id, createdAt: noon, serverSeq: serverSeq, tuneID: nil, source: "microphone", addedAt: noon,
                     state: recordingState))
             if !queued { try OutboxEntry.deleteAll(writer.db) }
         }
@@ -389,8 +389,9 @@ import Testing
         #expect(engine.transferStatus == .idle)
     }
 
-    @Test func waitsUntilTheRecordingRowHasBeenPushed() async throws {
-        try await captured("r1", queued: true)
+    @Test(arguments: [0, 1] as [Int64])
+    func waitsUntilTheRecordingRowHasBeenPushed(serverSeq: Int64) async throws {
+        try await captured("r1", serverSeq: serverSeq, queued: true)
 
         await engine().transfer()
 
@@ -439,16 +440,46 @@ import Testing
         #expect(engine.transferStatus == .idle)
     }
 
-    @Test func queuesTheRecordingAgainWhenTheSlotRequestFindsNoRow() async throws {
+    @Test func queuesTheRecordingAgainAndBacksOffWhenTheSlotRequestFindsNoRow() async throws {
         try await captured("r1")
         api.transferFailures["slot r1"] = APIStatusError(status: 404)
 
         await engine().transfer()
 
-        #expect(try await file("r1")?.localState == .captured)
+        let file = try #require(try await file("r1"))
+        #expect(file.localState == .captured)
+        #expect(file.uploadAttempts == 1)
+        #expect(try #require(file.nextAttemptAt) > .now)
         let queued = try await store.pendingChanges(limit: 10)
         #expect(queued.map(\.rowID) == ["r1"])
         #expect(queued.first?.tableName == .recordings)
+    }
+
+    @Test func aRecordingRefusedOnPushFailsItsUploadAndARetrySendsItAgain() async throws {
+        let sink = RecordingAnalyticsSink()
+        let audio = try await captured("r1", serverSeq: 0, queued: true)
+        api.respondToPush = { changes in
+            changes.map { PushResult(table: $0.table, id: $0.id, status: .invalid, reason: "bad") }
+        }
+        let engine = engine(analytics: sink.client)
+
+        await engine.sync()
+        await engine.transfer()
+
+        #expect(api.transfers.isEmpty)
+        #expect(try await file("r1")?.localState == .failedUpload)
+        #expect(exists(audio))
+        #expect(try await store.pendingChangeCount() == 0)
+        #expect(sink.captures.map(\.name) == ["upload_failed"])
+
+        try await Commands(store: store).retryUpload("r1")
+        api.respondToPush = { $0.map(FakeSyncAPI.applied) }
+        await engine.sync()
+        await engine.transfer()
+
+        #expect(api.transfers == ["slot r1"])
+        #expect(transport.startedPuts == ["r1"])
+        engine.stop()
     }
 
     @Test func takesASlotConflictAsAlreadyUploaded() async throws {
@@ -709,7 +740,7 @@ import Testing
         try await store.writeDroppingFiles { writer in
             try writer.applyPushResults(sent: sent, results: [refusal])
         }
-        #expect(try await store.notUploadedRecordingCount() == 1, "the live recording's audio is unsent")
+        #expect(try await store.unsentWork() == .recordings, "the live recording's audio is unsent")
         await engine.transfer()
 
         #expect(try await recording("r1")?.deletedAt == nil)
@@ -727,7 +758,7 @@ import Testing
             try writer.applyPushResults(
                 sent: sent, results: [PushResult(table: .recordings, id: "r1", status: .applied)])
         }
-        #expect(try await store.notUploadedRecordingCount() == 0, "a confirmed delete holds up no sign-out")
+        #expect(try await store.unsentWork() == nil, "a confirmed delete holds up no sign-out")
 
         await engine().transfer()
 
@@ -818,21 +849,17 @@ import Testing
 
     // MARK: Plan
 
-    @Test func aFreePlanRequestsNoRecordingSlotAndKeepsTheFileWaiting() async throws {
-        try await storeEntitlement(store, source: nil)
+    @Test func anAcceptedRecordingUploadsAfterPremiumEnds() async throws {
+        try await storeEntitlement(store, source: "comp", expiresAt: noon)
         try await captured("r1")
-        let engine = engine()
 
-        await engine.transfer()
+        await engine().transfer()
 
-        #expect(api.transfers.isEmpty)
-        let file = try #require(try await file("r1"))
-        #expect(file.localState == .captured)
-        #expect(file.error == nil)
-        #expect(engine.transferStatus == .idle)
+        #expect(api.transfers == ["slot r1"])
+        #expect(transport.startedPuts == ["r1"])
     }
 
-    @Test func aPlanRefusalOfASlotLeavesTheFileAndEndsOnlyTheRecordingUploads() async throws {
+    @Test func aPlanRefusalOfASlotLeavesTheFileAsItWasAndTheRestStillGo() async throws {
         let sink = RecordingAnalyticsSink()
         try await store.setMeta(.keepOffline, to: true)
         try await captured("r1", attempts: 1)
@@ -842,16 +869,13 @@ import Testing
         api.transferFailures["slot r1"] = APIStatusError(
             status: 403, problemType: premiumRequiredProblem, detail: "Premium required.")
         let engine = engine(analytics: sink.client)
+        let before = try #require(try await file("r1"))
 
         await engine.transfer()
 
-        // r2 waits for the next pass; the download pass after the uploads still runs.
-        #expect(api.transfers == ["slot r1", "url d1", "get d1"])
-        let file = try #require(try await file("r1"))
-        #expect(file.localState == .captured)
-        #expect(file.error == "earlier")
-        #expect(file.uploadAttempts == 1)
-        #expect(try await self.file("r2")?.localState == .captured)
+        #expect(api.transfers == ["slot r1", "slot r2", "url d1", "get d1"])
+        #expect(try await file("r1") == before)
+        #expect(try await file("r2")?.localState == .uploading)
         #expect(engine.transferStatus == .idle)
         #expect(engine.status != .unauthorized)
         #expect(sink.captures.isEmpty)
