@@ -14,8 +14,6 @@ public protocol SyncAPI: Sendable {
     /// Asks the server to read the account's purchases from the billing provider now, rather than
     /// wait for its webhook.
     func refreshBilling() async throws
-    /// The provider, canonical URL, title, and artwork for a pasted link.
-    func resolveLink(url: String) async throws -> ResolvedLink
     /// Recordings matching `q` on each of `providers`, one group per service in the server's
     /// order. `country` is the storefront the services search, as two letters.
     func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse
@@ -173,25 +171,6 @@ public struct ReversedPlace: Hashable, Sendable {
     public init(name: String, address: String? = nil) {
         self.name = name
         self.address = address
-    }
-}
-
-/// What the server found at a pasted link.
-public struct ResolvedLink: Hashable, Sendable {
-    public var provider: String
-    public var url: String
-    public var providerRef: String?
-    public var title: String?
-    public var artworkURL: String?
-
-    public init(
-        provider: String, url: String, providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil
-    ) {
-        self.provider = provider
-        self.url = url
-        self.providerRef = providerRef
-        self.title = title
-        self.artworkURL = artworkURL
     }
 }
 

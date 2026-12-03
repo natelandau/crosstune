@@ -1245,10 +1245,6 @@ final class CountingSyncAPI: SyncAPI {
         AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
     }
 
-    func resolveLink(url: String) async throws -> ResolvedLink {
-        ResolvedLink(provider: "other", url: url)
-    }
-
     func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
         SearchResponse(groups: [])
     }

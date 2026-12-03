@@ -377,12 +377,17 @@
       "sources": [
         "api/src/crosstune/links/resolve.py",
         "api/src/crosstune/links/opengraph.py",
-        "api/src/crosstune/links/slippery_hill.py"
+        "api/src/crosstune/links/slippery_hill.py",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/LinkMetadata.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/HTMLTags.swift"
       ],
       "readers": [
-        "api/tests/test_link_metadata_shared.py"
+        "api/tests/test_link_metadata_shared.py",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedLinkMetadataCases.swift"
       ],
-      "apple_suites": []
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedLinkMetadataCases"
+      ]
     }
   }
 }

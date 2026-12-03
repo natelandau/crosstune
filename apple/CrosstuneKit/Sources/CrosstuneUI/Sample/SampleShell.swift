@@ -138,7 +138,6 @@
         func events(since: Int64) async throws -> EventsPage { throw URLError(.notConnectedToInternet) }
         func refreshBilling() async throws { throw URLError(.notConnectedToInternet) }
         func account() async throws -> AccountSummary { throw URLError(.notConnectedToInternet) }
-        func resolveLink(url: String) async throws -> ResolvedLink { throw URLError(.notConnectedToInternet) }
         func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
             throw URLError(.notConnectedToInternet)
         }

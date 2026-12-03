@@ -53,7 +53,8 @@ public func isValidSlipperyHillRef(_ ref: String) -> Bool {
         && !segments.contains { $0 == "." || $0 == ".." }
 }
 
-private func slipperyHillRef(_ path: String) -> String? {
+/// The file ref of a Slippery-Hill `/system/files/` path, or nil when it is not a safe MP3.
+func slipperyHillFileRef(_ path: String) -> String? {
     guard path.hasPrefix(slipperyHillFilesPrefix) else { return nil }
     let ref = String(path.dropFirst(slipperyHillFilesPrefix.count))
     return isValidSlipperyHillRef(ref) ? ref : nil
@@ -171,7 +172,7 @@ private func detectedProvider(_ raw: String) -> DetectedProvider {
         // The path as pasted: `URL` encodes characters the server refuses, which would turn a
         // refused path into a different, accepted file.
         return DetectedProvider(
-            provider: "slippery_hill", providerRef: slipperyHillRef(PastedURL(trimmed)?.path ?? ""))
+            provider: "slippery_hill", providerRef: slipperyHillFileRef(PastedURL(trimmed)?.path ?? ""))
     }
     return DetectedProvider(provider: "other", providerRef: nil)
 }

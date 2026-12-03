@@ -7,13 +7,16 @@ import Foundation
 import Observation
 import os
 
-/// The paste link sheet's state: the pasted link, the title the server finds for it as it is
+/// The paste link sheet's state: the pasted link, the title this device finds for it as it is
 /// pasted, and the one save the sheet makes.
 @MainActor
 @Observable
 public final class LinkSheetModel {
-    /// Asks the server what a link points to; nil when offline or when the lookup fails.
+    /// Looks up what a link points to; nil when the lookup gives nothing.
     public typealias Resolve = @MainActor (_ url: String) async -> ResolvedLink?
+
+    /// Looks a link up on this device, with or without an account or a connection.
+    public static let lookUpOnDevice: Resolve = { url in await LinkLookup().resolve(url) }
 
     public static let linkRequired = "Paste a link to add it"
     public static let linkNotWeb = "Paste a web address, one that starts with http or https"
@@ -43,7 +46,7 @@ public final class LinkSheetModel {
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "link-sheet")
 
     /// - Parameters:
-    ///   - resolve: Nil when there is no server to ask, which saves as offline does.
+    ///   - resolve: Nil saves the link as pasted, untitled.
     ///   - debounce: How long typing must pause before the link is looked up.
     ///   - sleep: Waits out `debounce`.
     public init(

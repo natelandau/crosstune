@@ -1,12 +1,11 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
 import CrosstuneStore
-import CrosstuneSync
 import CrosstuneVocabulary
 import SwiftUI
 
 /// Pastes a link to a recording elsewhere onto a tune, over whatever screen asked. Reads the
-/// store and, when there is one, the sync engine from the environment.
+/// store from the environment and looks the link up on this device.
 public struct LinkSheet: View {
     public static let pasteTitle = "Paste link"
     public static let add = "Add link"
@@ -17,16 +16,10 @@ public struct LinkSheet: View {
 
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
-    @Environment(SyncEngine.self) private var engine: SyncEngine?
     @State private var model: LinkSheetModel?
 
     public init(tuneID: String) {
         self.tuneID = tuneID
-    }
-
-    private var resolver: LinkSheetModel.Resolve? {
-        guard let engine else { return nil }
-        return { url in await engine.resolveLink(url) }
     }
 
     public var body: some View {
@@ -59,7 +52,8 @@ public struct LinkSheet: View {
 
     private func makeModel() {
         guard model == nil, let store else { return }
-        model = LinkSheetModel(store: store, tuneID: tuneID, resolve: resolver, analytics: analytics)
+        model = LinkSheetModel(
+            store: store, tuneID: tuneID, resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics)
     }
 }
 

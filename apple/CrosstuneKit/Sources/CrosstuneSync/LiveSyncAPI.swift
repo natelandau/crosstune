@@ -98,19 +98,6 @@ public struct LiveSyncAPI: SyncAPI {
         }
     }
 
-    public func resolveLink(url: String) async throws -> ResolvedLink {
-        switch try await client.resolveV1LinksResolvePost(.init(body: .json(.init(url: url)))) {
-        case .ok(let response):
-            let link = try response.body.json
-            return ResolvedLink(
-                provider: link.provider, url: link.url, providerRef: link.providerRef, title: link.title,
-                artworkURL: link.artworkUrl)
-        case .unprocessableContent: throw APIStatusError(status: 422)
-        case .tooManyRequests: throw APIStatusError(status: 429)
-        case .undocumented(let status, _): throw APIStatusError(status: status)
-        }
-    }
-
     public func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
         let body = Components.Schemas.SearchRequest(country: country, providers: providers, q: q)
         switch try await client.searchV1LinksSearchPost(.init(body: .json(body))) {

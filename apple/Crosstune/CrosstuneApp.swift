@@ -104,7 +104,7 @@ struct CrosstuneApp: App {
         _session = State(initialValue: session)
         #if os(iOS)
             let shareHost = ShareHost.appGroup(
-                resolve: { [session] url in await session.syncEngine?.resolveLink(url) }, analytics: analytics,
+                resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,
                 diagnostics: diagnostics)
             let widgets = WidgetSession.appGroup()
             self.widgets = widgets

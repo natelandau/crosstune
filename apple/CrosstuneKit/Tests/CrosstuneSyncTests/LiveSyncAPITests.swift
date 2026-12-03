@@ -252,19 +252,6 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(try await liveSyncAPI(transport).account().countryCenter == nil)
     }
 
-    @Test func resolvesALink() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"provider": "youtube", "url": "https://youtu.be/x", "provider_ref": "x", "title": "Tune",
-                 "artwork_url": null}
-                """)
-
-        let link = try await liveSyncAPI(transport).resolveLink(url: "https://youtu.be/x")
-
-        #expect(link == ResolvedLink(provider: "youtube", url: "https://youtu.be/x", providerRef: "x", title: "Tune"))
-        #expect(try json(transport.requests.first?.body) == ["url": .string("https://youtu.be/x")])
-    }
-
     @Test func namesAPoint() async throws {
         let transport = RecordingTransport(
             body: """

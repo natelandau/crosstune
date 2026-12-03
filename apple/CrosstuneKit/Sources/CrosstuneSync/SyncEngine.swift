@@ -376,12 +376,6 @@ public final class SyncEngine {
         try await api.refreshBilling()
     }
 
-    /// What the server finds at a pasted link, or nil when offline or the lookup fails.
-    public func resolveLink(_ url: String) async -> ResolvedLink? {
-        guard !isOffline() else { return nil }
-        return try? await api.resolveLink(url: url)
-    }
-
     /// The place at `point` as the server names it, or nil when offline, when there is none,
     /// or when the lookup fails.
     public func reversePlace(at point: Coordinate) async -> ReversedPlace? {
