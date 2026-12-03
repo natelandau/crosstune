@@ -87,12 +87,13 @@ private func recordingRow(
         ])
 }
 
-/// The tombstones another device's tune delete brings, after the tune's own.
+/// The rows another device's tune delete brings, after the tune's own tombstone. The server
+/// unfiles the recording without moving its `updated_at`.
 private let dependentTombstones = [
     userTuneRow(updatedAt: deletedAt, deleted: deletedAt, serverSeq: 11),
     listItemRow(updatedAt: deletedAt, deleted: deletedAt, serverSeq: 12),
     linkRow(updatedAt: deletedAt, deleted: deletedAt, serverSeq: 13),
-    recordingRow(tuneID: nil, updatedAt: deletedAt, serverSeq: 14),
+    recordingRow(tuneID: nil, serverSeq: 14),
 ]
 
 private func timestamp(_ iso: String) throws -> Timestamp {
@@ -261,7 +262,7 @@ private func stored<Record: SyncedRecord>(_: Record.Type, _ id: String, in store
         let store = try root.open()
         try await seedTune(in: store, queued: (.tunes, "tune-1", .upsert, afterDelete))
         try await store.write { writer in try writer.holdForRevival(["tune-1"]) }
-        var row = recordingRow(tuneID: nil, updatedAt: afterDelete, serverSeq: 20)
+        var row = recordingRow(tuneID: nil, serverSeq: 20)
         if nullFieldsOmitted { row.1 = row.1.filter { $0.value != .null } }
 
         try await pull([row], into: store)
@@ -719,9 +720,12 @@ private func stored<Record: SyncedRecord>(_: Record.Type, _ id: String, in store
 
     /// A tune result in the same batch brings the tune back, so a recording returned unfiled
     /// from it goes again as a re-send at the revival's time, filing it again, unless an edit
-    /// made while the push was in flight replaced the entry the server answered.
-    @Test(arguments: [false, true])
-    func aRecordingReturnedUnfiledBesideItsRevivedTuneGoesAgain(editedInFlight: Bool) async throws {
+    /// made while the push was in flight replaced the entry the server answered. That edit stays
+    /// queued and filed even when the returned row is newer than it.
+    @Test(arguments: [(false, createdAt), (true, createdAt), (true, restoredAt)])
+    func aRecordingReturnedUnfiledBesideItsRevivedTuneGoesAgain(editedInFlight: Bool, returnedAt: String)
+        async throws
+    {
         let root = TemporaryRoot()
         let store = try root.open()
         try await seedTune(in: store, queued: (.tunes, "tune-1", .upsert, afterDelete))
@@ -746,7 +750,8 @@ private func stored<Record: SyncedRecord>(_: Record.Type, _ id: String, in store
                     table: .tunes, id: "tune-1", status: .applied,
                     row: tuneRow(updatedAt: afterDelete, serverSeq: 20).1, revived: true),
                 PushResult(
-                    table: .recordings, id: "rec-1", status: .applied, row: recordingRow(tuneID: nil, serverSeq: 12).1),
+                    table: .recordings, id: "rec-1", status: .applied,
+                    row: recordingRow(tuneID: nil, updatedAt: returnedAt, serverSeq: 12).1),
             ], sent: sent, to: store)
 
         #expect(try await stored(Recording.self, "rec-1", in: store).tuneID == "tune-1")

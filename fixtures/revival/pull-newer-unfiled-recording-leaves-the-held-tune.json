@@ -1,0 +1,57 @@
+{
+  "description": "While an edit of a user tune newer than its tune's pulled delete is queued, the pull holds the tune. The same page brings the tune's recording unfiled with an updated_at newer than the local recording: another device moved it out of the tune after this device last stored it. The pull stores that row as sent, tune_id null, and keeps no row for it, so the revival never sends the recording again.",
+  "input": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 1, "title": "Cooley's", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": "Long B part, play it twice", "play_link_id": null, "play_recording_id": null}
+        ],
+        "recordings": [
+          {"id": "rec-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null, "server_seq": 6, "tune_id": "tune-1", "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 0}
+        ]
+      },
+      "outbox": [
+        {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"notes": "Long B part, play it twice"}}
+      ],
+      "pull_cursor": 9,
+      "events_cursor": 0
+    },
+    "pages": [
+      {
+        "rows": [
+          {"table": "tunes", "row": {"id": "tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T08:00:00.000Z", "deleted_at": "2026-11-03T08:00:00.000Z", "server_seq": 10, "title": "deleted", "alternate_titles": [], "composer": null, "genre": null, "is_crooked": false, "key": null, "lyrics": null, "modes": [], "part_structure": null, "time_signature": null, "tune_type": null, "tunings": {}, "owner_user_id": "user-1"}},
+          {"table": "user_tunes", "row": {"id": "user-tune-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": "2026-11-03T08:00:00.000Z", "server_seq": 11, "tune_id": "tune-1", "status": "learning", "archived_at": null, "learned_from": null, "learned_on": null, "notes": null, "play_link_id": null, "play_recording_id": null, "user_id": "user-1"}},
+          {"table": "recordings", "row": {"id": "rec-1", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T09:30:00.000Z", "deleted_at": null, "server_seq": 12, "tune_id": null, "source": "microphone", "added_at": "2026-11-01T10:00:00.000Z", "state": "ready", "label": null, "split_from_id": null, "position": 0, "user_id": "user-1"}}
+        ],
+        "next_since": 12
+      }
+    ]
+  },
+  "expected": {
+    "local": {
+      "rows": {
+        "tunes": [
+          {"id": "tune-1", "title": "Cooley's", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": null}
+        ],
+        "user_tunes": [
+          {"id": "user-tune-1", "notes": "Long B part, play it twice", "updated_at": "2026-11-03T09:00:00.000Z", "deleted_at": null}
+        ],
+        "recordings": [
+          {"id": "rec-1", "tune_id": null, "server_seq": 12, "updated_at": "2026-11-03T09:30:00.000Z", "deleted_at": null}
+        ]
+      },
+      "outbox": [
+        {"table": "user_tunes", "row_id": "user-tune-1", "op": "upsert", "updated_at": "2026-11-03T09:00:00.000Z", "data": {"notes": "Long B part, play it twice"}}
+      ],
+      "pull_cursor": 12,
+      "events_cursor": 0,
+      "revival_holds": ["tune-1"],
+      "revival_kept_rows": [
+        {"table": "tunes", "id": "tune-1", "updated_at": "2026-11-01T10:00:00.000Z", "deleted_at": "2026-11-03T08:00:00.000Z"}
+      ]
+    }
+  }
+}

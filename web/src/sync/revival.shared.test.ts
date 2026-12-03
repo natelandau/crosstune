@@ -35,7 +35,7 @@ const pushCases = loadSharedCases<RevivalPushCase, { local: LocalState }>(
   'web',
 )
 
-describeSharedCases('revival pull shared cases', pullCases, 2, async ({ input, expected }) => {
+describeSharedCases('revival pull shared cases', pullCases, 3, async ({ input, expected }) => {
   const db = openTestDb()
   await seedLocalState(db, input.local)
 
@@ -51,7 +51,7 @@ describeSharedCases('revival pull shared cases', pullCases, 2, async ({ input, e
   await expectLocalState(db, expected.local, { listedDataKeys: true })
 })
 
-describeSharedCases('revival push shared cases', pushCases, 4, async ({ input, expected }) => {
+describeSharedCases('revival push shared cases', pushCases, 6, async ({ input, expected }) => {
   const db = openTestDb()
   await seedLocalState(db, input.local)
   // A sent entry carries the seq its row holds in the outbox, as a batch read from the queue
