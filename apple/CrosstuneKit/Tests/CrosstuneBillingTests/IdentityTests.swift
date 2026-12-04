@@ -131,13 +131,13 @@ import Testing
     }
 }
 
-@MainActor @Test func theFirstIdentifyConfiguresWithTheUsersID() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func theFirstIdentifyConfiguresWithTheUsersID() async {
     let identity = FakeIdentity()
     await RevenueCatPurchases(apiKey: "key", identity: identity).identify(userID: "user_a")
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a")])
 }
 
-@MainActor @Test func theSameIDAgainDoesNothing() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func theSameIDAgainDoesNothing() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.identify(userID: "user_a")
@@ -145,7 +145,7 @@ import Testing
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a")])
 }
 
-@MainActor @Test func aDifferentIDLogsIn() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aDifferentIDLogsIn() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.identify(userID: "user_a")
@@ -153,20 +153,20 @@ import Testing
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a"), .logIn("user_b")])
 }
 
-@MainActor @Test func anIDIsTrimmedTheWayRevenueCatTrimsIt() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func anIDIsTrimmedTheWayRevenueCatTrimsIt() async {
     let identity = FakeIdentity()
     await RevenueCatPurchases(apiKey: "key", identity: identity).identify(userID: " user_a\n")
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a")])
 }
 
-@MainActor @Test(arguments: ["", "   ", "\n\t"])
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: ["", "   ", "\n\t"])
 func aBlankIDNeverConfigures(_ userID: String) async {
     let identity = FakeIdentity()
     await RevenueCatPurchases(apiKey: "key", identity: identity).identify(userID: userID)
     #expect(identity.calls.isEmpty)
 }
 
-@MainActor @Test(arguments: ["", "   "])
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: ["", "   "])
 func aBlankIDAfterARealOneLeavesNoAccountToSellTo(_ blank: String) async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
@@ -178,7 +178,7 @@ func aBlankIDAfterARealOneLeavesNoAccountToSellTo(_ blank: String) async {
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a")])
 }
 
-@MainActor @Test func aPurchaseBeforeAnyIdentifyFailsWithoutTheStore() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aPurchaseBeforeAnyIdentifyFailsWithoutTheStore() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     #expect(await client.purchase(.annual) == .failed)
@@ -186,7 +186,7 @@ func aBlankIDAfterARealOneLeavesNoAccountToSellTo(_ blank: String) async {
     #expect(identity.calls.isEmpty)
 }
 
-@MainActor @Test func aPurchaseFailsWithoutTheStoreWhenLogInLeftTheOldAccount() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aPurchaseFailsWithoutTheStoreWhenLogInLeftTheOldAccount() async {
     let identity = FakeIdentity(appUserID: "user_a")
     identity.logInSucceeds = false
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
@@ -200,7 +200,8 @@ private struct FakePackage: StorePackage {}
 
 private struct LogOutFailed: Error {}
 
-@MainActor @Test(arguments: [FakeIdentity.Call.restore(as: "user_a"), .purchase(as: "user_a")])
+@MainActor
+@Test(.timeLimit(.minutes(1)), arguments: [FakeIdentity.Call.restore(as: "user_a"), .purchase(as: "user_a")])
 private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ call: FakeIdentity.Call) async throws {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
@@ -219,7 +220,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a"), call, .logIn("user_b")])
 }
 
-@MainActor @Test func theAnonymousCustomerConfiguresWithNoID() async throws {
+@MainActor @Test(.timeLimit(.minutes(1))) func theAnonymousCustomerConfiguresWithNoID() async throws {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.useAnonymousCustomer()
@@ -232,7 +233,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
 
 /// Configured with no ID, RevenueCat resumes the account it held before a relaunch, which a purchase
 /// without an account must never land on.
-@MainActor @Test func theAnonymousCustomerLeavesAnAccountRevenueCatResumed() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func theAnonymousCustomerLeavesAnAccountRevenueCatResumed() async {
     let identity = FakeIdentity()
     identity.resumedUserID = "user_a"
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
@@ -241,7 +242,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     #expect(identity.isAnonymous)
 }
 
-@MainActor @Test func aSignInAfterTheAnonymousCustomerLogsIn() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aSignInAfterTheAnonymousCustomerLogsIn() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.useAnonymousCustomer()
@@ -249,7 +250,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: nil), .logIn("user_a")])
 }
 
-@MainActor @Test func aSignOutLogsOutAndSellsToNoOne() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func aSignOutLogsOutAndSellsToNoOne() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.identify(userID: "user_a")
@@ -259,7 +260,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     #expect(identity.calls == [.configure(apiKey: "key", appUserID: "user_a"), .logOut])
 }
 
-@MainActor @Test func onlyTheAnonymousCustomerReportsPremiumOnTheDevice() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func onlyTheAnonymousCustomerReportsPremiumOnTheDevice() async {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.identify(userID: "user_a")
@@ -270,7 +271,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     #expect(identity.calls.last == .premium(as: "$RCAnonymousID:1"))
 }
 
-@MainActor @Test func customerChangesEndOnceAnAccountSignsIn() async throws {
+@MainActor @Test(.timeLimit(.minutes(1))) func customerChangesEndOnceAnAccountSignsIn() async throws {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.useAnonymousCustomer()
@@ -286,7 +287,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     #expect(await changes.next() == nil)
 }
 
-@MainActor @Test func aSignInWhileRevenueCatAnswersReportsNoDevicePremium() async throws {
+@MainActor @Test(.timeLimit(.minutes(1))) func aSignInWhileRevenueCatAnswersReportsNoDevicePremium() async throws {
     let identity = FakeIdentity()
     let client = RevenueCatPurchases(apiKey: "key", identity: identity)
     await client.useAnonymousCustomer()
@@ -302,7 +303,7 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
 
 /// RevenueCat switches customer only when `logOut` ends, so a sign-in and a purchase started while
 /// it runs wait for it, and the purchase lands on the account.
-@MainActor @Test func aPurchaseDuringALogOutLandsOnTheAccountThatSignedIn() async throws {
+@MainActor @Test(.timeLimit(.minutes(1))) func aPurchaseDuringALogOutLandsOnTheAccountThatSignedIn() async throws {
     let identity = FakeIdentity()
     identity.resumedUserID = "user_a"
     identity.holdsLogOut = true
@@ -327,7 +328,8 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
         ])
 }
 
-@MainActor @Test func customerChangesTryTheAnonymousCustomerAgainAfterAFailedSwitch() async throws {
+@MainActor @Test(.timeLimit(.minutes(1)))
+func customerChangesTryTheAnonymousCustomerAgainAfterAFailedSwitch() async throws {
     let identity = FakeIdentity()
     identity.resumedUserID = "user_a"
     identity.logOutFails = true
