@@ -8,7 +8,7 @@ import Testing
 /// and asks again after Export first.
 @MainActor
 struct PlanLeftoversAskTests {
-    let leftovers = PlanLeftovers(recordings: 3, scans: 2)
+    let leftovers = PlanLeftovers(recordingIDs: ["r1", "r2", "r3"], scanIDs: ["p1", "p2"])
 
     @Test func signOutWithOnlyPlanLeftoversAsks() throws {
         let ask = PlanLeftoversAsk()
@@ -18,7 +18,8 @@ struct PlanLeftoversAskTests {
         #expect(ask.isAsking)
         #expect(
             PlanLeftoversText.title(try #require(ask.leftovers), device: "iPhone")
-                == "Delete 3 recordings and 2 scans from this iPhone?")
+                == AddDeviceTunesText.deleteTitle(
+                    CatalogContentCounts(tunes: 0, recordings: 3, scans: 2), device: "iPhone"))
     }
 
     @Test func otherRefusalsAreNotAsked() {

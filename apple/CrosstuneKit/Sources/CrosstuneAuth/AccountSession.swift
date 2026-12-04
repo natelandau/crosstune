@@ -931,6 +931,9 @@ public final class AccountSession {
     /// ends it, came first.
     private func endDeletedSession(of person: LeavingPerson) async throws {
         defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
+        // Before Clerk lets go, so the app opens on the welcome screen, where the notice shows,
+        // and the device catalog stays closed until it is unbound from the account.
+        if !isAnotherUserSignedIn(than: person.userID) { startedWithoutAccount = false }
         try await services.account.signOut()
     }
 
@@ -956,6 +959,7 @@ public final class AccountSession {
     /// Signed out whether or not Clerk ended its session, since the account it belongs to is gone.
     /// Another user who signed in meanwhile keeps their store, and has no notice to see.
     private func finishLeaving(deleted userID: String) {
+        unbindDeviceCatalog(from: userID)
         guard !isAnotherUserSignedIn(than: userID) else {
             if store?.userID == userID { closeStore() }
             return
@@ -966,7 +970,6 @@ public final class AccountSession {
         if services.account.user?.id != userID { clerkUserChanged() }
         forget()
         signedOutUserID = userID
-        // The notice shows on the welcome screen, never on the device catalog.
         startedWithoutAccount = false
         signOutOfPurchasesNow()
         showsDeletedNotice = true
@@ -1099,7 +1102,6 @@ public final class AccountSession {
         if !keepsFolder { try CrosstuneStore.delete(userID: userID, root: root) }
     }
 
-    /// Throws the ``LeaveError`` for the first kind of work still only on this device.
     /// Empties the shared URL cache and deletes export files no hand-off still reads, as every
     /// way out of an account's session does.
     private static func removeSessionCaches(removeExports: () -> Void) {
@@ -1107,8 +1109,10 @@ public final class AccountSession {
         removeExports()
     }
 
+    /// Throws the ``LeaveError`` for the first kind of work still only on this device.
+    ///
     /// - Parameter leftovers: Plan leftovers the person agreed to lose. Others, such as a
-    ///   recording added since the ask, throw so the person is asked again.
+    ///   recording held since the ask, throw so the person is asked again.
     private static func refuseUnsent(in store: CrosstuneStore, allowing leftovers: PlanLeftovers? = nil)
         async throws
     {
@@ -1197,6 +1201,42 @@ public final class AccountSession {
     public func isAnotherUserSignedIn(than userID: String) -> Bool {
         guard case .signedIn(let current, _) = phase else { return false }
         return current != userID
+    }
+
+    /// Unbinds a device catalog bound to `userID`, whose account is gone, so its tunes move into
+    /// the next account the person signs in to. What the copy recorded went with the account's
+    /// store. Registered as the device catalog's close, so the device phase opens it only after.
+    private func unbindDeviceCatalog(from userID: String) {
+        guard deviceCatalogExists else { return }
+        endDeviceCopyUnlessSignedIn()
+        let deviceID = CrosstuneStore.deviceStoreID
+        let earlier = storeWork(for: deviceID)
+        let (root, diagnostics) = (storeRoot, diagnostics)
+        let task = Task {
+            for work in earlier { await work.value }
+            await Self.unbindDeviceCatalog(from: userID, root: root, diagnostics: diagnostics)
+        }
+        closing[deviceID] = task
+        Task { [weak self] in
+            await task.value
+            if self?.closing[deviceID] == task { self?.closing[deviceID] = nil }
+        }
+    }
+
+    /// Off the main actor, since opening the catalog migrates it.
+    @concurrent
+    private nonisolated static func unbindDeviceCatalog(
+        from userID: String, root: URL, diagnostics: DiagnosticsClient
+    ) async {
+        do {
+            guard try DeviceCatalog.boundUser(root: root) == userID else { return }
+            let device = try CrosstuneStore.open(userID: CrosstuneStore.deviceStoreID, root: root)
+            defer { try? device.close() }
+            try await DeviceCatalog.unbind(device, from: userID)
+        } catch {
+            // The catalog stays bound, and only a sign-in to the deleted account would continue it.
+            diagnostics.report(error, area: .account)
+        }
     }
 
     /// Starts the purchase client's sign-out before any suspension, so a Start right after it
@@ -1461,6 +1501,16 @@ extension AccountSession {
             // A later close of the catalog keeps its own entry.
             if self?.closing[deviceID] == task { self?.closing[deviceID] = nil }
         }
+    }
+
+    /// The account the device catalog on disk is bound to, read without opening it as a store.
+    func deviceCatalogBoundUser() async throws -> String? {
+        try await Self.deviceCatalogBoundUser(root: storeRoot)
+    }
+
+    @concurrent
+    nonisolated private static func deviceCatalogBoundUser(root: URL) async throws -> String? {
+        try DeviceCatalog.boundUser(root: root)
     }
 
     /// Deletes the device catalog's folder. Close its store first.

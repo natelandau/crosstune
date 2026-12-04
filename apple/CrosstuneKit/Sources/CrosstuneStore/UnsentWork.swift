@@ -40,7 +40,7 @@ public enum UnsentWork: Sendable, Equatable {
         }
         if !waitForHeldRows { return .edits }
 
-        let leftovers = PlanLeftovers(recordings: recordingLeftovers.count, scans: scanLeftovers.count)
+        let leftovers = PlanLeftovers(recordingIDs: recordingLeftovers, scanIDs: scanLeftovers)
         return leftovers.isEmpty ? nil : .onlyPlanLeftovers(leftovers)
     }
 
@@ -49,15 +49,18 @@ public enum UnsentWork: Sendable, Equatable {
 
 /// The recordings and scans that exist only on this device because the account's plan has no room
 /// for them: held for the free plan's recording limit, or refused for the storage quota. Signing
-/// out deletes them, so the person is told how many first.
+/// out deletes them, so the person is told how many first. Two values are equal only when they
+/// name the same rows, so consent to delete one set never covers another of the same size.
 public struct PlanLeftovers: Sendable, Hashable {
-    public let recordings: Int
-    public let scans: Int
+    public let recordingIDs: Set<String>
+    public let scanIDs: Set<String>
 
-    public init(recordings: Int, scans: Int) {
-        self.recordings = recordings
-        self.scans = scans
+    public init(recordingIDs: Set<String> = [], scanIDs: Set<String> = []) {
+        self.recordingIDs = recordingIDs
+        self.scanIDs = scanIDs
     }
 
-    public var isEmpty: Bool { recordings == 0 && scans == 0 }
+    public var recordings: Int { recordingIDs.count }
+    public var scans: Int { scanIDs.count }
+    public var isEmpty: Bool { recordingIDs.isEmpty && scanIDs.isEmpty }
 }

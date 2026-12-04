@@ -160,9 +160,22 @@ extension AccountSession {
 
     /// Throws ``AccountSession/LeaveError/unsyncedChanges`` while the device catalog is bound to
     /// `userID`'s account and the server has not accepted everything the copy gave it. Waits for the
-    /// copy's steps under way first, so it judges where the copy stands.
+    /// copy's steps under way first, so it judges where the copy stands. With no copy open, as for
+    /// a catalog that failed to open, the binding on disk decides, and one that cannot be read
+    /// refuses too.
     func refuseUnsettledDeviceCopy(into userID: String) async throws {
-        guard let copy = deviceCopy, copy.accountUserID == userID else { return }
+        guard let copy = deviceCopy, copy.accountUserID == userID else {
+            guard deviceCatalogExists else { return }
+            let bound: String?
+            do {
+                bound = try await deviceCatalogBoundUser()
+            } catch {
+                reportDeviceSignInFailure(error)
+                throw LeaveError.unsyncedChanges
+            }
+            if bound == userID { throw LeaveError.unsyncedChanges }
+            return
+        }
         await copy.work?.value
         guard deviceCopy === copy, copy.isBound, let device = copy.device, let account = store,
             account.userID == userID

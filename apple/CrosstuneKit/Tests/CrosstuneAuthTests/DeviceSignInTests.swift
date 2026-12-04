@@ -460,4 +460,47 @@ private final class AppLog {
         #expect(accountFolderExists())
         #expect(deviceFolderExists())
     }
+
+    /// Opens on the account, with Clerk already holding it, as a relaunch does.
+    func launchSignedIn() -> AccountSession {
+        clerk.user = ClerkAccountUser(id: accountUserID, createdAt: .distantPast)
+        let session = launch()
+        session.clerkUserChanged()
+        session.phaseChanged()
+        return session
+    }
+
+    /// A catalog this build cannot open still holds the copy's binding on disk.
+    @Test func aBoundCatalogTheSessionCouldNotOpenBlocksSignOut() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID)
+        let device = try root.open(CrosstuneStore.deviceStoreID)
+        try await device.setMeta(.deviceCatalogFormat, to: DeviceCatalog.formatVersion + 1)
+        try device.close()
+        let session = launchSignedIn()
+        try await eventually { session.store?.userID == accountUserID && session.deviceSignIn == nil }
+        await session.syncNow()
+        #expect(session.deviceCopy == nil)
+
+        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await session.signOut() }
+
+        #expect(clerk.user?.id == accountUserID)
+        #expect(deviceFolderExists())
+    }
+
+    /// The copy's record went with the account's store, so the device's tunes wait for the next
+    /// account rather than one that is gone.
+    @Test func deletingTheAccountUnbindsTheDeviceCatalog() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
+        let session = launchSignedIn()
+        try await eventually { session.deviceCopy?.hasCopied == true }
+
+        await session.accountDeletedElsewhere(accountUserID)
+
+        #expect(session.phase == .signedOut)
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        let device = try #require(session.store)
+        #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == nil)
+        #expect(try await liveTuneIDs(device) == ["device-tune"])
+    }
 }

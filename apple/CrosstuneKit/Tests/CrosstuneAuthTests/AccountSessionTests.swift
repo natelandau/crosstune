@@ -531,8 +531,8 @@ struct ClerkFailed: Error {}
 
         var leftovers: PlanLeftovers {
             switch self {
-            case .heldRecording, .recordingOverQuota: PlanLeftovers(recordings: 1, scans: 0)
-            case .heldScan, .scanOverQuota: PlanLeftovers(recordings: 0, scans: 1)
+            case .heldRecording, .recordingOverQuota: PlanLeftovers(recordingIDs: ["r1"])
+            case .heldScan, .scanOverQuota: PlanLeftovers(scanIDs: ["p1"])
             }
         }
     }
@@ -575,23 +575,23 @@ struct ClerkFailed: Error {}
 
     @Test func otherUnsentWorkStillBlocksSignOut() async throws {
         try await holdRecording(withEditBeside: true)
-        let agreed = PlanLeftovers(recordings: 1, scans: 0)
+        let agreed = PlanLeftovers(recordingIDs: ["r1"])
 
         await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await leave(deleting: agreed) }
 
         #expect(folderExists)
     }
 
-    /// A recording held since the ask was answered is one the person was not told about.
+    /// Consent covers the rows the ask named: another held recording, even one of the same count,
+    /// is one the person was not told about.
     @Test func signOutAsksAgainWhenTheLeftoversChanged() async throws {
-        try await holdRecording()
         try await store.write { writer in
             try writer.put(Recording(id: "r2", tuneID: nil, source: "link", state: "processing"))
             try writer.addLocalOnlyRows(["r2"])
         }
 
-        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(PlanLeftovers(recordings: 2, scans: 0))) {
-            try await leave(deleting: PlanLeftovers(recordings: 1, scans: 0))
+        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(PlanLeftovers(recordingIDs: ["r2"]))) {
+            try await leave(deleting: PlanLeftovers(recordingIDs: ["r1"]))
         }
 
         #expect(folderExists)
@@ -601,7 +601,7 @@ struct ClerkFailed: Error {}
         try await holdRecording()
 
         await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
-            try await leave(deleting: PlanLeftovers(recordings: 1, scans: 0)) {
+            try await leave(deleting: PlanLeftovers(recordingIDs: ["r1"])) {
             } refuseUnsettledCopy: {
                 throw AccountSession.LeaveError.unsyncedChanges
             }

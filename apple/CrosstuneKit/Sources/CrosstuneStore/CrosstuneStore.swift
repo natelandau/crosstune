@@ -238,7 +238,7 @@ public final class CrosstuneStore: Sendable {
     /// run one at a time, so no write can land between the check and the lock.
     ///
     /// - Parameter leftovers: Plan leftovers the person agreed to lose. The store locks when they
-    ///   are all it holds, and exactly these, so a recording added since the ask keeps the store.
+    ///   are all it holds, and exactly these rows, so a recording held since the ask keeps the store.
     public func lockWritesUnlessUnsent(allowing leftovers: PlanLeftovers? = nil) async throws -> Bool {
         try await database.write { [self] db in
             switch try UnsentWork.first(in: db) {
@@ -365,12 +365,14 @@ public final class CrosstuneStore: Sendable {
         return root.appending(path: userID, directoryHint: .isDirectory)
     }
 
+    static let databaseFileName = "crosstune.sqlite"
+
     private static func openDatabase(in folder: URL) throws -> DatabasePool {
         for name in ["audio", "scans"] {
             try FileManager.default.createDirectory(
                 at: folder.appending(path: name, directoryHint: .isDirectory), withIntermediateDirectories: true)
         }
-        return try DatabasePool(path: folder.appending(path: "crosstune.sqlite").path(percentEncoded: false))
+        return try DatabasePool(path: folder.appending(path: databaseFileName).path(percentEncoded: false))
     }
 }
 

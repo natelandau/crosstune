@@ -21,6 +21,33 @@ public enum DeviceCatalog {
         return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
     }
 
+    /// The account a copy bound the catalog to, nil when there is no catalog or it is unbound. Reads
+    /// the file without opening the catalog as a store, so it works on a catalog this build cannot
+    /// open, such as one a newer build wrote.
+    public static func boundUser(root: URL = CrosstuneStore.defaultRoot) throws -> String? {
+        let file = root.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+            .appending(path: CrosstuneStore.databaseFileName)
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+        var configuration = Configuration()
+        configuration.readonly = true
+        let database = try DatabaseQueue(path: file.path(percentEncoded: false), configuration: configuration)
+        defer { try? database.close() }
+        return try database.read { db in
+            guard try db.tableExists("meta") else { return nil }
+            return try Meta.value(db, .deviceCatalogBoundUser, as: String.self)
+        }
+    }
+
+    /// Unbinds the open device catalog from `accountUserID`, whose account is gone, so its tunes can
+    /// move into a later account. A catalog bound to another account stays bound.
+    public static func unbind(_ device: CrosstuneStore, from accountUserID: String) async throws {
+        try await device.write { writer in
+            guard try Meta.value(writer.db, .deviceCatalogBoundUser, as: String.self) == accountUserID else { return }
+            try writer.db.execute(
+                sql: "DELETE FROM meta WHERE key = ?", arguments: [MetaKey.deviceCatalogBoundUser.rawValue])
+        }
+    }
+
     /// Migrates the catalog and records its format, after refusing one a newer build wrote. The
     /// check runs before any migration, so a refused catalog is left exactly as it was.
     static func migrate(_ database: DatabasePool, with migrator: DatabaseMigrator) throws {
