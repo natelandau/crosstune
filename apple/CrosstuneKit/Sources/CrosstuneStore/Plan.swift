@@ -86,6 +86,42 @@ public struct Plan: Sendable, Equatable {
     }
 }
 
+/// What a plan is judged from, as stored: an account's entitlements row, or a device's purchase. Read it
+/// in the transaction that reads the recordings, then judge it at any instant. This is the one place that
+/// chooses between the two, so no caller picks the plan itself.
+public struct StoredPlan: Sendable, Equatable {
+    /// The account's stored row, nil until the first pull that carries it, and always nil on a device.
+    public let entitlement: Entitlement?
+    /// The device's purchase, always nil for an account.
+    public let devicePremium: DevicePremium?
+    public let isDevice: Bool
+
+    /// Reads the plan's inputs from the device catalog when `isDevice`, else from the account's store.
+    public static func read(_ db: Database, isDevice: Bool) throws -> StoredPlan {
+        StoredPlan(
+            entitlement: isDevice ? nil : try Entitlement.current(db),
+            devicePremium: isDevice ? try DevicePremium.current(db) : nil, isDevice: isDevice)
+    }
+
+    public func plan(now: Date) -> Plan {
+        isDevice ? Plan.forDevice(devicePremium, now: now) : Plan.from(entitlement, now: now)
+    }
+
+    /// The next instant ``plan(now:)`` would answer differently, or nil when none is ahead.
+    public func nextChange(now: Date) -> Date? {
+        isDevice
+            ? PlanRules.nextChange(devicePremium: devicePremium, now: now) : PlanRules.nextChange(entitlement, now: now)
+    }
+}
+
+extension Plan {
+    /// The plan at `now`, read from the store's own inputs. Prefer it to choosing between ``from(_:now:)``
+    /// and ``forDevice(_:now:)`` at each call site.
+    public static func read(_ db: Database, isDevice: Bool, now: Date) throws -> Plan {
+        try StoredPlan.read(db, isDevice: isDevice).plan(now: now)
+    }
+}
+
 public enum PlanRules {
     /// How long past its reported expiry an auto-renewing grant still counts, for a device that
     /// has not pulled the renewal.

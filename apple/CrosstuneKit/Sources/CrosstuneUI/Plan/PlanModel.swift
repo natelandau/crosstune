@@ -13,7 +13,7 @@ public final class PlanModel {
     public private(set) var playing: PlayingRecordings = .unknown
     /// How many recordings the free plan plays, as the account's row says, whatever its plan is now.
     public var freeRecordingLimit: Int {
-        Int(inputs.value?.entitlement?.freeRecordingLimit ?? Entitlement.defaultFreeRecordingLimit)
+        Int(inputs.value?.stored.entitlement?.freeRecordingLimit ?? Entitlement.defaultFreeRecordingLimit)
     }
     /// Whether the first read of the store has been judged, so unknown is not claimed before it has.
     public private(set) var isLoaded = false
@@ -23,10 +23,7 @@ public final class PlanModel {
     /// What the plan is judged from, read in one transaction so a limit never meets recordings from
     /// another moment.
     private struct Inputs: Equatable, Sendable {
-        /// The stored row, nil until the first pull that carries it.
-        let entitlement: Entitlement?
-        /// The device's purchase, read only for the device store.
-        let devicePremium: DevicePremium?
+        let stored: StoredPlan
         let recordings: [RecordingLimitRow]
     }
 
@@ -49,13 +46,14 @@ public final class PlanModel {
     ) {
         let isDevice = store.isDevice
         self.isDevice = isDevice
+        // A device offers no Split, even before its first read is judged.
+        if isDevice { playing = .unknownOnDevice }
         self.now = now
         self.sleep = sleep
         self.notifications = notifications
         let inputs = LiveQuery<Inputs?>(store, initial: nil) { db in
             Inputs(
-                entitlement: isDevice ? nil : try Entitlement.current(db),
-                devicePremium: isDevice ? try DevicePremium.current(db) : nil,
+                stored: try StoredPlan.read(db, isDevice: isDevice),
                 recordings: try RecordingLimitRow.fetchAllRecordings(db))
         }
         self.inputs = inputs
@@ -92,17 +90,12 @@ public final class PlanModel {
         timer = nil
         guard let inputs = inputs.value else { return }
         let instant = now()
-        let judged =
-            isDevice ? Plan.forDevice(inputs.devicePremium, now: instant) : Plan.from(inputs.entitlement, now: instant)
+        let judged = inputs.stored.plan(now: instant)
         plan = judged
         playing = PlayingRecordings.from(
             rows: inputs.recordings, limit: judged.recordingLimit, countsUnaccepted: isDevice)
         isLoaded = true
-        let nextChange =
-            isDevice
-            ? PlanRules.nextChange(devicePremium: inputs.devicePremium, now: instant)
-            : PlanRules.nextChange(inputs.entitlement, now: instant)
-        guard let next = nextChange else { return }
+        guard let next = inputs.stored.nextChange(now: instant) else { return }
         timer = Task { [weak self, sleep] in
             do {
                 try await sleep(next.timeIntervalSince(instant))

@@ -20,4 +20,9 @@ public struct DevicePremium: Codable, Sendable, Equatable {
     public static func current(_ db: Database) throws -> DevicePremium? {
         try MetaKey.devicePremium.value(in: db)
     }
+
+    /// Stores the purchase the purchase client reported, replacing any earlier one.
+    public static func save(_ premium: DevicePremium, _ db: Database) throws {
+        try Meta.set(db, .devicePremium, to: premium)
+    }
 }

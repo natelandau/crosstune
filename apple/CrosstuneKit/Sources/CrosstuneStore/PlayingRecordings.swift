@@ -25,6 +25,9 @@ public struct PlayingRecordings: Sendable, Equatable {
     /// Plays everything, for a plan or recordings not read yet.
     public static let unknown = from(rows: [], limit: nil)
 
+    /// Plays everything and offers no Split, for a device's plan or recordings not read yet.
+    public static let unknownOnDevice = from(rows: [], limit: nil, countsUnaccepted: true)
+
     /// Judges `rows`, every recording the account holds in any order, against `limit`.
     ///
     /// - Parameter countsUnaccepted: Pass true for a device with no account, where no server accepts
@@ -57,10 +60,7 @@ public struct PlayingRecordings: Sendable, Equatable {
     /// - Parameter countsUnaccepted: Pass true for the device store, which has no entitlements row:
     ///   its plan is ``Plan/forDevice(_:now:)`` and every recording counts.
     public static func fetch(_ db: Database, now: Date, countsUnaccepted: Bool = false) throws -> PlayingRecordings {
-        let plan =
-            countsUnaccepted
-            ? Plan.forDevice(try DevicePremium.current(db), now: now)
-            : Plan.from(try Entitlement.current(db), now: now)
+        let plan = try Plan.read(db, isDevice: countsUnaccepted, now: now)
         return from(
             rows: try RecordingLimitRow.fetchAllRecordings(db), limit: plan.recordingLimit,
             countsUnaccepted: countsUnaccepted)
