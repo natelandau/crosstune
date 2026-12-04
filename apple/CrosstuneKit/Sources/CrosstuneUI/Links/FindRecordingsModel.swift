@@ -142,7 +142,7 @@ public final class FindRecordingsModel {
     /// engine, and the engine's otherwise. Nil when neither exists.
     @MainActor
     static func search(engine: SyncEngine?, session: AccountSession?) -> Search? {
-        search(engine: engine, publicSearch: session?.isDevice == true ? session?.publicSearch : nil)
+        search(engine: engine, publicSearch: session?.searchWithoutAccount)
     }
 
     /// `publicSearch` when there is one, else the engine's search.

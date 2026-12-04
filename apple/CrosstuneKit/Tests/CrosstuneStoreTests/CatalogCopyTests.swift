@@ -499,19 +499,16 @@ func aRowTheServerRefusesKeepsTheDeviceCatalog(refusedID: String?) async throws 
     let account = try root.open(accountID)
     try await DeviceCatalogRows().store(in: device)
     try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
-    var forgot = false
 
     await #expect(throws: CatalogCopy.NotSettled.self) {
-        try await CatalogCopy.finish(device: device, account: account, root: root.url) { forgot = true }
+        try await CatalogCopy.finish(device: device, account: account, root: root.url)
     }
     #expect(DeviceCatalog.exists(root: root.url))
-    #expect(!forgot)
 
     try await copyAndPush(device, into: account, answer: applied)
-    try await CatalogCopy.finish(device: device, account: account, root: root.url) { forgot = true }
+    try await CatalogCopy.finish(device: device, account: account, root: root.url)
 
     #expect(!DeviceCatalog.exists(root: root.url))
-    #expect(forgot)
     #expect(try await account.read { db in try CopiedRow.fetchCount(db) } == 0)
 }
 

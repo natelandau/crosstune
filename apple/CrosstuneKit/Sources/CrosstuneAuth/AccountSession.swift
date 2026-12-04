@@ -165,8 +165,14 @@ public final class AccountSession {
         didSet { remembered.deletedUserID = signedOutUserID }
     }
 
-    /// Find recordings over the public route, for the device catalog, which has no sync engine.
-    public var publicSearch: PublicSearch {
+    /// Find recordings over the public route while the app is open on the device catalog, which
+    /// has no sync engine to search through. Nil with an account, whose sync engine searches.
+    public var searchWithoutAccount: PublicSearch? { isDevice ? publicSearch : nil }
+
+    /// Whether the open catalog syncs with an account. The device catalog never does.
+    public var hasSync: Bool { !isDevice }
+
+    private var publicSearch: PublicSearch {
         if let made = madePublicSearch { return made }
         let made = PublicSearch(
             client: .crosstunePublic(
@@ -261,7 +267,7 @@ public final class AccountSession {
     /// Whether a sync of the open store has identified the person with the API's usage.
     @ObservationIgnored private var syncedUsageReported = false
     @ObservationIgnored private let analytics: AnalyticsClient
-    @ObservationIgnored private let diagnostics: DiagnosticsClient
+    @ObservationIgnored let diagnostics: DiagnosticsClient
     @ObservationIgnored private var identity: AnalyticsIdentity
     @ObservationIgnored let storeOpened: @MainActor (CrosstuneStore) async -> Void
     @ObservationIgnored private let uploads: any RecordingUploadTransport
@@ -745,19 +751,16 @@ public final class AccountSession {
                 endSession: {
                     // The request ends the session of whoever is signed in now.
                     if !self.isAnotherUserSignedIn(than: userID) {
-                        // Before Clerk lets go, so the app opens on the welcome screen, never the
-                        // device catalog.
-                        let wasStartedWithoutAccount = self.startedWithoutAccount
-                        self.startedWithoutAccount = false
+                        // Clerk can sign out on this device even when its request fails. The folder
+                        // then goes as after any sign-out, but never without a store to check.
+                        let signedOutAnyway = { store != nil && self.hasClerkLetGo(of: userID) }
                         do {
-                            try await self.services.account.signOut()
-                        } catch {
-                            // Clerk can sign out on this device even when its request fails. The folder
-                            // then goes as after any sign-out, but never without a store to check.
-                            guard store != nil, self.hasClerkLetGo(of: userID) else {
-                                self.startedWithoutAccount = wasStartedWithoutAccount
-                                throw error
+                            // The app opens on the welcome screen, never the device catalog.
+                            try await self.signOutOfClerk(startingWithoutAccount: false) { failure in
+                                failure != nil && !signedOutAnyway()
                             }
+                        } catch {
+                            guard signedOutAnyway() else { throw error }
                             requestFailure = error
                         }
                         self.signOutOfPurchasesNow()
@@ -942,19 +945,30 @@ public final class AccountSession {
             try await services.account.signOut()
             return
         }
-        // Before Clerk lets go, so the app opens on the welcome screen, where the notice shows.
-        let wasStartedWithoutAccount = startedWithoutAccount
-        startedWithoutAccount = false
-        defer {
-            // Read once after the wait, so the person and the choice follow the same answer.
-            // Someone who signed in meanwhile keeps the choice for their own session.
-            if isAnotherUserSignedIn(than: person.userID) {
-                startedWithoutAccount = wasStartedWithoutAccount
-            } else {
-                person.isEnded = true
-            }
+        defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
+        // The app opens on the welcome screen, where the notice shows. Someone who signed in
+        // meanwhile keeps the choice for their own session. Both read the same answer, since
+        // nothing waits between them.
+        try await signOutOfClerk(startingWithoutAccount: false) { _ in
+            isAnotherUserSignedIn(than: person.userID)
         }
-        try await services.account.signOut()
+    }
+
+    /// Signs out of Clerk with the app set to open on the device catalog or not once the session
+    /// ends. Set before Clerk lets go, so the app never passes through the other screen. Puts the
+    /// earlier choice back when `restores`, called with Clerk's error or nil once it answered, says so.
+    private func signOutOfClerk(
+        startingWithoutAccount: Bool, restores: (_ failure: (any Error)?) -> Bool
+    ) async throws {
+        let earlier = startedWithoutAccount
+        startedWithoutAccount = startingWithoutAccount
+        do {
+            try await services.account.signOut()
+        } catch {
+            if restores(error) { startedWithoutAccount = earlier }
+            throw error
+        }
+        if restores(nil) { startedWithoutAccount = earlier }
     }
 
     /// What a report that the account is gone asks of the session.
@@ -1258,13 +1272,21 @@ public final class AccountSession {
                 }
             }
             // Finds no catalog when the copy finished meanwhile and deleted it.
-            await Self.unbindDeviceCatalog(from: userID, root: root, diagnostics: diagnostics)
+            let device: CrosstuneStore
+            do {
+                guard try await Self.deviceCatalogBoundUser(root: root) == userID else { return }
+                device = try await Self.openStore(
+                    userID: CrosstuneStore.deviceStoreID, root: root, diagnostics: diagnostics
+                ).get()
+            } catch {
+                // The catalog stays bound, and only a sign-in to the deleted account would continue it.
+                diagnostics.report(error, area: .account)
+                return
+            }
+            await Self.unbind(device, from: userID, diagnostics: diagnostics)
+            try? device.close()
         }
-        closing[deviceID] = task
-        Task { [weak self] in
-            await task.value
-            if self?.closing[deviceID] == task { self?.closing[deviceID] = nil }
-        }
+        registerClose(task, of: deviceID)
         return { isDeleted in
             decide.yield(isDeleted)
             decide.finish()
@@ -1276,22 +1298,6 @@ public final class AccountSession {
         _ device: CrosstuneStore, from userID: String, diagnostics: DiagnosticsClient
     ) async {
         do {
-            try await DeviceCatalog.unbind(device, from: userID)
-        } catch {
-            // The catalog stays bound, and only a sign-in to the deleted account would continue it.
-            diagnostics.report(error, area: .account)
-        }
-    }
-
-    /// Off the main actor, since opening the catalog migrates it.
-    @concurrent
-    private nonisolated static func unbindDeviceCatalog(
-        from userID: String, root: URL, diagnostics: DiagnosticsClient
-    ) async {
-        do {
-            guard try DeviceCatalog.boundUser(root: root) == userID else { return }
-            let device = try CrosstuneStore.open(userID: CrosstuneStore.deviceStoreID, root: root)
-            defer { try? device.close() }
             try await DeviceCatalog.unbind(device, from: userID)
         } catch {
             // The catalog stays bound, and only a sign-in to the deleted account would continue it.
@@ -1331,12 +1337,22 @@ public final class AccountSession {
         guard let store else { return }
         let userID = store.userID
         let leaving = leavingTask(for: userID)
-        closing[userID] = Task { [weak self] in
-            // Its failure goes to the caller of `signOut()`.
-            _ = await leaving?.result
-            await sync?.finished()
-            try? store.close()
-            self?.closing[userID] = nil
+        registerClose(
+            Task {
+                // Its failure goes to the caller of `signOut()`.
+                _ = await leaving?.result
+                await sync?.finished()
+                try? store.close()
+            }, of: userID)
+    }
+
+    /// Registers `task` as the close of `userID`'s store, which a later open of it waits for,
+    /// until the task ends. A later close of the same store keeps its own entry.
+    private func registerClose(_ task: Task<Void, Never>, of userID: String) {
+        closing[userID] = task
+        Task { [weak self] in
+            await task.value
+            if self?.closing[userID] == task { self?.closing[userID] = nil }
         }
     }
 
@@ -1556,39 +1572,14 @@ extension AccountSession {
             await work?.value
             try? copy.device?.close()
         }
-        closing[deviceID] = task
-        Task { [weak self] in
-            await task.value
-            // A later close of the catalog keeps its own entry.
-            if self?.closing[deviceID] == task { self?.closing[deviceID] = nil }
-        }
+        registerClose(task, of: deviceID)
     }
 
-    /// The account the device catalog on disk is bound to, read without opening it as a store.
-    func deviceCatalogBoundUser() async throws -> String? {
-        try await Self.deviceCatalogBoundUser(root: storeRoot)
-    }
-
+    /// The account the device catalog on disk is bound to, read off the main actor without opening
+    /// it as a store.
     @concurrent
-    nonisolated private static func deviceCatalogBoundUser(root: URL) async throws -> String? {
+    nonisolated static func deviceCatalogBoundUser(root: URL) async throws -> String? {
         try DeviceCatalog.boundUser(root: root)
-    }
-
-    /// Deletes the device catalog's folder. Close its store first.
-    func deleteDeviceCatalogFolder() throws {
-        try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: storeRoot)
-    }
-
-    /// Deletes the device catalog once the copy settled. See ``CatalogCopy/finish(device:account:root:forgetStartedWithoutAccount:)``.
-    func finishDeviceCopy(device: CrosstuneStore, account: CrosstuneStore) async throws {
-        try await Self.finishCopy(device: device, account: account, root: storeRoot)
-    }
-
-    /// Runs off the main actor, where the start without an account cannot be forgotten, so the
-    /// caller forgets it with ``forgetStartedWithoutAccount()``.
-    nonisolated private static func finishCopy(device: CrosstuneStore, account: CrosstuneStore, root: URL) async throws
-    {
-        try await CatalogCopy.finish(device: device, account: account, root: root) {}
     }
 
     /// Opens the account at the next launch rather than an empty device catalog.
@@ -1610,15 +1601,6 @@ extension AccountSession {
         guard moveDeviceSharedItems != nil, sharedItemsMovedInto != userID else { return }
         sharedItemsMovedInto = userID
         Task { await moveLeftoverSharedItems(into: userID) }
-    }
-
-    /// Throws the ``LeaveError`` for the first kind of work only `store` holds.
-    func refuseUnsentWork(in store: CrosstuneStore) async throws {
-        try await Self.refuseUnsent(in: store)
-    }
-
-    func reportDeviceSignInFailure(_ error: any Error) {
-        diagnostics.report(error, area: .account)
     }
 
     /// Syncs the open store now and returns once the run is done.
@@ -1682,18 +1664,13 @@ extension AccountSession {
 
     /// Signs out of Clerk with the app set to return to the device catalog.
     private func endSessionForDeviceCatalog(of userID: String) async throws {
-        let wasStartedWithoutAccount = startedWithoutAccount
-        // Before the session ends, so the app goes straight back to the device catalog, never
-        // through the welcome screen.
-        startedWithoutAccount = true
         do {
-            try await services.account.signOut()
+            try await signOutOfClerk(startingWithoutAccount: true) { failure in
+                failure != nil && !hasClerkLetGo(of: userID)
+            }
         } catch {
             // Clerk can sign out on this device even when its request fails.
-            guard hasClerkLetGo(of: userID) else {
-                startedWithoutAccount = wasStartedWithoutAccount
-                throw error
-            }
+            guard hasClerkLetGo(of: userID) else { throw error }
         }
     }
 }

@@ -176,16 +176,14 @@ public enum CatalogCopy {
         return false
     }
 
-    /// Closes and deletes the device catalog once ``isSettled(device:account:)`` is true, forgets
-    /// what was copied, then calls `forgetStartedWithoutAccount` so the next launch opens the
-    /// account rather than an empty device catalog.
+    /// Closes and deletes the device catalog once ``isSettled(device:account:)`` is true, then
+    /// forgets what was copied.
     ///
     /// - Throws: ``NotSettled`` while the server has not accepted everything, since the device
     ///   catalog may hold the only copy of a person's tunes, and ``NotTheDeviceCatalog`` for any
     ///   other store.
     public static func finish(
-        device: CrosstuneStore, account: CrosstuneStore, root: URL = CrosstuneStore.defaultRoot,
-        forgetStartedWithoutAccount: () -> Void
+        device: CrosstuneStore, account: CrosstuneStore, root: URL = CrosstuneStore.defaultRoot
     ) async throws {
         guard device.isDevice else { throw NotTheDeviceCatalog(userID: device.userID) }
         guard try await isSettled(device: device, account: account) else {
@@ -196,7 +194,6 @@ public enum CatalogCopy {
         // After the delete: with the device catalog still there, a run without these rows would
         // copy a row that took a new ID under its old one again.
         try await account.write { writer in _ = try CopiedRow.deleteAll(writer.db) }
-        forgetStartedWithoutAccount()
     }
 
     private static func bind(_ device: CrosstuneStore, to accountUserID: String) async throws {

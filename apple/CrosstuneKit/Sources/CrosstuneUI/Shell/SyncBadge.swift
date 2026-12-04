@@ -103,7 +103,7 @@ struct SyncBadgeItem: View {
     var body: some View {
         let shown = SyncBadge.attention(
             status: engine?.status, isOffline: session?.isOffline ?? false, needsSignIn: session?.needsSignIn ?? false,
-            updateRequired: session?.updateRequired ?? false, hasSync: session?.isDevice != true)
+            updateRequired: session?.updateRequired ?? false, hasSync: session?.hasSync ?? true)
         if let shown, !(hidesWhileSelecting && selecting?.isCovered == true) {
             if shown == .updateRequired, let session {
                 SyncBadge(status: shown) {
