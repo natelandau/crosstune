@@ -1,6 +1,7 @@
 import ClerkKit
 import CrosstuneAPI
 import CrosstuneExport
+import CrosstuneSync
 import Foundation
 import OpenAPIRuntime
 import OpenAPIURLSession
@@ -43,6 +44,8 @@ struct SessionServices {
     /// having a network.
     let watchesNetwork: Bool
     let removeExports: () -> Void
+    /// Replaces the API that each account's sync engine talks to. Nil uses the live API.
+    var syncAPI: ((_ userID: String) -> any SyncAPI)?
 
     static var live: SessionServices {
         SessionServices(

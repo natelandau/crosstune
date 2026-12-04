@@ -34,3 +34,33 @@ extension Recording {
         try filter(CodingKeys.deletedAt == nil).fetchCount(db)
     }
 }
+
+/// The tunes, recordings, and scans a catalog holds, which a person signing in from the device
+/// catalog weighs when both it and the account hold some.
+public struct CatalogContentCounts: Equatable, Sendable {
+    public let tunes: Int
+    public let recordings: Int
+    public let scans: Int
+
+    public init(tunes: Int, recordings: Int, scans: Int) {
+        self.tunes = tunes
+        self.recordings = recordings
+        self.scans = scans
+    }
+
+    /// Whether the catalog holds no tune, recording, or scan.
+    public var isEmpty: Bool { tunes == 0 && recordings == 0 && scans == 0 }
+}
+
+extension CrosstuneStore {
+    /// How many live tunes, recordings, and scans the catalog holds.
+    public func contentCounts() async throws -> CatalogContentCounts {
+        try await read { db in
+            CatalogContentCounts(
+                tunes: try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchCount(db),
+                recordings: try Recording.liveCount(db),
+                scans: try ScanRecord.filter(ScanRecord.CodingKeys.deletedAt == nil).fetchCount(db)
+            )
+        }
+    }
+}

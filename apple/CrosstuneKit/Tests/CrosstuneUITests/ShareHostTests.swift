@@ -156,9 +156,11 @@ import Testing
         await finish(host)
     }
 
-    @Test func removesOtherUsersFoldersOnAConfirmedSignIn() async throws {
+    /// The device catalog's folder stays, since its items move into the account with its tunes.
+    @Test func removesOtherUsersFoldersButTheDeviceCatalogsOnAConfirmedSignIn() async throws {
         try shareAudio("memo.m4a", userID: "user_a")
         try shareAudio("memo.m4a", userID: "user_b")
+        try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
         let host = host()
 
         host.signInConfirmed("user_b")
@@ -166,6 +168,20 @@ import Testing
 
         #expect(!folderExists("user_a"))
         #expect(folderExists("user_b"))
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).count == 1)
+        await finish(host)
+    }
+
+    @Test func addsWhatWasSharedOnTheDeviceToTheAccountItsTunesMovedInto() async throws {
+        try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
+        let host = host()
+        let store = try await openPublished("user_a", on: host)
+
+        host.deviceCatalogCopied(into: "user_a")
+
+        try await eventually { try await recordings(store).count == 1 }
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
+        #expect(ShareInbox.pending(userID: "user_a", in: container).isEmpty)
         await finish(host)
     }
 

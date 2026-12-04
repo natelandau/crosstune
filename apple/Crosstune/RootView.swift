@@ -22,7 +22,9 @@ struct RootView: View {
             case .signedOut:
                 WelcomeView(notice: session.showsDeletedNotice ? DeletedNotice.text : nil)
             case .signedIn, .device:
-                if let store = session.store {
+                if session.deviceSignIn?.isBeforeChoice == true {
+                    DeviceSignInView(session: session)
+                } else if let store = session.store {
                     AppShell(store: store, player: player, stage: stage, recorders: recorders, tuner: tuner)
                         .environment(session.syncEngine)
                 } else if session.storeFailure == .updateRequired {

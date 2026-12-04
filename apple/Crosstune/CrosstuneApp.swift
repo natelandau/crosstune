@@ -78,7 +78,10 @@ struct CrosstuneApp: App {
         DeviceBackgroundUploads.launch(apiOrigin: apiOrigin)
         UsageData.launch(analytics, region: { try await Region.fetch(origin: apiOrigin) })
         self.analytics = analytics
-        purchases = configuration.revenueCatAPIKey.map { RevenueCatPurchases(apiKey: $0, diagnostics: diagnostics) }
+        let purchases: (any PurchaseClient)? = configuration.revenueCatAPIKey.map {
+            RevenueCatPurchases(apiKey: $0, diagnostics: diagnostics)
+        }
+        self.purchases = purchases
         stripePortalURL = configuration.stripePortalURL
         appStoreURL = UpdatePromptText.appStoreURL(id: configuration.appStoreID)
         // Before any window can start an export, so only files a past run left behind go.
@@ -104,6 +107,10 @@ struct CrosstuneApp: App {
             storeOpened: { await Recorder.recoverLeftoverCaptures(in: $0) }
         )
         _session = State(initialValue: session)
+        session.restorePurchases = { [purchases] in
+            guard let purchases else { return false }
+            return await purchases.restore() != .failed
+        }
         #if os(iOS)
             let shareHost = ShareHost.appGroup(
                 resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,
@@ -119,6 +126,7 @@ struct CrosstuneApp: App {
                 // The pages are not kept per user, so they can be the next user's by now.
                 if session?.isAnotherUserSignedIn(than: userID) != true { widgets.userLeft() }
             }
+            session.deviceCatalogCopied = { [shareHost] userID in shareHost.deviceCatalogCopied(into: userID) }
             _shareHost = State(initialValue: shareHost)
         #endif
     }

@@ -113,9 +113,23 @@ public final class AccountSession {
 
     /// Whether the person chose to use the app without an account. Kept across launches, so the
     /// app opens on the device catalog again. A Clerk user wins over it.
-    private var startedWithoutAccount: Bool {
+    var startedWithoutAccount: Bool {
         didSet { remembered.startedWithoutAccount = startedWithoutAccount }
     }
+
+    /// Where a sign-in from the device catalog stands, nil when none is under way. See
+    /// ``DeviceSignInStep``.
+    public internal(set) var deviceSignIn: DeviceSignInStep?
+    /// The copy of the device catalog into the signed-in account, nil when there is none.
+    @ObservationIgnored var deviceCopy: DeviceCopy?
+
+    /// Restores App Store purchases into the signed-in account, and says whether the store
+    /// answered. Set by the app, which holds the purchase client.
+    public var restorePurchases: (@MainActor () async -> Bool)?
+
+    /// Called with the account's user once the device catalog is copied into their store, so the
+    /// app moves what it holds for the device catalog into that account. Set by the app.
+    public var deviceCatalogCopied: (@MainActor (_ accountUserID: String) -> Void)?
 
     /// True once the account is deleted, from this device or another, until the next sign-in.
     public private(set) var showsDeletedNotice = false
@@ -189,22 +203,22 @@ public final class AccountSession {
             onServerError: { diagnostics.serverError(status: $0, traceID: $1) }, transport: transport)
     }
 
-    private let services: SessionServices
+    let services: SessionServices
     private let remembered: RememberedUser
-    private let storeRoot: URL
+    let storeRoot: URL
     private let apiOrigin: URL
     private let clientVersion: String
     private let storageOrigin: URL?
     private var graceElapsed = false
-    private var sync: SessionSync?
+    var sync: SessionSync?
     @ObservationIgnored private var isActive: Bool?
     /// Stores still closing, by user ID, so a folder never has two open at once.
-    @ObservationIgnored private var closing: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var closing: [String: Task<Void, Never>] = [:]
     /// The user whose store is opening, once their previous one has closed.
     @ObservationIgnored private var opening: String?
     /// Opens still under way, by user ID, so a folder is never deleted or opened twice while
     /// one runs. Each carries a number so only the latest open for a user clears its entry.
-    @ObservationIgnored private var opens: [String: (number: Int, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored var opens: [String: (number: Int, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var openCount = 0
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// The latest report that an account is gone, for tests to wait for.
@@ -224,7 +238,7 @@ public final class AccountSession {
     /// Whether a sync of the open store has identified the person with the API's usage.
     @ObservationIgnored private var syncedUsageReported = false
     @ObservationIgnored private let analytics: AnalyticsClient
-    @ObservationIgnored private let diagnostics: DiagnosticsClient
+    @ObservationIgnored let diagnostics: DiagnosticsClient
     @ObservationIgnored private var identity: AnalyticsIdentity
     @ObservationIgnored private let storeOpened: @MainActor (CrosstuneStore) async -> Void
     @ObservationIgnored private let uploads: any RecordingUploadTransport
@@ -577,6 +591,7 @@ public final class AccountSession {
     /// returning one holds only from its last session, identifies the person again with it.
     private func syncLanded(in synced: CrosstuneStore, storedUsage: Bool) {
         needsSignIn = false
+        deviceCopySynced(synced)
         guard Self.identifiesAfterSync(storedUsage: storedUsage, reported: syncedUsageReported),
             store === synced
         else { return }
@@ -616,6 +631,8 @@ public final class AccountSession {
     /// Opens the store of the user the app is open for, including a remembered user before
     /// Clerk loads, so the catalog shows offline. Call whenever `phase` changes.
     public func phaseChanged() {
+        // Before any store opens, so the device catalog this releases can open again.
+        endDeviceCopyUnlessSignedIn()
         switch phase {
         case .loading:
             break
@@ -625,7 +642,10 @@ public final class AccountSession {
             switchStore(to: CrosstuneStore.deviceStoreID)
         case .signedIn(let userID, let confirmed):
             switchStore(to: userID)
-            if confirmed { deleteOtherFolders(keeping: userID) }
+            if confirmed {
+                deleteOtherFolders(keeping: userID)
+                startDeviceCopy(into: userID)
+            }
         }
         connectivityChanged()
     }
@@ -1029,7 +1049,7 @@ public final class AccountSession {
     }
 
     /// Throws the ``LeaveError`` for the first kind of work still only on this device.
-    private static func refuseUnsent(in store: CrosstuneStore) async throws {
+    static func refuseUnsent(in store: CrosstuneStore) async throws {
         switch try await store.unsentWork() {
         case .recordings: throw LeaveError.unuploadedRecordings
         case .scans: throw LeaveError.unuploadedScans
@@ -1132,7 +1152,7 @@ public final class AccountSession {
     /// another user's token or none, and closes the store once the run in flight has ended. A store its user is
     /// signing out of stays open until leaving has checked it for unsent work: a closed store
     /// cannot be checked, and an unchecked folder is never deleted.
-    private func closeStore() {
+    func closeStore() {
         let (sync, store) = (self.sync, self.store)
         sync?.shutDown()
         self.sync = nil
@@ -1207,7 +1227,7 @@ public final class AccountSession {
     }
 
     @concurrent
-    private nonisolated static func openStore(
+    nonisolated static func openStore(
         userID: String, root: URL, diagnostics: DiagnosticsClient
     ) async -> Result<CrosstuneStore, any Error> {
         Result {
@@ -1224,9 +1244,10 @@ public final class AccountSession {
         guard opened.userID != CrosstuneStore.deviceStoreID else { return }
         let engine = SyncEngine(
             store: opened,
-            api: LiveSyncAPI(
-                client: makeClient(for: opened.userID), tokenClient: .tokenConfirm(origin: apiOrigin),
-                storageOrigin: storageOrigin),
+            api: services.syncAPI?(opened.userID)
+                ?? LiveSyncAPI(
+                    client: makeClient(for: opened.userID), tokenClient: .tokenConfirm(origin: apiOrigin),
+                    storageOrigin: storageOrigin),
             uploads: uploads,
             isOffline: { [weak self] in self?.isOffline ?? true }, holdBackgroundTime: holdBackgroundTime,
             analytics: analytics, diagnostics: diagnostics)

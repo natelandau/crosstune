@@ -107,10 +107,32 @@ public final class ShareHost {
 
     /// Removes what is held for every user but `userID`, whose sign-in is confirmed. Only one
     /// user is signed in at a time, so any other folder was left by a leave that did not finish
-    /// or that happened while the app was not running.
+    /// or that happened while the app was not running. The device catalog's folder stays: what was
+    /// shared for it moves into an account with its tunes, and goes only with the device catalog.
     public func signInConfirmed(_ userID: String) {
         remove { container, signedIn in
-            try container.removeUsers(except: Set([userID, signedIn].compactMap(\.self)))
+            try container.removeUsers(
+                except: Set([userID, signedIn, CrosstuneStore.deviceStoreID].compactMap(\.self)))
+        }
+    }
+
+    /// Moves what was shared for the device catalog, and not yet added, into `userID`'s inbox, then
+    /// adds it to the open store. Call once the device catalog's tunes are copied into that
+    /// account, so a shared item that names one of them finds it.
+    public func deviceCatalogCopied(into userID: String) {
+        guard let container else { return }
+        enqueue { await Self.moveDeviceItems(to: userID, in: container) }
+        Task { await becameActive() }
+    }
+
+    /// Off the main actor, since an item can hold a long recording.
+    @concurrent
+    private static func moveDeviceItems(to userID: String, in container: ShareContainer) async {
+        do {
+            try ShareInbox.moveItems(from: CrosstuneStore.deviceStoreID, to: userID, in: container)
+        } catch {
+            // The items stay in the device catalog's folder, and the copy's next run moves them.
+            logger.warning("Items shared on this device were not moved into the account: \(error)")
         }
     }
 
