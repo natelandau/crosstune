@@ -45,6 +45,8 @@ public enum MetaKey: String, Sendable {
     case deviceCatalogFormat = "device_catalog_format"
     /// The account a copy of the device catalog belongs to, nil until a copy starts.
     case deviceCatalogBoundUser = "device_catalog_bound_user"
+    /// The device's Premium purchase, ``DevicePremium``, in the device store only.
+    case devicePremium = "device_premium"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)

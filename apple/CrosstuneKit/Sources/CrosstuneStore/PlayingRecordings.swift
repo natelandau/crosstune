@@ -17,6 +17,8 @@ public struct PlayingRecordings: Sendable, Equatable {
     /// The live recordings that do not play under a limit, empty without one.
     private let heldBack: Set<String>
     private let deleted: Set<String>
+    /// Whether these are a device's recordings, which have no account to accept them.
+    private let isDevice: Bool
     /// The recording the player holds, which keeps playing without a place.
     private var loaded: String?
 
@@ -24,30 +26,44 @@ public struct PlayingRecordings: Sendable, Equatable {
     public static let unknown = from(rows: [], limit: nil)
 
     /// Judges `rows`, every recording the account holds in any order, against `limit`.
-    public static func from(rows: [RecordingLimitRow], limit: Int?) -> PlayingRecordings {
+    ///
+    /// - Parameter countsUnaccepted: Pass true for a device with no account, where no server accepts
+    ///   a recording: every counting recording then takes a place, oldest first, and Split is off.
+    public static func from(
+        rows: [RecordingLimitRow], limit: Int?, countsUnaccepted: Bool = false
+    ) -> PlayingRecordings {
         let counting = rows.filter(\.counts)
         let deleted = Set(rows.filter(\.isDeleted).map(\.id))
         guard let limit else {
             return PlayingRecordings(
                 counted: counting.count, limit: nil, room: nil, lastPlaceID: nil, playing: [], heldBack: [],
-                deleted: deleted)
+                deleted: deleted, isDevice: countsUnaccepted)
         }
         // The server sends the limit, and a negative prefix traps.
         let places = max(0, limit)
-        let placed = counting.sorted(by: RecordingLimitRow.takesPlaceBefore).prefix(places)
+        let order = countsUnaccepted ? RecordingLimitRow.isCreatedBefore : RecordingLimitRow.takesPlaceBefore
+        let placed = counting.sorted(by: order).prefix(places)
         let playing = Set(placed.map(\.id))
             .union(rows.filter(\.playsWithoutPlace).map(\.id))
         return PlayingRecordings(
             counted: counting.count, limit: limit, room: max(0, places - counting.count),
             lastPlaceID: placed.count == places ? placed.last?.id : nil, playing: playing,
-            heldBack: Set(rows.map(\.id)).subtracting(playing).subtracting(deleted), deleted: deleted)
+            heldBack: Set(rows.map(\.id)).subtracting(playing).subtracting(deleted), deleted: deleted,
+            isDevice: countsUnaccepted)
     }
 
     /// Reads the plan and every recording in one transaction, and judges them at `now`.
-    public static func fetch(_ db: Database, now: Date) throws -> PlayingRecordings {
-        from(
-            rows: try RecordingLimitRow.fetchAllRecordings(db),
-            limit: Plan.from(try Entitlement.current(db), now: now).recordingLimit)
+    ///
+    /// - Parameter countsUnaccepted: Pass true for the device store, which has no entitlements row:
+    ///   its plan is ``Plan/forDevice(_:now:)`` and every recording counts.
+    public static func fetch(_ db: Database, now: Date, countsUnaccepted: Bool = false) throws -> PlayingRecordings {
+        let plan =
+            countsUnaccepted
+            ? Plan.forDevice(try DevicePremium.current(db), now: now)
+            : Plan.from(try Entitlement.current(db), now: now)
+        return from(
+            rows: try RecordingLimitRow.fetchAllRecordings(db), limit: plan.recordingLimit,
+            countsUnaccepted: countsUnaccepted)
     }
 
     /// How many held recordings a push can send: the places in `limit` that the server's recordings
@@ -73,9 +89,9 @@ public struct PlayingRecordings: Sendable, Equatable {
         return id == loaded || playing.contains(id) || (room != 0 && !heldBack.contains(id))
     }
 
-    /// Whether the plan offers to split recordings: only one without a limit does. Trim goes with
-    /// each recording that plays.
-    public var canSplit: Bool { limit == nil }
+    /// Whether the plan offers to split recordings: only one without a limit does, and never a device
+    /// with no account, since Split needs one. Trim goes with each recording that plays.
+    public var canSplit: Bool { limit == nil && !isDevice }
 
     /// Whether the plan is why recording `id` does not play. Ask it before showing Premium for a
     /// recording: a deleted one does not play either, and no plan would play it.

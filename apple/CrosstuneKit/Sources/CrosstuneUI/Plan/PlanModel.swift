@@ -25,9 +25,12 @@ public final class PlanModel {
     private struct Inputs: Equatable, Sendable {
         /// The stored row, nil until the first pull that carries it.
         let entitlement: Entitlement?
+        /// The device's purchase, read only for the device store.
+        let devicePremium: DevicePremium?
         let recordings: [RecordingLimitRow]
     }
 
+    private let isDevice: Bool
     private let inputs: LiveQuery<Inputs?>
     private let holds: LiveQuery<Set<String>>
     private let now: @MainActor () -> Date
@@ -44,11 +47,16 @@ public final class PlanModel {
         sleep: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         notifications: NotificationCenter = .default
     ) {
+        let isDevice = store.isDevice
+        self.isDevice = isDevice
         self.now = now
         self.sleep = sleep
         self.notifications = notifications
         let inputs = LiveQuery<Inputs?>(store, initial: nil) { db in
-            Inputs(entitlement: try Entitlement.current(db), recordings: try RecordingLimitRow.fetchAllRecordings(db))
+            Inputs(
+                entitlement: isDevice ? nil : try Entitlement.current(db),
+                devicePremium: isDevice ? try DevicePremium.current(db) : nil,
+                recordings: try RecordingLimitRow.fetchAllRecordings(db))
         }
         self.inputs = inputs
         holds = LiveQuery<Set<String>>(store, initial: []) { db in try StoreWriter.localOnlyRows(in: db) }
@@ -84,11 +92,17 @@ public final class PlanModel {
         timer = nil
         guard let inputs = inputs.value else { return }
         let instant = now()
-        let judged = Plan.from(inputs.entitlement, now: instant)
+        let judged =
+            isDevice ? Plan.forDevice(inputs.devicePremium, now: instant) : Plan.from(inputs.entitlement, now: instant)
         plan = judged
-        playing = PlayingRecordings.from(rows: inputs.recordings, limit: judged.recordingLimit)
+        playing = PlayingRecordings.from(
+            rows: inputs.recordings, limit: judged.recordingLimit, countsUnaccepted: isDevice)
         isLoaded = true
-        guard let next = PlanRules.nextChange(inputs.entitlement, now: instant) else { return }
+        let nextChange =
+            isDevice
+            ? PlanRules.nextChange(devicePremium: inputs.devicePremium, now: instant)
+            : PlanRules.nextChange(inputs.entitlement, now: instant)
+        guard let next = nextChange else { return }
         timer = Task { [weak self, sleep] in
             do {
                 try await sleep(next.timeIntervalSince(instant))

@@ -9,11 +9,12 @@ public enum StorePlan {
     /// outlives a store.
     ///
     /// First names the store's user to `purchases`, so a purchase made for this store lands on
-    /// its account and never on the one signed in before.
+    /// its account and never on the one signed in before. The device store has no account, so it
+    /// names no one.
     public static func bind(
         _ store: CrosstuneStore?, player: PlayerModel, purchases: (any PurchaseClient)?
     ) -> PlanModel? {
-        if let store, let purchases {
+        if let store, !store.isDevice, let purchases {
             // Runs on the main actor until its first suspension before bind returns, so the client
             // holds the new user ahead of any purchase call queued after this.
             let userID = store.userID

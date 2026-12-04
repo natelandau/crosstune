@@ -65,6 +65,9 @@ public final class CrosstuneStore: Sendable {
     /// ID has this form, and ``DeviceCatalog`` holds its rules.
     public static let deviceStoreID = "device"
 
+    /// Whether this is the device catalog, which has no account and no sync engine.
+    public var isDevice: Bool { userID == Self.deviceStoreID }
+
     /// Opens the user's store, creating it on first use.
     ///
     /// A store from a newer build, as after installing an older TestFlight build, is deleted

@@ -74,6 +74,16 @@ public struct Plan: Sendable, Equatable {
             // The server keeps premium_source after a grant lapses, so a free row that names one lost it.
             hadPremium: source != nil)
     }
+
+    /// The plan of a device with no account, judged from its stored purchase and the device clock. Never
+    /// ``PlanKind/unknown``: without a purchase it is free, so the limit applies from the first recording.
+    public static func forDevice(_ premium: DevicePremium?, now: Date) -> Plan {
+        guard let premium, PlanRules.isPremium(premium, now: now) else {
+            return Plan(
+                kind: .free, recordingLimit: BuiltInLimits.freeRecordings, hadPremium: premium?.active == true)
+        }
+        return Plan(kind: .premium, source: .apple, premiumEndsAt: premium.expiresAt)
+    }
 }
 
 public enum PlanRules {
@@ -101,6 +111,16 @@ public enum PlanRules {
         guard row.premiumSource != nil else { return false }
         guard let end = grantEnd(row) else { return true }
         return end > now
+    }
+
+    static func isPremium(_ premium: DevicePremium, now: Date) -> Bool {
+        premium.active && (premium.expiresAt.map { $0 > now } ?? true)
+    }
+
+    /// The instant a device's Premium stops counting, or nil when none is ahead.
+    public static func nextChange(devicePremium premium: DevicePremium?, now: Date) -> Date? {
+        guard let premium, premium.active, let end = premium.expiresAt, end > now else { return nil }
+        return end
     }
 
     /// The next instant ``Plan/from(_:now:)`` would answer differently for this row, or nil when none is
