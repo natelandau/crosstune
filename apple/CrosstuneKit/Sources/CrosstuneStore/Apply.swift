@@ -146,6 +146,10 @@ extension StoreWriter {
     /// recording is local-only stays queued the same way, to go out with it. `keptLocal` names
     /// the recordings and scans this batch kept local, and each recording such a row waits on.
     ///
+    /// A row copied from the device catalog that the server refuses with
+    /// ``ownedByAnotherAccountReason`` takes a new ID and goes out again with every row below it
+    /// (see ``moveCopiedRowsOwnedElsewhere(_:sent:pending:)``).
+    ///
     /// A tune the results bring back sends its rows again, and a user tune edit that can bring
     /// back its tune, or that is still queued behind its tune's stale tombstone, queues the tune
     /// and stays queued (see ``applyRevivalResults(_:sent:pending:holds:push:)``). `revivalPush` carries what earlier batches of the same
@@ -162,12 +166,16 @@ extension StoreWriter {
         // Before the in-flight check below: a revival acts even when its entry changed.
         let revival = try applyRevivalResults(
             results, sent: sent, pending: &pending, holds: &holds, push: &revivalPush)
+        // Before the in-flight check too: a moved row's dependents are queued again, and their own
+        // refusals in this batch must not settle them.
+        let moved = try moveCopiedRowsOwnedElsewhere(results, sent: sent, pending: pending)
+        if moved > 0 { pending = try pendingByRow() }
         // A duplicate result for one row keeps the last, as the web's Map construction does.
         let byKey = Dictionary(
             results.map { (RowKey(table: $0.table, id: $0.id), $0) }, uniquingKeysWith: { _, latest in latest })
         var invalid: [InvalidChange] = []
         var settledSeqs: [Int64] = []
-        var settled = 0
+        var settled = moved
         var keptLocal: [String] = []
         var released: [String] = []
         var orphans: [(entry: OutboxEntry, result: PushResult, recordingID: String)] = []
@@ -265,7 +273,8 @@ extension StoreWriter {
             after: unrefusedResults, keptFiled: keptFiled, at: time, pending: pendingAfterSettle, holds: holds,
             push: &revivalPush)
         return PushResultsOutcome(
-            invalid: invalid, settled: settled, keptLocal: reportedKeptLocal, moreToSend: revival.moreToSend,
+            invalid: invalid, settled: settled, keptLocal: reportedKeptLocal,
+            moreToSend: revival.moreToSend || moved > 0,
             revivalPush: revivalPush)
     }
 

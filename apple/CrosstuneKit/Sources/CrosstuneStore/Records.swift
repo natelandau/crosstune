@@ -911,6 +911,18 @@ public struct UserSettings: SyncedRecord, Hashable {
     }
 }
 
+extension UserSettings {
+    // Every device derives the same id for a user's single settings row, so offline edits on two
+    // devices converge by last-write-wins instead of colliding.
+    private static let idNamespace = UUID(uuidString: "5d1c0b8a-3e7f-4a92-9c64-2b8e1f0a7d33")!
+
+    /// The ID of `clerkUserID`'s one settings row, for code below the commands module that must
+    /// name it. Everything else calls `settingsID(clerkUserID:)`.
+    package static func rowID(clerkUserID: String) -> String {
+        derivedID(name: clerkUserID, namespace: idNamespace)
+    }
+}
+
 /// One store's subscription on the entitlements row, judged against the clock as the reported
 /// grant is.
 public struct PaidGrant: Codable, Hashable, Sendable {

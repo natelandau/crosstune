@@ -49,6 +49,9 @@ public enum MetaKey: String, Sendable {
     case devicePremium = "device_premium"
     /// Whether this device bought or restored Premium with no account, in the device store only.
     case boughtWithoutAccount = "bought_without_account"
+    /// The IDs of every row copied from the device catalog, in the account's store only, so only
+    /// those rows take a new ID when the server says another account owns theirs.
+    case copiedRowIDs = "copied_row_ids"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)

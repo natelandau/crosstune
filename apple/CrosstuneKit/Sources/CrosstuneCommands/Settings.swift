@@ -2,14 +2,10 @@ import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
 
-// Every device derives the same id for a user's single settings row, so offline edits on two
-// devices converge by last-write-wins instead of colliding.
-private let settingsNamespace = UUID(uuidString: "5d1c0b8a-3e7f-4a92-9c64-2b8e1f0a7d33")!
-
 /// The one settings row a Clerk user has. Deriving it from their id, rather than generating one
 /// and syncing it, lets a second device write the same row before it has ever pulled it.
 public func settingsID(clerkUserID: String) -> String {
-    derivedID(name: clerkUserID, namespace: settingsNamespace)
+    UserSettings.rowID(clerkUserID: clerkUserID)
 }
 
 /// Known instruments in canonical order, then each unrecognized value once, in first-seen order.
