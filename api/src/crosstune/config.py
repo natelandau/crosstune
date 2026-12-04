@@ -264,11 +264,11 @@ class Settings(DatabaseSettings):
     internet_archive_search_requests_per_second: float = 5.0
     # The search for the Apple app with no account. Callers are anonymous, so each install
     # has its own limit and all installs share one, counted in outbound requests like the
-    # account limit. Their service budgets are separate from the accounts' and at most a
-    # third of them, so anonymous searches cannot starve signed-in ones.
+    # account limit. Their service budgets are separate from the accounts' and a fraction
+    # of them, so anonymous searches cannot starve signed-in ones.
     public_searches_per_minute_per_install: int = 10
     public_searches_per_minute: int = 120
-    public_search_tidal_burst: int = 1
+    public_search_tidal_burst: int = 2
     public_search_tidal_requests_per_second: float = 0.5
     public_search_apple_music_burst: int = 6
     public_search_apple_music_requests_per_second: float = 1.6

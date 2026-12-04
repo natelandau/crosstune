@@ -71,9 +71,9 @@
 
 ### API requests
 
-- Every `/v1` route except a webhook and the public search requires a Clerk bearer token. No user
-  ID in a URL or a body. The server sets ownership from the token and
-  scopes every query to the caller.
+- Every `/v1` route except a webhook and the public search requires a
+  Clerk bearer token. No user ID in a URL or a body. The server sets
+  ownership from the token and scopes every query to the caller.
 - One more exception: the recording upload confirm that takes the upload
   slot's token, for a client upload that cannot sign in: the web service
   worker, an Apple background wake. The slot's token
@@ -81,7 +81,7 @@
   that slot and nothing more: no read, no other slot, no other recording.
   Every token or recording refusal is the same 404.
 - A request body is read only after its token verifies, and never past a
-  size limit.
+  size limit. The public search has no token and keeps the size limit.
 - No CORS. Browsers reach the API on the same origin: through the Vite
   proxy locally, through the Worker when hosted.
 - Errors are problem-details documents (RFC 9457). An unhandled exception

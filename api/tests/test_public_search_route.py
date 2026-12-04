@@ -15,6 +15,7 @@ from crosstune.links.search import internet_archive, tidal
 from crosstune.links.search.budget import OutboundBudget
 from crosstune.links.search.registry import SearchTokens
 from crosstune.links.search.tokens import TIDAL_TOKEN_URL
+from crosstune.ratelimit import RateLimiter
 from crosstune.vocabulary import Provider
 from tests.helpers import Clock
 
@@ -79,14 +80,15 @@ async def test_refuses_a_web_or_missing_platform(client, platform) -> None:
     assert response.status_code == 404
 
 
-async def test_refuses_a_missing_or_malformed_install_id(client) -> None:
-    headers = _headers()
-    for value in (None, "not-a-uuid"):
-        sent = {k: v for k, v in headers.items() if k != INSTALL_ID_HEADER}
-        if value is not None:
-            sent[INSTALL_ID_HEADER] = value
-        response = await client.post(PUBLIC_URL, json=_archive_body(), headers=sent)
-        assert response.status_code == 422
+@pytest.mark.parametrize("install_id", [None, "not-a-uuid"])
+async def test_refuses_a_missing_or_malformed_install_id(client, install_id) -> None:
+    headers = {k: v for k, v in _headers().items() if k != INSTALL_ID_HEADER}
+    if install_id is not None:
+        headers[INSTALL_ID_HEADER] = install_id
+
+    response = await client.post(PUBLIC_URL, json=_archive_body(), headers=headers)
+
+    assert response.status_code == 422
 
 
 async def test_limits_each_install(app, client) -> None:
@@ -105,8 +107,8 @@ async def test_limits_each_install(app, client) -> None:
 
 
 async def test_limits_all_installs_together(app, client) -> None:
-    settings = app.state.settings
-    total = settings.public_searches_per_minute
+    total = 3
+    app.state.public_search_limiter = RateLimiter(limit=total, window_seconds=60.0)
     for _ in range(total):
         response = await client.post(PUBLIC_URL, json=_archive_body(), headers=_headers())
         assert response.status_code == 200
@@ -157,6 +159,17 @@ async def test_spends_its_own_budget(
 
     account = await client.post(ACCOUNT_URL, json=_tidal_body(), headers=auth_headers("user_123"))
     assert account.json()["groups"][0]["status"] == "results"
+
+
+async def test_a_cold_token_still_leaves_room_for_a_tidal_search(
+    client, mock_http, separate_budgets
+) -> None:
+    response = await client.post(PUBLIC_URL, json=_tidal_body(), headers=_headers())
+
+    [group] = response.json()["groups"]
+    assert group["status"] == "results"
+    assert group["results"]
+    assert [c for c in mock_http.calls if str(c.url).startswith(TIDAL_TOKEN_URL)]
 
 
 async def test_body_over_the_limit_is_refused_before_reading(app, client) -> None:
