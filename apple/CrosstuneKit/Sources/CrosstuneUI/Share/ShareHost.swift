@@ -119,20 +119,29 @@ public final class ShareHost {
     /// Moves what was shared for the device catalog, and not yet added, into `userID`'s inbox, then
     /// adds it to the open store. Call once the device catalog's tunes are copied into that
     /// account, so a shared item that names one of them finds it.
-    public func deviceCatalogCopied(into userID: String) {
-        guard let container else { return }
-        enqueue { await Self.moveDeviceItems(to: userID, in: container) }
+    ///
+    /// - Returns: Whether the device catalog's inbox is empty now, so its folder can go. Items
+    ///   that failed to move stay there for the next call.
+    public func moveDeviceItems(into userID: String) async -> Bool {
+        guard let container else { return true }
+        let moved = Task { [tail] in
+            await tail?.value
+            return await Self.moveDeviceItems(to: userID, in: container)
+        }
+        enqueue { _ = await moved.value }
         Task { await becameActive() }
+        return await moved.value
     }
 
     /// Off the main actor, since an item can hold a long recording.
     @concurrent
-    private static func moveDeviceItems(to userID: String, in container: ShareContainer) async {
+    private static func moveDeviceItems(to userID: String, in container: ShareContainer) async -> Bool {
         do {
             try ShareInbox.moveItems(from: CrosstuneStore.deviceStoreID, to: userID, in: container)
+            return true
         } catch {
-            // The items stay in the device catalog's folder, and the copy's next run moves them.
             logger.warning("Items shared on this device were not moved into the account: \(error)")
+            return false
         }
     }
 

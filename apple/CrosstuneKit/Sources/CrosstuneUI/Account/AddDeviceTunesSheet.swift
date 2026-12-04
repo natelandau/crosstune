@@ -65,6 +65,15 @@ public struct DeviceSignInView: View {
     }
 
     public var body: some View {
+        // Blank while the binding is read, so a copy that continues without asking shows no wait.
+        if session.deviceSignIn == .opening {
+            Color.clear
+        } else {
+            waiting
+        }
+    }
+
+    private var waiting: some View {
         VStack(spacing: 16) {
             ProgressView()
             Button(AddDeviceTunesText.cancelSignIn) { cancel() }
@@ -107,6 +116,30 @@ public struct DeviceSignInView: View {
     }
 }
 
+/// The second ask before the device's tunes are deleted, since they exist nowhere else.
+@MainActor
+@Observable
+final class DeleteDeviceTunesAsk {
+    /// Whether the second ask shows. Its dialog clears this when it closes, as Cancel does.
+    var isShown = false
+    private let delete: @MainActor () async -> Void
+
+    init(delete: @escaping @MainActor () async -> Void) {
+        self.delete = delete
+    }
+
+    /// Call when the person chose Delete from this device.
+    func show() {
+        isShown = true
+    }
+
+    /// Call when the person confirmed with Delete.
+    func confirm() async {
+        isShown = false
+        await delete()
+    }
+}
+
 /// The choice (4c): add the device's tunes to the account, delete them from the device after a
 /// second ask, or cancel the sign-in. Nothing closes it but a choice.
 struct AddDeviceTunesSheet: View {
@@ -117,20 +150,33 @@ struct AddDeviceTunesSheet: View {
     let isCancelling: Bool
     let cancel: () -> Void
 
-    @State private var asksToDelete = false
+    @State private var deleteAsk: DeleteDeviceTunesAsk
+
+    init(
+        session: AccountSession, device: CatalogContentCounts, account: CatalogContentCounts, failure: String?,
+        isCancelling: Bool, cancel: @escaping () -> Void
+    ) {
+        self.session = session
+        self.device = device
+        self.account = account
+        self.failure = failure
+        self.isCancelling = isCancelling
+        self.cancel = cancel
+        _deleteAsk = State(initialValue: DeleteDeviceTunesAsk { await session.deleteDeviceTunes() })
+    }
 
     private var deviceName: String { DeviceFamily.current.name }
 
     var body: some View {
         content
             .interactiveDismissDisabled()
-            .coversShell(asksToDelete)
+            .coversShell(deleteAsk.isShown)
             .confirmationDialog(
-                AddDeviceTunesText.deleteTitle(device, device: deviceName), isPresented: $asksToDelete,
+                AddDeviceTunesText.deleteTitle(device, device: deviceName), isPresented: $deleteAsk.isShown,
                 titleVisibility: .visible
             ) {
                 Button(AddDeviceTunesText.delete, role: .destructive) {
-                    Task { await session.deleteDeviceTunes() }
+                    Task { await deleteAsk.confirm() }
                 }
             } message: {
                 Text(AddDeviceTunesText.deleteBody)
@@ -162,7 +208,7 @@ struct AddDeviceTunesSheet: View {
                 // Escape answers nothing: every way out of this sheet is a choice about the person's tunes.
                 escape: {}
             ) {
-                Button(AddDeviceTunesText.deleteFromDevice(device: deviceName)) { asksToDelete = true }
+                Button(AddDeviceTunesText.deleteFromDevice(device: deviceName)) { deleteAsk.show() }
                     .buttonStyle(.mac(.destructive))
                     .disabled(isCancelling)
             } content: {
@@ -188,7 +234,7 @@ struct AddDeviceTunesSheet: View {
                     .disabled(isCancelling)
             } secondary: {
                 Button(AddDeviceTunesText.deleteFromDevice(device: deviceName), role: .destructive) {
-                    asksToDelete = true
+                    deleteAsk.show()
                 }
                 .disabled(isCancelling)
                 Button(AddDeviceTunesText.cancelSignIn) { cancel() }

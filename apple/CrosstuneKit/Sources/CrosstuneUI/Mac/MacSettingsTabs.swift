@@ -1,4 +1,5 @@
 #if os(macOS)
+    import CrosstuneAuth
     import Foundation
     import SwiftUI
 
@@ -26,6 +27,15 @@
                 case .tunes: MacSettingsTabs.tunes
                 case .recordings: MacSettingsTabs.recordings
                 case .importExport: MacSettingsTabs.importExport
+                }
+            }
+
+            /// Whether the tab acts on the open account, as Restore purchases and Import do, so it
+            /// waits while a sign-in from the device catalog has not settled what the account holds.
+            var actsOnAccount: Bool {
+                switch self {
+                case .account, .importExport: true
+                case .general, .tunes, .recordings: false
                 }
             }
 
@@ -65,6 +75,7 @@
         /// windows do.
         static let tabStorageKey = "macSettingsTab"
 
+        @Environment(AccountSession.self) private var session: AccountSession?
         private let version: String?
         /// Kept as the stored name, so a tab saved under an older name still opens its settings.
         @AppStorage(Self.tabStorageKey) private var storedTab = Pane.general.rawValue
@@ -85,6 +96,7 @@
                 ForEach(Pane.allCases, id: \.self) { pane in
                     Tab(pane.title, systemImage: pane.systemImage, value: pane) {
                         Self.content(pane, version: version)
+                            .disabled(pane.actsOnAccount && session?.deviceSignIn?.isBeforeChoice == true)
                     }
                 }
             }

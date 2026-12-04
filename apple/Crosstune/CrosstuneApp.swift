@@ -107,6 +107,7 @@ struct CrosstuneApp: App {
             storeOpened: { await Recorder.recoverLeftoverCaptures(in: $0) }
         )
         _session = State(initialValue: session)
+        session.identifyPurchases = { [purchases] userID in await purchases?.identify(userID: userID) }
         session.restorePurchases = { [purchases] in
             guard let purchases else { return false }
             return await purchases.restore() != .failed
@@ -126,7 +127,7 @@ struct CrosstuneApp: App {
                 // The pages are not kept per user, so they can be the next user's by now.
                 if session?.isAnotherUserSignedIn(than: userID) != true { widgets.userLeft() }
             }
-            session.deviceCatalogCopied = { [shareHost] userID in shareHost.deviceCatalogCopied(into: userID) }
+            session.moveDeviceSharedItems = { [shareHost] userID in await shareHost.moveDeviceItems(into: userID) }
             _shareHost = State(initialValue: shareHost)
         #endif
     }

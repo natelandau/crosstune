@@ -177,11 +177,31 @@ import Testing
         let host = host()
         let store = try await openPublished("user_a", on: host)
 
-        host.deviceCatalogCopied(into: "user_a")
+        #expect(await host.moveDeviceItems(into: "user_a"))
 
         try await eventually { try await recordings(store).count == 1 }
         #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
         #expect(ShareInbox.pending(userID: "user_a", in: container).isEmpty)
+        await finish(host)
+    }
+
+    /// The device catalog's folder goes only once its items are out, so a failed move loses none.
+    @Test func keepsWhatWasSharedOnTheDeviceWhenMovingItFails() async throws {
+        try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
+        let host = host()
+        // A file where the account's inbox goes, so the move cannot make it.
+        let accountFolder = container.userFolder("user_a")
+        try FileManager.default.createDirectory(at: accountFolder, withIntermediateDirectories: true)
+        let blocker = accountFolder.appending(path: "inbox")
+        try Data().write(to: blocker)
+
+        #expect(await !host.moveDeviceItems(into: "user_a"))
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).count == 1)
+
+        try FileManager.default.removeItem(at: blocker)
+        #expect(await host.moveDeviceItems(into: "user_a"))
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
+        #expect(ShareInbox.pending(userID: "user_a", in: container).count == 1)
         await finish(host)
     }
 

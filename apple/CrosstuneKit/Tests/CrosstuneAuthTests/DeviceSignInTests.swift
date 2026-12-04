@@ -17,8 +17,21 @@ private let accountUserID = "user_a"
 private final class SettableClerk: ClerkAccount {
     var isLoaded = true
     var user: ClerkAccountUser?
+    /// Holds each sign-out until ``finishSignOut()``.
+    var holdsSignOut = false
+    private var signOutWaiter: CheckedContinuation<Void, Never>?
 
-    func signOut() async throws { user = nil }
+    var isSigningOut: Bool { signOutWaiter != nil }
+
+    func signOut() async throws {
+        if holdsSignOut { await withCheckedContinuation { signOutWaiter = $0 } }
+        user = nil
+    }
+
+    func finishSignOut() {
+        signOutWaiter?.resume()
+        signOutWaiter = nil
+    }
 }
 
 private struct TokenForUserA: TokenProvider {
@@ -43,9 +56,11 @@ private final class AccountServer: SyncAPI {
     var failsPulls = false
     var failsPushes = false
     private(set) var pulls = 0
+    private(set) var pushes = 0
 
     func push(_ changes: [Change]) async throws -> [PushResult] {
         if failsPushes { throw RequestFailed() }
+        pushes += 1
         return changes.map { change in
             var row = change.data
             row?["id"] = .string(change.id)
@@ -88,9 +103,13 @@ private final class AccountServer: SyncAPI {
 /// What the app was asked to do for the device catalog, in order.
 @MainActor
 private final class AppLog {
-    var restores = 0
-    var copiedInto: [String] = []
+    /// Each account named to the purchase client, and each restore, in order.
+    var purchaseCalls: [String] = []
+    var sharedItemsMovedInto: [String] = []
+    var movingSharedItemsFails = false
     var usersLeft: [String] = []
+
+    var restores: Int { purchaseCalls.count { $0 == "restore" } }
 }
 
 /// A person who used the app without an account signs in.
@@ -113,11 +132,15 @@ private final class AppLog {
             diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: HookedUploads(),
             holdBackgroundTime: NoBackgroundTimeHold.holder, storeOpened: { _ in })
         let log = log
+        session.identifyPurchases = { log.purchaseCalls.append("identify \($0)") }
         session.restorePurchases = {
-            log.restores += 1
+            log.purchaseCalls.append("restore")
             return true
         }
-        session.deviceCatalogCopied = { log.copiedInto.append($0) }
+        session.moveDeviceSharedItems = {
+            log.sharedItemsMovedInto.append($0)
+            return !log.movingSharedItemsFails
+        }
         session.userLeft = { log.usersLeft.append($0) }
         session.sceneActivityChanged(isActive: true)
         return session
@@ -206,7 +229,34 @@ private final class AppLog {
         #expect(try await liveTuneIDs(account) == ["device-tune"])
         #expect(session.deviceSignIn == nil)
         #expect(!RememberedUser(defaults: suite.defaults).startedWithoutAccount)
-        #expect(log.copiedInto == [accountUserID])
+        #expect(log.sharedItemsMovedInto.first == accountUserID)
+    }
+
+    /// The device catalog's shared items go with it only once they are in the account.
+    @Test func sharedItemsThatFailToMoveStay() async throws {
+        try await makeDeviceCatalog()
+        log.movingSharedItemsFails = true
+
+        let session = try await signIn()
+
+        try await eventually { !RememberedUser(defaults: suite.defaults).startedWithoutAccount }
+        #expect(session.deviceCopy == nil)
+        #expect(!deviceFolderExists())
+        #expect(!log.sharedItemsMovedInto.isEmpty)
+        #expect(log.usersLeft.isEmpty)
+    }
+
+    /// A purchase lands on whichever account RevenueCat holds, so an account's store names its user
+    /// before anything for that store can buy.
+    @Test func accountStoreNamesItsUserAsItOpens() async throws {
+        clerk.user = ClerkAccountUser(id: accountUserID, createdAt: .distantPast)
+
+        let session = launch()
+        session.clerkUserChanged()
+        session.phaseChanged()
+
+        try await eventually { session.store?.userID == accountUserID }
+        #expect(log.purchaseCalls == ["identify \(accountUserID)"])
     }
 
     @Test func bothWithTunesAsks() async throws {
@@ -218,7 +268,7 @@ private final class AppLog {
         let counts = CatalogContentCounts(tunes: 1, recordings: 0, scans: 0)
         try await eventually { session.deviceSignIn == .choosing(device: counts, account: counts) }
         #expect(try await liveTuneIDs(try #require(session.store)) == ["account-tune"])
-        #expect(log.copiedInto.isEmpty)
+        #expect(log.sharedItemsMovedInto.isEmpty)
 
         session.addDeviceTunes()
 
@@ -242,7 +292,8 @@ private final class AppLog {
         try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
         #expect(!accountFolderExists())
         #expect(log.usersLeft == [accountUserID])
-        #expect(log.restores == 0)
+        // RevenueCat still holds the anonymous customer, and with it the purchase made on the device.
+        #expect(log.purchaseCalls.isEmpty)
         let device = try #require(session.store)
         #expect(try await liveTuneIDs(device) == ["device-tune"])
         #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == nil)
@@ -280,6 +331,7 @@ private final class AppLog {
 
         await session.deleteDeviceTunes()
 
+        #expect(log.restores == 0)
         #expect(!deviceFolderExists())
         #expect(!RememberedUser(defaults: suite.defaults).startedWithoutAccount)
         #expect(session.deviceSignIn == .done)
@@ -287,7 +339,9 @@ private final class AppLog {
         #expect(log.usersLeft == [CrosstuneStore.deviceStoreID])
     }
 
-    @Test func restoreRunsOnlyAfterTheChoice() async throws {
+    /// Naming the account to RevenueCat moves a purchase made without one into it, so neither
+    /// happens before the choice.
+    @Test func purchasesWaitForTheChoice() async throws {
         try await makeDeviceCatalog(bought: true)
         try await makeAccountCatalog()
         let session = try await signIn()
@@ -295,13 +349,35 @@ private final class AppLog {
             if case .choosing = session.deviceSignIn { return true }
             return false
         }
-        #expect(log.restores == 0)
+        #expect(log.purchaseCalls.isEmpty)
 
         session.addDeviceTunes()
 
-        try await eventually { log.restores == 1 }
         try await eventually { !deviceFolderExists() }
-        #expect(log.restores == 1)
+        #expect(log.purchaseCalls == ["identify \(accountUserID)", "restore"])
+    }
+
+    @Test func pullLandingDuringCancelSignInCopiesNothing() async throws {
+        try await makeDeviceCatalog(bought: true)
+        server.failsPulls = true
+        let session = try await signIn()
+        try await eventually { server.pulls > 0 && session.deviceSignIn == .pulling }
+        clerk.holdsSignOut = true
+
+        let cancel = Task { try await session.cancelSignIn() }
+        try await eventually { clerk.isSigningOut }
+        server.failsPulls = false
+        await session.syncEngine?.sync()
+        await session.deviceCopy?.work?.value
+        clerk.finishSignOut()
+        try await cancel.value
+
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        let device = try #require(session.store)
+        #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == nil)
+        #expect(try await liveTuneIDs(device) == ["device-tune"])
+        #expect(log.purchaseCalls.isEmpty)
+        #expect(server.pushes == 0)
     }
 
     @Test func catalogBoundToAnotherAccountStays() async throws {

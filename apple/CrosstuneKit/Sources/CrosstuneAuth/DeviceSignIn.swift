@@ -7,6 +7,9 @@ private let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "dev
 /// Where a sign-in from the device catalog stands: a person who used the app without an account
 /// signed in, and the device's tunes are on their way into the account.
 public enum DeviceSignInStep: Equatable, Sendable {
+    /// Reading whether the device catalog already belongs to a copy, which decides whether the
+    /// person is asked at all. Nothing shows meanwhile.
+    case opening
     /// Waiting for the account's first pull. The account's catalog stays hidden, so nothing is
     /// added to it before the choice and Cancel sign-in loses nothing.
     case pulling
@@ -22,7 +25,7 @@ public enum DeviceSignInStep: Equatable, Sendable {
     /// Whether the account's catalog waits behind this step.
     public var isBeforeChoice: Bool {
         switch self {
-        case .pulling, .choosing: true
+        case .opening, .pulling, .choosing: true
         case .copying, .done: false
         }
     }
@@ -39,6 +42,10 @@ final class DeviceCopy {
     var isBound = false
     /// Whether a copy ran in this session, so each sync after it checks whether the copy settled.
     var hasCopied = false
+    /// Whether the person chose to add or delete the device's tunes, so a second choice does nothing.
+    var isChosen = false
+    /// Whether Cancel sign-in is under way, so no step copies, binds, or restores meanwhile.
+    var isCancelling = false
     /// The latest step. Each waits for the one before it.
     private(set) var work: Task<Void, Never>?
 
@@ -58,7 +65,8 @@ final class DeviceCopy {
 extension AccountSession {
     /// Copies the device catalog into the signed-in account. Call when the person chose Add them.
     public func addDeviceTunes() {
-        guard case .choosing = deviceSignIn, let copy = deviceCopy else { return }
+        guard case .choosing = deviceSignIn, let copy = deviceCopy, !copy.isChosen, !copy.isCancelling else { return }
+        copy.isChosen = true
         deviceSignIn = .copying
         copy.enqueue { [weak self] in
             guard let self, deviceCopy === copy, let device = copy.device, let account = store,
@@ -71,20 +79,31 @@ extension AccountSession {
     /// Deletes the device catalog without copying it, and opens the account alone. Call only once
     /// the person confirmed the second ask, since the device's tunes exist nowhere else.
     public func deleteDeviceTunes() async {
-        guard case .choosing = deviceSignIn, let copy = deviceCopy else { return }
-        deviceSignIn = .done
+        guard let step = deviceSignIn, case .choosing = step, let copy = deviceCopy, !copy.isChosen,
+            !copy.isCancelling
+        else { return }
+        copy.isChosen = true
         await copy.work?.value
         guard deviceCopy === copy, let device = copy.device else { return }
-        deviceCopy = nil
         let bought = await boughtWithoutAccount(in: device)
         do {
             try device.close()
-            try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: storeRoot)
-            startedWithoutAccount = false
+        } catch {
+            // The store stays open and with the copy, and the person can choose again.
+            reportDeviceSignInFailure(error)
+            copy.isChosen = false
+            deviceSignIn = step
+            return
+        }
+        deviceCopy = nil
+        deviceSignIn = .done
+        do {
+            try deleteDeviceCatalogFolder()
+            forgetStartedWithoutAccount()
             userLeft?(CrosstuneStore.deviceStoreID)
         } catch {
             // The device catalog stays, unbound, so the next sign-in asks again.
-            diagnostics.report(error, area: .account)
+            reportDeviceSignInFailure(error)
         }
         if bought { await restoreDevicePurchase(clearingIn: nil) }
     }
@@ -97,31 +116,26 @@ extension AccountSession {
     ///   and Clerk's error when it could not end the session. Either way nothing changed.
     public func cancelSignIn() async throws {
         guard case .signedIn(let userID, confirmed: true) = phase, let copy = deviceCopy,
-            copy.accountUserID == userID, !copy.isBound, deviceSignIn?.isBeforeChoice == true
+            copy.accountUserID == userID, !copy.isBound, !copy.isChosen, !copy.isCancelling
         else { return }
-        // The folder goes with the session, so nothing may be in it that only this device holds.
-        if let account = store, account.userID == userID { try await Self.refuseUnsent(in: account) }
-        let wasStartedWithoutAccount = startedWithoutAccount
-        // Before the session ends, so the app goes straight back to the device catalog, never
-        // through the welcome screen.
-        startedWithoutAccount = true
-        do {
-            try await services.account.signOut()
-        } catch {
-            // Clerk can sign out on this device even when its request fails.
-            guard services.account.isLoaded, services.account.user?.id != userID else {
-                startedWithoutAccount = wasStartedWithoutAccount
-                throw error
-            }
+        switch deviceSignIn {
+        case .pulling, .choosing: break
+        default: return
         }
-        clerkUserChanged()
-        phaseChanged()
-        await closing[userID]?.value
-        await opens[userID]?.task.value
-        // The same account signed in again meanwhile, and its catalog is open again.
-        if case .signedIn(userID, _) = phase { return }
-        try CrosstuneStore.delete(userID: userID, root: storeRoot)
-        userLeft?(userID)
+        // Before any wait, so a pull that lands meanwhile neither copies nor binds the catalog.
+        copy.isCancelling = true
+        do {
+            // The folder goes with the session, so nothing may be in it that only this device holds.
+            if let account = store, account.userID == userID { try await refuseUnsentWork(in: account) }
+            try await returnToDeviceCatalog(from: userID)
+        } catch {
+            copy.isCancelling = false
+            // A pull that landed meanwhile was set aside.
+            if let account = store, account.userID == userID {
+                copy.enqueue { [weak self] in await self?.advance(copy, account: account) }
+            }
+            throw error
+        }
     }
 
     /// Starts the copy of the device catalog into `userID`'s account, whose sign-in is confirmed,
@@ -129,16 +143,18 @@ extension AccountSession {
     func startDeviceCopy(into userID: String) {
         if deviceCopy?.accountUserID == userID { return }
         endDeviceCopy()
-        guard DeviceCatalog.exists(root: storeRoot) else { return }
+        guard deviceCatalogExists else {
+            moveLeftoverSharedItemsOnce(into: userID)
+            return
+        }
         let copy = DeviceCopy(accountUserID: userID)
         deviceCopy = copy
-        deviceSignIn = .pulling
-        let deviceID = CrosstuneStore.deviceStoreID
+        deviceSignIn = .opening
         // The device catalog's own store may still be closing from the device phase.
-        let earlier = [closing[deviceID], opens[deviceID]?.task].compactMap(\.self)
+        let earlier = storeWork(for: CrosstuneStore.deviceStoreID)
         copy.enqueue { [weak self] in
             for task in earlier { await task.value }
-            await self?.openDeviceCatalog(for: copy)
+            await self?.readDeviceCatalog(for: copy)
         }
     }
 
@@ -162,28 +178,17 @@ extension AccountSession {
         guard let copy = deviceCopy else { return }
         deviceCopy = nil
         deviceSignIn = nil
-        let deviceID = CrosstuneStore.deviceStoreID
-        let previous = closing[deviceID]
-        let work = copy.work
-        // Registered as closing, so the device phase opens the catalog only once this has let go.
-        closing[deviceID] = Task { [weak self] in
-            await previous?.value
-            await work?.value
-            try? copy.device?.close()
-            self?.closing[deviceID] = nil
-        }
+        closeDeviceCatalog(of: copy)
     }
 
-    private func openDeviceCatalog(for copy: DeviceCopy) async {
+    private func readDeviceCatalog(for copy: DeviceCopy) async {
         guard deviceCopy === copy else { return }
-        let opened = await Self.openStore(
-            userID: CrosstuneStore.deviceStoreID, root: storeRoot, diagnostics: diagnostics)
         let device: CrosstuneStore
         do {
-            device = try opened.get()
+            device = try await openDeviceCatalog().get()
         } catch {
             // A catalog a newer build wrote stays for that build, and the account opens as today.
-            if !(error is DeviceCatalog.WrittenByNewerBuild) { diagnostics.report(error, area: .account) }
+            if !(error is DeviceCatalog.WrittenByNewerBuild) { reportDeviceSignInFailure(error) }
             dropDeviceCopy(copy)
             return
         }
@@ -191,7 +196,7 @@ extension AccountSession {
         do {
             bound = try await device.meta(.deviceCatalogBoundUser, as: String.self)
         } catch {
-            diagnostics.report(error, area: .account)
+            reportDeviceSignInFailure(error)
             try? device.close()
             dropDeviceCopy(copy)
             return
@@ -205,7 +210,7 @@ extension AccountSession {
         copy.device = device
         copy.isBound = bound != nil
         // A copy that started continues without asking, beside an account the person already uses.
-        if copy.isBound { deviceSignIn = nil }
+        deviceSignIn = copy.isBound ? nil : .pulling
     }
 
     private func dropDeviceCopy(_ copy: DeviceCopy) {
@@ -215,7 +220,7 @@ extension AccountSession {
     }
 
     private func advance(_ copy: DeviceCopy, account: CrosstuneStore) async {
-        guard deviceCopy === copy, let device = copy.device, store === account else { return }
+        guard deviceCopy === copy, !copy.isCancelling, let device = copy.device, store === account else { return }
         do {
             if copy.hasCopied {
                 try await finishIfSettled(copy, device: device, account: account)
@@ -226,7 +231,7 @@ extension AccountSession {
                 guard deviceSignIn == .pulling else { return }
                 let deviceCounts = try await device.contentCounts()
                 let accountCounts = try await account.contentCounts()
-                guard deviceCopy === copy else { return }
+                guard deviceCopy === copy, !copy.isCancelling else { return }
                 if !deviceCounts.isEmpty, !accountCounts.isEmpty {
                     deviceSignIn = .choosing(device: deviceCounts, account: accountCounts)
                     return
@@ -234,30 +239,32 @@ extension AccountSession {
             }
             await runCopy(copy, device: device, account: account)
         } catch {
-            diagnostics.report(error, area: .account)
+            reportDeviceSignInFailure(error)
         }
     }
 
     private func runCopy(_ copy: DeviceCopy, device: CrosstuneStore, account: CrosstuneStore) async {
+        let bought = await boughtWithoutAccount(in: device)
+        guard deviceCopy === copy, !copy.isCancelling else { return }
         if !copy.isBound { deviceSignIn = .copying }
         // The copy binds the catalog first, so a failure past this point is retried without asking.
         copy.isBound = true
-        let bought = await boughtWithoutAccount(in: device)
         do {
             try await CatalogCopy.copy(from: device, into: account, accountUserID: copy.accountUserID)
         } catch {
             // The device catalog keeps everything, and the next sync tries again.
-            diagnostics.report(error, area: .account)
+            reportDeviceSignInFailure(error)
             if deviceSignIn != nil { deviceSignIn = .done }
             return
         }
         guard deviceCopy === copy else { return }
         copy.hasCopied = true
         if deviceSignIn != nil { deviceSignIn = .done }
-        deviceCatalogCopied?(copy.accountUserID)
+        // What is left behind moves again before the device catalog goes.
+        if let moveDeviceSharedItems { _ = await moveDeviceSharedItems(copy.accountUserID) }
         if bought { await restoreDevicePurchase(clearingIn: device) }
         // Its landing checks whether the copy settled.
-        if store === account { await sync?.sync() }
+        if store === account { await syncNow() }
     }
 
     private func finishIfSettled(_ copy: DeviceCopy, device: CrosstuneStore, account: CrosstuneStore) async throws {
@@ -265,22 +272,21 @@ extension AccountSession {
         deviceCopy = nil
         deviceSignIn = nil
         do {
-            try await Self.finishCopy(device: device, account: account, root: storeRoot)
+            try await finishDeviceCopy(device: device, account: account)
         } catch {
-            // The catalog stays bound to this account, and the next launch continues the copy.
             try? device.close()
+            // Otherwise the catalog stays bound to this account, and the next launch continues the copy.
+            if !deviceCatalogExists { await deviceCatalogDeleted(into: copy.accountUserID) }
             throw error
         }
-        // The next launch opens the account rather than an empty device catalog.
-        startedWithoutAccount = false
-        userLeft?(CrosstuneStore.deviceStoreID)
+        await deviceCatalogDeleted(into: copy.accountUserID)
     }
 
-    /// Runs off the main actor, where the start without an account cannot be forgotten, so the
-    /// caller forgets it once this returns.
-    nonisolated private static func finishCopy(device: CrosstuneStore, account: CrosstuneStore, root: URL) async throws
-    {
-        try await CatalogCopy.finish(device: device, account: account, root: root) {}
+    /// Call once the device catalog is gone into `userID`'s account. Its shared items go too, but
+    /// only once none is left behind.
+    private func deviceCatalogDeleted(into userID: String) async {
+        forgetStartedWithoutAccount()
+        await moveLeftoverSharedItems(into: userID)
     }
 
     /// Whether this device bought or restored Premium without an account. A catalog that cannot
@@ -289,21 +295,23 @@ extension AccountSession {
         do {
             return try await device.meta(.boughtWithoutAccount, as: Bool.self) ?? false
         } catch {
-            diagnostics.report(error, area: .account)
+            reportDeviceSignInFailure(error)
             return false
         }
     }
 
-    /// Restores the purchase made without an account into the signed-in account, then asks the
-    /// server to look again. Once the store answered, clears the mark in `device`, if it is still
-    /// there, so a later run of the copy does not restore again.
+    /// Restores the purchase made without an account into the signed-in account, once the purchase
+    /// client holds it, then asks the server to look again. Once the store answered, clears the
+    /// mark in `device`, if it is still there, so a later run of the copy does not restore again.
     private func restoreDevicePurchase(clearingIn device: CrosstuneStore?) async {
-        guard let restorePurchases, await restorePurchases() else { return }
+        guard let restorePurchases else { return }
+        await purchasesIdentified()
+        guard await restorePurchases() else { return }
         if let device {
             do {
                 try await device.setMeta(.boughtWithoutAccount, to: false)
             } catch {
-                diagnostics.report(error, area: .account)
+                reportDeviceSignInFailure(error)
             }
         }
         do {

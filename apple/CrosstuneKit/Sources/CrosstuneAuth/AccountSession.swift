@@ -113,23 +113,36 @@ public final class AccountSession {
 
     /// Whether the person chose to use the app without an account. Kept across launches, so the
     /// app opens on the device catalog again. A Clerk user wins over it.
-    var startedWithoutAccount: Bool {
+    private var startedWithoutAccount: Bool {
         didSet { remembered.startedWithoutAccount = startedWithoutAccount }
     }
 
     /// Where a sign-in from the device catalog stands, nil when none is under way. See
     /// ``DeviceSignInStep``.
-    public internal(set) var deviceSignIn: DeviceSignInStep?
+    public internal(set) var deviceSignIn: DeviceSignInStep? {
+        didSet { identifyPurchasesIfDecided() }
+    }
     /// The copy of the device catalog into the signed-in account, nil when there is none.
     @ObservationIgnored var deviceCopy: DeviceCopy?
+
+    /// Names the signed-in account to the App Store's purchase client, so a purchase or restore
+    /// lands on it. Set by the app, which holds the purchase client. The session calls it as an
+    /// account's store opens, but never while a device catalog may still go into that account
+    /// without the person's choice: naming the account moves a purchase made without one.
+    public var identifyPurchases: (@MainActor (_ userID: String) async -> Void)?
+    /// The account last named through ``identifyPurchases``, and the call naming it.
+    @ObservationIgnored private var purchaseIdentity: (userID: String, task: Task<Void, Never>)?
+    /// The account whose session already moved what the device catalog left in the share
+    /// extension's folder.
+    @ObservationIgnored private var sharedItemsMovedInto: String?
 
     /// Restores App Store purchases into the signed-in account, and says whether the store
     /// answered. Set by the app, which holds the purchase client.
     public var restorePurchases: (@MainActor () async -> Bool)?
 
-    /// Called with the account's user once the device catalog is copied into their store, so the
-    /// app moves what it holds for the device catalog into that account. Set by the app.
-    public var deviceCatalogCopied: (@MainActor (_ accountUserID: String) -> Void)?
+    /// Moves what the app holds for the device catalog, such as items shared to it, into the
+    /// account of the user named, and says whether nothing is left behind. Set by the app.
+    public var moveDeviceSharedItems: (@MainActor (_ accountUserID: String) async -> Bool)?
 
     /// True once the account is deleted, from this device or another, until the next sign-in.
     public private(set) var showsDeletedNotice = false
@@ -203,22 +216,22 @@ public final class AccountSession {
             onServerError: { diagnostics.serverError(status: $0, traceID: $1) }, transport: transport)
     }
 
-    let services: SessionServices
+    private let services: SessionServices
     private let remembered: RememberedUser
-    let storeRoot: URL
+    private let storeRoot: URL
     private let apiOrigin: URL
     private let clientVersion: String
     private let storageOrigin: URL?
     private var graceElapsed = false
-    var sync: SessionSync?
+    private var sync: SessionSync?
     @ObservationIgnored private var isActive: Bool?
     /// Stores still closing, by user ID, so a folder never has two open at once.
-    @ObservationIgnored var closing: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var closing: [String: Task<Void, Never>] = [:]
     /// The user whose store is opening, once their previous one has closed.
     @ObservationIgnored private var opening: String?
     /// Opens still under way, by user ID, so a folder is never deleted or opened twice while
     /// one runs. Each carries a number so only the latest open for a user clears its entry.
-    @ObservationIgnored var opens: [String: (number: Int, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var opens: [String: (number: Int, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var openCount = 0
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// The latest report that an account is gone, for tests to wait for.
@@ -238,7 +251,7 @@ public final class AccountSession {
     /// Whether a sync of the open store has identified the person with the API's usage.
     @ObservationIgnored private var syncedUsageReported = false
     @ObservationIgnored private let analytics: AnalyticsClient
-    @ObservationIgnored let diagnostics: DiagnosticsClient
+    @ObservationIgnored private let diagnostics: DiagnosticsClient
     @ObservationIgnored private var identity: AnalyticsIdentity
     @ObservationIgnored private let storeOpened: @MainActor (CrosstuneStore) async -> Void
     @ObservationIgnored private let uploads: any RecordingUploadTransport
@@ -645,6 +658,7 @@ public final class AccountSession {
             if confirmed {
                 deleteOtherFolders(keeping: userID)
                 startDeviceCopy(into: userID)
+                identifyPurchasesIfDecided()
             }
         }
         connectivityChanged()
@@ -1040,8 +1054,7 @@ public final class AccountSession {
         // Nothing below waits, so no one can sign in between this check and the delete.
         let isBack = hasSignedInAgain()
         try? store?.close()
-        URLCache.shared.removeAllCachedResponses()
-        removeExports()
+        removeSessionCaches(removeExports: removeExports)
         guard !isBack else { return }
         // The session has ended, so the user has left even when the folder below fails to go.
         userLeft(userID)
@@ -1049,7 +1062,14 @@ public final class AccountSession {
     }
 
     /// Throws the ``LeaveError`` for the first kind of work still only on this device.
-    static func refuseUnsent(in store: CrosstuneStore) async throws {
+    /// Empties the shared URL cache and deletes export files no hand-off still reads, as every
+    /// way out of an account's session does.
+    private static func removeSessionCaches(removeExports: () -> Void) {
+        URLCache.shared.removeAllCachedResponses()
+        removeExports()
+    }
+
+    private static func refuseUnsent(in store: CrosstuneStore) async throws {
         switch try await store.unsentWork() {
         case .recordings: throw LeaveError.unuploadedRecordings
         case .scans: throw LeaveError.unuploadedScans
@@ -1112,8 +1132,7 @@ public final class AccountSession {
         }
         await sync?.cancelUploads()
         try? store?.close()
-        URLCache.shared.removeAllCachedResponses()
-        removeExports()
+        removeSessionCaches(removeExports: removeExports)
         try? CrosstuneStore.delete(userID: userID, root: root)
         userLeft(userID)
     }
@@ -1152,8 +1171,9 @@ public final class AccountSession {
     /// another user's token or none, and closes the store once the run in flight has ended. A store its user is
     /// signing out of stays open until leaving has checked it for unsent work: a closed store
     /// cannot be checked, and an unchecked folder is never deleted.
-    func closeStore() {
+    private func closeStore() {
         let (sync, store) = (self.sync, self.store)
+        purchaseIdentity = nil
         sync?.shutDown()
         self.sync = nil
         self.store = nil
@@ -1227,7 +1247,7 @@ public final class AccountSession {
     }
 
     @concurrent
-    nonisolated static func openStore(
+    private nonisolated static func openStore(
         userID: String, root: URL, diagnostics: DiagnosticsClient
     ) async -> Result<CrosstuneStore, any Error> {
         Result {
@@ -1239,6 +1259,8 @@ public final class AccountSession {
 
     private func adopt(_ opened: CrosstuneStore) {
         store = opened
+        // Before anything for this store can buy, as the plan for it is made once it shows.
+        identifyPurchasesIfDecided()
         Task { [storeOpened] in await storeOpened(opened) }
         // The device catalog belongs to no account, so nothing syncs it.
         guard opened.userID != CrosstuneStore.deviceStoreID else { return }
@@ -1339,6 +1361,141 @@ public final class AccountSession {
         if startedWithoutAccount, rememberedUserID == nil { return .device }
         guard graceElapsed else { return .loading }
         return rememberedUserID.map { .signedIn(userID: $0, confirmed: false) } ?? noAccount
+    }
+}
+
+/// What the sign-in from the device catalog, in `DeviceSignIn.swift`, needs of the session. The
+/// session's stores, folders, and Clerk stay private to it.
+extension AccountSession {
+    /// Names the signed-in account to the purchase client, once, unless its store is not open yet
+    /// or a device catalog may still go into it without the person's choice.
+    func identifyPurchasesIfDecided() {
+        guard let identifyPurchases, case .signedIn(let userID, let confirmed) = phase, store?.userID == userID,
+            purchaseIdentity?.userID != userID, deviceSignIn?.isBeforeChoice != true
+        else { return }
+        // Before the sign-in is confirmed, the device catalog's binding is not read yet.
+        if !confirmed, deviceCatalogExists { return }
+        purchaseIdentity = (userID, Task.immediate { await identifyPurchases(userID) })
+    }
+
+    /// Returns once the purchase client holds the signed-in account, so a restore lands on it.
+    func purchasesIdentified() async {
+        identifyPurchasesIfDecided()
+        await purchaseIdentity?.task.value
+    }
+
+    /// The opens and closes of `userID`'s store under way now, which a new open waits for.
+    func storeWork(for userID: String) -> [Task<Void, Never>] {
+        [closing[userID], opens[userID]?.task].compactMap(\.self)
+    }
+
+    /// Opens the device catalog beside the open store. Wait out ``storeWork(for:)`` first.
+    func openDeviceCatalog() async -> Result<CrosstuneStore, any Error> {
+        await Self.openStore(userID: CrosstuneStore.deviceStoreID, root: storeRoot, diagnostics: diagnostics)
+    }
+
+    /// Closes the device catalog `copy` opened once its last step has ended, registered as the
+    /// device catalog's close, so the device phase opens the catalog only once this let go of it.
+    func closeDeviceCatalog(of copy: DeviceCopy) {
+        let deviceID = CrosstuneStore.deviceStoreID
+        let previous = closing[deviceID]
+        let work = copy.work
+        let task = Task {
+            await previous?.value
+            await work?.value
+            try? copy.device?.close()
+        }
+        closing[deviceID] = task
+        Task { [weak self] in
+            await task.value
+            // A later close of the catalog keeps its own entry.
+            if self?.closing[deviceID] == task { self?.closing[deviceID] = nil }
+        }
+    }
+
+    /// Deletes the device catalog's folder. Close its store first.
+    func deleteDeviceCatalogFolder() throws {
+        try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: storeRoot)
+    }
+
+    /// Deletes the device catalog once the copy settled. See ``CatalogCopy/finish(device:account:root:forgetStartedWithoutAccount:)``.
+    func finishDeviceCopy(device: CrosstuneStore, account: CrosstuneStore) async throws {
+        try await Self.finishCopy(device: device, account: account, root: storeRoot)
+    }
+
+    /// Runs off the main actor, where the start without an account cannot be forgotten, so the
+    /// caller forgets it with ``forgetStartedWithoutAccount()``.
+    nonisolated private static func finishCopy(device: CrosstuneStore, account: CrosstuneStore, root: URL) async throws
+    {
+        try await CatalogCopy.finish(device: device, account: account, root: root) {}
+    }
+
+    /// Opens the account at the next launch rather than an empty device catalog.
+    func forgetStartedWithoutAccount() {
+        startedWithoutAccount = false
+    }
+
+    /// Moves what was shared for the device catalog into `userID`'s account, then drops what the
+    /// app holds for the device catalog once nothing is left behind.
+    func moveLeftoverSharedItems(into userID: String) async {
+        sharedItemsMovedInto = userID
+        if let moveDeviceSharedItems, await !moveDeviceSharedItems(userID) { return }
+        userLeft?(CrosstuneStore.deviceStoreID)
+    }
+
+    /// Moves what a device catalog that is gone left behind, once per session of `userID`, so a
+    /// move that failed is tried again without one on every change of phase.
+    func moveLeftoverSharedItemsOnce(into userID: String) {
+        guard moveDeviceSharedItems != nil, sharedItemsMovedInto != userID else { return }
+        sharedItemsMovedInto = userID
+        Task { await moveLeftoverSharedItems(into: userID) }
+    }
+
+    /// Throws the ``LeaveError`` for the first kind of work only `store` holds.
+    func refuseUnsentWork(in store: CrosstuneStore) async throws {
+        try await Self.refuseUnsent(in: store)
+    }
+
+    func reportDeviceSignInFailure(_ error: any Error) {
+        diagnostics.report(error, area: .account)
+    }
+
+    /// Syncs the open store now and returns once the run is done.
+    func syncNow() async {
+        await sync?.sync()
+    }
+
+    /// Ends `userID`'s session, deletes the catalog it pulled on this device, and returns to the
+    /// device catalog, for Cancel sign-in.
+    ///
+    /// - Throws: Clerk's error when it could not end the session, with nothing changed.
+    func returnToDeviceCatalog(from userID: String) async throws {
+        let wasStartedWithoutAccount = startedWithoutAccount
+        // Before the session ends, so the app goes straight back to the device catalog, never
+        // through the welcome screen.
+        startedWithoutAccount = true
+        do {
+            try await services.account.signOut()
+        } catch {
+            // Clerk can sign out on this device even when its request fails.
+            guard hasClerkLetGo(of: userID) else {
+                startedWithoutAccount = wasStartedWithoutAccount
+                throw error
+            }
+        }
+        clerkUserChanged()
+        phaseChanged()
+        for work in storeWork(for: userID) { await work.value }
+        // The same account signed in again meanwhile, and its catalog is open again.
+        if case .signedIn(userID, _) = phase { return }
+        Self.removeSessionCaches(removeExports: services.removeExports)
+        do {
+            try CrosstuneStore.delete(userID: userID, root: storeRoot)
+        } catch {
+            // Swept by the next confirmed sign-in, as a folder a sign-out left behind is.
+            diagnostics.report(error, area: .account)
+        }
+        userLeft?(userID)
     }
 }
 

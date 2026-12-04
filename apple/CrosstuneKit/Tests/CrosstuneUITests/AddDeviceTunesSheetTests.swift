@@ -33,3 +33,31 @@ struct AddDeviceTunesSheetTests {
         #expect(AddDeviceTunesText.deleteTitle(counts, device: "iPhone") == title)
     }
 }
+
+/// Delete from this device deletes nothing until the person confirms the second ask.
+@MainActor
+struct DeleteDeviceTunesAskTests {
+    @Test func deletesOnlyOnceConfirmed() async {
+        var deletes = 0
+        let ask = DeleteDeviceTunesAsk { deletes += 1 }
+
+        ask.show()
+        #expect(ask.isShown)
+        #expect(deletes == 0)
+
+        await ask.confirm()
+        #expect(!ask.isShown)
+        #expect(deletes == 1)
+    }
+
+    /// Cancel closes the dialog, which clears what it shows from.
+    @Test func cancelDeletesNothing() {
+        var deletes = 0
+        let ask = DeleteDeviceTunesAsk { deletes += 1 }
+
+        ask.show()
+        ask.isShown = false
+
+        #expect(deletes == 0)
+    }
+}

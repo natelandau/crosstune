@@ -9,23 +9,17 @@ public enum StorePlan {
     /// Makes the plan for `store`, nil without one, and points `player` at it, since the player
     /// outlives a store.
     ///
-    /// First names the store's user to `purchases`, so a purchase made for this store lands on
-    /// its account and never on the one signed in before. The device store has no account, so it
-    /// sells to the anonymous customer, and keeps that customer's Premium while the plan lasts.
+    /// The device store has no account, so it sells to the anonymous customer, and keeps that
+    /// customer's Premium while the plan lasts. An account's store is named to `purchases` by
+    /// ``AccountSession/identifyPurchases``, which waits for the choice of a sign-in from the
+    /// device catalog.
     public static func bind(
         _ store: CrosstuneStore?, player: PlayerModel, purchases: (any PurchaseClient)?,
         diagnostics: DiagnosticsClient = .noop
     ) -> PlanModel? {
         let plan = store.map { PlanModel(store: $0) }
-        if let store, let purchases {
-            if store.isDevice {
-                plan?.devicePurchases = followDevicePremium(store, purchases: purchases, diagnostics: diagnostics)
-            } else {
-                // Runs on the main actor until its first suspension before bind returns, so the client
-                // holds the new user ahead of any purchase call queued after this.
-                let userID = store.userID
-                Task.immediate { await purchases.identify(userID: userID) }
-            }
+        if let store, store.isDevice, let purchases {
+            plan?.devicePurchases = followDevicePremium(store, purchases: purchases, diagnostics: diagnostics)
         }
         player.plan = plan
         return plan
@@ -36,7 +30,8 @@ public enum StorePlan {
     private static func followDevicePremium(
         _ store: CrosstuneStore, purchases: any PurchaseClient, diagnostics: DiagnosticsClient
     ) -> Task<Void, Never> {
-        // Starts selling to the anonymous customer before bind returns, as `identify` does.
+        // Runs on the main actor until its first suspension before bind returns, so the client
+        // sells to the anonymous customer ahead of any purchase call queued after this.
         Task.immediate {
             await purchases.useAnonymousCustomer()
             // Nil when the store cannot answer, which keeps the stored answer.
