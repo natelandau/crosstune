@@ -47,7 +47,7 @@ struct FirstRecordingCard: View {
     }
 
     var body: some View {
-        let offline = session?.searchIsOffline ?? false
+        let offline = session?.isOffline ?? false
         let entry = FindRecordingsEntry(providers: detail.searchProviders)
         let shown = Self.actions(
             record: actions.record != nil, pasteLink: actions.addLink != nil,

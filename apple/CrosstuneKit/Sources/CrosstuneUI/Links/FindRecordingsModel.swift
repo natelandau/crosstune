@@ -142,8 +142,13 @@ public final class FindRecordingsModel {
     /// engine, and the engine's otherwise. Nil when neither exists.
     @MainActor
     static func search(engine: SyncEngine?, session: AccountSession?) -> Search? {
-        if let session, session.isDevice {
-            let publicSearch = session.publicSearch
+        search(engine: engine, publicSearch: session?.isDevice == true ? session?.publicSearch : nil)
+    }
+
+    /// `publicSearch` when there is one, else the engine's search.
+    @MainActor
+    static func search(engine: SyncEngine?, publicSearch: PublicSearch?) -> Search? {
+        if let publicSearch {
             return { q, providers, country in await publicSearch.search(q, providers, country) }
         }
         guard let engine else { return nil }

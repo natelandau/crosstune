@@ -77,19 +77,26 @@ extension Client {
     /// The API client for the public routes, which need no account: the API's date format, the
     /// client version and platform, and gateway retries while the API wakes from sleep. It
     /// carries no session token, so nothing it sends can be tied to an account.
+    /// `onUpdateRequired` runs when the API refuses this build as too old.
     /// `transport` replaces URLSession in tests.
     public static func crosstunePublic(
-        origin: URL, clientVersion: String, transport: any ClientTransport = URLSessionTransport.crosstune
+        origin: URL, clientVersion: String, onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        transport: any ClientTransport = URLSessionTransport.crosstune
     ) -> Client {
         Client(
             serverURL: origin, configuration: .crosstune, transport: transport,
-            middlewares: [ClientVersionMiddleware(clientVersion: clientVersion), GatewayRetryMiddleware()])
+            middlewares: [
+                PublicClientMiddleware(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired),
+                GatewayRetryMiddleware(),
+            ])
     }
 }
 
-/// Adds the client version to every request.
-struct ClientVersionMiddleware: ClientMiddleware {
+/// Adds the client version and platform to every request, and reports a 426, which means the API
+/// no longer accepts this build.
+struct PublicClientMiddleware: ClientMiddleware {
     let clientVersion: String
+    let onUpdateRequired: @Sendable () async -> Void
 
     func intercept(
         _ request: HTTPRequest,
@@ -100,6 +107,9 @@ struct ClientVersionMiddleware: ClientMiddleware {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var versioned = request
         versioned.headerFields[.clientVersion] = clientVersion
-        return try await next(versioned, body, baseURL)
+        versioned.headerFields[.clientPlatform] = AuthMiddleware.platform
+        let response = try await next(versioned, body, baseURL)
+        if response.0.status == .upgradeRequired { await onUpdateRequired() }
+        return response
     }
 }

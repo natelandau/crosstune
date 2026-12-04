@@ -1,25 +1,34 @@
+import CrosstuneAPI
 import CrosstuneAnalytics
 import CrosstuneStore
 import CrosstuneTestSupport
+import Foundation
+import GRDB
+import HTTPTypes
+import OpenAPIRuntime
 import Testing
 
+@testable import CrosstuneSync
 @testable import CrosstuneUI
 
 @MainActor
 @Suite struct AccountOfferTests {
     private let sink = RecordingAnalyticsSink()
 
-    @Test func saveAudioWithoutAnAccountOpensTheOffer() async throws {
-        let store = try TemporaryRoot().open(CrosstuneStore.deviceStoreID)
+    @Test func saveAudioWithoutAnAccountOpensTheOfferAndWritesNothing() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(CrosstuneStore.deviceStoreID)
         let model = TuneModel(store: store, tuneID: "t1")
 
         await model.addRecordingFromLink("l1")
 
-        #expect(model.accountOffer?.title == "Save audio with a free account")
-        #expect(
-            model.accountOffer?.body
-                == "The audio is downloaded and kept by Crosstune's server, so saving it needs an account.")
+        #expect(model.accountOffer?.title == AccountOffer.saveAudioTitle)
+        #expect(model.accountOffer?.body == AccountOffer.saveAudioBody)
         #expect(model.accountOffer?.place == .saveAudio)
+        let written = try await store.read { db in
+            try Recording.fetchCount(db) + (try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0)
+        }
+        #expect(written == 0)
     }
 
     @Test func reportsOneShownAndOneAnswer() {

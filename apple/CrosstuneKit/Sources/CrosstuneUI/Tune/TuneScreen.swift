@@ -518,7 +518,7 @@ struct TuneMediaAddMenu: View {
     /// Refused rather than disabled while offline, so the item keeps its name and its reason
     /// shows beneath it.
     private var findRecordings: some View {
-        let offline = session?.searchIsOffline ?? false
+        let offline = session?.isOffline ?? false
         let entry = FindRecordingsEntry(providers: detail.searchProviders)
         return Button {
             model.findRecordings(

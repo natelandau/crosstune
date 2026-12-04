@@ -13,7 +13,7 @@ import Testing
         PublicSearch(
             client: .crosstunePublic(
                 origin: URL(string: "https://api.example.test")!, clientVersion: "9.9", transport: transport),
-            installID: Self.installID)
+            installID: { Self.installID })
     }
 
     @Test func sendsTheInstallIDAndClientHeadersWithNoToken() async throws {

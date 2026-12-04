@@ -42,6 +42,12 @@ import Testing
     #expect(signedOut == .signedOut)
 }
 
+@Test func deviceIsOfflineOnlyWithoutANetworkOrWhileAnUpdateIsRequired() {
+    #expect(AccountSession.isOffline(phase: .device, hasNetwork: true, updateRequired: false) == false)
+    #expect(AccountSession.isOffline(phase: .device, hasNetwork: false, updateRequired: false))
+    #expect(AccountSession.isOffline(phase: .device, hasNetwork: true, updateRequired: true))
+}
+
 @Test func isOfflineWithoutANetworkEvenWhenClerkRestoredTheUser() {
     let restored = AccountSession.Phase.signedIn(userID: "user_a", confirmed: true)
     #expect(AccountSession.isOffline(phase: restored, hasNetwork: false, updateRequired: false))
@@ -1586,7 +1592,9 @@ private struct UnavailableTransport: ClientTransport {
         session.sceneActivityChanged(isActive: true)
 
         #expect(session.syncEngine == nil)
-        #expect(session.isOffline)
+        // No account has no session to confirm, so a network is all it needs, as the Plan sheet
+        // loads its offers only while this is false.
+        #expect(session.isOffline == false)
     }
 
     @Test func confirmedSignInKeepsTheDeviceFolder() async throws {

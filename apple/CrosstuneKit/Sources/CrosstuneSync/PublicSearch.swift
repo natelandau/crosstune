@@ -9,13 +9,13 @@ public struct PublicSearch: Sendable {
     public static let installIDKey = "installID"
 
     private let client: Client
-    private let installID: String
+    private let installID: @Sendable () -> String
 
     /// - Parameters:
     ///   - client: A client with no session token, from `Client.crosstunePublic`.
-    ///   - installID: The install's random ID, which the route uses to limit searches. Never tied
-    ///     to an account.
-    public init(client: Client, installID: String) {
+    ///   - installID: Reads the install's random ID, which the route uses to limit searches. Never
+    ///     tied to an account. Read at each search, so the ID is made on the first one.
+    public init(client: Client, installID: @escaping @Sendable () -> String) {
         self.client = client
         self.installID = installID
     }
@@ -29,17 +29,11 @@ public struct PublicSearch: Sendable {
         return made
     }
 
-    #if os(macOS)
-        private static let platform = "macos"
-    #else
-        private static let platform = "ios"
-    #endif
-
     /// Searches `providers` for recordings matching `q`. Never throws: a rate limit is told apart
     /// from a lost connection and from every other failure, as the signed-in search does.
     public func search(_ q: String, _ providers: [String], _ country: String) async -> RecordingSearchOutcome {
         let headers = Operations.SearchV1PublicLinksSearchPost.Input.Headers(
-            xInstallID: installID, xClientPlatform: Self.platform)
+            xInstallID: installID())
         let body = Components.Schemas.SearchRequest(country: country, providers: providers, q: q)
         do {
             switch try await client.searchV1PublicLinksSearchPost(.init(headers: headers, body: .json(body))) {
