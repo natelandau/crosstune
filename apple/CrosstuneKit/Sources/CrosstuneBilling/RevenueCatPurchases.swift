@@ -38,6 +38,9 @@ import StoreKit
     private let identity: any PurchasesIdentity
     private let diagnostics: DiagnosticsClient
     private var customer: Customer?
+    /// The `logIn` or `logOut` under way. RevenueCat changes customer only when it ends, so every
+    /// store call waits for it before judging which customer RevenueCat holds.
+    private var customerSwitch: Task<Void, Never>?
     /// Purchases and restores in flight, each holding the logged-in account until it ends.
     private var accountHolds = 0
     private var holdWaiters: [CheckedContinuation<Void, Never>] = []
@@ -72,33 +75,52 @@ import StoreKit
     public func signedOut() async {
         customer = nil
         guard identity.isConfigured else { return }
-        // A purchase or restore in flight finishes on the account that started it.
-        while accountHolds > 0 {
-            await withCheckedContinuation { holdWaiters.append($0) }
+        while true {
+            if let customerSwitch {
+                await customerSwitch.value
+                continue
+            }
+            // A purchase or restore in flight finishes on the account that started it.
+            if accountHolds > 0 {
+                await withCheckedContinuation { holdWaiters.append($0) }
+                continue
+            }
+            guard customer == nil, !identity.isAnonymous else { return }
+            await runSwitch(to: .anonymous)
+            return
         }
-        guard customer == nil, !identity.isAnonymous else { return }
-        await logOut()
     }
 
     public func premiumOnDevice() async -> DevicePremium? {
         guard customer == .anonymous, await switchToCustomer() else { return nil }
+        let premium: DevicePremium
         do {
-            return try await identity.premium()
+            premium = try await identity.premium()
         } catch {
             if !isOffline(errorCode(of: error)) { diagnostics.report(error, area: .purchase) }
             return nil
         }
+        // A sign-in while RevenueCat answered would make this the account's Premium.
+        return holdsAnonymousCustomer ? premium : nil
     }
 
     public func customerChanges() -> AsyncStream<DevicePremium> {
         let (changes, continuation) = AsyncStream.makeStream(of: DevicePremium.self)
         let task = Task { [weak self] in
             defer { continuation.finish() }
-            guard let self, customer == .anonymous, await switchToCustomer() else { return }
+            guard let self, customer == .anonymous else { return }
+            // A failed switch, such as offline, still configures, so the stream starts and the
+            // switch is tried again at the next answer.
+            _ = await switchToCustomer()
+            guard identity.isConfigured else { return }
             for await premium in identity.premiumChanges() {
-                // RevenueCat reports every customer it holds, the account's too after a sign-in.
-                guard customer == .anonymous, identity.isAnonymous else { return }
-                continuation.yield(premium)
+                guard customer == .anonymous else { return }
+                // RevenueCat reports every customer it holds, such as an account it resumed.
+                if holdsAnonymousCustomer {
+                    continuation.yield(premium)
+                } else {
+                    _ = await switchToCustomer()
+                }
             }
         }
         continuation.onTermination = { _ in task.cancel() }
@@ -126,6 +148,7 @@ import StoreKit
         do {
             guard let package = try await identity.package(for: period) else { return .failed }
             // A sign-in can switch accounts while the offerings load.
+            if let customerSwitch { await customerSwitch.value }
             guard customer == buyer, isCurrent(buyer) else { return .failed }
             return try await identity.purchase(package) ? .completed : .cancelled
         } catch {
@@ -171,18 +194,42 @@ import StoreKit
         if !identity.isConfigured {
             identity.configure(apiKey: apiKey, appUserID: customer.appUserID)
         }
-        // A purchase or restore lands on whoever is logged in when it reaches RevenueCat, so
-        // another customer waits for every one in flight to finish.
-        while !isCurrent(customer), accountHolds > 0 {
-            await withCheckedContinuation { holdWaiters.append($0) }
+        while true {
+            guard self.customer == customer else { return false }
+            if let customerSwitch {
+                await customerSwitch.value
+                continue
+            }
+            if isCurrent(customer) { return true }
+            // A purchase or restore lands on whoever is logged in when it reaches RevenueCat, so
+            // another customer waits for every one in flight to finish.
+            if accountHolds > 0 {
+                await withCheckedContinuation { holdWaiters.append($0) }
+                continue
+            }
+            await runSwitch(to: customer)
+            return self.customer == customer && isCurrent(customer)
         }
-        guard self.customer == customer else { return false }
-        if isCurrent(customer) { return true }
-        switch customer {
-        case .account(let userID): await identity.logIn(userID)
-        case .anonymous: await logOut()
+    }
+
+    /// Switches RevenueCat to `customer` as the one switch under way, which every other store call
+    /// waits for.
+    private func runSwitch(to customer: Customer) async {
+        let customerSwitch = Task {
+            switch customer {
+            case .account(let userID): await identity.logIn(userID)
+            case .anonymous: await logOut()
+            }
+            // Cleared inside the task, so no waiter resumes to find the finished switch still set.
+            self.customerSwitch = nil
         }
-        return self.customer == customer && isCurrent(customer)
+        self.customerSwitch = customerSwitch
+        await customerSwitch.value
+    }
+
+    /// Whether RevenueCat holds the anonymous customer the app names.
+    private var holdsAnonymousCustomer: Bool {
+        customer == .anonymous && isCurrent(.anonymous)
     }
 
     /// Whether RevenueCat holds `customer`. Configured with no ID, RevenueCat resumes the last user it
@@ -195,8 +242,9 @@ import StoreKit
     }
 
     /// Starts a new anonymous customer. A failure leaves the account in place, which every store call
-    /// checks for, so only an unexpected one is reported.
+    /// checks for, so only an unexpected one is reported. Never asked of an anonymous customer.
     private func logOut() async {
+        guard !identity.isAnonymous else { return }
         do {
             try await identity.logOut()
         } catch {

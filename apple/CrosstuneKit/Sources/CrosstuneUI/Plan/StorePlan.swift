@@ -49,9 +49,11 @@ public enum StorePlan {
         }
     }
 
+    /// Saves nothing once the plan that started the follow is released, since another store is open.
     private static func save(_ premium: DevicePremium, in store: CrosstuneStore, diagnostics: DiagnosticsClient)
         async
     {
+        guard !Task.isCancelled else { return }
         do {
             try await store.write { writer in try DevicePremium.save(premium, writer.db) }
         } catch {

@@ -28,8 +28,16 @@ import Testing
     /// Whether `logIn` switches the user, or fails and leaves it in place.
     var logInSucceeds = true
     var premiumAnswer = DevicePremium(active: true, expiresAt: nil, checkedAt: Date(timeIntervalSince1970: 0))
+    /// Whether `logOut` throws and leaves the user in place, as it does offline.
+    var logOutFails = false
+    /// Holds `logOut` open until `finishLogOut`.
+    var holdsLogOut = false
+    /// Holds `premium` open until `finishPremium`.
+    var holdsPremium = false
     private(set) var calls: [Call] = []
     private(set) var isConfigured: Bool
+    private var logOutCall: CheckedContinuation<Void, Never>?
+    private var premiumCall: CheckedContinuation<Void, Never>?
     private var anonymousCount = 0
     private var premiumContinuations: [AsyncStream<DevicePremium>.Continuation] = []
     /// Holds a restore or purchase open until `finishStoreCall`.
@@ -55,12 +63,29 @@ import Testing
 
     func logOut() async throws {
         calls.append(.logOut)
+        if holdsLogOut { await withCheckedContinuation { logOutCall = $0 } }
+        if logOutFails { throw LogOutFailed() }
         appUserID = newAnonymousID()
+    }
+
+    var isInLogOut: Bool { logOutCall != nil }
+
+    func finishLogOut() {
+        logOutCall?.resume()
+        logOutCall = nil
     }
 
     func premium() async throws -> DevicePremium {
         calls.append(.premium(as: appUserID))
+        if holdsPremium { await withCheckedContinuation { premiumCall = $0 } }
         return premiumAnswer
+    }
+
+    var isInPremium: Bool { premiumCall != nil }
+
+    func finishPremium() {
+        premiumCall?.resume()
+        premiumCall = nil
     }
 
     func premiumChanges() -> AsyncStream<DevicePremium> {
@@ -172,6 +197,8 @@ func aBlankIDAfterARealOneLeavesNoAccountToSellTo(_ blank: String) async {
 
 private struct FakePackage: StorePackage {}
 
+private struct LogOutFailed: Error {}
+
 @MainActor @Test(arguments: [FakeIdentity.Call.restore(as: "user_a"), .purchase(as: "user_a")])
 private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ call: FakeIdentity.Call) async {
     let identity = FakeIdentity()
@@ -260,4 +287,68 @@ private func aStoreCallLandsOnTheAccountThatStartedItThroughAnAccountSwitch(_ ca
     await client.identify(userID: "user_a")
     identity.reportPremium(accounts)
     #expect(await received.value == [renewed])
+}
+
+@MainActor @Test func aSignInWhileRevenueCatAnswersReportsNoDevicePremium() async {
+    let identity = FakeIdentity()
+    let client = RevenueCatPurchases(apiKey: "key", identity: identity)
+    await client.useAnonymousCustomer()
+    identity.holdsPremium = true
+    let answer = Task { await client.premiumOnDevice() }
+    while !identity.isInPremium { await Task.yield() }
+
+    await client.identify(userID: "user_a")
+    identity.finishPremium()
+
+    #expect(await answer.value == nil)
+}
+
+/// RevenueCat switches customer only when `logOut` ends, so a sign-in and a purchase started while
+/// it runs wait for it, and the purchase lands on the account.
+@MainActor @Test func aPurchaseDuringALogOutLandsOnTheAccountThatSignedIn() async {
+    let identity = FakeIdentity()
+    identity.resumedUserID = "user_a"
+    identity.holdsLogOut = true
+    let client = RevenueCatPurchases(apiKey: "key", identity: identity)
+    let anonymous = Task { await client.useAnonymousCustomer() }
+    while !identity.isInLogOut { await Task.yield() }
+
+    let signIn = Task { await client.identify(userID: "user_a") }
+    for _ in 0..<20 { await Task.yield() }
+    let purchase = Task { await client.purchase(.annual) }
+    for _ in 0..<20 { await Task.yield() }
+    identity.finishLogOut()
+    while !identity.isInStoreCall { await Task.yield() }
+    identity.finishStoreCall()
+
+    await anonymous.value
+    await signIn.value
+    #expect(await purchase.value == .completed)
+    #expect(
+        identity.calls == [
+            .configure(apiKey: "key", appUserID: nil), .logOut, .logIn("user_a"), .purchase(as: "user_a"),
+        ])
+}
+
+@MainActor @Test func customerChangesTryTheAnonymousCustomerAgainAfterAFailedSwitch() async {
+    let identity = FakeIdentity()
+    identity.resumedUserID = "user_a"
+    identity.logOutFails = true
+    let client = RevenueCatPurchases(apiKey: "key", identity: identity)
+    await client.useAnonymousCustomer()
+    #expect(identity.appUserID == "user_a")
+
+    let accounts = DevicePremium(active: true, expiresAt: nil, checkedAt: Date(timeIntervalSince1970: 1))
+    let anonymous = DevicePremium(active: false, expiresAt: nil, checkedAt: Date(timeIntervalSince1970: 2))
+    let first = Task {
+        var changes = client.customerChanges().makeAsyncIterator()
+        return await changes.next()
+    }
+    while !identity.isWatchingPremium { await Task.yield() }
+    identity.logOutFails = false
+    identity.reportPremium(accounts)
+    while !identity.isAnonymous { await Task.yield() }
+    identity.reportPremium(anonymous)
+
+    #expect(await first.value == anonymous)
 }

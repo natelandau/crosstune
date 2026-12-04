@@ -1,7 +1,8 @@
 import CrosstuneAnalytics
 import CrosstuneBilling
+@_spi(Testing) import CrosstuneDiagnostics
 import CrosstuneStore
-import CrosstuneTestSupport
+@_spi(Testing) import CrosstuneTestSupport
 import Foundation
 import Testing
 
@@ -294,7 +295,30 @@ private struct RefreshFailed: Error {}
 
         let expected = hasAccount ? PlanText.otherAccount : PlanText.subscriptionHeldByAccount
         #expect(model.line.flatMap(PlanText.line) == expected)
-        #expect(try await store.meta(.boughtWithoutAccount, as: Bool.self) == nil)
+        if !hasAccount { #expect(try await store.meta(.boughtWithoutAccount, as: Bool.self) == nil) }
+    }
+
+    @Test func aReleasedDevicePlanSavesNoLaterAnswer() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        let player = PlayerModel()
+        let diagnostics = RecordingDiagnosticsSink()
+        client.devicePremium = activePremium
+        client.holdsPremiumAnswer = true
+        weak var released = StorePlan.bind(
+            store, player: player, purchases: client, diagnostics: diagnostics.client)
+        try await eventually { client.isAnsweringPremium }
+
+        _ = StorePlan.bind(nil, player: player, purchases: client)
+        try await eventually { released == nil }
+        client.finishPremiumAnswer()
+        client.reportCustomerChange(activePremium)
+        for _ in 0..<20 { await Task.yield() }
+        // Queues behind any save the follow started.
+        try await store.write { _ in }
+
+        #expect(try await store.read { db in try DevicePremium.current(db) } == nil)
+        #expect(diagnostics.reports.isEmpty)
     }
 
     @Test func aFailedRestoreDoesNotRefresh() async {

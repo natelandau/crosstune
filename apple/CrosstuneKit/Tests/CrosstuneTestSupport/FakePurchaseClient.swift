@@ -13,6 +13,9 @@ import CrosstuneStore
     public var storefront: String? = "USA"
     /// What `premiumOnDevice` answers: nil as when the store cannot be reached.
     public var devicePremium: DevicePremium?
+    /// Holds `premiumOnDevice` open until `finishPremiumAnswer`.
+    public var holdsPremiumAnswer = false
+    private var premiumAnswer: CheckedContinuation<Void, Never>?
 
     public private(set) var identified: [String] = []
     public private(set) var purchased: [PurchasePeriod] = []
@@ -37,7 +40,15 @@ import CrosstuneStore
     }
 
     public func premiumOnDevice() async -> DevicePremium? {
-        devicePremium
+        if holdsPremiumAnswer { await withCheckedContinuation { premiumAnswer = $0 } }
+        return devicePremium
+    }
+
+    public var isAnsweringPremium: Bool { premiumAnswer != nil }
+
+    public func finishPremiumAnswer() {
+        premiumAnswer?.resume()
+        premiumAnswer = nil
     }
 
     public func customerChanges() -> AsyncStream<DevicePremium> {
