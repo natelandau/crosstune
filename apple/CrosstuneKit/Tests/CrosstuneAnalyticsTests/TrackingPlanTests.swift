@@ -347,8 +347,8 @@ func swiftEnumsMatchThePlansEnums(name: String, rawValues: [String]) throws {
     }
 }
 
-@Test(arguments: [Analytics.Device.phone, .pad, .mac])
-func superPropertiesAreThePlans(device: Analytics.Device) throws {
+@Test(arguments: [DeviceFamily.phone, .pad, .mac])
+func superPropertiesAreThePlans(device: DeviceFamily) throws {
     let sent = Analytics.superProperties(device: device, appVersion: "1.4.0")
     let planned = plan.superProperties.filter { $0.value.clients.contains("apple") }
     #expect(Set(sent.keys) == Set(planned.keys))

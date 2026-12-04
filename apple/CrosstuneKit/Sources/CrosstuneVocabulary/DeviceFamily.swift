@@ -15,26 +15,32 @@ public enum DeviceFamily: Sendable {
         }
     }
 
-    /// The device this process runs on. Read from the hardware identifier rather than UIKit, so
-    /// the share extension and any thread can ask.
+    /// The device this process runs on, as the same hardware or simulator would answer on any
+    /// thread, including the share extension.
     public static var current: DeviceFamily {
         #if os(macOS)
             .mac
         #else
-            // The simulator reports its host's machine, so it names the device it stands in for.
-            let identifier =
-                ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machineIdentifier()
-            return identifier.hasPrefix("iPad") ? .pad : .phone
+            family(
+                modelIdentifier: ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
+                    ?? machineIdentifier(),
+                isiOSAppOnMac: ProcessInfo.processInfo.isiOSAppOnMac)
         #endif
     }
 
-    #if !os(macOS)
-        private static func machineIdentifier() -> String {
-            var system = utsname()
-            uname(&system)
-            return withUnsafeBytes(of: &system.machine) { buffer in
-                String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
-            }
+    /// The family for an iOS process. `modelIdentifier` is the simulated model when running in a
+    /// simulator, else the hardware identifier; a Mac running the iOS app is a Mac whatever the
+    /// identifier says.
+    public static func family(modelIdentifier: String, isiOSAppOnMac: Bool) -> DeviceFamily {
+        if isiOSAppOnMac { return .mac }
+        return modelIdentifier.hasPrefix("iPad") ? .pad : .phone
+    }
+
+    private static func machineIdentifier() -> String {
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: &system.machine) { buffer in
+            String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
         }
-    #endif
+    }
 }

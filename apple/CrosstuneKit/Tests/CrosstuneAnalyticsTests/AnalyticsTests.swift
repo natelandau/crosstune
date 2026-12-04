@@ -1,4 +1,5 @@
 import CrosstuneTestSupport
+import CrosstuneVocabulary
 import Foundation
 import Synchronization
 import Testing
@@ -126,9 +127,9 @@ struct AnalyticsTests {
 }
 
 @Test(arguments: [
-    (Analytics.Device.phone, "ios", "phone"), (.pad, "ipados", "tablet"), (.mac, "macos", "desktop"),
+    (DeviceFamily.phone, "ios", "phone"), (.pad, "ipados", "tablet"), (.mac, "macos", "desktop"),
 ])
-func describesTheDeviceInEverySuperProperty(device: Analytics.Device, platform: String, formFactor: String) {
+func describesTheDeviceInEverySuperProperty(device: DeviceFamily, platform: String, formFactor: String) {
     #expect(
         Analytics.superProperties(device: device, appVersion: "1.4.0") == [
             "product": "app", "platform": platform, "form_factor": formFactor, "app_version": "1.4.0",
