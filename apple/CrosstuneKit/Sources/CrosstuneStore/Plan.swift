@@ -86,9 +86,9 @@ public struct Plan: Sendable, Equatable {
     }
 }
 
-/// What a plan is judged from, as stored: an account's entitlements row, or a device's purchase. Read it
-/// in the transaction that reads the recordings, then judge it at any instant. It is the one place that
-/// chooses between the two, so no caller picks the plan itself.
+/// Reads and judges the plan, from an account's entitlements row or a device's purchase, so no caller
+/// chooses between the two. Read it in the transaction that reads the recordings, then judge it at any
+/// instant.
 public struct StoredPlan: Sendable, Equatable {
     /// The account's stored row, nil until the first pull that carries it, and always nil on a device.
     public let entitlement: Entitlement?
@@ -109,7 +109,8 @@ public struct StoredPlan: Sendable, Equatable {
         isDevice ? Plan.forDevice(devicePremium, now: now) : Plan.from(entitlement, now: now)
     }
 
-    /// Return the next instant ``plan(now:)`` would answer differently, or nil when none is ahead, so a caller sets one timer.
+    /// Return the next instant ``plan(now:)`` would answer differently, or nil when none is ahead, so a
+    /// caller sets one timer.
     public func nextChange(now: Date) -> Date? {
         isDevice
             ? PlanRules.nextChange(devicePremium: devicePremium, now: now) : PlanRules.nextChange(entitlement, now: now)

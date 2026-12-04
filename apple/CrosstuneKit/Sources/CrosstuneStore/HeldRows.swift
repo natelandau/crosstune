@@ -10,7 +10,7 @@ public struct HeldRows: Sendable {
     public let waiting: Set<String>
 
     /// Reads the plan and the held rows in one transaction, and judges them at `now`.
-    public static func fetch(_ db: Database, now: Date, isDevice: Bool = false) throws -> HeldRows {
+    public static func fetch(_ db: Database, now: Date, isDevice: Bool) throws -> HeldRows {
         try read(db, recordingLimit: Plan.read(db, isDevice: isDevice, now: now).recordingLimit)
     }
 
