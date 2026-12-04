@@ -1,4 +1,5 @@
 import CrosstuneAnalytics
+import CrosstuneAuth
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneSync
@@ -54,6 +55,7 @@ public struct FindRecordingsSheet: View {
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
     @Environment(SyncEngine.self) private var engine: SyncEngine?
+    @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @State private var model: FindRecordingsModel?
     /// The sheet's own player, so a result playing here never takes the dock's link from it.
@@ -67,8 +69,7 @@ public struct FindRecordingsSheet: View {
     }
 
     private var search: FindRecordingsModel.Search? {
-        guard let engine else { return nil }
-        return { q, providers, country in await engine.searchRecordings(q: q, providers: providers, country: country) }
+        FindRecordingsModel.search(engine: engine, session: session)
     }
 
     #if os(macOS)

@@ -47,7 +47,7 @@ struct FirstRecordingCard: View {
     }
 
     var body: some View {
-        let offline = session?.isOffline ?? false
+        let offline = session?.searchIsOffline ?? false
         let entry = FindRecordingsEntry(providers: detail.searchProviders)
         let shown = Self.actions(
             record: actions.record != nil, pasteLink: actions.addLink != nil,
@@ -101,7 +101,9 @@ struct FirstRecordingCard: View {
             Button(Self.findARecording) {
                 find.press()
                 model.findRecordings(
-                    entry, for: detail, offline: offline, engine: engine, openSheet: actions.findRecordings,
+                    entry, for: detail, offline: offline,
+                    search: FindRecordingsModel.search(engine: engine, session: session),
+                    openSheet: actions.findRecordings,
                     open: { openURL($0) })
             }
             .buttonStyle(.tinted)

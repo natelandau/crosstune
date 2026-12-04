@@ -15,7 +15,7 @@ public final class SyncEngine {
     /// How many outbox entries one push sends.
     public static let pushBatchSize = 500
     /// How long a rate-limited search waits when the server names no wait of its own.
-    public static let defaultRetryAfterSeconds = 60
+    nonisolated public static let defaultRetryAfterSeconds = 60
     /// The name of the background time a run holds while the app is not active.
     static let backgroundTimeName = "Upload recordings"
 

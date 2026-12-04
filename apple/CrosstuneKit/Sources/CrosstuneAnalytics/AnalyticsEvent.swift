@@ -30,6 +30,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case appStarted
     /// The offer to create an account appeared at `place`.
     case accountOfferShown(place: AccountOfferPlace)
+    /// The offer to create an account was answered at `place`. `dismissed` is a swipe or close
+    /// without choosing, unlike `not_now`, a tap on Not now.
     case accountOfferAnswered(place: AccountOfferPlace, answer: AccountOfferAnswer)
 
     case tuneCreated(source: ActionSource, fieldsSet: [TuneField], tuneID: String)

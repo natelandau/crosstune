@@ -102,16 +102,7 @@ public struct LiveSyncAPI: SyncAPI {
         let body = Components.Schemas.SearchRequest(country: country, providers: providers, q: q)
         switch try await client.searchV1LinksSearchPost(.init(body: .json(body))) {
         case .ok(let response):
-            return SearchResponse(
-                groups: try response.body.json.groups.map { group in
-                    SearchGroup(
-                        provider: group.provider, status: SearchGroup.Status(wire: group.status),
-                        results: group.results.map { result in
-                            SearchResult(
-                                url: result.url, provider: result.provider, providerRef: result.providerRef,
-                                title: result.title, subtitle: result.subtitle, artworkURL: result.artworkUrl)
-                        }, searchURL: group.searchUrl)
-                })
+            return SearchResponse(try response.body.json)
         case .unprocessableContent: throw APIStatusError(status: 422)
         case .tooManyRequests(let response):
             throw APIStatusError(status: 429, retryAfterSeconds: Self.seconds(response.headers.retryAfter))
@@ -433,5 +424,21 @@ enum WireFormat {
             try container.encode(transcoder.encode(date))
         }
         return try JSONDecoder().decode(type, from: encoder.encode(value))
+    }
+}
+
+extension SearchResponse {
+    /// Reads the search answer both the signed-in and the public search routes return.
+    init(_ wire: Components.Schemas.SearchResponse) {
+        self.init(
+            groups: wire.groups.map { group in
+                SearchGroup(
+                    provider: group.provider, status: SearchGroup.Status(wire: group.status),
+                    results: group.results.map { result in
+                        SearchResult(
+                            url: result.url, provider: result.provider, providerRef: result.providerRef,
+                            title: result.title, subtitle: result.subtitle, artworkURL: result.artworkUrl)
+                    }, searchURL: group.searchUrl)
+            })
     }
 }

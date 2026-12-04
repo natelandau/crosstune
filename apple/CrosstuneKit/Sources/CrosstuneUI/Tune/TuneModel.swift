@@ -62,6 +62,9 @@ public final class TuneModel {
     /// The last write failure above the rows, under the media, or under the lists, cleared by the
     /// next write to any of those.
     public private(set) var failure: Failure?
+    /// The offer to create an account the screen shows, set when a person with no account asks
+    /// for something only an account can do. The screen clears it when the sheet closes.
+    var accountOffer: AccountOffer?
     /// The last attribute write's and notes write's failures, each cleared only by the next write to
     /// its own place.
     private var fieldFailures: [Place: String] = [:]
@@ -187,8 +190,13 @@ public final class TuneModel {
         }
     }
 
-    /// Saves a link's audio as one of the tune's recordings.
+    /// Saves a link's audio as one of the tune's recordings. Without an account the server
+    /// cannot download it, so the account offer opens instead.
     func addRecordingFromLink(_ linkID: String, places: RecordingPlaces? = nil) async {
+        guard !store.isDevice else {
+            accountOffer = .saveAudio
+            return
+        }
         let source = shown?.links.first { $0.id == linkID }.flatMap { ArchiveSource(rawValue: $0.provider) }
         var recordingID: String?
         let saved = await run(.media) { recordingID = try await $0.addRecordingFromLink(linkID) }
@@ -381,16 +389,10 @@ extension TuneModel {
     /// Starts Find recordings for the tune, as the Recordings add menu and the start card both
     /// do: the sheet, or a service's own search page.
     func findRecordings(
-        _ entry: FindRecordingsEntry, for detail: TuneDetail, offline: Bool, engine: SyncEngine?,
+        _ entry: FindRecordingsEntry, for detail: TuneDetail, offline: Bool, search: FindRecordingsModel.Search?,
         openSheet: (@MainActor (_ tuneID: String, _ service: String?) -> Void)?,
         open: @escaping @MainActor (URL) -> Void
     ) {
-        var search: FindRecordingsModel.Search?
-        if let engine {
-            search = { q, providers, country in
-                await engine.searchRecordings(q: q, providers: providers, country: country)
-            }
-        }
         let tuneID = detail.tune.id
         let query = FindRecordingsSnapshot.prefill(detail.tune)
         Task {

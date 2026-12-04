@@ -128,6 +128,13 @@ public final class AccountSession {
         didSet { remembered.deletedUserID = signedOutUserID }
     }
 
+    /// Find recordings over the public route, for the device catalog, which has no sync engine.
+    public let publicSearch: PublicSearch
+
+    /// Whether Find recordings cannot reach the server now. Without an account the search needs
+    /// only the network, where an account's also needs its session confirmed.
+    public var searchIsOffline: Bool { isDevice ? !hasNetwork : isOffline }
+
     /// Keeps the open store in step with the API. Nil while no store is open.
     public var syncEngine: SyncEngine? { sync?.engine }
 
@@ -272,6 +279,9 @@ public final class AccountSession {
         self.apiOrigin = apiOrigin
         self.clientVersion = clientVersion
         self.storageOrigin = storageOrigin
+        publicSearch = PublicSearch(
+            client: .crosstunePublic(origin: apiOrigin, clientVersion: clientVersion, transport: services.transport),
+            installID: PublicSearch.installID(in: .standard))
         // A signed-out launch never sweeps other users' folders, so a sign-out's deletion that a
         // quit interrupted is finished here.
         CrosstuneStore.removeTrash(root: storeRoot)

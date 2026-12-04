@@ -230,6 +230,9 @@ private struct TuneContent: View {
     #endif
     @State private var form: TuneFormTarget?
     @State private var confirmsDelete = false
+    /// Whether the offer's Create account was chosen, so the sign-up opens once the offer closes.
+    @State private var opensSignUp = false
+    @State private var showsSignUp = false
     /// Whether this visit's screen view is sent, so a page back from a failed delete is not
     /// counted again.
     // periphery:ignore - read only as a $ binding
@@ -291,6 +294,16 @@ private struct TuneContent: View {
             .sheet(item: $form) { target in
                 TuneFormSheet(target: target) { _ in }
             }
+            .sheet(
+                item: Binding(get: { model.accountOffer }, set: { model.accountOffer = $0 }),
+                onDismiss: {
+                    showsSignUp = opensSignUp
+                    opensSignUp = false
+                }
+            ) { offer in
+                AccountOfferSheet(accountOffer: offer) { opensSignUp = true }
+            }
+            .sheet(isPresented: $showsSignUp) { SignInSheet(mode: .signUp) }
             #if DEBUG
                 .modifier(
                     OpensTuneSurfaces(detail: detail, actions: actions, edit: { edit(detail) }) {
@@ -505,11 +518,13 @@ struct TuneMediaAddMenu: View {
     /// Refused rather than disabled while offline, so the item keeps its name and its reason
     /// shows beneath it.
     private var findRecordings: some View {
-        let offline = session?.isOffline ?? false
+        let offline = session?.searchIsOffline ?? false
         let entry = FindRecordingsEntry(providers: detail.searchProviders)
         return Button {
             model.findRecordings(
-                entry, for: detail, offline: offline, engine: engine, openSheet: actions.findRecordings,
+                entry, for: detail, offline: offline,
+                search: FindRecordingsModel.search(engine: engine, session: session),
+                openSheet: actions.findRecordings,
                 open: { openURL($0) })
         } label: {
             Label {

@@ -1,4 +1,5 @@
 import CrosstuneAnalytics
+import CrosstuneAuth
 import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneSync
@@ -135,6 +136,18 @@ public final class FindRecordingsModel {
                 ? (minutes, "minute")
                 : ((wait + 3_599) / 3_600, "hour")
         return "\(count) \(unit)\(count == 1 ? "" : "s")"
+    }
+
+    /// The search for the open store: the public route without an account, which has no sync
+    /// engine, and the engine's otherwise. Nil when neither exists.
+    @MainActor
+    static func search(engine: SyncEngine?, session: AccountSession?) -> Search? {
+        if let session, session.isDevice {
+            let publicSearch = session.publicSearch
+            return { q, providers, country in await publicSearch.search(q, providers, country) }
+        }
+        guard let engine else { return nil }
+        return { q, providers, country in await engine.searchRecordings(q: q, providers: providers, country: country) }
     }
 
     /// Why a search showed nothing, or nil when it answered.
