@@ -308,12 +308,15 @@ public final class AccountSession {
     /// Whether the app is open with no account, on the device catalog.
     public var isDevice: Bool { phase == .device }
 
-    /// Whether this device holds a device catalog, opened or not.
+    /// Whether this device holds a device catalog, opened or not. Reads the disk on each access
+    /// and is not observed, so no view may bind to it.
     public var deviceCatalogExists: Bool { DeviceCatalog.exists(root: storeRoot) }
 
     /// Opens the app with no account, on the device catalog, and remembers the choice for the
-    /// next launch. Call when the person chooses Start.
+    /// next launch. Call when the person chooses Start. Does nothing while someone is signed in,
+    /// whose account wins over the device catalog.
     public func start() {
+        if case .signedIn = phase { return }
         startedWithoutAccount = true
         phaseChanged()
     }

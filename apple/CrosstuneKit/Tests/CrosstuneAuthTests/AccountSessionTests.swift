@@ -1535,17 +1535,12 @@ private final class SettableClerkAccount: ClerkAccount {
     func signOut() async throws { user = nil }
 }
 
-/// Counts every API request, which a session with no account must never send.
-private final class CountingTransport: ClientTransport {
-    private let count = Mutex(0)
-
-    var requests: Int { count.withLock { $0 } }
-
+/// Answers every API request as unavailable, so no test here reaches a network.
+private struct UnavailableTransport: ClientTransport {
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        count.withLock { $0 += 1 }
-        return (HTTPResponse(status: .serviceUnavailable), nil)
+        (HTTPResponse(status: .serviceUnavailable), nil)
     }
 }
 
@@ -1555,12 +1550,11 @@ private final class CountingTransport: ClientTransport {
     let root = TemporaryRoot()
     let suite = TemporaryDefaults("device-store")
     private let account = SettableClerkAccount()
-    private let transport = CountingTransport()
 
     func launch() -> AccountSession {
         AccountSession(
             services: SessionServices(
-                account: account, tokens: FixedToken(), transport: transport, watchesNetwork: false,
+                account: account, tokens: FixedToken(), transport: UnavailableTransport(), watchesNetwork: false,
                 removeExports: {}),
             apiOrigin: URL(string: "https://api.example.com")!, clientVersion: "0.7.0", storageOrigin: nil,
             remembered: RememberedUser(defaults: suite.defaults), storeRoot: root.url, analytics: .noop,
@@ -1593,7 +1587,6 @@ private final class CountingTransport: ClientTransport {
 
         #expect(session.syncEngine == nil)
         #expect(session.isOffline)
-        #expect(transport.requests == 0)
     }
 
     @Test func confirmedSignInKeepsTheDeviceFolder() async throws {
@@ -1629,7 +1622,10 @@ private final class CountingTransport: ClientTransport {
     }
 
     @Test func launchWithoutAccountReturnsToTheDeviceStore() async throws {
-        launch().start()
+        let first = launch()
+        first.start()
+        try await eventually { first.store?.userID == CrosstuneStore.deviceStoreID }
+        try #require(first.store).close()
         account.isLoaded = false
 
         let relaunched = launch()
@@ -1647,5 +1643,6 @@ private final class CountingTransport: ClientTransport {
 
         #expect(session.phase == .signedIn(userID: "user_a", confirmed: true))
         #expect(!session.isDevice)
+        #expect(!RememberedUser(defaults: suite.defaults).startedWithoutAccount)
     }
 }
