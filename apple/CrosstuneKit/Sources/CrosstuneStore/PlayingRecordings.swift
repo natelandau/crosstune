@@ -55,15 +55,13 @@ public struct PlayingRecordings: Sendable, Equatable {
             isDevice: countsUnaccepted)
     }
 
-    /// Reads the plan and every recording in one transaction, and judges them at `now`.
-    ///
-    /// - Parameter countsUnaccepted: Pass true for the device store, which has no entitlements row:
-    ///   its plan is ``Plan/forDevice(_:now:)`` and every recording counts.
-    public static func fetch(_ db: Database, now: Date, countsUnaccepted: Bool = false) throws -> PlayingRecordings {
-        let plan = try Plan.read(db, isDevice: countsUnaccepted, now: now)
+    /// Reads the plan and every recording in one transaction, and judges them at `now`. On the
+    /// device catalog every recording counts, since no server accepts any.
+    public static func fetch(_ db: Database, now: Date) throws -> PlayingRecordings {
+        let stored = try StoredPlan.read(db)
         return from(
-            rows: try RecordingLimitRow.fetchAllRecordings(db), limit: plan.recordingLimit,
-            countsUnaccepted: countsUnaccepted)
+            rows: try RecordingLimitRow.fetchAllRecordings(db), limit: stored.plan(now: now).recordingLimit,
+            countsUnaccepted: stored.isDevice)
     }
 
     /// How many held recordings a push can send: the places in `limit` that the server's recordings

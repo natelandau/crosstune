@@ -5,8 +5,7 @@ import GRDB
 extension CrosstuneStore {
     /// The account's plan at `now`, judged from the stored entitlements row.
     func plan(at now: Date) async throws -> Plan {
-        let isDevice = isDevice
-        return try await read { db in try Plan.read(db, isDevice: isDevice, now: now) }
+        try await read { db in try Plan.read(db, now: now) }
     }
 
     /// The file a recording's row names, when it holds finished audio that is still on disk.

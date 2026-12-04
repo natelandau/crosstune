@@ -27,7 +27,6 @@ public final class PlanModel {
         let recordings: [RecordingLimitRow]
     }
 
-    private let isDevice: Bool
     private let inputs: LiveQuery<Inputs?>
     private let holds: LiveQuery<Set<String>>
     private let now: @MainActor () -> Date
@@ -47,16 +46,14 @@ public final class PlanModel {
         sleep: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         notifications: NotificationCenter = .default
     ) {
-        let isDevice = store.isDevice
-        self.isDevice = isDevice
         // A device offers no Split, even before its first read is judged.
-        if isDevice { playing = .unknownOnDevice }
+        if store.isDevice { playing = .unknownOnDevice }
         self.now = now
         self.sleep = sleep
         self.notifications = notifications
         let inputs = LiveQuery<Inputs?>(store, initial: nil) { db in
             Inputs(
-                stored: try StoredPlan.read(db, isDevice: isDevice),
+                stored: try StoredPlan.read(db),
                 recordings: try RecordingLimitRow.fetchAllRecordings(db))
         }
         self.inputs = inputs
@@ -97,7 +94,7 @@ public final class PlanModel {
         let judged = inputs.stored.plan(now: instant)
         plan = judged
         playing = PlayingRecordings.from(
-            rows: inputs.recordings, limit: judged.recordingLimit, countsUnaccepted: isDevice)
+            rows: inputs.recordings, limit: judged.recordingLimit, countsUnaccepted: inputs.stored.isDevice)
         isLoaded = true
         guard let next = inputs.stored.nextChange(now: instant) else { return }
         timer = Task { [weak self, sleep] in

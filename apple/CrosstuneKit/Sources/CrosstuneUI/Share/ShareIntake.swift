@@ -145,10 +145,7 @@ public final class ShareIntake {
         }
         if !report.recordingIDs.isEmpty {
             do {
-                let isDevice = store.isDevice
-                let playing = try await store.read { db in
-                    try PlayingRecordings.fetch(db, now: now, countsUnaccepted: isDevice)
-                }
+                let playing = try await store.read { db in try PlayingRecordings.fetch(db, now: now) }
                 report.exceedsPlan = !report.recordingIDs.allSatisfy(playing.plays)
             } catch {
                 Self.logger.warning("The plan could not be read: \(error)")

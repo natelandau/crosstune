@@ -36,11 +36,11 @@ final class RecordingPlaces {
         readPlaying: @escaping Read = { store in
             try await store.read { db in
                 // Without a limit there are no places, so the rows have nothing to say.
-                let isDevice = store.isDevice
-                let plan = try Plan.read(db, isDevice: isDevice, now: .now)
-                guard let limit = plan.recordingLimit else { return .unknown }
+                let stored = try StoredPlan.read(db)
+                guard let limit = stored.plan(now: .now).recordingLimit else { return .unknown }
                 return .from(
-                    rows: try RecordingLimitRow.fetchAllRecordings(db), limit: limit, countsUnaccepted: isDevice)
+                    rows: try RecordingLimitRow.fetchAllRecordings(db), limit: limit,
+                    countsUnaccepted: stored.isDevice)
             }
         }
     ) {

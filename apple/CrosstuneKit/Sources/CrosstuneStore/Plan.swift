@@ -97,9 +97,11 @@ public struct StoredPlan: Sendable, Equatable {
     /// Whether the inputs are a device's, which callers check to keep account-only features off.
     public let isDevice: Bool
 
-    /// Read the plan's inputs from the device catalog when `isDevice`, else from the account's store.
-    public static func read(_ db: Database, isDevice: Bool) throws -> StoredPlan {
-        StoredPlan(
+    /// Read the plan's inputs from the store `db` belongs to: the device catalog's purchase, or the
+    /// account's entitlements row.
+    public static func read(_ db: Database) throws -> StoredPlan {
+        let isDevice = try DeviceCatalog.isDeviceCatalog(db)
+        return StoredPlan(
             entitlement: isDevice ? nil : try Entitlement.current(db),
             devicePremium: isDevice ? try DevicePremium.current(db) : nil, isDevice: isDevice)
     }
@@ -120,8 +122,8 @@ public struct StoredPlan: Sendable, Equatable {
 extension Plan {
     /// Read the plan at `now` from the store's own inputs. Call it instead of choosing between
     /// ``from(_:now:)`` and ``forDevice(_:now:)`` at each call site.
-    public static func read(_ db: Database, isDevice: Bool, now: Date) throws -> Plan {
-        try StoredPlan.read(db, isDevice: isDevice).plan(now: now)
+    public static func read(_ db: Database, now: Date) throws -> Plan {
+        try StoredPlan.read(db).plan(now: now)
     }
 }
 

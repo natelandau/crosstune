@@ -21,6 +21,11 @@ public enum DeviceCatalog {
         return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
     }
 
+    /// Whether `db` is the device catalog's database, which always records its format.
+    public static func isDeviceCatalog(_ db: Database) throws -> Bool {
+        try Meta.value(db, .deviceCatalogFormat, as: Int.self) != nil
+    }
+
     /// The account a copy bound the catalog to, nil when there is no catalog or it is unbound. Reads
     /// the file without opening the catalog as a store, so it works on a catalog this build cannot
     /// open, such as one a newer build wrote.
