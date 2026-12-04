@@ -113,9 +113,16 @@ async def test_limits_all_installs_together(app, client) -> None:
         response = await client.post(PUBLIC_URL, json=_archive_body(), headers=_headers())
         assert response.status_code == 200
 
-    refused = await client.post(PUBLIC_URL, json=_archive_body(), headers=_headers())
+    install = uuid.uuid4()
+    app.state.public_search_install_limiter = RateLimiter(limit=1, window_seconds=60.0)
+    refused = await client.post(PUBLIC_URL, json=_archive_body(), headers=_headers(install))
     assert refused.status_code == 429
     assert "Retry-After" in refused.headers
+
+    # The shared refusal spent none of the install's own limit.
+    app.state.public_search_limiter = RateLimiter(limit=total, window_seconds=60.0)
+    allowed = await client.post(PUBLIC_URL, json=_archive_body(), headers=_headers(install))
+    assert allowed.status_code == 200
 
 
 @pytest.fixture

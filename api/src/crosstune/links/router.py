@@ -190,10 +190,13 @@ def _hit_public_limits(request: Request, install_id: uuid.UUID, cost: int = 1) -
         float | None: None when both allow it, otherwise the seconds to wait.
     """
     state = request.app.state
-    # The install is checked first, so a refused install never spends the shared limit.
-    wait = state.public_search_install_limiter.hit(install_id, cost)
+    install_limiter = state.public_search_install_limiter
+    # Each limit is checked before either counts, so a refusal by one spends neither.
+    wait = install_limiter.wait(install_id, cost)
     if wait is None:
         wait = state.public_search_limiter.hit("public", cost)
+    if wait is None:
+        install_limiter.hit(install_id, cost)
     return wait
 
 
