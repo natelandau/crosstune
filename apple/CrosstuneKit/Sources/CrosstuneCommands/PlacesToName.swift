@@ -27,8 +27,9 @@ extension StoreWriter {
         try setMeta(.placesToName, to: queue)
     }
 
-    /// Takes `recordingID` off the queue, as when its place was picked by hand.
-    func unqueuePlaceToName(_ recordingID: String) throws {
+    /// Takes `recordingID` off the queue, as when its place was picked by hand or there is no
+    /// place at its location.
+    public func unqueuePlaceToName(_ recordingID: String) throws {
         let queue = try Self.placesToName(in: db)
         let kept = queue.filter { $0.recordingID != recordingID }
         if kept.count != queue.count { try setMeta(.placesToName, to: kept) }
@@ -47,12 +48,6 @@ extension StoreWriter {
         try put(recording, at: time)
         return true
     }
-
-    /// Takes a queued recording off the queue without naming it, as when there is no place at
-    /// its location.
-    public func dropPlaceToName(_ entry: PlaceToName) throws {
-        try unqueuePlaceToName(entry.recordingID)
-    }
 }
 
 extension Commands {
@@ -61,7 +56,7 @@ extension Commands {
         try await store.write { writer in try writer.namePlace(entry, name: name, at: time) }
     }
 
-    public func dropPlaceToName(_ entry: PlaceToName) async throws {
-        try await store.write { writer in try writer.dropPlaceToName(entry) }
+    public func unqueuePlaceToName(_ recordingID: String) async throws {
+        try await store.write { writer in try writer.unqueuePlaceToName(recordingID) }
     }
 }

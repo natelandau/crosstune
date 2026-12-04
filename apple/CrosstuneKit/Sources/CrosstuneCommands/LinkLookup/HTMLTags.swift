@@ -82,8 +82,8 @@ private struct HTMLReader {
         guard next < scalars.count else { return .text }
         let first = scalars[next]
         if first == "!" {
-            if matches("<!--", at: position) {
-                position = (find("-->", from: position + 4).map { $0 + 3 }) ?? scalars.count
+            if matches(Self.commentStart, at: position) {
+                position = (find(Self.commentEnd, from: position + 4).map { $0 + 3 }) ?? scalars.count
             } else {
                 position = (find(">", from: next).map { $0 + 1 }) ?? scalars.count
             }
@@ -125,7 +125,7 @@ private struct HTMLReader {
     private mutating func readRawText(until name: String) {
         let start = position
         var index = position
-        while let close = find("</", from: index) {
+        while let close = find(Self.endTagStart, from: index) {
             var nameEnd = close + 2
             if readName(&nameEnd) == name {
                 if close > start {
@@ -166,7 +166,7 @@ private struct HTMLReader {
         let valueEnd: Int
         if quote == "\"" || quote == "'" {
             valueStart = index + 1
-            valueEnd = find(String(quote), from: valueStart) ?? scalars.count
+            valueEnd = find(quote, from: valueStart) ?? scalars.count
             index = min(valueEnd + 1, scalars.count)
         } else {
             valueStart = index
@@ -181,20 +181,28 @@ private struct HTMLReader {
         while index < scalars.count, isSpace(scalars[index]) { index += 1 }
     }
 
-    private func matches(_ literal: String, at index: Int) -> Bool {
-        let pattern = Array(literal.unicodeScalars)
+    private static let commentStart = Array("<!--".unicodeScalars)
+    private static let commentEnd = Array("-->".unicodeScalars)
+    private static let endTagStart = Array("</".unicodeScalars)
+
+    private func matches(_ pattern: [Unicode.Scalar], at index: Int) -> Bool {
         guard index + pattern.count <= scalars.count else { return false }
-        return Array(scalars[index..<(index + pattern.count)]) == pattern
+        return scalars[index..<(index + pattern.count)].elementsEqual(pattern)
     }
 
-    private func find(_ literal: String, from index: Int) -> Int? {
-        let pattern = Array(literal.unicodeScalars)
+    private func find(_ pattern: [Unicode.Scalar], from index: Int) -> Int? {
+        guard let first = pattern.first, index < scalars.count else { return nil }
         var candidate = index
         while candidate + pattern.count <= scalars.count {
-            if scalars[candidate] == pattern[0], matches(literal, at: candidate) { return candidate }
+            if scalars[candidate] == first, matches(pattern, at: candidate) { return candidate }
             candidate += 1
         }
         return nil
+    }
+
+    private func find(_ scalar: Unicode.Scalar, from index: Int) -> Int? {
+        guard index < scalars.count else { return nil }
+        return scalars[index...].firstIndex(of: scalar)
     }
 
     private func isLetter(_ scalar: Unicode.Scalar) -> Bool {
@@ -229,11 +237,14 @@ func decodeCharacterReferences(_ text: String) -> String {
     }
 }
 
+// A name without its semicolon is one of the legacy names, so no longer prefix can match.
+private let htmlLegacyNameMaxLength = htmlNamedReferences.keys.filter { !$0.hasSuffix(";") }.map(\.count).max() ?? 0
+
 private func namedReference(_ body: String) -> String {
     if let decoded = htmlNamedReferences[body] { return decoded }
     // The longest name the text starts with, as the standard reads a name with no semicolon.
     let scalars = Array(body.unicodeScalars)
-    var length = scalars.count - 1
+    var length = min(scalars.count - 1, htmlLegacyNameMaxLength)
     while length > 1 {
         let name = String(String.UnicodeScalarView(scalars[..<length]))
         if let decoded = htmlNamedReferences[name] {

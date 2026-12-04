@@ -1,4 +1,5 @@
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 import os
 
@@ -103,13 +104,6 @@ private let queryUnreserved = CharacterSet(
 
 private func queryEncoded(_ text: String) -> String {
     text.addingPercentEncoding(withAllowedCharacters: queryUnreserved) ?? text
-}
-
-extension Duration {
-    fileprivate var seconds: TimeInterval {
-        let (seconds, attoseconds) = components
-        return TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
-    }
 }
 
 /// Runs `operation`, cancelling it once `limit` passes.

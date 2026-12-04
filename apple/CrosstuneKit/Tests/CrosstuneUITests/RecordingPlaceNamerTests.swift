@@ -8,29 +8,6 @@ import Testing
 @testable import CrosstuneUI
 
 private let fix = Coordinate(lat: 36.66, lon: -80.92, accuracyM: 14)
-private let grayson = PlaceAddress(
-    name: "113 E Grayson St", countryCode: "US", country: "United States",
-    formattedAddressLines: ["113 E Grayson St", "Galax, VA  24333", "United States"],
-    fullThoroughfare: "113 E Grayson St", locality: "Galax", administrativeAreaCode: "VA", postCode: "24333")
-
-/// A wait the test ends by hand, so a retry never depends on how long a runner takes.
-private final class HeldSleep: Sendable {
-    private let waiting = Mutex<[CheckedContinuation<Void, any Error>]>([])
-
-    var count: Int { waiting.withLock { $0.count } }
-
-    func sleep(_: Duration) async throws {
-        try await withCheckedThrowingContinuation { continuation in waiting.withLock { $0.append(continuation) } }
-    }
-
-    func release() {
-        let all = waiting.withLock { held in
-            defer { held = [] }
-            return held
-        }
-        for continuation in all { continuation.resume() }
-    }
-}
 
 @MainActor
 @Suite(.timeLimit(.minutes(1))) struct RecordingPlaceNamerTests {
@@ -89,17 +66,18 @@ private final class HeldSleep: Sendable {
                 if call == 1 { throw MKError(.loadingThrottled) }
                 return grayson
             }, homeCountryCode: { nil })
-        let sleep = HeldSleep()
-        let namer = RecordingPlaceNamer(store: store, lookup: lookup, retryAfter: .seconds(60), sleep: sleep.sleep)
+        let sleep = ManualSleep()
+        let namer = RecordingPlaceNamer(
+            store: store, lookup: lookup, retryAfter: .seconds(60), sleep: { try await sleep.sleep($0) })
         let task = Task { await namer.run() }
         defer { task.cancel() }
 
-        try await eventually { sleep.count == 1 }
+        try await eventually { sleep.pending.count == 1 }
 
         #expect(calls.withLock { $0 } == 1)
         #expect(try await queue(store).map(\.recordingID) == ["r1", "r2"])
 
-        sleep.release()
+        sleep.wake()
         try await eventually { try await queue(store).isEmpty }
         #expect(try await name(store, "r1") == "113 E Grayson St, Galax, VA")
     }
@@ -128,13 +106,13 @@ private final class HeldSleep: Sendable {
                 if point.lat == fix.lat { throw MKError(.serverFailure) }
                 return grayson
             }, homeCountryCode: { nil })
-        let sleep = HeldSleep()
-        let namer = RecordingPlaceNamer(store: store, lookup: lookup, sleep: sleep.sleep)
+        let sleep = ManualSleep()
+        let namer = RecordingPlaceNamer(store: store, lookup: lookup, sleep: { try await sleep.sleep($0) })
         let task = Task { await namer.run() }
         defer { task.cancel() }
 
-        try await eventually { sleep.count == 1 }
-        sleep.release()
+        try await eventually { sleep.pending.count == 1 }
+        sleep.wake()
 
         try await eventually { try await name(store, "r2") != nil }
         #expect(try await queue(store).map(\.recordingID) == ["r1"])

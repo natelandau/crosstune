@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneSync
 import Foundation
 import GRDB
 import os
@@ -15,7 +16,7 @@ public final class RecordingPlaceNamer {
     private let store: CrosstuneStore
     private let lookup: DevicePlaceLookup
     private let retryAfter: Duration
-    private let sleep: @Sendable (Duration) async throws -> Void
+    private let sleep: Sleeper
     /// Recordings whose last lookup could not be made. A pass tries them last, so one place that
     /// keeps failing never holds back the rest.
     private var failed: Set<String> = []
@@ -26,7 +27,7 @@ public final class RecordingPlaceNamer {
     ///   - sleep: Waits out `retryAfter`.
     public init(
         store: CrosstuneStore, lookup: DevicePlaceLookup = .shared, retryAfter: Duration = .seconds(60),
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping Sleeper = liveSleeper
     ) {
         self.store = store
         self.lookup = lookup
@@ -81,7 +82,7 @@ public final class RecordingPlaceNamer {
                 if let name = try await lookup.recordingName(at: entry.place, accuracyM: entry.place.accuracyM) {
                     try await commands.namePlace(entry, name: name)
                 } else {
-                    try await commands.dropPlaceToName(entry)
+                    try await commands.unqueuePlaceToName(entry.recordingID)
                 }
                 failed.remove(entry.recordingID)
             }
