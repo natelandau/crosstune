@@ -6,10 +6,40 @@ import Foundation
 import SwiftUI
 
 /// The iPhone Settings tab: an account card, or with no account the ways to one and the plan, the
-/// catalog in one card, and a row for each page of settings. Each page keeps the rows, behavior, and help of the long form it was split from.
+/// catalog in one card, and a row for each page of settings. Each page keeps the rows, behavior,
+/// and help of the long form it was split from.
 struct SettingsRoot: View {
     nonisolated static let notSyncedYet = "Not synced yet"
     nonisolated static let syncedPrefix = "Synced"
+
+    /// One group of the root, in order.
+    enum Group: Hashable {
+        /// With no account, the ways to one.
+        case deviceAccount
+        case plan
+        /// The signed-in account, which opens its page.
+        case accountCard
+        case stats
+        /// A row for each page of settings, ``SettingsCategory``.
+        case pages
+    }
+
+    /// The root's groups. With no account the ways to one and the plan sit on the root, as no
+    /// account page has anything more to show.
+    /// - Parameters:
+    ///   - isDevice: Whether the session holds no account, nil before a session exists.
+    ///   - hasStore: Whether a store is open, which the catalog's card reads.
+    nonisolated static func groups(isDevice: Bool?, hasStore: Bool) -> [Group] {
+        var groups: [Group] =
+            switch isDevice {
+            case true: [.deviceAccount, .plan]
+            case false: [.accountCard]
+            case nil: []
+            }
+        if hasStore { groups.append(.stats) }
+        groups.append(.pages)
+        return groups
+    }
 
     /// What the account card says about sync: what needs attention first, else when it last
     /// finished.
@@ -72,17 +102,18 @@ struct SettingsRoot: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if let session {
-            if session.isDevice {
-                // With no account, the ways to one and the plan sit on the root, as no account
-                // page has anything more to show.
-                DeviceAccountSection()
-                PlanSection(plan: planModel?.plan ?? .unknown, playing: planModel.playing, storage: nil)
-            } else {
-                accountCard(session)
+        ForEach(Self.groups(isDevice: session?.isDevice, hasStore: store != nil), id: \.self) { group in
+            switch group {
+            case .deviceAccount: DeviceAccountSection()
+            case .plan: PlanSection(plan: planModel?.plan ?? .unknown, playing: planModel.playing, storage: nil)
+            case .accountCard: if let session { accountCard(session) }
+            case .stats: statsCard
+            case .pages: pagesCard
             }
         }
-        if store != nil { statsCard }
+    }
+
+    private var pagesCard: some View {
         Section {
             ForEach(SettingsCategory.allCases, id: \.self) { category in
                 SettingsPageLink(SettingsPage.category(category)) {
@@ -109,7 +140,7 @@ struct SettingsRoot: View {
                     TimelineView(.everyMinute) { context in
                         let attention = SyncBadge.attention(
                             status: engine?.status, isOffline: session.isOffline, needsSignIn: session.needsSignIn,
-                            updateRequired: session.updateRequired, hasSync: !session.isDevice)
+                            updateRequired: session.updateRequired)
                         let line = Self.syncLine(
                             attention: attention, lastSynced: engine?.lastSyncedAt, now: context.date)
                         if let attention {

@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneStore
 import CrosstuneTestSupport
 import CrosstuneVocabulary
@@ -34,10 +35,12 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
     @Test func catalogRowAfterTenTunesOnce() async throws {
         let store = try root.open(CrosstuneStore.deviceStoreID)
         try await addTunes(store, 1...9)
-        #expect(try await rows(store).showsCatalogOffer == false)
+        #expect(try await rows(store).showsCatalogOffer(query: "") == false)
 
         try await addTunes(store, 10...10)
-        #expect(try await rows(store).showsCatalogOffer)
+        #expect(try await rows(store).showsCatalogOffer(query: ""))
+        // Never over the results of a search.
+        #expect(try await rows(store).showsCatalogOffer(query: "reel") == false)
     }
 
     @Test func notNowHidesTheCatalogRowForGood() async throws {
@@ -45,10 +48,10 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         try await addTunes(store, 1...10)
 
         try await AccountOfferRows.answerCatalogOffer(in: store)
-        #expect(try await rows(store).showsCatalogOffer == false)
+        #expect(try await rows(store).showsCatalogOffer(query: "") == false)
 
         try await addTunes(store, 11...30)
-        #expect(try await rows(store).showsCatalogOffer == false)
+        #expect(try await rows(store).showsCatalogOffer(query: "") == false)
     }
 
     @Test func reminderAfterFiveMoreRecordingsOnce() async throws {
@@ -82,7 +85,7 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         #expect(note.label == "Only on this iPhone")
 
         note.action()
-        #expect(opened?.title == "Your recordings on every device")
+        #expect(opened?.title == AccountOffer.recordingsTitle)
         #expect(opened?.place == .recordingsCount)
 
         #expect(RecordingsScreen.countNote(isDevice: false, device: .phone) { _ in } == nil)
@@ -106,9 +109,37 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
             "Until then, your recordings are only on this Mac."
         ),
     ])
-    func settingsWithoutAnAccount(device: DeviceFamily, settings: String, catalog: String, afterPurchase: String) {
+    func offerTextNamesTheDevice(device: DeviceFamily, settings: String, catalog: String, afterPurchase: String) {
         #expect(DeviceAccountSection.onlyOnThisDevice(device) == settings)
         #expect(AccountOffer.catalogBody(for: device) == catalog)
         #expect(AfterPurchaseOffer.untilThen(device) == afterPurchase)
+    }
+
+    /// With no account, Settings holds the ways to an account, the plan, and Import and Export.
+    @Test func settingsWithoutAnAccount() {
+        #expect(
+            SettingsRoot.groups(isDevice: true, hasStore: true) == [.deviceAccount, .plan, .stats, .pages])
+        #expect(SettingsRoot.groups(isDevice: false, hasStore: true) == [.accountCard, .stats, .pages])
+        #expect(SettingsCategory.allCases.contains(.importExport))
+        #if os(macOS)
+            #expect(MacSettingsTabs.Pane.account.sections.isSuperset(of: [.plan, .account]))
+            #expect(MacSettingsTabs.Pane.allCases.contains(.importExport))
+        #endif
+    }
+
+    /// The offer counts as shown once per place on the device, however often it draws.
+    @Test func reportsEachPlaceShownOncePerDevice() async throws {
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        let sink = RecordingAnalyticsSink()
+        for _ in 1...2 {
+            await AccountOfferModel(place: .catalogRow, analytics: sink.client, store: store).shown()
+        }
+        await AccountOfferModel(place: .settings, analytics: sink.client, store: store).shown()
+
+        #expect(
+            sink.captures == [
+                .init(name: "account_offer_shown", properties: ["place": .string("catalog_row")]),
+                .init(name: "account_offer_shown", properties: ["place": .string("settings")]),
+            ])
     }
 }

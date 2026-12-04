@@ -18,8 +18,6 @@ struct AfterPurchaseOffer: View {
         "Until then, your recordings are only on this \(device.name)."
     }
 
-    static let offer = AccountOffer(place: .afterPurchase, title: title, body: message)
-
     /// Remembers how many recordings the device holds as the person chooses Not now, so the
     /// Recordings reminder can count on from there.
     static func declined(in store: CrosstuneStore) async throws {
@@ -45,10 +43,11 @@ struct AfterPurchaseOffer: View {
     var body: some View {
         content
             .task {
-                let made = AccountOfferModel(offer: Self.offer, analytics: analytics)
+                let made = AccountOfferModel(
+                    place: .afterPurchase, analytics: analytics, store: store, diagnostics: diagnostics)
                 model = made
                 flow.started = { [made] _ in made.answered(.create) }
-                made.shown()
+                await made.shown()
             }
             .sheet(item: $flow.authMode) { mode in
                 SignInSheet(mode: mode)

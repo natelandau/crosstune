@@ -186,13 +186,13 @@ A role only one platform has is on that platform's page.
 
 ## Shell and placement
 
-| Zone            | Holds                                                 | Never holds            |
-| --------------- | ----------------------------------------------------- | ---------------------- |
-| Title           | What the screen shows                                 | Actions, filters       |
-| Toolbar         | Main action first (Add), then one More menu           | Sort, view options     |
-| Under the title | Action button row, or search field then filter row    | Add, More menu         |
-| List header     | Count leading, sort trailing, directly above the rows | Anything else          |
-| App-wide        | Tabs, Record, now playing, selection bar              | A screen's own actions |
+| Zone            | Holds                                                                                                                | Never holds            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Title           | What the screen shows                                                                                                | Actions, filters       |
+| Toolbar         | Main action first (Add), then one More menu                                                                          | Sort, view options     |
+| Under the title | Action button row, or search field then filter row                                                                   | Add, More menu         |
+| List header     | Count leading, sort trailing, directly above the rows. Beside the count, at most one note on where the rows are kept | Anything else          |
+| App-wide        | Tabs, Record, now playing, selection bar                                                                             | A screen's own actions |
 
 - At most two toolbar buttons. Select is never one.
 - A section's button sits trailing on that section's heading.

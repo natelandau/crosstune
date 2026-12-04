@@ -59,7 +59,10 @@ public enum MetaKey: String, Sendable {
     case afterPurchaseOfferDeclinedAt = "after_purchase_offer_declined_at"
     /// Whether the person answered the Recordings reminder to create an account, which then never
     /// shows again, in the device store only.
-    case recordingsReminderShown = "recordings_reminder_shown"
+    case recordingsReminderAnswered = "recordings_reminder_answered"
+    /// The places, as `account_offer_place` values, whose account offer has already been reported
+    /// as shown, so each place counts once per device, in the device store only.
+    case accountOffersShown = "account_offers_shown"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)

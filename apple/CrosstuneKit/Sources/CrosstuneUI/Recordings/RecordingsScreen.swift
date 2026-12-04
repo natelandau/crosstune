@@ -142,7 +142,7 @@ private struct RecordingsContent: View {
     /// The reminder to create an account, as the list's first row, while it shows.
     @ViewBuilder private var reminderRow: some View {
         if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !selection.isActive {
-            AccountOfferRow(accountOffer: .recordingsReminder) {
+            AccountOfferRow(accountOffer: .recordingsReminder) { _ in
                 AccountOfferRows.save(AccountOfferRows.answerRecordingsReminder, in: store, diagnostics: diagnostics)
             }
             #if os(macOS)
@@ -158,6 +158,28 @@ private struct RecordingsContent: View {
     /// Whether the empty state for an account with no recordings shows over the list.
     private var hasNoRecordingsAtAll: Bool {
         model.hasNoRecordings && model.unfinished.isEmpty
+    }
+
+    /// The empty state as a row under the header rows, so a count and its note above never sit
+    /// under it at large text sizes.
+    @ViewBuilder private func emptyStateRow(_ arrangement: RecordingArrangement?) -> some View {
+        if hasNoRecordingsAtAll || model.showsNothingMatches(arrangement) {
+            Group {
+                if hasNoRecordingsAtAll {
+                    ContentUnavailableView {
+                        Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)
+                    } description: {
+                        Text(RecordingsScreen.emptyHint)
+                    }
+                } else {
+                    ContentUnavailableView(RecordingsListText.nothingMatches, systemImage: "magnifyingglass")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, spacing(48))
+            .plainListRow()
+            .selectionDisabled()
+        }
     }
 
     /// With no recordings only a limited account has a count to show: the places it has.
@@ -243,27 +265,13 @@ private struct RecordingsContent: View {
                     }
                 }
             #endif
+            emptyStateRow(arrangement)
         }
         #if os(iOS)
             .listStyle(.plain)
             .pageBackground()
             .accentSelectionTint()
         #endif
-        .overlay {
-            Group {
-                if hasNoRecordingsAtAll {
-                    ContentUnavailableView {
-                        Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)
-                    } description: {
-                        Text(RecordingsScreen.emptyHint)
-                    }
-                } else if model.showsNothingMatches(arrangement) {
-                    ContentUnavailableView(RecordingsListText.nothingMatches, systemImage: "magnifyingglass")
-                }
-            }
-            // A set source's capsule above stays pressable.
-            .allowsHitTesting(false)
-        }
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.
             .overlay {

@@ -31,11 +31,11 @@ import Testing
         #expect(written == 0)
     }
 
-    @Test func reportsOneShownAndOneAnswer() {
-        let model = AccountOfferModel(offer: .saveAudio, analytics: sink.client)
+    @Test func reportsOneShownAndOneAnswer() async {
+        let model = AccountOfferModel(place: .saveAudio, analytics: sink.client, store: nil)
 
-        model.shown()
-        model.shown()
+        await model.shown()
+        await model.shown()
         model.answered(.notNow)
         model.answered(.dismissed)
 

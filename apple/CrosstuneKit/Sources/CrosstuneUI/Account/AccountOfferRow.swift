@@ -22,9 +22,11 @@ struct AccountOfferRows: Equatable, Sendable {
     var afterPurchaseDeclinedAt: Int?
     var recordingsReminderAnswered = false
 
-    /// Whether the catalog shows its row: from the tenth tune until the person chooses Not now.
-    var showsCatalogOffer: Bool {
+    /// Whether the catalog shows its row: from the tenth tune until the person chooses Not now,
+    /// and never over the results of a search.
+    func showsCatalogOffer(query: String) -> Bool {
         !catalogOfferAnswered && tunes >= Self.catalogTuneCount
+            && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether Recordings shows the reminder: for a subscriber, from the fifth recording past
@@ -40,7 +42,7 @@ struct AccountOfferRows: Equatable, Sendable {
             recordings: try Recording.liveCount(db),
             catalogOfferAnswered: try MetaKey.catalogOfferAnswered.value(in: db, as: Bool.self) ?? false,
             afterPurchaseDeclinedAt: try MetaKey.afterPurchaseOfferDeclinedAt.value(in: db, as: Int.self),
-            recordingsReminderAnswered: try MetaKey.recordingsReminderShown.value(in: db, as: Bool.self) ?? false)
+            recordingsReminderAnswered: try MetaKey.recordingsReminderAnswered.value(in: db, as: Bool.self) ?? false)
     }
 
     /// The rows' state as the device store changes, nil for an account's store, which offers none.
@@ -56,7 +58,7 @@ struct AccountOfferRows: Equatable, Sendable {
 
     /// Keeps the Recordings reminder away for good.
     static func answerRecordingsReminder(in store: CrosstuneStore) async throws {
-        try await store.setMeta(.recordingsReminderShown, to: true)
+        try await store.setMeta(.recordingsReminderAnswered, to: true)
     }
 
     /// Runs `answer` on `store` from a view's button, reporting a failure rather than dropping it.
@@ -76,13 +78,16 @@ struct AccountOfferRows: Equatable, Sendable {
 }
 
 /// An account offer as a row of a list, never a pop-up: its title and body over Create account
-/// and Not now. Create account opens the sign-up; the caller decides what Not now keeps away.
+/// and Not now. Create account opens the sign-up; the caller decides which answer keeps it away.
 struct AccountOfferRow: View {
     let accountOffer: AccountOffer
-    /// Runs on Not now, after the answer is reported.
-    let notNow: () -> Void
+    /// Runs on Not now, and on Create account once the sign-up closes, so the row stays put while
+    /// the sign-up it presents is open.
+    let answered: (AccountOfferAnswer) -> Void
 
     @Environment(\.analytics) private var analytics
+    @Environment(\.store) private var store
+    @Environment(\.diagnostics) private var diagnostics
     @State private var model: AccountOfferModel?
     @State private var showsSignUp = false
 
@@ -105,7 +110,7 @@ struct AccountOfferRow: View {
                 .buttonStyle(.filled)
                 Button(AccountOffer.notNow) {
                     model?.answered(.notNow)
-                    notNow()
+                    answered(.notNow)
                 }
                 .buttonStyle(.tinted)
             }
@@ -114,10 +119,11 @@ struct AccountOfferRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: .rect(cornerRadius: PageStyle.surfaceRadius))
         .task(id: accountOffer.place) {
-            let made = AccountOfferModel(offer: accountOffer, analytics: analytics)
+            let made = AccountOfferModel(
+                place: accountOffer.place, analytics: analytics, store: store, diagnostics: diagnostics)
             model = made
-            made.shown()
+            await made.shown()
         }
-        .sheet(isPresented: $showsSignUp) { SignInSheet(mode: .signUp) }
+        .sheet(isPresented: $showsSignUp, onDismiss: { answered(.create) }, content: { SignInSheet(mode: .signUp) })
     }
 }

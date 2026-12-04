@@ -1,5 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
+import CrosstuneDiagnostics
+import CrosstuneStore
 import CrosstuneVocabulary
 import Observation
 import SwiftUI
@@ -58,25 +60,51 @@ struct AccountOffer: Identifiable, Equatable {
         place: .recordingsReminder, title: recordingsTitle, body: syncBody)
 }
 
-/// Reports to analytics that an offer appeared and how it was answered, once each.
+/// Reports to analytics that an offer appeared and how it was answered. An offer counts as shown
+/// once per place on the device, however often it draws, so the funnel counts people, not visits.
 @MainActor
 @Observable
 final class AccountOfferModel {
-    let offer: AccountOffer
+    let place: AccountOfferPlace
     private let analytics: AnalyticsClient
+    private let store: CrosstuneStore?
+    private let diagnostics: DiagnosticsClient
     @ObservationIgnored private var hasShown = false
     @ObservationIgnored private var hasAnswered = false
 
-    init(offer: AccountOffer, analytics: AnalyticsClient) {
-        self.offer = offer
+    /// - Parameter store: The device store, which remembers the places already shown. Nil
+    ///   remembers them for this model only.
+    init(
+        place: AccountOfferPlace, analytics: AnalyticsClient, store: CrosstuneStore?,
+        diagnostics: DiagnosticsClient = .noop
+    ) {
+        self.place = place
         self.analytics = analytics
+        self.store = store
+        self.diagnostics = diagnostics
     }
 
-    /// Sends `account_offer_shown`, the first time only.
-    func shown() {
+    /// Sends `account_offer_shown`, the first time this place shows on the device only.
+    func shown() async {
         guard !hasShown else { return }
         hasShown = true
-        analytics.send(.accountOfferShown(place: offer.place))
+        if let store, store.isDevice {
+            let place = place
+            do {
+                let isFirst = try await store.write { writer in
+                    var places = try writer.meta(.accountOffersShown, as: [String].self) ?? []
+                    guard !places.contains(place.rawValue) else { return false }
+                    places.append(place.rawValue)
+                    try writer.setMeta(.accountOffersShown, to: places)
+                    return true
+                }
+                guard isFirst else { return }
+            } catch {
+                diagnostics.report(error, area: .account)
+                return
+            }
+        }
+        analytics.send(.accountOfferShown(place: place))
     }
 
     /// Sends `account_offer_answered` for the first answer only. A swipe or close that chose
@@ -84,7 +112,7 @@ final class AccountOfferModel {
     func answered(_ answer: AccountOfferAnswer) {
         guard !hasAnswered else { return }
         hasAnswered = true
-        analytics.send(.accountOfferAnswered(place: offer.place, answer: answer))
+        analytics.send(.accountOfferAnswered(place: place, answer: answer))
     }
 }
 
@@ -96,14 +124,17 @@ struct AccountOfferSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.analytics) private var analytics
+    @Environment(\.store) private var store
+    @Environment(\.diagnostics) private var diagnostics
     @State private var model: AccountOfferModel?
 
     var body: some View {
         content
             .task {
-                let made = AccountOfferModel(offer: accountOffer, analytics: analytics)
+                let made = AccountOfferModel(
+                    place: accountOffer.place, analytics: analytics, store: store, diagnostics: diagnostics)
                 model = made
-                made.shown()
+                await made.shown()
             }
             // A swipe down or a close that chose neither button.
             .onDisappear { model?.answered(.dismissed) }

@@ -382,8 +382,9 @@ private struct CatalogContent: View {
                     .padding(.top, spacing(48))
                     .plainListRow()
             }
-            if offerRows?.value?.showsCatalogOffer == true, !selection.isActive {
-                AccountOfferRow(accountOffer: .catalogRow(for: .current)) {
+            if offerRows?.value?.showsCatalogOffer(query: model.query) == true, !selection.isActive {
+                AccountOfferRow(accountOffer: .catalogRow(for: .current)) { answer in
+                    guard answer == .notNow else { return }
                     AccountOfferRows.save(AccountOfferRows.answerCatalogOffer, in: store, diagnostics: diagnostics)
                 }
                 #if os(macOS)

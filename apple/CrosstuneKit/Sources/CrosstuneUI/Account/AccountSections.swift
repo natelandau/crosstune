@@ -1,5 +1,6 @@
 import CrosstuneAuth
 import CrosstuneDesign
+import CrosstuneDiagnostics
 import CrosstuneStore
 import CrosstuneVocabulary
 import OSLog
@@ -269,19 +270,19 @@ struct DeviceAccountSection: View {
         "Your tunes are only on this \(device.name)."
     }
 
-    static let offer = AccountOffer(
-        place: .settings, title: createAccount, body: onlyOnThisDevice(.current))
-
     @Environment(\.analytics) private var analytics
+    @Environment(\.store) private var store
+    @Environment(\.diagnostics) private var diagnostics
     @State private var model: AccountOfferModel?
     @State private var authMode: AuthMode?
 
     var body: some View {
         content
             .task {
-                let made = AccountOfferModel(offer: Self.offer, analytics: analytics)
+                let made = AccountOfferModel(
+                    place: .settings, analytics: analytics, store: store, diagnostics: diagnostics)
                 model = made
-                made.shown()
+                await made.shown()
             }
             .sheet(item: $authMode) { SignInSheet(mode: $0) }
     }
