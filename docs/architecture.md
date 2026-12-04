@@ -403,16 +403,12 @@
   before a free feature or a purchase (`product.md`, Constraints).
 - Without an account, no location, link, or catalog data leaves the
   device. The only API request is the public search (Links and playback).
-- Without an account, the Apple app holds the server's file limits and
-  the free recording limit as built-in values, used until the server
-  sends its own. It refuses a file the server would refuse, so every file
-  can move to an account later.
-- Sign-in never loses device data. Cancel sign-in leaves the device
-  catalog as it was.
-- Sign-out refuses while unsent changes (other than history) or
-  unuploaded files remain. One exception: recordings and scans the plan
-  has no room for. The app names how many it deletes, offers export, and
-  asks again.
+- Without an account, the Apple app refuses a file the server would
+  refuse, so every file can move to an account later.
+- Sign-in never loses device data.
+- Sign-out deletes the account's local database. It refuses while unsent
+  changes (other than history) or unuploaded files remain, except
+  recordings and scans the plan has no room for.
 - The API verifies Clerk tokens offline against the issuer's cached JWKS.
   Only session tokens pass.
 - A failed JWKS fetch for an uncached key, or for cached keys past their
