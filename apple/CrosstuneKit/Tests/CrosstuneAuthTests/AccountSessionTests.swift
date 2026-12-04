@@ -607,7 +607,8 @@ struct ClerkFailed: Error {}
             }
         }
 
-        #expect(log.steps == ["sync"])
+        // Checked once, after the sync stops, so a refusal reports once; the sync then resumes.
+        #expect(log.steps == ["sync", "stop", "stopped", "resume"])
         #expect(folderExists)
     }
 

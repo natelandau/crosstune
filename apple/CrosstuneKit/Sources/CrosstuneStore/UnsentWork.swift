@@ -14,10 +14,19 @@ public enum UnsentWork: Sendable, Equatable {
     /// The first kind the store holds, nil with none. Files come first: a file can wait for room with
     /// its queued row, and only its message says how to make that wait end. Plan leftovers come
     /// last, since any other unsent work keeps the store either way.
+    ///
+    /// A file whose row came from the device catalog and that the server refuses never uploads, so
+    /// it does not count: the device catalog keeps it.
     static func first(in db: Database) throws -> UnsentWork? {
         let held = try StoreWriter.localOnlyRows(in: db)
+        let refusedCopies = try String.fetchSet(
+            db,
+            CopiedRow.filter(
+                CopiedRow.CodingKeys.refusedReason != nil
+                    && [SyncTable.recordings.rawValue, SyncTable.scans.rawValue].contains(CopiedRow.CodingKeys.table)
+            ).select(CopiedRow.CodingKeys.accountID))
 
-        let unsentRecordings = try RecordingFile.notUploadedIDs(db)
+        let unsentRecordings = try RecordingFile.notUploadedIDs(db).subtracting(refusedCopies)
         let blockedRecordings = try String.fetchSet(
             db,
             RecordingFile.filter(CodingKey.localState == LocalFileState.blockedQuota).select(CodingKey.id))
@@ -25,7 +34,7 @@ public enum UnsentWork: Sendable, Equatable {
         let recordingLeftovers = heldRecordings.union(unsentRecordings.intersection(blockedRecordings))
         if !unsentRecordings.isSubset(of: recordingLeftovers) { return .recordings }
 
-        let unsentScans = try ScanFile.notUploadedIDs(db)
+        let unsentScans = try ScanFile.notUploadedIDs(db).subtracting(refusedCopies)
         let refusedScans = try String.fetchSet(
             db,
             ScanFile.filter(ScanFile.CodingKeys.error == ScanFile.storageFullError).select(ScanFile.CodingKeys.scanID))

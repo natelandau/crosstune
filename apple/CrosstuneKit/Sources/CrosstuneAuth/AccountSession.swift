@@ -1069,7 +1069,7 @@ public final class AccountSession {
     /// `leftovers` are the plan leftovers the person agreed to lose, nil when none was asked about.
     /// `refuseUnsettledCopy` throws while a copy of the device catalog into the account still sends
     /// or uploads what it gave the account: deleting the account's catalog would send those rows a
-    /// second time when the copy continues.
+    /// second time when the copy continues. It runs once, after sync stops, since it can report.
     static func leave(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
         diagnostics: DiagnosticsClient = .noop, leftovers: PlanLeftovers? = nil, settle: () async -> Void = {},
@@ -1083,7 +1083,6 @@ public final class AccountSession {
         if let store {
             await sync?.sync()
             try await refuseUnsent(in: store, allowing: leftovers)
-            try await refuseUnsettledCopy()
         }
         // Stopped, no trigger can start a sync against the folder being deleted.
         await sync?.stop()

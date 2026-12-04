@@ -168,14 +168,25 @@ private final class AppLog {
     /// The device catalog with one tune, as a person who chose Start left it.
     /// - Parameter isRecording: Whether a recording is still being captured, which keeps the copy
     ///   from settling.
-    func makeDeviceCatalog(boundTo boundUserID: String? = nil, bought: Bool = false, isRecording: Bool = false)
-        async throws
-    {
+    /// - Parameter hasRecording: Whether the catalog holds a finished recording, not yet uploaded.
+    func makeDeviceCatalog(
+        boundTo boundUserID: String? = nil, bought: Bool = false, isRecording: Bool = false,
+        hasRecording: Bool = false
+    ) async throws {
         let device = try root.open(CrosstuneStore.deviceStoreID)
         try await device.write { writer in
             try writer.put(Tune(id: "device-tune", createdAt: noon, title: "Cluck Old Hen"))
             try writer.put(UserTune(id: "device-user-tune", createdAt: noon, tuneID: "device-tune", status: "learning"))
             if isRecording { try RecordingFile(id: "device-recording", localState: .capturing).insert(writer.db) }
+            if hasRecording {
+                try writer.put(Recording(id: "device-recording", createdAt: noon, tuneID: nil, source: "microphone"))
+                try RecordingFile(
+                    id: "device-recording", localState: .captured, fileName: "device-recording.m4a", bytes: 5
+                ).insert(writer.db)
+            }
+        }
+        if hasRecording {
+            try Data("audio".utf8).write(to: device.audioFolder.appending(path: "device-recording.m4a"))
         }
         if let boundUserID { try await device.setMeta(.deviceCatalogBoundUser, to: boundUserID) }
         if bought { try await device.setMeta(.boughtWithoutAccount, to: true) }
@@ -480,11 +491,11 @@ private final class AppLog {
         #expect(deviceFolderExists())
     }
 
-    /// A row the server refuses for good never settles the copy, and nothing the person does
-    /// changes that, so it never holds them in. The device catalog keeps the row.
-    @Test func aRefusedCopiedRowAllowsSignOut() async throws {
-        try await makeDeviceCatalog(boundTo: accountUserID)
-        server.refusedIDs = ["device-user-tune"]
+    /// A row the server refuses for good never settles the copy, and its file never uploads.
+    /// Nothing the person does changes that, so neither holds them in. The device catalog keeps both.
+    @Test func aRefusedCopiedRecordingAllowsSignOut() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID, hasRecording: true)
+        server.refusedIDs = ["device-recording"]
         let session = launchSignedIn()
         try await eventually { session.deviceCopy?.hasCopied == true }
         await session.syncNow()

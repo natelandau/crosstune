@@ -284,6 +284,36 @@ private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
     #expect(acceptedRecordings(5).allSatisfy { playing.plays($0.id) })
 }
 
+/// A copied recording the server refuses never uploads, and the device catalog keeps it, so its
+/// file holds up neither sign-out nor the copy. One the server took still waits for its upload.
+@Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func aRefusedCopiedRecordingIsNotUnsentWork(isRefused: Bool) async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    let id = "device-recording"
+    try await device.write { writer in
+        try writer.put(Recording(id: id, createdAt: noon, tuneID: nil, source: "microphone"), at: noon)
+        try RecordingFile(id: id, localState: .captured, fileName: "\(id).m4a", bytes: 5).insert(writer.db)
+    }
+    try Data("audio".utf8).write(to: device.audioFolder.appending(path: "\(id).m4a"))
+
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
+    let sent = try await account.pendingChanges(limit: 100, recordingLimit: 5)
+    try await account.write { writer in
+        try writer.applyPushResults(
+            sent: sent,
+            results: sent.map { entry in
+                isRefused && entry.rowID == id
+                    ? PushResult(table: entry.tableName, id: entry.rowID, status: .invalid, reason: "invalid row")
+                    : PushResult(table: entry.tableName, id: entry.rowID, status: .applied)
+            })
+    }
+
+    #expect(try await account.unsentWork() == (isRefused ? nil : .recordings))
+    #expect(try await CatalogCopy.hasWorkUnderWay(in: account) == !isRefused)
+}
+
 @Test(.timeLimit(.minutes(1))) func rowOwnedByAnotherAccountGetsANewID() async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)
