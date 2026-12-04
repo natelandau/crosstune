@@ -228,7 +228,7 @@ public final class AccountSession {
 
     private let services: SessionServices
     private let remembered: RememberedUser
-    private let storeRoot: URL
+    let storeRoot: URL
     private let apiOrigin: URL
     private let clientVersion: String
     private let storageOrigin: URL?
@@ -263,7 +263,7 @@ public final class AccountSession {
     @ObservationIgnored private let analytics: AnalyticsClient
     @ObservationIgnored private let diagnostics: DiagnosticsClient
     @ObservationIgnored private var identity: AnalyticsIdentity
-    @ObservationIgnored private let storeOpened: @MainActor (CrosstuneStore) async -> Void
+    @ObservationIgnored let storeOpened: @MainActor (CrosstuneStore) async -> Void
     @ObservationIgnored private let uploads: any RecordingUploadTransport
     @ObservationIgnored private let holdBackgroundTime: BackgroundTimeHolder
 
@@ -280,8 +280,9 @@ public final class AccountSession {
     ///   - uploads: Sends recording uploads as tasks that outlive the app.
     ///   - holdBackgroundTime: Keeps the app running while a sync or upload run that is in flight
     ///     in the background finishes.
-    ///   - storeOpened: Work to start each time a user's store opens. It runs in the background, and
-    ///     nothing waits for it.
+    ///   - storeOpened: Work to start each time a user's store opens, and each time a sign-in opens
+    ///     the device catalog to copy it. The session's store runs it in the background, and the
+    ///     copy waits for it.
     public convenience init(
         publishableKey: String, apiOrigin: URL, clientVersion: String, storageOrigin: URL? = nil,
         remembered: RememberedUser = RememberedUser(), storeRoot: URL = CrosstuneStore.defaultRoot,
@@ -626,9 +627,10 @@ public final class AccountSession {
 
     /// Called by the API client when the API refuses the session of `userID` twice. A late refusal of
     /// a user who left asks nothing of the one who is open.
-    private func sessionRejected(_ userID: String) {
+    func sessionRejected(_ userID: String) {
         guard case .signedIn(userID, _) = phase else { return }
         needsSignIn = true
+        stopWaitingForFirstPullIfBlocked()
     }
 
     /// Called by the API client when the API refuses this build. Asks for the update once and
@@ -636,6 +638,7 @@ public final class AccountSession {
     /// another request.
     func updateRequiredByServer() {
         if updatePrompt.refused(at: Date()) { connectivityChanged() }
+        stopWaitingForFirstPullIfBlocked()
     }
 
     /// Shows the prompt to update.
@@ -934,16 +937,23 @@ public final class AccountSession {
     /// The person ends with the account even when Clerk fails, unless another user's sign-in, which
     /// ends it, came first.
     private func endDeletedSession(of person: LeavingPerson) async throws {
-        defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
         guard !isAnotherUserSignedIn(than: person.userID) else {
+            defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
             try await services.account.signOut()
             return
         }
         // Before Clerk lets go, so the app opens on the welcome screen, where the notice shows.
-        // Someone who signed in meanwhile keeps the choice for their own session.
         let wasStartedWithoutAccount = startedWithoutAccount
         startedWithoutAccount = false
-        defer { if isAnotherUserSignedIn(than: person.userID) { startedWithoutAccount = wasStartedWithoutAccount } }
+        defer {
+            // Read once after the wait, so the person and the choice follow the same answer.
+            // Someone who signed in meanwhile keeps the choice for their own session.
+            if isAnotherUserSignedIn(than: person.userID) {
+                startedWithoutAccount = wasStartedWithoutAccount
+            } else {
+                person.isEnded = true
+            }
+        }
         try await services.account.signOut()
     }
 
@@ -971,12 +981,9 @@ public final class AccountSession {
     ///
     /// `unbind` is the hold from ``holdDeviceCatalogForDeletion(of:)``, released here to unbind.
     private func finishLeaving(deleted userID: String, unbind: (Bool) -> Void) {
-        // The copy's catalog goes to the unbind, which writes through it and closes it.
-        if let copy = deviceCopy, copy.accountUserID == userID {
-            deviceCopy = nil
-            deviceSignIn = nil
-        }
         unbind(true)
+        // Its close waits for the unbind, which writes through the copy's open catalog.
+        if deviceCopy?.accountUserID == userID { endDeviceCopy() }
         guard !isAnotherUserSignedIn(than: userID) else {
             if store?.userID == userID { closeStore() }
             return
@@ -1060,9 +1067,9 @@ public final class AccountSession {
     /// check that fails then still keeps the folder, but is no failure to report.
     ///
     /// `leftovers` are the plan leftovers the person agreed to lose, nil when none was asked about.
-    /// `refuseUnsettledCopy` throws while a copy of the device catalog into the account has not
-    /// settled: the account's catalog holds what the copy gave it, and deleting it would send those
-    /// rows a second time when the copy continues.
+    /// `refuseUnsettledCopy` throws while a copy of the device catalog into the account still sends
+    /// or uploads what it gave the account: deleting the account's catalog would send those rows a
+    /// second time when the copy continues.
     static func leave(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
         diagnostics: DiagnosticsClient = .noop, leftovers: PlanLeftovers? = nil, settle: () async -> Void = {},
@@ -1245,12 +1252,13 @@ public final class AccountSession {
             guard isDeleted else { return }
             if let copy {
                 await copy.work?.value
+                // The copy's close work closes it, after this.
                 if let device = copy.device {
                     await Self.unbind(device, from: userID, diagnostics: diagnostics)
-                    try? device.close()
                     return
                 }
             }
+            // Finds no catalog when the copy finished meanwhile and deleted it.
             await Self.unbindDeviceCatalog(from: userID, root: root, diagnostics: diagnostics)
         }
         closing[deviceID] = task
@@ -1372,6 +1380,7 @@ public final class AccountSession {
                 storeFailure = .couldNotOpen(
                     "Could not open this device's copy of your tunes: \(error.localizedDescription)")
             }
+            stopWaitingForFirstPullIfBlocked()
         }
         opens[userID] = (number, task)
     }

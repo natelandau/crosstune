@@ -1,4 +1,5 @@
 import CrosstuneAPI
+import CrosstuneRecording
 import CrosstuneStore
 import CrosstuneSync
 @_spi(Testing) import CrosstuneTestSupport
@@ -58,6 +59,8 @@ private struct RequestFailed: Error {}
 private final class AccountServer: SyncAPI {
     var failsPulls = false
     var failsPushes = false
+    /// The rows the server refuses for good, as it refuses a row it finds invalid.
+    var refusedIDs: Set<String> = []
     private(set) var pulls = 0
     private(set) var pushes = 0
 
@@ -65,6 +68,9 @@ private final class AccountServer: SyncAPI {
         if failsPushes { throw RequestFailed() }
         pushes += 1
         return changes.map { change in
+            if refusedIDs.contains(change.id) {
+                return PushResult(table: change.table, id: change.id, status: .invalid, reason: "invalid row", row: nil)
+            }
             var row = change.data
             row?["id"] = .string(change.id)
             row?["updated_at"] = .string(change.updatedAt.iso)
@@ -127,7 +133,8 @@ private final class AppLog {
     private let log = AppLog()
     private let uploads = HookedUploads()
 
-    func launch() -> AccountSession {
+    /// - Parameter recover: Work to run on each store as it opens, as the app recovers captures.
+    func launch(recover: @escaping @MainActor (CrosstuneStore) async -> Void = { _ in }) -> AccountSession {
         let (server, log) = (server, log)
         let session = AccountSession(
             services: SessionServices(
@@ -138,6 +145,7 @@ private final class AppLog {
             diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: uploads,
             holdBackgroundTime: NoBackgroundTimeHold.holder,
             storeOpened: { store in
+                await recover(store)
                 guard store.isDevice else { return }
                 let bound = try? await store.meta(.deviceCatalogBoundUser, as: String.self)
                 log.bindingsAtOpen.append(bound ?? "unbound")
@@ -459,7 +467,8 @@ private final class AppLog {
 
     /// The account's catalog holds what the copy gave it, which a later run would send again.
     @Test func anUnsettledCopyBlocksSignOut() async throws {
-        try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
+        try await makeDeviceCatalog(boundTo: accountUserID)
+        server.failsPushes = true
         let session = try await signIn()
         try await eventually { session.deviceCopy?.hasCopied == true }
         await session.syncNow()
@@ -471,10 +480,65 @@ private final class AppLog {
         #expect(deviceFolderExists())
     }
 
+    /// A row the server refuses for good never settles the copy, and nothing the person does
+    /// changes that, so it never holds them in. The device catalog keeps the row.
+    @Test func aRefusedCopiedRowAllowsSignOut() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID)
+        server.refusedIDs = ["device-user-tune"]
+        let session = launchSignedIn()
+        try await eventually { session.deviceCopy?.hasCopied == true }
+        await session.syncNow()
+        #expect(deviceFolderExists())
+
+        try await session.signOut()
+
+        #expect(session.phase == .signedOut)
+        #expect(!accountFolderExists())
+        let device = try deviceCatalog()
+        #expect(device.tunes == 1)
+        #expect(device.boundUserID == accountUserID)
+    }
+
+    /// A capture a crash cut short in the device catalog is finished before the copy reads it, so
+    /// the copy settles.
+    @Test func aLeftoverCaptureInTheDeviceCatalogIsRecoveredWhenTheCopyOpensIt() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
+
+        let session = launchSignedIn(recover: { await Recorder.recoverLeftoverCaptures(in: $0) })
+        try await eventually { session.deviceCopy?.hasCopied == true }
+        await session.syncNow()
+
+        try await eventually { !deviceFolderExists() }
+    }
+
+    /// A first pull that cannot land never leaves the person waiting: the account's catalog shows
+    /// with the update or sign-in prompt, and the device catalog stays as it was.
+    @Test(arguments: [true, false])
+    func aBlockedFirstPullStopsTheWait(updateRequired: Bool) async throws {
+        try await makeDeviceCatalog()
+        server.failsPulls = true
+        let session = try await signIn()
+        try await eventually { server.pulls > 0 && session.deviceSignIn == .pulling }
+
+        if updateRequired {
+            session.updateRequiredByServer()
+        } else {
+            session.sessionRejected(accountUserID)
+        }
+
+        #expect(session.deviceSignIn == nil)
+        #expect(try await liveTuneIDs(try #require(session.store)).isEmpty)
+        server.failsPulls = false
+        await session.syncNow()
+        await session.deviceCopy?.work?.value
+        #expect(try await liveTuneIDs(try #require(session.store)).isEmpty)
+        #expect(try await session.deviceCopy?.device?.meta(.deviceCatalogBoundUser, as: String.self) == nil)
+    }
+
     /// Opens on the account, with Clerk already holding it, as a relaunch does.
-    func launchSignedIn() -> AccountSession {
+    func launchSignedIn(recover: @escaping @MainActor (CrosstuneStore) async -> Void = { _ in }) -> AccountSession {
         clerk.user = ClerkAccountUser(id: accountUserID, createdAt: .distantPast)
-        let session = launch()
+        let session = launch(recover: recover)
         session.clerkUserChanged()
         session.phaseChanged()
         return session
@@ -542,7 +606,8 @@ private final class AppLog {
         await session.accountDeletedElsewhere(accountUserID)
 
         try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
-        #expect(log.bindingsAtOpen.last == "unbound")
+        // The session's open reports in the background, after the copy's open reported the binding.
+        try await eventually { log.bindingsAtOpen.last == "unbound" }
         #expect(try await liveTuneIDs(try #require(session.store)) == ["device-tune"])
     }
 }

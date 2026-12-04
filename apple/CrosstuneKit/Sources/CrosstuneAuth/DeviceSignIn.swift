@@ -36,7 +36,7 @@ public enum DeviceSignInStep: Equatable, Sendable {
 @MainActor
 final class DeviceCopy {
     let accountUserID: String
-    /// Nil until it opens.
+    /// Nil until it opens, and again once the copy finished and deleted the catalog.
     var device: CrosstuneStore?
     /// Whether the device catalog belongs to this account's copy, so the copy runs without asking.
     var isBound = false
@@ -149,7 +149,10 @@ extension AccountSession {
         }
         let copy = DeviceCopy(accountUserID: userID)
         deviceCopy = copy
-        deviceSignIn = .opening
+        // A copy bound to this account continues without asking, so the account's catalog shows
+        // at once rather than nothing while the catalog opens. An unreadable binding counts as
+        // unbound here; opening the catalog reports it.
+        if (try? DeviceCatalog.boundUser(root: storeRoot)) != userID { deviceSignIn = .opening }
         // The device catalog's own store may still be closing from the device phase.
         let earlier = storeWork(for: CrosstuneStore.deviceStoreID)
         copy.enqueue { [weak self] in
@@ -159,10 +162,14 @@ extension AccountSession {
     }
 
     /// Throws ``AccountSession/LeaveError/unsyncedChanges`` while the device catalog is bound to
-    /// `userID`'s account and the server has not accepted everything the copy gave it. Waits for the
-    /// copy's steps under way first, so it judges where the copy stands. With no copy open, as for
-    /// a catalog that failed to open, the binding on disk decides. A binding that cannot be read
-    /// is reported and does not refuse.
+    /// `userID`'s account and the account's store still sends or uploads something the copy gave
+    /// it. Waits for the copy's steps under way first, so it judges where the copy stands. With no
+    /// copy open, as for a catalog that failed to open, the binding on disk decides. A binding that
+    /// cannot be read is reported and does not refuse.
+    ///
+    /// A copy that cannot settle with nothing under way, as when the server refuses a copied row,
+    /// is reported and does not refuse: the device catalog keeps those rows and stays bound, and
+    /// refusing would hold the person in with nothing they can do.
     func refuseUnsettledDeviceCopy(into userID: String) async throws {
         guard let copy = deviceCopy, copy.accountUserID == userID else {
             guard deviceCatalogExists else { return }
@@ -181,7 +188,10 @@ extension AccountSession {
         guard deviceCopy === copy, copy.isBound, let device = copy.device, let account = store,
             account.userID == userID
         else { return }
-        if try await !CatalogCopy.isSettled(device: device, account: account) { throw LeaveError.unsyncedChanges }
+        if try await CatalogCopy.hasWorkUnderWay(in: account) { throw LeaveError.unsyncedChanges }
+        if try await !CatalogCopy.isSettled(device: device, account: account) {
+            reportDeviceSignInFailure(CatalogCopy.NotSettled(accountUserID: userID))
+        }
     }
 
     /// Ends the copy once its account is no longer the one signed in, as after Cancel sign-in or
@@ -200,7 +210,8 @@ extension AccountSession {
         copy.enqueue { [weak self] in await self?.advance(copy, account: synced) }
     }
 
-    private func endDeviceCopy() {
+    /// Ends the open copy and closes its catalog through the catalog's close work.
+    func endDeviceCopy() {
         guard let copy = deviceCopy else { return }
         deviceCopy = nil
         deviceSignIn = nil
@@ -218,6 +229,8 @@ extension AccountSession {
             dropDeviceCopy(copy)
             return
         }
+        // Before the copy reads it, so a capture a crash cut short is finished, not left capturing.
+        await storeOpened(device)
         let bound: String?
         do {
             bound = try await device.meta(.deviceCatalogBoundUser, as: String.self)
@@ -237,6 +250,18 @@ extension AccountSession {
         copy.isBound = bound != nil
         // A copy that started continues without asking, beside an account the person already uses.
         deviceSignIn = copy.isBound ? nil : .pulling
+        stopWaitingForFirstPullIfBlocked()
+    }
+
+    /// Stops waiting for the account's first pull while the app needs an update, the person must
+    /// sign in again, or the account's catalog did not open, none of which lets a pull land. The
+    /// account's catalog then shows with that prompt or failure. The device catalog stays unbound
+    /// and as it was, so the next sign-in asks again. Call whenever one of these turns true.
+    func stopWaitingForFirstPullIfBlocked() {
+        guard deviceSignIn == .pulling || deviceSignIn == .opening,
+            updateRequired || needsSignIn || storeFailure != nil
+        else { return }
+        deviceSignIn = nil
     }
 
     private func dropDeviceCopy(_ copy: DeviceCopy) {
@@ -297,6 +322,8 @@ extension AccountSession {
         guard try await CatalogCopy.isSettled(device: device, account: account), deviceCopy === copy else { return }
         deviceCopy = nil
         deviceSignIn = nil
+        // The finish closes it, so nothing else that holds the copy writes through it or closes it.
+        copy.device = nil
         do {
             try await finishDeviceCopy(device: device, account: account)
         } catch {

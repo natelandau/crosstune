@@ -45,6 +45,10 @@ public enum CatalogCopy {
     public struct NotSettled: Error, Equatable, CustomStringConvertible {
         public let accountUserID: String
 
+        public init(accountUserID: String) {
+            self.accountUserID = accountUserID
+        }
+
         public var description: String {
             "expected every copied row and file to be accepted into \(accountUserID)'s account, but some are not"
         }
@@ -120,33 +124,56 @@ public enum CatalogCopy {
             let copied = try CopiedRow.fetchAll(db)
             guard deviceIDs.isSubset(of: copied.map(\.deviceID)), copied.allSatisfy({ $0.refusedReason == nil })
             else { return false }
-            let held = try StoreWriter.localOnlyRows(in: db)
-            let queued = Dictionary(
-                try OutboxEntry.fetchAll(db).map { (StoreWriter.RowKey(table: $0.tableName, id: $0.rowID), $0) },
-                uniquingKeysWith: { first, _ in first })
+            let queued = try queuedEntries(db)
+            guard try !hasWorkUnderWay(db, copied: copied, queued: queued) else { return false }
             for (table, rows) in Dictionary(grouping: copied, by: \.table) {
                 let accepted = try acceptedIDs(db, table: table)
-                for row in rows {
-                    if let entry = queued[StoreWriter.RowKey(table: table, id: row.accountID)] {
-                        let heldRowID = SyncTable.fileTables.contains(table) ? entry.rowID : entry.recordingID
-                        guard entry.op == .upsert, let heldRowID, held.contains(heldRowID) else { return false }
-                    } else if !accepted.contains(row.accountID) {
-                        return false
-                    }
+                for row in rows where queued[StoreWriter.RowKey(table: table, id: row.accountID)] == nil {
+                    guard accepted.contains(row.accountID) else { return false }
                 }
-            }
-            let accountIDs = Set(copied.map(\.accountID))
-            let movedStates: Set<LocalFileState> = [.uploaded, .downloaded, .blockedQuota]
-            for file in try RecordingFile.fetchAll(db) where accountIDs.contains(file.id) {
-                guard movedStates.contains(file.localState) || held.contains(file.id) else { return false }
-            }
-            for file in try ScanFile.fetchAll(db) where accountIDs.contains(file.scanID) {
-                let isMoved =
-                    file.origin == .downloaded || file.error == ScanFile.storageFullError || held.contains(file.scanID)
-                guard isMoved else { return false }
             }
             return true
         }
+    }
+
+    /// Whether the account's store still sends or uploads something the copy gave it: a copied row
+    /// queued to send that the plan does not hold back, or a copied file neither uploaded nor held.
+    /// A row the server refuses, and its file, is not under way, since nothing sends it again.
+    /// Sign-out waits for this, where deleting the device catalog waits for
+    /// ``isSettled(device:account:)``.
+    public static func hasWorkUnderWay(in account: CrosstuneStore) async throws -> Bool {
+        try await account.read { db in
+            try hasWorkUnderWay(db, copied: try CopiedRow.fetchAll(db), queued: try queuedEntries(db))
+        }
+    }
+
+    private static func queuedEntries(_ db: Database) throws -> [StoreWriter.RowKey: OutboxEntry] {
+        Dictionary(
+            try OutboxEntry.fetchAll(db).map { (StoreWriter.RowKey(table: $0.tableName, id: $0.rowID), $0) },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func hasWorkUnderWay(
+        _ db: Database, copied: [CopiedRow], queued: [StoreWriter.RowKey: OutboxEntry]
+    ) throws -> Bool {
+        let held = try StoreWriter.localOnlyRows(in: db)
+        let live = copied.filter { $0.refusedReason == nil }
+        for row in live {
+            guard let entry = queued[StoreWriter.RowKey(table: row.table, id: row.accountID)] else { continue }
+            let heldRowID = SyncTable.fileTables.contains(row.table) ? entry.rowID : entry.recordingID
+            guard entry.op == .upsert, let heldRowID, held.contains(heldRowID) else { return true }
+        }
+        let accountIDs = Set(live.map(\.accountID))
+        let movedStates: Set<LocalFileState> = [.uploaded, .downloaded, .blockedQuota]
+        for file in try RecordingFile.fetchAll(db) where accountIDs.contains(file.id) {
+            guard movedStates.contains(file.localState) || held.contains(file.id) else { return true }
+        }
+        for file in try ScanFile.fetchAll(db) where accountIDs.contains(file.scanID) {
+            let isMoved =
+                file.origin == .downloaded || file.error == ScanFile.storageFullError || held.contains(file.scanID)
+            guard isMoved else { return true }
+        }
+        return false
     }
 
     /// Closes and deletes the device catalog once ``isSettled(device:account:)`` is true, forgets
