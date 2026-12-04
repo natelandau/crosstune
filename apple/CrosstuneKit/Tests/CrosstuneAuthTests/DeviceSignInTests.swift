@@ -355,6 +355,28 @@ private final class AppLog {
         #expect(log.usersLeft.isEmpty)
     }
 
+    @Test func anEditWhileCancelSignInEndsTheSessionKeepsTheAccountCatalog() async throws {
+        try await makeDeviceCatalog()
+        try await makeAccountCatalog()
+        let session = try await signIn()
+        try await eventually {
+            if case .choosing = session.deviceSignIn { return true }
+            return false
+        }
+        let account = try #require(session.store)
+        clerk.holdsSignOut = true
+
+        let cancel = Task { try await session.cancelSignIn() }
+        try await eventually { clerk.isSigningOut }
+        try await account.write { writer in try writer.put(Tune(title: "Sail Away Ladies")) }
+        clerk.finishSignOut()
+        try await cancel.value
+
+        #expect(clerk.user == nil)
+        #expect(accountFolderExists())
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+    }
+
     @Test func deleteFromThisDeviceDeletesTheDeviceCatalog() async throws {
         try await makeDeviceCatalog()
         try await makeAccountCatalog()

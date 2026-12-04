@@ -125,8 +125,6 @@ extension AccountSession {
         // Before any wait, so a pull that lands meanwhile neither copies nor binds the catalog.
         copy.isCancelling = true
         do {
-            // The folder goes with the session, so nothing may be in it that only this device holds.
-            if let account = store, account.userID == userID { try await refuseUnsentWork(in: account) }
             try await returnToDeviceCatalog(from: userID)
         } catch {
             copy.isCancelling = false

@@ -1627,10 +1627,61 @@ extension AccountSession {
     }
 
     /// Ends `userID`'s session, deletes the catalog it pulled on this device, and returns to the
-    /// device catalog, for Cancel sign-in.
+    /// device catalog, for Cancel sign-in. Stops sync and locks writes as a sign-out does, so an edit
+    /// made while the session ends keeps the folder rather than going with it.
     ///
-    /// - Throws: Clerk's error when it could not end the session, with nothing changed.
+    /// - Throws: A ``LeaveError`` when the account's catalog holds work only this device has, and
+    ///   Clerk's error when it could not end the session. Either way nothing changed.
     func returnToDeviceCatalog(from userID: String) async throws {
+        let account = store?.userID == userID ? store : nil
+        let sync = account == nil ? nil : sync
+        var keepsFolder = false
+        // Registered as the sign-out under way, so the account's store stays open until the lock.
+        let task = Task {
+            // Stopped, no trigger can start a sync against the folder being deleted.
+            await sync?.stop()
+            do {
+                // The folder goes with the session, so nothing may be in it that only this device holds.
+                if let account { try await Self.refuseUnsent(in: account) }
+                try await endSessionForDeviceCatalog(of: userID)
+            } catch {
+                sync?.resume()
+                throw error
+            }
+            await sync?.cancelUploads()
+            guard let account else { return }
+            // With writes locked, the store refuses any write still on its way, so the check holds
+            // until the folder goes.
+            do {
+                keepsFolder = try await !account.lockWritesUnlessUnsent()
+            } catch {
+                keepsFolder = true
+                diagnostics.report(FolderCheckFailure(error), area: .account)
+            }
+        }
+        leaving = (userID, task)
+        let result = await task.result
+        if leaving?.task == task { leaving = nil }
+        try result.get()
+        clerkUserChanged()
+        phaseChanged()
+        for work in storeWork(for: userID) { await work.value }
+        // The same account signed in again meanwhile, and its catalog is open again.
+        if case .signedIn(userID, _) = phase { return }
+        Self.removeSessionCaches(removeExports: services.removeExports)
+        if !keepsFolder {
+            do {
+                try CrosstuneStore.delete(userID: userID, root: storeRoot)
+            } catch {
+                // Swept by the next confirmed sign-in, as a folder a sign-out left behind is.
+                diagnostics.report(error, area: .account)
+            }
+        }
+        userLeft?(userID)
+    }
+
+    /// Signs out of Clerk with the app set to return to the device catalog.
+    private func endSessionForDeviceCatalog(of userID: String) async throws {
         let wasStartedWithoutAccount = startedWithoutAccount
         // Before the session ends, so the app goes straight back to the device catalog, never
         // through the welcome screen.
@@ -1644,19 +1695,6 @@ extension AccountSession {
                 throw error
             }
         }
-        clerkUserChanged()
-        phaseChanged()
-        for work in storeWork(for: userID) { await work.value }
-        // The same account signed in again meanwhile, and its catalog is open again.
-        if case .signedIn(userID, _) = phase { return }
-        Self.removeSessionCaches(removeExports: services.removeExports)
-        do {
-            try CrosstuneStore.delete(userID: userID, root: storeRoot)
-        } catch {
-            // Swept by the next confirmed sign-in, as a folder a sign-out left behind is.
-            diagnostics.report(error, area: .account)
-        }
-        userLeft?(userID)
     }
 }
 
