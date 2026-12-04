@@ -1042,9 +1042,10 @@ async def removed_by_tune_delete(session: AsyncSession, recording: Recording) ->
     """Whether a tune's cascade deleted the recording while it still had audio to cut from.
 
     Call this before reviving a deleted recording for a split. The cascade stamps the
-    tune's `deleted_at` on the recording, so equal stamps mean the cascade reached it.
+    tune's `deleted_at` on the recording, so equal stamps mean the latest delete of the tune
+    reached it, and `deleted_with_tune` tells it from a direct delete at the same stamp.
     """
-    if recording.deleted_at is None or recording.tune_id is None:
+    if recording.deleted_at is None or recording.tune_id is None or not recording.deleted_with_tune:
         return False
     if not has_audio_to_cut(recording):
         return False
