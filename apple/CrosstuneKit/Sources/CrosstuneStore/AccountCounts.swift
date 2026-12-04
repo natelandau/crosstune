@@ -20,11 +20,18 @@ extension CrosstuneStore {
     public func accountCounts() async throws -> AccountCounts {
         try await read { db in
             AccountCounts(
-                tunes: try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchCount(db),
+                tunes: try UserTune.liveCount(db),
                 lists: try TuneList.filter(TuneList.CodingKeys.deletedAt == nil).fetchCount(db),
                 recordings: try Recording.liveCount(db)
             )
         }
+    }
+}
+
+extension UserTune {
+    /// How many tunes the catalog keeps, leaving out soft-deleted rows.
+    public static func liveCount(_ db: Database) throws -> Int {
+        try filter(CodingKeys.deletedAt == nil).fetchCount(db)
     }
 }
 
@@ -57,7 +64,7 @@ extension CrosstuneStore {
     public func contentCounts() async throws -> CatalogContentCounts {
         try await read { db in
             CatalogContentCounts(
-                tunes: try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchCount(db),
+                tunes: try UserTune.liveCount(db),
                 recordings: try Recording.liveCount(db),
                 scans: try ScanRecord.filter(ScanRecord.CodingKeys.deletedAt == nil).fetchCount(db)
             )

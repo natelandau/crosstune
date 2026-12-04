@@ -17,7 +17,8 @@ public enum DeviceCatalog {
 
     /// Whether this device holds a device catalog under `root`.
     public static func exists(root: URL = CrosstuneStore.defaultRoot) -> Bool {
-        let folder = root.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+        // The device catalog's ID always passes the folder's check.
+        guard let folder = try? CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root) else { return false }
         return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
     }
 
@@ -30,7 +31,7 @@ public enum DeviceCatalog {
     /// the file without opening the catalog as a store, so it works on a catalog this build cannot
     /// open, such as one a newer build wrote.
     public static func boundUser(root: URL = CrosstuneStore.defaultRoot) throws -> String? {
-        let file = root.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+        let file = try CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root)
             .appending(path: CrosstuneStore.databaseFileName)
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
         var configuration = Configuration()

@@ -38,7 +38,7 @@ struct AccountOfferRows: Equatable, Sendable {
 
     nonisolated static func fetch(_ db: Database) throws -> Self {
         Self(
-            tunes: try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchCount(db),
+            tunes: try UserTune.liveCount(db),
             recordings: try Recording.liveCount(db),
             catalogOfferAnswered: try MetaKey.catalogOfferAnswered.value(in: db, as: Bool.self) ?? false,
             afterPurchaseDeclinedAt: try MetaKey.afterPurchaseOfferDeclinedAt.value(in: db, as: Int.self),

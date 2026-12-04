@@ -38,10 +38,9 @@ public struct AuthMiddleware: ClientMiddleware {
     /// The user every request is for, fixed for the life of the client.
     let userID: String
     let tokens: any TokenProvider
-    let clientVersion: String
+    let version: ClientVersionHeaders
     let onUnauthorized: @Sendable () async -> Void
     let onAccountDeleted: @Sendable () async -> Void
-    let onUpdateRequired: @Sendable () async -> Void
 
     /// The platform the API compares the client version against.
     #if os(macOS)
@@ -60,10 +59,9 @@ public struct AuthMiddleware: ClientMiddleware {
     ) {
         self.userID = userID
         self.tokens = tokens
-        self.clientVersion = clientVersion
+        version = ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)
         self.onUnauthorized = onUnauthorized
         self.onAccountDeleted = onAccountDeleted
-        self.onUpdateRequired = onUpdateRequired
     }
 
     public func intercept(
@@ -74,7 +72,7 @@ public struct AuthMiddleware: ClientMiddleware {
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let sent = try await send(request, body: body, baseURL: baseURL, refresh: false, next: next)
-        if await reportsUpdateRequired(sent) { return sent }
+        if await version.reportsUpdateRequired(sent) { return sent }
         guard sent.0.status == .unauthorized else { return sent }
         let first = await Self.readingProblem(sent)
         if first.accountDeleted {
@@ -88,7 +86,7 @@ public struct AuthMiddleware: ClientMiddleware {
             return first.response
         }
         let resent = try await send(request, body: body, baseURL: baseURL, refresh: true, next: next)
-        if await reportsUpdateRequired(resent) { return resent }
+        if await version.reportsUpdateRequired(resent) { return resent }
         guard resent.0.status == .unauthorized else { return resent }
         let second = await Self.readingProblem(resent)
         if second.accountDeleted {
@@ -123,13 +121,6 @@ public struct AuthMiddleware: ClientMiddleware {
         return ((response.0, HTTPBody(data)), problem?.type == accountDeletedProblem)
     }
 
-    /// Runs `onUpdateRequired` for a 426, which the caller hands on as it is.
-    private func reportsUpdateRequired(_ response: (HTTPResponse, HTTPBody?)) async -> Bool {
-        guard response.0.status == .upgradeRequired else { return false }
-        await onUpdateRequired()
-        return true
-    }
-
     private func send(
         _ request: HTTPRequest,
         body: HTTPBody?,
@@ -140,16 +131,36 @@ public struct AuthMiddleware: ClientMiddleware {
         guard let token = try await tokens.token(refresh: refresh), SessionToken.subject(of: token) == userID else {
             throw NotSignedIn()
         }
-        var signed = request
+        var signed = version.stamped(request)
         signed.headerFields[.authorization] = "Bearer \(token)"
-        signed.headerFields[.clientVersion] = clientVersion
-        signed.headerFields[.clientPlatform] = Self.platform
         return try await next(signed, body, baseURL)
     }
 }
 
 private struct ProblemType: Decodable {
     let type: String?
+}
+
+/// The client version and platform every request carries, and the report of a 426, which means
+/// the API no longer accepts this build. Every middleware that sends to the API uses it.
+struct ClientVersionHeaders: Sendable {
+    let clientVersion: String
+    let onUpdateRequired: @Sendable () async -> Void
+
+    /// `request` with the version and platform the API compares against.
+    func stamped(_ request: HTTPRequest) -> HTTPRequest {
+        var stamped = request
+        stamped.headerFields[.clientVersion] = clientVersion
+        stamped.headerFields[.clientPlatform] = AuthMiddleware.platform
+        return stamped
+    }
+
+    /// Runs `onUpdateRequired` for a 426, which the caller hands on as it is.
+    func reportsUpdateRequired(_ response: (HTTPResponse, HTTPBody?)) async -> Bool {
+        guard response.0.status == .upgradeRequired else { return false }
+        await onUpdateRequired()
+        return true
+    }
 }
 
 extension HTTPField.Name {

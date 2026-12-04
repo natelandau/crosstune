@@ -8,12 +8,8 @@ public typealias WelcomeDevice = DeviceFamily
 public enum WelcomeCopy {
     /// The headline, ending in the device the player holds.
     public static func headline(for device: WelcomeDevice) -> String {
-        let name =
-            switch device {
-            case .phone: "phone"
-            case .pad: "iPad"
-            case .mac: "Mac"
-            }
+        // "phone" rather than the product name, which reads as a brand in a headline.
+        let name = device == .phone ? "phone" : device.name
         return "The tune list in your case, rebuilt for your \(name)."
     }
 

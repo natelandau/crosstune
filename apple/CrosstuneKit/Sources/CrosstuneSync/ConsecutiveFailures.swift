@@ -14,7 +14,7 @@ public func isReportableFailure(_ error: any Error) -> Bool {
 }
 
 /// The `URLError` codes a poor or missing connection raises while the device still reads as online.
-private let connectivityFailures: Set<URLError.Code> = [
+let connectivityFailures: Set<URLError.Code> = [
     .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost,
     .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
 ]

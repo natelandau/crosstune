@@ -86,7 +86,8 @@ extension Client {
         Client(
             serverURL: origin, configuration: .crosstune, transport: transport,
             middlewares: [
-                PublicClientMiddleware(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired),
+                PublicClientMiddleware(
+                    version: ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)),
                 GatewayRetryMiddleware(),
             ])
     }
@@ -95,8 +96,7 @@ extension Client {
 /// Adds the client version and platform to every request, and reports a 426, which means the API
 /// no longer accepts this build.
 struct PublicClientMiddleware: ClientMiddleware {
-    let clientVersion: String
-    let onUpdateRequired: @Sendable () async -> Void
+    let version: ClientVersionHeaders
 
     func intercept(
         _ request: HTTPRequest,
@@ -105,11 +105,8 @@ struct PublicClientMiddleware: ClientMiddleware {
         operationID: String,
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        var versioned = request
-        versioned.headerFields[.clientVersion] = clientVersion
-        versioned.headerFields[.clientPlatform] = AuthMiddleware.platform
-        let response = try await next(versioned, body, baseURL)
-        if response.0.status == .upgradeRequired { await onUpdateRequired() }
+        let response = try await next(version.stamped(request), body, baseURL)
+        _ = await version.reportsUpdateRequired(response)
         return response
     }
 }

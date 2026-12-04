@@ -52,6 +52,6 @@ public struct PublicSearch: Sendable {
     private static func hasNoConnection(_ error: any Error) -> Bool {
         let cause = (error as? ClientError)?.underlyingError ?? error
         guard let urlError = cause as? URLError else { return false }
-        return [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains(urlError.code)
+        return connectivityFailures.contains(urlError.code)
     }
 }

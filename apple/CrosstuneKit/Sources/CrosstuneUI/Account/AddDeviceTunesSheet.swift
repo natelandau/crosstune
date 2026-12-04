@@ -31,23 +31,21 @@ public enum AddDeviceTunesText {
 
     /// The second ask's title, naming only the kinds the device holds.
     nonisolated public static func deleteTitle(_ counts: CatalogContentCounts, device: String) -> String {
-        let kinds = [
-            count(counts.tunes, "tune", "tunes"), count(counts.recordings, "recording", "recordings"),
-            count(counts.scans, "scan", "scans"),
-        ].filter { !$0.hasPrefix("0 ") }
+        let kinds = countParts(counts).filter { !$0.hasPrefix("0 ") }
         let listed = kinds.formatted(.list(type: .and).locale(Locale(identifier: "en")))
         return "Delete \(listed) from this \(device)?"
     }
 
     nonisolated private static func countList(_ counts: CatalogContentCounts) -> String {
-        [
-            count(counts.tunes, "tune", "tunes"), count(counts.recordings, "recording", "recordings"),
-            count(counts.scans, "scan", "scans"),
-        ].joined(separator: ", ")
+        countParts(counts).joined(separator: ", ")
     }
 
-    nonisolated private static func count(_ value: Int, _ singular: String, _ plural: String) -> String {
-        "\(value) \(value == 1 ? singular : plural)"
+    nonisolated private static func countParts(_ counts: CatalogContentCounts) -> [String] {
+        [
+            StatsCopy.count(counts.tunes, "tune", "tunes"),
+            StatsCopy.count(counts.recordings, "recording", "recordings"),
+            StatsCopy.count(counts.scans, "scan", "scans"),
+        ]
     }
 }
 
