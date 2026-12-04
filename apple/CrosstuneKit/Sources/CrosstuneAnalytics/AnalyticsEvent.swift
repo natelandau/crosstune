@@ -23,7 +23,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     /// This device's request created the account.
     case accountCreated
     /// Start was chosen on the welcome screens, so the app opens without an account.
-    case appStarted
+    case startChosen
     /// The offer to create an account appeared at `place`.
     case accountOfferShown(place: AccountOfferPlace)
     /// The offer to create an account was answered at `place`. `dismissed` is a swipe or close
@@ -130,7 +130,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .accountDeletionStarted: "account_deletion_started"
         case .accountDeletionCancelled: "account_deletion_cancelled"
         case .accountCreated: "account_created"
-        case .appStarted: "app_started"
+        case .startChosen: "start_chosen"
         case .accountOfferShown: "account_offer_shown"
         case .accountOfferAnswered: "account_offer_answered"
         case .tuneCreated: "tune_created"
@@ -209,7 +209,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
         switch self {
         case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled,
             .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
-            .locationOpenedInMaps, .recordingLimitReached, .accountCreated, .appStarted:
+            .locationOpenedInMaps, .recordingLimitReached, .accountCreated, .startChosen:
             [:]
         case .accountOfferShown(let place):
             ["place": .string(place.rawValue)]

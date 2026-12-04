@@ -103,7 +103,7 @@ private let samples: [AnalyticsEvent] = [
     .accountDeletionStarted,
     .accountDeletionCancelled,
     .accountCreated,
-    .appStarted,
+    .startChosen,
     .accountOfferShown(place: .settings),
     .accountOfferAnswered(place: .catalogRow, answer: .notNow),
     .tuneCreated(source: .catalog, fieldsSet: [.title, .key], tuneID: tuneID),
@@ -191,7 +191,7 @@ private let samples: [AnalyticsEvent] = [
 private func hasASample(_ event: AnalyticsEvent) {
     switch event {
     case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled, .accountCreated,
-        .appStarted, .accountOfferShown, .accountOfferAnswered,
+        .startChosen, .accountOfferShown, .accountOfferAnswered,
         .tuneCreated,
         .tuneEdited, .tuneStatusChanged, .tuneArchived, .tuneUnarchived, .tuneDeleted, .bulkEditApplied,
         .searchPerformed, .catalogFiltered, .catalogSorted, .lyricsOpened, .listCreated,

@@ -653,7 +653,7 @@
       ],
       "properties": {}
     },
-    "app_started": {
+    "start_chosen": {
       "description": "A person chose Start on the welcome screens and began using the app without an account.",
       "clients": [
         "apple"

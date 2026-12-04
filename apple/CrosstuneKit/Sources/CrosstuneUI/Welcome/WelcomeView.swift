@@ -49,7 +49,7 @@ final class WelcomeModel {
 
     /// Opens the app with no account. The session's change of phase replaces this screen.
     func start() {
-        analytics.send(.appStarted)
+        analytics.send(.startChosen)
         startWithoutAccount()
     }
 

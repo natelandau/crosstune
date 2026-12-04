@@ -95,7 +95,7 @@ struct WelcomeTests {
         model.start()
 
         #expect(starts.count == 1)
-        #expect(sink.captures == [.init(name: "app_started", properties: [:])])
+        #expect(sink.captures == [.init(name: "start_chosen", properties: [:])])
         #expect(model.authMode == nil)
     }
 
