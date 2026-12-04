@@ -5861,6 +5861,105 @@
         ]
       }
     },
+    "/v1/public/links/search": {
+      "post": {
+        "description": "Recordings matching the text, for the app used with no account.\n\nTakes no token. The install ID the app makes once and keeps is the per-caller key,\nand a limit shared by every install bounds what anonymous callers spend together.",
+        "operationId": "search_v1_public_links_search_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Install-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Install-Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Client-Platform",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Client-Platform"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before trying again.",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Search Public",
+        "tags": [
+          "links"
+        ]
+      }
+    },
     "/v1/recordings/{recording_id}/download": {
       "get": {
         "description": "A presigned GET for the playback file of a ready recording.\n\nCarries the revision and start the signature was issued for, read from the same row\nas the key: a trim landing between this response and the client's GET changes the\nrow, but never what this response already promised.",

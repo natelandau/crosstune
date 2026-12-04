@@ -262,6 +262,18 @@ class Settings(DatabaseSettings):
     apple_music_search_requests_per_second: float = 5.0
     internet_archive_search_burst: int = 20
     internet_archive_search_requests_per_second: float = 5.0
+    # The search for the Apple app with no account. Callers are anonymous, so each install
+    # has its own limit and all installs share one, counted in outbound requests like the
+    # account limit. Their service budgets are separate from the accounts' and at most a
+    # third of them, so anonymous searches cannot starve signed-in ones.
+    public_searches_per_minute_per_install: int = 10
+    public_searches_per_minute: int = 120
+    public_search_tidal_burst: int = 1
+    public_search_tidal_requests_per_second: float = 0.5
+    public_search_apple_music_burst: int = 6
+    public_search_apple_music_requests_per_second: float = 1.6
+    public_search_internet_archive_burst: int = 6
+    public_search_internet_archive_requests_per_second: float = 1.6
     place_searches_per_minute: int = 60
     # Each MapKit JS token or signed snapshot spends the operator's Apple Maps quota.
     mapkit_tokens_per_minute: int = 10

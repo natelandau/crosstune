@@ -71,7 +71,7 @@
 
 ### API requests
 
-- Every `/v1` route except a webhook requires a Clerk bearer token. No user
+- Every `/v1` route except a webhook and the public search requires a Clerk bearer token. No user
   ID in a URL or a body. The server sets ownership from the token and
   scopes every query to the caller.
 - One more exception: the recording upload confirm that takes the upload
@@ -437,6 +437,11 @@
   budget first, retries, second lookups, and token requests included. A
   search that the budget cannot cover reports the service unavailable
   and does not call it.
+- The public search, for the Apple app with no account, takes no token.
+  It is limited per install ID and across all installs together, since
+  an IP address is never a limit key. It spends its own budget per
+  service, a fraction of the accounts', so anonymous use cannot starve
+  signed-in use. It answers only Apple platforms.
 - The per-account search limit counts outbound requests, not searches,
   so one account cannot spend a service's shared budget alone. A
   request that the first charge does not cover, such as a region

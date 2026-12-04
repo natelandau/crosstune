@@ -101,6 +101,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/places/snapshot`.
     /// - Remark: Generated from `#/paths//v1/places/snapshot/get(snapshot_v1_places_snapshot_get)`.
     func snapshotV1PlacesSnapshotGet(_ input: Operations.SnapshotV1PlacesSnapshotGet.Input) async throws -> Operations.SnapshotV1PlacesSnapshotGet.Output
+    /// Search Public
+    ///
+    /// Recordings matching the text, for the app used with no account.
+    ///
+    /// Takes no token. The install ID the app makes once and keeps is the per-caller key,
+    /// and a limit shared by every install bounds what anonymous callers spend together.
+    ///
+    /// - Remark: HTTP `POST /v1/public/links/search`.
+    /// - Remark: Generated from `#/paths//v1/public/links/search/post(search_v1_public_links_search_post)`.
+    func searchV1PublicLinksSearchPost(_ input: Operations.SearchV1PublicLinksSearchPost.Input) async throws -> Operations.SearchV1PublicLinksSearchPost.Output
     /// Download
     ///
     /// A presigned GET for the playback file of a ready recording.
@@ -380,6 +390,24 @@ extension APIProtocol {
         try await snapshotV1PlacesSnapshotGet(Operations.SnapshotV1PlacesSnapshotGet.Input(
             query: query,
             headers: headers
+        ))
+    }
+    /// Search Public
+    ///
+    /// Recordings matching the text, for the app used with no account.
+    ///
+    /// Takes no token. The install ID the app makes once and keeps is the per-caller key,
+    /// and a limit shared by every install bounds what anonymous callers spend together.
+    ///
+    /// - Remark: HTTP `POST /v1/public/links/search`.
+    /// - Remark: Generated from `#/paths//v1/public/links/search/post(search_v1_public_links_search_post)`.
+    public func searchV1PublicLinksSearchPost(
+        headers: Operations.SearchV1PublicLinksSearchPost.Input.Headers,
+        body: Operations.SearchV1PublicLinksSearchPost.Input.Body
+    ) async throws -> Operations.SearchV1PublicLinksSearchPost.Output {
+        try await searchV1PublicLinksSearchPost(Operations.SearchV1PublicLinksSearchPost.Input(
+            headers: headers,
+            body: body
         ))
     }
     /// Download

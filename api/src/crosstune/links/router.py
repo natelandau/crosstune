@@ -3,28 +3,35 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING
+import uuid  # noqa: TC003 -- FastAPI resolves this annotation at route registration
+from typing import TYPE_CHECKING, Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field, field_validator
 
 from crosstune.auth.deps import (
     CurrentUser,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
+from crosstune.client_version import APPLE_PLATFORMS, CLIENT_PLATFORM_HEADER
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.errors import TooManyRequestsError, problem_responses
+from crosstune.errors import NotFoundError, TooManyRequestsError, problem_responses
 from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
 from crosstune.vocabulary import SEARCHABLE_PROVIDERS, Provider, SearchStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from crosstune.links.search.types import Adapter
     from crosstune.models.user import User
     from crosstune.ratelimit import RateLimiter
 
 router = APIRouter(prefix="/v1/links", tags=["links"])
+public_router = APIRouter(prefix="/v1/public/links", tags=["links"])
+INSTALL_ID_HEADER = "X-Install-ID"
 
 
 class ResolveRequest(BaseModel):
@@ -113,6 +120,36 @@ async def resolve(
     return ResolveResponse(**dataclasses.asdict(link))
 
 
+async def _run_search(
+    body: SearchRequest,
+    request: Request,
+    adapters: dict[Provider, Adapter],
+    charge_fallback: Callable[[], bool],
+) -> SearchResponse:
+    state = request.app.state
+    groups = await service.search(
+        body.q,
+        body.providers,
+        body.country.upper(),
+        adapters=adapters,
+        client=state.http_client,
+        timeout=state.settings.link_resolve_timeout_seconds,
+        backoff=state.search_backoff,
+        charge_fallback=charge_fallback,
+    )
+    return SearchResponse(
+        groups=[
+            SearchGroup(
+                provider=g.provider,
+                status=g.status,
+                results=[SearchResult(**dataclasses.asdict(hit)) for hit in g.results],
+                search_url=g.search_url,
+            )
+            for g in groups
+        ]
+    )
+
+
 @router.post("/search", responses=problem_responses(429))
 async def search(
     body: SearchRequest,
@@ -130,24 +167,64 @@ async def search(
     # Resolving the caller opened a transaction on a pooled connection. Commit it so the
     # fan-out, which can wait out its whole timeout, holds nothing from the pool.
     await session.commit()
-    groups = await service.search(
-        body.q,
-        body.providers,
-        body.country.upper(),
-        adapters=state.search_adapters,
-        client=state.http_client,
-        timeout=state.settings.link_resolve_timeout_seconds,
-        backoff=state.search_backoff,
+    return await _run_search(
+        body,
+        request,
+        state.search_adapters,
         charge_fallback=lambda: limiter.hit(user.id) is None,
     )
-    return SearchResponse(
-        groups=[
-            SearchGroup(
-                provider=g.provider,
-                status=g.status,
-                results=[SearchResult(**dataclasses.asdict(hit)) for hit in g.results],
-                search_url=g.search_url,
-            )
-            for g in groups
-        ]
+
+
+def _require_apple_platform(
+    platform: Annotated[str | None, Header(alias=CLIENT_PLATFORM_HEADER)] = None,
+) -> None:
+    # The route exists for the Apple app alone. Any other caller is told it does not exist.
+    if platform not in APPLE_PLATFORMS:
+        raise NotFoundError
+
+
+def _hit_public_limits(request: Request, install_id: uuid.UUID, cost: int = 1) -> float | None:
+    """Count the cost against the install's limit, then the limit all installs share.
+
+    Returns:
+        float | None: None when both allow it, otherwise the seconds to wait.
+    """
+    state = request.app.state
+    # The install is checked first, so a refused install never spends the shared limit.
+    wait = state.public_search_install_limiter.hit(install_id, cost)
+    if wait is None:
+        wait = state.public_search_limiter.hit("public", cost)
+    return wait
+
+
+@public_router.post(
+    "/search",
+    # Named as the account route's operation with the public prefix, so the generated
+    # Swift client calls it `searchV1PublicLinksSearchPost`.
+    operation_id="search_v1_public_links_search_post",
+    dependencies=[Depends(_require_apple_platform)],
+    responses=problem_responses(404, 429),
+)
+async def search_public(
+    body: SearchRequest,
+    request: Request,
+    install_id: Annotated[uuid.UUID, Header(alias=INSTALL_ID_HEADER)],
+) -> SearchResponse:
+    """Recordings matching the text, for the app used with no account.
+
+    Takes no token. The install ID the app makes once and keeps is the per-caller key,
+    and a limit shared by every install bounds what anonymous callers spend together.
+    """
+    state = request.app.state
+    # Charged in outbound requests, as the account route is.
+    wait = _hit_public_limits(
+        request, install_id, search_cost(body.providers, state.search_adapters_public)
+    )
+    if wait is not None:
+        raise TooManyRequestsError(wait)
+    return await _run_search(
+        body,
+        request,
+        state.search_adapters_public,
+        charge_fallback=lambda: _hit_public_limits(request, install_id) is None,
     )

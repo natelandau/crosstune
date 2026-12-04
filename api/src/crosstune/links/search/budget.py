@@ -96,6 +96,42 @@ class OutboundBudget:
             }
         )
 
+    @classmethod
+    def from_public_settings(
+        cls, settings: Settings, *, clock: Callable[[], float] = time.monotonic
+    ) -> OutboundBudget:
+        """Build the smaller budget for searches from the app with no account.
+
+        Kept apart from the accounts' budget so anonymous searches cannot spend what
+        signed-in users need.
+
+        Args:
+            settings: The API settings.
+            clock: A monotonic clock, injected by tests.
+
+        Returns:
+            OutboundBudget: A bucket per searchable service, sized by the public settings.
+        """
+        return cls(
+            {
+                Provider.APPLE_MUSIC: TokenBucket(
+                    burst=settings.public_search_apple_music_burst,
+                    per_second=settings.public_search_apple_music_requests_per_second,
+                    clock=clock,
+                ),
+                Provider.TIDAL: TokenBucket(
+                    burst=settings.public_search_tidal_burst,
+                    per_second=settings.public_search_tidal_requests_per_second,
+                    clock=clock,
+                ),
+                Provider.INTERNET_ARCHIVE: TokenBucket(
+                    burst=settings.public_search_internet_archive_burst,
+                    per_second=settings.public_search_internet_archive_requests_per_second,
+                    clock=clock,
+                ),
+            }
+        )
+
     def spend(self, provider: Provider) -> None:
         """Spend one request to the service, before it is sent.
 
