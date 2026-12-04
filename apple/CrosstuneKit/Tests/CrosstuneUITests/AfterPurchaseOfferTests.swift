@@ -103,7 +103,6 @@ private final class SuspendingClerkCalls: ClerkSignUpCalls, @unchecked Sendable 
             SignUpButton.allCases.map(\.label) == [
                 SignUpButton.signUpWithApple, SignUpButton.signUpWithGoogle, SignUpButton.signUpWithEmail,
             ])
-        #expect(SignUpButton.allCases.map(\.method) == [.apple, .google, .email])
     }
 
     @Test func appleAndGoogleRowsCarryTheirMarksAndEmailNone() {

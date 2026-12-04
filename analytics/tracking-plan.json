@@ -355,21 +355,7 @@
       "other_account",
       "error"
     ],
-    "sign_up_method": [
-      "apple",
-      "google",
-      "email"
-    ],
-    "welcome_slide": [
-      "intro",
-      "catalog",
-      "record",
-      "practice",
-      "listen",
-      "tuner"
-    ],
     "account_offer_place": [
-      "welcome",
       "catalog_row",
       "recordings_count",
       "after_purchase",
@@ -660,7 +646,6 @@
     "account_reason_opened": {
       "description": "The explanation of why an account is needed opened from the welcome screens.",
       "clients": [
-        "apple",
         "web"
       ],
       "answers": [
@@ -712,27 +697,6 @@
         "answer": {
           "type": "string",
           "enum": "account_offer_answer",
-          "required": true
-        }
-      }
-    },
-    "sign_up_started": {
-      "description": "A person chose a sign-up method on the welcome screens.",
-      "clients": [
-        "apple"
-      ],
-      "answers": [
-        "signup_persuasion"
-      ],
-      "properties": {
-        "method": {
-          "type": "string",
-          "enum": "sign_up_method",
-          "required": true
-        },
-        "furthest_slide": {
-          "type": "string",
-          "enum": "welcome_slide",
           "required": true
         }
       }

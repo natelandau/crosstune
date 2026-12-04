@@ -1,4 +1,3 @@
-import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneDesign
 import Observation
@@ -21,14 +20,6 @@ enum SignUpButton: CaseIterable, Identifiable {
         case .apple: Self.signUpWithApple
         case .google: Self.signUpWithGoogle
         case .email: Self.signUpWithEmail
-        }
-    }
-
-    var method: SignUpMethod {
-        switch self {
-        case .apple: .apple
-        case .google: .google
-        case .email: .email
         }
     }
 

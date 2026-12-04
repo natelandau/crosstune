@@ -103,10 +103,8 @@ private let samples: [AnalyticsEvent] = [
     .accountDeletionStarted,
     .accountDeletionCancelled,
     .accountCreated,
-    .accountReasonOpened,
-    .signUpStarted(method: .google, furthestSlide: .practice),
     .appStarted,
-    .accountOfferShown(place: .welcome),
+    .accountOfferShown(place: .settings),
     .accountOfferAnswered(place: .catalogRow, answer: .notNow),
     .tuneCreated(source: .catalog, fieldsSet: [.title, .key], tuneID: tuneID),
     .tuneEdited(fieldsChanged: [.title, .key], tuneID: tuneID),
@@ -193,7 +191,7 @@ private let samples: [AnalyticsEvent] = [
 private func hasASample(_ event: AnalyticsEvent) {
     switch event {
     case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled, .accountCreated,
-        .accountReasonOpened, .signUpStarted, .appStarted, .accountOfferShown, .accountOfferAnswered,
+        .appStarted, .accountOfferShown, .accountOfferAnswered,
         .tuneCreated,
         .tuneEdited, .tuneStatusChanged, .tuneArchived, .tuneUnarchived, .tuneDeleted, .bulkEditApplied,
         .searchPerformed, .catalogFiltered, .catalogSorted, .lyricsOpened, .listCreated,
@@ -319,8 +317,6 @@ private let pairedEnums: [(name: String, rawValues: [String])] = [
     ("purchase_period", PurchasePeriod.allCases.map(\.rawValue)),
     ("purchase_failure", PurchaseFailure.allCases.map(\.rawValue)),
     ("restore_outcome", RestoreOutcome.allCases.map(\.rawValue)),
-    ("sign_up_method", SignUpMethod.allCases.map(\.rawValue)),
-    ("welcome_slide", WelcomeSlideName.allCases.map(\.rawValue)),
     ("account_offer_place", AccountOfferPlace.allCases.map(\.rawValue)),
     ("account_offer_answer", AccountOfferAnswer.allCases.map(\.rawValue)),
 ]

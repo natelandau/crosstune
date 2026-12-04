@@ -30,7 +30,7 @@ public struct WelcomeView: View {
 @Observable
 final class WelcomeModel {
     var carousel = WelcomeCarousel()
-    /// The shown slide, writable so a swipe moves the carousel and records the furthest.
+    /// The shown slide, writable so a swipe moves the carousel.
     var currentSlide: WelcomeSlide {
         get { carousel.current }
         set { carousel.show(newValue) }

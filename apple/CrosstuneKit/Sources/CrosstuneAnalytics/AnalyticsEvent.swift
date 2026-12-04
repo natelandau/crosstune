@@ -22,10 +22,6 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case accountDeletionCancelled
     /// This device's request created the account.
     case accountCreated
-    /// The explanation of why an account is needed opened from the welcome screens.
-    case accountReasonOpened
-    /// A sign-up method was chosen on the welcome screens, with the furthest carousel slide reached.
-    case signUpStarted(method: SignUpMethod, furthestSlide: WelcomeSlideName)
     /// Start was chosen on the welcome screens, so the app opens without an account.
     case appStarted
     /// The offer to create an account appeared at `place`.
@@ -134,8 +130,6 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .accountDeletionStarted: "account_deletion_started"
         case .accountDeletionCancelled: "account_deletion_cancelled"
         case .accountCreated: "account_created"
-        case .accountReasonOpened: "account_reason_opened"
-        case .signUpStarted: "sign_up_started"
         case .appStarted: "app_started"
         case .accountOfferShown: "account_offer_shown"
         case .accountOfferAnswered: "account_offer_answered"
@@ -214,11 +208,9 @@ public enum AnalyticsEvent: Sendable, Equatable {
     public var properties: [String: AnalyticsValue] {
         switch self {
         case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled,
-            .accountReasonOpened, .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
+            .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
             .locationOpenedInMaps, .recordingLimitReached, .accountCreated, .appStarted:
             [:]
-        case .signUpStarted(let method, let furthestSlide):
-            ["method": .string(method.rawValue), "furthest_slide": .string(furthestSlide.rawValue)]
         case .accountOfferShown(let place):
             ["place": .string(place.rawValue)]
         case .accountOfferAnswered(let place, let answer):

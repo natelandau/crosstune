@@ -16,7 +16,6 @@ struct WelcomeTests {
     }
 
     @Test func theSlidesRunInOrder() {
-        #expect(WelcomeSlide.allCases.map(\.name) == [.intro, .catalog, .record, .practice, .listen, .tuner])
         #expect(
             WelcomeSlide.allCases.dropFirst().map { $0.headline(for: .phone) } == [
                 WelcomeCopy.catalogHeadline, WelcomeCopy.recordHeadline, WelcomeCopy.practiceHeadline,
@@ -28,7 +27,7 @@ struct WelcomeTests {
         #expect(WelcomeSlide.intro.headline(for: .pad) == WelcomeCopy.headline(for: .pad))
     }
 
-    @Test func theCarouselStopsAtTheEndsAndRemembersTheFurthest() {
+    @Test func theCarouselStopsAtTheEnds() {
         var carousel = WelcomeCarousel()
         carousel.previous()
         #expect(carousel.current == .intro)
@@ -38,10 +37,8 @@ struct WelcomeTests {
         #expect(carousel.current == .tuner)
         carousel.show(.catalog)
         #expect(carousel.current == .catalog)
-        #expect(carousel.furthest == .tuner)
         carousel.previous()
         #expect(carousel.current == .intro)
-        #expect(carousel.furthest == .tuner)
     }
 
     @Test func thePictureYieldsAtAccessibilitySizes() {
