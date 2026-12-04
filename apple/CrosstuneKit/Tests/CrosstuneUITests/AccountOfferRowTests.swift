@@ -87,6 +87,12 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         note.action()
         #expect(opened?.title == AccountOffer.recordingsTitle)
         #expect(opened?.place == .recordingsCount)
+        #expect(
+            opened?.paragraphs == [
+                AccountOffer.syncBody,
+                "Without an account, your tunes and recordings live only on this iPhone. If you lose it or set up "
+                    + "a new one, they don't come with you. An account keeps a copy for you.",
+            ])
 
         #expect(RecordingsScreen.countNote(isDevice: false, device: .phone) { _ in } == nil)
     }
@@ -94,17 +100,23 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
     /// The approved text names the device held, and lists only the other devices.
     @Test(arguments: [
         (
-            DeviceFamily.phone, "Your tunes are only on this iPhone.",
+            DeviceFamily.phone,
+            "Your tunes are only on this iPhone. A free account keeps them safe if you lose or replace it, "
+                + "and opens them on your other devices and the web.",
             "Create a free account to open your catalog on your iPad, your Mac, and the web.",
             "Until then, your recordings are only on this iPhone."
         ),
         (
-            DeviceFamily.pad, "Your tunes are only on this iPad.",
+            DeviceFamily.pad,
+            "Your tunes are only on this iPad. A free account keeps them safe if you lose or replace it, "
+                + "and opens them on your other devices and the web.",
             "Create a free account to open your catalog on your iPhone, your Mac, and the web.",
             "Until then, your recordings are only on this iPad."
         ),
         (
-            DeviceFamily.mac, "Your tunes are only on this Mac.",
+            DeviceFamily.mac,
+            "Your tunes are only on this Mac. A free account keeps them safe if you lose or replace it, "
+                + "and opens them on your other devices and the web.",
             "Create a free account to open your catalog on your iPhone, your iPad, and the web.",
             "Until then, your recordings are only on this Mac."
         ),

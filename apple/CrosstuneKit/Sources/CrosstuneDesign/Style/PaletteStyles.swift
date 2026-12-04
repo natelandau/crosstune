@@ -37,7 +37,7 @@ package struct SelectionAwareColor: ShapeStyle {
 /// `textSecondary`, turning white where an emphasized selection raises the background, as the
 /// system's secondary does. On the Mac it takes the primary text color on a selection that is
 /// not emphasized, whose gray fill is too light for secondary text to hold 4.5:1. In a chosen
-/// ``OptionCard``, on whose tint it falls under 4.5:1 in dark mode, it takes `Palette.onTint`.
+/// ``OptionCard`` or a tinted card, on whose tint it falls under 4.5:1, it takes `Palette.onTint`.
 package struct SecondaryText: ShapeStyle {
     package func resolve(in environment: EnvironmentValues) -> Color {
         if environment.isOnTint { return Palette.onTint(environment.colorScheme) }
@@ -62,8 +62,8 @@ package struct SecondaryText: ShapeStyle {
 }
 
 extension EnvironmentValues {
-    /// Whether this view is in a chosen ``OptionCard``, whose fill is `Palette.tint`. No other
-    /// tinted view sets it.
+    /// Whether this view is on a tint: a chosen ``OptionCard`` or a `tintedCard`. No other tinted
+    /// view sets it.
     @Entry var isOnTint = false
 }
 

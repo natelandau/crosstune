@@ -105,6 +105,7 @@ extension EnvironmentValues {
         @Environment(\.controlSize) private var controlSize
         @Environment(\.tightActionButtonLabels) private var tight
         @Environment(\.libraryButtonFillsWidth) private var fillsRowWidth
+        @Environment(\.isOnTint) private var isOnTint
         @Environment(\.spacing) private var spacing
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
         @Environment(\.multilineTextAlignment) private var inheritedAlignment
@@ -183,7 +184,10 @@ extension EnvironmentValues {
             switch kind {
             case .filled: return Palette.onAccentFill
             case .tinted: return destructive ? Palette.danger : Palette.onTint(colorScheme)
-            case .text: return destructive ? Palette.danger : Palette.accent
+            case .text:
+                if destructive { return Palette.danger }
+                // The accent falls under 4.5:1 on a tint.
+                return isOnTint ? Palette.onTint(colorScheme) : Palette.accent
             }
         }
     }

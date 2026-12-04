@@ -22,7 +22,8 @@ public enum WelcomeCopy {
     public static let emailNotice = "Free to use. No card needed."
 
     public static let start = "Start"
-    public static let noAccountNeeded = "No account needed. Add one anytime to sync your devices."
+    public static let noAccountNeeded =
+        "No account needed. Add one anytime to sync your devices and use Crosstune on the web."
     public static let alreadyHaveAccount = "I already have an account"
 
     static let previousSlide = "Previous slide"

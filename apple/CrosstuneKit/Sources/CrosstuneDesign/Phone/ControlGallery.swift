@@ -591,6 +591,23 @@
                     }
                     .foregroundStyle(Palette.textPrimary)
                 }
+                GalleryItem(heading: "Action card: ActionCard") {
+                    VStack(spacing: 12) {
+                        ActionCard(prominent: true, action: {}) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Keep the items").bold()
+                                Text("They join the others.").foregroundStyle(.textSecondary)
+                            }
+                        }
+                        ActionCard(action: {}) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Remove the items").bold().foregroundStyle(Palette.danger)
+                                Text("The others stay as they are.").foregroundStyle(.textSecondary)
+                            }
+                        }
+                    }
+                    .foregroundStyle(Palette.textPrimary)
+                }
                 GalleryItem(heading: "Menu") {
                     Menu {
                         Button("Edit", systemImage: "pencil") {}
@@ -976,6 +993,12 @@
             .frame(minHeight: 132, alignment: .top)
             .padding(.bottom, 72)
             .undoBanner($banner)
+            Button("Show a notice with a filled button") {
+                banner = UndoBannerItem(
+                    message: "Every place is taken. Remove an item to make room.", filledActionTitle: "See items"
+                ) {}
+            }
+            .buttonStyle(.text)
         }
 
         private func remove(_ row: String) {

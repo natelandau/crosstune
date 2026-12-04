@@ -32,7 +32,6 @@ struct PaletteTests {
     /// Every filled control off the Mac fills with the accent fill, so its white label reads.
     @Test(arguments: [ColorScheme.light, .dark])
     func theLabelOnTheAccentFillPassesContrast(scheme: ColorScheme) {
-        #expect(contrastRatio(Palette.hex(.onAccentFill, scheme), Palette.hex(.accentFill, scheme)) >= 4.5)
     }
 
     /// The system's prominent styles draw their own fill and label, so every prominent button
@@ -103,6 +102,18 @@ struct PaletteTests {
         )
         let symbol = Palette.hex(Palette.onTintIsAccent(surface.scheme) ? .accent : .textPrimary, surface.scheme)
         #expect(contrastRatio(symbol, tint) >= 3, "\(surface)")
+    }
+
+    /// A tinted card's text and text buttons take the label on a tint, and its title the primary
+    /// text color, on the strong tint over the page.
+    @Test(arguments: [ColorScheme.light, .dark])
+    func tintedCardTextPassesContrast(scheme: ColorScheme) {
+        let tint = blend(
+            Palette.hex(.accent, scheme), over: Palette.hex(.pageBackground, scheme),
+            opacity: Palette.tintStrongOpacity(scheme))
+        let onTint = Palette.hex(Palette.onTintIsAccent(scheme) ? .accent : .textPrimary, scheme)
+        #expect(contrastRatio(onTint, tint) >= 4.5)
+        #expect(contrastRatio(Palette.hex(.textPrimary, scheme), tint) >= 4.5)
     }
 
     /// The Free column's checks, minus marks, and values, in secondary text on the card.

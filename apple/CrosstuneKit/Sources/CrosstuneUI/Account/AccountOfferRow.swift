@@ -87,38 +87,61 @@ struct AccountOfferRow: View {
     @State private var showsSignUp = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(accountOffer.title)
-                    .font(PageStyle.body.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(accountOffer.body)
-                    .font(PageStyle.secondary)
-                    .foregroundStyle(.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        content
+            .padding(PageStyle.startCardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tintedCard(cornerRadius: PageStyle.surfaceRadius)
+            .task(id: accountOffer.place) {
+                let made = AccountOfferModel(
+                    place: accountOffer.place, analytics: analytics, store: store, diagnostics: diagnostics)
+                model = made
+                await made.shown()
             }
-            FlowLayout(spacing: 8, lineSpacing: 8) {
-                Button(AccountOffer.createAccount) {
-                    model?.answered(.create)
-                    showsSignUp = true
-                }
-                .buttonStyle(.filled)
-                Button(AccountOffer.notNow) {
-                    model?.answered(.notNow)
-                    answered(.notNow)
-                }
-                .buttonStyle(.tinted)
+            .sheet(isPresented: $showsSignUp, onDismiss: { answered(.create) }, content: { SignInSheet(mode: .signUp) })
+    }
+
+    private var content: some View {
+        let trails = PageStyle.cardActionsTrail
+        let layout =
+            trails
+            ? AnyLayout(HStackLayout(spacing: 16))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        return layout {
+            words
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 4) {
+                createButton.buttonStyle(.filled)
+                notNowButton.buttonStyle(.text)
+                    // The whole width answers a tap, as the filled button over it does.
+                    .environment(\.libraryButtonFillsWidth, !trails)
             }
+            .controlSize(trails ? .regular : .large)
         }
-        .padding(PageStyle.startCardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: .rect(cornerRadius: PageStyle.surfaceRadius))
-        .task(id: accountOffer.place) {
-            let made = AccountOfferModel(
-                place: accountOffer.place, analytics: analytics, store: store, diagnostics: diagnostics)
-            model = made
-            await made.shown()
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(accountOffer.title)
+                .font(PageStyle.body.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(accountOffer.body)
+                .font(PageStyle.secondary)
+                .foregroundStyle(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .sheet(isPresented: $showsSignUp, onDismiss: { answered(.create) }, content: { SignInSheet(mode: .signUp) })
+    }
+
+    private var createButton: some View {
+        Button(AccountOffer.createAccount) {
+            model?.answered(.create)
+            showsSignUp = true
+        }
+    }
+
+    private var notNowButton: some View {
+        Button(AccountOffer.notNow) {
+            model?.answered(.notNow)
+            answered(.notNow)
+        }
     }
 }

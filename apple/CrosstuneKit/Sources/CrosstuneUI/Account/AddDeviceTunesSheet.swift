@@ -7,37 +7,61 @@ import SwiftUI
 /// The words of the choice a person makes on signing in when this device and the account both
 /// hold tunes, recordings, or scans. `device` is the device's own name, such as iPhone.
 public enum AddDeviceTunesText {
-    public static let note = "A tune that is in both shows twice."
-    public static let addThem = "Add them"
+    public static let addThem = "Add them to my account"
     public static let cancelSignIn = "Cancel sign-in"
     public static let deleteBody = "They are not in your account and cannot be brought back."
     public static let delete = "Delete"
 
     nonisolated public static func title(device: String) -> String {
-        "Add this \(device)'s tunes to your account?"
+        "What should happen to this \(device)'s tunes?"
     }
 
-    nonisolated public static func deviceCounts(_ counts: CatalogContentCounts, device: String) -> String {
-        "This \(device): \(countList(counts))"
+    /// Under the title: everything the account holds, every kind named.
+    nonisolated public static func accountLine(_ counts: CatalogContentCounts) -> String {
+        "Your account already has \(listed(countParts(counts))). They stay either way."
     }
 
-    nonisolated public static func accountCounts(_ counts: CatalogContentCounts) -> String {
-        "Your account: \(countList(counts))"
+    /// What Add does, naming only the kinds the device holds, and the tunes the account then holds.
+    nonisolated public static func addBody(
+        device counts: CatalogContentCounts, account: CatalogContentCounts, device: String
+    ) -> String {
+        let total = StatsCopy.count(account.tunes + counts.tunes, "tune", "tunes")
+        return "Your account gets this \(device)'s \(heldKinds(counts)), for \(total) in all. "
+            + "A tune that is in both shows twice."
     }
 
     nonisolated public static func deleteFromDevice(device: String) -> String {
-        "Delete from this \(device)"
+        "Delete them from this \(device)"
+    }
+
+    /// What Delete does, naming only the kinds the device holds.
+    nonisolated public static func deleteChoiceBody(_ counts: CatalogContentCounts, device: String) -> String {
+        let verb = isOne(counts) ? "is" : "are"
+        return "The \(heldKinds(counts)) on this \(device) \(verb) deleted. Your account stays as it is."
+    }
+
+    /// Under Cancel sign-in.
+    nonisolated public static func cancelCaption(device: String) -> String {
+        "Keeps this \(device)'s tunes and signs out again."
     }
 
     /// The second ask's title, naming only the kinds the device holds.
     nonisolated public static func deleteTitle(_ counts: CatalogContentCounts, device: String) -> String {
-        let kinds = countParts(counts).filter { !$0.hasPrefix("0 ") }
-        let listed = kinds.formatted(.list(type: .and).locale(Locale(identifier: "en")))
-        return "Delete \(listed) from this \(device)?"
+        "Delete \(heldKinds(counts)) from this \(device)?"
     }
 
-    nonisolated private static func countList(_ counts: CatalogContentCounts) -> String {
-        countParts(counts).joined(separator: ", ")
+    /// The kinds `counts` holds, zeros left out, as a list.
+    nonisolated private static func heldKinds(_ counts: CatalogContentCounts) -> String {
+        listed(countParts(counts).filter { !$0.hasPrefix("0 ") })
+    }
+
+    /// Whether `counts` holds exactly one thing, which takes a singular verb.
+    nonisolated private static func isOne(_ counts: CatalogContentCounts) -> Bool {
+        counts.tunes + counts.recordings + counts.scans == 1
+    }
+
+    nonisolated private static func listed(_ parts: [String]) -> String {
+        parts.formatted(.list(type: .and).locale(Locale(identifier: "en")))
     }
 
     nonisolated private static func countParts(_ counts: CatalogContentCounts) -> [String] {
@@ -194,18 +218,49 @@ struct AddDeviceTunesSheet: View {
         }
     }
 
-    private var lines: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(AddDeviceTunesText.deviceCounts(device, device: deviceName))
-            Text(AddDeviceTunesText.accountCounts(account))
-            Text(AddDeviceTunesText.note)
-                .foregroundStyle(Palette.textSecondary)
-            if let failure {
-                Text(failure)
-                    .foregroundStyle(Palette.textSecondary)
-            }
+    private var accountLine: some View {
+        Text(AddDeviceTunesText.accountLine(account))
+            .foregroundStyle(.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var choices: some View {
+        ActionCard(prominent: true, action: { session.addDeviceTunes() }) {
+            choiceWords(
+                AddDeviceTunesText.addThem,
+                AddDeviceTunesText.addBody(device: device, account: account, device: deviceName))
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .disabled(isCancelling)
+        deleteDialog(
+            ActionCard(action: { deleteAsk.show() }) {
+                choiceWords(
+                    AddDeviceTunesText.deleteFromDevice(device: deviceName),
+                    AddDeviceTunesText.deleteChoiceBody(device, device: deviceName), destructive: true)
+            }
+            .disabled(isCancelling))
+        if let failure {
+            Text(failure)
+                .foregroundStyle(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func choiceWords(_ title: String, _ body: String, destructive: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .bold()
+                .foregroundStyle(destructive ? AnyShapeStyle(Palette.danger) : AnyShapeStyle(.textPrimary))
+            Text(body)
+                .font(.platform(.subheadline, mac: .body))
+                .foregroundStyle(.textSecondary)
+        }
+    }
+
+    private var cancelCaption: some View {
+        Text(AddDeviceTunesText.cancelCaption(device: deviceName))
+            .font(.platform(.footnote, mac: .secondary))
+            .foregroundStyle(.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var content: some View {
@@ -213,47 +268,32 @@ struct AddDeviceTunesSheet: View {
             MacSheet(
                 title: AddDeviceTunesText.title(device: deviceName), size: .fitted(.standard),
                 cancel: .cancel(AddDeviceTunesText.cancelSignIn, isEnabled: !isCancelling) { cancel() },
-                primary: MacSheetAction(AddDeviceTunesText.addThem, isEnabled: !isCancelling) {
-                    session.addDeviceTunes()
-                },
+                primary: nil,
                 // Escape answers nothing: every way out of this sheet is a choice about the person's tunes.
                 escape: {}
             ) {
-                deleteDialog(
-                    Button(AddDeviceTunesText.deleteFromDevice(device: deviceName)) { deleteAsk.show() }
-                        .buttonStyle(.mac(.destructive))
-                        .disabled(isCancelling))
+                cancelCaption
             } content: {
-                lines
-                    .font(MacStyle.body)
-                    .foregroundStyle(Palette.textPrimary)
+                VStack(alignment: .leading, spacing: 12) {
+                    accountLine
+                    choices
+                }
+                .font(MacStyle.body)
             }
             .shellSheet()
         #else
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(AddDeviceTunesText.title(device: deviceName))
-                        .font(.title2.bold())
-                        .accessibilityAddTraits(.isHeader)
-                        .fixedSize(horizontal: false, vertical: true)
-                    lines
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            SheetPage(title: AddDeviceTunesText.title(device: deviceName)) {
+                accountLine
+                VStack(spacing: 12) { choices }
             }
             .sheetActions {
-                Button(AddDeviceTunesText.addThem) { session.addDeviceTunes() }
-                    .disabled(isCancelling)
             } secondary: {
-                deleteDialog(
-                    Button(AddDeviceTunesText.deleteFromDevice(device: deviceName), role: .destructive) {
-                        deleteAsk.show()
-                    }
-                    .disabled(isCancelling))
                 Button(AddDeviceTunesText.cancelSignIn) { cancel() }
                     .disabled(isCancelling)
+                cancelCaption
+                    .multilineTextAlignment(.center)
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
             .shellSheet()
         #endif
     }

@@ -274,7 +274,8 @@ struct DeviceAccountSection: View {
 
     /// Under "Not signed in", naming `device`.
     nonisolated static func onlyOnThisDevice(_ device: DeviceFamily) -> String {
-        "Your tunes are only on this \(device.name)."
+        "Your tunes are only on this \(device.name). A free account keeps them safe if you lose or replace it, "
+            + "and opens them on your other devices and the web."
     }
 
     @Environment(\.analytics) private var analytics
@@ -303,12 +304,24 @@ struct DeviceAccountSection: View {
     @ViewBuilder private var content: some View {
         #if os(macOS)
             MacFormSection(AccountSections.title) {
-                MacSettingsRow(Self.notSignedIn, help: Self.onlyOnThisDevice(.current)) {
+                // The text runs the card's width, with the ways to an account under it.
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Self.notSignedIn)
+                            .font(MacStyle.body)
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(Self.onlyOnThisDevice(.current))
+                            .font(MacStyle.secondary)
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 8) {
-                        MacSettingsButton(Self.alreadyHaveAccount) { authMode = .signIn }
                         MacSettingsButton(Self.createAccount, role: .primary) { createAccount() }
+                        MacSettingsButton(Self.alreadyHaveAccount) { authMode = .signIn }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
             }
             .task { await showOffer() }
             .sheet(item: $authMode) { SignInSheet(mode: $0) }

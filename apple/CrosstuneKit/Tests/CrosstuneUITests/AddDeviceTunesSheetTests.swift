@@ -3,22 +3,41 @@ import Testing
 
 @testable import CrosstuneUI
 
-/// The choice on signing in with tunes on both sides names each side's counts, and the second ask
-/// names only what the device would lose.
+/// The choice on signing in with tunes on both sides names everything the account holds, only
+/// the kinds the device holds, and singular for one. The second ask names only what the device
+/// would lose.
 struct AddDeviceTunesSheetTests {
     @Test(arguments: [
         (
-            CatalogContentCounts(tunes: 12, recordings: 4, scans: 3),
-            "This iPhone: 12 tunes, 4 recordings, 3 scans", "Your account: 12 tunes, 4 recordings, 3 scans"
+            CatalogContentCounts(tunes: 40, recordings: 1, scans: 2),
+            "Your account already has 40 tunes, 1 recording, and 2 scans. They stay either way."
         ),
         (
             CatalogContentCounts(tunes: 1, recordings: 0, scans: 1),
-            "This iPhone: 1 tune, 0 recordings, 1 scan", "Your account: 1 tune, 0 recordings, 1 scan"
+            "Your account already has 1 tune, 0 recordings, and 1 scan. They stay either way."
         ),
     ])
-    func countLinesNameEveryKind(counts: CatalogContentCounts, device: String, account: String) {
-        #expect(AddDeviceTunesText.deviceCounts(counts, device: "iPhone") == device)
-        #expect(AddDeviceTunesText.accountCounts(counts) == account)
+    func theAccountLineNamesEveryKind(counts: CatalogContentCounts, line: String) {
+        #expect(AddDeviceTunesText.accountLine(counts) == line)
+    }
+
+    @Test(arguments: [
+        (
+            CatalogContentCounts(tunes: 9, recordings: 3, scans: 0),
+            "Your account gets this iPhone's 9 tunes and 3 recordings, for 49 tunes in all. "
+                + "A tune that is in both shows twice.",
+            "The 9 tunes and 3 recordings on this iPhone are deleted. Your account stays as it is."
+        ),
+        (
+            CatalogContentCounts(tunes: 1, recordings: 0, scans: 0),
+            "Your account gets this iPhone's 1 tune, for 41 tunes in all. A tune that is in both shows twice.",
+            "The 1 tune on this iPhone is deleted. Your account stays as it is."
+        ),
+    ])
+    func theChoicesNameOnlyTheKindsTheDeviceHolds(device: CatalogContentCounts, add: String, delete: String) {
+        let account = CatalogContentCounts(tunes: 40, recordings: 1, scans: 2)
+        #expect(AddDeviceTunesText.addBody(device: device, account: account, device: "iPhone") == add)
+        #expect(AddDeviceTunesText.deleteChoiceBody(device, device: "iPhone") == delete)
     }
 
     @Test(arguments: [

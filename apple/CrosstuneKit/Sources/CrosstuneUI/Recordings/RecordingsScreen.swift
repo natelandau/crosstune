@@ -22,7 +22,7 @@ public struct RecordingsScreen: View {
         isDevice: Bool, device: DeviceFamily, open: @escaping (AccountOffer) -> Void
     ) -> ListHeaderNote? {
         guard isDevice else { return nil }
-        return ListHeaderNote(label: AccountOffer.onlyOnThisDevice(device)) { open(.recordingsCount) }
+        return ListHeaderNote(label: AccountOffer.onlyOnThisDevice(device)) { open(.recordingsCount(for: device)) }
     }
 
     @Environment(RecordingsModel.self) private var model: RecordingsModel?

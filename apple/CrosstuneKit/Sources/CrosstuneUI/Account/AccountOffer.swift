@@ -12,8 +12,13 @@ struct AccountOffer: Identifiable, Equatable {
     let place: AccountOfferPlace
     let title: String
     let body: String
+    /// A second paragraph under the body, nil for an offer that has none.
+    var detail: String?
 
     var id: AccountOfferPlace { place }
+
+    /// The body, then the detail when there is one.
+    var paragraphs: [String] { [body] + (detail.map { [$0] } ?? []) }
 
     static let createAccount = "Create account"
     static let notNow = "Not now"
@@ -52,8 +57,17 @@ struct AccountOffer: Identifiable, Equatable {
         AccountOffer(place: .catalogRow, title: catalogTitle, body: catalogBody(for: device))
     }
 
+    /// The Recordings offer's second paragraph: what is lost with `device` without an account.
+    static func recordingsRisk(_ device: DeviceFamily) -> String {
+        "Without an account, your tunes and recordings live only on this \(device.name). If you lose it or set up "
+            + "a new one, they don't come with you. An account keeps a copy for you."
+    }
+
     /// Opened from "Only on this iPhone" beside the Recordings count.
-    static let recordingsCount = AccountOffer(place: .recordingsCount, title: recordingsTitle, body: syncBody)
+    static func recordingsCount(for device: DeviceFamily) -> AccountOffer {
+        AccountOffer(
+            place: .recordingsCount, title: recordingsTitle, body: syncBody, detail: recordingsRisk(device))
+    }
 
     /// The row in Recordings for a subscriber who chose Not now after the purchase.
     static let recordingsReminder = AccountOffer(
@@ -154,24 +168,22 @@ struct AccountOfferSheet: View {
                 primary: MacSheetAction(AccountOffer.createAccount) { choose(.create) },
                 escape: { choose(.notNow) }
             ) {
-                Text(accountOffer.body)
-                    .font(MacStyle.body)
-                    .foregroundStyle(Palette.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(accountOffer.paragraphs, id: \.self) { paragraph in
+                        Text(paragraph)
+                            .font(MacStyle.body)
+                            .foregroundStyle(Palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             .shellSheet()
         #else
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(accountOffer.title)
-                        .font(.title2.bold())
-                        .accessibilityAddTraits(.isHeader)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(accountOffer.body)
+            SheetPage(title: accountOffer.title) {
+                ForEach(accountOffer.paragraphs, id: \.self) { paragraph in
+                    Text(paragraph)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
             }
             .sheetActions {
                 Button(AccountOffer.createAccount) { choose(.create) }
@@ -179,7 +191,7 @@ struct AccountOfferSheet: View {
             } secondary: {
                 Button(AccountOffer.notNow) { choose(.notNow) }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
             .shellSheet()
         #endif
     }

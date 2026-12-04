@@ -256,6 +256,7 @@
         @Environment(\.colorScheme) private var scheme
         @Environment(\.macContainer) private var container
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isOnTint) private var isOnTint
         private var pointer = MacPointer()
         @State private var glyphSprings = 0
 
@@ -279,9 +280,11 @@
         private var dropsFill: Bool { !isEnabled && MacButtonStyle.dropsFillWhenDisabled(role) }
 
         private var labelColor: Color {
-            dropsFill
-                ? Palette.onDisabled
-                : MacButtonStyle.label(for: role, destructive: configuration.role == .destructive, scheme: scheme)
+            if dropsFill { return Palette.onDisabled }
+            let destructive = configuration.role == .destructive
+            // A Text button's accent falls under 4.5:1 on a tint.
+            if role == .plain, isOnTint, !destructive { return Palette.onTint(scheme) }
+            return MacButtonStyle.label(for: role, destructive: destructive, scheme: scheme)
         }
 
         private var fill: Color {
