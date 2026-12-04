@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -107,7 +107,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 - Sentry receives error reports from the API and the web app, and how long some requests to the API take. Error reports from the API carry your account's internal ID, so that we can count the accounts an error affects. Reports and timings can name a site that our server contacted, such as the site of a link you pasted, but not the page. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
 - The iPhone, iPad, and Mac apps also send Sentry crash reports, app freezes, and errors the app could not recover from. They carry the app version and build, basic details about your device, such as its model and operating system version, the last screens you visited, and error details. Web addresses in them are shortened so nothing after the ? is kept. They carry no account ID, email address, IP address, screenshots, or content you made. Sentry gives each install a random ID that is not linked to your account. The apps send these reports whether or not Share usage data is on.
 - PostHog Cloud, in the United States, receives usage analytics from this site, the web app, and the iPhone, iPad, and Mac apps. See Usage analytics below.
-- RevenueCat keeps the record of your Premium subscription from Apple and Link. It holds your Crosstune account ID, what you bought, and when it renews or ends. Its code in the apps also sends it basic device and store details.
+- RevenueCat keeps the record of your Premium subscription from Apple and Link. It holds your Crosstune account ID, or a random customer ID if you use the app without an account, what you bought, and when it renews or ends. Its code in the apps also sends it basic device and store details.
 
 These companies receive data as independent companies under their own privacy policies, not on our behalf:
 
@@ -149,6 +149,38 @@ We may also disclose data if the law requires it, to protect someone's safety, o
 
 The app stores your full catalog on your own devices so that it works offline. When you sign out, the app deletes that copy from the device. If some of your changes, recordings, or scans have not uploaded yet, the app does not sign out until they upload or you delete them. Your appearance and similar device preferences stay on the device. On iPhone and iPad, a new recording can be part of your device backup until it uploads.
 
+## Using the apps without an account
+
+You can use the iPhone, iPad, and Mac apps without an account. Your
+catalog, recordings, and scans then stay on that device, and we do not
+receive them. They are part of the device's iCloud or computer backup, if
+you make one. If you lose the device and have no backup, you lose them.
+
+Without an account, the app sends this data off the device:
+
+- Find recordings sends your search text to our server, with a random ID
+  that the app makes when you first use it. Our server uses the ID only to
+  limit how many searches one device can make. The ID is not linked to
+  you, and our server does not store it.
+- Purchases and Restore purchases go to Apple and RevenueCat. RevenueCat
+  gives the app a random customer ID that is not linked to an account.
+- Usage analytics and crash reports go to PostHog and Sentry, as described
+  in this policy, without an account ID.
+- Link titles and location names come from your device, as described in
+  Music services and links and in Apple Maps.
+
+Saving audio from a link needs an account, because our server downloads
+the file.
+
+If you create an account or sign in, the app copies your catalog,
+recordings, and scans from the device into the account, and the rest of
+this policy applies to them. A purchase that you made without an account
+moves to the account. If you sign in to an account that already holds
+tunes, the app asks first, and you can cancel.
+
+To delete data that you made without an account, delete it in the app or
+delete the app.
+
 ## Usage analytics
 
 This site, the web app, and the iPhone, iPad, and Mac apps send usage analytics to PostHog.
@@ -159,7 +191,7 @@ The web app and the apps also report counts and choices that describe your use w
 
 On this site, visits are counted without cookies, and the analytics are not linked to an account. When you click a Create account button, the site records which button you clicked, with the page that referred you and any campaign tags from the link. That record is not linked to the account you create. The site also records your clicks and how fast its pages load. The site has no switch to turn them off, but a content blocker stops them.
 
-The web app and the apps link this data to your account. They never send your email address or name to PostHog. Events can carry the internal IDs of tunes, lists, recordings, links, and scans. They never send tune names, notes, lyrics, scans, or recordings. They never send where a recording was made, its location name, or what you search for to find a location. They report only that you set or cleared a location, how you chose it (a search, a recent location, a nearby location, a saved location, your current location, or a dropped pin), and whether it replaced one.
+The web app and the apps link this data to your account. In the iPhone, iPad, and Mac apps without an account, the data is not linked to an account until you sign in. They never send your email address or name to PostHog. Events can carry the internal IDs of tunes, lists, recordings, links, and scans. They never send tune names, notes, lyrics, scans, or recordings. They never send where a recording was made, its location name, or what you search for to find a location. They report only that you set or cleared a location, how you chose it (a search, a recent location, a nearby location, a saved location, your current location, or a dropped pin), and whether it replaced one.
 
 The apps do not record your screen or your sessions.
 
