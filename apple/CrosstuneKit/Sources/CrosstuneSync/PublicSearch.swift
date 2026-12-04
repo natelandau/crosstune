@@ -11,14 +11,20 @@ public struct PublicSearch: Sendable {
 
     private let client: Client
     private let installID: @Sendable () -> String
+    private let hasNetwork: @Sendable @MainActor () -> Bool
 
     /// - Parameters:
     ///   - client: A client with no session token, from `Client.crosstunePublic`.
     ///   - installID: Reads the install's random ID, which the route uses to limit searches. Never
     ///     tied to an account. Read at each search, so the ID is made on the first one.
-    public init(client: Client, installID: @escaping @Sendable () -> String) {
+    ///   - hasNetwork: Whether the device has a network, read at each search.
+    public init(
+        client: Client, installID: @escaping @Sendable () -> String,
+        hasNetwork: @escaping @Sendable @MainActor () -> Bool
+    ) {
         self.client = client
         self.installID = installID
+        self.hasNetwork = hasNetwork
     }
 
     /// The install's random ID, made on first use and kept in `defaults`, so the route can limit
@@ -30,9 +36,11 @@ public struct PublicSearch: Sendable {
         return made
     }
 
-    /// Searches `providers` for recordings matching `q`. Never throws: a rate limit is told apart
-    /// from a lost connection and from every other failure, as the signed-in search does.
+    /// Searches `providers` for recordings matching `q`. Never throws. Offline only when the device
+    /// has no network, so a server that does not answer reads as a failed search, as the signed-in
+    /// search does. A rate limit is told apart from both.
     public func search(_ q: String, _ providers: [String], _ country: String) async -> RecordingSearchOutcome {
+        guard await hasNetwork() else { return .offline }
         let headers = Operations.SearchV1PublicLinksSearchPost.Input.Headers(
             xInstallID: installID())
         let body = Components.Schemas.SearchRequest(country: country, providers: providers, q: q)
@@ -45,13 +53,7 @@ public struct PublicSearch: Sendable {
             case .notFound, .unprocessableContent, .undocumented: return .failed
             }
         } catch {
-            return Self.hasNoConnection(error) ? .offline : .failed
+            return .failed
         }
-    }
-
-    private static func hasNoConnection(_ error: any Error) -> Bool {
-        let cause = (error as? ClientError)?.underlyingError ?? error
-        guard let urlError = cause as? URLError else { return false }
-        return connectivityFailures.contains(urlError.code)
     }
 }

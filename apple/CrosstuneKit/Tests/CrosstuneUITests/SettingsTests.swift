@@ -820,7 +820,7 @@ struct ImportExportSectionsTests {
         let publicSearch = PublicSearch(
             client: .crosstunePublic(
                 origin: URL(string: "https://api.example.test")!, clientVersion: "1", transport: EmptySearchTransport()),
-            installID: { "6F1D3C52-9B0A-4E55-8E8B-1A2B3C4D5E6F" })
+            installID: { "6F1D3C52-9B0A-4E55-8E8B-1A2B3C4D5E6F" }, hasNetwork: { true })
 
         let onDevice = try #require(FindRecordingsModel.search(engine: nil, publicSearch: publicSearch))
         let onAccount = try #require(FindRecordingsModel.search(engine: engine, publicSearch: nil))

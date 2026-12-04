@@ -179,7 +179,8 @@ public final class AccountSession {
                 origin: apiOrigin, clientVersion: clientVersion,
                 onUpdateRequired: { [weak self] in await self?.updateRequiredByServer() }, transport: services.transport
             ),
-            installID: { PublicSearch.installID(in: .standard) })
+            installID: { PublicSearch.installID(in: .standard) },
+            hasNetwork: { [weak self] in self?.hasNetwork ?? true })
         madePublicSearch = made
         return made
     }

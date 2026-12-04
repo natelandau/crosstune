@@ -9,11 +9,11 @@ import Testing
     private static let installID = "6F1D3C52-9B0A-4E55-8E8B-1A2B3C4D5E6F"
     private static let noGroups = #"{"groups": []}"#
 
-    private func publicSearch(_ transport: RecordingTransport) -> PublicSearch {
+    private func publicSearch(_ transport: RecordingTransport, hasNetwork: Bool = true) -> PublicSearch {
         PublicSearch(
             client: .crosstunePublic(
                 origin: URL(string: "https://api.example.test")!, clientVersion: "9.9", transport: transport),
-            installID: { Self.installID })
+            installID: { Self.installID }, hasNetwork: { hasNetwork })
     }
 
     @Test func sendsTheInstallIDAndClientHeadersWithNoToken() async throws {
@@ -52,10 +52,19 @@ import Testing
         #expect(await publicSearch(transport).search("x", ["tidal"], "US") == .rateLimited(retryAfter: seconds))
     }
 
-    @Test func mapsALostConnectionToOffline() async {
-        let transport = RecordingTransport(failure: URLError(.notConnectedToInternet))
+    @Test func searchesNothingWithoutANetwork() async {
+        let transport = RecordingTransport(body: Self.noGroups)
 
-        #expect(await publicSearch(transport).search("x", ["tidal"], "US") == .offline)
+        #expect(await publicSearch(transport, hasNetwork: false).search("x", ["tidal"], "US") == .offline)
+        #expect(transport.requests.isEmpty)
+    }
+
+    /// With a network, a server that does not answer is a failed search, never a lost connection.
+    @Test(arguments: [URLError.Code.timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost])
+    func mapsAServerThatDoesNotAnswerToFailed(code: URLError.Code) async {
+        let transport = RecordingTransport(failure: URLError(code))
+
+        #expect(await publicSearch(transport).search("x", ["tidal"], "US") == .failed)
     }
 
     @Test func keepsOneInstallIDAcrossCalls() throws {
