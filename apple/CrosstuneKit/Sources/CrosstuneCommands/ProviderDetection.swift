@@ -67,16 +67,19 @@ private func host(of url: URL) -> String {
     return String(raw[raw.index(after: dot)...])
 }
 
-/// The URL's path decoded and without a trailing slash, so `/watch/` matches `/watch`.
-private func decodedPath(_ url: URL) -> String {
-    let path = url.path(percentEncoded: false)
-    return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+/// The path as pasted, without the parameters Python's `urlparse` splits from its last segment,
+/// so each service's item ID is read from the same text the API reads. `URL` decodes and
+/// escapes the path, which would read an ID the API does not.
+private func pastedPath(_ raw: String) -> String {
+    guard let path = PastedURL(raw)?.path else { return "" }
+    let lastSegment = path.lastIndex(of: "/") ?? path.startIndex
+    return String(path[..<(path[lastSegment...].firstIndex(of: ";") ?? path.endIndex)])
 }
 
 private func trimSlashes(_ path: String) -> String {
     var trimmed = Substring(path)
-    if trimmed.hasPrefix("/") { trimmed.removeFirst() }
-    if trimmed.hasSuffix("/") { trimmed.removeLast() }
+    while trimmed.hasPrefix("/") { trimmed.removeFirst() }
+    while trimmed.hasSuffix("/") { trimmed.removeLast() }
     return String(trimmed)
 }
 
@@ -84,8 +87,7 @@ private func queryItem(_ name: String, in url: URL) -> String? {
     URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
 }
 
-private func youtubeRef(_ url: URL) -> String? {
-    let path = decodedPath(url)
+private func youtubeRef(_ url: URL, path: String) -> String? {
     var candidate: String?
     if path == "/watch" {
         candidate = queryItem("v", in: url)
@@ -97,11 +99,11 @@ private func youtubeRef(_ url: URL) -> String? {
     return candidate
 }
 
-private func appleRef(_ url: URL) -> String? {
+private func appleRef(_ url: URL, path: String) -> String? {
     if let item = queryItem("i", in: url), !item.isEmpty { return item }
-    var path = Substring(decodedPath(url))
-    if path.hasSuffix("/") { path.removeLast() }
-    let last = path.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+    var trimmed = Substring(path)
+    while trimmed.hasSuffix("/") { trimmed.removeLast() }
+    let last = trimmed.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
     return !last.isEmpty && last.allSatisfy({ $0.isASCII && $0.isNumber }) ? last : nil
 }
 
@@ -115,12 +117,13 @@ public enum AppleMusicKind: Hashable, Sendable {
 /// URL. The ID is always the one ``detectProvider(_:)`` stores as the link's reference.
 public func appleMusicKind(_ raw: String) -> AppleMusicKind? {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let path = pastedPath(trimmed)
     guard let url = URL(string: trimmed), url.scheme != nil, host(of: url) == "music.apple.com",
-        let id = appleRef(url)
+        let id = appleRef(url, path: path)
     else { return nil }
     if queryItem("i", in: url)?.isEmpty == false { return .song(id: id) }
     // music.apple.com/{storefront}/{kind}/{slug}/{id}, where some links leave out the storefront.
-    switch decodedPath(url).split(separator: "/").prefix(2).first(where: { $0 == "song" || $0 == "album" }) {
+    switch path.split(separator: "/").prefix(2).first(where: { $0 == "song" || $0 == "album" }) {
     case "song": return .song(id: id)
     case "album": return .album(id: id)
     default: return nil
@@ -145,18 +148,19 @@ private func detectedProvider(_ raw: String) -> DetectedProvider {
         return DetectedProvider(provider: "other", providerRef: nil)
     }
     let host = host(of: url)
+    let path = pastedPath(trimmed)
     if host == "youtube.com" || host == "youtube-nocookie.com" || host == "music.youtube.com" {
-        return DetectedProvider(provider: "youtube", providerRef: youtubeRef(url))
+        return DetectedProvider(provider: "youtube", providerRef: youtubeRef(url, path: path))
     }
     if host == "youtu.be" {
-        let id = trimSlashes(decodedPath(url))
+        let id = trimSlashes(path)
         return DetectedProvider(provider: "youtube", providerRef: id.wholeMatch(of: youtubeIDPattern) != nil ? id : nil)
     }
     if host == "open.spotify.com" {
-        return DetectedProvider(provider: "spotify", providerRef: typedRef(spotifyPathPattern, in: decodedPath(url)))
+        return DetectedProvider(provider: "spotify", providerRef: typedRef(spotifyPathPattern, in: path))
     }
     if host == "music.apple.com" {
-        return DetectedProvider(provider: "apple_music", providerRef: appleRef(url))
+        return DetectedProvider(provider: "apple_music", providerRef: appleRef(url, path: path))
     }
     if host == "bandcamp.com" || host.hasSuffix(".bandcamp.com") {
         return DetectedProvider(provider: "bandcamp", providerRef: nil)
@@ -165,17 +169,14 @@ private func detectedProvider(_ raw: String) -> DetectedProvider {
         return DetectedProvider(provider: "soundcloud", providerRef: nil)
     }
     if host == "tidal.com" || host == "listen.tidal.com" {
-        return DetectedProvider(provider: "tidal", providerRef: typedRef(tidalPathPattern, in: decodedPath(url)))
+        return DetectedProvider(provider: "tidal", providerRef: typedRef(tidalPathPattern, in: path))
     }
     if host == "archive.org" {
         return DetectedProvider(
-            provider: "internet_archive", providerRef: firstCapture(archivePathPattern, in: decodedPath(url)))
+            provider: "internet_archive", providerRef: firstCapture(archivePathPattern, in: path))
     }
     if host == "slippery-hill.com" {
-        // The path as pasted: `URL` encodes characters the server refuses, which would turn a
-        // refused path into a different, accepted file.
-        return DetectedProvider(
-            provider: "slippery_hill", providerRef: slipperyHillFileRef(PastedURL(trimmed)?.path ?? ""))
+        return DetectedProvider(provider: "slippery_hill", providerRef: slipperyHillFileRef(path))
     }
     return DetectedProvider(provider: "other", providerRef: nil)
 }

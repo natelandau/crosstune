@@ -17,7 +17,8 @@ enum HTMLToken: Equatable, Sendable {
 /// so the Apple app and the API read the same title from the same page. Tag and attribute names
 /// are lowercased; character references in text and attribute values are decoded; comments,
 /// declarations, and processing instructions are skipped; `script` and `style` bodies are raw
-/// text. A start tag that never closes ends the page, as it does for the API's parser, which
+/// text, and `title` and `textarea` bodies raw text with character references decoded, as
+/// Python 3.13.6 and later read them. A start tag that never closes ends the page, as it does for the API's parser, which
 /// also keeps the reader linear on a page of unclosed tags.
 func htmlTokens(_ html: String) -> [HTMLToken] {
     var reader = HTMLReader(Array(html.unicodeScalars))
@@ -53,8 +54,12 @@ private struct HTMLReader {
             }
             if tagStart > textStart { emitText(textStart..<tagStart) }
             if let token { output.append(token) }
-            if case .start(let name, _)? = token, name == "script" || name == "style" {
-                readRawText(until: name)
+            if case .start(let name, _)? = token {
+                if name == "script" || name == "style" {
+                    readRawText(until: name, decodingReferences: false)
+                } else if name == "title" || name == "textarea" {
+                    readRawText(until: name, decodingReferences: true)
+                }
             }
             textStart = position
         }
@@ -122,21 +127,31 @@ private struct HTMLReader {
         return .unclosed
     }
 
-    private mutating func readRawText(until name: String) {
+    /// Reads the body of `name` up to its end tag as text, markup included. An escapable body,
+    /// as a title's, also ends the page's text when its end tag never comes.
+    private mutating func readRawText(until name: String, decodingReferences: Bool) {
         let start = position
         var index = position
         while let close = find(Self.endTagStart, from: index) {
             var nameEnd = close + 2
             if readName(&nameEnd) == name {
-                if close > start {
-                    output.append(.text(String(String.UnicodeScalarView(scalars[start..<close]))))
-                }
+                emitRawText(start..<close, decodingReferences: decodingReferences)
                 position = close
                 return
             }
             index = close + 2
         }
+        if decodingReferences { emitRawText(start..<scalars.count, decodingReferences: true) }
         position = scalars.count
+    }
+
+    private mutating func emitRawText(_ range: Range<Int>, decodingReferences: Bool) {
+        guard !range.isEmpty else { return }
+        guard decodingReferences else {
+            output.append(.text(String(String.UnicodeScalarView(scalars[range]))))
+            return
+        }
+        emitText(range)
     }
 
     private func readName(_ index: inout Int) -> String {

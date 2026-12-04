@@ -379,7 +379,8 @@
         "api/src/crosstune/links/opengraph.py",
         "api/src/crosstune/links/slippery_hill.py",
         "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/LinkMetadata.swift",
-        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/HTMLTags.swift"
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/HTMLTags.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/HTMLEntities.swift"
       ],
       "readers": [
         "api/tests/test_link_metadata_shared.py",
@@ -392,7 +393,8 @@
     "place-names": {
       "sources": [
         "api/src/crosstune/places/names.py",
-        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceNames.swift"
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceNames.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceAddress.swift"
       ],
       "readers": [
         "api/tests/test_place_names_shared.py",

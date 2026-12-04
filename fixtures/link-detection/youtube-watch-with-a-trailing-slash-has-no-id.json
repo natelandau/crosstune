@@ -1,0 +1,9 @@
+{
+  "description": "A YouTube watch path with a trailing slash is not the watch page, so the link has no video ID.",
+  "input": { "url": "https://www.youtube.com/watch/?v=dQw4w9WgXcQ" },
+  "expected": {
+    "provider": "youtube",
+    "provider_ref": null,
+    "url": "https://www.youtube.com/watch/?v=dQw4w9WgXcQ"
+  }
+}

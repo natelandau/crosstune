@@ -306,7 +306,9 @@ private struct SlipperyHillPage {
 
     /// The file an audio element plays, on the site's own host only.
     private static func fileRef(_ src: String?) -> String? {
-        guard let src, !src.isEmpty,
+        // `URL` escapes characters the API reads as written, which would turn a refused path into
+        // a different, accepted file.
+        guard let src, !src.isEmpty, URL(string: src, encodingInvalidCharacters: false) != nil,
             let url = URL(string: src, relativeTo: URL(string: "https://www.slippery-hill.com")),
             let host = url.absoluteURL.host(percentEncoded: false)?.lowercased(), slipperyHillHosts.contains(host)
         else { return nil }

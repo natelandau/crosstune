@@ -72,7 +72,11 @@ def valid_slippery_hill_ref(ref: str) -> bool:
     # Clients append the ref to the origin, so a dot segment or a separator, however it is
     # spelled, could climb out of the files tree. Checked once decoded, as the server reads
     # it: an encoded separator changes the segments, and a "%" left over is double encoding.
-    decoded = unquote(ref)
+    # Escapes that are not UTF-8 name no file, as the web and the Apple app read them.
+    try:
+        decoded = unquote(ref, errors="strict")
+    except UnicodeDecodeError:
+        return False
     segments = decoded.split("/")
     return (
         "%2e" not in ref.lower()

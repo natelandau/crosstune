@@ -128,6 +128,8 @@ def parse_tune_page(html: str) -> TunePage:
     """
     parser = _TunePageParser()
     parser.feed(html)
+    # Without close, Python 3.13.6 and later hold back text after the last tag.
+    parser.close()
     artist = parser.fields.get(SOURCE_FIELD) or parser.fields.get(SOURCE_TERM_FIELD)
     parts = [text for text in (parser.fields.get(TUNE_FIELD), artist) if text]
     title: str | None = " - ".join(parts) or None

@@ -2,6 +2,7 @@ import CrosstuneCommands
 import CrosstuneStore
 import Foundation
 import MapKit
+import os
 
 extension PlaceAddress {
     /// What `item` says about its place, by the names Apple Maps' server API uses.
@@ -33,6 +34,8 @@ public actor DevicePlaceLookup {
         public let description: String
     }
 
+    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "place-lookup")
+
     /// The one lookup the whole app shares, so its requests go one at a time.
     public static let shared = DevicePlaceLookup()
 
@@ -56,7 +59,16 @@ public actor DevicePlaceLookup {
     /// The name and address a dropped pin at `point` takes, or nil when there is no place there
     /// or the lookup fails.
     public func reversePlace(at point: Coordinate) async -> ReversedPlace? {
-        guard let place = try? await oneAtATime(point) else { return nil }
+        let place: PlaceAddress?
+        do {
+            place = try await oneAtATime(point)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            Self.logger.info("A dropped pin was left unnamed: \(error)")
+            return nil
+        }
+        guard let place else { return nil }
         let address = PlaceNames.reverseAddress(place, homeCountryCode: homeCountryCode())
         return PlaceNames.reverseName(place, address: address).map { ReversedPlace(name: $0, address: address) }
     }
