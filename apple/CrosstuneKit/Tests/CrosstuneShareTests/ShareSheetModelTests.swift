@@ -162,11 +162,7 @@ struct ShareSheetModelTests {
         let folder = try root.folder().appending(path: "incoming", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: name)
-        if decodable && bytes > 0 {
-            try writeDecodableAudio(to: file)
-        } else {
-            try Data(repeating: 1, count: bytes).write(to: file)
-        }
+        try writeTestAudio(to: file, decodable: decodable && bytes > 0, bytes: bytes)
         return file
     }
 

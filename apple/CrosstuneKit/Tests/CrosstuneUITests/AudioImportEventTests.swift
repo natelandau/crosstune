@@ -16,11 +16,7 @@ import Testing
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        if decodable {
-            try writeDecodableAudio(to: url)
-        } else {
-            try Data(repeating: 7, count: 1_000).write(to: url)
-        }
+        try writeTestAudio(to: url, decodable: decodable, bytes: 1_000)
         return url
     }
 

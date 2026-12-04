@@ -2,7 +2,6 @@ import AuthenticationServices
 import CrosstuneAPI
 import CrosstuneAnalytics
 import CrosstuneDiagnostics
-import CrosstuneStore
 import CrosstuneSync
 @_spi(Testing) import CrosstuneTestSupport
 import Foundation
@@ -13,6 +12,7 @@ import Synchronization
 import Testing
 
 @testable import CrosstuneAuth
+@testable import CrosstuneStore
 
 @Test func waitsForClerkDuringTheGracePeriod() {
     let phase = AccountSession.phase(
@@ -1475,10 +1475,6 @@ private struct FreeCreatedTransport: ClientTransport {
     }
 }
 
-private struct FixedToken: TokenProvider {
-    func token(refresh: Bool) async throws -> String? { sessionToken("user_a") }
-}
-
 @MainActor
 @Test(.timeLimit(.minutes(1))) func reportsACreatedFreeAccountToAnalytics() async throws {
     let sink = RecordingAnalyticsSink()
@@ -1612,44 +1608,23 @@ private final class RegionTransport: ClientTransport {
     }
 }
 
-/// Clerk as a test sets it: loaded or not, with or without a user.
-@MainActor
-private final class SettableClerkAccount: ClerkAccount {
-    var isLoaded = true
-    var user: ClerkAccountUser?
-
-    func signOut() async throws { user = nil }
-}
-
-/// Answers every API request as unavailable, so no test here reaches a network.
-private struct UnavailableTransport: ClientTransport {
-    func send(
-        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        (HTTPResponse(status: .serviceUnavailable), nil)
-    }
-}
-
 /// The app opened with no account, on the catalog that belongs to this device.
 @MainActor
 @Suite(.timeLimit(.minutes(1))) struct DeviceStoreTests {
     let root = TemporaryRoot()
     let suite = TemporaryDefaults("device-store")
-    private let account = SettableClerkAccount()
+    private let account = SettableClerk()
 
     func launch() -> AccountSession {
-        AccountSession(
+        AccountSession.forTesting(
             services: SessionServices(
                 account: account, tokens: FixedToken(), transport: UnavailableTransport(), watchesNetwork: false,
                 removeExports: {}),
-            apiOrigin: URL(string: "https://api.example.com")!, clientVersion: "0.7.0", storageOrigin: nil,
-            remembered: RememberedUser(defaults: suite.defaults), storeRoot: root.url, analytics: .noop,
-            diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: HookedUploads(),
-            holdBackgroundTime: NoBackgroundTimeHold.holder, storeOpened: { _ in })
+            remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: HookedUploads())
     }
 
-    func deviceFolder() -> URL {
-        root.url.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+    func deviceFolder() throws -> URL {
+        try CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root.url)
     }
 
     @Test func startOpensTheDeviceStore() async throws {
@@ -1692,7 +1667,7 @@ private struct UnavailableTransport: ClientTransport {
         try await eventually { session.store?.userID == "user_a" }
         // Both folders go in one pass, so once the stale one is gone the device's had its chance.
         try await eventually { !folderExists(stale) }
-        #expect(folderExists(deviceFolder()))
+        #expect(folderExists(try deviceFolder()))
     }
 
     @Test func newerDeviceCatalogAsksForAnUpdate() async throws {
@@ -1706,7 +1681,7 @@ private struct UnavailableTransport: ClientTransport {
 
         try await eventually { session.storeFailure == .updateRequired }
         #expect(session.store == nil)
-        #expect(folderExists(deviceFolder()))
+        #expect(folderExists(try deviceFolder()))
     }
 
     @Test func launchWithoutAccountReturnsToTheDeviceStore() async throws {

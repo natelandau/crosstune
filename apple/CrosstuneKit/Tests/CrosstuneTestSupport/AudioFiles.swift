@@ -96,3 +96,13 @@ public func writeDecodableAudio(to url: URL, seconds: Double = 0.2) throws {
         try writeTone(to: url, seconds: seconds)
     }
 }
+
+/// Writes a file a test picks or shares: audio this device decodes when `decodable`, else `bytes`
+/// bytes no decoder reads, for a test that means the file to be refused.
+public func writeTestAudio(to url: URL, decodable: Bool, bytes: Int) throws {
+    if decodable {
+        try writeDecodableAudio(to: url)
+    } else {
+        try Data(repeating: 7, count: bytes).write(to: url)
+    }
+}

@@ -376,8 +376,22 @@ private struct RefreshFailed: Error {}
 
 }
 
+/// A store a test writes only the offers, purchase, and restore of. The rest answer as a store
+/// with no anonymous customer and no storefront.
+@MainActor private protocol PartialPurchaseClient: PurchaseClient {}
+
+extension PartialPurchaseClient {
+    func identify(userID: String) async {}
+    func useAnonymousCustomer() async {}
+    func signedOut() async {}
+    func premiumOnDevice() async -> DevicePremium? { nil }
+    func customerChanges() -> AsyncStream<DevicePremium> { AsyncStream { $0.finish() } }
+    func showManageSubscriptions() async {}
+    func storefrontCountryCode() async -> String? { nil }
+}
+
 /// A store whose purchase waits until a test lets it end.
-@MainActor private final class HeldClient: PurchaseClient {
+@MainActor private final class HeldClient: PartialPurchaseClient {
     private(set) var purchases = 0
     private(set) var restores = 0
     private var release: CheckedContinuation<Void, Never>?
@@ -394,11 +408,6 @@ private struct RefreshFailed: Error {}
         release?.resume()
     }
 
-    func identify(userID: String) async {}
-    func useAnonymousCustomer() async {}
-    func signedOut() async {}
-    func premiumOnDevice() async -> DevicePremium? { nil }
-    func customerChanges() -> AsyncStream<DevicePremium> { AsyncStream { $0.finish() } }
     func offers() async throws -> [PurchaseOffer] { [] }
     func purchase(_ period: PurchasePeriod) async -> PurchaseResult {
         purchases += 1
@@ -410,12 +419,10 @@ private struct RefreshFailed: Error {}
         restores += 1
         return .restored
     }
-    func showManageSubscriptions() async {}
-    func storefrontCountryCode() async -> String? { nil }
 }
 
 /// A store whose first answer fails and whose later answers wait until a test lets them end.
-@MainActor private final class HeldOffersClient: PurchaseClient {
+@MainActor private final class HeldOffersClient: PartialPurchaseClient {
     private struct Offline: Error {}
 
     private var asks = 0
@@ -437,11 +444,6 @@ private struct RefreshFailed: Error {}
         release = nil
     }
 
-    func identify(userID: String) async {}
-    func useAnonymousCustomer() async {}
-    func signedOut() async {}
-    func premiumOnDevice() async -> DevicePremium? { nil }
-    func customerChanges() -> AsyncStream<DevicePremium> { AsyncStream { $0.finish() } }
     func offers() async throws -> [PurchaseOffer] {
         asks += 1
         if let waiting, asks >= waiting.count {
@@ -454,6 +456,4 @@ private struct RefreshFailed: Error {}
     }
     func purchase(_ period: PurchasePeriod) async -> PurchaseResult { .cancelled }
     func restore() async -> RestoreResult { .nothing }
-    func showManageSubscriptions() async {}
-    func storefrontCountryCode() async -> String? { nil }
 }

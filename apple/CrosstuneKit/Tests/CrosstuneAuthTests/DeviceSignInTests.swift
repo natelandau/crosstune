@@ -1,6 +1,5 @@
 import CrosstuneAPI
 import CrosstuneRecording
-import CrosstuneStore
 import CrosstuneSync
 @_spi(Testing) import CrosstuneTestSupport
 import Foundation
@@ -10,48 +9,9 @@ import OpenAPIRuntime
 import Testing
 
 @testable import CrosstuneAuth
+@testable import CrosstuneStore
 
-private let accountUserID = "user_a"
-
-/// Clerk as a test sets it: loaded, with or without a user.
-@MainActor
-private final class SettableClerk: ClerkAccount {
-    var isLoaded = true
-    var user: ClerkAccountUser?
-    /// Holds each sign-out until ``finishSignOut()``.
-    var holdsSignOut = false
-    /// Fails each sign-out, keeping the user, as when Clerk cannot be reached.
-    var failsSignOut = false
-    private var signOutWaiter: CheckedContinuation<Void, Never>?
-
-    var isSigningOut: Bool { signOutWaiter != nil }
-
-    func signOut() async throws {
-        if holdsSignOut { await withCheckedContinuation { signOutWaiter = $0 } }
-        if failsSignOut { throw RequestFailed() }
-        user = nil
-    }
-
-    func finishSignOut() {
-        signOutWaiter?.resume()
-        signOutWaiter = nil
-    }
-}
-
-private struct TokenForUserA: TokenProvider {
-    func token(refresh: Bool) async throws -> String? { sessionToken(accountUserID) }
-}
-
-/// Refuses every request, so nothing in these tests reaches a network.
-private struct NoNetworkTransport: ClientTransport {
-    func send(
-        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        (HTTPResponse(status: .serviceUnavailable), nil)
-    }
-}
-
-private struct RequestFailed: Error {}
+private let accountUserID = fakeUserID
 
 /// The account's server: stores every change it is sent, and answers with the stored row, so a
 /// copied row counts as accepted. A pull can fail until the test lets it through.
@@ -136,14 +96,11 @@ private final class AppLog {
     /// - Parameter recover: Work to run on each store as it opens, as the app recovers captures.
     func launch(recover: @escaping @MainActor (CrosstuneStore) async -> Void = { _ in }) -> AccountSession {
         let (server, log) = (server, log)
-        let session = AccountSession(
+        let session = AccountSession.forTesting(
             services: SessionServices(
-                account: clerk, tokens: TokenForUserA(), transport: NoNetworkTransport(), watchesNetwork: false,
+                account: clerk, tokens: FixedToken(), transport: UnavailableTransport(), watchesNetwork: false,
                 removeExports: {}, syncAPI: { _ in server }),
-            apiOrigin: URL(string: "https://api.example.com")!, clientVersion: "0.7.0", storageOrigin: nil,
-            remembered: RememberedUser(defaults: suite.defaults), storeRoot: root.url, analytics: .noop,
-            diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: uploads,
-            holdBackgroundTime: NoBackgroundTimeHold.holder,
+            remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: uploads,
             storeOpened: { store in
                 await recover(store)
                 guard store.isDevice else { return }
@@ -596,9 +553,9 @@ private final class AppLog {
 
     /// An unreadable binding never holds the person in: the device folder stays either way.
     @Test func aCatalogWhoseBindingCannotBeReadAllowsSignOut() async throws {
-        let folder = root.url.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+        let folder = try CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root.url)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data("not a database".utf8).write(to: folder.appending(path: "crosstune.sqlite"))
+        try Data("not a database".utf8).write(to: folder.appending(path: CrosstuneStore.databaseFileName))
         let session = launchSignedIn()
         try await eventually { session.store?.userID == accountUserID && session.deviceSignIn == nil }
         await session.syncNow()

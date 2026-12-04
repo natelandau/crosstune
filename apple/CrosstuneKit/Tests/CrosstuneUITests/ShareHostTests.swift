@@ -33,11 +33,7 @@ import Testing
         let folder = root.url.appending(path: "picked-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: fileName)
-        if decodable {
-            try writeDecodableAudio(to: file)
-        } else {
-            try Data(repeating: 7, count: bytes).write(to: file)
-        }
+        try writeTestAudio(to: file, decodable: decodable, bytes: bytes)
         try ShareInbox.add(
             .audio(
                 fileName: fileName, sharedName: fileName, label: fileName,

@@ -1420,13 +1420,7 @@ struct RecordingsScreenPartsTests {
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        // A small audio file decodes, as one the picker hands over does; garbage stays for the
-        // files a test means to refuse.
-        if decodable {
-            try writeDecodableAudio(to: url)
-        } else {
-            try Data(repeating: 7, count: bytes).write(to: url)
-        }
+        try writeTestAudio(to: url, decodable: decodable, bytes: bytes)
         return url
     }
 
