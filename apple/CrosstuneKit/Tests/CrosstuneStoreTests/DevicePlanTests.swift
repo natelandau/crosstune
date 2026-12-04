@@ -20,6 +20,11 @@ import Testing
         let lapsed = Plan.forDevice(premium, now: expiry)
         #expect(lapsed.kind == .free)
         #expect(lapsed.hadPremium)
+        // The store's own answer after the lapse: inactive, with the past end date.
+        let reported = DevicePremium(active: false, expiresAt: expiry, checkedAt: expiry)
+        #expect(Plan.forDevice(reported, now: expiry).hadPremium)
+        let neverSubscribed = DevicePremium(active: false, expiresAt: nil, checkedAt: now)
+        #expect(Plan.forDevice(neverSubscribed, now: now).hadPremium == false)
         #expect(PlanRules.nextChange(devicePremium: premium, now: now) == expiry)
         #expect(PlanRules.nextChange(devicePremium: premium, now: expiry) == nil)
     }

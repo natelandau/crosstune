@@ -79,8 +79,10 @@ public struct Plan: Sendable, Equatable {
     /// ``PlanKind/unknown``: without a purchase it is free, so the limit applies from the first recording.
     public static func forDevice(_ premium: DevicePremium?, now: Date) -> Plan {
         guard let premium, PlanRules.isPremium(premium, now: now) else {
-            return Plan(
-                kind: .free, recordingLimit: BuiltInLimits.freeRecordings, hadPremium: premium?.active == true)
+            // The store reports a lapsed subscription as inactive with its past end date, and a
+            // customer who never subscribed with neither.
+            let hadPremium = premium.map { $0.active || $0.expiresAt != nil } ?? false
+            return Plan(kind: .free, recordingLimit: BuiltInLimits.freeRecordings, hadPremium: hadPremium)
         }
         return Plan(kind: .premium, source: .apple, premiumEndsAt: premium.expiresAt)
     }
