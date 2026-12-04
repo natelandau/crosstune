@@ -44,9 +44,9 @@ public enum RecordingLimits {
 
     /// True when a captured file is longer or larger than the server accepts and no split has
     /// been requested for it; only a split parent may upload past the plain per-file cap.
-    /// `uploadLimits` are the server's caps, nil until it has reported them, when the built-in
-    /// caps apply. A file too long or
-    /// too large even for a split parent is not held: its upload meets the server's refusal.
+    /// `uploadLimits` are the server's caps; until it has reported them, the built-in caps apply.
+    /// A file too long or too large even for a split parent is not held: its upload meets the
+    /// server's refusal.
     public static func mustSplitToUpload(
         _ recording: Recording, file: RecordingFile?, uploadLimits: StorageUsage?
     ) -> Bool {

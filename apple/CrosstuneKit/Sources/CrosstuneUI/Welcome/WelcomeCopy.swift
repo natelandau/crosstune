@@ -1,26 +1,10 @@
 import CrosstuneAnalytics
 import CrosstuneAuth
+import CrosstuneVocabulary
 import SwiftUI
 
-#if os(iOS)
-    import UIKit
-#endif
-
 /// The kind of device the welcome screen names in its headline.
-public enum WelcomeDevice: Sendable {
-    case phone
-    case pad
-    case mac
-
-    /// The device this app runs on.
-    @MainActor public static var current: WelcomeDevice {
-        #if os(macOS)
-            .mac
-        #else
-            UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone
-        #endif
-    }
-}
+public typealias WelcomeDevice = DeviceFamily
 
 /// The welcome screen's words.
 public enum WelcomeCopy {

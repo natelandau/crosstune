@@ -12,7 +12,6 @@ import CrosstuneWidgetData
 import Foundation
 import GRDB
 import Testing
-import UniformTypeIdentifiers
 
 @testable import CrosstuneUI
 
@@ -1417,13 +1416,13 @@ struct RecordingsScreenPartsTests {
 
 @MainActor
 @Suite struct RecordingImportTests {
-    private func write(_ name: String, bytes: Int, in root: TemporaryRoot) throws -> URL {
+    private func write(_ name: String, bytes: Int = 0, decodable: Bool = false, in root: TemporaryRoot) throws -> URL {
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
         // A small audio file decodes, as one the picker hands over does; garbage stays for the
         // files a test means to refuse.
-        if bytes == 1_000, UTType(filenameExtension: url.pathExtension)?.conforms(to: .audio) == true {
+        if decodable {
             try writeDecodableAudio(to: url)
         } else {
             try Data(repeating: 7, count: bytes).write(to: url)
@@ -1452,7 +1451,7 @@ struct RecordingsScreenPartsTests {
     @Test func copiesAnAudioFileInAsAnUnfiledRecordingNamedForIt() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        let picked = try write("Jam at Tom's.m4a", bytes: 1_000, in: root)
+        let picked = try write("Jam at Tom's.m4a", decodable: true, in: root)
         let id = try await RecordingImport.add(picked, to: store, tuneID: nil, at: noon)
 
         let (recording, file) = try await store.read { db in
@@ -1510,7 +1509,7 @@ struct RecordingsScreenPartsTests {
     @Test func anImportedAACFileSurvivesRecoveryAndTheSweep() async throws {
         let root = TemporaryRoot()
         let first = try root.open()
-        let id = try await RecordingImport.add(try write("Jam.aac", bytes: 1_000, in: root), to: first, tuneID: nil)
+        let id = try await RecordingImport.add(try write("Jam.aac", decodable: true, in: root), to: first, tuneID: nil)
         try first.close()
 
         let store = try root.open()
@@ -1529,9 +1528,9 @@ struct RecordingsScreenPartsTests {
         let store = try root.open()
         let model = RecordingsModel(store: store)
         let urls = [
-            try write("Jam.m4a", bytes: 1_000, in: root),
+            try write("Jam.m4a", decodable: true, in: root),
             try write("notes.txt", bytes: 10, in: root),
-            try write("Reel.wav", bytes: 1_000, in: root),
+            try write("Reel.wav", decodable: true, in: root),
         ]
 
         await model.importAudio(from: urls)

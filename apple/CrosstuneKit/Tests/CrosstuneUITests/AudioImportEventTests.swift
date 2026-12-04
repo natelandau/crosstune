@@ -2,7 +2,6 @@ import CrosstuneAnalytics
 import CrosstuneTestSupport
 import Foundation
 import Testing
-import UniformTypeIdentifiers
 
 @testable import CrosstuneUI
 
@@ -13,11 +12,11 @@ import UniformTypeIdentifiers
     private let root = TemporaryRoot()
     private let sink = RecordingAnalyticsSink()
 
-    private func write(_ name: String) throws -> URL {
+    private func write(_ name: String, decodable: Bool = true) throws -> URL {
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .audio) == true {
+        if decodable {
             try writeDecodableAudio(to: url)
         } else {
             try Data(repeating: 7, count: 1_000).write(to: url)
@@ -27,7 +26,10 @@ import UniformTypeIdentifiers
 
     @Test func reportsTheFilesAddedByFormat() async throws {
         let model = RecordingsModel(store: try root.open(), analytics: sink.client)
-        let urls = [try write("Jam.m4a"), try write("notes.txt"), try write("Reel.wav"), try write("Hornpipe.M4A")]
+        let urls = [
+            try write("Jam.m4a"), try write("notes.txt", decodable: false), try write("Reel.wav"),
+            try write("Hornpipe.M4A"),
+        ]
 
         await model.importAudio(from: urls)
 

@@ -43,12 +43,13 @@ import Testing
 
     /// `fileName` is the stored name, and `sharedName` the name the file was shared under.
     private func shareAudio(
-        _ fileName: String, sharedName: String? = nil, label: String, bytes: Int = 1_000, in store: CrosstuneStore
+        _ fileName: String, sharedName: String? = nil, label: String, decodable: Bool = true, bytes: Int = 1_000,
+        in store: CrosstuneStore
     ) throws {
         let folder = root.url.appending(path: "picked-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: fileName)
-        if bytes == 1_000 {
+        if decodable {
             try writeDecodableAudio(to: file)
         } else {
             try Data(repeating: 7, count: bytes).write(to: file)
@@ -276,7 +277,7 @@ import Testing
             case .empty: ("empty.m4a", 0, AudioFileCheck.emptyFile)
             }
         let sharedName = (name as NSString).deletingPathExtension
-        try shareAudio(name, sharedName: sharedName, label: "Memo", bytes: bytes, in: store)
+        try shareAudio(name, sharedName: sharedName, label: "Memo", decodable: false, bytes: bytes, in: store)
 
         let report = await intake().addPending(to: store)
 

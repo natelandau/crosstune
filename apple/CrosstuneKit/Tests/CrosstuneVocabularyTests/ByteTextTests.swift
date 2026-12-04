@@ -1,4 +1,4 @@
-import CrosstuneShare
+import CrosstuneVocabulary
 import Testing
 
 struct ByteTextTests {

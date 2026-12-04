@@ -1,4 +1,5 @@
 import AVFoundation
+import CrosstuneVocabulary
 import Foundation
 import UniformTypeIdentifiers
 
@@ -12,28 +13,6 @@ public enum AudioFileCheck {
     public static func unplayable(device: String) -> String {
         "This file can't be played on this \(device), so it was not added."
     }
-
-    /// The name of the device this process runs on: iPhone, iPad, or Mac.
-    public static var deviceName: String {
-        #if os(macOS)
-            return "Mac"
-        #else
-            // The simulator reports its host's machine, so it names the device it stands in for.
-            let identifier =
-                ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machineIdentifier()
-            return identifier.hasPrefix("iPad") ? "iPad" : "iPhone"
-        #endif
-    }
-
-    #if !os(macOS)
-        private static func machineIdentifier() -> String {
-            var system = utsname()
-            uname(&system)
-            return withUnsafeBytes(of: &system.machine) { buffer in
-                String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
-            }
-        }
-    #endif
 
     public static func tooLarge(_ maxFileBytes: Int) -> String {
         "Files are limited to \(ByteText.bytes(Int64(maxFileBytes)))."
@@ -57,7 +36,7 @@ public enum AudioFileCheck {
             case .notAudio: AudioFileCheck.notAudio
             case .emptyFile: AudioFileCheck.emptyFile
             case .tooLarge(let maxFileBytes): AudioFileCheck.tooLarge(maxFileBytes)
-            case .unplayable: AudioFileCheck.unplayable(device: AudioFileCheck.deviceName)
+            case .unplayable: AudioFileCheck.unplayable(device: DeviceFamily.current.name)
             }
         }
 

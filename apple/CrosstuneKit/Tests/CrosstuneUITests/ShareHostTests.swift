@@ -29,11 +29,11 @@ import Testing
         await host.settled()
     }
 
-    private func shareAudio(_ fileName: String, userID: String, bytes: Int = 1_000) throws {
+    private func shareAudio(_ fileName: String, userID: String, decodable: Bool = true, bytes: Int = 1_000) throws {
         let folder = root.url.appending(path: "picked-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: fileName)
-        if bytes == 1_000 {
+        if decodable {
             try writeDecodableAudio(to: file)
         } else {
             try Data(repeating: 7, count: bytes).write(to: file)
@@ -216,7 +216,7 @@ import Testing
         try await storeEntitlement(store, source: nil)
         try await storeAcceptedRecordings(store, count: 5)
         try shareAudio("long.m4a", userID: store.userID)
-        try shareAudio("memo.m4a", userID: store.userID, bytes: 100)
+        try shareAudio("memo.m4a", userID: store.userID, decodable: false, bytes: 100)
         let host = host()
         host.storeChanged(store)
         await host.becameActive()

@@ -158,14 +158,14 @@ struct ShareSheetModelTests {
             label: url.deletingPathExtension().lastPathComponent)
     }
 
-    private func audioFile(_ name: String, bytes: Int = 3) throws -> URL {
+    private func audioFile(_ name: String, bytes: Int = 3, decodable: Bool = true) throws -> URL {
         let folder = try root.folder().appending(path: "incoming", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: name)
-        if bytes > 0 {
+        if decodable && bytes > 0 {
             try writeDecodableAudio(to: file)
         } else {
-            try Data().write(to: file)
+            try Data(repeating: 1, count: bytes).write(to: file)
         }
         return file
     }
@@ -222,6 +222,19 @@ struct ShareSheetModelTests {
             #expect(saved == 0)
             #expect(model.state == .refused([ShareText.saveFailed]))
         }
+    }
+
+    @Test func aTextFileNamedAsAudioIsRefusedAsUnplayable() async throws {
+        let container = try signedIn()
+        let model = model(container)
+        let notAudio = try audioFile("memo.m4a", decodable: false)
+
+        await model.received(audioFiles: [incoming(notAudio, bytes: 24)])
+
+        #expect(
+            model.state
+                == .refused([AudioFileCheck.refused("memo.m4a", AudioFileCheck.Reason.unplayable.message)]))
+        #expect(ShareInbox.pending(userID: "user_a", in: container).isEmpty)
     }
 
     @Test func aFailedLinkSaveSaysSoAndStaysOpen() throws {
