@@ -61,11 +61,16 @@ public final class CrosstuneStore: Sendable {
         URL.applicationSupportDirectory.appending(path: "Users", directoryHint: .isDirectory)
     }
 
+    /// The reserved ID of the device catalog, the store used without an account. No Clerk user
+    /// ID has this form, and ``DeviceCatalog`` holds its rules.
+    public static let deviceStoreID = "device"
+
     /// Opens the user's store, creating it on first use.
     ///
     /// A store from a newer build, as after installing an older TestFlight build, is deleted
     /// with its folder and the next sync pulls everything again. One from an older build is
-    /// migrated in place, as ``Schema`` describes.
+    /// migrated in place, as ``Schema`` describes. The device catalog is the exception: nothing
+    /// else holds its tunes, so a newer one throws ``DeviceCatalog/WrittenByNewerBuild`` and stays.
     ///
     /// - Parameter onCascadedRowsCut: Called when a write cuts a queued change's `cascaded`
     ///   list, so the app can report it: this module has no crash reporter of its own.
@@ -83,12 +88,16 @@ public final class CrosstuneStore: Sendable {
         let folder = try folder(for: userID, in: root)
         var database = try openDatabase(in: folder)
         do {
-            if try database.read(migrator.hasBeenSuperseded) {
-                try database.close()
-                try FileManager.default.removeItem(at: folder)
-                database = try openDatabase(in: folder)
+            if userID == deviceStoreID {
+                try DeviceCatalog.migrate(database, with: migrator)
+            } else {
+                if try database.read(migrator.hasBeenSuperseded) {
+                    try database.close()
+                    try FileManager.default.removeItem(at: folder)
+                    database = try openDatabase(in: folder)
+                }
+                try migrator.migrate(database)
             }
-            try migrator.migrate(database)
         } catch {
             try? database.close()
             throw error
@@ -155,9 +164,11 @@ public final class CrosstuneStore: Sendable {
         try deleteOthers(keeping: [userID], root: root)
     }
 
-    /// Deletes every user's folder except those of `userIDs`.
+    /// Deletes every user's folder except those of `userIDs`. The device catalog always stays:
+    /// only ``delete(userID:root:)`` removes it, once its tunes are in an account or the person
+    /// chose to delete them.
     public static func deleteOthers(keeping userIDs: Set<String>, root: URL = defaultRoot) throws {
-        let keep = Set(try userIDs.map { try folder(for: $0, in: root).lastPathComponent })
+        let keep = Set(try userIDs.union([deviceStoreID]).map { try folder(for: $0, in: root).lastPathComponent })
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         for folder in folders where !keep.contains(folder.lastPathComponent) {
             if folder.lastPathComponent.hasPrefix(trashPrefix) {

@@ -1525,3 +1525,127 @@ private final class RegionTransport: ClientTransport {
         try await Region.fetch(origin: URL(string: "https://api.example.com")!, transport: transport)
     }
 }
+
+/// Clerk as a test sets it: loaded or not, with or without a user.
+@MainActor
+private final class SettableClerkAccount: ClerkAccount {
+    var isLoaded = true
+    var user: ClerkAccountUser?
+
+    func signOut() async throws { user = nil }
+}
+
+/// Counts every API request, which a session with no account must never send.
+private final class CountingTransport: ClientTransport {
+    private let count = Mutex(0)
+
+    var requests: Int { count.withLock { $0 } }
+
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        count.withLock { $0 += 1 }
+        return (HTTPResponse(status: .serviceUnavailable), nil)
+    }
+}
+
+/// The app opened with no account, on the catalog that belongs to this device.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct DeviceStoreTests {
+    let root = TemporaryRoot()
+    let suite = TemporaryDefaults("device-store")
+    private let account = SettableClerkAccount()
+    private let transport = CountingTransport()
+
+    func launch() -> AccountSession {
+        AccountSession(
+            services: SessionServices(
+                account: account, tokens: FixedToken(), transport: transport, watchesNetwork: false,
+                removeExports: {}),
+            apiOrigin: URL(string: "https://api.example.com")!, clientVersion: "0.7.0", storageOrigin: nil,
+            remembered: RememberedUser(defaults: suite.defaults), storeRoot: root.url, analytics: .noop,
+            diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: HookedUploads(),
+            holdBackgroundTime: NoBackgroundTimeHold.holder, storeOpened: { _ in })
+    }
+
+    func deviceFolder() -> URL {
+        root.url.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+    }
+
+    @Test func startOpensTheDeviceStore() async throws {
+        let session = launch()
+        session.phaseChanged()
+        #expect(session.phase == .signedOut)
+
+        session.start()
+
+        #expect(session.phase == .device)
+        #expect(session.isDevice)
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        #expect(session.deviceCatalogExists)
+    }
+
+    @Test func deviceStoreNeverSyncs() async throws {
+        let session = launch()
+        session.start()
+        try await eventually { session.store != nil }
+        session.sceneActivityChanged(isActive: true)
+
+        #expect(session.syncEngine == nil)
+        #expect(session.isOffline)
+        #expect(transport.requests == 0)
+    }
+
+    @Test func confirmedSignInKeepsTheDeviceFolder() async throws {
+        let session = launch()
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        let stale = root.url.appending(path: "user_z", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast)
+        session.clerkUserChanged()
+        session.phaseChanged()
+
+        #expect(session.phase == .signedIn(userID: "user_a", confirmed: true))
+        try await eventually { session.store?.userID == "user_a" }
+        // Both folders go in one pass, so once the stale one is gone the device's had its chance.
+        try await eventually { !folderExists(stale) }
+        #expect(folderExists(deviceFolder()))
+    }
+
+    @Test func newerDeviceCatalogAsksForAnUpdate() async throws {
+        let written = try root.open(CrosstuneStore.deviceStoreID)
+        try await written.write { writer in try writer.put(Tune(title: "Cluck Old Hen")) }
+        try await written.setMeta(.deviceCatalogFormat, to: DeviceCatalog.formatVersion + 1)
+        try written.close()
+        let session = launch()
+
+        session.start()
+
+        try await eventually { session.storeFailure == .updateRequired }
+        #expect(session.store == nil)
+        #expect(folderExists(deviceFolder()))
+    }
+
+    @Test func launchWithoutAccountReturnsToTheDeviceStore() async throws {
+        launch().start()
+        account.isLoaded = false
+
+        let relaunched = launch()
+        relaunched.phaseChanged()
+
+        #expect(relaunched.phase == .device)
+        try await eventually { relaunched.store?.userID == CrosstuneStore.deviceStoreID }
+    }
+
+    @Test func aClerkUserWinsOverStartingWithoutAnAccount() {
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast)
+        let session = launch()
+
+        session.start()
+
+        #expect(session.phase == .signedIn(userID: "user_a", confirmed: true))
+        #expect(!session.isDevice)
+    }
+}

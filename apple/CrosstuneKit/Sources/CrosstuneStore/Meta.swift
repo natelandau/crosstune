@@ -40,6 +40,11 @@ public enum MetaKey: String, Sendable {
     /// location to name. Stored, so a name the device could not look up offline is looked up
     /// after a restart.
     case placesToName = "places_to_name"
+    /// The device catalog's format, ``DeviceCatalog/formatVersion`` of the build that last
+    /// opened it.
+    case deviceCatalogFormat = "device_catalog_format"
+    /// The account a copy of the device catalog belongs to, nil until a copy starts.
+    case deviceCatalogBoundUser = "device_catalog_bound_user"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)

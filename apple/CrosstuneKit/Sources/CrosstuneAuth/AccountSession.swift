@@ -32,6 +32,16 @@ public final class AccountSession {
         /// Open for this user. `confirmed` is false while Clerk has not loaded, so requests
         /// wait and only local data is shown.
         case signedIn(userID: String, confirmed: Bool)
+        /// Open with no account, on the device catalog, after the person chose Start.
+        case device
+    }
+
+    /// Why the store did not open.
+    public enum StoreFailure: Equatable, Sendable {
+        /// Opening failed, with the reason to show.
+        case couldNotOpen(String)
+        /// A newer build wrote the device catalog, so this one opens nothing until it is updated.
+        case updateRequired
     }
 
     /// Why the app cannot sign out or delete the account right now.
@@ -95,10 +105,17 @@ public final class AccountSession {
     /// network, so a loaded Clerk alone does not mean the app can reach it.
     public private(set) var hasNetwork = true
 
-    /// The signed-in user's catalog. Nil while no one is signed in, or when it failed to open.
+    /// The open catalog: the signed-in user's, or the device catalog without an account. Nil while
+    /// neither is open, or when it failed to open.
     public private(set) var store: CrosstuneStore?
     /// Why the store did not open.
-    public private(set) var storeFailure: String?
+    public private(set) var storeFailure: StoreFailure?
+
+    /// Whether the person chose to use the app without an account. Kept across launches, so the
+    /// app opens on the device catalog again. A Clerk user wins over it.
+    private var startedWithoutAccount: Bool {
+        didSet { remembered.startedWithoutAccount = startedWithoutAccount }
+    }
 
     /// True once the account is deleted, from this device or another, until the next sign-in.
     public private(set) var showsDeletedNotice = false
@@ -250,6 +267,7 @@ public final class AccountSession {
         identity = AnalyticsIdentity(analytics: analytics, deviceSettings: deviceSettings, assistiveTech: assistiveTech)
         self.remembered = remembered
         signedOutUserID = remembered.deletedUserID
+        startedWithoutAccount = remembered.startedWithoutAccount
         self.storeRoot = storeRoot
         self.apiOrigin = apiOrigin
         self.clientVersion = clientVersion
@@ -282,8 +300,22 @@ public final class AccountSession {
             clerkUserID: services.account.user?.id,
             rememberedUserID: remembered.userID,
             graceElapsed: graceElapsed,
-            signedOutUserID: signedOutUserID
+            signedOutUserID: signedOutUserID,
+            startedWithoutAccount: startedWithoutAccount
         )
+    }
+
+    /// Whether the app is open with no account, on the device catalog.
+    public var isDevice: Bool { phase == .device }
+
+    /// Whether this device holds a device catalog, opened or not.
+    public var deviceCatalogExists: Bool { DeviceCatalog.exists(root: storeRoot) }
+
+    /// Opens the app with no account, on the device catalog, and remembers the choice for the
+    /// next launch. Call when the person chooses Start.
+    public func start() {
+        startedWithoutAccount = true
+        phaseChanged()
     }
 
     /// The signed-in Clerk user, for views that watch it change.
@@ -572,14 +604,19 @@ public final class AccountSession {
             break
         case .signedOut:
             closeStore()
+        case .device:
+            switchStore(to: CrosstuneStore.deviceStoreID)
         case .signedIn(let userID, let confirmed):
-            if store?.userID != userID, opening != userID {
-                closeStore()
-                openStore(for: userID)
-            }
+            switchStore(to: userID)
             if confirmed { deleteOtherFolders(keeping: userID) }
         }
         connectivityChanged()
+    }
+
+    private func switchStore(to userID: String) {
+        guard store?.userID != userID, opening != userID else { return }
+        closeStore()
+        openStore(for: userID)
     }
 
     /// Finishes the writes the app still holds back, such as a speed change settling, before
@@ -1129,16 +1166,22 @@ public final class AccountSession {
             closeStore()
             switch result {
             case .success(let opened): adopt(opened)
+            case .failure(is DeviceCatalog.WrittenByNewerBuild):
+                storeFailure = .updateRequired
             case .failure(let error):
-                storeFailure = "Could not open this device's copy of your tunes: \(error.localizedDescription)"
+                storeFailure = .couldNotOpen(
+                    "Could not open this device's copy of your tunes: \(error.localizedDescription)")
             }
         }
         opens[userID] = (number, task)
     }
 
     private func wantsStore(for userID: String) -> Bool {
-        guard case .signedIn(userID, _) = phase else { return false }
-        return store?.userID != userID
+        switch phase {
+        case .signedIn(userID, _): store?.userID != userID
+        case .device: userID == CrosstuneStore.deviceStoreID && store?.userID != userID
+        default: false
+        }
     }
 
     private func finishOpen(_ userID: String, number: Int) {
@@ -1159,6 +1202,9 @@ public final class AccountSession {
 
     private func adopt(_ opened: CrosstuneStore) {
         store = opened
+        Task { [storeOpened] in await storeOpened(opened) }
+        // The device catalog belongs to no account, so nothing syncs it.
+        guard opened.userID != CrosstuneStore.deviceStoreID else { return }
         let engine = SyncEngine(
             store: opened,
             api: LiveSyncAPI(
@@ -1171,7 +1217,6 @@ public final class AccountSession {
         engine.onSynced = { [weak self] in self?.syncLanded(in: opened, storedUsage: $0) }
         sync = SessionSync(
             store: opened, engine: engine, uploads: uploads, isActive: isActive, isOffline: isOffline)
-        Task { [storeOpened] in await storeOpened(opened) }
         identifyWithStorageUsage()
     }
 
@@ -1239,14 +1284,18 @@ public final class AccountSession {
         clerkUserID: String?,
         rememberedUserID: String?,
         graceElapsed: Bool,
-        signedOutUserID: String? = nil
+        signedOutUserID: String? = nil,
+        startedWithoutAccount: Bool = false
     ) -> Phase {
+        let noAccount: Phase = startedWithoutAccount ? .device : .signedOut
         if clerkLoaded {
-            guard let clerkUserID, clerkUserID != signedOutUserID else { return .signedOut }
+            guard let clerkUserID, clerkUserID != signedOutUserID else { return noAccount }
             return .signedIn(userID: clerkUserID, confirmed: true)
         }
+        // No need to wait for Clerk: a user it loads later still wins over the device catalog.
+        if startedWithoutAccount, rememberedUserID == nil { return .device }
         guard graceElapsed else { return .loading }
-        return rememberedUserID.map { .signedIn(userID: $0, confirmed: false) } ?? .signedOut
+        return rememberedUserID.map { .signedIn(userID: $0, confirmed: false) } ?? noAccount
     }
 }
 
@@ -1270,6 +1319,7 @@ extension FolderCheckFailure {
 public final class RememberedUser: @unchecked Sendable {
     private static let key = "lastSignedInUserID"
     private static let deletedKey = "deletedUserID"
+    private static let startedWithoutAccountKey = "startedWithoutAccount"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -1285,5 +1335,12 @@ public final class RememberedUser: @unchecked Sendable {
     public var deletedUserID: String? {
         get { defaults.string(forKey: Self.deletedKey) }
         set { defaults.set(newValue, forKey: Self.deletedKey) }
+    }
+
+    /// Whether the person chose to use the app without an account, so launch opens the device
+    /// catalog.
+    public var startedWithoutAccount: Bool {
+        get { defaults.bool(forKey: Self.startedWithoutAccountKey) }
+        set { defaults.set(newValue, forKey: Self.startedWithoutAccountKey) }
     }
 }

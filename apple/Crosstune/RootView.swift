@@ -2,7 +2,8 @@ import CrosstuneAuth
 import CrosstuneUI
 import SwiftUI
 
-/// Shows the welcome screen until someone is signed in, then the app for that user.
+/// Shows the welcome screen until someone signs in or starts without an account, then the app on
+/// their catalog.
 struct RootView: View {
     let session: AccountSession
     let player: PlayerModel
@@ -20,11 +21,13 @@ struct RootView: View {
                 ProgressView()
             case .signedOut:
                 WelcomeView(notice: session.showsDeletedNotice ? DeletedNotice.text : nil)
-            case .signedIn:
+            case .signedIn, .device:
                 if let store = session.store {
                     AppShell(store: store, player: player, stage: stage, recorders: recorders, tuner: tuner)
                         .environment(session.syncEngine)
-                } else if let failure = session.storeFailure {
+                } else if session.storeFailure == .updateRequired {
+                    UpdateRequiredView()
+                } else if case .couldNotOpen(let failure) = session.storeFailure {
                     StoreFailureView(session: session, failure: failure)
                 } else {
                     // Loading is silence, but the view must exist: an empty body drops the
