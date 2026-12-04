@@ -74,12 +74,45 @@ private func outboxRowIDs(_ store: CrosstuneStore) async throws -> [String] {
     try await store.read { db in try OutboxEntry.fetchAll(db).map(\.rowID) }
 }
 
+/// Copies the device catalog, pushes everything once, answers each change with `answer`, and
+/// stores every applied row as the server holding it, with its file uploaded.
+private func copyAndPush(
+    _ device: CrosstuneStore, into account: CrosstuneStore,
+    answer: @escaping @Sendable (OutboxEntry) -> PushResult
+) async throws {
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
+    let sent = try await account.pendingChanges(limit: 100)
+    try await account.write { writer in
+        let results = sent.map(answer)
+        try writer.applyPushResults(sent: sent, results: results)
+        for result in results where result.status == .applied {
+            try writer.db.execute(
+                sql: "UPDATE \(result.table.rawValue) SET server_seq = 1 WHERE id = ?", arguments: [result.id])
+        }
+        try writer.db.execute(sql: "UPDATE recording_files SET local_state = 'uploaded'")
+        try writer.db.execute(sql: "UPDATE scan_files SET origin = 'downloaded'")
+    }
+}
+
+@Sendable private func applied(_ entry: OutboxEntry) -> PushResult {
+    PushResult(table: entry.tableName, id: entry.rowID, status: .applied)
+}
+
+private let tuneNotYoursReason = "tune_id does not reference one of your tunes"
+
 @Test(.timeLimit(.minutes(1))) func copyCarriesEveryRowKindAndFile() async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)
     let account = try root.open(accountID)
     let rows = DeviceCatalogRows()
     try await rows.store(in: device)
+    let place = PlaceToName(recordingID: rows.recording.id, place: Coordinate(lat: 36.5, lon: -81.2, accuracyM: 8))
+    try await device.write { writer in
+        try writer.setMeta(.placesToName, to: [place])
+        try writer.setMeta(.keepOffline, to: true)
+        try writer.setMeta(.listShowArchived, to: true)
+    }
+    try await account.setMeta(.listShowArchived, to: false)
 
     try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
 
@@ -123,6 +156,9 @@ private func outboxRowIDs(_ store: CrosstuneStore) async throws -> [String] {
     // The device catalog stays whole until the copy is settled.
     #expect(try Data(contentsOf: device.audioFolder.appending(path: "recording-1.m4a")) == rows.audio)
     #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == accountID)
+    #expect(try await account.read { db in try StoreWriter.placesToName(in: db) } == [place])
+    #expect(try await account.meta(.keepOffline, as: Bool.self) == true)
+    #expect(try await account.meta(.listShowArchived, as: Bool.self) == false)
     #expect(try await CatalogCopy.isSettled(device: device, account: account) == false)
 }
 
@@ -264,9 +300,12 @@ private func outboxRowIDs(_ store: CrosstuneStore) async throws -> [String] {
                 switch entry.rowID {
                 case "tune-1":
                     PushResult(table: .tunes, id: "tune-1", status: .invalid, reason: ownedByAnotherAccountReason)
-                case "user-tune-1", "list-item-1", "link-1":
+                case "user-tune-1", "link-1", "play-1", "practice-1":
+                    PushResult(table: entry.tableName, id: entry.rowID, status: .invalid, reason: tuneNotYoursReason)
+                case "list-item-1":
                     PushResult(
-                        table: entry.tableName, id: entry.rowID, status: .invalid, reason: "tune_id is not yours")
+                        table: .listItems, id: "list-item-1", status: .invalid,
+                        reason: "user_tune_id does not reference one of your user_tunes")
                 default:
                     PushResult(table: entry.tableName, id: entry.rowID, status: .applied)
                 }
@@ -281,6 +320,8 @@ private func outboxRowIDs(_ store: CrosstuneStore) async throws -> [String] {
             listItem: try ListItem.fetchOne(db, key: "list-item-1"),
             link: try RecordingLink.fetchOne(db, key: "link-1"),
             file: try RecordingFile.fetchOne(db, key: "recording-1"),
+            play: try PlayEvent.fetchOne(db, key: "play-1"),
+            practice: try PracticeSession.fetchOne(db, key: "practice-1"),
             queued: try OutboxEntry.fetchAll(db).map(\.rowID)
         )
     }
@@ -292,7 +333,10 @@ private func outboxRowIDs(_ store: CrosstuneStore) async throws -> [String] {
     #expect(moved.link?.tuneID == newTune.id)
     #expect(moved.listItem?.userTuneID == "user-tune-1")
     #expect(moved.file?.tuneID == newTune.id)
-    #expect(Set(moved.queued).isSuperset(of: [newTune.id, "user-tune-1", "list-item-1", "link-1"]))
+    #expect(moved.play?.tuneID == newTune.id)
+    #expect(moved.practice?.tuneID == newTune.id)
+    #expect(
+        Set(moved.queued).isSuperset(of: [newTune.id, "user-tune-1", "list-item-1", "link-1", "play-1", "practice-1"]))
     #expect(!moved.queued.contains("tune-1"))
     #expect(try await CatalogCopy.isSettled(device: device, account: account) == false)
 }
@@ -319,14 +363,101 @@ private func outboxRowIDs(_ store: CrosstuneStore) async throws -> [String] {
     #expect(try await outboxRowIDs(account).contains(scan.id))
 }
 
-@Test(.timeLimit(.minutes(1))) func finishDeletesTheDeviceCatalog() async throws {
+/// The device catalog goes only once the server accepted every copied row: a row it refuses for
+/// any reason but the plan keeps the device catalog, and a refused event stays in the account too.
+@Test(.timeLimit(.minutes(1)), arguments: [nil, "tune-1", "play-1"])
+func aRowTheServerRefusesKeepsTheDeviceCatalog(refusedID: String?) async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
     try await DeviceCatalogRows().store(in: device)
+
+    try await copyAndPush(device, into: account) { entry in
+        entry.rowID == refusedID
+            ? PushResult(table: entry.tableName, id: entry.rowID, status: .invalid, reason: "invalid fields: x")
+            : applied(entry)
+    }
+
+    #expect(try await CatalogCopy.isSettled(device: device, account: account) == (refusedID == nil))
+    #expect(try await account.read { db in try PlayEvent.exists(db, key: "play-1") })
+}
+
+@Test(.timeLimit(.minutes(1))) func copyAfterANewIDKeepsOneRowEach() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    try await DeviceCatalogRows().store(in: device)
+    try await copyAndPush(device, into: account) { entry in
+        ["tune-1", "recording-1"].contains(entry.rowID)
+            ? PushResult(table: entry.tableName, id: entry.rowID, status: .invalid, reason: ownedByAnotherAccountReason)
+            : applied(entry)
+    }
+    let queuedBefore = try await outboxRowIDs(account)
+
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
+
+    let after = try await account.read { db in
+        (tunes: try Tune.fetchAll(db), recordings: try Recording.fetchAll(db), files: try RecordingFile.fetchAll(db))
+    }
+    #expect(after.tunes.count == 1)
+    #expect(after.recordings.count == 1)
+    #expect(after.tunes.first?.id != "tune-1")
+    #expect(after.recordings.first?.id != "recording-1")
+    #expect(after.files.map(\.id) == after.recordings.map(\.id))
+    #expect(try await outboxRowIDs(account) == queuedBefore)
+    #expect(CrosstuneStore.fileNames(in: account.audioFolder) == ["recording-1.m4a", "recording-1.peaks"])
+}
+
+@Test(.timeLimit(.minutes(1))) func finishDeletesTheDeviceCatalogOnlyOnceSettled() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    try await DeviceCatalogRows().store(in: device)
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
     var forgot = false
 
-    try CatalogCopy.finish(device: device, root: root.url) { forgot = true }
+    await #expect(throws: CatalogCopy.NotSettled.self) {
+        try await CatalogCopy.finish(device: device, account: account, root: root.url) { forgot = true }
+    }
+    #expect(DeviceCatalog.exists(root: root.url))
+    #expect(!forgot)
+
+    try await copyAndPush(device, into: account, answer: applied)
+    try await CatalogCopy.finish(device: device, account: account, root: root.url) { forgot = true }
 
     #expect(!DeviceCatalog.exists(root: root.url))
     #expect(forgot)
+    #expect(try await account.read { db in try CopiedRow.fetchCount(db) } == 0)
+}
+
+/// Every column that names a row by ID is rewritten when a copied row takes a new ID, or is named
+/// here as one that never names a copied row.
+@Test func everyIDColumnIsRewrittenOnANewIDOrNamedAsNever() async throws {
+    let root = TemporaryRoot()
+    let store = try root.open(accountID)
+    let neverCopiedRowReferences: Set<String> = [
+        // Split IDs name a split, not a row.
+        "recordings.split_id", "recordings.created_by_split_id", "recordings.split_completed_id",
+        // Pulled only, so never about a copied row.
+        "status_changes.user_tune_id",
+        // The place's ID at Apple Maps.
+        "places.apple_place_id",
+        // Bookkeeping that names rows by ID on purpose.
+        "outbox.row_id", "copied_rows.device_id", "copied_rows.account_id",
+    ]
+    let columns = try await store.read { db in
+        var columns: Set<String> = []
+        for table in try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type = 'table'") {
+            for column in try db.columns(in: table)
+            where column.name.hasSuffix("_id") || column.name.hasSuffix("_ids") {
+                columns.insert("\(table).\(column.name)")
+            }
+        }
+        return columns
+    }
+    let rewritten = Set(StoreWriter.idReferences.map { "\($0.child).\($0.column)" })
+        .union(["practice_sessions.loop_ids"])
+        .filter { $0.hasSuffix("_id") || $0.hasSuffix("_ids") }
+
+    #expect(columns.subtracting(neverCopiedRowReferences) == rewritten)
 }

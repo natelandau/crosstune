@@ -183,19 +183,29 @@ extension StoreWriter {
 
         func settle(_ entry: OutboxEntry, _ result: PushResult) throws {
             if result.status == .invalid {
+                // A refused row copied from the device catalog keeps the device catalog: its copy
+                // there is the one to keep.
+                let isCopied =
+                    try entry.op != .delete
+                    && recordCopiedRowRefused(entry.tableName, id: entry.rowID, reason: result.reason)
                 if entry.tableName.isEvent {
                     // A refused event is not stored for this user, so its local copy would only
                     // ever count on this device. No edit of the musician's was lost, so it is not
                     // reported.
-                    try db.execute(
-                        sql: "DELETE FROM \(entry.tableName.rawValue) WHERE id = ?", arguments: [entry.rowID])
+                    if !isCopied {
+                        try db.execute(
+                            sql: "DELETE FROM \(entry.tableName.rawValue) WHERE id = ?", arguments: [entry.rowID])
+                    }
                 } else if entry.op != .delete && !entry.isRevivalResend {
                     // The server refuses a delete only for a row it never stored, which is what a
                     // row created and deleted between pushes looks like: nothing was lost either side.
                     // A refused re-send is no edit of the musician's either.
                     invalid.append(InvalidChange(table: entry.tableName, id: entry.rowID, reason: result.reason))
                 }
-            } else if let row = result.row {
+            } else {
+                try clearCopiedRowRefusal(entry.tableName, id: entry.rowID)
+            }
+            if result.status != .invalid, let row = result.row {
                 if let tuneID = revival.rowsKeptFiled[RowKey(table: entry.tableName, id: entry.rowID)] {
                     // Kept filed as a pull keeps it, and dropped to the server's row if the tune
                     // stays deleted.

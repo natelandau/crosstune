@@ -6,8 +6,8 @@ import GRDB
 public let ownedByAnotherAccountReason = "id is not yours"
 
 /// Moves the device catalog into an account: every row and file is copied into the account's
-/// store, where sync uploads them, and the device catalog is deleted only once the account's
-/// store has sent everything. Safe to run again after a crash or a stop.
+/// store, where sync uploads them, and the device catalog is deleted only once the server has
+/// accepted everything. Safe to run again after a crash or a stop.
 public enum CatalogCopy {
     /// A copy into one account asked of a device catalog whose copy belongs to another. A copy
     /// that started continues only into the account it started for.
@@ -33,7 +33,7 @@ public enum CatalogCopy {
         }
     }
 
-    /// A store other than the device catalog handed to ``finish(device:root:forgetStartedWithoutAccount:)``,
+    /// A store other than the device catalog handed to ``finish(device:account:root:forgetStartedWithoutAccount:)``,
     /// which would delete an account's folder.
     public struct NotTheDeviceCatalog: Error, Equatable, CustomStringConvertible {
         public let userID: String
@@ -41,13 +41,26 @@ public enum CatalogCopy {
         public var description: String { "expected the \(CrosstuneStore.deviceStoreID) store, got \(userID)" }
     }
 
+    /// A finish asked before the server accepted everything the copy gave `accountUserID`'s store.
+    public struct NotSettled: Error, Equatable, CustomStringConvertible {
+        public let accountUserID: String
+
+        public var description: String {
+            "expected every copied row and file to be accepted into \(accountUserID)'s account, but some are not"
+        }
+    }
+
+    /// The device catalog's meta values that carry over to an account that has none of its own.
+    private static let copiedPreferences: [MetaKey] = [.keepOffline, .catalogFilters, .listShowArchived]
+
     /// Copies every row and file of the device catalog into the account's store, queued for sync
     /// with its own ID and `updated_at`. Call when a person with tunes on the device signs in,
     /// and again on each launch until ``isSettled(device:account:)`` is true.
     ///
     /// Binds the device catalog to `accountUserID` first, then writes one table at a time, so a
-    /// stop leaves whole tables and a second run copies only what the first did not. The account's
-    /// own settings row wins over the device's.
+    /// stop leaves whole tables and a second run copies only what the first did not. A row that
+    /// took a new ID in the account is written to that ID. The account's own settings row and
+    /// preferences win over the device's.
     ///
     /// - Throws: ``BoundToAnotherAccount`` when a copy into another account started earlier, and
     ///   ``WrongStores`` when the stores do not match the call.
@@ -84,32 +97,45 @@ public enum CatalogCopy {
         try await tables.copyEvents(ScanView.self)
     }
 
-    /// Whether the account's store has sent everything the copy gave it, so the device catalog can
-    /// go. A copied row counts once the account's outbox no longer holds it, or while the server
-    /// holds it back for the plan. A copied file counts once uploaded, held for the plan, or
-    /// blocked for quota. False until a copy into `account` has copied every live row.
+    /// Whether the server has accepted everything the copy gave the account's store, so the device
+    /// catalog can go. A copied row counts once the server has stored it, or while it holds it back
+    /// for the plan, and never while the server refuses it. A copied file counts once uploaded, held
+    /// for the plan, or blocked for quota. False until a copy into `account` has copied every live
+    /// row.
     public static func isSettled(device: CrosstuneStore, account: CrosstuneStore) async throws -> Bool {
         let (boundUser, deviceIDs, isCapturing) = try await device.read { db in
             (
                 try Meta.value(db, .deviceCatalogBoundUser, as: String.self), try liveRowIDs(db),
-                try RecordingFile.filter(RecordingFile.CodingKeys.localState == LocalFileState.capturing).fetchCount(db)
-                    > 0
+                try RecordingFile.filter(RecordingFile.CodingKeys.localState == LocalFileState.capturing)
+                    .fetchCount(db) > 0
             )
         }
         guard boundUser == account.userID, !isCapturing else { return false }
         return try await account.read { db in
-            let copied = try copiedRowIDs(in: db)
-            guard deviceIDs.isSubset(of: copied) else { return false }
+            let copied = try CopiedRow.fetchAll(db)
+            guard deviceIDs.isSubset(of: copied.map(\.deviceID)), copied.allSatisfy({ $0.refusedReason == nil })
+            else { return false }
             let held = try StoreWriter.localOnlyRows(in: db)
-            for entry in try OutboxEntry.fetchAll(db) where copied.contains(entry.rowID) {
-                let heldRowID = SyncTable.fileTables.contains(entry.tableName) ? entry.rowID : entry.recordingID
-                guard entry.op == .upsert, let heldRowID, held.contains(heldRowID) else { return false }
+            let queued = Dictionary(
+                try OutboxEntry.fetchAll(db).map { (StoreWriter.RowKey(table: $0.tableName, id: $0.rowID), $0) },
+                uniquingKeysWith: { first, _ in first })
+            for (table, rows) in Dictionary(grouping: copied, by: \.table) {
+                let accepted = try acceptedIDs(db, table: table)
+                for row in rows {
+                    if let entry = queued[StoreWriter.RowKey(table: table, id: row.accountID)] {
+                        let heldRowID = SyncTable.fileTables.contains(table) ? entry.rowID : entry.recordingID
+                        guard entry.op == .upsert, let heldRowID, held.contains(heldRowID) else { return false }
+                    } else if !accepted.contains(row.accountID) {
+                        return false
+                    }
+                }
             }
+            let accountIDs = Set(copied.map(\.accountID))
             let movedStates: Set<LocalFileState> = [.uploaded, .downloaded, .blockedQuota]
-            for file in try RecordingFile.fetchAll(db) where copied.contains(file.id) {
+            for file in try RecordingFile.fetchAll(db) where accountIDs.contains(file.id) {
                 guard movedStates.contains(file.localState) || held.contains(file.id) else { return false }
             }
-            for file in try ScanFile.fetchAll(db) where copied.contains(file.scanID) {
+            for file in try ScanFile.fetchAll(db) where accountIDs.contains(file.scanID) {
                 let isMoved =
                     file.origin == .downloaded || file.error == ScanFile.storageFullError || held.contains(file.scanID)
                 guard isMoved else { return false }
@@ -118,16 +144,26 @@ public enum CatalogCopy {
         }
     }
 
-    /// Closes and deletes the device catalog, then calls `forgetStartedWithoutAccount` so the next
-    /// launch opens the account rather than an empty device catalog. Call only once
-    /// ``isSettled(device:account:)`` is true: the device catalog may hold the only copy of a
-    /// person's tunes.
+    /// Closes and deletes the device catalog once ``isSettled(device:account:)`` is true, forgets
+    /// what was copied, then calls `forgetStartedWithoutAccount` so the next launch opens the
+    /// account rather than an empty device catalog.
+    ///
+    /// - Throws: ``NotSettled`` while the server has not accepted everything, since the device
+    ///   catalog may hold the only copy of a person's tunes, and ``NotTheDeviceCatalog`` for any
+    ///   other store.
     public static func finish(
-        device: CrosstuneStore, root: URL = CrosstuneStore.defaultRoot, forgetStartedWithoutAccount: () -> Void
-    ) throws {
+        device: CrosstuneStore, account: CrosstuneStore, root: URL = CrosstuneStore.defaultRoot,
+        forgetStartedWithoutAccount: () -> Void
+    ) async throws {
         guard device.isDevice else { throw NotTheDeviceCatalog(userID: device.userID) }
+        guard try await isSettled(device: device, account: account) else {
+            throw NotSettled(accountUserID: account.userID)
+        }
         try device.close()
         try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: root)
+        // After the delete: with the device catalog still there, a run without these rows would
+        // copy a row that took a new ID under its old one again.
+        try await account.write { writer in _ = try CopiedRow.deleteAll(writer.db) }
         forgetStartedWithoutAccount()
     }
 
@@ -143,8 +179,8 @@ public enum CatalogCopy {
         }
     }
 
-    /// The IDs of every live row the device catalog holds that a copy carries under its own ID:
-    /// every table but settings, whose row takes the account's ID.
+    /// The IDs of every live row the device catalog holds, but its settings row, which an account
+    /// with settings of its own never takes.
     private static func liveRowIDs(_ db: Database) throws -> Set<String> {
         var ids = Set<String>()
         for table in SyncTable.allCases where table != .userSettings && table != .entitlements {
@@ -154,37 +190,92 @@ public enum CatalogCopy {
         return ids
     }
 
-    static func copiedRowIDs(in db: Database) throws -> Set<String> {
-        Set(try Meta.value(db, .copiedRowIDs, as: [String].self) ?? [])
+    /// The rows of `table` the server has stored: those it wrote back with a `server_seq`, and a
+    /// row deleted here before the server took it, which the person no longer wants.
+    private static func acceptedIDs(_ db: Database, table: SyncTable) throws -> Set<String> {
+        let condition = table.isEvent ? "server_seq > 0" : "server_seq > 0 OR deleted_at IS NOT NULL"
+        return try String.fetchSet(db, sql: "SELECT id FROM \(table.rawValue) WHERE \(condition)")
     }
 
-    static func setCopiedRowIDs(_ ids: Set<String>, in db: Database) throws {
-        try Meta.set(db, .copiedRowIDs, to: ids.sorted())
+    /// `row` with its ID and every ID it names replaced by the account's ID for a row that took a
+    /// new one, so a run after a move writes to the moved row.
+    fileprivate static func mapped<Row: Codable>(_ row: Row, table: SyncTable, moved: [String: String]) throws -> Row {
+        guard !moved.isEmpty else { return row }
+        var object = try JSONDecoder().decode(JSONObject.self, from: JSONEncoder().encode(row))
+        var changed = false
+        let columns = ["id"] + StoreWriter.idReferences.filter { $0.childTable == table }.map(\.column)
+        for column in columns {
+            guard case .string(let id) = object[column], let to = moved[id] else { continue }
+            object[column] = .string(to)
+            changed = true
+        }
+        if table == .practiceSessions, case .array(let loops) = object["loop_ids"] {
+            let mappedLoops = loops.map { loop in
+                guard case .string(let id) = loop, let to = moved[id] else { return loop }
+                changed = true
+                return JSONValue.string(to)
+            }
+            object["loop_ids"] = .array(mappedLoops)
+        }
+        guard changed else { return row }
+        return try JSONDecoder().decode(Row.self, from: JSONEncoder().encode(object))
+    }
+}
+
+/// One row a copy of the device catalog put in the account's store: its ID in the device catalog,
+/// its ID here, which differs once the server said another account owns the first, and the
+/// server's refusal while it refuses the row.
+struct CopiedRow: Codable, Sendable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "copied_rows"
+
+    var deviceID: String
+    var table: SyncTable
+    var accountID: String
+    var refusedReason: String?
+
+    enum CodingKeys: String, CodingKey, ColumnExpression {
+        case deviceID = "device_id"
+        case table = "table_name"
+        case accountID = "account_id"
+        case refusedReason = "refused_reason"
+    }
+
+    /// The account ID of every copied row that took a new one, keyed by its device ID.
+    static func movedIDs(_ db: Database) throws -> [String: String] {
+        let rows = try filter(CodingKeys.deviceID != CodingKeys.accountID).fetchAll(db)
+        return Dictionary(rows.map { ($0.deviceID, $0.accountID) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
 extension CatalogCopy {
-    /// One copy's work, table by table. Each table lands in one account write with the IDs it
-    /// copied, so `copied_row_ids` always names exactly the rows that landed.
+    /// One copy's work, table by table. Each table lands in one account write with the rows it
+    /// copied, so `copied_rows` always names exactly the rows that landed.
     fileprivate struct Tables {
         let device: CrosstuneStore
         let account: CrosstuneStore
         let afterEachTable: (SyncTable) throws -> Void
 
-        /// Writes the device's settings under the account's settings ID, unless the account has
-        /// a settings row.
+        /// Writes the device's settings under the account's settings ID, and each of its
+        /// preferences, unless the account has its own.
         func copySettings(accountUserID: String) async throws {
             let deviceSettingsID = UserSettings.rowID(clerkUserID: CrosstuneStore.deviceStoreID)
-            let settings = try await device.read { db in try UserSettings.fetchOne(db, key: deviceSettingsID) }
-            if var settings, settings.deletedAt == nil {
-                settings.id = UserSettings.rowID(clerkUserID: accountUserID)
-                try await account.write { [settings] writer in
-                    guard try !UserSettings.exists(writer.db, key: settings.id) else { return }
-                    try writer.put(settings, at: settings.updatedAt)
-                    var copied = try CatalogCopy.copiedRowIDs(in: writer.db)
-                    copied.insert(settings.id)
-                    try CatalogCopy.setCopiedRowIDs(copied, in: writer.db)
-                }
+            let (settings, preferences) = try await device.read { db in
+                (
+                    try UserSettings.fetchOne(db, key: deviceSettingsID),
+                    try CatalogCopy.copiedPreferences.compactMap { key in try Meta.text(db, key).map { (key, $0) } }
+                )
+            }
+            let accountSettingsID = UserSettings.rowID(clerkUserID: accountUserID)
+            try await account.write { writer in
+                for (key, text) in preferences { try Meta.setTextIfAbsent(writer.db, key, to: text) }
+                guard var settings, settings.deletedAt == nil,
+                    try !CopiedRow.exists(writer.db, key: settings.id),
+                    try !UserSettings.exists(writer.db, key: accountSettingsID)
+                else { return }
+                try CopiedRow(deviceID: settings.id, table: .userSettings, accountID: accountSettingsID)
+                    .insert(writer.db)
+                settings.id = accountSettingsID
+                try writer.put(settings, at: settings.updatedAt)
             }
             try afterEachTable(.userSettings)
         }
@@ -192,27 +283,30 @@ extension CatalogCopy {
         func copyRows<Record: SyncedRecord>(_: Record.Type) async throws {
             let rows = try await device.read { db in try Record.fetchAll(db) }
             try await account.write { writer in
-                var copied = try CatalogCopy.copiedRowIDs(in: writer.db)
-                for row in rows { try Self.copy(row, with: writer, copied: &copied) }
-                try CatalogCopy.setCopiedRowIDs(copied, in: writer.db)
+                let moved = try CopiedRow.movedIDs(writer.db)
+                for row in rows { try Self.copy(row, with: writer, moved: moved) }
             }
             try afterEachTable(Record.table)
         }
 
         /// Copies the recordings and, in the same write, the rows of the audio files copied
-        /// before it, so a file row never names a file that is not there.
+        /// before it, so a file row never names a file that is not there, and the recordings
+        /// still waiting for a place name.
         func copyRecordings() async throws {
-            let (rows, files) = try await device.read { db in
-                (try Recording.fetchAll(db), try RecordingFile.fetchAll(db))
+            let (rows, files, placesToName) = try await device.read { db in
+                (try Recording.fetchAll(db), try RecordingFile.fetchAll(db), try StoreWriter.placesToName(in: db))
             }
-            let inAccount = try await account.read { db in
-                try String.fetchSet(db, RecordingFile.select(RecordingFile.CodingKeys.id))
+            let (moved, inAccount) = try await account.read { db in
+                (
+                    try CopiedRow.movedIDs(db),
+                    try String.fetchSet(db, RecordingFile.select(RecordingFile.CodingKeys.id))
+                )
             }
             let live = Set(rows.filter { $0.deletedAt == nil }.map(\.id))
-            var copiedFiles: [RecordingFile] = []
-            for file in files
-            where live.contains(file.id) && !inAccount.contains(file.id) && file.localState != .capturing {
-                guard let fileName = file.fileName,
+            var copiedFiles: [(deviceID: String, file: RecordingFile)] = []
+            for file in files where live.contains(file.id) && file.localState != .capturing {
+                let accountID = moved[file.id] ?? file.id
+                guard !inAccount.contains(accountID), let fileName = file.fileName,
                     try Self.copyFile(named: fileName, from: device.audioFolder, to: account.audioFolder)
                 else { continue }
                 var peaksFileName = file.peaksFileName
@@ -222,22 +316,49 @@ extension CatalogCopy {
                     peaksFileName = nil
                 }
                 copiedFiles.append(
-                    RecordingFile(
-                        id: file.id, localState: .captured, fileName: fileName, contentType: file.contentType,
-                        bytes: file.bytes, localDurationMs: file.localDurationMs, blobRev: file.blobRev,
-                        blobStartMs: file.blobStartMs, peaksFileName: peaksFileName,
-                        peaksRev: peaksFileName == nil ? nil : file.peaksRev, tuneID: file.tuneID,
-                        recordedAt: file.recordedAt, updatedAt: file.updatedAt))
+                    (
+                        file.id,
+                        RecordingFile(
+                            id: accountID, localState: .captured, fileName: fileName, contentType: file.contentType,
+                            bytes: file.bytes, localDurationMs: file.localDurationMs, blobRev: file.blobRev,
+                            blobStartMs: file.blobStartMs, peaksFileName: peaksFileName,
+                            peaksRev: peaksFileName == nil ? nil : file.peaksRev,
+                            tuneID: file.tuneID.map { moved[$0] ?? $0 }, recordedAt: file.recordedAt,
+                            updatedAt: file.updatedAt)
+                    ))
             }
             try await account.write { [copiedFiles] writer in
-                var copied = try CatalogCopy.copiedRowIDs(in: writer.db)
-                for row in rows { try Self.copy(row, with: writer, copied: &copied) }
-                for file in copiedFiles where try !RecordingFile.exists(writer.db, key: file.id) {
+                let moved = try CopiedRow.movedIDs(writer.db)
+                for row in rows { try Self.copy(row, with: writer, moved: moved) }
+                // A file row copied for an ID a push result has since moved is left for the next run.
+                for (deviceID, file) in copiedFiles
+                where try (moved[deviceID] ?? deviceID) == file.id && !RecordingFile.exists(writer.db, key: file.id) {
                     try file.insert(writer.db)
                 }
-                try CatalogCopy.setCopiedRowIDs(copied, in: writer.db)
+                try Self.copyPlacesToName(placesToName, with: writer, moved: moved)
             }
             try afterEachTable(.recordings)
+        }
+
+        /// Queues each recording the device has not named yet for naming here, unless it has a
+        /// name here already.
+        private static func copyPlacesToName(
+            _ places: [PlaceToName], with writer: StoreWriter, moved: [String: String]
+        ) throws {
+            guard !places.isEmpty else { return }
+            let queued = try StoreWriter.placesToName(in: writer.db)
+            var queuedIDs = Set(queued.map(\.recordingID))
+            var added: [PlaceToName] = []
+            for place in places {
+                let recordingID = moved[place.recordingID] ?? place.recordingID
+                guard !queuedIDs.contains(recordingID),
+                    let recording = try Recording.fetchOne(writer.db, key: recordingID),
+                    recording.placeName == nil
+                else { continue }
+                added.append(PlaceToName(recordingID: recordingID, place: place.place))
+                queuedIDs.insert(recordingID)
+            }
+            if !added.isEmpty { try writer.setMeta(.placesToName, to: queued + added) }
         }
 
         /// Copies the scans and, in the same write, the rows of the images copied before it.
@@ -245,23 +366,28 @@ extension CatalogCopy {
             let (rows, files) = try await device.read { db in
                 (try ScanRecord.fetchAll(db), try ScanFile.fetchAll(db))
             }
-            let inAccount = try await account.read { db in
-                try String.fetchSet(db, ScanFile.select(ScanFile.CodingKeys.scanID))
+            let (moved, inAccount) = try await account.read { db in
+                (try CopiedRow.movedIDs(db), try String.fetchSet(db, ScanFile.select(ScanFile.CodingKeys.scanID)))
             }
             let live = Set(rows.filter { $0.deletedAt == nil }.map(\.id))
-            var copiedFiles: [ScanFile] = []
-            for file in files where live.contains(file.scanID) && !inAccount.contains(file.scanID) {
-                guard try Self.copyFile(named: file.fileName, from: device.scansFolder, to: account.scansFolder)
+            var copiedFiles: [(deviceID: String, file: ScanFile)] = []
+            for file in files where live.contains(file.scanID) {
+                let accountID = moved[file.scanID] ?? file.scanID
+                guard !inAccount.contains(accountID),
+                    try Self.copyFile(named: file.fileName, from: device.scansFolder, to: account.scansFolder)
                 else { continue }
-                copiedFiles.append(ScanFile(scanID: file.scanID, fileName: file.fileName, origin: .captured))
+                copiedFiles.append(
+                    (file.scanID, ScanFile(scanID: accountID, fileName: file.fileName, origin: .captured)))
             }
             try await account.write { [copiedFiles] writer in
-                var copied = try CatalogCopy.copiedRowIDs(in: writer.db)
-                for row in rows { try Self.copy(row, with: writer, copied: &copied) }
-                for file in copiedFiles where try !ScanFile.exists(writer.db, key: file.scanID) {
+                let moved = try CopiedRow.movedIDs(writer.db)
+                for row in rows { try Self.copy(row, with: writer, moved: moved) }
+                for (deviceID, file) in copiedFiles
+                where try (moved[deviceID] ?? deviceID) == file.scanID
+                    && !ScanFile.exists(writer.db, key: file.scanID)
+                {
                     try file.insert(writer.db)
                 }
-                try CatalogCopy.setCopiedRowIDs(copied, in: writer.db)
             }
             try afterEachTable(.scans)
         }
@@ -269,35 +395,36 @@ extension CatalogCopy {
         func copyEvents<Event: EventRecord>(_: Event.Type) async throws {
             let rows = try await device.read { db in try Event.fetchAll(db) }
             try await account.write { writer in
-                var copied = try CatalogCopy.copiedRowIDs(in: writer.db)
-                for row in rows where try !Event.exists(writer.db, key: row.id) {
-                    try writer.record(row)
-                    copied.insert(row.id)
+                let moved = try CopiedRow.movedIDs(writer.db)
+                for deviceRow in rows where try !CopiedRow.exists(writer.db, key: deviceRow.id) {
+                    let row = try CatalogCopy.mapped(deviceRow, table: Event.table, moved: moved)
+                    try CopiedRow(deviceID: deviceRow.id, table: Event.table, accountID: row.id).insert(writer.db)
+                    if try !Event.exists(writer.db, key: row.id) { try writer.record(row) }
                 }
-                try CatalogCopy.setCopiedRowIDs(copied, in: writer.db)
             }
             try afterEachTable(Event.table)
         }
 
-        /// Queues `row` in the account's store unless the account already holds it as new or
-        /// newer, so a second run queues nothing. A row this device deleted after an earlier run
-        /// copied it is deleted in the account too.
+        /// Queues `deviceRow` in the account's store, at the account's ID for it, unless the account
+        /// already holds it as new or newer, so a second run queues nothing. A row this device
+        /// deleted after an earlier run copied it is deleted in the account too.
         private static func copy<Record: SyncedRecord>(
-            _ row: Record, with writer: StoreWriter, copied: inout Set<String>
+            _ deviceRow: Record, with writer: StoreWriter, moved: [String: String]
         ) throws {
+            let row = try CatalogCopy.mapped(deviceRow, table: Record.table, moved: moved)
             let stored = try Record.fetchOne(writer.db, key: row.id)
+            let isCopied = try CopiedRow.exists(writer.db, key: deviceRow.id)
             if let deletedAt = row.deletedAt {
-                if let stored, stored.deletedAt == nil, copied.contains(row.id) {
+                if let stored, stored.deletedAt == nil, isCopied {
                     try writer.tombstone(Record.self, id: row.id, at: deletedAt)
                 }
                 return
             }
-            if let stored, stored.updatedAt >= row.updatedAt {
-                copied.insert(row.id)
-                return
+            if !isCopied {
+                try CopiedRow(deviceID: deviceRow.id, table: Record.table, accountID: row.id).insert(writer.db)
             }
+            if let stored, stored.updatedAt >= row.updatedAt { return }
             try writer.put(row, at: row.updatedAt)
-            copied.insert(row.id)
         }
 
         /// Copies one file between the stores' folders, and returns false when the device has no
@@ -323,7 +450,7 @@ extension CatalogCopy {
 extension StoreWriter {
     /// One column that names a row of `parent` by ID. `child` is a table name, local tables
     /// included, and `childTable` the synced table it is, nil for a local one.
-    private struct IDReference {
+    struct IDReference {
         let parent: SyncTable
         let child: String
         let column: String
@@ -331,7 +458,7 @@ extension StoreWriter {
     }
 
     /// Every column that names a copied row, which a new ID must rewrite.
-    private static let idReferences: [IDReference] = [
+    static let idReferences: [IDReference] = [
         IDReference(parent: .tunes, child: "user_tunes", column: "tune_id", childTable: .userTunes),
         IDReference(parent: .tunes, child: "recording_links", column: "tune_id", childTable: .recordingLinks),
         IDReference(parent: .tunes, child: "recordings", column: "tune_id", childTable: .recordings),
@@ -357,6 +484,25 @@ extension StoreWriter {
         IDReference(parent: .scans, child: ScanFile.databaseTableName, column: "scan_id", childTable: nil),
     ]
 
+    /// Records the server's refusal of a copied row, so the copy is not settled while the server
+    /// refuses it, and returns whether the row is a copied one.
+    func recordCopiedRowRefused(_ table: SyncTable, id: String, reason: String?) throws -> Bool {
+        try db.execute(
+            sql: "UPDATE copied_rows SET refused_reason = ? WHERE table_name = ? AND account_id = ?",
+            arguments: [reason ?? "no reason given", table.rawValue, id])
+        return db.changesCount > 0
+    }
+
+    /// Clears a copied row's refusal once the server takes a later push of it.
+    func clearCopiedRowRefusal(_ table: SyncTable, id: String) throws {
+        try db.execute(
+            sql: """
+                UPDATE copied_rows SET refused_reason = NULL
+                WHERE table_name = ? AND account_id = ? AND refused_reason IS NOT NULL
+                """,
+            arguments: [table.rawValue, id])
+    }
+
     /// Gives each copied row the server refused with ``ownedByAnotherAccountReason`` a new ID,
     /// rewrites every reference to it, and queues the moved row and every row below it again, so
     /// none of them is refused for naming a row the account does not own. Returns how many rows
@@ -370,29 +516,46 @@ extension StoreWriter {
                 && result.table != .userSettings && result.table != .entitlements
         }
         guard !refused.isEmpty else { return 0 }
-        var copied = try CatalogCopy.copiedRowIDs(in: db)
         let sentByKey = Dictionary(
             sent.map { (RowKey(table: $0.tableName, id: $0.rowID), $0) }, uniquingKeysWith: { _, latest in latest })
         var moved = 0
-        for result in refused where copied.contains(result.id) {
+        for result in refused {
             let key = RowKey(table: result.table, id: result.id)
-            guard let entry = sentByKey[key], entry.op == .upsert, let current = pending[key],
+            let isCopied =
+                try CopiedRow.filter(
+                    CopiedRow.CodingKeys.table == result.table.rawValue && CopiedRow.CodingKeys.accountID == result.id
+                ).fetchCount(db) > 0
+            guard isCopied, let entry = sentByKey[key], entry.op == .upsert, let current = pending[key],
                 current.seq == entry.seq, current.updatedAt == entry.updatedAt
             else { continue }
             let newRowID = newID()
-            try moveRow(result.table, from: result.id, to: newRowID)
             try OutboxEntry.filter(
                 OutboxEntry.CodingKeys.tableName == result.table.rawValue && OutboxEntry.CodingKeys.rowID == result.id
             ).deleteAll(db)
-            copied.insert(newRowID)
+            try moveRow(result.table, from: result.id, to: newRowID)
+            try db.execute(
+                sql: "UPDATE copied_rows SET account_id = ? WHERE table_name = ? AND account_id = ?",
+                arguments: [newRowID, result.table.rawValue, result.id])
             moved += 1
         }
-        if moved > 0 { try CatalogCopy.setCopiedRowIDs(copied, in: db) }
         return moved
     }
 
     private func moveRow(_ table: SyncTable, from oldID: String, to newRowID: String) throws {
         try db.execute(sql: "UPDATE \(table.rawValue) SET id = ? WHERE id = ?", arguments: [newRowID, oldID])
+        // Every reference is rewritten before any row is queued again, so a row that names the
+        // moved row twice is never queued with one name still old.
+        var children: [RowKey] = []
+        for reference in Self.idReferences where reference.parent == table {
+            if let childTable = reference.childTable {
+                let ids = try String.fetchAll(
+                    db, sql: "SELECT id FROM \(reference.child) WHERE \(reference.column) = ?", arguments: [oldID])
+                children += ids.map { RowKey(table: childTable, id: $0) }
+            }
+            try db.execute(
+                sql: "UPDATE \(reference.child) SET \(reference.column) = ? WHERE \(reference.column) = ?",
+                arguments: [newRowID, oldID])
+        }
         if table == .recordingLoops {
             let sessions = try PracticeSession.fetchAll(
                 db,
@@ -401,28 +564,26 @@ extension StoreWriter {
             for var session in sessions {
                 session.loopIDs = session.loopIDs.map { $0 == oldID ? newRowID : $0 }
                 try session.update(db)
-                try requeue(.practiceSessions, id: session.id)
+                children.append(RowKey(table: .practiceSessions, id: session.id))
             }
         }
-        try requeue(table, id: newRowID, evenIfSent: true)
-        var visited: Set<RowKey> = [RowKey(table: table, id: newRowID)]
-        for reference in Self.idReferences where reference.parent == table {
-            // A local table's row is never queued, so only a synced child is read before the rewrite.
-            let children =
-                reference.childTable == nil
-                ? []
-                : try String.fetchAll(
-                    db, sql: "SELECT id FROM \(reference.child) WHERE \(reference.column) = ?", arguments: [oldID])
-            try db.execute(
-                sql: "UPDATE \(reference.child) SET \(reference.column) = ? WHERE \(reference.column) = ?",
-                arguments: [newRowID, oldID])
-            guard let childTable = reference.childTable else { continue }
-            for child in children { try requeueWithDescendants(childTable, id: child, visited: &visited) }
+        if table == .recordings {
+            let places = try Self.placesToName(in: db)
+            if places.contains(where: { $0.recordingID == oldID }) {
+                try setMeta(
+                    .placesToName,
+                    to: places.map {
+                        $0.recordingID == oldID ? PlaceToName(recordingID: newRowID, place: $0.place) : $0
+                    })
+            }
         }
         if (try meta(.localOnlyRows, as: [String].self) ?? []).contains(oldID) {
             try releaseLocalOnlyRows([oldID])
             try addLocalOnlyRows([newRowID])
         }
+        try requeue(table, id: newRowID, evenIfSent: true)
+        var visited: Set<RowKey> = [RowKey(table: table, id: newRowID)]
+        for child in children { try requeueWithDescendants(child.table, id: child.id, visited: &visited) }
     }
 
     /// Queues a row and every row below it again, so a row the server refused alongside a moved
@@ -438,18 +599,23 @@ extension StoreWriter {
         }
     }
 
-    /// Queues a live row's upsert again, one millisecond past its stamp. A deleted row stays as it
-    /// is, since an upsert would bring it back. An event is queued again only while it waits to
-    /// be pushed, or when `evenIfSent`: the server keeps a pushed event as it first arrived.
+    /// Queues a live row's upsert again, one millisecond past its stamp, so the batch in flight
+    /// cannot settle it. A deleted row stays as it is, since an upsert would bring it back. An
+    /// event is queued again only while it waits to be pushed, or when `evenIfSent`: the server
+    /// keeps a pushed event as it first arrived.
     private func requeue(_ table: SyncTable, id: String, evenIfSent: Bool = false) throws {
         func requeueRow<Record: SyncedRecord>(_: Record.Type) throws {
             guard let row = try Record.fetchOne(db, key: id), row.deletedAt == nil else { return }
             try put(row, at: row.updatedAt)
         }
         func requeueEvent<Event: EventRecord>(_: Event.Type) throws {
-            guard try evenIfSent || Outbox.hasEntry(db, table: table, rowID: id),
-                let event = try Event.fetchOne(db, key: id)
+            let queued = OutboxEntry.filter(
+                OutboxEntry.CodingKeys.tableName == table.rawValue && OutboxEntry.CodingKeys.rowID == id)
+            guard try evenIfSent || queued.fetchCount(db) > 0, let event = try Event.fetchOne(db, key: id)
             else { return }
+            // An event's stamp is its creation time, which never moves, so only a new entry, with a
+            // new `seq`, tells the batch in flight apart from this one.
+            try queued.deleteAll(db)
             try record(event)
         }
         switch table {

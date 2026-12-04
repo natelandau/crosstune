@@ -49,9 +49,6 @@ public enum MetaKey: String, Sendable {
     case devicePremium = "device_premium"
     /// Whether this device bought or restored Premium with no account, in the device store only.
     case boughtWithoutAccount = "bought_without_account"
-    /// The IDs of every row copied from the device catalog, in the account's store only, so only
-    /// those rows take a new ID when the server says another account owns theirs.
-    case copiedRowIDs = "copied_row_ids"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)
@@ -82,6 +79,18 @@ enum Meta {
             throw MetaValueUnreadable(
                 key: key.rawValue, storedText: text, expectedType: "\(Value.self)", underlying: error)
         }
+    }
+
+    /// The stored JSON text, for copying a value between stores without decoding it.
+    static func text(_ db: Database, _ key: MetaKey) throws -> String? {
+        try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key.rawValue])
+    }
+
+    /// Stores JSON text under `key` unless the key already holds a value.
+    static func setTextIfAbsent(_ db: Database, _ key: MetaKey, to text: String) throws {
+        try db.execute(
+            sql: "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
+            arguments: [key.rawValue, text])
     }
 
     static func set(_ db: Database, _ key: MetaKey, to value: some Encodable) throws {

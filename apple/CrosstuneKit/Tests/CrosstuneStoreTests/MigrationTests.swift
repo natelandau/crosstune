@@ -1506,3 +1506,30 @@ private let v16Schema = """
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
     }
 }
+
+@Test func theV29MigrationAddsCopiedRowsAndKeepsRowsAndQueuedChanges() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v28")
+    let time = "2026-12-04T12:00:00.000Z"
+    try queue.write { db in
+        try db.execute(
+            sql: """
+                INSERT INTO lists (id, created_at, updated_at, server_seq, name, position, extra)
+                VALUES ('list-1', ?, ?, 0, 'Jam', 0, '{}')
+                """,
+            arguments: [time, time])
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data)
+                VALUES ('lists', 'list-1', 'upsert', ?, '{"name":"Jam"}')
+                """,
+            arguments: [time])
+    }
+
+    try Schema.migrator.migrate(queue, upTo: "v29")
+
+    let counts = try queue.read { db in
+        [try TuneList.fetchCount(db), try OutboxEntry.fetchCount(db), try CopiedRow.fetchCount(db)]
+    }
+    #expect(counts == [1, 1, 0])
+}
