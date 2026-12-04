@@ -495,10 +495,10 @@ private final class AppLog {
         try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
 
         let session = launchSignedIn(recover: { await Recorder.recoverLeftoverCaptures(in: $0) })
-        try await eventually { session.deviceCopy?.hasCopied == true }
-        await session.syncNow()
 
+        // The copy can finish and end before a test sees it, so only its outcome is waited for.
         try await eventually { !deviceFolderExists() }
+        withExtendedLifetime(session) {}
     }
 
     /// A first pull that cannot land never leaves the person waiting: the account's catalog shows
