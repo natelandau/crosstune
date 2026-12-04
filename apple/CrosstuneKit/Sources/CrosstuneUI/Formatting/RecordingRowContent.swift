@@ -26,6 +26,8 @@ public struct RecordingRowContent: Hashable, Sendable {
     public let titleIsDate: Bool
     /// The second line's parts joined with middle dots.
     public let meta: String
+    /// Whether the second line wraps rather than holding to one line, for a status too long to cut.
+    public let metaWraps: Bool
     /// What the action slot is doing or would do, spoken before the title: "Play", "Downloading".
     public let actionLabel: String?
     /// What a press on the action slot does, or nil when the slot is inert.
@@ -62,7 +64,7 @@ public struct RecordingRowContent: Hashable, Sendable {
         recording: Recording, file: RecordingFile?, uploadLimits: StorageUsage?, tuneTitle: String?,
         tuneNamedAbove: Bool = false, loaded: Bool = false, downloading: Bool = false, downloadFailed: Bool = false,
         offline: Bool = false, playBlocked: Bool = false, storage: StorageUsage? = nil, sort: RecordingSort? = nil,
-        isLocalOnly: Bool = false, playing: PlayingRecordings = .unknown,
+        isLocalOnly: Bool = false, playing: PlayingRecordings = .unknown, isDevice: Bool = false,
         locale: Locale = .current, timeZone: TimeZone = .current
     ) {
         let title = RecordingText.title(
@@ -71,14 +73,17 @@ public struct RecordingRowContent: Hashable, Sendable {
         titleIsDate = RecordingText.titleIsDate(recording, tuneTitle: tuneTitle, tuneNamedAbove: tuneNamedAbove)
         control = RecordingText.control(recording, file: file, loaded: loaded, downloading: downloading)
         let offlineDownload = control == .download && offline
-        meta = RecordingText.meta(
+        let isHeldBack = playing.holdsBack(recording.id)
+        let metaParts = RecordingText.meta(
             recording, file: file, splits: playing.canSplit, storage: storage, uploadLimits: uploadLimits,
             offline: offlineDownload,
             dateInTitle: titleIsDate,
             // A row stays local-only until the next push, but a plan with no limit sends the recording on it.
-            sort: sort, isLocalOnly: isLocalOnly && playing.limit != nil,
+            sort: sort, isLocalOnly: isLocalOnly && playing.limit != nil, isHeldBack: isHeldBack, isDevice: isDevice,
             locale: locale, timeZone: timeZone
-        ).joined(separator: " · ")
+        )
+        meta = metaParts.joined(separator: " · ")
+        metaWraps = metaParts.contains(RecordingText.waitsForRoom)
         let blockedPlay = playBlocked && Self.blocksPlay(control)
         notice = blockedPlay ? MediaText.stopRecordingToPlay : nil
         retry = RecordingText.retry(recording, file: file)
@@ -96,7 +101,6 @@ public struct RecordingRowContent: Hashable, Sendable {
             ?? (downloadFailed && control == .download ? RecordingText.downloadFailed : nil)
         // A held-back recording cannot be loaded from this row, so its slot is a play that shows
         // the Plan sheet.
-        let isHeldBack = playing.holdsBack(recording.id)
         lockedLabel = isHeldBack ? RecordingLabels.locked : nil
         let gated = isHeldBack && control == .play
         let shownActionLabel: String?

@@ -170,6 +170,41 @@ struct RecordingMetaTests {
             ])
     }
 
+    /// With no account there is nothing to upload to, so a recording shows its length alone.
+    @Test func aRecordingWithoutAnAccountShowsOnlyItsLength() {
+        var waiting = file(.captured)
+        waiting.uploadAttempts = 1
+        #expect(
+            RecordingText.meta(recording(state: "pending_upload"), file: waiting, splits: false, isDevice: true) == [
+                "0:42"
+            ])
+    }
+
+    /// A recording the free plan holds back says so after its length.
+    @Test func aHeldBackRecordingSaysItIsOverTheFreeLimit() {
+        let held = recording()
+        let row = RecordingRowContent(
+            recording: held, file: file(.downloaded), uploadLimits: nil, tuneTitle: "Jam",
+            playing: .from([held], limit: 0))
+        #expect(row.meta.hasPrefix("0:42 · \(RecordingText.overFreeLimit) · "))
+        let playing = RecordingRowContent(
+            recording: held, file: file(.downloaded), uploadLimits: nil, tuneTitle: "Jam",
+            playing: .from([held], limit: 1))
+        #expect(playing.meta.contains(RecordingText.overFreeLimit) == false)
+    }
+
+    /// The local-only status is too long for one line, so its row wraps rather than cutting it.
+    @Test func onlyTheLocalOnlyStatusWraps() {
+        let pending = recording(state: "pending_upload")
+        let localOnly = RecordingRowContent(
+            recording: pending, file: file(.captured), uploadLimits: nil, tuneTitle: nil, isLocalOnly: true,
+            playing: .none)
+        let waiting = RecordingRowContent(
+            recording: pending, file: file(.captured), uploadLimits: nil, tuneTitle: nil, playing: .none)
+        #expect(localOnly.metaWraps)
+        #expect(waiting.metaWraps == false)
+    }
+
     @Test func addsStorageUsageWhenBlockedByTheQuota() {
         let storage = StorageUsage(usedBytes: 1_950_000_000, quotaBytes: 2_000_000_000, maxFileBytes: 100_000_000)
         let meta = RecordingText.meta(
@@ -179,7 +214,8 @@ struct RecordingMetaTests {
 
     @Test func theRecordingPlanWordsMatchTheWeb() throws {
         try expectMatchesWeb(
-            "web/src/features/recordings/recordingCopy.ts", [("WAITS_FOR_ROOM", RecordingText.waitsForRoom)])
+            "web/src/features/recordings/recordingCopy.ts",
+            [("WAITS_FOR_ROOM", RecordingText.waitsForRoom), ("OVER_FREE_LIMIT", RecordingText.overFreeLimit)])
         try expectMatchesWeb("web/src/text/format.ts", [("MUST_SPLIT_FREE", RecordingText.mustSplitFree)])
     }
 
@@ -189,10 +225,10 @@ struct RecordingMetaTests {
         let localOnly = RecordingText.meta(
             recording(state: "pending_upload"), file: waiting, splits: true, isLocalOnly: true)
         #expect(localOnly == ["0:42", RecordingText.waitsForRoom])
+        let pending = recording(state: "pending_upload")
         let row = RecordingRowContent(
-            recording: recording(state: "pending_upload"), file: file(.captured), uploadLimits: nil, tuneTitle: nil,
-            isLocalOnly: true,
-            playing: .none)
+            recording: pending, file: file(.captured), uploadLimits: nil, tuneTitle: nil, isLocalOnly: true,
+            playing: .from([pending], limit: 1))
         #expect(row.meta == "0:42 · \(RecordingText.waitsForRoom)")
     }
 

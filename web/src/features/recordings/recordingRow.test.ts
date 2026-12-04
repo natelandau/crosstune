@@ -28,7 +28,7 @@ import {
   rowControl,
   titleIsDate,
 } from './recordingRow'
-import { WAITS_FOR_ROOM } from './recordingCopy'
+import { OVER_FREE_LIMIT, WAITS_FOR_ROOM } from './recordingCopy'
 import {
   DELETE_RECORDINGS_SYNCED_NOTE,
   DELETE_RECORDINGS_UNSYNCED_NOTE,
@@ -199,6 +199,14 @@ describe('recordingMeta', () => {
       localOnly: true,
     })
     expect(result).toEqual(['0:42', WAITS_FOR_ROOM])
+  })
+
+  it('says a recording the plan holds back is over the free limit, after its length', () => {
+    const result = metaFor(view({ recording: { duration_ms: 3_000 } }), null, {
+      heldBack: true,
+      dateInTitle: true,
+    })
+    expect(result).toEqual(['0:03', OVER_FREE_LIMIT])
   })
 
   it('names no site for an imported recording', () => {

@@ -2057,7 +2057,10 @@ struct RecordingRowPremiumTests {
             return MediaRow(recording: row, open: {}, perform: { _ in }, onRetry: { _ in }).controlNames
         }
         let plays = names(false, .unknown)
-        #expect(names(false, .none) == ["\(plays[0]), \(RecordingLabels.locked)"] + plays.dropFirst())
+        let locked = names(false, .none)
+        #expect(locked[0].hasSuffix(", \(RecordingLabels.locked)"))
+        #expect(locked[0].contains(RecordingText.overFreeLimit))
+        #expect(Array(locked.dropFirst()) == Array(plays.dropFirst()))
         #expect(names(true, .none.keeping(loaded: recording.id)) == names(true, .unknown))
     }
 

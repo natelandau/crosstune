@@ -50,7 +50,7 @@ struct RecordingItem: View {
             downloadFailed: transfers?.failedDownloads.contains(id) ?? false, offline: offline,
             playBlocked: recorders?.isCapturing ?? false, storage: storage, sort: sort,
             isLocalOnly: plan?.localOnlyRows.contains(id) ?? false,
-            playing: plan.playing.keeping(loadedIn: player))
+            playing: plan.playing.keeping(loadedIn: player), isDevice: session?.isDevice ?? false)
         MediaRow(
             recording: row,
             sourceLine: MediaRow.SourceLine(recording: view.recording),

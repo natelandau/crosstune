@@ -62,6 +62,8 @@ public struct MediaRow: View {
     private let title: String
     private let titleIsAppText: Bool
     private let secondLine: SecondLine?
+    /// Whether a text second line wraps rather than holding to one line.
+    private let secondLineWraps: Bool
     private let actionLabel: String?
     private let action: (() -> Void)?
     private let open: (() -> Void)?
@@ -89,7 +91,8 @@ public struct MediaRow: View {
     /// cannot act right now, such as a download offline.
     public init(
         glyph: MediaGlyph, title: String, titleIsAppText: Bool = false, secondLine: SecondLine?,
-        actionLabel: String? = nil, action: (() -> Void)? = nil, open: (() -> Void)? = nil,
+        secondLineWraps: Bool = false, actionLabel: String? = nil, action: (() -> Void)? = nil,
+        open: (() -> Void)? = nil,
         sourceLine: SourceLine? = nil, tuneLine: TuneLine? = nil, error: String? = nil, notice: String? = nil,
         retry: Retry? = nil, spokenState: String? = nil, dimmed: Bool = false
     ) {
@@ -97,6 +100,7 @@ public struct MediaRow: View {
         self.title = title
         self.titleIsAppText = titleIsAppText
         self.secondLine = secondLine
+        self.secondLineWraps = secondLineWraps
         self.actionLabel = actionLabel
         self.action = action
         self.open = open
@@ -130,7 +134,7 @@ public struct MediaRow: View {
                         .font(Self.lineFont)
                         .monospacedDigit()
                         .foregroundStyle(.textSecondary)
-                        .rowLineLimit(.app)
+                        .modifier(SecondLineLimit(wraps: secondLineWraps))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -455,6 +459,19 @@ extension View {
     }
 }
 
+/// A row's second line: one line, or every line it needs where its words must never be cut.
+private struct SecondLineLimit: ViewModifier {
+    let wraps: Bool
+
+    func body(content: Content) -> some View {
+        if wraps {
+            content.fixedSize(horizontal: false, vertical: true)
+        } else {
+            content.rowLineLimit(.app)
+        }
+    }
+}
+
 extension MediaRow {
     /// A recording's row. `sourceLine` names the site an import came from; `tuneLine` names a
     /// filed recording's tune when no heading above does. `open` runs a press on the row, which
@@ -467,7 +484,8 @@ extension MediaRow {
     ) {
         self.init(
             glyph: row.glyph, title: row.title, titleIsAppText: row.titleIsDate, secondLine: .text(row.meta),
-            actionLabel: row.actionLabel, action: row.tap.map { tap in { perform(tap) } }, open: open,
+            secondLineWraps: row.metaWraps, actionLabel: row.actionLabel,
+            action: row.tap.map { tap in { perform(tap) } }, open: open,
             sourceLine: sourceLine, tuneLine: tuneLine, error: row.error, notice: row.notice,
             retry: row.retry.flatMap { retry in row.retryName.map { Retry(name: $0) { onRetry(retry) } } },
             spokenState: row.lockedLabel, dimmed: row.isDimmed)

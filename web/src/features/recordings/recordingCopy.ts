@@ -10,3 +10,6 @@ export const recordedAtNote = (time: string) => `Recorded at ${time}`
 
 /** The meta line of a recording the server refused for the free plan, which waits on this device. */
 export const WAITS_FOR_ROOM = 'On this device only. Syncs when there is room or you subscribe.'
+
+/** The meta line of a recording the free plan holds back, which does not play. */
+export const OVER_FREE_LIMIT = 'Over the free limit'
