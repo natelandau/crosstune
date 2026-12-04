@@ -4847,3 +4847,55 @@ async def test_0071_changes_only_a_trial_sized_quota_for_a_user_without_a_trial(
     for row in (before, after):
         del row["premium_quota_bytes"], row["server_seq"]
     assert after == before
+
+
+async def test_0072_marks_recordings_their_tunes_delete_removed(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    user = "018f0000-0000-7000-8000-000000000001"
+    tune = "018f0000-0000-7000-8000-000000000041"
+    cascaded = "018f0000-0000-7000-8000-000000000051"
+    removed = "018f0000-0000-7000-8000-000000000052"
+    live = "018f0000-0000-7000-8000-000000000053"
+    try:
+        await anyio.to_thread.run_sync(command.downgrade, config, "0071")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            await conn.execute(
+                text(
+                    "insert into tunes (id, owner_user_id, title, created_at, updated_at, "
+                    "deleted_at) values (:id, :user, 'Tune', now(), :stamp, :stamp)"
+                ),
+                {"id": tune, "user": user, "stamp": STAMPED},
+            )
+            for recording_id, deleted_at in (
+                (cascaded, STAMPED),
+                (removed, STAMPED - timedelta(days=1)),
+                (live, None),
+            ):
+                await conn.execute(
+                    text(
+                        "insert into recordings (id, user_id, tune_id, source, added_at, state, "
+                        "created_at, updated_at, deleted_at) values (:id, :user, :tune, "
+                        "'upload', now(), 'ready', now(), now(), :deleted_at)"
+                    ),
+                    {"id": recording_id, "user": user, "tune": tune, "deleted_at": deleted_at},
+                )
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+    async with engine.connect() as conn:
+        flags = dict(
+            (await conn.execute(text("select id::text, deleted_with_tune from recordings")))
+            .tuples()
+            .all()
+        )
+    assert flags == {cascaded: True, removed: False, live: False}

@@ -260,6 +260,12 @@ class Recording(SyncColumns, Base):
     # a stamp move by a change that is not a re-send. A delete of the recording by its own
     # id is judged against it, so a re-send for a tune's revival never outlasts that delete.
     resent_over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Server-only: true while the row is deleted by its tune's delete. A direct delete can
+    # share the tune delete's stamp, so only this tells a recording the tune's delete removed
+    # from one deleted on its own.
+    deleted_with_tune: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     # Server-only: the tune whose delete unfiled the recording, or a tune the server did not
     # hold when the recording was pushed. Set until any other write or a delete, so the tune's
     # revival or arrival files the recording under it in every push order.

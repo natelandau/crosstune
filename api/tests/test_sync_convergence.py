@@ -686,6 +686,20 @@ MOVE_NEWER_THAN_THE_REVIVING_EDIT = OfflineMerge(
     orders=((0, 1, 2), (1, 2, 0)),
 )
 
+# Device a deletes the second tune's recording, b deletes the tune with its recordings later,
+# and c splits the recording later still. b's delete of the recording shares the tune delete's
+# stamp but is a delete of its own, which the tune's delete never reached, so c's split, the
+# newest write, brings the recording back unfiled in either order.
+SPLIT_AFTER_TWO_DELETES = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="delete_recording", pick=1, value=0),
+        Edit(device=1, action="delete_tune_with_recordings", pick=1, value=0),
+        Edit(device=2, action="split_recording", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (0, 2, 1)),
+)
+
 ComparableRows = dict[tuple[str, str], dict[str, Any]]
 
 
@@ -857,6 +871,7 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
 @example(merge=NEW_RECORDING_BESIDE_A_REFUSED_USER_TUNE)
 @example(merge=MOVE_UNDER_A_TUNE_DELETED_BEFORE_ITS_PUSH)
 @example(merge=MOVE_NEWER_THAN_THE_REVIVING_EDIT)
+@example(merge=SPLIT_AFTER_TWO_DELETES)
 async def test_offline_edits_merge_the_same_in_any_push_order(
     client, premium_headers, merge: OfflineMerge
 ) -> None:

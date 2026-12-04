@@ -501,10 +501,15 @@ async def _stores_unfiled(
     if refusal.parent_deleted_at is None:
         return False
     stored = await _fetch_owned(session, spec, change.id, user_id)
+    # A direct delete can share the parent delete's stamp, so a table that records whether
+    # the parent removed the row asks that too.
     reached_by_parent_delete = (
         stored is not None
         and getattr(stored, refusal.column) == data[refusal.column]
         and stored.deleted_at == refusal.parent_deleted_at
+        and (
+            spec.deleted_by_parent_column is None or getattr(stored, spec.deleted_by_parent_column)
+        )
     )
     if not reached_by_parent_delete:
         return True
@@ -888,12 +893,12 @@ async def _delete_row(
 def _own_delete_takes_over(spec: TableSpec, change: Change, current: SyncedRow) -> bool:
     """Whether a delete of an already deleted row by its own id replaces the delete it holds.
 
-    A table that records whether the parent removed the row judges it as it would the live
-    row, so the two deletes agree in either order. Any other table takes only a newer delete:
-    an older one would move the stamp back, and an older edit could then revive a row whose
-    files the purge removed.
+    A table without files that records whether the parent removed the row judges it as it
+    would the live row, so the two deletes agree in either order. Any other table takes only
+    a newer delete: an older one would move the stamp back, and an older edit could then
+    revive a row whose files the purge removed.
     """
-    if spec.deleted_by_parent_column is None:
+    if spec.deleted_by_parent_column is None or spec.owns_files:
         return change.updated_at > current.updated_at
     return delete_applies(
         delete_at=change.updated_at, stored_updated_at=delete_judged_at(spec=spec, row=current)

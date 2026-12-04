@@ -482,6 +482,7 @@ TABLES: dict[TableName, TableSpec] = {
             # An imported recording keeps a URL so ck_recordings_origin_url still holds.
             "origin_url": case((Recording.origin_url.is_(None), None), else_=TOMBSTONE_URL),
         },
+        deleted_by_parent_column="deleted_with_tune",
         resent_over_column="resent_over_at",
         unfiled_from={"tune_id": "unfiled_from_tune_id"},
     ),
