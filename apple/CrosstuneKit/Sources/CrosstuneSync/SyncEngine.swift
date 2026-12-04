@@ -557,7 +557,8 @@ public final class SyncEngine {
 
     private func heldRows() async throws -> HeldRows {
         let judgedAt = now()
-        return try await store.read { db in try HeldRows.fetch(db, now: judgedAt) }
+        let isDevice = store.isDevice
+        return try await store.read { db in try HeldRows.fetch(db, now: judgedAt, isDevice: isDevice) }
     }
 
     private func pull() async throws {
