@@ -382,6 +382,61 @@ func aRowTheServerRefusesKeepsTheDeviceCatalog(refusedID: String?) async throws 
     #expect(try await account.read { db in try PlayEvent.exists(db, key: "play-1") })
 }
 
+@Test(.timeLimit(.minutes(1))) func aRefusedRowThePersonDeletesNoLongerKeepsTheDeviceCatalog() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    try await DeviceCatalogRows().store(in: device)
+    try await copyAndPush(device, into: account) { entry in
+        entry.rowID == "list-1"
+            ? PushResult(table: .lists, id: "list-1", status: .invalid, reason: "invalid fields: x")
+            : applied(entry)
+    }
+    try await account.write { writer in try writer.tombstone(TuneList.self, id: "list-1") }
+    let sent = try await account.pendingChanges(limit: 100)
+
+    try await account.write { writer in
+        try writer.applyPushResults(
+            sent: sent, results: [PushResult(table: .lists, id: "list-1", status: .invalid, reason: "not found")])
+    }
+
+    #expect(sent.map(\.rowID) == ["list-1"])
+    #expect(try await CatalogCopy.isSettled(device: device, account: account))
+}
+
+@Test(.timeLimit(.minutes(1))) func aRefusedEventGoesAgainWhenItsTuneTakesANewIDLater() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    try await DeviceCatalogRows().store(in: device)
+    try await CatalogCopy.copy(from: device, into: account, accountUserID: accountID)
+    let first = try await account.pendingChanges(limit: 100).filter { $0.rowID != "tune-1" }
+    try await account.write { writer in
+        try writer.applyPushResults(
+            sent: first,
+            results: first.map { entry in
+                entry.rowID == "play-1"
+                    ? PushResult(table: .playEvents, id: "play-1", status: .invalid, reason: tuneNotYoursReason)
+                    : applied(entry)
+            })
+    }
+    let second = try await account.pendingChanges(limit: 100)
+
+    try await account.write { writer in
+        try writer.applyPushResults(
+            sent: second,
+            results: [PushResult(table: .tunes, id: "tune-1", status: .invalid, reason: ownedByAnotherAccountReason)])
+    }
+
+    let (play, tunes, queued) = try await account.read { db in
+        (try PlayEvent.fetchOne(db, key: "play-1"), try Tune.fetchAll(db), try OutboxEntry.fetchAll(db).map(\.rowID))
+    }
+    #expect(second.map(\.rowID) == ["tune-1"])
+    #expect(play?.tuneID == tunes.first?.id)
+    #expect(play?.tuneID != "tune-1")
+    #expect(queued.contains("play-1"))
+}
+
 @Test(.timeLimit(.minutes(1))) func copyAfterANewIDKeepsOneRowEach() async throws {
     let root = TemporaryRoot()
     let device = try root.open(CrosstuneStore.deviceStoreID)

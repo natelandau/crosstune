@@ -202,7 +202,10 @@ extension StoreWriter {
                     // A refused re-send is no edit of the musician's either.
                     invalid.append(InvalidChange(table: entry.tableName, id: entry.rowID, reason: result.reason))
                 }
-            } else {
+            }
+            // A settled delete clears a refusal whatever its result: the person deleted the row on
+            // purpose, and the server answers a delete of a row it never stored with `invalid`.
+            if result.status != .invalid || entry.op == .delete {
                 try clearCopiedRowRefusal(entry.tableName, id: entry.rowID)
             }
             if result.status != .invalid, let row = result.row {

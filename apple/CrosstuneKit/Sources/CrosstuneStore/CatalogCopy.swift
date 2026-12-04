@@ -80,6 +80,11 @@ public enum CatalogCopy {
             throw WrongStores(
                 deviceUserID: device.userID, accountUserID: account.userID, requestedUserID: accountUserID)
         }
+        // A copy that starts drops what a finished earlier copy into this account left, so those
+        // rows never hold this one back. Before the bind, so a stop between the two clears again.
+        if try await device.meta(.deviceCatalogBoundUser, as: String.self) == nil {
+            try await account.write { writer in _ = try CopiedRow.deleteAll(writer.db) }
+        }
         try await bind(device, to: accountUserID)
         let tables = Tables(device: device, account: account, afterEachTable: afterEachTable)
         try await tables.copySettings(accountUserID: accountUserID)
@@ -611,7 +616,12 @@ extension StoreWriter {
         func requeueEvent<Event: EventRecord>(_: Event.Type) throws {
             let queued = OutboxEntry.filter(
                 OutboxEntry.CodingKeys.tableName == table.rawValue && OutboxEntry.CodingKeys.rowID == id)
-            guard try evenIfSent || queued.fetchCount(db) > 0, let event = try Event.fetchOne(db, key: id)
+            let refused = CopiedRow.filter(
+                CopiedRow.CodingKeys.table == table.rawValue && CopiedRow.CodingKeys.accountID == id
+                    && CopiedRow.CodingKeys.refusedReason != nil)
+            // A refused copied event left the outbox but is kept for the copy, so it goes again too.
+            guard try evenIfSent || queued.fetchCount(db) > 0 || refused.fetchCount(db) > 0,
+                let event = try Event.fetchOne(db, key: id)
             else { return }
             // An event's stamp is its creation time, which never moves, so only a new entry, with a
             // new `seq`, tells the batch in flight apart from this one.
