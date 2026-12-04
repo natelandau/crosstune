@@ -51,25 +51,13 @@ struct AccountOfferRows: Equatable, Sendable {
         return LiveQuery(store, initial: nil) { try fetch($0) }
     }
 
-    /// Keeps the catalog's row away for good.
-    static func answerCatalogOffer(in store: CrosstuneStore) async throws {
-        try await store.setMeta(.catalogOfferAnswered, to: true)
-    }
-
-    /// Keeps the Recordings reminder away for good.
-    static func answerRecordingsReminder(in store: CrosstuneStore) async throws {
-        try await store.setMeta(.recordingsReminderAnswered, to: true)
-    }
-
-    /// Runs `answer` on `store` from a view's button, reporting a failure rather than dropping it.
-    @MainActor static func save(
-        _ answer: @escaping @Sendable (CrosstuneStore) async throws -> Void, in store: CrosstuneStore?,
-        diagnostics: DiagnosticsClient
-    ) {
+    /// Sets `key`, an offer's answered mark, from a view's button so the offer stays away for good,
+    /// reporting a failure rather than dropping it.
+    @MainActor static func save(_ key: MetaKey, in store: CrosstuneStore?, diagnostics: DiagnosticsClient) {
         guard let store else { return }
         Task {
             do {
-                try await answer(store)
+                try await store.setMeta(key, to: true)
             } catch {
                 diagnostics.report(error, area: .account)
             }

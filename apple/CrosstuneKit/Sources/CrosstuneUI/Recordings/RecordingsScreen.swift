@@ -143,7 +143,7 @@ private struct RecordingsContent: View {
     @ViewBuilder private var reminderRow: some View {
         if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !selection.isActive {
             AccountOfferRow(accountOffer: .recordingsReminder) { _ in
-                AccountOfferRows.save(AccountOfferRows.answerRecordingsReminder, in: store, diagnostics: diagnostics)
+                AccountOfferRows.save(.recordingsReminderAnswered, in: store, diagnostics: diagnostics)
             }
             #if os(macOS)
                 .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))

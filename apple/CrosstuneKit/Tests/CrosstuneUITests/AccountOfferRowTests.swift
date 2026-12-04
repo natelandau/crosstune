@@ -47,7 +47,7 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         let store = try root.open(CrosstuneStore.deviceStoreID)
         try await addTunes(store, 1...10)
 
-        try await AccountOfferRows.answerCatalogOffer(in: store)
+        try await store.setMeta(.catalogOfferAnswered, to: true)
         #expect(try await rows(store).showsCatalogOffer(query: "") == false)
 
         try await addTunes(store, 11...30)
@@ -69,7 +69,7 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         // Only for a subscriber.
         #expect(try await rows(store).showsRecordingsReminder(isPremium: false) == false)
 
-        try await AccountOfferRows.answerRecordingsReminder(in: store)
+        try await store.setMeta(.recordingsReminderAnswered, to: true)
         try await addRecordings(store, 13...30)
         #expect(try await rows(store).showsRecordingsReminder(isPremium: true) == false)
     }

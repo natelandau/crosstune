@@ -385,7 +385,7 @@ private struct CatalogContent: View {
             if offerRows?.value?.showsCatalogOffer(query: model.query) == true, !selection.isActive {
                 AccountOfferRow(accountOffer: .catalogRow(for: .current)) { answer in
                     guard answer == .notNow else { return }
-                    AccountOfferRows.save(AccountOfferRows.answerCatalogOffer, in: store, diagnostics: diagnostics)
+                    AccountOfferRows.save(.catalogOfferAnswered, in: store, diagnostics: diagnostics)
                 }
                 #if os(macOS)
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
