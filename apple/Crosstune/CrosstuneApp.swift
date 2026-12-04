@@ -112,6 +112,7 @@ struct CrosstuneApp: App {
             guard let purchases else { return false }
             return await purchases.restore() != .failed
         }
+        session.signOutOfPurchases = { [purchases] in await purchases?.signedOut() }
         #if os(iOS)
             let shareHost = ShareHost.appGroup(
                 resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,

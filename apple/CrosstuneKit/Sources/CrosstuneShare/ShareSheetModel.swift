@@ -7,6 +7,8 @@ import os
 @MainActor @Observable
 public final class ShareSheetModel {
     public enum State: Equatable {
+        /// No catalog is open in the app: neither an account's nor the device catalog. A person
+        /// without an account shares into the device catalog once they chose Start.
         case signedOut
         /// What was shared is still being read.
         case loading

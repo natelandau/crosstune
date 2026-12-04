@@ -54,6 +54,9 @@ public final class AccountSession {
         case unuploadedRecordings
         /// A scan's image exists only on this device.
         case unuploadedScans
+        /// The only unsent work is recordings and scans the plan has no room for. Signing out with
+        /// ``AccountSession/signOut(deleting:)`` and these leftovers deletes them.
+        case onlyPlanLeftovers(PlanLeftovers)
         /// Deleting the account failed before the API confirmed it, so nothing changed.
         case deleteFailed
         /// No answer from the API says whether the delete went through.
@@ -78,6 +81,9 @@ public final class AccountSession {
             case .unsyncedChanges: Self.unsyncedChangesMessage
             case .unuploadedRecordings: Self.unuploadedRecordingsMessage
             case .unuploadedScans: Self.unuploadedScansMessage
+            // Sign-out asks about these itself. Any other caller, such as Cancel sign-in, refuses.
+            case .onlyPlanLeftovers(let leftovers):
+                leftovers.recordings > 0 ? Self.unuploadedRecordingsMessage : Self.unuploadedScansMessage
             case .deleteFailed: Self.deleteFailedMessage
             case .deleteUnconfirmed: Self.deleteUnconfirmedMessage
             case .appleNotConfirmed: Self.appleNotConfirmedMessage
@@ -139,6 +145,10 @@ public final class AccountSession {
     /// Restores App Store purchases into the signed-in account, and says whether the store
     /// answered. Set by the app, which holds the purchase client.
     public var restorePurchases: (@MainActor () async -> Bool)?
+
+    /// Tells the purchase client the account signed out, so nothing sells to it any more. Set by
+    /// the app, which holds the purchase client.
+    public var signOutOfPurchases: (@MainActor () async -> Void)?
 
     /// Moves what the app holds for the device catalog, such as items shared to it, into the
     /// account of the user named, and says whether nothing is left behind. Set by the app.
@@ -679,12 +689,18 @@ public final class AccountSession {
     /// ``signOut()`` whose request to Clerk failed. Set by the app.
     public var userLeft: (@MainActor (_ userID: String) -> Void)?
 
-    /// Syncs, then signs out and deletes this device's copy of the user's catalog. Refuses while
-    /// any change or recording is still only on this device, since it would go with the catalog.
+    /// Syncs, then signs out and deletes this device's copy of the user's catalog, and opens the
+    /// welcome screen. Refuses while any change or recording is still only on this device, since it
+    /// would go with the catalog, and while the device catalog's copy into the account has not
+    /// settled.
+    ///
+    /// When the only unsent work is recordings and scans the plan has no room for, it throws
+    /// ``LeaveError/onlyPlanLeftovers(_:)`` so the person can be asked. A call that passes those
+    /// same leftovers deletes them with the catalog.
     ///
     /// A second call for the same session, as from another window, ends as the first does. One for
     /// someone who signed in before the first call is done waits for it, then signs them out.
-    public func signOut() async throws {
+    public func signOut(deleting leftovers: PlanLeftovers? = nil) async throws {
         let userID = try confirmedUserID()
         while let running = signingOut {
             if running.userID == userID, !running.hasEndedSession { return try await running.task.value }
@@ -695,13 +711,13 @@ public final class AccountSession {
         }
         // Before the task starts, so a sign-in reported first still takes the person over.
         let person = holdLeavingPerson(of: userID)
-        let task = Task { try await signOut(userID, person: person) }
+        let task = Task { try await signOut(userID, person: person, deleting: leftovers) }
         signingOut = (userID, false, task)
         try await task.value
     }
 
     /// Call with `person`, that of `userID`, held.
-    private func signOut(_ userID: String, person: LeavingPerson) async throws {
+    private func signOut(_ userID: String, person: LeavingPerson, deleting leftovers: PlanLeftovers?) async throws {
         defer {
             stopLeavingPerson(person)
             signingOut = nil
@@ -715,8 +731,9 @@ public final class AccountSession {
             var endsPerson = false
             try await Self.leave(
                 userID: userID, store: store, root: storeRoot, sync: sync, analytics: analytics,
-                diagnostics: diagnostics,
+                diagnostics: diagnostics, leftovers: leftovers,
                 settle: { await self.settleBeforeLeaving?() },
+                refuseUnsettledCopy: { try await self.refuseUnsettledDeviceCopy(into: userID) },
                 removeExports: services.removeExports,
                 // It drops shared items not yet added, which the check for unsent work does not cover.
                 userLeft: { if requestFailure == nil { self.userLeft?($0) } },
@@ -725,14 +742,22 @@ public final class AccountSession {
                 endSession: {
                     // The request ends the session of whoever is signed in now.
                     if !self.isAnotherUserSignedIn(than: userID) {
+                        // Before Clerk lets go, so the app opens on the welcome screen, never the
+                        // device catalog.
+                        let wasStartedWithoutAccount = self.startedWithoutAccount
+                        self.startedWithoutAccount = false
                         do {
                             try await self.services.account.signOut()
                         } catch {
                             // Clerk can sign out on this device even when its request fails. The folder
                             // then goes as after any sign-out, but never without a store to check.
-                            guard store != nil, self.hasClerkLetGo(of: userID) else { throw error }
+                            guard store != nil, self.hasClerkLetGo(of: userID) else {
+                                self.startedWithoutAccount = wasStartedWithoutAccount
+                                throw error
+                            }
                             requestFailure = error
                         }
+                        self.signOutOfPurchasesNow()
                     }
                     self.signingOut?.hasEndedSession = true
                     // Someone else's session may have started, and ended, during the request. Their
@@ -941,6 +966,9 @@ public final class AccountSession {
         if services.account.user?.id != userID { clerkUserChanged() }
         forget()
         signedOutUserID = userID
+        // The notice shows on the welcome screen, never on the device catalog.
+        startedWithoutAccount = false
+        signOutOfPurchasesNow()
         showsDeletedNotice = true
     }
 
@@ -1011,9 +1039,15 @@ public final class AccountSession {
     ///
     /// `isAccountDeleted` says whether a deletion of the same account may have closed the store. A
     /// check that fails then still keeps the folder, but is no failure to report.
+    ///
+    /// `leftovers` are the plan leftovers the person agreed to lose, nil when none was asked about.
+    /// `refuseUnsettledCopy` throws while a copy of the device catalog into the account has not
+    /// settled: the account's catalog holds what the copy gave it, and deleting it would send those
+    /// rows a second time when the copy continues.
     static func leave(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
-        diagnostics: DiagnosticsClient = .noop, settle: () async -> Void = {},
+        diagnostics: DiagnosticsClient = .noop, leftovers: PlanLeftovers? = nil, settle: () async -> Void = {},
+        refuseUnsettledCopy: () async throws -> Void = {},
         removeExports: () -> Void = ExportWorkFolder.removeLeftovers,
         userLeft: (String) -> Void = { _ in }, hasSignedInAgain: () -> Bool = { false },
         endsPerson: () -> Bool = { true }, isAccountDeleted: () -> Bool = { false },
@@ -1022,12 +1056,16 @@ public final class AccountSession {
         await settle()
         if let store {
             await sync?.sync()
-            try await refuseUnsent(in: store)
+            try await refuseUnsent(in: store, allowing: leftovers)
+            try await refuseUnsettledCopy()
         }
         // Stopped, no trigger can start a sync against the folder being deleted.
         await sync?.stop()
         do {
-            if let store { try await refuseUnsent(in: store) }
+            if let store {
+                try await refuseUnsent(in: store, allowing: leftovers)
+                try await refuseUnsettledCopy()
+            }
             try await endSession()
         } catch {
             sync?.resume()
@@ -1045,7 +1083,7 @@ public final class AccountSession {
         var keepsFolder = false
         if let store {
             do {
-                keepsFolder = try await !store.lockWritesUnlessUnsent()
+                keepsFolder = try await !store.lockWritesUnlessUnsent(allowing: leftovers)
             } catch {
                 keepsFolder = true
                 if !isAccountDeleted() { diagnostics.report(FolderCheckFailure(error), area: .account) }
@@ -1069,11 +1107,16 @@ public final class AccountSession {
         removeExports()
     }
 
-    private static func refuseUnsent(in store: CrosstuneStore) async throws {
+    /// - Parameter leftovers: Plan leftovers the person agreed to lose. Others, such as a
+    ///   recording added since the ask, throw so the person is asked again.
+    private static func refuseUnsent(in store: CrosstuneStore, allowing leftovers: PlanLeftovers? = nil)
+        async throws
+    {
         switch try await store.unsentWork() {
         case .recordings: throw LeaveError.unuploadedRecordings
         case .scans: throw LeaveError.unuploadedScans
         case .edits: throw LeaveError.unsyncedChanges
+        case .onlyPlanLeftovers(let found): if found != leftovers { throw LeaveError.onlyPlanLeftovers(found) }
         case nil: return
         }
     }
@@ -1154,6 +1197,13 @@ public final class AccountSession {
     public func isAnotherUserSignedIn(than userID: String) -> Bool {
         guard case .signedIn(let current, _) = phase else { return false }
         return current != userID
+    }
+
+    /// Starts the purchase client's sign-out before any suspension, so a Start right after it
+    /// moves the client to the anonymous customer last.
+    private func signOutOfPurchasesNow() {
+        guard let signOutOfPurchases else { return }
+        Task.immediate { await signOutOfPurchases() }
     }
 
     private func forget() {

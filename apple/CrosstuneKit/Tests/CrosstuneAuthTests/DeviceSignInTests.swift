@@ -142,16 +142,22 @@ private final class AppLog {
             return !log.movingSharedItemsFails
         }
         session.userLeft = { log.usersLeft.append($0) }
+        session.signOutOfPurchases = { log.purchaseCalls.append("sign out") }
         session.sceneActivityChanged(isActive: true)
         return session
     }
 
     /// The device catalog with one tune, as a person who chose Start left it.
-    func makeDeviceCatalog(boundTo boundUserID: String? = nil, bought: Bool = false) async throws {
+    /// - Parameter isRecording: Whether a recording is still being captured, which keeps the copy
+    ///   from settling.
+    func makeDeviceCatalog(boundTo boundUserID: String? = nil, bought: Bool = false, isRecording: Bool = false)
+        async throws
+    {
         let device = try root.open(CrosstuneStore.deviceStoreID)
         try await device.write { writer in
             try writer.put(Tune(id: "device-tune", createdAt: noon, title: "Cluck Old Hen"))
             try writer.put(UserTune(id: "device-user-tune", createdAt: noon, tuneID: "device-tune", status: "learning"))
+            if isRecording { try RecordingFile(id: "device-recording", localState: .capturing).insert(writer.db) }
         }
         if let boundUserID { try await device.setMeta(.deviceCatalogBoundUser, to: boundUserID) }
         if bought { try await device.setMeta(.boughtWithoutAccount, to: true) }
@@ -409,5 +415,49 @@ private final class AppLog {
         try await eventually { !deviceFolderExists() }
         #expect(session.deviceSignIn == nil)
         #expect(try await liveTuneIDs(try #require(session.store)) == ["account-tune", "device-tune"])
+    }
+
+    /// Sign-out opens the welcome screen, and Start then opens an empty device catalog.
+    @Test func signOutReturnsToWelcome() async throws {
+        try await makeDeviceCatalog()
+        let session = try await signIn()
+        try await eventually { !deviceFolderExists() && session.deviceSignIn == nil }
+
+        try await session.signOut()
+
+        #expect(session.phase == .signedOut)
+        #expect(log.purchaseCalls.last == "sign out")
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        #expect(try await liveTuneIDs(try #require(session.store)).isEmpty)
+    }
+
+    /// A device catalog bound to another account stays through the sign-out, and Start opens it.
+    @Test func startAfterSignOutOpensTheDeviceCatalogThatStayed() async throws {
+        try await makeDeviceCatalog(boundTo: "user_z")
+        let session = try await signIn()
+        try await eventually { session.store?.userID == accountUserID && session.deviceSignIn == nil }
+
+        try await session.signOut()
+
+        #expect(session.phase == .signedOut)
+        #expect(!RememberedUser(defaults: suite.defaults).startedWithoutAccount)
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        #expect(try await liveTuneIDs(try #require(session.store)) == ["device-tune"])
+    }
+
+    /// The account's catalog holds what the copy gave it, which a later run would send again.
+    @Test func anUnsettledCopyBlocksSignOut() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
+        let session = try await signIn()
+        try await eventually { session.deviceCopy?.hasCopied == true }
+        await session.syncNow()
+
+        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await session.signOut() }
+
+        #expect(clerk.user?.id == accountUserID)
+        #expect(accountFolderExists())
+        #expect(deviceFolderExists())
     }
 }

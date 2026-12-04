@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneDesign
 import CrosstuneDiagnostics
@@ -72,6 +73,7 @@ public struct AccountSections: View {
     @State private var signOutFailure: String?
     @State private var countsState: DeleteAccountSheet.CountsState = .loading
     @State private var showsDeleteSheet = false
+    @State private var leftoversAsk = PlanLeftoversAsk()
     #if DEBUG
         /// The sample's store, which the counts read in place of a session's.
         @Environment(\.store) private var sampleStore
@@ -129,12 +131,11 @@ public struct AccountSections: View {
                     help: Self.footer(
                         isOffline: session.isOffline, updateRequired: session.updateRequired, failure: nil)
                 ) {
-                    MacSettingsButton(Self.signOut, role: Self.macSignOutRole) {
-                        run(failure: $signOutFailure) { try await session.signOut() }
-                    }
-                    .disabled(pending || session.isOffline)
-                    // The Settings window stays open from one user to the next.
-                    .onChange(of: session.clerkUserID) { signOutFailure = nil }
+                    MacSettingsButton(Self.signOut, role: Self.macSignOutRole) { signOut() }
+                        .disabled(pending || session.isOffline)
+                        .modifier(PlanLeftoversDialog(ask: leftoversAsk, session: session) { signOut(deleting: $0) })
+                        // The Settings window stays open from one user to the next.
+                        .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 }
             }
         }
@@ -166,11 +167,10 @@ public struct AccountSections: View {
         private var accountSection: some View {
             Section {
                 Text(Self.identity(session))
-                Button(Self.signOut, role: .destructive) {
-                    run(failure: $signOutFailure) { try await session.signOut() }
-                }
-                .disabled(pending || session.isOffline)
-                .onChange(of: session.clerkUserID) { signOutFailure = nil }
+                Button(Self.signOut, role: .destructive) { signOut() }
+                    .disabled(pending || session.isOffline)
+                    .modifier(PlanLeftoversDialog(ask: leftoversAsk, session: session) { signOut(deleting: $0) })
+                    .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 Button(DeleteAccountSheet.title, role: .destructive) { openDeleteSheet() }
                     .disabled(pending || session.isOffline)
                     .sheet(isPresented: $showsDeleteSheet) {
@@ -239,6 +239,12 @@ public struct AccountSections: View {
         }
     }
 
+    /// Signs out, or asks first when the only unsent work is recordings and scans the plan has no
+    /// room for. `leftovers` are those the person agreed to delete.
+    private func signOut(deleting leftovers: PlanLeftovers? = nil) {
+        run(failure: $signOutFailure) { try await session.signOut(deleting: leftovers) }
+    }
+
     private func run(failure: Binding<String?>, _ action: @escaping @MainActor () async throws -> Void) {
         pending = true
         failure.wrappedValue = nil
@@ -253,6 +259,7 @@ public struct AccountSections: View {
                     Self.logger.error("Sign-out failed after the user changed: \(error, privacy: .private)")
                     return
                 }
+                if leftoversAsk.signOutRefused(error) { return }
                 failure.wrappedValue = failureMessage(error)
             }
         }

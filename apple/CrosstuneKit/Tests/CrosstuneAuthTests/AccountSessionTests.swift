@@ -365,10 +365,14 @@ struct ClerkFailed: Error {}
 
     var folderExists: Bool { FileManager.default.fileExists(atPath: store.folder.path()) }
 
-    func leave(endSession: () async throws -> Void = {}, settle: () async -> Void = {}) async throws {
+    func leave(
+        deleting leftovers: PlanLeftovers? = nil, endSession: () async throws -> Void = {},
+        settle: () async -> Void = {}, refuseUnsettledCopy: () async throws -> Void = {}
+    ) async throws {
         let log = log
         try await AccountSession.leave(
-            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client, settle: settle,
+            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client, leftovers: leftovers,
+            settle: settle, refuseUnsettledCopy: refuseUnsettledCopy,
             removeExports: { log.removedExports = true },
             userLeft: { log.leftUserID = $0 },
             endSession: {
@@ -463,8 +467,10 @@ struct ClerkFailed: Error {}
         #expect(folderExists == false)
     }
 
+    /// One blocked for the storage quota is a plan leftover, which sign-out asks about instead.
     @Test func signOutRefusesWhileARecordingIsNotUploaded() async throws {
-        for state in LocalFileState.notUploaded {
+        let states = LocalFileState.notUploaded.subtracting([.blockedQuota])
+        for state in states {
             try await putRecordingFile(state)
 
             await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) {
@@ -473,7 +479,7 @@ struct ClerkFailed: Error {}
 
             try await store.write { writer in try RecordingFile.deleteAll(writer.db) }
         }
-        #expect(log.steps == Array(repeating: "sync", count: LocalFileState.notUploaded.count))
+        #expect(log.steps == Array(repeating: "sync", count: states.count))
         #expect(folderExists)
     }
 
@@ -518,17 +524,90 @@ struct ClerkFailed: Error {}
         }
     }
 
-    @Test(arguments: [
-        (hasOtherEdit: false, error: AccountSession.LeaveError.unuploadedRecordings),
-        (hasOtherEdit: true, error: .unsyncedChanges),
-    ])
-    func signOutNamesRecordingsWhenEveryEditWaitsForAHeldOne(
-        hasOtherEdit: Bool, error: AccountSession.LeaveError
-    ) async throws {
-        try await holdRecording(withEditBeside: hasOtherEdit)
+    /// A recording or scan the plan has no room for: held for the free limit, or refused for the
+    /// storage quota.
+    enum PlanLeftover: CaseIterable {
+        case heldRecording, recordingOverQuota, heldScan, scanOverQuota
 
-        await #expect(throws: error) { try await leave() }
+        var leftovers: PlanLeftovers {
+            switch self {
+            case .heldRecording, .recordingOverQuota: PlanLeftovers(recordings: 1, scans: 0)
+            case .heldScan, .scanOverQuota: PlanLeftovers(recordings: 0, scans: 1)
+            }
+        }
+    }
 
+    func put(_ leftover: PlanLeftover) async throws {
+        switch leftover {
+        case .heldRecording:
+            try await holdRecording()
+        case .recordingOverQuota:
+            try await putRecordingFile(.blockedQuota)
+        case .heldScan:
+            try await putScan(origin: .captured)
+            try await store.write { writer in
+                try writer.put(ScanRecord(id: "p1", tuneID: "t1", width: 600, height: 800))
+                try writer.addLocalOnlyRows(["p1"])
+            }
+        case .scanOverQuota:
+            try await putScan(origin: .captured)
+            try await store.write { writer in
+                try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .captured, error: ScanFile.storageFullError)
+                    .update(writer.db)
+            }
+        }
+    }
+
+    @Test(arguments: PlanLeftover.allCases)
+    func signOutWithOnlyPlanLeftoversAsks(_ leftover: PlanLeftover) async throws {
+        try await put(leftover)
+
+        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(leftover.leftovers)) {
+            try await leave()
+        }
+        #expect(folderExists)
+
+        try await leave(deleting: leftover.leftovers)
+
+        #expect(log.steps.suffix(3) == ["stopped", "end session", "cancel uploads"])
+        #expect(folderExists == false)
+    }
+
+    @Test func otherUnsentWorkStillBlocksSignOut() async throws {
+        try await holdRecording(withEditBeside: true)
+        let agreed = PlanLeftovers(recordings: 1, scans: 0)
+
+        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await leave(deleting: agreed) }
+
+        #expect(folderExists)
+    }
+
+    /// A recording held since the ask was answered is one the person was not told about.
+    @Test func signOutAsksAgainWhenTheLeftoversChanged() async throws {
+        try await holdRecording()
+        try await store.write { writer in
+            try writer.put(Recording(id: "r2", tuneID: nil, source: "link", state: "processing"))
+            try writer.addLocalOnlyRows(["r2"])
+        }
+
+        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(PlanLeftovers(recordings: 2, scans: 0))) {
+            try await leave(deleting: PlanLeftovers(recordings: 1, scans: 0))
+        }
+
+        #expect(folderExists)
+    }
+
+    @Test func anUnsettledDeviceCopyBlocksSignOut() async throws {
+        try await holdRecording()
+
+        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
+            try await leave(deleting: PlanLeftovers(recordings: 1, scans: 0)) {
+            } refuseUnsettledCopy: {
+                throw AccountSession.LeaveError.unsyncedChanges
+            }
+        }
+
+        #expect(log.steps == ["sync"])
         #expect(folderExists)
     }
 

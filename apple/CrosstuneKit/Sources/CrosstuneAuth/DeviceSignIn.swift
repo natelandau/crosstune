@@ -158,6 +158,18 @@ extension AccountSession {
         }
     }
 
+    /// Throws ``AccountSession/LeaveError/unsyncedChanges`` while the device catalog is bound to
+    /// `userID`'s account and the server has not accepted everything the copy gave it. Waits for the
+    /// copy's steps under way first, so it judges where the copy stands.
+    func refuseUnsettledDeviceCopy(into userID: String) async throws {
+        guard let copy = deviceCopy, copy.accountUserID == userID else { return }
+        await copy.work?.value
+        guard deviceCopy === copy, copy.isBound, let device = copy.device, let account = store,
+            account.userID == userID
+        else { return }
+        if try await !CatalogCopy.isSettled(device: device, account: account) { throw LeaveError.unsyncedChanges }
+    }
+
     /// Ends the copy once its account is no longer the one signed in, as after Cancel sign-in or
     /// a sign-out. The device catalog stays as the copy left it.
     func endDeviceCopyUnlessSignedIn() {

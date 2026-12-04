@@ -4,7 +4,7 @@ public enum ShareText {
     public static let save = "Save"
     public static let cancel = "Cancel"
     public static let searchPrompt = "Search tunes"
-    public static let signedOut = "Open Crosstune and sign in to add links and recordings."
+    public static let signedOut = "Open Crosstune to add links and recordings."
     public static let savedLink = "Link saved. It's added to the tune the next time Crosstune opens."
     public static let nothingToShare = "Crosstune can add a link or an audio file."
     public static let saveFailed = "Crosstune could not save this. Try again."

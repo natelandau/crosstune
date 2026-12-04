@@ -236,9 +236,16 @@ public final class CrosstuneStore: Sendable {
     /// Refuses every later write, unless the store still holds work that exists only on this
     /// device, and says whether it locked them. One write transaction checks and locks, and writes
     /// run one at a time, so no write can land between the check and the lock.
-    public func lockWritesUnlessUnsent() async throws -> Bool {
+    ///
+    /// - Parameter leftovers: Plan leftovers the person agreed to lose. The store locks when they
+    ///   are all it holds, and exactly these, so a recording added since the ask keeps the store.
+    public func lockWritesUnlessUnsent(allowing leftovers: PlanLeftovers? = nil) async throws -> Bool {
         try await database.write { [self] db in
-            guard try UnsentWork.first(in: db) == nil else { return false }
+            switch try UnsentWork.first(in: db) {
+            case nil: break
+            case .onlyPlanLeftovers(let found) where found == leftovers: break
+            default: return false
+            }
             writesLocked.withLock { $0 = true }
             return true
         }

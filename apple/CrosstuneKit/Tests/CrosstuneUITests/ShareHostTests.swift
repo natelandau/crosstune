@@ -121,6 +121,22 @@ import Testing
         await finish(host)
     }
 
+    /// Without an account, the extension saves for the device catalog and the app adds it there.
+    @Test func shareExtensionAddsToTheDeviceStore() async throws {
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        let host = host()
+        host.storeChanged(store)
+        let sheet = ShareSheetModel(container: container)
+        let userID = try #require(sheet.userID)
+        try shareAudio("memo.m4a", userID: userID)
+
+        await host.becameActive()
+
+        #expect(try await recordings(store).count == 1)
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
+        await finish(host)
+    }
+
     /// A store that closes without a leave, as when the session expires, keeps the user's items.
     @Test func keepsTheFolderWhenTheStoreClosesWithoutALeave() async throws {
         let host = host()
