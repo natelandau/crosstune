@@ -120,7 +120,7 @@ These companies receive data as independent companies under their own privacy po
 When you use these features, the service you use receives what that feature needs:
 
 - Find recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
-- When you paste a link in the web app, our server fetches the page to read its title, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If your device cannot fetch the page, our server fetches it later, after the link syncs.
+- When you paste a link in the web app, our server fetches the page to read its title, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs.
 - When you save audio from a Slippery-Hill link, our server downloads the file from Slippery-Hill into your storage.
 - When a link plays in the app, the player comes from that service, such as YouTube, Spotify, Apple Music, TIDAL, SoundCloud, Bandcamp, or the Internet Archive. It loads from your device, and that service can see your IP address and set its own cookies under its own privacy policy. YouTube players use YouTube's API Services, so [Google's privacy policy](https://policies.google.com/privacy) applies to them.
 - On iPhone, iPad, and Mac, Apple Music plays through your own Apple Account.
