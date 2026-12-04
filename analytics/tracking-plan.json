@@ -625,7 +625,7 @@
     "default_settings": "Are the default settings the ones people keep?",
     "facet_retention": "Does using more tune fields go with better retention?",
     "hands_free_control": "Do people control playback without touching the app?",
-    "signup_persuasion": "Do the welcome carousel and the account explanation lead people to sign up, and with which method?",
+    "signup_persuasion": "Does the explanation of why an account is needed lead people to sign up?",
     "accessibility_reach": "How many people use assistive technology, and do they stay?",
     "browser_storage_kept": "Does the browser keep the web app's data on devices that hold recordings not yet uploaded?",
     "account_offer": "Where do people who start without an account choose to create one?"

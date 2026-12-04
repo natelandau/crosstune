@@ -151,18 +151,18 @@
 
 ## Sources of truth
 
-| Question                 | Answer                                                                                                                                                               |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                         |
-| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (Server writes and locks). A pull holds it shared. A cursor never skips a row.                    |
-| Who owns a row           | The token.                                                                                                                                                           |
-| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                               |
-| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                  |
-| Which local database     | One per user, so two accounts on one device never share data. Sign-out deletes it, and refuses while unsent changes (other than history) or unuploaded files remain. |
-| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                               |
-| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                            |
-| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                          |
-| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                        |
+| Question                 | Answer                                                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                                |
+| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (Server writes and locks). A pull holds it shared. A cursor never skips a row.                           |
+| Who owns a row           | The token.                                                                                                                                                                  |
+| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                      |
+| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                         |
+| Which local database     | One per user, so two accounts on one device never share data. Sign-out deletes it (Accounts and sign-in). On Apple without an account, the device catalog (Local database). |
+| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                      |
+| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                   |
+| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                 |
+| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                               |
 
 ## Sync
 
@@ -302,10 +302,24 @@
   - A merged Apple migration is never edited: a store that applied it
     never runs it again.
   - A merged Apple migration is never renamed: a store that holds an
-    identifier the build does not know reads as one a newer build wrote,
-    and the app deletes it.
-- A client that finds a local database written by a newer client deletes
-  it and pulls from zero.
+    identifier the build does not know reads as one a newer build wrote.
+- A client that finds an account's local database written by a newer
+  client deletes it and pulls from zero. Never the device catalog: no
+  server holds its rows, so the app asks for an update and opens nothing.
+- The Apple device catalog, the store used without an account:
+  - Never syncs.
+  - Only two paths delete its folder: the copy into an account, once
+    every row and file landed, and the person's choice to delete it from
+    the device. Every other path that deletes folders keeps it.
+  - The copy into an account carries every kind of row and file. A new
+    table or file kind joins the copy in the same change.
+  - The copy keeps each row's ID, so a second run changes nothing. A row
+    whose ID another account owns gets a new ID, and so do its
+    references.
+  - A copy that started belongs to one account, and continues only on
+    sign-in to that account.
+- A file that only the device holds stays in device backups. A file the
+  server holds stays out.
 - A pulled row that is in the outbox with a newer local timestamp keeps the
   local row. The next push settles it.
 - Every sync loop, file transfers included, checks before each request
@@ -348,7 +362,13 @@
   where the API is configured to accept it.
 - The Apple app uses RevenueCat's anonymous customer until sign-in, then
   identifies its customer by the Clerk user ID. A purchase made without an
-  account merges into the account at sign-in.
+  account merges into the account at sign-in. The app then restores
+  purchases, only if this device bought or restored Premium without an
+  account, and only after the person's sign-in choice, so a cancelled
+  sign-in moves nothing.
+- A purchase or Restore without an account never takes an active
+  subscription from an account. One that finds only an account's
+  subscription unlocks nothing and says to sign in.
 - Without an account, the Apple app reads Premium only from RevenueCat on
   the device, and keeps the last answer for offline use. Never from the
   API, which has no account to answer for.
@@ -378,6 +398,21 @@
 
 ## Accounts and sign-in
 
+- Without an account, a feature that only the server can do, such as
+  saving audio from a link, offers an account instead. Never a sign-up
+  before a free feature or a purchase (`product.md`, Constraints).
+- Without an account, no location, link, or catalog data leaves the
+  device. The only API request is the public search (Links and playback).
+- Without an account, the Apple app holds the server's file limits and
+  the free recording limit as built-in values, used until the server
+  sends its own. It refuses a file the server would refuse, so every file
+  can move to an account later.
+- Sign-in never loses device data. Cancel sign-in leaves the device
+  catalog as it was.
+- Sign-out refuses while unsent changes (other than history) or
+  unuploaded files remain. One exception: recordings and scans the plan
+  has no room for. The app names how many it deletes, offers export, and
+  asks again.
 - The API verifies Clerk tokens offline against the issuer's cached JWKS.
   Only session tokens pass.
 - A failed JWKS fetch for an uncached key, or for cached keys past their
@@ -397,7 +432,7 @@
   webhook. Foreign keys cascade. `deleted_accounts` denylists the Clerk
   ID, so a still-valid token never makes the row again, and its client
   deletes its local data.
-- The Apple app's welcome screen calls Clerk's Apple and Google sign-up
+- The Apple app's sign-up buttons call Clerk's Apple and Google sign-up
   directly. Neither method can be turned off in Clerk's dashboard without
   a release that removes its button.
 - Clerk never revokes Sign in with Apple. The API does, from a fresh
