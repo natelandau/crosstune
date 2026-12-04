@@ -344,3 +344,21 @@ public enum WelcomeSlideName: String, CaseIterable, Sendable {
     case listen
     case tuner
 }
+
+/// Where the offer to create an account appeared.
+public enum AccountOfferPlace: String, CaseIterable, Sendable {
+    case welcome
+    case catalogRow = "catalog_row"
+    case recordingsCount = "recordings_count"
+    case afterPurchase = "after_purchase"
+    case recordingsReminder = "recordings_reminder"
+    case saveAudio = "save_audio"
+    case settings
+}
+
+/// How a person answered the offer to create an account.
+public enum AccountOfferAnswer: String, CaseIterable, Sendable {
+    case create
+    case notNow = "not_now"
+    case dismissed
+}

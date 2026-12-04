@@ -185,7 +185,7 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   storage_limit_reached: { storage_used: '500MB+' },
   premium_sheet_shown: { reason: 'recordings', from: 'record', presentation: 'sheet' },
   purchase_started: { period: 'annual', from: 'plan_group' },
-  purchase_completed: { period: 'monthly' },
+  purchase_completed: { period: 'monthly', has_account: true },
   purchase_failed: { period: 'annual', reason: 'cancelled' },
   upload_failed: { failure_reason: 'storage_full', origin: 'recorded' },
   sync_failed: { failure_reason: 'server_error' },
@@ -224,6 +224,7 @@ const OPTIONAL_PROPS = {
   'playback_ended.link_id': true,
   'playback_ended.list_id': true,
   'practice_ended.tune_id': true,
+  'purchase_completed.has_account': true,
 } satisfies Record<OptionalProp, true>
 
 const SETTING_SAMPLES: SettingChange[] = [

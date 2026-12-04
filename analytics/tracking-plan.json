@@ -367,6 +367,20 @@
       "practice",
       "listen",
       "tuner"
+    ],
+    "account_offer_place": [
+      "welcome",
+      "catalog_row",
+      "recordings_count",
+      "after_purchase",
+      "recordings_reminder",
+      "save_audio",
+      "settings"
+    ],
+    "account_offer_answer": [
+      "create",
+      "not_now",
+      "dismissed"
     ]
   },
   "super_properties": {
@@ -627,7 +641,8 @@
     "hands_free_control": "Do people control playback without touching the app?",
     "signup_persuasion": "Do the welcome carousel and the account explanation lead people to sign up, and with which method?",
     "accessibility_reach": "How many people use assistive technology, and do they stay?",
-    "browser_storage_kept": "Does the browser keep the web app's data on devices that hold recordings not yet uploaded?"
+    "browser_storage_kept": "Does the browser keep the web app's data on devices that hold recordings not yet uploaded?",
+    "account_offer": "Where do people who start without an account choose to create one?"
   },
   "events": {
     "signed_in": {
@@ -652,6 +667,54 @@
         "signup_persuasion"
       ],
       "properties": {}
+    },
+    "app_started": {
+      "description": "A person chose Start on the welcome screens and began using the app without an account.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "activation",
+        "account_offer"
+      ],
+      "properties": {}
+    },
+    "account_offer_shown": {
+      "description": "The offer to create an account appeared, at the place named.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "account_offer"
+      ],
+      "properties": {
+        "place": {
+          "type": "string",
+          "enum": "account_offer_place",
+          "required": true
+        }
+      }
+    },
+    "account_offer_answered": {
+      "description": "A person answered the offer to create an account.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "account_offer"
+      ],
+      "properties": {
+        "place": {
+          "type": "string",
+          "enum": "account_offer_place",
+          "required": true
+        },
+        "answer": {
+          "type": "string",
+          "enum": "account_offer_answer",
+          "required": true
+        }
+      }
     },
     "sign_up_started": {
       "description": "A person chose a sign-up method on the welcome screens.",
@@ -2040,6 +2103,11 @@
           "type": "string",
           "enum": "purchase_period",
           "required": true
+        },
+        "has_account": {
+          "type": "bool",
+          "required": false,
+          "description": "Whether the purchase was made while signed in to an account. The web app always has one and leaves it out."
         }
       }
     },

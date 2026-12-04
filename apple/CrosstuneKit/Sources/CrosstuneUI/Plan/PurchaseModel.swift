@@ -81,7 +81,7 @@ public final class PurchaseModel {
         analytics.send(.purchaseStarted(period: period, from: entry))
         switch await client.purchase(period) {
         case .completed:
-            analytics.send(.purchaseCompleted(period: period))
+            analytics.send(.purchaseCompleted(period: period, hasAccount: true))
             await grant()
             line = .subscribed
         case .cancelled:

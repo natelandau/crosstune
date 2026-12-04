@@ -401,7 +401,7 @@ export interface EventProps {
     presentation: PremiumPresentation
   }
   purchase_started: { period: PurchasePeriod; from: PremiumEntry }
-  purchase_completed: { period: PurchasePeriod }
+  purchase_completed: { period: PurchasePeriod; has_account?: boolean }
   purchase_failed: { period: PurchasePeriod; reason: PurchaseFailure }
   upload_failed: { failure_reason: FailureReason; origin: Origin }
   sync_failed: { failure_reason: FailureReason }
