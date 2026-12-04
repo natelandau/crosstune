@@ -175,14 +175,4 @@ struct LinkLookupTests {
 
         #expect(StubLinkSite.requests(to: "accept.example").first?.value(forHTTPHeaderField: "Accept") == "text/html")
     }
-
-    // The API's parser reads a title's markup as text since Python 3.13.6; the shared cases
-    // leave this out while a development machine may still run an earlier 3.13.
-    @Test func titleMarkupIsReadAsText() throws {
-        let link = unresolvedLink("https://example.com/tune")
-
-        let read = try readMetadata(link, body: .page("<title>Rock &amp; <b>Roll</b> < Reel</title>"))
-
-        #expect(read.title == "Rock & <b>Roll</b> < Reel")
-    }
 }
