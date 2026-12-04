@@ -319,5 +319,5 @@ private let formUnreserved = CharacterSet(
 
 private func formEncoded(_ text: String) -> String {
     (text.addingPercentEncoding(withAllowedCharacters: formUnreserved) ?? text)
-        .replacingOccurrences(of: " ", with: "+")
+        .replacing(" ", with: "+")
 }

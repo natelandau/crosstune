@@ -15,7 +15,7 @@ extension PlaceAddress {
             formattedAddressLines: item.address?.fullAddress.split(whereSeparator: \.isNewline).map(String.init),
             // The postal street is the street line in the country's own order, as the API's
             // `fullThoroughfare` is.
-            fullThoroughfare: placemark.postalAddress?.street.replacingOccurrences(of: "\n", with: ", "),
+            fullThoroughfare: placemark.postalAddress?.street.replacing("\n", with: ", "),
             thoroughfare: placemark.thoroughfare, subLocality: placemark.subLocality,
             areasOfInterest: placemark.areasOfInterest, locality: placemark.locality,
             administrativeAreaCode: placemark.administrativeArea, postCode: placemark.postalCode)
