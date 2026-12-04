@@ -294,6 +294,17 @@ final class ChannelSetting {
         #expect(Double(bytes) > Double(maxFileBytes) * 0.9)
     }
 
+    @Test func aRecordingWithoutTheServersLimitsStopsAtTheBuiltInLimit() async throws {
+        await recorder.start(tuneID: nil)
+
+        #expect(recorder.state == .recording)
+        let cap = recorder.sizeCap
+        await recorder.discard()
+        let stopsAt = try #require(cap)
+        #expect(stopsAt < BuiltInLimits.recordingFileBytes)
+        #expect(Double(stopsAt) > Double(BuiltInLimits.recordingFileBytes) * 0.9)
+    }
+
     @Test func aRecordingRunsPastThePlainLimitToTheSplitParentLimit() async throws {
         let maxFileBytes = 50_000
         let splitParentMaxFileBytes = 100_000
