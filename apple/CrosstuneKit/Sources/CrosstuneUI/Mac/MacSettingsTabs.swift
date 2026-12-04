@@ -30,15 +30,6 @@
                 }
             }
 
-            /// Whether the tab acts on the open account, as Restore purchases and Import do, so it
-            /// waits while a sign-in from the device catalog has not settled what the account holds.
-            var actsOnAccount: Bool {
-                switch self {
-                case .account, .importExport: true
-                case .general, .tunes, .recordings: false
-                }
-            }
-
             var systemImage: String {
                 switch self {
                 case .general: "gearshape"
@@ -95,8 +86,10 @@
             ) {
                 ForEach(Pane.allCases, id: \.self) { pane in
                     Tab(pane.title, systemImage: pane.systemImage, value: pane) {
+                        // Every tab writes synced settings or acts on the account, which waits
+                        // while a sign-in from the device catalog has not settled what it holds.
                         Self.content(pane, version: version)
-                            .disabled(pane.actsOnAccount && session?.deviceSignIn?.isBeforeChoice == true)
+                            .disabled(session?.deviceSignIn?.isBeforeChoice == true)
                     }
                 }
             }
