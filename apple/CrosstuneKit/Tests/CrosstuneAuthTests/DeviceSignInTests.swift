@@ -487,6 +487,21 @@ private final class AppLog {
         #expect(deviceFolderExists())
     }
 
+    /// An unreadable binding never holds the person in: the device folder stays either way.
+    @Test func aCatalogWhoseBindingCannotBeReadAllowsSignOut() async throws {
+        let folder = root.url.appending(path: CrosstuneStore.deviceStoreID, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not a database".utf8).write(to: folder.appending(path: "crosstune.sqlite"))
+        let session = launchSignedIn()
+        try await eventually { session.store?.userID == accountUserID && session.deviceSignIn == nil }
+        await session.syncNow()
+
+        try await session.signOut()
+
+        #expect(session.phase == .signedOut)
+        #expect(deviceFolderExists())
+    }
+
     /// The copy's record went with the account's store, so the device's tunes wait for the next
     /// account rather than one that is gone.
     @Test func deletingTheAccountUnbindsTheDeviceCatalog() async throws {
