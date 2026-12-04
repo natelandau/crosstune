@@ -285,13 +285,14 @@ struct DeviceAccountSection: View {
 
     var body: some View {
         content
-            .task {
-                let made = AccountOfferModel(
-                    place: .settings, analytics: analytics, store: store, diagnostics: diagnostics)
-                model = made
-                await made.shown()
-            }
-            .sheet(item: $authMode) { SignInSheet(mode: $0) }
+    }
+
+    /// Records the offer as shown once, however many views carry the task.
+    private func showOffer() async {
+        let made = AccountOfferModel(
+            place: .settings, analytics: analytics, store: store, diagnostics: diagnostics)
+        model = made
+        await made.shown()
     }
 
     private func createAccount() {
@@ -309,6 +310,8 @@ struct DeviceAccountSection: View {
                     }
                 }
             }
+            .task { await showOffer() }
+            .sheet(item: $authMode) { SignInSheet(mode: $0) }
         #else
             Section {
                 VStack(alignment: .leading, spacing: 2) {
@@ -317,7 +320,9 @@ struct DeviceAccountSection: View {
                         .font(.footnote)
                         .foregroundStyle(.textSecondary)
                 }
+                .task { await showOffer() }
                 Button(Self.createAccount) { createAccount() }
+                    .sheet(item: $authMode) { SignInSheet(mode: $0) }
                 Button(Self.alreadyHaveAccount) { authMode = .signIn }
             } header: {
                 Text(AccountSections.title)

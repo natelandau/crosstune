@@ -164,7 +164,7 @@ private struct RecordingsContent: View {
     /// under it at large text sizes.
     @ViewBuilder private func emptyStateRow(_ arrangement: RecordingArrangement?) -> some View {
         if hasNoRecordingsAtAll || model.showsNothingMatches(arrangement) {
-            Group {
+            VStack {
                 if hasNoRecordingsAtAll {
                     ContentUnavailableView {
                         Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)

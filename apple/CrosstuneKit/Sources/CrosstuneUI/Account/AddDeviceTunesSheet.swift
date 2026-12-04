@@ -57,6 +57,14 @@ public struct DeviceSignInView: View {
 
     @State private var failure: String?
     @State private var isCancelling = false
+    /// The last choice shown, kept while the sheet closes so its counts do not blank.
+    @State private var choice: Choice?
+
+    private struct Choice: Identifiable {
+        let device: CatalogContentCounts
+        let account: CatalogContentCounts
+        var id: String { "choice" }
+    }
 
     public init(session: AccountSession) {
         self.session = session
@@ -86,19 +94,21 @@ public struct DeviceSignInView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Only a choice closes the sheet, and the choice changes the step.
-        .sheet(isPresented: Binding(get: { isChoosing }, set: { _ in })) {
-            if case .choosing(let device, let account) = session.deviceSignIn {
-                AddDeviceTunesSheet(
-                    session: session, device: device, account: account, failure: failure,
-                    isCancelling: isCancelling, cancel: cancel)
+        .sheet(item: $choice) { choice in
+            AddDeviceTunesSheet(
+                session: session, device: choice.device, account: choice.account, failure: failure,
+                isCancelling: isCancelling, cancel: cancel)
+        }
+        .onChange(of: session.deviceSignIn, initial: true) { _, step in
+            if case .choosing(let device, let account) = step {
+                choice = Choice(device: device, account: account)
+            } else {
+                choice = nil
             }
         }
     }
 
-    private var isChoosing: Bool {
-        if case .choosing = session.deviceSignIn { return true }
-        return false
-    }
+    private var isChoosing: Bool { choice != nil }
 
     private func cancel() {
         isCancelling = true
@@ -169,16 +179,19 @@ struct AddDeviceTunesSheet: View {
         content
             .interactiveDismissDisabled()
             .coversShell(deleteAsk.isShown)
-            .confirmationDialog(
-                AddDeviceTunesText.deleteTitle(device, device: deviceName), isPresented: $deleteAsk.isShown,
-                titleVisibility: .visible
-            ) {
-                Button(AddDeviceTunesText.delete, role: .destructive) {
-                    Task { await deleteAsk.confirm() }
-                }
-            } message: {
-                Text(AddDeviceTunesText.deleteBody)
+    }
+
+    private func deleteDialog<Anchor: View>(_ anchor: Anchor) -> some View {
+        anchor.confirmationDialog(
+            AddDeviceTunesText.deleteTitle(device, device: deviceName), isPresented: $deleteAsk.isShown,
+            titleVisibility: .visible
+        ) {
+            Button(AddDeviceTunesText.delete, role: .destructive) {
+                Task { await deleteAsk.confirm() }
             }
+        } message: {
+            Text(AddDeviceTunesText.deleteBody)
+        }
     }
 
     private var lines: some View {
@@ -206,9 +219,10 @@ struct AddDeviceTunesSheet: View {
                 // Escape answers nothing: every way out of this sheet is a choice about the person's tunes.
                 escape: {}
             ) {
-                Button(AddDeviceTunesText.deleteFromDevice(device: deviceName)) { deleteAsk.show() }
-                    .buttonStyle(.mac(.destructive))
-                    .disabled(isCancelling)
+                deleteDialog(
+                    Button(AddDeviceTunesText.deleteFromDevice(device: deviceName)) { deleteAsk.show() }
+                        .buttonStyle(.mac(.destructive))
+                        .disabled(isCancelling))
             } content: {
                 lines
                     .font(MacStyle.body)
@@ -231,10 +245,11 @@ struct AddDeviceTunesSheet: View {
                 Button(AddDeviceTunesText.addThem) { session.addDeviceTunes() }
                     .disabled(isCancelling)
             } secondary: {
-                Button(AddDeviceTunesText.deleteFromDevice(device: deviceName), role: .destructive) {
-                    deleteAsk.show()
-                }
-                .disabled(isCancelling)
+                deleteDialog(
+                    Button(AddDeviceTunesText.deleteFromDevice(device: deviceName), role: .destructive) {
+                        deleteAsk.show()
+                    }
+                    .disabled(isCancelling))
                 Button(AddDeviceTunesText.cancelSignIn) { cancel() }
                     .disabled(isCancelling)
             }

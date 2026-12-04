@@ -292,7 +292,7 @@ private struct TuneContent: View {
                 TuneFormSheet(target: target) { _ in }
             }
             .modifier(
-                AccountOfferSheets(offer: Binding(get: { model.accountOffer }, set: { model.accountOffer = $0 }))
+                AccountOfferSheets(offer: Bindable(model).accountOffer)
             )
             #if DEBUG
                 .modifier(

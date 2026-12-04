@@ -31,6 +31,8 @@ public enum PlanLeftoversText {
 final class PlanLeftoversAsk {
     /// What sign-out found, nil once the person answered.
     private(set) var leftovers: PlanLeftovers?
+    /// The leftovers last asked about, kept after an answer so the closing dialog keeps its title.
+    private(set) var askedLeftovers: PlanLeftovers?
     /// Whether the ask shows. Its dialog clears this when it closes.
     var isAsking = false
     /// Whether the export sheet shows.
@@ -41,6 +43,7 @@ final class PlanLeftoversAsk {
     func signOutRefused(_ error: any Error) -> Bool {
         guard case AccountSession.LeaveError.onlyPlanLeftovers(let found) = error else { return false }
         leftovers = found
+        askedLeftovers = found
         isAsking = true
         return true
     }
@@ -87,7 +90,7 @@ struct PlanLeftoversDialog: ViewModifier {
         content
             .coversShell(ask.isAsking)
             .confirmationDialog(
-                ask.leftovers.map { PlanLeftoversText.title($0, device: deviceName) } ?? "",
+                ask.askedLeftovers.map { PlanLeftoversText.title($0, device: deviceName) } ?? "",
                 isPresented: $ask.isAsking, titleVisibility: .visible
             ) {
                 Button(PlanLeftoversText.exportFirst) { ask.exportFirst() }

@@ -63,5 +63,6 @@ struct PlanLeftoversAskTests {
         ask.exportClosed()
 
         #expect(!ask.isAsking)
+        #expect(ask.askedLeftovers == leftovers)
     }
 }
