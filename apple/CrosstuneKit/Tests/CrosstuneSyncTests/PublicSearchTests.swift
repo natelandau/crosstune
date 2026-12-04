@@ -59,12 +59,14 @@ import Testing
     }
 
     @Test func keepsOneInstallIDAcrossCalls() throws {
-        let defaults = try #require(UserDefaults(suiteName: "PublicSearchTests-\(UUID().uuidString)"))
+        let suiteName = "PublicSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let first = PublicSearch.installID(in: defaults)
 
         #expect(UUID(uuidString: first) != nil)
         #expect(PublicSearch.installID(in: defaults) == first)
-        #expect(defaults.string(forKey: "installID") == first)
+        #expect(defaults.string(forKey: PublicSearch.installIDKey) == first)
     }
 }

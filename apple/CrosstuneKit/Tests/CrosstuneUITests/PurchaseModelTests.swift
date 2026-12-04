@@ -305,17 +305,18 @@ private struct RefreshFailed: Error {}
         let diagnostics = RecordingDiagnosticsSink()
         client.devicePremium = activePremium
         client.holdsPremiumAnswer = true
-        weak var released = StorePlan.bind(
-            store, player: player, purchases: client, diagnostics: diagnostics.client)
+        var plan = StorePlan.bind(store, player: player, purchases: client, diagnostics: diagnostics.client)
+        let follow = try #require(plan?.devicePurchases)
+        weak var released = plan
+        plan = nil
         try await eventually { client.isAnsweringPremium }
 
         _ = StorePlan.bind(nil, player: player, purchases: client)
         try await eventually { released == nil }
         client.finishPremiumAnswer()
         client.reportCustomerChange(activePremium)
-        for _ in 0..<20 { await Task.yield() }
-        // Queues behind any save the follow started.
-        try await store.write { _ in }
+        // The follow ends once released, after any save it started.
+        await follow.value
 
         #expect(try await store.read { db in try DevicePremium.current(db) } == nil)
         #expect(diagnostics.reports.isEmpty)
