@@ -21,6 +21,13 @@ struct RecordingLimitsTests {
         #expect(RecordingLimits.mustSplitToUpload(split, file: file(10_800_001), uploadLimits: nil) == false)
     }
 
+    @Test func noStorageUsesBuiltInLimits() {
+        let row = Recording(tuneID: nil, source: "microphone")
+        #expect(RecordingLimits.mustSplitToUpload(row, file: file(60_000, bytes: 60_000_000), uploadLimits: nil))
+        #expect(
+            RecordingLimits.mustSplitToUpload(row, file: file(60_000, bytes: 40_000_000), uploadLimits: nil) == false)
+    }
+
     @Test func mustSplitAnUnsplitFileOverThePerFileLimitEvenUnderThreeHours() {
         let row = Recording(tuneID: nil, source: "microphone")
         #expect(RecordingLimits.mustSplitToUpload(row, file: file(60_000, bytes: 501), uploadLimits: limits))

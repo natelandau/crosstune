@@ -121,20 +121,22 @@ struct ShareSheetModelTests {
         let folder = try root.folder().appending(path: "incoming", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let memo = folder.appending(path: "memo.dat.m4a")
-        try Data([1, 2, 3]).write(to: memo)
+        try writeDecodableAudio(to: memo)
+        let memoBytes = try Data(contentsOf: memo)
         let empty = folder.appending(path: "empty.dat.m4a")
         try Data().write(to: empty)
         let model = model(container)
 
         await model.received(audioFiles: [
-            IncomingFile(url: memo, type: .mpeg4Audio, bytes: 3, sharedName: "memo.dat", label: "memo"),
+            IncomingFile(
+                url: memo, type: .mpeg4Audio, bytes: Int64(memoBytes.count), sharedName: "memo.dat", label: "memo"),
             IncomingFile(url: empty, type: .mpeg4Audio, bytes: 0, sharedName: "empty.dat", label: "empty"),
         ])
 
         let pending = ShareInbox.pending(userID: "user_a", in: container)
         let items = pending.map(\.item)
         let moved = try #require(pending.first?.audioFile)
-        #expect(try FileHandle(forReadingFrom: moved).readToEnd() == Data([1, 2, 3]))
+        #expect(try FileHandle(forReadingFrom: moved).readToEnd() == memoBytes)
         #expect(!FileManager.default.fileExists(atPath: memo.path))
         guard case .audio(let fileName, let sharedName, let label, let sharedAt) = try #require(items.first) else {
             Issue.record("Expected an audio item")
@@ -160,7 +162,11 @@ struct ShareSheetModelTests {
         let folder = try root.folder().appending(path: "incoming", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: name)
-        try Data(repeating: 1, count: bytes).write(to: file)
+        if bytes > 0 {
+            try writeDecodableAudio(to: file)
+        } else {
+            try Data().write(to: file)
+        }
         return file
     }
 

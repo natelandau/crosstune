@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneTestSupport
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 
 @testable import CrosstuneUI
 
@@ -16,7 +17,11 @@ import Testing
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        try Data(repeating: 7, count: 1_000).write(to: url)
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .audio) == true {
+            try writeDecodableAudio(to: url)
+        } else {
+            try Data(repeating: 7, count: 1_000).write(to: url)
+        }
         return url
     }
 

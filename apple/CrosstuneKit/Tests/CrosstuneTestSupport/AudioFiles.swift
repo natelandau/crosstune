@@ -85,3 +85,14 @@ public func fileExists(_ url: URL) -> Bool {
 public func captureURL(in folder: URL) -> URL {
     folder.appending(path: "\(UUID().uuidString).\(CrosstuneStore.captureExtension)")
 }
+
+/// Writes a short audio file this device can decode, in the container the extension of `url`
+/// names: PCM for `wav`, AAC for any other. For a test that needs an import or a share to accept
+/// a file, where garbage bytes under an audio name are now refused as unplayable.
+public func writeDecodableAudio(to url: URL, seconds: Double = 0.2) throws {
+    if url.pathExtension.lowercased() == "wav" {
+        try writeMultichannelTone(to: url, seconds: seconds, channels: 1)
+    } else {
+        try writeTone(to: url, seconds: seconds)
+    }
+}

@@ -240,6 +240,19 @@
         "CrosstuneSyncTests/SharedSyncPushResultsCases"
       ]
     },
+    "file-limits": {
+      "sources": [
+        "api/src/crosstune/config.py",
+        "apple/CrosstuneKit/Sources/CrosstuneStore/BuiltInLimits.swift"
+      ],
+      "readers": [
+        "api/tests/test_file_limits_shared.py",
+        "apple/CrosstuneKit/Tests/CrosstuneStoreTests/BuiltInLimitsTests.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneStoreTests/BuiltInLimitsTests"
+      ]
+    },
     "plan": {
       "sources": [
         "web/src/billing/plan.ts",

@@ -1,3 +1,4 @@
+import CrosstuneStore
 import Foundation
 
 /// Why a command refused to write, with the web client's own wording so both surfaces read the
@@ -18,6 +19,7 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
     case recordedDateFuture
     case recordedDateOffPeriod
     case scanLimit
+    case scanTooLarge
     case nothingToImport
 
     public static let tuneNotFoundMessage = "Tune not found"
@@ -35,6 +37,8 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
     public static let recordedDateFutureMessage = "A recorded date cannot be in the future"
     public static let recordedDateOffPeriodMessage = "A partial recorded date starts its period at UTC midnight"
     public static let scanLimitMessage = "A tune holds at most 20 scans."
+    public static let scanTooLargeMessage =
+        "A scan can be at most \(ByteCountFormatter.string(fromByteCount: BuiltInLimits.scanFileBytes, countStyle: .memory))."
     public static let nothingToImportMessage = "Nothing to import"
 
     public var errorDescription: String? {
@@ -54,6 +58,7 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
         case .recordedDateFuture: Self.recordedDateFutureMessage
         case .recordedDateOffPeriod: Self.recordedDateOffPeriodMessage
         case .scanLimit: Self.scanLimitMessage
+        case .scanTooLarge: Self.scanTooLargeMessage
         case .nothingToImport: Self.nothingToImportMessage
         }
     }

@@ -44,20 +44,22 @@ public enum RecordingLimits {
 
     /// True when a captured file is longer or larger than the server accepts and no split has
     /// been requested for it; only a split parent may upload past the plain per-file cap.
-    /// `uploadLimits` are the server's caps, nil until it has reported them. A file too long or
+    /// `uploadLimits` are the server's caps, nil until it has reported them, when the built-in
+    /// caps apply. A file too long or
     /// too large even for a split parent is not held: its upload meets the server's refusal.
     public static func mustSplitToUpload(
         _ recording: Recording, file: RecordingFile?, uploadLimits: StorageUsage?
     ) -> Bool {
         guard recording.splitID == nil, let file, file.localState != .uploaded else { return false }
         let ms = file.localDurationMs
+        let limits = effectiveUploadLimits(uploadLimits)
         func over(_ cap: Int?) -> Bool {
             guard let cap, let bytes = file.bytes else { return false }
             return bytes > Int64(cap)
         }
         if let ms, ms > maxSplitSourceMs { return false }
-        if over(uploadLimits?.splitParentMaxFileBytes) { return false }
-        return (ms.map { $0 > maxRecordingMs } ?? false) || over(uploadLimits?.maxFileBytes)
+        if over(limits.splitParentMaxFileBytes) { return false }
+        return (ms.map { $0 > maxRecordingMs } ?? false) || over(limits.maxFileBytes)
     }
 
     /// A split is incomplete until the server marks the latest one complete.

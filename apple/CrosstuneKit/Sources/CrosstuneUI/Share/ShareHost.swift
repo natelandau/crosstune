@@ -211,14 +211,14 @@ public final class ShareHost {
         }
     }
 
-    /// The account's file limit, written on each change once the server has sent it.
+    /// The file limit in force, written on each change: the server's once it has sent it, the
+    /// built-in one before.
     nonisolated private static func publishAccount(of store: CrosstuneStore, to container: ShareContainer) -> Task<
         Void, Never
     > {
         publish(store) { db in
-            try MetaKey.storage.value(in: db, as: StorageUsage.self)?.maxFileBytes
+            effectiveUploadLimits(try MetaKey.storage.value(in: db, as: StorageUsage.self)).maxFileBytes
         } write: { limit, userID in
-            guard let limit else { return }
             try ShareAccount.write(ShareAccount(maxFileBytes: limit), userID: userID, in: container)
         }
     }

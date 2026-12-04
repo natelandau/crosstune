@@ -19,6 +19,19 @@ struct AudioFileCheckTests {
         #expect(AudioFileCheck.reason(type: type, bytes: bytes, maxFileBytes: maxFileBytes) == expected)
     }
 
+    @Test func unplayableFileIsRefused() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notAudio = folder.appending(path: "memo.m4a")
+        try Data("This is text, not audio.".utf8).write(to: notAudio)
+
+        #expect(await AudioFileCheck.isPlayable(notAudio) == false)
+        #expect(
+            AudioFileCheck.Reason.unplayable.message
+                == "This file can't be played on this \(AudioFileCheck.deviceName), so it was not added.")
+    }
+
     /// A name with no audio extension takes the sharing app's declared type, so the app's check,
     /// which reads the type from the name, agrees with it. The label is the name as shared.
     @Test(

@@ -179,6 +179,13 @@ public final class ShareSheetModel {
                 try? FileManager.default.removeItem(at: file.url)
                 continue
             }
+            // A file that has vanished is a failed save below, not an unplayable one.
+            let exists = FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false))
+            if exists, await !AudioFileCheck.isPlayable(file.url) {
+                refusals.append(AudioFileCheck.refused(file.sharedName, AudioFileCheck.Reason.unplayable.message))
+                try? FileManager.default.removeItem(at: file.url)
+                continue
+            }
             do {
                 try ShareInbox.add(
                     .audio(

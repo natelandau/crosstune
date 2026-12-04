@@ -55,7 +55,7 @@ import Testing
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        try Data(repeating: 7, count: 1_000).write(to: url)
+        try writeDecodableAudio(to: url)
         return url
     }
 

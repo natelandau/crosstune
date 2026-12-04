@@ -233,6 +233,26 @@ private func scanFolderFiles(_ store: CrosstuneStore) throws -> Set<String> {
         #expect(try scanFolderFiles(store) == filesBefore, "a refused add leaves no file behind")
     }
 
+    @Test func scanOverFiveMegabytesIsRefused() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let tuneID = try await makeTune(store)
+        let atTheLimit = PreparedScan(
+            jpeg: Data(count: Int(BuiltInLimits.scanFileBytes)), width: 1700, height: 2200)
+        let overTheLimit = PreparedScan(
+            jpeg: Data(count: Int(BuiltInLimits.scanFileBytes) + 1), width: 1700, height: 2200)
+
+        await #expect(throws: CommandError.scanTooLarge) {
+            try await commands.addScans(tuneID: tuneID, scans: [scan(1), overTheLimit], at: noon)
+        }
+        #expect(try await liveScans(store, tuneID: tuneID).isEmpty)
+        #expect(try scanFolderFiles(store).isEmpty, "a refused add leaves no file behind")
+
+        _ = try await commands.addScans(tuneID: tuneID, scans: [atTheLimit], at: later(1000))
+        #expect(try await liveScans(store, tuneID: tuneID).count == 1)
+    }
+
     @Test func refusesAScanForAMissingTune() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

@@ -12,6 +12,7 @@ import CrosstuneWidgetData
 import Foundation
 import GRDB
 import Testing
+import UniformTypeIdentifiers
 
 @testable import CrosstuneUI
 
@@ -1420,7 +1421,13 @@ struct RecordingsScreenPartsTests {
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        try Data(repeating: 7, count: bytes).write(to: url)
+        // A small audio file decodes, as one the picker hands over does; garbage stays for the
+        // files a test means to refuse.
+        if bytes == 1_000, UTType(filenameExtension: url.pathExtension)?.conforms(to: .audio) == true {
+            try writeDecodableAudio(to: url)
+        } else {
+            try Data(repeating: 7, count: bytes).write(to: url)
+        }
         return url
     }
 
@@ -1455,7 +1462,7 @@ struct RecordingsScreenPartsTests {
         #expect(recording?.source == "upload")
         #expect(recording?.tuneID == nil)
         #expect(file?.localState == .captured)
-        #expect(file?.bytes == 1_000)
+        #expect(file?.bytes == Int64(try #require(picked.resourceValues(forKeys: [.fileSizeKey]).fileSize)))
         #expect(file?.contentType?.hasPrefix("audio/") == true)
         let name = try #require(file?.fileName)
         #expect(

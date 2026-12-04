@@ -67,6 +67,10 @@ extension Commands {
     public func addScans(tuneID: String, scans: [PreparedScan], at time: Timestamp = .now) async throws
         -> [String]
     {
+        // On every plan: a larger image could never upload, so it would stay stuck on this device.
+        guard scans.allSatisfy({ Int64($0.jpeg.count) <= BuiltInLimits.scanFileBytes }) else {
+            throw CommandError.scanTooLarge
+        }
         let folder = store.scansFolder
         var written: [(id: String, fileName: String, width: Int, height: Int)] = []
         do {

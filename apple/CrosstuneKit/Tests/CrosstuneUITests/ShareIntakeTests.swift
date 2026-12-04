@@ -48,7 +48,11 @@ import Testing
         let folder = root.url.appending(path: "picked-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: fileName)
-        try Data(repeating: 7, count: bytes).write(to: file)
+        if bytes == 1_000 {
+            try writeDecodableAudio(to: file)
+        } else {
+            try Data(repeating: 7, count: bytes).write(to: file)
+        }
         try shareFile(file, sharedName: sharedName, label: label, in: store)
     }
 
@@ -255,7 +259,7 @@ import Testing
 
     enum Refused: CaseIterable, Sendable {
         case overTheLimit
-        /// A QuickTime file that holds no audio to convert.
+        /// A QuickTime file whose audio cannot be decoded.
         case quickTimeThatFailsToConvert
         case empty
     }
@@ -268,7 +272,7 @@ import Testing
         let (name, bytes, message) =
             switch refused {
             case .overTheLimit: ("long.m4a", 1_000, AudioFileCheck.tooLarge(500))
-            case .quickTimeThatFailsToConvert: ("memo.qta", 100, AudioFileCheck.notAudio)
+            case .quickTimeThatFailsToConvert: ("memo.qta", 100, AudioFileCheck.Reason.unplayable.message)
             case .empty: ("empty.m4a", 0, AudioFileCheck.emptyFile)
             }
         let sharedName = (name as NSString).deletingPathExtension
