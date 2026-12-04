@@ -346,9 +346,12 @@
 - A sandbox `apple` grant counts on every API, since TestFlight and App
   Review buy with sandbox money. A sandbox `stripe` grant counts only
   where the API is configured to accept it.
-- The Apple app identifies its RevenueCat customer by the Clerk user ID
-  and never logs out. A logout makes an anonymous customer, and a purchase
-  made there never reaches the account.
+- The Apple app uses RevenueCat's anonymous customer until sign-in, then
+  identifies its customer by the Clerk user ID. A purchase made without an
+  account merges into the account at sign-in.
+- Without an account, the Apple app reads Premium only from RevenueCat on
+  the device, and keeps the last answer for offline use. Never from the
+  API, which has no account to answer for.
 - A step that moves money commits before the next step runs, so a retry
   never pays or refunds twice. Money steps run under a per-user billing
   lock (a session-level advisory lock), held across those commits.

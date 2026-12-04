@@ -27,6 +27,8 @@ public enum PlanText {
     nonisolated public static let nothingToRestore = "This Apple Account has no Crosstune subscription to restore."
     nonisolated public static let otherAccount =
         "This App Store subscription belongs to another Crosstune account. Sign out, then sign in with the account that subscribed."
+    nonisolated public static let subscriptionHeldByAccount =
+        "This subscription belongs to a Crosstune account. Sign in to use Premium."
     nonisolated public static let restoreFailedTitle = "Restoring didn't finish"
     nonisolated public static let restoreFailedMessage = "Try again in a moment."
     nonisolated public static let manageAppStore = "Manage in App Store settings"
@@ -62,6 +64,11 @@ public enum PlanText {
     nonisolated public static let lapsedPremiumTitle = "Your Premium has ended"
     nonisolated public static let exportThisRecording = "Export this recording"
     nonisolated public static let exportEverything = "Export everything"
+
+    /// The line above Subscribe on a device with no account, naming the device.
+    nonisolated public static func noAccountNeeded(device: String) -> String {
+        "No account needed. Without one, recordings stay only on this \(device)."
+    }
 
     /// The Plan group's help line on a free account, which names its recording limit.
     nonisolated public static func freeHelp(_ limit: Int) -> String {
@@ -146,6 +153,7 @@ public enum PlanText {
         case .restored: restored
         case .nothingToRestore: nothingToRestore
         case .otherAccount: otherAccount
+        case .subscriptionHeldByAccount: subscriptionHeldByAccount
         case .failed, .restoreFailed: nil
         }
     }

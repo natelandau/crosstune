@@ -36,6 +36,9 @@ public final class PlanModel {
     @ObservationIgnored private var timer: Task<Void, Never>?
     private let notifications: NotificationCenter
     @ObservationIgnored private var clockObserver: (any NSObjectProtocol)?
+    /// Keeps the device store's Premium as the store reports it, ending with this plan, so a
+    /// later store's plan never receives it.
+    @ObservationIgnored var devicePurchases: Task<Void, Never>?
 
     /// - Parameter notifications: Where the system says its clock was set.
     public init(
@@ -74,6 +77,7 @@ public final class PlanModel {
     isolated deinit {
         following?.cancel()
         timer?.cancel()
+        devicePurchases?.cancel()
         if let clockObserver { notifications.removeObserver(clockObserver) }
     }
 

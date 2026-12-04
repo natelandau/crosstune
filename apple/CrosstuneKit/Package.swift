@@ -75,7 +75,7 @@ let package = Package(
         .target(
             name: "CrosstuneBilling",
             dependencies: [
-                "CrosstuneAnalytics", "CrosstuneDiagnostics",
+                "CrosstuneAnalytics", "CrosstuneDiagnostics", "CrosstuneStore",
                 .product(name: "RevenueCat", package: "purchases-ios-spm"),
             ]
         ),
@@ -173,8 +173,8 @@ let package = Package(
         .testTarget(
             name: "CrosstuneBillingTests",
             dependencies: [
-                "CrosstuneAnalytics", "CrosstuneBilling", "CrosstuneDiagnostics", "CrosstuneTestSupport",
-                .product(name: "RevenueCat", package: "purchases-ios-spm"),
+                "CrosstuneAnalytics", "CrosstuneBilling", "CrosstuneDiagnostics", "CrosstuneStore",
+                "CrosstuneTestSupport", .product(name: "RevenueCat", package: "purchases-ios-spm"),
             ]
         ),
         .testTarget(

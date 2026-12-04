@@ -171,7 +171,8 @@ struct CrosstuneApp: App {
             }
         }
         .onChange(of: session.store?.userID, initial: true) { oldUserID, _ in
-            let plan = StorePlan.bind(session.store, player: player, purchases: purchases)
+            let plan = StorePlan.bind(
+                session.store, player: player, purchases: purchases, diagnostics: diagnostics)
             self.plan = plan
             placeNamer?.cancel()
             placeNamer = session.store.map { store in Task { await RecordingPlaceNamer(store: store).run() } }

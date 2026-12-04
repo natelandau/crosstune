@@ -187,7 +187,8 @@ public struct AppShell: View {
             }
             .onChange(of: plan.map(ObjectIdentifier.init), initial: true) {
                 (premium, purchase) = PremiumPresenter.forPlan(
-                    plan, purchases: purchases, engine: engine, session: session, analytics: analytics)
+                    plan, purchases: purchases, engine: engine, session: session, analytics: analytics,
+                    diagnostics: diagnostics)
                 places?.premium = premium
             }
             .modifier(OutdatedPlacesBannerWatch(places: places))

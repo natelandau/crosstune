@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneBilling
+import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
 import Testing
@@ -23,7 +24,7 @@ private struct RefreshFailed: Error {}
         var refreshError: (any Error)?
     }
 
-    private func model() -> PurchaseModel {
+    private func model(deviceStore: CrosstuneStore? = nil) -> PurchaseModel {
         let calls = calls
         return PurchaseModel(
             client: client,
@@ -32,8 +33,10 @@ private struct RefreshFailed: Error {}
                 if let error = calls.refreshError { throw error }
             },
             sync: { calls.order.append("sync") },
-            analytics: sink.client)
+            analytics: sink.client, deviceStore: deviceStore)
     }
+
+    private let activePremium = DevicePremium(active: true, expiresAt: nil, checkedAt: Date())
 
     private func event(_ name: String, _ properties: [String: String]) -> RecordingAnalyticsSink.Capture {
         .init(name: name, properties: properties.mapValues { .string($0) })
@@ -236,6 +239,64 @@ private struct RefreshFailed: Error {}
         #expect(sink.captures == [event("purchase_restored", ["outcome": "other_account"])])
     }
 
+    @Test func purchaseWithoutAnAccountUnlocksPremium() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        let plan = PlanModel(store: store)
+        client.devicePremium = activePremium
+        let model = model(deviceStore: store)
+
+        await model.buy(from: .planGroup)
+
+        try await eventually { plan.plan.kind == .premium }
+        #expect(try await store.meta(.boughtWithoutAccount, as: Bool.self) == true)
+        #expect(model.line == .subscribed)
+        #expect(calls.order.isEmpty)
+        #expect(
+            sink.captures.last
+                == .init(
+                    name: "purchase_completed", properties: ["period": .string("annual"), "has_account": .bool(false)]))
+    }
+
+    @Test func premiumStaysOfflineFromTheLastAnswer() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        client.devicePremium = activePremium
+        let online = try #require(StorePlan.bind(store, player: PlayerModel(), purchases: client))
+        try await eventually { online.plan.kind == .premium }
+        #expect(client.anonymousCustomerUses == 1)
+
+        client.devicePremium = nil
+        let offline = try #require(StorePlan.bind(store, player: PlayerModel(), purchases: client))
+        try await eventually { offline.isLoaded && client.anonymousCustomerUses == 2 }
+        #expect(offline.plan.kind == .premium)
+    }
+
+    @Test func aCustomerChangeReachesTheDevicePlan() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        client.devicePremium = activePremium
+        let plan = try #require(StorePlan.bind(store, player: PlayerModel(), purchases: client))
+        try await eventually { plan.plan.kind == .premium }
+
+        client.reportCustomerChange(DevicePremium(active: false, expiresAt: nil, checkedAt: Date()))
+        try await eventually { plan.plan.kind == .free }
+    }
+
+    @Test(arguments: [true, false])
+    func restoreOfAnAccountsSubscriptionSaysToSignIn(hasAccount: Bool) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(hasAccount ? "user_a" : CrosstuneStore.deviceStoreID)
+        client.restoreResult = .otherAccount
+        let model = model(deviceStore: hasAccount ? nil : store)
+
+        await model.restore()
+
+        let expected = hasAccount ? PlanText.otherAccount : PlanText.subscriptionHeldByAccount
+        #expect(model.line.flatMap(PlanText.line) == expected)
+        #expect(try await store.meta(.boughtWithoutAccount, as: Bool.self) == nil)
+    }
+
     @Test func aFailedRestoreDoesNotRefresh() async {
         client.restoreResult = .failed
         let model = model()
@@ -309,6 +370,10 @@ private struct RefreshFailed: Error {}
     }
 
     func identify(userID: String) async {}
+    func useAnonymousCustomer() async {}
+    func signedOut() async {}
+    func premiumOnDevice() async -> DevicePremium? { nil }
+    func customerChanges() -> AsyncStream<DevicePremium> { AsyncStream { $0.finish() } }
     func offers() async throws -> [PurchaseOffer] { [] }
     func purchase(_ period: PurchasePeriod) async -> PurchaseResult {
         purchases += 1
@@ -348,6 +413,10 @@ private struct RefreshFailed: Error {}
     }
 
     func identify(userID: String) async {}
+    func useAnonymousCustomer() async {}
+    func signedOut() async {}
+    func premiumOnDevice() async -> DevicePremium? { nil }
+    func customerChanges() -> AsyncStream<DevicePremium> { AsyncStream { $0.finish() } }
     func offers() async throws -> [PurchaseOffer] {
         asks += 1
         if let waiting, asks >= waiting.count {
