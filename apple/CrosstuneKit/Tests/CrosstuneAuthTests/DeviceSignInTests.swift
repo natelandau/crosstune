@@ -19,12 +19,15 @@ private final class SettableClerk: ClerkAccount {
     var user: ClerkAccountUser?
     /// Holds each sign-out until ``finishSignOut()``.
     var holdsSignOut = false
+    /// Fails each sign-out, keeping the user, as when Clerk cannot be reached.
+    var failsSignOut = false
     private var signOutWaiter: CheckedContinuation<Void, Never>?
 
     var isSigningOut: Bool { signOutWaiter != nil }
 
     func signOut() async throws {
         if holdsSignOut { await withCheckedContinuation { signOutWaiter = $0 } }
+        if failsSignOut { throw RequestFailed() }
         user = nil
     }
 
@@ -108,6 +111,8 @@ private final class AppLog {
     var sharedItemsMovedInto: [String] = []
     var movingSharedItemsFails = false
     var usersLeft: [String] = []
+    /// The device catalog's binding each time it opened as the session's store, "unbound" for none.
+    var bindingsAtOpen: [String] = []
 
     var restores: Int { purchaseCalls.count { $0 == "restore" } }
 }
@@ -120,18 +125,23 @@ private final class AppLog {
     private let clerk = SettableClerk()
     private let server = AccountServer()
     private let log = AppLog()
+    private let uploads = HookedUploads()
 
     func launch() -> AccountSession {
-        let server = server
+        let (server, log) = (server, log)
         let session = AccountSession(
             services: SessionServices(
                 account: clerk, tokens: TokenForUserA(), transport: NoNetworkTransport(), watchesNetwork: false,
                 removeExports: {}, syncAPI: { _ in server }),
             apiOrigin: URL(string: "https://api.example.com")!, clientVersion: "0.7.0", storageOrigin: nil,
             remembered: RememberedUser(defaults: suite.defaults), storeRoot: root.url, analytics: .noop,
-            diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: HookedUploads(),
-            holdBackgroundTime: NoBackgroundTimeHold.holder, storeOpened: { _ in })
-        let log = log
+            diagnostics: .noop, deviceSettings: { [] }, assistiveTech: { nil }, uploads: uploads,
+            holdBackgroundTime: NoBackgroundTimeHold.holder,
+            storeOpened: { store in
+                guard store.isDevice else { return }
+                let bound = try? await store.meta(.deviceCatalogBoundUser, as: String.self)
+                log.bindingsAtOpen.append(bound ?? "unbound")
+            })
         session.identifyPurchases = { log.purchaseCalls.append("identify \($0)") }
         session.restorePurchases = {
             log.purchaseCalls.append("restore")
@@ -504,10 +514,12 @@ private final class AppLog {
 
     /// The copy's record went with the account's store, so the device's tunes wait for the next
     /// account rather than one that is gone.
-    @Test func deletingTheAccountUnbindsTheDeviceCatalog() async throws {
+    @Test(arguments: [false, true])
+    func deletingTheAccountUnbindsTheDeviceCatalog(clerkFails: Bool) async throws {
         try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
         let session = launchSignedIn()
         try await eventually { session.deviceCopy?.hasCopied == true }
+        clerk.failsSignOut = clerkFails
 
         await session.accountDeletedElsewhere(accountUserID)
 
@@ -517,5 +529,20 @@ private final class AppLog {
         let device = try #require(session.store)
         #expect(try await device.meta(.deviceCatalogBoundUser, as: String.self) == nil)
         #expect(try await liveTuneIDs(device) == ["device-tune"])
+    }
+
+    /// Start during the deletion opens the catalog only once it is unbound.
+    @Test func startDuringTheDeletionOpensTheCatalogUnbound() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID, isRecording: true)
+        let session = launchSignedIn()
+        try await eventually { session.deviceCopy?.hasCopied == true }
+        // Runs after Clerk let go, while the deletion still drops the account's store.
+        uploads.onCancelAll = { [weak session] in session?.start() }
+
+        await session.accountDeletedElsewhere(accountUserID)
+
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        #expect(log.bindingsAtOpen.last == "unbound")
+        #expect(try await liveTuneIDs(try #require(session.store)) == ["device-tune"])
     }
 }

@@ -815,7 +815,9 @@ public final class AccountSession {
         guard isStillSignedIn(userID) else { throw LeaveError.deleteFailed }
         isLeavingDeleted = true
         let person = holdLeavingPerson(of: userID)
+        let unbind = holdDeviceCatalogForDeletion(of: userID)
         defer {
+            unbind(false)
             stopLeavingPerson(person)
             isLeavingDeleted = false
         }
@@ -847,7 +849,7 @@ public final class AccountSession {
         } catch {
             throw LeaveError.deleteFailed
         }
-        finishLeaving(deleted: userID)
+        finishLeaving(deleted: userID, unbind: unbind)
     }
 
     /// Asks Apple for a code when the account has Sign in with Apple, then sends the delete
@@ -909,7 +911,9 @@ public final class AccountSession {
         }
         isLeavingDeleted = true
         let person = holdLeavingPerson(of: userID)
+        let unbind = holdDeviceCatalogForDeletion(of: userID)
         defer {
+            unbind(false)
             stopLeavingPerson(person)
             isLeavingDeleted = false
         }
@@ -924,16 +928,22 @@ public final class AccountSession {
             userLeft: { self.userLeft?($0) },
             isAnotherUserSignedIn: { self.isAnotherUserSignedIn(than: userID) },
             endSession: { try await endDeletedSession(of: person) })
-        finishLeaving(deleted: userID)
+        finishLeaving(deleted: userID, unbind: unbind)
     }
 
     /// The person ends with the account even when Clerk fails, unless another user's sign-in, which
     /// ends it, came first.
     private func endDeletedSession(of person: LeavingPerson) async throws {
         defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
-        // Before Clerk lets go, so the app opens on the welcome screen, where the notice shows,
-        // and the device catalog stays closed until it is unbound from the account.
-        if !isAnotherUserSignedIn(than: person.userID) { startedWithoutAccount = false }
+        guard !isAnotherUserSignedIn(than: person.userID) else {
+            try await services.account.signOut()
+            return
+        }
+        // Before Clerk lets go, so the app opens on the welcome screen, where the notice shows.
+        // Someone who signed in meanwhile keeps the choice for their own session.
+        let wasStartedWithoutAccount = startedWithoutAccount
+        startedWithoutAccount = false
+        defer { if isAnotherUserSignedIn(than: person.userID) { startedWithoutAccount = wasStartedWithoutAccount } }
         try await services.account.signOut()
     }
 
@@ -958,8 +968,15 @@ public final class AccountSession {
 
     /// Signed out whether or not Clerk ended its session, since the account it belongs to is gone.
     /// Another user who signed in meanwhile keeps their store, and has no notice to see.
-    private func finishLeaving(deleted userID: String) {
-        unbindDeviceCatalog(from: userID)
+    ///
+    /// `unbind` is the hold from ``holdDeviceCatalogForDeletion(of:)``, released here to unbind.
+    private func finishLeaving(deleted userID: String, unbind: (Bool) -> Void) {
+        // The copy's catalog goes to the unbind, which writes through it and closes it.
+        if let copy = deviceCopy, copy.accountUserID == userID {
+            deviceCopy = nil
+            deviceSignIn = nil
+        }
+        unbind(true)
         guard !isAnotherUserSignedIn(than: userID) else {
             if store?.userID == userID { closeStore() }
             return
@@ -970,7 +987,6 @@ public final class AccountSession {
         if services.account.user?.id != userID { clerkUserChanged() }
         forget()
         signedOutUserID = userID
-        startedWithoutAccount = false
         signOutOfPurchasesNow()
         showsDeletedNotice = true
     }
@@ -1203,23 +1219,60 @@ public final class AccountSession {
         return current != userID
     }
 
-    /// Unbinds a device catalog bound to `userID`, whose account is gone, so its tunes move into
-    /// the next account the person signs in to. What the copy recorded went with the account's
-    /// store. Registered as the device catalog's close, so the device phase opens it only after.
-    private func unbindDeviceCatalog(from userID: String) {
-        guard deviceCatalogExists else { return }
-        endDeviceCopyUnlessSignedIn()
+    /// Holds the device catalog closed while `userID`'s account is being deleted, then unbinds it
+    /// from that account when the deletion went through, so its tunes move into the next account
+    /// the person signs in to. What the copy recorded goes with the account's store.
+    ///
+    /// Registered at once as the catalog's close work, before any wait of the deletion, so Start
+    /// and another account's copy both open the catalog only after it. Call the returned function
+    /// once with whether the account is gone; later calls do nothing.
+    private func holdDeviceCatalogForDeletion(of userID: String) -> (_ isDeleted: Bool) -> Void {
+        guard deviceCatalogExists else { return { _ in } }
         let deviceID = CrosstuneStore.deviceStoreID
         let earlier = storeWork(for: deviceID)
+        // The copy into the deleted account, whose open catalog the unbind writes through rather
+        // than opening a second connection to it.
+        let copy = deviceCopy?.accountUserID == userID ? deviceCopy : nil
+        let (decisions, decide) = AsyncStream.makeStream(of: Bool.self)
         let (root, diagnostics) = (storeRoot, diagnostics)
         let task = Task {
             for work in earlier { await work.value }
+            var isDeleted = false
+            for await decision in decisions {
+                isDeleted = decision
+                break
+            }
+            guard isDeleted else { return }
+            if let copy {
+                await copy.work?.value
+                if let device = copy.device {
+                    await Self.unbind(device, from: userID, diagnostics: diagnostics)
+                    try? device.close()
+                    return
+                }
+            }
             await Self.unbindDeviceCatalog(from: userID, root: root, diagnostics: diagnostics)
         }
         closing[deviceID] = task
         Task { [weak self] in
             await task.value
             if self?.closing[deviceID] == task { self?.closing[deviceID] = nil }
+        }
+        return { isDeleted in
+            decide.yield(isDeleted)
+            decide.finish()
+        }
+    }
+
+    @concurrent
+    private nonisolated static func unbind(
+        _ device: CrosstuneStore, from userID: String, diagnostics: DiagnosticsClient
+    ) async {
+        do {
+            try await DeviceCatalog.unbind(device, from: userID)
+        } catch {
+            // The catalog stays bound, and only a sign-in to the deleted account would continue it.
+            diagnostics.report(error, area: .account)
         }
     }
 
