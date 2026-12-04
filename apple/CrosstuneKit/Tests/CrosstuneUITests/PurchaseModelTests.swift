@@ -39,6 +39,9 @@ private struct RefreshFailed: Error {}
         .init(name: name, properties: properties.mapValues { .string($0) })
     }
 
+    private let purchaseCompleted = RecordingAnalyticsSink.Capture(
+        name: "purchase_completed", properties: ["period": .string("annual"), "has_account": .bool(true)])
+
     @Test func startsOnTheAnnualPeriodWithOffersLoading() {
         let model = model()
         #expect(model.period == .annual)
@@ -115,7 +118,7 @@ private struct RefreshFailed: Error {}
         #expect(
             sink.captures == [
                 event("purchase_started", ["period": "annual", "from": "plan_group"]),
-                event("purchase_completed", ["period": "annual"]),
+                purchaseCompleted,
             ])
     }
 
@@ -133,7 +136,7 @@ private struct RefreshFailed: Error {}
         await model.buy(from: .planGroup)
         #expect(model.line == .subscribed)
         #expect(calls.order == ["refresh", "sync"])
-        #expect(sink.captures.last == event("purchase_completed", ["period": "annual"]))
+        #expect(sink.captures.last == purchaseCompleted)
     }
 
     @Test func aCancelledPurchaseSaysNothing() async {
