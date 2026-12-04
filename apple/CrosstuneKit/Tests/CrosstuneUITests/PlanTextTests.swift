@@ -15,8 +15,10 @@ struct PlanTextTests {
     private static let now = Date(timeIntervalSince1970: 1_791_633_600)  // 2026-10-10 12:00 GMT
 
     @Test(arguments: [
-        (PlanText.lastPlaceFilled(5), "All five keep playing."),
-        (PlanText.lastPlaceFilled(8), "All 8 keep playing."),
+        (
+            PlanText.lastPlaceFilled(5),
+            "You have 5 of 5 free recordings. Delete one to make room, or get Premium for 3\u{00A0}GB, about 800 recordings."
+        ),
         (PlanText.notAdded(1, 5), "1 file was not added. Your free plan holds 5 recordings."),
         (PlanText.notAdded(3, 5), "3 files were not added. Your free plan holds 5 recordings."),
     ])
@@ -84,6 +86,18 @@ struct PlanTextTests {
     func detailsAFreePlanByItsRecordings(held: Int, limit: Int?, count: String?) {
         let playing = PlayingRecordings.from(acceptedRecordings(held), limit: limit)
         #expect(PlanText.detail(Plan(kind: .free, recordingLimit: limit), playing: playing, now: Self.now) == count)
+    }
+
+    /// With no account the row counts nothing and its help names no synced storage, which a device
+    /// without an account has none of.
+    @Test func aDeviceWithoutAnAccountDetailsNoCount() {
+        let plan = Plan(kind: .free, recordingLimit: 5)
+        let playing = PlayingRecordings.from(acceptedRecordings(2), limit: 5)
+        #expect(PlanText.detail(plan, playing: playing, isDevice: true, now: Self.now) == nil)
+        #expect(
+            PlanText.freeHelp(5, isDevice: true)
+                == "Free includes your tunes, scans, and 5 recordings. Premium adds unlimited recordings.")
+        #expect(PlanText.freeHelp(5, isDevice: false) == PlanText.freeHelp(5))
     }
 
     /// The place a recording under way takes. Another device can fill the last one meanwhile.

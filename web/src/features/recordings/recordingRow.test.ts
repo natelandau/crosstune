@@ -323,7 +323,7 @@ describe('recordingMeta', () => {
       view({ file: recordingFile('r1', { local_state: 'blocked_quota' }) }),
       storage,
     )
-    expect(result).toContain('1 MB of 2 MB used')
+    expect(result).toContain('1\u00A0MB of 2\u00A0MB used')
   })
 
   it('omits the storage label for a blocked upload when storage usage is unknown', () => {

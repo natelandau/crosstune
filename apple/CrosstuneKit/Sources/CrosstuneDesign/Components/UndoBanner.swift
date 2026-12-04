@@ -9,6 +9,8 @@ public struct UndoBannerItem: Identifiable {
     enum Action {
         case undo(() -> Void)
         case named(String, () -> Void)
+        /// A full-width filled button under the message, for a notice whose button is the next step.
+        case filled(String, () -> Void)
     }
 
     public let id: UUID
@@ -22,7 +24,10 @@ public struct UndoBannerItem: Identifiable {
 
     /// The button of a notice, nil on an undo or a notice with no button.
     public var noticeAction: (() -> Void)? {
-        if case .named(_, let action) = action { action } else { nil }
+        switch action {
+        case .named(_, let action), .filled(_, let action): action
+        case .undo, nil: nil
+        }
     }
 
     /// Runs the banner's button, whatever it is.
@@ -44,6 +49,12 @@ public struct UndoBannerItem: Identifiable {
     /// A notice with a button titled `actionTitle`. Its message shows in full, however long.
     public init(message: String, actionTitle: String, action: @escaping () -> Void) {
         self.init(id: UUID(), message: message, action: .named(actionTitle, action))
+    }
+
+    /// A notice with a full-width filled button titled `actionTitle` under its message, which
+    /// shows in full, however long.
+    public init(message: String, filledActionTitle actionTitle: String, action: @escaping () -> Void) {
+        self.init(id: UUID(), message: message, action: .filled(actionTitle, action))
     }
 
     private init(id: UUID, message: String, action: Action?) {
@@ -80,15 +91,18 @@ public struct UndoBanner: View {
     private let buttonTitle: String?
     /// Nil shows the whole message.
     private let lineLimit: Int?
+    /// Whether the button is a full-width filled one under the message.
+    private let fillsButton: Bool
     private let onPress: () -> Void
 
     init(item: UndoBannerItem, onPress: @escaping () -> Void) {
         message = item.message
         self.onPress = onPress
         switch item.action {
-        case .undo: (buttonTitle, lineLimit) = (Self.undo, 2)
-        case .named(let title, _): (buttonTitle, lineLimit) = (title, nil)
-        case nil: (buttonTitle, lineLimit) = (nil, 2)
+        case .undo: (buttonTitle, lineLimit, fillsButton) = (Self.undo, 2, false)
+        case .named(let title, _): (buttonTitle, lineLimit, fillsButton) = (title, nil, false)
+        case .filled(let title, _): (buttonTitle, lineLimit, fillsButton) = (title, nil, true)
+        case nil: (buttonTitle, lineLimit, fillsButton) = (nil, 2, false)
         }
     }
 
@@ -99,9 +113,9 @@ public struct UndoBanner: View {
 
     public var body: some View {
         #if os(macOS)
-            macBody
+            if fillsButton, let buttonTitle { macFilledBody(buttonTitle) } else { macBody }
         #else
-            touchBody
+            if fillsButton, let buttonTitle { touchFilledBody(buttonTitle) } else { touchBody }
         #endif
     }
 
@@ -139,7 +153,43 @@ public struct UndoBanner: View {
             .elevation(.float)
             .frame(maxWidth: 480)
         }
+
+        /// The message over a full-width filled button, on the banner's inverse surface.
+        private func macFilledBody(_ title: String) -> some View {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(message)
+                    .contentMask()
+                    .font(MacStyle.body)
+                    .foregroundStyle(Palette.onInverseSurface)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: onPress) {
+                    Text(title).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.mac(.primary))
+            }
+            .padding(16)
+            .background(Palette.inverseSurface, in: .rect(cornerRadius: 10))
+            .elevation(.float)
+            .frame(maxWidth: 480)
+        }
     #else
+        /// The message over a full-width filled button.
+        private func touchFilledBody(_ title: String) -> some View {
+            VStack(alignment: .leading, spacing: spacing(12)) {
+                // Scrolls where the page is too short for it, so the button stays on the page.
+                ViewThatFits(in: .vertical) {
+                    touchMessage
+                    ScrollView { touchMessage }
+                }
+                Button(title, action: onPress)
+                    .buttonStyle(.filled)
+                    .controlSize(.large)
+            }
+            .padding(spacing(16))
+            .frame(maxWidth: 480)
+            .modifier(GlassCapsule(cornerRadius: ControlMetrics.containerRadius))
+        }
+
         private var touchBody: some View {
             let showsWholeMessage = lineLimit == nil
             // Beside a button, a whole message at the largest text sizes has no width left to read in.

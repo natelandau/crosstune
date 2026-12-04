@@ -12,7 +12,7 @@ import { entitlementRow, oldestRecordings, recordingRow } from '../../test/rows'
 import { ToastProvider } from '../../ui/Toast'
 import { recordingAnalytics } from '../../usage/testing'
 import { SIZE_LIMIT } from '../capture/recordingSession'
-import { lastPlaceFilled, SEE_PREMIUM } from './planCopy'
+import { BUY_PREMIUM, lastPlaceFilled } from './planCopy'
 import { useLastPlaceReport } from './useLastPlaceReport'
 
 vi.mock('@sentry/react', { spy: true })
@@ -61,7 +61,7 @@ it('joins what a save has to say with the last place it took', async () => {
   const { report } = await setup()
   await report(['r1'], SIZE_LIMIT)
   await expect.element(page.getByText(`${SIZE_LIMIT} ${lastPlaceFilled(5)}`)).toBeVisible()
-  await expect.element(page.getByRole('button', { name: SEE_PREMIUM })).toBeVisible()
+  await expect.element(page.getByRole('button', { name: BUY_PREMIUM })).toBeVisible()
 })
 
 it.each([

@@ -93,11 +93,13 @@ private let contextCases: [ContextCase] = [
         let rows = PlanSheet.comparison(recordingLimit: 8)
         #expect(
             rows.map(\.free) == [
-                .included, .included, .included, .value("8"), .value(PlanText.storageFree),
+                .included, .included, .included, .included, .included, .included, .value("8"),
+                .value(PlanText.storageFree),
             ])
         #expect(
             rows.map(\.premium) == [
-                .included, .included, .included, .value(PlanText.recordingsUnlimited), .value(PlanText.storagePremium),
+                .included, .included, .included, .included, .included, .included,
+                .value(PlanText.recordingsUnlimited), .value(PlanText.storagePremium),
             ])
     }
 

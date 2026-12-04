@@ -174,7 +174,7 @@ struct RecordingMetaTests {
         let storage = StorageUsage(usedBytes: 1_950_000_000, quotaBytes: 2_000_000_000, maxFileBytes: 100_000_000)
         let meta = RecordingText.meta(
             recording(state: "pending_upload"), file: file(.blockedQuota), splits: true, storage: storage)
-        #expect(meta == ["0:42", "Storage full", "1.9 GB of 2 GB used"])
+        #expect(meta == ["0:42", "Storage full", "1.9\u{00A0}GB of 2\u{00A0}GB used"])
     }
 
     @Test func theRecordingPlanWordsMatchTheWeb() throws {

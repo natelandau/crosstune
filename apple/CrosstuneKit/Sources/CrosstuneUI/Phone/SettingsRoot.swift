@@ -105,7 +105,10 @@ struct SettingsRoot: View {
         ForEach(Self.groups(isDevice: session?.isDevice, hasStore: store != nil), id: \.self) { group in
             switch group {
             case .deviceAccount: DeviceAccountSection()
-            case .plan: PlanSection(plan: planModel?.plan ?? .unknown, playing: planModel.playing, storage: nil)
+            case .plan:
+                PlanSection(
+                    plan: planModel?.plan ?? .unknown, playing: planModel.playing, storage: nil,
+                    isDevice: session?.isDevice ?? false)
             case .accountCard: if let session { accountCard(session) }
             case .stats: statsCard
             case .pages: pagesCard

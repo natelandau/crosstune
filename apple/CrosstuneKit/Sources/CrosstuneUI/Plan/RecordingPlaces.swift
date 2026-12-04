@@ -74,7 +74,7 @@ final class RecordingPlaces {
         else { return }
         reportedID = lastPlaceID
         analytics.send(.recordingLimitReached)
-        banner = UndoBannerItem(message: PlanText.lastPlaceFilled(limit), actionTitle: PlanText.seePremium) {
+        banner = UndoBannerItem(message: PlanText.lastPlaceFilled(limit), filledActionTitle: PlanText.buyPremium) {
             [weak self] in self?.premium?.present(.recordings, from: .recordingSaved)
         }
     }

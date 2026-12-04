@@ -24,7 +24,12 @@ extension PlanSheet {
             Feature(title: PlanText.featureCatalog, free: .included, premium: .included, symbol: "music.note.list"),
             Feature(title: PlanText.featureScans, free: .included, premium: .included, symbol: "doc.richtext"),
             Feature(
-                title: PlanText.featurePractice, free: .included, premium: .included, symbol: "slider.horizontal.3"),
+                title: PlanText.featureSpeedAndPitch, free: .included, premium: .included,
+                symbol: "gauge.with.dots.needle.33percent"),
+            Feature(title: PlanText.featureLoops, free: .included, premium: .included, symbol: "repeat"),
+            Feature(
+                title: PlanText.featureIsolation, free: .included, premium: .included, symbol: "slider.horizontal.3"),
+            Feature(title: PlanText.featureTuner, free: .included, premium: .included, symbol: "tuningfork"),
             Feature(
                 title: PlanText.featureRecordings, free: .value(String(recordingLimit)),
                 premium: .value(PlanText.recordingsUnlimited), symbol: "record.circle"),

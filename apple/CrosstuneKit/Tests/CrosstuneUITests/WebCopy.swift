@@ -29,7 +29,8 @@ func webCopy(_ path: String) throws -> [String: String] {
     var found: [String: String] = [:]
     for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
         if let name = Range(match.range(at: 1), in: text), let value = Range(match.range(at: 3), in: text) {
-            found[String(text[name])] = String(text[value])
+            // The one escape the copy files use, for a space a line must not break at.
+            found[String(text[name])] = String(text[value]).replacing("\\u00A0", with: "\u{00A0}")
         }
     }
     return found

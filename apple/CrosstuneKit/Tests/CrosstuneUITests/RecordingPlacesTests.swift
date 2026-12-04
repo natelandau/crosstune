@@ -147,8 +147,8 @@ import Testing
         places.premium = premium
         try await make(.upload, in: store, places)
 
-        let seePremium = try #require(places.banner?.noticeAction)
-        seePremium()
+        let buyPremium = try #require(places.banner?.noticeAction)
+        buyPremium()
 
         #expect(premium.presentation?.reason == .recordings)
         #expect(premium.presentation?.entry == .recordingSaved)
