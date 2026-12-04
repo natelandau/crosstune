@@ -2,8 +2,9 @@ import CrosstuneAPI
 import Foundation
 import OpenAPIRuntime
 
-/// Find recordings for a person with no account: the one request the app makes to the server
-/// then. It goes to a public route that takes no token, so nothing in it names a person.
+/// Find recordings for a person with no account. It goes to a public route that takes no token
+/// and sends only the search text, providers, country, and a random install ID, so nothing in it
+/// names a person.
 public struct PublicSearch: Sendable {
     /// Where the install's random ID is kept.
     public static let installIDKey = "installID"

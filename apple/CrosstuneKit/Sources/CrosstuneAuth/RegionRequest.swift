@@ -6,8 +6,8 @@ import OpenAPIRuntime
 import OpenAPIURLSession
 
 extension Region {
-    /// Asks the API where the caller is. It is the one request made with no session token, since
-    /// it runs before anyone signs in, so it uses a client without ``AuthMiddleware``.
+    /// Asks the API where the caller is, to decide whether analytics needs consent. It runs before
+    /// anyone signs in, so it uses a client without ``AuthMiddleware``, as the public search does.
     /// `transport` replaces URLSession in tests.
     public static func fetch(
         origin: URL, transport: any ClientTransport = URLSessionTransport.crosstune

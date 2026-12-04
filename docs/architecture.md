@@ -402,7 +402,10 @@
   saving audio from a link, offers an account instead. Never a sign-up
   before a free feature or a purchase (`product.md`, Constraints).
 - Without an account, no location, link, or catalog data leaves the
-  device. The only API request is the public search (Links and playback).
+  device. The API gets only two requests, both without a token: the
+  region lookup, on a launch with no stored analytics choice, and the
+  public search (Links and playback). The search sends only its text,
+  providers, country, and the random install ID.
 - Without an account, the Apple app refuses a file the server would
   refuse, so every file can move to an account later.
 - Sign-in never loses device data.
