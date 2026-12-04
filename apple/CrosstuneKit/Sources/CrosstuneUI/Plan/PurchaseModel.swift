@@ -41,6 +41,10 @@ public final class PurchaseModel {
 
     public enum Attempt: Equatable { case purchase, restore }
 
+    /// Whether the offer to create an account should show now: true once, after the first
+    /// purchase with no account, until ``accountOfferPresented()``.
+    private(set) var accountOfferDue = false
+
     private var loaded: Offers = .loading
     private let client: any PurchaseClient
     private let work: PurchaseWork
@@ -98,6 +102,7 @@ public final class PurchaseModel {
             analytics.send(.purchaseCompleted(period: period, hasAccount: hasAccount))
             await grant()
             line = .subscribed
+            if let deviceStore { accountOfferDue = await takeAccountOffer(in: deviceStore) }
         case .cancelled:
             analytics.send(.purchaseFailed(period: period, reason: .cancelled))
         case .pending:
@@ -131,6 +136,26 @@ public final class PurchaseModel {
         case .failed:
             analytics.send(.purchaseRestored(outcome: .error))
             line = .restoreFailed
+        }
+    }
+
+    /// Clears ``accountOfferDue``. Call when the offer shows.
+    func accountOfferPresented() {
+        accountOfferDue = false
+    }
+
+    /// Marks the offer after a purchase as shown, true only the first time, so it shows once
+    /// whatever is bought later.
+    private func takeAccountOffer(in store: CrosstuneStore) async -> Bool {
+        do {
+            return try await store.write { writer in
+                guard try writer.meta(.afterPurchaseOfferShown, as: Bool.self) != true else { return false }
+                try writer.setMeta(.afterPurchaseOfferShown, to: true)
+                return true
+            }
+        } catch {
+            diagnostics.report(error, area: .purchase)
+            return false
         }
     }
 

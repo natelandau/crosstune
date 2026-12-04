@@ -18,7 +18,7 @@
         /// second line with the same text still fails.
         static let allowed: [String: [String]] = [
             // Sign in with Apple's button is black on white: Apple's rules fix its colors.
-            "Welcome/WelcomeView.swift": [
+            "Account/SignUpButtons.swift": [
                 ".foregroundStyle(Color.black)",
                 ".background(Color.white, in: .rect(cornerRadius: Self.radius))",
                 "RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Color.black)",

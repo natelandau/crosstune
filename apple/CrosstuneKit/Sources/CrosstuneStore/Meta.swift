@@ -49,6 +49,17 @@ public enum MetaKey: String, Sendable {
     case devicePremium = "device_premium"
     /// Whether this device bought or restored Premium with no account, in the device store only.
     case boughtWithoutAccount = "bought_without_account"
+    /// Whether the person chose Not now on the catalog's account offer, which then never shows
+    /// again, in the device store only.
+    case catalogOfferAnswered = "catalog_offer_answered"
+    /// Whether the account offer after a purchase has shown, in the device store only.
+    case afterPurchaseOfferShown = "after_purchase_offer_shown"
+    /// How many recordings the device held when the person chose Not now on the account offer
+    /// after a purchase, which the Recordings reminder counts on from, in the device store only.
+    case afterPurchaseOfferDeclinedAt = "after_purchase_offer_declined_at"
+    /// Whether the person answered the Recordings reminder to create an account, which then never
+    /// shows again, in the device store only.
+    case recordingsReminderShown = "recordings_reminder_shown"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)

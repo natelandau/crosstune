@@ -1,6 +1,7 @@
 import CrosstuneAuth
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 import OSLog
 import SwiftUI
 
@@ -45,7 +46,8 @@ public struct AccountView: View {
     }
 }
 
-/// The account's section of a form: who is signed in, sign-out, and account deletion.
+/// The account's section of a form: who is signed in, sign-out, and account deletion, or with no
+/// account, the ways to one.
 ///
 /// Not Clerk's `UserProfileView`, which always offers its own sign-out and so would skip the
 /// guard that keeps unsent changes from being deleted with the catalog.
@@ -109,9 +111,10 @@ public struct AccountSections: View {
         public var body: some View {
             ForEach(Self.macGroups, id: \.self) { group in
                 switch group {
-                case .identity: macIdentity
+                // With no account there is nothing to sign out of or delete.
+                case .identity: if session.isDevice { DeviceAccountSection() } else { macIdentity }
                 case .extraCards: extraCards
-                case .deleteAccount: macDelete
+                case .deleteAccount: if !session.isDevice { macDelete }
                 }
             }
         }
@@ -151,6 +154,15 @@ public struct AccountSections: View {
         }
     #else
         public var body: some View {
+            // With no account there is nothing to sign out of or delete.
+            if session.isDevice {
+                DeviceAccountSection()
+            } else {
+                accountSection
+            }
+        }
+
+        private var accountSection: some View {
             Section {
                 Text(Self.identity(session))
                 Button(Self.signOut, role: .destructive) {
@@ -243,5 +255,65 @@ public struct AccountSections: View {
                 failure.wrappedValue = failureMessage(error)
             }
         }
+    }
+}
+
+/// The Account group with no account: where the tunes are kept, and the two ways to an account.
+struct DeviceAccountSection: View {
+    nonisolated static let notSignedIn = "Not signed in"
+    nonisolated static let createAccount = "Create a free account"
+    nonisolated static let alreadyHaveAccount = WelcomeCopy.alreadyHaveAccount
+
+    /// Under "Not signed in", naming `device`.
+    nonisolated static func onlyOnThisDevice(_ device: DeviceFamily) -> String {
+        "Your tunes are only on this \(device.name)."
+    }
+
+    static let offer = AccountOffer(
+        place: .settings, title: createAccount, body: onlyOnThisDevice(.current))
+
+    @Environment(\.analytics) private var analytics
+    @State private var model: AccountOfferModel?
+    @State private var authMode: AuthMode?
+
+    var body: some View {
+        content
+            .task {
+                let made = AccountOfferModel(offer: Self.offer, analytics: analytics)
+                model = made
+                made.shown()
+            }
+            .sheet(item: $authMode) { SignInSheet(mode: $0) }
+    }
+
+    private func createAccount() {
+        model?.answered(.create)
+        authMode = .signUp
+    }
+
+    @ViewBuilder private var content: some View {
+        #if os(macOS)
+            MacFormSection(AccountSections.title) {
+                MacSettingsRow(Self.notSignedIn, help: Self.onlyOnThisDevice(.current)) {
+                    HStack(spacing: 8) {
+                        MacSettingsButton(Self.alreadyHaveAccount) { authMode = .signIn }
+                        MacSettingsButton(Self.createAccount, role: .primary) { createAccount() }
+                    }
+                }
+            }
+        #else
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.notSignedIn)
+                    Text(Self.onlyOnThisDevice(.current))
+                        .font(.footnote)
+                        .foregroundStyle(.textSecondary)
+                }
+                Button(Self.createAccount) { createAccount() }
+                Button(Self.alreadyHaveAccount) { authMode = .signIn }
+            } header: {
+                Text(AccountSections.title)
+            }
+        #endif
     }
 }

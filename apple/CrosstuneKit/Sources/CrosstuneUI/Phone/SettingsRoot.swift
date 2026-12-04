@@ -5,8 +5,8 @@ import CrosstuneSync
 import Foundation
 import SwiftUI
 
-/// The iPhone Settings tab: an account card, the catalog in one card, and a row for each page of
-/// settings. Each page keeps the rows, behavior, and help of the long form it was split from.
+/// The iPhone Settings tab: an account card, or with no account the ways to one and the plan, the
+/// catalog in one card, and a row for each page of settings. Each page keeps the rows, behavior, and help of the long form it was split from.
 struct SettingsRoot: View {
     nonisolated static let notSyncedYet = "Not synced yet"
     nonisolated static let syncedPrefix = "Synced"
@@ -26,6 +26,7 @@ struct SettingsRoot: View {
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(\.store) private var store
+    @Environment(\.plan) private var planModel: PlanModel?
     @State private var summary: LiveQuery<StatsSummary?>?
     @State private var summaries: LiveQuery<SettingsSummaries?>?
     @Environment(\.settingsPageShown) private var pageShown
@@ -71,7 +72,16 @@ struct SettingsRoot: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if let session { accountCard(session) }
+        if let session {
+            if session.isDevice {
+                // With no account, the ways to one and the plan sit on the root, as no account
+                // page has anything more to show.
+                DeviceAccountSection()
+                PlanSection(plan: planModel?.plan ?? .unknown, playing: planModel.playing, storage: nil)
+            } else {
+                accountCard(session)
+            }
+        }
         if store != nil { statsCard }
         Section {
             ForEach(SettingsCategory.allCases, id: \.self) { category in
@@ -99,7 +109,7 @@ struct SettingsRoot: View {
                     TimelineView(.everyMinute) { context in
                         let attention = SyncBadge.attention(
                             status: engine?.status, isOffline: session.isOffline, needsSignIn: session.needsSignIn,
-                            updateRequired: session.updateRequired)
+                            updateRequired: session.updateRequired, hasSync: !session.isDevice)
                         let line = Self.syncLine(
                             attention: attention, lastSynced: engine?.lastSyncedAt, now: context.date)
                         if let attention {

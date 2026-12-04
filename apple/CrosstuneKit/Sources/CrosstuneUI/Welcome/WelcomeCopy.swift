@@ -1,5 +1,3 @@
-import CrosstuneAnalytics
-import CrosstuneAuth
 import CrosstuneVocabulary
 import SwiftUI
 
@@ -27,28 +25,9 @@ public enum WelcomeCopy {
 
     public static let emailNotice = "Free to use. No card needed."
 
-    /// Why the account is worth having, naming the devices other than this one.
-    public static func reason(for device: WelcomeDevice) -> String {
-        let others =
-            switch device {
-            case .phone: "your iPad, your Mac"
-            case .pad: "your iPhone, your Mac"
-            case .mac: "your iPhone, your iPad"
-            }
-        return "Free to use. Your account syncs your tunes to \(others), and the web."
-    }
-
+    public static let start = "Start"
+    public static let noAccountNeeded = "No account needed. Add one anytime to sync your devices."
     public static let alreadyHaveAccount = "I already have an account"
-    public static let whyLink = "Why do I need an account?"
-    public static let whyTitle = "Why an account?"
-    public static let whyBody = [
-        "Your catalog lives on this device and works offline. Your account copies it to your other devices: an iPhone, an iPad, a Mac, or any web browser.",
-        "The account is free, with no card. Only you can see your catalog. You can export it or delete it at any time.",
-    ]
-    public static let whyDone = "Done"
-    public static let signUpWithApple = "Sign up with Apple"
-    public static let signUpWithGoogle = "Sign up with Google"
-    public static let signUpWithEmail = "Sign up with email"
 
     static let previousSlide = "Previous slide"
     static let nextSlide = "Next slide"
@@ -62,57 +41,6 @@ public enum WelcomeCopy {
     static func dotLabel(_ slide: WelcomeSlide) -> String {
         "Slide \(slidePosition(slide))"
     }
-}
-
-/// The welcome screen's sign-up buttons, top to bottom, all equal in size and style.
-enum SignUpButton: CaseIterable, Identifiable {
-    case apple
-    case google
-    case email
-
-    var id: Self { self }
-
-    var label: String {
-        switch self {
-        case .apple: WelcomeCopy.signUpWithApple
-        case .google: WelcomeCopy.signUpWithGoogle
-        case .email: WelcomeCopy.signUpWithEmail
-        }
-    }
-
-    var method: SignUpMethod {
-        switch self {
-        case .apple: .apple
-        case .google: .google
-        case .email: .email
-        }
-    }
-
-    /// The provider's mark leading the label, as each provider's guidelines ask: Apple's logo,
-    /// and Google's standard full-color "G", drawn from Google's own asset and never recolored,
-    /// resized, or replaced by a monochrome substitute. Email has no provider, so no mark.
-    var mark: SignUpMark? {
-        switch self {
-        case .apple: .symbol("apple.logo")
-        case .google: .asset(.googleG)
-        case .email: nil
-        }
-    }
-
-    /// The provider a native flow signs up with, nil for email, which goes through Clerk's form.
-    var provider: SignUpProvider? {
-        switch self {
-        case .apple: .apple
-        case .google: .google
-        case .email: nil
-        }
-    }
-}
-
-/// A sign-up button's leading mark: an SF Symbol, or an image in CrosstuneUI's asset catalog.
-enum SignUpMark: Equatable {
-    case symbol(String)
-    case asset(ImageResource)
 }
 
 /// How the welcome screen fits Dynamic Type.
@@ -159,16 +87,6 @@ enum WelcomeLayout {
 
     /// How much of its stage a slide drawing spans, leaving the stage a margin around it.
     static let stageContentShare: CGFloat = 0.86
-
-    /// `label` broken before its last two words, "Sign up\nwith Google", so every sign-up title
-    /// wraps at one place.
-    static func stackedLabel(_ label: String) -> String {
-        var words = label.split(separator: " ").map(String.init)
-        guard words.count > 2 else { return label }
-        let tail = words.suffix(2).joined(separator: " ")
-        words.removeLast(2)
-        return words.joined(separator: " ") + "\n" + tail
-    }
 
     /// The space a carousel pane measures its slides' top in, which the account pane matches.
     static let slidesSpace = "welcomeSlides"

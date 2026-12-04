@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
+import CrosstuneVocabulary
 import Observation
 import SwiftUI
 
@@ -20,6 +21,41 @@ struct AccountOffer: Identifiable, Equatable {
 
     /// Save audio from a link, which the server does, so it needs an account.
     static let saveAudio = AccountOffer(place: .saveAudio, title: saveAudioTitle, body: saveAudioBody)
+
+    static let catalogTitle = "Your tunes on every device"
+    static let recordingsTitle = "Your recordings on every device"
+    static let syncBody = "Create a free account to sync your tunes and recordings across all your devices and the web."
+
+    /// The catalog row's body, naming the devices other than `device`.
+    static func catalogBody(for device: DeviceFamily) -> String {
+        "Create a free account to open your catalog on \(otherDevices(for: device))."
+    }
+
+    /// The devices other than `device`, then the web, as the offers list them.
+    static func otherDevices(for device: DeviceFamily) -> String {
+        switch device {
+        case .phone: "your iPad, your Mac, and the web"
+        case .pad: "your iPhone, your Mac, and the web"
+        case .mac: "your iPhone, your iPad, and the web"
+        }
+    }
+
+    /// Beside the Recordings count with no account, which opens ``recordingsCount``.
+    static func onlyOnThisDevice(_ device: DeviceFamily) -> String {
+        "Only on this \(device.name)"
+    }
+
+    /// The row in the catalog, once it holds enough tunes to be worth having everywhere.
+    static func catalogRow(for device: DeviceFamily) -> AccountOffer {
+        AccountOffer(place: .catalogRow, title: catalogTitle, body: catalogBody(for: device))
+    }
+
+    /// Opened from "Only on this iPhone" beside the Recordings count.
+    static let recordingsCount = AccountOffer(place: .recordingsCount, title: recordingsTitle, body: syncBody)
+
+    /// The row in Recordings for a subscriber who chose Not now after the purchase.
+    static let recordingsReminder = AccountOffer(
+        place: .recordingsReminder, title: recordingsTitle, body: syncBody)
 }
 
 /// Reports to analytics that an offer appeared and how it was answered, once each.
@@ -115,5 +151,28 @@ struct AccountOfferSheet: View {
             .presentationDetents([.medium])
             .shellSheet()
         #endif
+    }
+}
+
+/// Presents `offer` while it is set, then, when the person chose Create account, the sign-up
+/// once the offer has gone, so the two sheets never stack.
+struct AccountOfferSheets: ViewModifier {
+    @Binding var offer: AccountOffer?
+
+    @State private var opensSignUp = false
+    @State private var showsSignUp = false
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(
+                item: $offer,
+                onDismiss: {
+                    showsSignUp = opensSignUp
+                    opensSignUp = false
+                }
+            ) { offer in
+                AccountOfferSheet(accountOffer: offer) { opensSignUp = true }
+            }
+            .sheet(isPresented: $showsSignUp) { SignInSheet(mode: .signUp) }
     }
 }

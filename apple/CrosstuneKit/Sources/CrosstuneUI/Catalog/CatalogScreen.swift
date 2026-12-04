@@ -1,6 +1,8 @@
 import CrosstuneDesign
+import CrosstuneDiagnostics
 import CrosstuneStore
 import CrosstuneSync
+import CrosstuneVocabulary
 import SwiftUI
 
 /// Every tune in the catalog: searched, filtered, and opened from here, and where a new tune
@@ -114,6 +116,10 @@ private struct CatalogContent: View {
     @FocusState private var searchFocused: Bool
     @Namespace private var zoom
     @Environment(\.catalogCounts) private var counts
+    @Environment(\.store) private var store
+    @Environment(\.diagnostics) private var diagnostics
+    /// With no account, whether the row offering one shows.
+    @State private var offerRows: LiveQuery<AccountOfferRows?>?
 
     /// The sort as the musician changes it, which is what reports.
     private var chosenSort: Binding<CatalogSortChoice> {
@@ -202,6 +208,7 @@ private struct CatalogContent: View {
             .sheet(isPresented: $showsImport) {
                 ImportSheet(entry: .emptyCatalog)
             }
+            .task(id: store.map(ObjectIdentifier.init)) { offerRows = store.flatMap(AccountOfferRows.live) }
             .onAppear { isShown = true }
             .onDisappear { isShown = false }
             // Opening a tune, by a row, Return, or the list's selection, ends the search behind it.
@@ -374,6 +381,19 @@ private struct CatalogContent: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, spacing(48))
                     .plainListRow()
+            }
+            if offerRows?.value?.showsCatalogOffer == true, !selection.isActive {
+                AccountOfferRow(accountOffer: .catalogRow(for: .current)) {
+                    AccountOfferRows.save(AccountOfferRows.answerCatalogOffer, in: store, diagnostics: diagnostics)
+                }
+                #if os(macOS)
+                    .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
+                #else
+                    .listRowInsets(
+                        EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                #endif
+                .plainListRow()
+                .selectionDisabled()
             }
             if let results, !results.visible.isEmpty {
                 ListHeader(count: results.countLabel, choice: selection.isActive ? nil : chosenSort)

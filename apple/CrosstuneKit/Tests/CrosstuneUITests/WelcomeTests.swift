@@ -28,38 +28,6 @@ struct WelcomeTests {
         #expect(WelcomeSlide.intro.headline(for: .pad) == WelcomeCopy.headline(for: .pad))
     }
 
-    @Test func theReasonNamesTheOtherDevices() {
-        #expect(
-            WelcomeCopy.reason(for: .phone)
-                == "Free to use. Your account syncs your tunes to your iPad, your Mac, and the web.")
-        #expect(
-            WelcomeCopy.reason(for: .pad)
-                == "Free to use. Your account syncs your tunes to your iPhone, your Mac, and the web.")
-        #expect(
-            WelcomeCopy.reason(for: .mac)
-                == "Free to use. Your account syncs your tunes to your iPhone, your iPad, and the web.")
-    }
-
-    @Test func threeEqualButtonsAppleFirst() {
-        #expect(
-            SignUpButton.allCases.map(\.label) == [
-                WelcomeCopy.signUpWithApple, WelcomeCopy.signUpWithGoogle, WelcomeCopy.signUpWithEmail,
-            ])
-        #expect(SignUpButton.allCases.map(\.method) == [.apple, .google, .email])
-    }
-
-    @Test func appleAndGoogleRowsCarryTheirMarksAndEmailNone() {
-        #expect(SignUpButton.allCases.map(\.mark) == [.symbol("apple.logo"), .asset(.googleG), nil])
-    }
-
-    @Test func everySignUpTitleStacksAfterSignUp() {
-        #expect(
-            SignUpButton.allCases.map { WelcomeLayout.stackedLabel($0.label) } == [
-                "Sign up\nwith Apple", "Sign up\nwith Google", "Sign up\nwith email",
-            ])
-        #expect(WelcomeLayout.stackedLabel("Done") == "Done")
-    }
-
     @Test func theCarouselStopsAtTheEndsAndRemembersTheFurthest() {
         var carousel = WelcomeCarousel()
         carousel.previous()
@@ -115,151 +83,27 @@ struct WelcomeTests {
     }
 }
 
-/// Replaces Clerk with an Apple flow that holds until `finish()`, as Apple's sheet stays up
-/// until the person acts.
-private final class SuspendingClerkCalls: ClerkSignUpCalls, @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var started: CheckedContinuation<Void, Never>?
-    private var calls = 0
-
-    var callCount: Int { lock.withLock { calls } }
-
-    func apple() async throws {
-        await withCheckedContinuation { continuation in
-            let started = lock.withLock {
-                calls += 1
-                self.continuation = continuation
-                return self.started
-            }
-            started?.resume()
-        }
-    }
-
-    func google() async throws { try await apple() }
-    var hasSession: Bool { get async { true } }
-
-    /// Returns once `apple()` is waiting.
-    func waitForCall() async {
-        await withCheckedContinuation { started in
-            let waiting = lock.withLock {
-                if continuation != nil { return true }
-                self.started = started
-                return false
-            }
-            if waiting { started.resume() }
-        }
-    }
-
-    func finish() {
-        lock.withLock { continuation }?.resume()
-    }
-}
-
 @MainActor
 @Suite struct WelcomeModelTests {
     private let sink = RecordingAnalyticsSink()
 
-    private func model(_ calls: StubClerkSignUpCalls = StubClerkSignUpCalls()) -> WelcomeModel {
-        WelcomeModel(analytics: sink.client, signUp: NativeSignUp(calls: calls))
+    @MainActor final class Starts {
+        var count = 0
     }
 
-    @Test func aSignUpTapReportsTheMethodAndFurthestSlide() async {
-        let model = model()
-        model.carousel.next()
-        model.carousel.next()
-        model.carousel.previous()
+    @Test func welcomeStartsWithoutAnAccount() {
+        let starts = Starts()
+        let model = WelcomeModel(analytics: sink.client) { starts.count += 1 }
 
-        await model.signUp(with: .google)
+        model.start()
 
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "sign_up_started",
-                    properties: ["method": .string("google"), "furthest_slide": .string("record")])
-            ])
-    }
-
-    @Test func emailOpensClerksSignUp() async {
-        let model = model()
-        await model.signUp(with: .email)
-        #expect(model.authMode == .signUp)
-        #expect(sink.captures.map(\.properties["method"]) == [.string("email")])
-    }
-
-    @Test func needsFormOpensClerksSignInOrUp() async {
-        let model = model(StubClerkSignUpCalls(sessionAfterCall: false))
-        await model.signUp(with: .apple)
-        #expect(model.authMode == .signIn)
-        #expect(model.failure == nil)
-    }
-
-    @Test func aSecondTapWhileASignUpRunsDoesNothing() async {
-        let calls = SuspendingClerkCalls()
-        let model = WelcomeModel(analytics: sink.client, signUp: NativeSignUp(calls: calls))
-        #expect(model.signingUp == nil)
-
-        let first = Task { await model.signUp(with: .apple) }
-        await calls.waitForCall()
-        #expect(model.signingUp == .apple)
-
-        await model.signUp(with: .google)
-        await model.signUp(with: .email)
-        #expect(sink.captures.map(\.properties["method"]) == [.string("apple")])
-        #expect(calls.callCount == 1)
+        #expect(starts.count == 1)
+        #expect(sink.captures == [.init(name: "app_started", properties: [:])])
         #expect(model.authMode == nil)
-
-        calls.finish()
-        await first.value
-        #expect(model.signingUp == nil)
-    }
-
-    @Test func signedInPresentsNothing() async {
-        let model = model(StubClerkSignUpCalls(sessionAfterCall: true))
-        await model.signUp(with: .google)
-        #expect(model.authMode == nil)
-        #expect(model.failure == nil)
-    }
-
-    @Test func cancelShowsNothing() async {
-        let model = model(StubClerkSignUpCalls(error: CancellationError(), sessionAfterCall: false))
-        await model.signUp(with: .google)
-        #expect(model.failure == nil)
-        #expect(model.authMode == nil)
-        #expect(model.showsReason == false)
-    }
-
-    @Test func anErrorShowsAsAFailureOverTheHandedInNotice() async {
-        let error = URLError(.notConnectedToInternet)
-        let model = model(StubClerkSignUpCalls(error: error, sessionAfterCall: false))
-        #expect(model.shownNotice(handedIn: DeletedNotice.text) == .info(DeletedNotice.text))
-        await model.signUp(with: .apple)
-        #expect(model.failure == failureMessage(error))
-        #expect(model.shownNotice(handedIn: DeletedNotice.text) == .failure(failureMessage(error)))
-        #expect(model.shownNotice(handedIn: nil) == .failure(failureMessage(error)))
-        #expect(model.authMode == nil)
-    }
-
-    @Test func noFailureAndNothingHandedInShowsNoNotice() {
-        #expect(model().shownNotice(handedIn: nil) == nil)
-    }
-
-    @Test func theNextTapClearsTheLastFailure() async {
-        let model = model(StubClerkSignUpCalls(error: URLError(.notConnectedToInternet), sessionAfterCall: false))
-        await model.signUp(with: .apple)
-        await model.signUp(with: .email)
-        #expect(model.failure == nil)
-    }
-
-    @Test func theWhyLinkReportsAndOpensTheSheet() {
-        let model = model()
-        model.openReason()
-        #expect(sink.captures == [.init(name: "account_reason_opened", properties: [:])])
-        #expect(model.showsReason)
     }
 
     @Test func iAlreadyHaveAnAccountOpensClerksSignIn() {
-        let model = model()
+        let model = WelcomeModel(analytics: sink.client) {}
         model.signIn()
         #expect(model.authMode == .signIn)
         #expect(sink.captures.isEmpty)

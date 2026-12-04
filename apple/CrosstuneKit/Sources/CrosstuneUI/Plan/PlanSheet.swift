@@ -444,10 +444,13 @@ struct PlanSheets: ViewModifier {
     /// The action chosen in the sheet, run once the sheet has gone.
     @State private var pending: PlanContextAction?
     @State private var exporting: ExportSheetItem?
+    @State private var offersAccount = false
+
+    private var presents: Bool { host.presents(settingsSheetShown: place?.settingsSheetShown == true) }
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: host.shown(presenter, place: place), onDismiss: runPending) { showing in
+            .sheet(item: host.shown(presenter, place: place), onDismiss: sheetClosed) { showing in
                 PlanSheet(
                     reason: showing.reason, entry: showing.entry, subject: showing.subject, purchase: purchase
                 ) { action in
@@ -456,6 +459,34 @@ struct PlanSheets: ViewModifier {
                 }
             }
             .exportSheet($exporting)
+            // A purchase with no account closes the Plan sheet for the offer to create one, which
+            // shows once the sheet has gone, or at once where no sheet was up.
+            .onChange(of: purchase?.accountOfferDue) {
+                guard purchase?.accountOfferDue == true else { return }
+                if presenter?.presentation != nil {
+                    presenter?.presentation = nil
+                } else if presents {
+                    showAccountOffer()
+                }
+            }
+            #if os(macOS)
+                .sheet(isPresented: $offersAccount) { AfterPurchaseOffer() }
+            #else
+                .fullScreenCover(isPresented: $offersAccount) { AfterPurchaseOffer() }
+            #endif
+    }
+
+    private func sheetClosed() {
+        if purchase?.accountOfferDue == true {
+            showAccountOffer()
+            return
+        }
+        runPending()
+    }
+
+    private func showAccountOffer() {
+        purchase?.accountOfferPresented()
+        offersAccount = true
     }
 
     private func runPending() {
