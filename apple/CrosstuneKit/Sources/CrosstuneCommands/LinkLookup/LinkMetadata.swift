@@ -1,0 +1,317 @@
+import CrosstuneStore
+import CrosstuneVocabulary
+import Foundation
+
+/// What a lookup found at a pasted link: its service, the form it is stored in, and the item
+/// ID, title, and artwork its service gives.
+public struct ResolvedLink: Hashable, Sendable {
+    public var provider: String
+    public var url: String
+    public var providerRef: String?
+    public var title: String?
+    public var artworkURL: String?
+
+    public init(
+        provider: String, url: String, providerRef: String? = nil, title: String? = nil, artworkURL: String? = nil
+    ) {
+        self.provider = provider
+        self.url = url
+        self.providerRef = providerRef
+        self.title = title
+        self.artworkURL = artworkURL
+    }
+}
+
+/// The one request a link's lookup sends.
+public struct MetadataRequest: Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case json, html
+    }
+
+    /// The endpoint, without its query.
+    public let url: URL
+    public let params: [String: String]
+    public let kind: Kind
+}
+
+/// A service's answer to a ``MetadataRequest``.
+public enum MetadataBody: Sendable {
+    /// The parsed answer to a JSON request.
+    case json(JSONValue)
+    /// The text of a page.
+    case page(String)
+}
+
+/// An answer that is not the shape its service sends.
+public struct UnreadableMetadata: Error, CustomStringConvertible {
+    public let description: String
+}
+
+private let oembedEndpoints = [
+    "youtube": "https://www.youtube.com/oembed",
+    "spotify": "https://open.spotify.com/oembed",
+    "soundcloud": "https://soundcloud.com/oembed",
+]
+private let itunesLookup = "https://itunes.apple.com/lookup"
+
+/// A pasted link with nothing fetched: its service, item ID, and stored form.
+public func unresolvedLink(_ raw: String) -> ResolvedLink {
+    let detected = detectProvider(raw)
+    return ResolvedLink(
+        provider: detected.provider,
+        url: normalizeURL(raw, provider: detected.provider, providerRef: detected.providerRef),
+        providerRef: detected.providerRef)
+}
+
+/// The request that fetches `link`'s title, artwork, and item ID, or nil when the link needs no
+/// fetch, as a Slippery-Hill file link, whose item ID is in its address. Matches the API's
+/// `metadata_request`, checked against `fixtures/link-metadata`.
+public func metadataRequest(for link: ResolvedLink) -> MetadataRequest? {
+    func json(_ endpoint: String, _ params: [String: String]) -> MetadataRequest? {
+        URL(string: endpoint).map { MetadataRequest(url: $0, params: params, kind: .json) }
+    }
+    if let endpoint = oembedEndpoints[link.provider] {
+        return json(endpoint, ["url": link.url, "format": "json"])
+    }
+    if link.provider == "apple_music", let ref = link.providerRef, !ref.isEmpty {
+        return json(itunesLookup, ["id": ref])
+    }
+    if link.provider == "internet_archive", let ref = link.providerRef, !ref.isEmpty {
+        return json("https://archive.org/metadata/\(ref)/metadata", [:])
+    }
+    if link.provider == "slippery_hill", link.providerRef != nil { return nil }
+    return URL(string: link.url).map { MetadataRequest(url: $0, params: [:], kind: .html) }
+}
+
+/// `link` with the title, artwork, and item ID that `body` gives, within the column limits.
+/// Matches the API's `read_metadata`, checked against `fixtures/link-metadata`.
+///
+/// - Throws: ``UnreadableMetadata`` when the answer is not the shape its service sends.
+public func readMetadata(_ link: ResolvedLink, body: MetadataBody) throws -> ResolvedLink {
+    let (title, artwork, ref) = try read(link, body)
+    var read = link
+    read.title = title.map { $0.cappedCodePoints(Vocabulary.Limits.Link.title) }
+    // A ref or artwork address cut short would point somewhere else, so one that outgrows its
+    // column is dropped instead.
+    read.artworkURL = artwork.flatMap { $0.unicodeScalars.count <= Vocabulary.Limits.Link.artworkUrl ? $0 : nil }
+    read.providerRef = ref.flatMap { $0.unicodeScalars.count <= Vocabulary.Limits.Link.providerRef ? $0 : nil }
+    return read
+}
+
+private func read(_ link: ResolvedLink, _ body: MetadataBody) throws -> (String?, String?, String?) {
+    if oembedEndpoints[link.provider] != nil {
+        let answer = try object(body)
+        return (text(answer["title"]), text(answer["thumbnail_url"]), link.providerRef)
+    }
+    if link.provider == "apple_music", let ref = link.providerRef, !ref.isEmpty {
+        let (title, artwork) = itunes(try object(body))
+        return (title, artwork, ref)
+    }
+    if link.provider == "internet_archive", let ref = link.providerRef, !ref.isEmpty {
+        let (title, artwork) = internetArchive(try object(body), identifier: ref)
+        return (title, artwork, ref)
+    }
+    guard case .page(let html) = body else { throw UnreadableMetadata(description: "expected page text") }
+    let tokens = htmlTokens(html)
+    if link.provider == "slippery_hill" {
+        let page = SlipperyHillPage(tokens)
+        return (page.title, nil, page.ref)
+    }
+    let page = OpenGraphPage(tokens)
+    return (page.title, page.image, link.provider == "bandcamp" ? page.bandcampRef : link.providerRef)
+}
+
+private func object(_ body: MetadataBody) throws -> JSONObject {
+    guard case .json(.object(let answer)) = body else {
+        throw UnreadableMetadata(description: "expected a JSON object")
+    }
+    return answer
+}
+
+private func text(_ value: JSONValue?) -> String? {
+    guard case .string(let string)? = value, !string.isEmpty else { return nil }
+    return string
+}
+
+private func joined(_ name: String?, _ by: String?) -> String? {
+    if let name, let by { return "\(name) - \(by)" }
+    return name ?? by
+}
+
+private func itunes(_ answer: JSONObject) -> (String?, String?) {
+    guard case .array(let results)? = answer["results"], case .object(let item)? = results.first else {
+        return (nil, nil)
+    }
+    let name = text(item["trackName"]) ?? text(item["collectionName"])
+    return (joined(name, text(item["artistName"])), text(item["artworkUrl100"]))
+}
+
+private func internetArchive(_ answer: JSONObject, identifier: String) -> (String?, String?) {
+    // The item page's og:title carries a site suffix; the metadata API has clean fields.
+    // An unknown identifier still answers, with an error message and no result.
+    guard case .object(let meta)? = answer["result"], !meta.isEmpty else { return (nil, nil) }
+    func first(_ value: JSONValue?) -> String? {
+        if case .array(let values)? = value { return text(values.first) }
+        return text(value)
+    }
+    return (
+        joined(first(meta["title"]), first(meta["creator"])),
+        "https://archive.org/services/img/\(identifier)"
+    )
+}
+
+/// What a page's head says about the recording it hosts. Ported from the API's `opengraph.py`.
+private struct OpenGraphPage {
+    var title: String?
+    var image: String?
+    var bandcampRef: String?
+
+    init(_ tokens: [HTMLToken]) {
+        var ogTitle: String?
+        var titleTag: String?
+        var inTitle = false
+        for token in tokens {
+            switch token {
+            case .start("title", _):
+                inTitle = true
+            case .start("meta", let attributes):
+                let property =
+                    value("property", in: attributes).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? value("name", in: attributes)
+                guard let content = value("content", in: attributes), !content.isEmpty else { continue }
+                if property == "og:title", ogTitle == nil {
+                    ogTitle = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                } else if property == "og:image", image == nil {
+                    image = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                } else if property == "bc-page-properties", bandcampRef == nil {
+                    bandcampRef = Self.bandcampRef(content)
+                }
+            case .end("title"):
+                inTitle = false
+            case .text(let text) where inTitle:
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { titleTag = (titleTag ?? "") + trimmed }
+            default:
+                break
+            }
+        }
+        title = ogTitle.flatMap { $0.isEmpty ? nil : $0 } ?? titleTag
+    }
+
+    private static func bandcampRef(_ content: String) -> String? {
+        guard let data = content.data(using: .utf8),
+            case .object(let properties)? = try? JSONDecoder().decode(JSONValue.self, from: data),
+            case .string(let type)? = properties["item_type"],
+            case .integer(let id)? = properties["item_id"],
+            // The decoder reads `1.0` as an integer; the API takes only a number written as one.
+            let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let written = raw["item_id"] as? NSNumber, !CFNumberIsFloatType(written)
+        else { return nil }
+        switch type {
+        case "a": return "album:\(id)"
+        case "t": return "track:\(id)"
+        default: return nil
+        }
+    }
+}
+
+private func value(_ name: String, in attributes: [HTMLAttribute]) -> String? {
+    // Python's dict of the attributes keeps the last of a repeated name.
+    attributes.last { $0.name == name }?.value
+}
+
+private let slipperyHillTitleSuffix = " | Slippery-Hill"
+private let slipperyHillHosts: Set<String> = ["www.slippery-hill.com", "slippery-hill.com"]
+private let tuneField = "field--name-field-r-tune-title"
+private let sourceField = "field--name-field-r-source"
+private let sourceTermField = "field--name-field-r-source-term"
+private let uploadField = "field--name-field-r-uploaded-file"
+private let yearField = "field--name-field-r-year"
+private let fieldsRead = [tuneField, sourceField, sourceTermField, yearField]
+
+/// A Slippery-Hill tune page's title and audio file. The site has no API and no Open Graph
+/// tags. Ported from the API's `slippery_hill.py`, which also reads the year and the artist for
+/// its import job.
+private struct SlipperyHillPage {
+    var title: String?
+    var ref: String?
+
+    init(_ tokens: [HTMLToken]) {
+        var pageTitle: String?
+        var inTitle = false
+        var uploadRef: String?
+        var anyRef: String?
+        var fields: [String: String] = [:]
+        var depth = 0
+        var uploadDepth: Int?
+        var field: String?
+        var fieldDepth = 0
+        var itemDepth: Int?
+        var itemDone = false
+        var itemText = ""
+        for token in tokens {
+            switch token {
+            case .start("title", _):
+                inTitle = true
+            case .start(let name, let attributes) where name == "audio" || name == "source":
+                let ref = Self.fileRef(value("src", in: attributes))
+                if uploadDepth != nil { uploadRef = uploadRef ?? ref }
+                anyRef = anyRef ?? ref
+            case .start("div", let attributes):
+                depth += 1
+                let classes = Set(
+                    (value("class", in: attributes) ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
+                if uploadDepth == nil, classes.contains(uploadField) { uploadDepth = depth }
+                if field == nil {
+                    if let name = fieldsRead.first(where: classes.contains) {
+                        field = name
+                        fieldDepth = depth
+                        itemDone = false
+                    }
+                } else if itemDepth == nil, !itemDone, classes.contains("field__item") {
+                    itemDepth = depth
+                    itemText = ""
+                }
+            case .end("title"):
+                inTitle = false
+            case .end("div"):
+                if itemDepth == depth, let open = field {
+                    let collapsed = itemText.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    if !collapsed.isEmpty, fields[open] == nil { fields[open] = collapsed }
+                    itemDepth = nil
+                    itemDone = true
+                }
+                if field != nil, fieldDepth == depth { field = nil }
+                if uploadDepth == depth { uploadDepth = nil }
+                depth -= 1
+            case .text(let text):
+                if inTitle { pageTitle = (pageTitle ?? "") + text }
+                if itemDepth != nil { itemText += text }
+            default:
+                break
+            }
+        }
+        let artist = fields[sourceField] ?? fields[sourceTermField]
+        let parts = [fields[tuneField], artist].compactMap { $0 }.filter { !$0.isEmpty }
+        if !parts.isEmpty {
+            title = parts.joined(separator: " - ")
+        } else if let pageTitle {
+            var trimmed = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasSuffix(slipperyHillTitleSuffix) { trimmed.removeLast(slipperyHillTitleSuffix.count) }
+            trimmed = trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
+            title = trimmed.isEmpty ? nil : trimmed
+        }
+        ref = uploadRef ?? anyRef
+    }
+
+    /// The file an audio element plays, on the site's own host only.
+    private static func fileRef(_ src: String?) -> String? {
+        // `URL` escapes characters the API reads as written, which would turn a refused path into
+        // a different, accepted file.
+        guard let src, !src.isEmpty, URL(string: src, encodingInvalidCharacters: false) != nil,
+            let url = URL(string: src, relativeTo: URL(string: "https://www.slippery-hill.com")),
+            let host = url.absoluteURL.host(percentEncoded: false)?.lowercased(), slipperyHillHosts.contains(host)
+        else { return nil }
+        return slipperyHillFileRef(url.absoluteURL.path(percentEncoded: true))
+    }
+}

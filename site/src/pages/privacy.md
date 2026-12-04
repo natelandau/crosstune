@@ -120,7 +120,7 @@ These companies receive data as independent companies under their own privacy po
 When you use these features, the service you use receives what that feature needs:
 
 - Find recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
-- When you paste a link, our server fetches the page to read its title. The site sees our server, not you.
+- When you paste a link in the web app, our server fetches the page to read its title, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs.
 - When you save audio from a Slippery-Hill link, our server downloads the file from Slippery-Hill into your storage.
 - When a link plays in the app, the player comes from that service, such as YouTube, Spotify, Apple Music, TIDAL, SoundCloud, Bandcamp, or the Internet Archive. It loads from your device, and that service can see your IP address and set its own cookies under its own privacy policy. YouTube players use YouTube's API Services, so [Google's privacy policy](https://policies.google.com/privacy) applies to them.
 - On iPhone, iPad, and Mac, Apple Music plays through your own Apple Account.
@@ -129,11 +129,11 @@ When you use these features, the service you use receives what that feature need
 
 Apple Maps names the locations where your recordings were made and finds the locations you search for:
 
-- To name a recording's location, our server sends its coordinates to Apple Maps. Our server's address is sent, not yours, and nothing else about you or the recording.
+- To name a recording's location, the iPhone, iPad, and Mac apps send its coordinates from your device to Apple Maps, under [Apple's privacy policy](https://www.apple.com/legal/privacy/). If a recording reaches our server without a name, our server sends its coordinates to Apple Maps instead. Our server's address is sent, not yours, and nothing else about you or the recording.
 - When you search for a location in the web app, our server sends your search text to Apple Maps in the same way, with one point to rank results near: the recording's coordinates or its saved location's, your device's location if you have allowed location access, or the coordinates of your latest recording that has a location. Without any of these, it sends a point in your account's country. In the iPhone, iPad, and Mac apps, the search and the same point go from your device to Apple Maps, under [Apple's privacy policy](https://www.apple.com/legal/privacy/).
-- When you drop a pin on the map, our server sends the pin's coordinates to Apple Maps to name the spot, in the same way.
+- When you drop a pin on the map in the web app, our server sends the pin's coordinates to Apple Maps to name the spot, in the same way. In the iPhone, iPad, and Mac apps, your device sends them to Apple Maps.
 - In the web app, your browser loads Apple's MapKit JS and sends Apple a point to draw the map and list the locations nearby. The point is the recording's coordinates or its saved location's, or your device's location if the recording has neither and you have allowed location access. Apple sees your browser's address, under its own privacy policy. In the iPhone, iPad, and Mac apps, the map and nearby locations come from your device to Apple Maps in the same way.
-- Use current location reads your device's location only when you choose it, and only with location access allowed. The recording keeps those coordinates, and our server names the location as above.
+- Use current location reads your device's location only when you choose it, and only with location access allowed. The recording keeps those coordinates, and the location is named as above.
 
 ### AI providers
 

@@ -97,6 +97,9 @@
 - The Apple app sends every API request and recording file through
   `URLSession.crosstune`, never `URLSession.shared`. A response in the
   shared URL cache stays on disk after sign-out.
+- An Apple link lookup goes through `URLSession.linkLookup`, which keeps
+  no cache, cookies, or credentials, so one site's lookup carries
+  nothing to another.
 
 ### Client modules
 
@@ -407,7 +410,7 @@
 
 ## Links and playback
 
-- Every outbound fetch passes the address policy:
+- Every outbound fetch the API makes passes the address policy:
   - Public addresses only.
   - http and https only.
   - Every redirect hop checked.
@@ -418,6 +421,11 @@
   downloads. The download stops at the room left, so an account with no
   room cannot make the server fetch a file it will refuse.
 - A failed link resolve gives an untitled link, never an error.
+- The Apple app looks up a pasted link on the device, https only, never
+  through the API, with or without an account. The web resolves through
+  the API. Both follow `fixtures/link-detection` and
+  `fixtures/link-metadata`.
+- Every copy of URL cleanup stores an `http` link as `https`.
 - In-app search only for a service whose API allows a multi-user app on
   the app's own credentials. Otherwise its search page only.
 - The API builds every search-page URL and decides which services search
@@ -569,8 +577,12 @@
   within the daily budgets. Over the limit: held until allowed, never
   dropped or counted as attempts.
 - The Maps key never reaches the browser.
-- A dropped pin is named by the API's reverse lookup on both clients, so
-  the same point gets the same name. No client geocodes on its own.
+- The web names a dropped pin through the API. The Apple app names
+  places on the device, in English, by the rule in `fixtures/place-names`,
+  so a point gets the same name on both.
+- The Apple app names only recordings whose location it set: a capture,
+  a late fix, or Use current location. Imported files' own locations stay
+  with the API. It never holds back a sync to wait for a name.
 
 ## Delivery
 

@@ -1,0 +1,27 @@
+{
+  "description": "An Apple Music song reads 'name - artist' and artwork from the iTunes lookup by its item ID.",
+  "input": {
+    "url": "https://music.apple.com/us/album/x/1440935467?i=1440935474",
+    "body": {
+      "results": [
+        {
+          "trackName": "Angeline the Baker",
+          "artistName": "Bruce Molsky",
+          "artworkUrl100": "https://a.mzstatic.com/x.jpg"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://itunes.apple.com/lookup",
+      "params": {
+        "id": "1440935474"
+      },
+      "kind": "json"
+    },
+    "title": "Angeline the Baker - Bruce Molsky",
+    "artwork_url": "https://a.mzstatic.com/x.jpg",
+    "provider_ref": "1440935474"
+  }
+}

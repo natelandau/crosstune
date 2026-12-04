@@ -1,0 +1,5 @@
+{
+  "description": "A pasted http link to a known service is stored as https.",
+  "input": {"url": "http://artist.bandcamp.com/track/x"},
+  "expected": {"provider": "bandcamp", "provider_ref": null, "url": "https://artist.bandcamp.com/track/x"}
+}

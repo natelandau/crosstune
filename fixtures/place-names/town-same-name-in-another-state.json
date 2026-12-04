@@ -1,0 +1,28 @@
+{
+  "description": "A Baltimore neighborhood whose mail goes to Brooklyn, MD is named Brooklyn, MD.",
+  "input": {
+    "place": {
+      "name": "Brooklyn Boosters Club",
+      "country": "United States",
+      "countryCode": "US",
+      "structuredAddress": {
+        "administrativeAreaCode": "MD",
+        "locality": "Baltimore",
+        "subLocality": "Brooklyn",
+        "fullThoroughfare": "646 E Patapsco Ave"
+      },
+      "formattedAddressLines": [
+        "646 E Patapsco Ave",
+        "Brooklyn, MD  21225",
+        "United States"
+      ]
+    },
+    "accuracy_m": 800,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "Brooklyn, MD",
+    "pin_address": "646 E Patapsco Ave, Brooklyn, MD",
+    "pin_name": "646 E Patapsco Ave, Brooklyn, MD"
+  }
+}

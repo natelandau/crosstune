@@ -1,0 +1,17 @@
+{
+  "description": "Text after the last tag is read, so a page cut inside its title keeps the title.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<head><title>Unclosed title"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Unclosed title",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

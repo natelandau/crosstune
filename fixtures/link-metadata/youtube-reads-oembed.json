@@ -1,0 +1,23 @@
+{
+  "description": "A YouTube link reads its title and thumbnail from YouTube's oEmbed answer.",
+  "input": {
+    "url": "https://youtu.be/dQw4w9WgXcQ",
+    "body": {
+      "title": "Angeline the Baker - Old Time Fiddle",
+      "thumbnail_url": "https://i.ytimg.com/vi/x/hq.jpg"
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.youtube.com/oembed",
+      "params": {
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "format": "json"
+      },
+      "kind": "json"
+    },
+    "title": "Angeline the Baker - Old Time Fiddle",
+    "artwork_url": "https://i.ytimg.com/vi/x/hq.jpg",
+    "provider_ref": "dQw4w9WgXcQ"
+  }
+}

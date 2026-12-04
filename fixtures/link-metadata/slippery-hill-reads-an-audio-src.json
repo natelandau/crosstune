@@ -1,0 +1,17 @@
+{
+  "description": "An audio element's own src gives the file.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<audio src=\"/system/files/recordings/a.mp3\"></audio>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "recordings/a.mp3"
+  }
+}

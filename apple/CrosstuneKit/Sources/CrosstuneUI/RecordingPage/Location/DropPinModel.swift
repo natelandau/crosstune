@@ -1,22 +1,22 @@
+import CrosstuneCommands
 import CrosstuneStore
-import CrosstuneSync
 import Foundation
 import Observation
 
 /// The spot a pin marks, as Use this spot hands it to the location editor, with no accuracy.
 struct DroppedPin: Hashable, Sendable {
     let coordinate: Coordinate
-    /// The street address the server named the spot by; nil when the lookup found none or
+    /// The street address Apple Maps named the spot by; nil when the lookup found none or
     /// failed, so the server names the spot once the edit syncs.
     let name: String?
-    /// The whole address the server gave the spot, which a saved location keeps; nil when it
+    /// The whole address Apple Maps gave the spot, which a saved location keeps; nil when it
     /// gave none.
     let address: String?
     /// The name typed for a new saved location, trimmed; nil when none was.
     let savedName: String?
 }
 
-/// The pin map's state: the spot under the pin once the map settles, the place the server names
+/// The pin map's state: the spot under the pin once the map settles, the place Apple Maps names
 /// there, and the name typed for it.
 @MainActor
 @Observable
@@ -29,7 +29,7 @@ final class DropPinModel {
 
     /// The spot under the pin; nil while a map opened on the whole world has not settled.
     private(set) var center: Coordinate?
-    /// The place the server named at ``center``; nil until it answers, and for good when the
+    /// The place Apple Maps named at ``center``; nil until it answers, and for good when the
     /// lookup finds none or fails.
     private(set) var found: ReversedPlace?
     /// Set while the lookup for ``center`` runs.

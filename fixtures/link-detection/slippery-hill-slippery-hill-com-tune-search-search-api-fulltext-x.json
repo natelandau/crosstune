@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://www.slippery-hill.com/tune-search?search_api_fulltext=x' is slippery_hill with no item ID, stored as 'https://www.slippery-hill.com/tune-search?search_api_fulltext=x'.",
+  "input": {
+    "url": "https://www.slippery-hill.com/tune-search?search_api_fulltext=x"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": null,
+    "url": "https://www.slippery-hill.com/tune-search?search_api_fulltext=x"
+  }
+}

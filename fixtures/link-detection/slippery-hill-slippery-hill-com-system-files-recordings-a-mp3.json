@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://www.slippery-hill.com/system/files/recordings/a.MP3' is slippery_hill with item ID recordings/a.MP3, stored as 'https://www.slippery-hill.com/system/files/recordings/a.MP3'.",
+  "input": {
+    "url": "https://www.slippery-hill.com/system/files/recordings/a.MP3"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": "recordings/a.MP3",
+    "url": "https://www.slippery-hill.com/system/files/recordings/a.MP3"
+  }
+}

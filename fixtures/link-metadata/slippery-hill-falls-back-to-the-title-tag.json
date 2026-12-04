@@ -1,0 +1,17 @@
+{
+  "description": "A Slippery-Hill page without tune fields reads its title tag without the site suffix.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<html><head><title>Sally Ann | Slippery-Hill</title></head></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Sally Ann",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

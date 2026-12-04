@@ -592,18 +592,6 @@ import Testing
         engine.stop()
     }
 
-    @Test func resolvesLinksOnlyWhileOnlineAndNeverThrows() async throws {
-        let engine = engine()
-        #expect(await engine.resolveLink("https://x")?.title == "Resolved")
-
-        api.failure = URLError(.timedOut)
-        #expect(await engine.resolveLink("https://x") == nil)
-
-        api.failure = nil
-        let offline = self.engine(isOffline: { true })
-        #expect(await offline.resolveLink("https://x") == nil)
-    }
-
     @Test func searchesWhileOnlineWithTheQueryProvidersAndCountry() async throws {
         let group = SearchGroup(provider: "tidal", status: .results, results: [], searchURL: "https://tidal.com/s")
         api.searchGroups = [group]

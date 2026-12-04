@@ -1,0 +1,17 @@
+{
+  "description": "An absolute audio address on slippery-hill.com gives the file.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<audio><source src=\"https://slippery-hill.com/system/files/recordings/x.mp3\"></audio>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "recordings/x.mp3"
+  }
+}

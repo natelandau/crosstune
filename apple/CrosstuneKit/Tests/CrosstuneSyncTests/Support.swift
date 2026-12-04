@@ -174,11 +174,6 @@ final class FakeSyncAPI: SyncAPI {
         return AccountSummary(storage: usage, countryCenter: countryCenter)
     }
 
-    func resolveLink(url: String) async throws -> ResolvedLink {
-        if let failure { throw failure }
-        return ResolvedLink(provider: "other", url: url, title: "Resolved")
-    }
-
     /// One search request as the engine sent it.
     struct Search: Equatable {
         var q: String
@@ -194,11 +189,6 @@ final class FakeSyncAPI: SyncAPI {
         searches.append(Search(q: q, providers: providers, country: country))
         if let failure { throw failure }
         return SearchResponse(groups: searchGroups)
-    }
-
-    func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
-        if let failure { throw failure }
-        return nil
     }
 
     // MARK: Transfers

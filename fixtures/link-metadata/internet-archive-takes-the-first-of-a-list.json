@@ -1,0 +1,24 @@
+{
+  "description": "An Internet Archive title given as a list reads its first entry.",
+  "input": {
+    "url": "https://archive.org/details/78_soldiers-joy_sleepy-marlin_gbia0506187b",
+    "body": {
+      "result": {
+        "title": [
+          "Soldier's Joy",
+          "Alternate"
+        ]
+      }
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://archive.org/metadata/78_soldiers-joy_sleepy-marlin_gbia0506187b/metadata",
+      "params": {},
+      "kind": "json"
+    },
+    "title": "Soldier's Joy",
+    "artwork_url": "https://archive.org/services/img/78_soldiers-joy_sleepy-marlin_gbia0506187b",
+    "provider_ref": "78_soldiers-joy_sleepy-marlin_gbia0506187b"
+  }
+}

@@ -77,6 +77,9 @@ def parse_open_graph(html: str) -> PageMeta:
     """Read a page's title, image, and Bandcamp embed id, preferring Open Graph over the title tag."""
     parser = OpenGraphParser()
     parser.feed(html)
+    # Python 3.13.6 and later hold an unclosed element's text until close, so a page cut
+    # inside its title keeps the title on every 3.13 release.
+    parser.close()
     return PageMeta(
         title=parser.og_title or parser.title,
         image=parser.og_image,

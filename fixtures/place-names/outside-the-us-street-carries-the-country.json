@@ -1,0 +1,20 @@
+{
+  "description": "Outside the US a street address ends with the country.",
+  "input": {
+    "place": {
+      "country": "Ireland",
+      "countryCode": "IE",
+      "structuredAddress": {
+        "locality": "Ennis",
+        "fullThoroughfare": "1 Abbey St"
+      }
+    },
+    "accuracy_m": 10,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "1 Abbey St, Ennis, Ireland",
+    "pin_address": null,
+    "pin_name": "1 Abbey St, Ennis, Ireland"
+  }
+}

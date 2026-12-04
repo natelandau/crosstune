@@ -1,0 +1,13 @@
+{
+  "description": "A Slippery-Hill file link sends no request and keeps its file as the item ID.",
+  "input": {
+    "url": "https://www.slippery-hill.com/system/files/recordings/x.mp3",
+    "body": null
+  },
+  "expected": {
+    "request": null,
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": "recordings/x.mp3"
+  }
+}

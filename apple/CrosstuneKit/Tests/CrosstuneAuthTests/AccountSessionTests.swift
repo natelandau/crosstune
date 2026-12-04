@@ -1245,14 +1245,9 @@ final class CountingSyncAPI: SyncAPI {
         AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
     }
 
-    func resolveLink(url: String) async throws -> ResolvedLink {
-        ResolvedLink(provider: "other", url: url)
-    }
-
     func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
         SearchResponse(groups: [])
     }
-    func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? { nil }
 
     func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
         throw URLError(.badURL)

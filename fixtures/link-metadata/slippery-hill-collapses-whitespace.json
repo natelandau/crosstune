@@ -1,0 +1,17 @@
+{
+  "description": "Runs of whitespace in a title read as one space.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<div class=\"field field--name-field-r-tune-title field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">  Sally \n\t  Ann  </div></div>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Sally Ann",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

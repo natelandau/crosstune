@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://open.spotify.com/intl-de/album/1ATL5GLyefJaxhQzSPVrLX' is spotify with item ID album:1ATL5GLyefJaxhQzSPVrLX, stored as 'https://open.spotify.com/intl-de/album/1ATL5GLyefJaxhQzSPVrLX'.",
+  "input": {
+    "url": "https://open.spotify.com/intl-de/album/1ATL5GLyefJaxhQzSPVrLX"
+  },
+  "expected": {
+    "provider": "spotify",
+    "provider_ref": "album:1ATL5GLyefJaxhQzSPVrLX",
+    "url": "https://open.spotify.com/intl-de/album/1ATL5GLyefJaxhQzSPVrLX"
+  }
+}

@@ -72,7 +72,11 @@ def valid_slippery_hill_ref(ref: str) -> bool:
     # Clients append the ref to the origin, so a dot segment or a separator, however it is
     # spelled, could climb out of the files tree. Checked once decoded, as the server reads
     # it: an encoded separator changes the segments, and a "%" left over is double encoding.
-    decoded = unquote(ref)
+    # Escapes that are not UTF-8 name no file, as the web and the Apple app read them.
+    try:
+        decoded = unquote(ref, errors="strict")
+    except UnicodeDecodeError:
+        return False
     segments = decoded.split("/")
     return (
         "%2e" not in ref.lower()
@@ -116,7 +120,7 @@ def _apple_music_ref(parts: ParseResult) -> str | None:
     if "i" in query:
         return query["i"][0]
     last = parts.path.rstrip("/").rsplit("/", 1)[-1]
-    return last if last.isdigit() else None
+    return last if last.isascii() and last.isdigit() else None
 
 
 def _is_bandcamp(host: str) -> bool:
@@ -171,7 +175,8 @@ def normalize_url(url: str, provider: str, provider_ref: str | None) -> str:
     """Canonical form for storage.
 
     YouTube, TIDAL, Internet Archive, and Slippery-Hill file and tune page URLs collapse
-    to one URL per recording; all others drop their tracking parameters.
+    to one URL per recording; all others drop their tracking parameters, and http
+    becomes https.
     """
     if provider == "youtube" and provider_ref:
         return f"https://www.youtube.com/watch?v={provider_ref}"
@@ -194,4 +199,5 @@ def normalize_url(url: str, provider: str, provider_ref: str | None) -> str:
         if k not in TRACKING_PARAMS
     ]
     query = urlencode([(k, v[0]) for k, v in kept])
-    return urlunparse(parts._replace(query=query, fragment=""))
+    scheme = "https" if parts.scheme == "http" else parts.scheme
+    return urlunparse(parts._replace(scheme=scheme, query=query, fragment=""))

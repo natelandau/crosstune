@@ -1,0 +1,11 @@
+{
+  "description": "A Slippery-Hill file path whose escape is not UTF-8 names no file.",
+  "input": {
+    "url": "https://www.slippery-hill.com/system/files/a%FF.mp3"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": null,
+    "url": "https://www.slippery-hill.com/system/files/a%FF.mp3"
+  }
+}

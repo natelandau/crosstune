@@ -1,0 +1,31 @@
+{
+  "description": "A dependent locality comes before a sublocality.",
+  "input": {
+    "place": {
+      "name": "200 Eastern Pkwy",
+      "country": "United States",
+      "countryCode": "US",
+      "structuredAddress": {
+        "administrativeAreaCode": "NY",
+        "locality": "New York",
+        "fullThoroughfare": "200 Eastern Pkwy",
+        "dependentLocalities": [
+          "Park Slope"
+        ],
+        "subLocality": "Gowanus"
+      },
+      "formattedAddressLines": [
+        "200 Eastern Pkwy",
+        "New York, NY  11238",
+        "United States"
+      ]
+    },
+    "accuracy_m": 120,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "Park Slope, New York, NY",
+    "pin_address": "200 Eastern Pkwy, New York, NY",
+    "pin_name": "200 Eastern Pkwy, New York, NY"
+  }
+}

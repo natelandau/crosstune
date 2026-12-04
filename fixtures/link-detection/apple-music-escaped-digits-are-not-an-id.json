@@ -1,0 +1,9 @@
+{
+  "description": "An Apple Music link whose last path part is digits written as escapes has no item ID: the ID is read from the path as pasted.",
+  "input": { "url": "https://music.apple.com/us/album/x/%31%32" },
+  "expected": {
+    "provider": "apple_music",
+    "provider_ref": null,
+    "url": "https://music.apple.com/us/album/x/%31%32"
+  }
+}

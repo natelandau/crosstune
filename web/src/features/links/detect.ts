@@ -42,15 +42,36 @@ function appleRef(url: URL): string | null {
   return /^\d+$/.test(last) ? last : null
 }
 
+function decoded(ref: string): string | null {
+  try {
+    return decodeURIComponent(ref)
+  } catch {
+    return null
+  }
+}
+
 /** Whether `ref` is a file path that cannot climb out of Slippery-Hill's files tree. */
 export function validSlipperyHillRef(ref: string): boolean {
-  // The ref is appended to the origin, so a dot segment, however spelled, could escape it.
+  if (ref.length > LINK_LIMITS.provider_ref || !SLIPPERY_HILL_REF.test(ref)) return false
+  // The ref is appended to the origin, so a dot segment or a separator, however it is
+  // spelled, could climb out of the files tree. Checked once decoded, as the server reads
+  // it: an encoded separator changes the segments, and a "%" left over is double encoding.
+  const plain = decoded(ref)
+  if (plain === null) return false
+  const segments = plain.split('/')
   return (
-    ref.length <= LINK_LIMITS.provider_ref &&
-    SLIPPERY_HILL_REF.test(ref) &&
     !ref.toLowerCase().includes('%2e') &&
-    !ref.split('/').some((segment) => segment === '.' || segment === '..')
+    !plain.includes('%') &&
+    !plain.includes('\\') &&
+    segments.length === ref.split('/').length &&
+    !segments.some((segment) => segment === '.' || segment === '..')
   )
+}
+
+// The path as pasted. `URL` collapses dot segments and encodes other characters, which
+// would turn a refused path into a different, accepted file.
+function pastedPath(raw: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*([^?#]*)/i.exec(raw.trim())?.[1] ?? ''
 }
 
 /** The file ref of a Slippery-Hill `/system/files/` path, or null when it is not a safe MP3. */
@@ -91,7 +112,7 @@ export function detectProvider(raw: string): { provider: Provider; provider_ref:
     return { provider: 'internet_archive', provider_ref: match ? match[1]! : null }
   }
   if (h === 'slippery-hill.com') {
-    return { provider: 'slippery_hill', provider_ref: slipperyHillRef(url.pathname) }
+    return { provider: 'slippery_hill', provider_ref: slipperyHillRef(pastedPath(raw)) }
   }
   return { provider: 'other', provider_ref: null }
 }

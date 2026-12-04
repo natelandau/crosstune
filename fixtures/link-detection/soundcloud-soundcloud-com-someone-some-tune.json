@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://soundcloud.com/someone/some-tune' is soundcloud with no item ID, stored as 'https://soundcloud.com/someone/some-tune'.",
+  "input": {
+    "url": "https://soundcloud.com/someone/some-tune"
+  },
+  "expected": {
+    "provider": "soundcloud",
+    "provider_ref": null,
+    "url": "https://soundcloud.com/someone/some-tune"
+  }
+}

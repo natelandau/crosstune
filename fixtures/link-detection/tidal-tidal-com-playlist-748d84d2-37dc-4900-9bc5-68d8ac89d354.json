@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://tidal.com/playlist/748d84d2-37dc-4900-9bc5-68d8ac89d354' is tidal with item ID playlist:748d84d2-37dc-4900-9bc5-68d8ac89d354, stored as 'https://tidal.com/playlist/748d84d2-37dc-4900-9bc5-68d8ac89d354'.",
+  "input": {
+    "url": "https://tidal.com/playlist/748d84d2-37dc-4900-9bc5-68d8ac89d354"
+  },
+  "expected": {
+    "provider": "tidal",
+    "provider_ref": "playlist:748d84d2-37dc-4900-9bc5-68d8ac89d354",
+    "url": "https://tidal.com/playlist/748d84d2-37dc-4900-9bc5-68d8ac89d354"
+  }
+}

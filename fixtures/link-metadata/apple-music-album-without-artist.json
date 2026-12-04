@@ -1,0 +1,25 @@
+{
+  "description": "An Apple Music album with no artist reads the album name alone.",
+  "input": {
+    "url": "https://music.apple.com/us/album/x/1440935467",
+    "body": {
+      "results": [
+        {
+          "collectionName": "Old Time Fiddle"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://itunes.apple.com/lookup",
+      "params": {
+        "id": "1440935467"
+      },
+      "kind": "json"
+    },
+    "title": "Old Time Fiddle",
+    "artwork_url": null,
+    "provider_ref": "1440935467"
+  }
+}

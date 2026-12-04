@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://www.slippery-hill.com/system/files/a/%252e%252e/b.mp3' is slippery_hill with no item ID, stored as 'https://www.slippery-hill.com/system/files/a/%252e%252e/b.mp3'.",
+  "input": {
+    "url": "https://www.slippery-hill.com/system/files/a/%252e%252e/b.mp3"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": null,
+    "url": "https://www.slippery-hill.com/system/files/a/%252e%252e/b.mp3"
+  }
+}

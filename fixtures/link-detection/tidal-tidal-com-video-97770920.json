@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://tidal.com/video/97770920' is tidal with item ID video:97770920, stored as 'https://tidal.com/video/97770920'.",
+  "input": {
+    "url": "https://tidal.com/video/97770920"
+  },
+  "expected": {
+    "provider": "tidal",
+    "provider_ref": "video:97770920",
+    "url": "https://tidal.com/video/97770920"
+  }
+}

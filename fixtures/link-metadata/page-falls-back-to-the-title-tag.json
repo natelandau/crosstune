@@ -1,0 +1,17 @@
+{
+  "description": "A page with no og:title reads its title tag.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<html><head><title>Just a title</title></head></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Just a title",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

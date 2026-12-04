@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://archive.org/search?query=fiddle' is internet_archive with no item ID, stored as 'https://archive.org/search?query=fiddle'.",
+  "input": {
+    "url": "https://archive.org/search?query=fiddle"
+  },
+  "expected": {
+    "provider": "internet_archive",
+    "provider_ref": null,
+    "url": "https://archive.org/search?query=fiddle"
+  }
+}

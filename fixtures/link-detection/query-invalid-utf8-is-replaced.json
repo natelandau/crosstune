@@ -1,0 +1,11 @@
+{
+  "description": "A query value that is not UTF-8 keeps its valid part, and its invalid bytes become the replacement character.",
+  "input": {
+    "url": "https://example.com/tune?q=caf%E9"
+  },
+  "expected": {
+    "provider": "other",
+    "provider_ref": null,
+    "url": "https://example.com/tune?q=caf%EF%BF%BD"
+  }
+}

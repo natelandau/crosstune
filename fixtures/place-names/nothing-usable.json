@@ -1,0 +1,13 @@
+{
+  "description": "A place with nothing usable has no name and no address.",
+  "input": {
+    "place": {},
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": null,
+    "pin_address": null,
+    "pin_name": null
+  }
+}

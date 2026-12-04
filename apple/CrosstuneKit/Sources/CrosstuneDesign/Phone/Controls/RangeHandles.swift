@@ -1,3 +1,4 @@
+import CrosstuneVocabulary
 import SwiftUI
 
 #if os(iOS)

@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://fiddler.bandcamp.com/track/sally-ann?utm_source=x&from=embed' is bandcamp with no item ID, stored as 'https://fiddler.bandcamp.com/track/sally-ann?from=embed'.",
+  "input": {
+    "url": "https://fiddler.bandcamp.com/track/sally-ann?utm_source=x&from=embed"
+  },
+  "expected": {
+    "provider": "bandcamp",
+    "provider_ref": null,
+    "url": "https://fiddler.bandcamp.com/track/sally-ann?from=embed"
+  }
+}

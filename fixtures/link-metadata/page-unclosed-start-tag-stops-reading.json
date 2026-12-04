@@ -1,0 +1,17 @@
+{
+  "description": "A start tag that never closes ends the page: a title after it is not read.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<a b=\"x <title>T</title>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

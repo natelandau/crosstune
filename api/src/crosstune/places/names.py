@@ -106,16 +106,17 @@ def street_address(result: Mapping[str, object]) -> str | None:
     return _stored(name) if name else None
 
 
-def reverse_address(result: Mapping[str, object], home: str | None) -> str | None:
+def reverse_address(result: Mapping[str, object], home_country_code: str | None) -> str | None:
     """The address of a reverse-geocoded place, in the format a search result's address has.
 
-    Apple's formatted lines without the postal code, and without the country when it is the
-    United States or `home`, so a US address reads `street, town, ST` and one elsewhere keeps
-    its country.
+    Apple's formatted lines without the postal code, and without the country when the place is
+    in the United States or the home country, so a US address reads `street, town, ST` and one
+    elsewhere keeps its country. Countries compare by code: a device names them in its own
+    language.
 
     Args:
         result: An Apple Maps place object.
-        home: The account country's name as Apple writes it, or None.
+        home_country_code: The account's or the device's two-letter country code, or None.
 
     Returns:
         str | None: The address cut to the length a saved address holds, or None when the
@@ -133,8 +134,9 @@ def reverse_address(result: Mapping[str, object], home: str | None) -> str | Non
         parts = parts[:1] + [
             part.removeprefix(post_code).removesuffix(post_code).strip() for part in parts[1:]
         ]
-    kept = _kept(_kept(country, _US), home)
-    joined = _joined(*(part for part in parts if part), kept)
+    code = result.get("countryCode")
+    at_home = code == "US" or (home_country_code is not None and code == home_country_code.upper())
+    joined = _joined(*(part for part in parts if part), None if at_home else country)
     if not joined:
         return None
     return _DANGLING.sub("", whole_characters(joined, SAVED_ADDRESS_MAX)) or None
@@ -331,7 +333,11 @@ def _town(result: Mapping[str, object]) -> str | None:
 
 
 def _mailing_town(address: Mapping[str, object], lines: object) -> str | None:
-    """The town the mailing address names: the `subLocality` when a formatted line starts with it.
+    """The town the mailing address names: the `subLocality` when the address names it.
+
+    The address names it when one comma-separated part of a formatted line equals it. Apple
+    Maps' server writes the town on a line of its own and MapKit writes the whole address on
+    one line, and the rule reads both the same way.
 
     Apple Maps sets `locality` to New York for every borough and puts the borough, the town on
     the mailing address, in `subLocality`. Elsewhere `subLocality` is a neighborhood the
@@ -342,8 +348,10 @@ def _mailing_town(address: Mapping[str, object], lines: object) -> str | None:
     if not town or not isinstance(lines, list):
         return locality
     named = any(
-        isinstance(line, str) and line.strip().casefold().startswith(f"{town},".casefold())
+        part.strip().casefold() == town.casefold()
         for line in lines
+        if isinstance(line, str)
+        for part in line.split(",")
     )
     return town if named else locality
 

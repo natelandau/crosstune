@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://archive.org/details/afc1937001_1535B2/track01.mp3' is internet_archive with item ID afc1937001_1535B2, stored as 'https://archive.org/details/afc1937001_1535B2'.",
+  "input": {
+    "url": "https://archive.org/details/afc1937001_1535B2/track01.mp3"
+  },
+  "expected": {
+    "provider": "internet_archive",
+    "provider_ref": "afc1937001_1535B2",
+    "url": "https://archive.org/details/afc1937001_1535B2"
+  }
+}

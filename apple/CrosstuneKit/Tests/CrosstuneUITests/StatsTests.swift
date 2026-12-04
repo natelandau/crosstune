@@ -38,11 +38,7 @@ private struct FailingEventsAPI: SyncAPI {
     func account() async throws -> AccountSummary {
         AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
     }
-    func resolveLink(url: String) async throws -> ResolvedLink { throw URLError(.badURL) }
     func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
-        throw URLError(.badURL)
-    }
-    func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
         throw URLError(.badURL)
     }
     func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {

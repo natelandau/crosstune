@@ -252,43 +252,6 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
         #expect(try await liveSyncAPI(transport).account().countryCenter == nil)
     }
 
-    @Test func resolvesALink() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"provider": "youtube", "url": "https://youtu.be/x", "provider_ref": "x", "title": "Tune",
-                 "artwork_url": null}
-                """)
-
-        let link = try await liveSyncAPI(transport).resolveLink(url: "https://youtu.be/x")
-
-        #expect(link == ResolvedLink(provider: "youtube", url: "https://youtu.be/x", providerRef: "x", title: "Tune"))
-        #expect(try json(transport.requests.first?.body) == ["url": .string("https://youtu.be/x")])
-    }
-
-    @Test func namesAPoint() async throws {
-        let transport = RecordingTransport(
-            body: """
-                {"name": "113 E Grayson St, Galax", "address": "113 E Grayson St, Galax, VA 24333",
-                 "lat": 36.66, "lon": -80.92}
-                """)
-
-        let place = try await liveSyncAPI(transport).reversePlace(lat: 36.66, lon: -80.92)
-
-        #expect(place == ReversedPlace(name: "113 E Grayson St, Galax", address: "113 E Grayson St, Galax, VA 24333"))
-        let sent = try #require(transport.requests.first)
-        #expect(sent.request.method == .get)
-        #expect(sent.request.path?.hasPrefix("/v1/places/reverse?") == true)
-        #expect(sent.request.path?.contains("lat=36.66") == true)
-        #expect(sent.request.path?.contains("lon=-80.92") == true)
-    }
-
-    @Test func aPointWithNoPlaceIsNil() async throws {
-        let transport = RecordingTransport(
-            status: .notFound, body: #"{"type": "about:blank", "title": "x", "status": 404, "detail": "No place"}"#)
-
-        #expect(try await liveSyncAPI(transport).reversePlace(lat: 0, lon: 0) == nil)
-    }
-
     @Test func searchesEachServiceAndMapsTheGroups() async throws {
         let transport = RecordingTransport(
             body: """

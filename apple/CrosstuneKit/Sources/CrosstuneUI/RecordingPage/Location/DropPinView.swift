@@ -1,6 +1,6 @@
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
-import CrosstuneSync
 import CrosstuneVocabulary
 import MapKit
 import SwiftUI
@@ -26,7 +26,6 @@ struct DropPinView: View {
     /// How much ground the map shows around its start.
     private static let startSpanM = 600.0
 
-    @Environment(SyncEngine.self) private var engine: SyncEngine?
     @State private var model: DropPinModel?
     @State private var position: MapCameraPosition
     /// The pin's size, which grows with the text size.
@@ -56,7 +55,8 @@ struct DropPinView: View {
         content
             .onAppear {
                 guard model == nil else { return }
-                let made = DropPinModel(start: start, lookup: ReversePlaceLookup.through(engine))
+                let made = DropPinModel(
+                    start: start, lookup: { point in await DevicePlaceLookup.shared.reversePlace(at: point) })
                 model = made
                 if let center = made.center { Task { await made.settle(at: center) } }
             }

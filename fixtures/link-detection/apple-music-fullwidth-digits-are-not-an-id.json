@@ -1,0 +1,5 @@
+{
+  "description": "An Apple Music link whose last path part is in fullwidth digits has no item ID: an ID is ASCII digits only.",
+  "input": {"url": "https://music.apple.com/us/album/x/１２３"},
+  "expected": {"provider": "apple_music", "provider_ref": null, "url": "https://music.apple.com/us/album/x/１２３"}
+}

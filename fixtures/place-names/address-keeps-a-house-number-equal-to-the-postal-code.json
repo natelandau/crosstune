@@ -1,0 +1,26 @@
+{
+  "description": "A street whose house number equals the postal code keeps it.",
+  "input": {
+    "place": {
+      "country": "Belgium",
+      "countryCode": "BE",
+      "structuredAddress": {
+        "postCode": "1000",
+        "locality": "Bruxelles",
+        "fullThoroughfare": "1000 Rue Royale"
+      },
+      "formattedAddressLines": [
+        "1000 Rue Royale",
+        "1000 Bruxelles",
+        "Belgium"
+      ]
+    },
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "1000 Rue Royale, Bruxelles, Belgium",
+    "pin_address": "1000 Rue Royale, Bruxelles, Belgium",
+    "pin_name": "1000 Rue Royale, Bruxelles, Belgium"
+  }
+}

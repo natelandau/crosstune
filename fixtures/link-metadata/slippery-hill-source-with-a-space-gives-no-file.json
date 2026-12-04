@@ -1,0 +1,17 @@
+{
+  "description": "An audio src with a character a URL must escape, such as a space, gives no file, since the path is read as the page writes it.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<audio src=\"/system/files/recordings/a b.mp3\"></audio>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

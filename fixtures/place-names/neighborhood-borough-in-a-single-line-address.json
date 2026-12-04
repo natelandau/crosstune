@@ -1,0 +1,27 @@
+{
+  "description": "A borough named as one part of a single-line address is still the town.",
+  "input": {
+    "place": {
+      "name": "200 Eastern Pkwy",
+      "country": "United States",
+      "countryCode": "US",
+      "structuredAddress": {
+        "administrativeAreaCode": "NY",
+        "locality": "New York",
+        "subLocality": "Brooklyn",
+        "postCode": "11238",
+        "fullThoroughfare": "200 Eastern Pkwy"
+      },
+      "formattedAddressLines": [
+        "200 Eastern Pkwy, Brooklyn, NY  11238, United States"
+      ]
+    },
+    "accuracy_m": 120,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "Brooklyn, NY",
+    "pin_address": "200 Eastern Pkwy, Brooklyn, NY",
+    "pin_name": "200 Eastern Pkwy, Brooklyn, NY"
+  }
+}

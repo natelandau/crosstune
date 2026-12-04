@@ -1,0 +1,17 @@
+{
+  "description": "A page title's character references are decoded.",
+  "input": {
+    "url": "https://tidal.com/track/45670321/u",
+    "body": "<html><head><meta property=\"og:title\" content=\"The Doc Watson Family &amp; Doc Watson - Ground Hog\" /></head></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://tidal.com/track/45670321",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "The Doc Watson Family & Doc Watson - Ground Hog",
+    "artwork_url": null,
+    "provider_ref": "track:45670321"
+  }
+}

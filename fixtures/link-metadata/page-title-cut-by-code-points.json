@@ -1,0 +1,17 @@
+{
+  "description": "A long title is cut by code points, the unit a stored link's title is counted in.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<title>éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé</title>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

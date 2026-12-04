@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp' is spotify with item ID track:3n3Ppam7vgaVa1iaRUc9Lp, stored as 'https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp'.",
+  "input": {
+    "url": "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp"
+  },
+  "expected": {
+    "provider": "spotify",
+    "provider_ref": "track:3n3Ppam7vgaVa1iaRUc9Lp",
+    "url": "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp"
+  }
+}

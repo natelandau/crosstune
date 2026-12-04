@@ -1,0 +1,24 @@
+{
+  "description": "Without formatted lines the locality is the town.",
+  "input": {
+    "place": {
+      "name": "200 Eastern Pkwy",
+      "country": "United States",
+      "countryCode": "US",
+      "structuredAddress": {
+        "administrativeAreaCode": "NY",
+        "locality": "New York",
+        "subLocality": "Brooklyn",
+        "postCode": "11238",
+        "fullThoroughfare": "200 Eastern Pkwy"
+      }
+    },
+    "accuracy_m": 800,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": "New York, NY",
+    "pin_address": null,
+    "pin_name": "200 Eastern Pkwy, New York, NY"
+  }
+}

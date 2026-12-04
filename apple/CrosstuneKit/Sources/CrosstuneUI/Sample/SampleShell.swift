@@ -138,11 +138,7 @@
         func events(since: Int64) async throws -> EventsPage { throw URLError(.notConnectedToInternet) }
         func refreshBilling() async throws { throw URLError(.notConnectedToInternet) }
         func account() async throws -> AccountSummary { throw URLError(.notConnectedToInternet) }
-        func resolveLink(url: String) async throws -> ResolvedLink { throw URLError(.notConnectedToInternet) }
         func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
-            throw URLError(.notConnectedToInternet)
-        }
-        func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
             throw URLError(.notConnectedToInternet)
         }
         func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {

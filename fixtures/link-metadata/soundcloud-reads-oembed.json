@@ -1,0 +1,22 @@
+{
+  "description": "A SoundCloud link reads its title from SoundCloud's oEmbed answer.",
+  "input": {
+    "url": "https://soundcloud.com/someone/some-tune",
+    "body": {
+      "title": "Some Tune by Someone"
+    }
+  },
+  "expected": {
+    "request": {
+      "url": "https://soundcloud.com/oembed",
+      "params": {
+        "url": "https://soundcloud.com/someone/some-tune",
+        "format": "json"
+      },
+      "kind": "json"
+    },
+    "title": "Some Tune by Someone",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "description": "A UK postcode after the town is left out.",
+  "input": {
+    "place": {
+      "countryCode": "GB",
+      "structuredAddress": {
+        "postCode": "SW1A 1AA"
+      },
+      "formattedAddressLines": [
+        "12 High St",
+        "London SW1A 1AA",
+        "United Kingdom"
+      ]
+    },
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": null,
+    "pin_address": "12 High St, London, United Kingdom",
+    "pin_name": "12 High St, London, United Kingdom"
+  }
+}

@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlsplit
 
 from crosstune.links.detect import detect_provider, normalize_url
 from crosstune.links.fetch import get_json, read_page_text
-from crosstune.links.opengraph import PageMeta, parse_open_graph
+from crosstune.links.opengraph import parse_open_graph
 from crosstune.links.slippery_hill import parse_tune_page
 from crosstune.vocabulary import LIMITS
 
@@ -55,28 +55,56 @@ def unresolved_link(url: str) -> ResolvedLink:
     )
 
 
-async def resolve_link(
-    url: str,
-    client: httpx2.AsyncClient,
-    timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> ResolvedLink:
-    """Detect the provider, canonicalize the URL, and try to fetch metadata.
+@dataclass(frozen=True)
+class MetadataRequest:
+    """The one request a link's lookup sends: an endpoint, its query, and the answer's kind."""
 
-    `timeout` bounds each network phase, which a server can stretch forever by
-    trickling bytes, so the whole fetch also runs under a deadline of a few of them.
+    url: str
+    params: dict[str, str]
+    kind: Literal["json", "html"]
+
+
+def metadata_request(link: ResolvedLink) -> MetadataRequest | None:
+    """Name the request that fetches a link's title, artwork, and item ID.
+
+    Args:
+        link: The link as detection and cleanup give it.
+
+    Returns:
+        MetadataRequest | None: The request, or None when the link needs no fetch, as a
+            Slippery-Hill file link, whose item ID is in its address.
     """
-    link = unresolved_link(url)
-    title: str | None = None
-    artwork: str | None = None
-    ref = link.provider_ref
-    try:
-        async with asyncio.timeout(timeout * RESOLVE_DEADLINE_TIMEOUTS):
-            title, artwork, ref = await _fetch_metadata(client, link, timeout)
-    except Exception:  # noqa: BLE001  -- any upstream failure degrades to an untitled link
-        log.warning(
-            "link resolution failed",
-            extra={"host": urlsplit(link.url).hostname, "provider": link.provider},
+    if link.provider in OEMBED_ENDPOINTS:
+        return MetadataRequest(
+            url=OEMBED_ENDPOINTS[link.provider],
+            params={"url": link.url, "format": "json"},
+            kind="json",
         )
+    if link.provider == "apple_music" and link.provider_ref:
+        return MetadataRequest(url=ITUNES_LOOKUP, params={"id": link.provider_ref}, kind="json")
+    if link.provider == "internet_archive" and link.provider_ref:
+        return MetadataRequest(
+            url=ARCHIVE_METADATA.format(identifier=link.provider_ref), params={}, kind="json"
+        )
+    if link.provider == "slippery_hill" and link.provider_ref is not None:
+        return None
+    return MetadataRequest(url=link.url, params={}, kind="html")
+
+
+def read_metadata(link: ResolvedLink, body: object) -> ResolvedLink:
+    """Read the answer to a link's `metadata_request` into the link, within the column limits.
+
+    Args:
+        link: The link as detection and cleanup give it.
+        body: The parsed JSON answer to a JSON request, or the page text of a page request.
+
+    Returns:
+        ResolvedLink: The link with the title, artwork, and item ID the answer gives.
+
+    Raises:
+        ValueError: If the answer is not the shape its service sends.
+    """
+    title, artwork, ref = _read(link, body)
     return replace(
         link,
         title=title[: LINK_LIMITS["title"]] if title else title,
@@ -89,74 +117,94 @@ async def resolve_link(
     )
 
 
-async def _fetch_metadata(
+async def resolve_link(
+    url: str,
     client: httpx2.AsyncClient,
-    link: ResolvedLink,
     timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> tuple[str | None, str | None, str | None]:
-    """Fetch the title, artwork, and provider ref the link's provider publishes."""
-    ref = link.provider_ref
+) -> ResolvedLink:
+    """Detect the provider, canonicalize the URL, and try to fetch metadata.
+
+    `timeout` bounds each network phase, which a server can stretch forever by
+    trickling bytes, so the whole fetch also runs under a deadline of a few of them.
+    """
+    link = unresolved_link(url)
+    request = metadata_request(link)
+    if request is None:
+        return link
+    try:
+        async with asyncio.timeout(timeout * RESOLVE_DEADLINE_TIMEOUTS):
+            if request.kind == "json":
+                body: object = await get_json(
+                    client, request.url, params=request.params or None, timeout=timeout
+                )
+            else:
+                body = await _read_page(client, request.url, timeout)
+            # Up to MAX_PAGE_BYTES of pure-Python parsing, kept off the event loop.
+            return await asyncio.to_thread(read_metadata, link, body)
+    except Exception:  # noqa: BLE001  -- any upstream failure degrades to an untitled link
+        log.warning(
+            "link resolution failed",
+            extra={"host": urlsplit(link.url).hostname, "provider": link.provider},
+        )
+    return link
+
+
+def _read(link: ResolvedLink, body: object) -> tuple[str | None, str | None, str | None]:
+    """The title, artwork, and item ID that `body` gives for `link`'s service."""
     if link.provider in OEMBED_ENDPOINTS:
-        title, artwork = await _oembed(client, OEMBED_ENDPOINTS[link.provider], link.url, timeout)
-        return title, artwork, ref
+        answer = _json_object(body)
+        return _text(answer.get("title")), _text(answer.get("thumbnail_url")), link.provider_ref
     if link.provider == "apple_music" and link.provider_ref:
-        title, artwork = await _itunes(client, link.provider_ref, timeout)
-        return title, artwork, ref
+        return (*_itunes(_json_object(body)), link.provider_ref)
     if link.provider == "internet_archive" and link.provider_ref:
-        title, artwork = await _internet_archive(client, link.provider_ref, timeout)
-        return title, artwork, ref
+        return (*_internet_archive(_json_object(body), link.provider_ref), link.provider_ref)
+    html = _page_text(body)
     if link.provider == "slippery_hill":
-        # A file URL already carries its ref; only a page URL needs fetching.
-        if ref is not None:
-            return None, None, ref
-        tune = await asyncio.to_thread(parse_tune_page, await _read_page(client, link.url, timeout))
+        tune = parse_tune_page(html)
         return tune.title, None, tune.ref
-    page = await _open_graph(client, link.url, timeout)
-    if link.provider == "bandcamp":
-        ref = page.bandcamp_ref
+    page = parse_open_graph(html)
+    ref = page.bandcamp_ref if link.provider == "bandcamp" else link.provider_ref
     return page.title, page.image, ref
 
 
-async def _oembed(
-    client: httpx2.AsyncClient,
-    endpoint: str,
-    url: str,
-    timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> tuple[str | None, str | None]:
-    body = await get_json(client, endpoint, params={"url": url, "format": "json"}, timeout=timeout)
-    return body.get("title"), body.get("thumbnail_url")
+def _json_object(body: object) -> dict[str, object]:
+    if not isinstance(body, dict):
+        msg = f"expected a JSON object, got {type(body).__name__}"
+        raise ValueError(msg)  # noqa: TRY004  -- every unreadable answer raises one error type
+    return body
 
 
-async def _itunes(
-    client: httpx2.AsyncClient,
-    ref: str,
-    timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> tuple[str | None, str | None]:
-    body = await get_json(client, ITUNES_LOOKUP, params={"id": ref}, timeout=timeout)
-    results = body.get("results") or []
-    if not results:
+def _page_text(body: object) -> str:
+    if not isinstance(body, str):
+        msg = f"expected page text, got {type(body).__name__}"
+        raise ValueError(msg)  # noqa: TRY004  -- every unreadable answer raises one error type
+    return body
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _itunes(answer: dict[str, object]) -> tuple[str | None, str | None]:
+    results = answer.get("results")
+    if not isinstance(results, list) or not results or not isinstance(results[0], dict):
         return None, None
     item = results[0]
-    name = item.get("trackName") or item.get("collectionName")
-    artist = item.get("artistName")
+    name = _text(item.get("trackName")) or _text(item.get("collectionName"))
+    artist = _text(item.get("artistName"))
     title = f"{name} - {artist}" if name and artist else name or artist
-    return title, item.get("artworkUrl100")
+    return title, _text(item.get("artworkUrl100"))
 
 
 def _first_text(value: object) -> str | None:
     if isinstance(value, list):
         value = value[0] if value else None
-    return value if isinstance(value, str) and value else None
+    return _text(value)
 
 
-async def _internet_archive(
-    client: httpx2.AsyncClient,
-    identifier: str,
-    timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> tuple[str | None, str | None]:
+def _internet_archive(answer: dict[str, object], identifier: str) -> tuple[str | None, str | None]:
     # The item page's og:title carries a site suffix; the metadata API has clean fields.
-    body = await get_json(client, ARCHIVE_METADATA.format(identifier=identifier), timeout=timeout)
-    meta = body.get("result")
+    meta = answer.get("result")
     # An unknown identifier still answers 200, with an error message and no result.
     if not isinstance(meta, dict) or not meta:
         return None, None
@@ -176,13 +224,3 @@ async def _read_page(
     ) as response:
         response.raise_for_status()
         return await read_page_text(response)
-
-
-async def _open_graph(
-    client: httpx2.AsyncClient,
-    url: str,
-    timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
-) -> PageMeta:
-    html = await _read_page(client, url, timeout)
-    # Up to MAX_PAGE_BYTES of pure-Python parsing, kept off the event loop.
-    return await asyncio.to_thread(parse_open_graph, html)

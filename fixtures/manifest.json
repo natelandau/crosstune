@@ -357,6 +357,52 @@
       "apple_suites": [
         "CrosstuneAPITests/SharedTokenSubjectCases"
       ]
+    },
+    "link-detection": {
+      "sources": [
+        "api/src/crosstune/links/detect.py",
+        "web/src/features/links/detect.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/ProviderDetection.swift"
+      ],
+      "readers": [
+        "api/tests/test_link_detection_shared.py",
+        "web/src/features/links/detect.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedLinkDetectionCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedLinkDetectionCases"
+      ]
+    },
+    "link-metadata": {
+      "sources": [
+        "api/src/crosstune/links/resolve.py",
+        "api/src/crosstune/links/opengraph.py",
+        "api/src/crosstune/links/slippery_hill.py",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/LinkMetadata.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/HTMLTags.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/LinkLookup/HTMLEntities.swift"
+      ],
+      "readers": [
+        "api/tests/test_link_metadata_shared.py",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedLinkMetadataCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedLinkMetadataCases"
+      ]
+    },
+    "place-names": {
+      "sources": [
+        "api/src/crosstune/places/names.py",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceNames.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/PlaceAddress.swift"
+      ],
+      "readers": [
+        "api/tests/test_place_names_shared.py",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedPlaceNameCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedPlaceNameCases"
+      ]
     }
   }
 }

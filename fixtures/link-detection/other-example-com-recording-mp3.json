@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://example.com/recording.mp3' is other with no item ID, stored as 'https://example.com/recording.mp3'.",
+  "input": {
+    "url": "https://example.com/recording.mp3"
+  },
+  "expected": {
+    "provider": "other",
+    "provider_ref": null,
+    "url": "https://example.com/recording.mp3"
+  }
+}

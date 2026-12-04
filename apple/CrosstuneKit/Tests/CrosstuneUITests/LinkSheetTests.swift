@@ -131,11 +131,11 @@ private final class FakeResolver {
         #expect(row.title == nil)
     }
 
-    @Test func asksAtSaveWhenNothingWasLookedUpAndKeepsTheDetectedProviderForAnUnknownOne() async throws {
+    @Test func asksAtSaveWhenNothingWasLookedUp() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let resolver = FakeResolver()
         let url = "https://youtu.be/dQw4w9WgXcQ"
-        resolver.answers[url] = ResolvedLink(provider: "napster", url: url, providerRef: "track:1", title: "Tune")
+        resolver.answers[url] = ResolvedLink(provider: "youtube", url: url, providerRef: "dQw4w9WgXcQ", title: "Tune")
         let model = LinkSheetModel(store: store, tuneID: tuneID, resolve: resolver.resolve, debounce: .seconds(60))
         model.setURL(url)
         // A different link than the one typed forces the save to ask for itself.

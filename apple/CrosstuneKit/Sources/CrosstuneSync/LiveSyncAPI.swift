@@ -98,19 +98,6 @@ public struct LiveSyncAPI: SyncAPI {
         }
     }
 
-    public func resolveLink(url: String) async throws -> ResolvedLink {
-        switch try await client.resolveV1LinksResolvePost(.init(body: .json(.init(url: url)))) {
-        case .ok(let response):
-            let link = try response.body.json
-            return ResolvedLink(
-                provider: link.provider, url: link.url, providerRef: link.providerRef, title: link.title,
-                artworkURL: link.artworkUrl)
-        case .unprocessableContent: throw APIStatusError(status: 422)
-        case .tooManyRequests: throw APIStatusError(status: 429)
-        case .undocumented(let status, _): throw APIStatusError(status: status)
-        }
-    }
-
     public func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
         let body = Components.Schemas.SearchRequest(country: country, providers: providers, q: q)
         switch try await client.searchV1LinksSearchPost(.init(body: .json(body))) {
@@ -128,20 +115,6 @@ public struct LiveSyncAPI: SyncAPI {
         case .unprocessableContent: throw APIStatusError(status: 422)
         case .tooManyRequests(let response):
             throw APIStatusError(status: 429, retryAfterSeconds: Self.seconds(response.headers.retryAfter))
-        case .undocumented(let status, _): throw APIStatusError(status: status)
-        }
-    }
-
-    public func reversePlace(lat: Double, lon: Double) async throws -> ReversedPlace? {
-        switch try await client.reversePlaceV1PlacesReverseGet(.init(query: .init(lat: lat, lon: lon))) {
-        case .ok(let response):
-            let place = try response.body.json
-            return ReversedPlace(name: place.name, address: place.address)
-        case .notFound: return nil
-        case .unprocessableContent: throw APIStatusError(status: 422)
-        case .tooManyRequests(let response):
-            throw APIStatusError(status: 429, retryAfterSeconds: Self.seconds(response.headers.retryAfter))
-        case .serviceUnavailable: throw APIStatusError(status: 503)
         case .undocumented(let status, _): throw APIStatusError(status: status)
         }
     }

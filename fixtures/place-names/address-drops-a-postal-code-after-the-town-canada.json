@@ -1,0 +1,23 @@
+{
+  "description": "A postal code after the town is left out.",
+  "input": {
+    "place": {
+      "countryCode": "CA",
+      "structuredAddress": {
+        "postCode": "M5V 2T6"
+      },
+      "formattedAddressLines": [
+        "40 Front St W",
+        "Toronto ON M5V 2T6",
+        "Canada"
+      ]
+    },
+    "accuracy_m": null,
+    "home_country_code": null
+  },
+  "expected": {
+    "recording_name": null,
+    "pin_address": "40 Front St W, Toronto ON, Canada",
+    "pin_name": "40 Front St W, Toronto ON, Canada"
+  }
+}

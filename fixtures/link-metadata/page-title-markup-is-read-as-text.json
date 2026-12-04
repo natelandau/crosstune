@@ -1,0 +1,17 @@
+{
+  "description": "Markup inside a page's title is part of its text, with character references decoded.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<title>Rock &amp; <b>Roll</b> < Reel</title>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Rock & <b>Roll</b> < Reel",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

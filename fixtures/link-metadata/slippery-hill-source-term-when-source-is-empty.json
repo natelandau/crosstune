@@ -1,0 +1,17 @@
+{
+  "description": "The source term field is used when the source field has no text.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/x",
+    "body": "<div class=\"field field--name-field-r-tune-title field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">Tune</div></div><div class=\"field field--name-field-r-source field--label-inline\"><div class=\"field__label\">Label</div></div><div class=\"field field--name-field-r-source-term field--label-inline\"><div class=\"field__label\">Label</div><div class=\"field__item\">Term Artist</div></div>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://www.slippery-hill.com/content/x",
+      "params": {},
+      "kind": "html"
+    },
+    "title": "Tune - Term Artist",
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

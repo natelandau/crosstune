@@ -1,0 +1,11 @@
+{
+  "description": "A pasted 'https://www.slippery-hill.com/content/bear-creek-sally-goodin?x=1#a' is slippery_hill with no item ID, stored as 'https://www.slippery-hill.com/content/bear-creek-sally-goodin'.",
+  "input": {
+    "url": "https://www.slippery-hill.com/content/bear-creek-sally-goodin?x=1#a"
+  },
+  "expected": {
+    "provider": "slippery_hill",
+    "provider_ref": null,
+    "url": "https://www.slippery-hill.com/content/bear-creek-sally-goodin"
+  }
+}

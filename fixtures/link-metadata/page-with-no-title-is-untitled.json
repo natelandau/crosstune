@@ -1,0 +1,17 @@
+{
+  "description": "A page with neither og:title nor a title tag leaves the link untitled.",
+  "input": {
+    "url": "https://example.com/tune",
+    "body": "<html><head></head><body>Tune</body></html>"
+  },
+  "expected": {
+    "request": {
+      "url": "https://example.com/tune",
+      "params": {},
+      "kind": "html"
+    },
+    "title": null,
+    "artwork_url": null,
+    "provider_ref": null
+  }
+}

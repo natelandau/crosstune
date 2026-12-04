@@ -1,0 +1,26 @@
+{
+  "description": "The home country is left out by its code, whatever language its name is in.",
+  "input": {
+    "place": {
+      "country": "Allemagne",
+      "countryCode": "DE",
+      "structuredAddress": {
+        "postCode": "10115",
+        "locality": "Berlin",
+        "fullThoroughfare": "Hauptstrasse 5"
+      },
+      "formattedAddressLines": [
+        "Hauptstrasse 5",
+        "10115 Berlin",
+        "Allemagne"
+      ]
+    },
+    "accuracy_m": null,
+    "home_country_code": "DE"
+  },
+  "expected": {
+    "recording_name": "Hauptstrasse 5, Berlin, Allemagne",
+    "pin_address": "Hauptstrasse 5, Berlin",
+    "pin_name": "Hauptstrasse 5, Berlin, Allemagne"
+  }
+}
