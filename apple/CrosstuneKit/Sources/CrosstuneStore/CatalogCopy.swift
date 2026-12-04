@@ -33,7 +33,7 @@ public enum CatalogCopy {
         }
     }
 
-    /// A store other than the device catalog handed to ``finish(device:account:root:forgetStartedWithoutAccount:)``,
+    /// A store other than the device catalog handed to ``finish(device:account:root:)``,
     /// which would delete an account's folder.
     public struct NotTheDeviceCatalog: Error, Equatable, CustomStringConvertible {
         public let userID: String

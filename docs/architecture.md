@@ -405,7 +405,8 @@
   device. The API gets only two requests, both without a token: the
   region lookup, on a launch with no stored analytics choice, and the
   public search (Links and playback). The search sends only its text,
-  providers, country, and the random install ID.
+  providers, country, the random install ID, and the app's version and
+  platform.
 - Without an account, the Apple app refuses a file the server would
   refuse, so every file can move to an account later.
 - Sign-in never loses device data.

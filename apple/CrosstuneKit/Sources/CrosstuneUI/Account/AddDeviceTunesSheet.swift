@@ -148,7 +148,7 @@ final class DeleteDeviceTunesAsk {
     }
 }
 
-/// The choice (4c): add the device's tunes to the account, delete them from the device after a
+/// The choice on signing in: add the device's tunes to the account, delete them from the device after a
 /// second ask, or cancel the sign-in. Nothing closes it but a choice.
 struct AddDeviceTunesSheet: View {
     let session: AccountSession
