@@ -56,10 +56,8 @@ public enum AudioFileCheck {
     /// that only looks like audio, such as a text file renamed `.m4a`, is refused up front and
     /// never becomes a recording that cannot play.
     public static func isPlayable(_ url: URL) async -> Bool {
-        let asset = AVURLAsset(url: url)
-        guard let isPlayable = try? await asset.load(.isPlayable), isPlayable else { return false }
-        guard let tracks = try? await asset.loadTracks(withMediaType: .audio) else { return false }
-        return !tracks.isEmpty
+        guard let loaded = try? await AVURLAsset(url: url).load(.isPlayable, .tracks) else { return false }
+        return loaded.0 && loaded.1.contains { $0.mediaType == .audio }
     }
 
     /// The name to store a shared file under, so its type reads from the name as an upload from

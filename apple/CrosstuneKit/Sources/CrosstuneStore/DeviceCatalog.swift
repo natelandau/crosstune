@@ -66,6 +66,9 @@ public enum DeviceCatalog {
             }
         }
         try migrator.migrate(database)
-        try database.write { db in try Meta.set(db, .deviceCatalogFormat, to: formatVersion) }
+        try database.write { db in
+            if let format = try Meta.value(db, .deviceCatalogFormat, as: Int.self), format >= formatVersion { return }
+            try Meta.set(db, .deviceCatalogFormat, to: formatVersion)
+        }
     }
 }

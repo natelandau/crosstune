@@ -19,30 +19,48 @@ public enum UnsentWork: Sendable, Equatable {
     /// it does not count: the device catalog keeps it.
     static func first(in db: Database) throws -> UnsentWork? {
         let held = try StoreWriter.localOnlyRows(in: db)
-        let refusedCopies = try String.fetchSet(
-            db,
-            CopiedRow.filter(
-                CopiedRow.CodingKeys.refusedReason != nil
-                    && [SyncTable.recordings.rawValue, SyncTable.scans.rawValue].contains(CopiedRow.CodingKeys.table)
-            ).select(CopiedRow.CodingKeys.accountID))
+        let notUploadedRecordings = try RecordingFile.notUploadedIDs(db)
+        let notUploadedScans = try ScanFile.notUploadedIDs(db)
+        let edits = try OutboxEntry.edits.fetchAll(db)
+        if held.isEmpty, notUploadedRecordings.isEmpty, notUploadedScans.isEmpty, edits.isEmpty { return nil }
 
-        let unsentRecordings = try RecordingFile.notUploadedIDs(db).subtracting(refusedCopies)
-        let blockedRecordings = try String.fetchSet(
-            db,
-            RecordingFile.filter(CodingKey.localState == LocalFileState.blockedQuota).select(CodingKey.id))
-        let heldRecordings = try String.fetchSet(db, Recording.filter(keys: held).select(Recording.CodingKeys.id))
+        let refusedCopies =
+            notUploadedRecordings.isEmpty && notUploadedScans.isEmpty
+            ? []
+            : try String.fetchSet(
+                db,
+                CopiedRow.filter(
+                    CopiedRow.CodingKeys.refusedReason != nil
+                        && [SyncTable.recordings.rawValue, SyncTable.scans.rawValue].contains(
+                            CopiedRow.CodingKeys.table)
+                ).select(CopiedRow.CodingKeys.accountID))
+
+        let unsentRecordings = notUploadedRecordings.subtracting(refusedCopies)
+        let blockedRecordings =
+            unsentRecordings.isEmpty
+            ? []
+            : try String.fetchSet(
+                db,
+                RecordingFile.filter(CodingKey.localState == LocalFileState.blockedQuota).select(CodingKey.id))
+        let heldRecordings =
+            held.isEmpty ? [] : try String.fetchSet(db, Recording.filter(keys: held).select(Recording.CodingKeys.id))
         let recordingLeftovers = heldRecordings.union(unsentRecordings.intersection(blockedRecordings))
         if !unsentRecordings.isSubset(of: recordingLeftovers) { return .recordings }
 
-        let unsentScans = try ScanFile.notUploadedIDs(db).subtracting(refusedCopies)
-        let refusedScans = try String.fetchSet(
-            db,
-            ScanFile.filter(ScanFile.CodingKeys.error == ScanFile.storageFullError).select(ScanFile.CodingKeys.scanID))
-        let heldScans = try String.fetchSet(db, ScanRecord.filter(keys: held).select(ScanRecord.CodingKeys.id))
+        let unsentScans = notUploadedScans.subtracting(refusedCopies)
+        let refusedScans =
+            unsentScans.isEmpty
+            ? []
+            : try String.fetchSet(
+                db,
+                ScanFile.filter(ScanFile.CodingKeys.error == ScanFile.storageFullError).select(
+                    ScanFile.CodingKeys.scanID))
+        let heldScans =
+            held.isEmpty ? [] : try String.fetchSet(db, ScanRecord.filter(keys: held).select(ScanRecord.CodingKeys.id))
         let scanLeftovers = heldScans.union(unsentScans.intersection(refusedScans))
         if !unsentScans.isSubset(of: scanLeftovers) { return .scans }
 
-        let waitForHeldRows = try OutboxEntry.edits.fetchAll(db).allSatisfy { edit in
+        let waitForHeldRows = edits.allSatisfy { edit in
             guard edit.op == .upsert else { return false }
             let heldRowID = SyncTable.fileTables.contains(edit.tableName) ? edit.rowID : edit.recordingID
             return heldRowID.map(held.contains) ?? false

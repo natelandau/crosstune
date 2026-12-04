@@ -171,6 +171,7 @@ public final class ShareSheetModel {
         var saved = 0
         var failed = 0
         var refusals: [String] = []
+        let unplayable = await unplayableIndices(files, maxFileBytes: maxFileBytes)
         for (index, file) in files.enumerated() {
             if Task.isCancelled {
                 for unsaved in files[index...] { try? FileManager.default.removeItem(at: unsaved.url) }
@@ -183,7 +184,7 @@ public final class ShareSheetModel {
             }
             // A file that has vanished is a failed save below, not an unplayable one.
             let exists = FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false))
-            if exists, await !AudioFileCheck.isPlayable(file.url) {
+            if exists, unplayable.contains(index) {
                 refusals.append(AudioFileCheck.refused(file.sharedName, AudioFileCheck.Reason.unplayable.message))
                 try? FileManager.default.removeItem(at: file.url)
                 continue
@@ -202,5 +203,24 @@ public final class ShareSheetModel {
             }
         }
         return (saved, refusals, failed)
+    }
+
+    /// The positions in `files` of those that pass the type and size check, exist, and do not
+    /// play. Checked side by side, since each check opens and reads its file.
+    private static func unplayableIndices(_ files: [IncomingFile], maxFileBytes: Int?) async -> Set<Int> {
+        await withTaskGroup(of: Int?.self) { group in
+            for (index, file) in files.enumerated()
+            where AudioFileCheck.reason(type: file.type, bytes: file.bytes, maxFileBytes: maxFileBytes) == nil
+                && FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false))
+            {
+                let url = file.url
+                group.addTask { await AudioFileCheck.isPlayable(url) ? nil : index }
+            }
+            var unplayable = Set<Int>()
+            for await index in group {
+                if let index { unplayable.insert(index) }
+            }
+            return unplayable
+        }
     }
 }

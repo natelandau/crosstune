@@ -186,8 +186,9 @@ extension AccountSession {
         guard deviceCopy === copy, copy.isBound, let device = copy.device, let account = store,
             account.userID == userID
         else { return }
-        if try await CatalogCopy.hasWorkUnderWay(in: account) { throw LeaveError.unsyncedChanges }
-        if try await !CatalogCopy.isSettled(device: device, account: account) {
+        let progress = try await CatalogCopy.progress(device: device, account: account)
+        if progress.hasWorkUnderWay { throw LeaveError.unsyncedChanges }
+        if !progress.isSettled {
             diagnostics.report(CatalogCopy.NotSettled(accountUserID: userID), area: .account)
         }
     }
@@ -273,8 +274,9 @@ extension AccountSession {
             if !copy.isBound {
                 // Already asked, and waiting for the person.
                 guard deviceSignIn == .pulling else { return }
-                let deviceCounts = try await device.contentCounts()
-                let accountCounts = try await account.contentCounts()
+                async let deviceRead = device.contentCounts()
+                async let accountRead = account.contentCounts()
+                let (deviceCounts, accountCounts) = try await (deviceRead, accountRead)
                 guard deviceCopy === copy, !copy.isCancelling else { return }
                 if !deviceCounts.isEmpty, !accountCounts.isEmpty {
                     deviceSignIn = .choosing(device: deviceCounts, account: accountCounts)

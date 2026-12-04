@@ -37,12 +37,19 @@ struct AccountOfferRows: Equatable, Sendable {
     }
 
     nonisolated static func fetch(_ db: Database) throws -> Self {
-        Self(
+        let catalogOfferAnswered = try MetaKey.catalogOfferAnswered.value(in: db, as: Bool.self) ?? false
+        let recordingsReminderAnswered = try MetaKey.recordingsReminderAnswered.value(in: db, as: Bool.self) ?? false
+        // Neither row shows again, so the counts go unread and a write to their tables wakes no
+        // live query.
+        if catalogOfferAnswered, recordingsReminderAnswered {
+            return Self(catalogOfferAnswered: true, recordingsReminderAnswered: true)
+        }
+        return Self(
             tunes: try UserTune.liveCount(db),
             recordings: try Recording.liveCount(db),
-            catalogOfferAnswered: try MetaKey.catalogOfferAnswered.value(in: db, as: Bool.self) ?? false,
+            catalogOfferAnswered: catalogOfferAnswered,
             afterPurchaseDeclinedAt: try MetaKey.afterPurchaseOfferDeclinedAt.value(in: db, as: Int.self),
-            recordingsReminderAnswered: try MetaKey.recordingsReminderAnswered.value(in: db, as: Bool.self) ?? false)
+            recordingsReminderAnswered: recordingsReminderAnswered)
     }
 
     /// The rows' state as the device store changes, nil for an account's store, which offers none.

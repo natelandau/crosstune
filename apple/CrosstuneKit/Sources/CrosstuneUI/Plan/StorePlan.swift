@@ -50,7 +50,15 @@ public enum StorePlan {
     {
         guard !Task.isCancelled else { return }
         do {
-            try await store.write { writer in try DevicePremium.save(premium, writer.db) }
+            try await store.write { writer in
+                // A new check time alone would wake every view that reads the plan for nothing.
+                if let stored = try DevicePremium.current(writer.db), stored.active == premium.active,
+                    stored.expiresAt == premium.expiresAt
+                {
+                    return
+                }
+                try DevicePremium.save(premium, writer.db)
+            }
         } catch {
             diagnostics.report(error, area: .plan)
         }

@@ -106,12 +106,26 @@ public enum CatalogCopy {
         try await tables.copyEvents(ScanView.self)
     }
 
+    /// Where a copy into an account stands, as sign-out weighs it.
+    public struct Progress: Equatable, Sendable {
+        /// See ``hasWorkUnderWay(in:)``.
+        public let hasWorkUnderWay: Bool
+        /// See ``isSettled(device:account:)``.
+        public let isSettled: Bool
+    }
+
     /// Whether the server has accepted everything the copy gave the account's store, so the device
     /// catalog can go. A copied row counts once the server has stored it, or while it holds it back
     /// for the plan, and never while the server refuses it. A copied file counts once uploaded, held
     /// for the plan, or blocked for quota. False until a copy into `account` has copied every live
     /// row.
     public static func isSettled(device: CrosstuneStore, account: CrosstuneStore) async throws -> Bool {
+        try await progress(device: device, account: account).isSettled
+    }
+
+    /// Both ``hasWorkUnderWay(in:)`` and ``isSettled(device:account:)``, reading the account's
+    /// copied rows and outbox once for both.
+    public static func progress(device: CrosstuneStore, account: CrosstuneStore) async throws -> Progress {
         let (boundUser, deviceIDs, isCapturing) = try await device.read { db in
             (
                 try Meta.value(db, .deviceCatalogBoundUser, as: String.self), try liveRowIDs(db),
@@ -119,21 +133,27 @@ public enum CatalogCopy {
                     .fetchCount(db) > 0
             )
         }
-        guard boundUser == account.userID, !isCapturing else { return false }
+        let isBound = boundUser == account.userID && !isCapturing
         return try await account.read { db in
             let copied = try CopiedRow.fetchAll(db)
-            guard deviceIDs.isSubset(of: copied.map(\.deviceID)), copied.allSatisfy({ $0.refusedReason == nil })
-            else { return false }
             let queued = try queuedEntries(db)
-            guard try !hasWorkUnderWay(db, copied: copied, queued: queued) else { return false }
-            for (table, rows) in Dictionary(grouping: copied, by: \.table) {
-                let accepted = try acceptedIDs(db, table: table)
-                for row in rows where queued[StoreWriter.RowKey(table: table, id: row.accountID)] == nil {
-                    guard accepted.contains(row.accountID) else { return false }
-                }
-            }
-            return true
+            let hasWork = try hasWorkUnderWay(db, copied: copied, queued: queued)
+            let isSettled =
+                try isBound && !hasWork && deviceIDs.isSubset(of: copied.map(\.deviceID))
+                && copied.allSatisfy({ $0.refusedReason == nil }) && isAccepted(db, copied: copied, queued: queued)
+            return Progress(hasWorkUnderWay: hasWork, isSettled: isSettled)
         }
+    }
+
+    /// Whether the server has stored every copied row that is not queued to send.
+    private static func isAccepted(
+        _ db: Database, copied: [CopiedRow], queued: [StoreWriter.RowKey: OutboxEntry]
+    ) throws -> Bool {
+        for table in Set(copied.map(\.table)) {
+            let unaccepted = try unacceptedCopiedIDs(db, table: table)
+            if unaccepted.contains(where: { queued[StoreWriter.RowKey(table: table, id: $0)] == nil }) { return false }
+        }
+        return true
     }
 
     /// Whether the account's store still sends or uploads something the copy gave it: a copied row
@@ -219,11 +239,18 @@ public enum CatalogCopy {
         return ids
     }
 
-    /// The rows of `table` the server has stored: those it wrote back with a `server_seq`, and a
-    /// row deleted here before the server took it, which the person no longer wants.
-    private static func acceptedIDs(_ db: Database, table: SyncTable) throws -> Set<String> {
-        let condition = table.isEvent ? "server_seq > 0" : "server_seq > 0 OR deleted_at IS NOT NULL"
-        return try String.fetchSet(db, sql: "SELECT id FROM \(table.rawValue) WHERE \(condition)")
+    /// The account IDs of rows copied into `table` that the server has not stored. A stored row is
+    /// one it wrote back with a `server_seq`, or one deleted here before the server took it, which
+    /// the person no longer wants.
+    private static func unacceptedCopiedIDs(_ db: Database, table: SyncTable) throws -> [String] {
+        let accepted = table.isEvent ? "t.server_seq > 0" : "(t.server_seq > 0 OR t.deleted_at IS NOT NULL)"
+        return try String.fetchAll(
+            db,
+            sql: """
+                SELECT c.account_id FROM copied_rows c
+                LEFT JOIN \(table.rawValue) t ON t.id = c.account_id AND \(accepted)
+                WHERE c.table_name = ? AND t.id IS NULL
+                """, arguments: [table.rawValue])
     }
 
     /// `row` with its ID and every ID it names replaced by the account's ID for a row that took a
@@ -313,7 +340,8 @@ extension CatalogCopy {
             let rows = try await device.read { db in try Record.fetchAll(db) }
             try await account.write { writer in
                 let moved = try CopiedRow.movedIDs(writer.db)
-                for row in rows { try Self.copy(row, with: writer, moved: moved) }
+                var known = try KnownRows(writer.db, table: Record.table)
+                for row in rows { try Self.copy(row, with: writer, moved: moved, known: &known) }
             }
             try afterEachTable(Record.table)
         }
@@ -358,7 +386,8 @@ extension CatalogCopy {
             }
             try await account.write { [copiedFiles] writer in
                 let moved = try CopiedRow.movedIDs(writer.db)
-                for row in rows { try Self.copy(row, with: writer, moved: moved) }
+                var known = try KnownRows(writer.db, table: .recordings)
+                for row in rows { try Self.copy(row, with: writer, moved: moved, known: &known) }
                 // A file row copied for an ID a push result has since moved is left for the next run.
                 for (deviceID, file) in copiedFiles
                 where try (moved[deviceID] ?? deviceID) == file.id && !RecordingFile.exists(writer.db, key: file.id) {
@@ -410,7 +439,8 @@ extension CatalogCopy {
             }
             try await account.write { [copiedFiles] writer in
                 let moved = try CopiedRow.movedIDs(writer.db)
-                for row in rows { try Self.copy(row, with: writer, moved: moved) }
+                var known = try KnownRows(writer.db, table: .scans)
+                for row in rows { try Self.copy(row, with: writer, moved: moved, known: &known) }
                 for (deviceID, file) in copiedFiles
                 where try (moved[deviceID] ?? deviceID) == file.scanID
                     && !ScanFile.exists(writer.db, key: file.scanID)
@@ -425,10 +455,12 @@ extension CatalogCopy {
             let rows = try await device.read { db in try Event.fetchAll(db) }
             try await account.write { writer in
                 let moved = try CopiedRow.movedIDs(writer.db)
-                for deviceRow in rows where try !CopiedRow.exists(writer.db, key: deviceRow.id) {
+                var known = try KnownRows(writer.db, table: Event.table)
+                for deviceRow in rows where !known.copied.contains(deviceRow.id) {
                     let row = try CatalogCopy.mapped(deviceRow, table: Event.table, moved: moved)
                     try CopiedRow(deviceID: deviceRow.id, table: Event.table, accountID: row.id).insert(writer.db)
-                    if try !Event.exists(writer.db, key: row.id) { try writer.record(row) }
+                    known.copied.insert(deviceRow.id)
+                    if known.inAccount.insert(row.id).inserted { try writer.record(row) }
                 }
             }
             try afterEachTable(Event.table)
@@ -438,11 +470,11 @@ extension CatalogCopy {
         /// already holds it as new or newer, so a second run queues nothing. A row this device
         /// deleted after an earlier run copied it is deleted in the account too.
         private static func copy<Record: SyncedRecord>(
-            _ deviceRow: Record, with writer: StoreWriter, moved: [String: String]
+            _ deviceRow: Record, with writer: StoreWriter, moved: [String: String], known: inout KnownRows
         ) throws {
             let row = try CatalogCopy.mapped(deviceRow, table: Record.table, moved: moved)
-            let stored = try Record.fetchOne(writer.db, key: row.id)
-            let isCopied = try CopiedRow.exists(writer.db, key: deviceRow.id)
+            let stored = known.inAccount.contains(row.id) ? try Record.fetchOne(writer.db, key: row.id) : nil
+            let isCopied = known.copied.contains(deviceRow.id)
             if let deletedAt = row.deletedAt {
                 if let stored, stored.deletedAt == nil, isCopied {
                     try writer.tombstone(Record.self, id: row.id, at: deletedAt)
@@ -451,9 +483,25 @@ extension CatalogCopy {
             }
             if !isCopied {
                 try CopiedRow(deviceID: deviceRow.id, table: Record.table, accountID: row.id).insert(writer.db)
+                known.copied.insert(deviceRow.id)
             }
             if let stored, stored.updatedAt >= row.updatedAt { return }
             try writer.put(row, at: row.updatedAt)
+            known.inAccount.insert(row.id)
+        }
+
+        /// The rows of one table a copy's write starts from, read once before its loop rather than
+        /// once per row.
+        struct KnownRows {
+            /// The device IDs the copy has recorded, in any table, since a device ID names one row.
+            var copied: Set<String>
+            /// The IDs the account's table holds.
+            var inAccount: Set<String>
+
+            init(_ db: Database, table: SyncTable) throws {
+                copied = try String.fetchSet(db, sql: "SELECT device_id FROM copied_rows")
+                inAccount = try String.fetchSet(db, sql: "SELECT id FROM \(table.rawValue)")
+            }
         }
 
         /// Copies one file between the stores' folders, and returns false when the device has no
