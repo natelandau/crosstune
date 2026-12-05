@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useId } from 'react'
 import { Capsule } from '../../../ui/Capsule'
 import { IconButton } from '../../../ui/IconButton'
 import {
@@ -33,7 +32,6 @@ export function PeriodHeader({
   onStepYear: (delta: -1 | 1) => void
   onToggleAllTime: () => void
 }) {
-  const yearId = useId()
   const allTime = period.kind === 'all_time'
   const index = allTime ? -1 : overview.years.indexOf(period.year)
   const hasPrevious = index > 0
@@ -45,7 +43,7 @@ export function PeriodHeader({
     recordings: totals.recordings,
   })
   return (
-    <section aria-labelledby={yearId} className="flex flex-col gap-2">
+    <section className="flex flex-col gap-2">
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="t-caption text-secondary">
@@ -58,9 +56,7 @@ export function PeriodHeader({
               aria-disabled={!hasPrevious}
               onPress={() => onStepYear(-1)}
             />
-            <span id={yearId} className="t-timer t-num font-bold">
-              {allTime ? ALL_TIME : period.year}
-            </span>
+            <span className="t-timer t-num font-bold">{allTime ? ALL_TIME : period.year}</span>
             <IconButton
               icon={ChevronRight}
               label={NEXT_YEAR}

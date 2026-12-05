@@ -113,8 +113,9 @@ function Tile({
       // A tile always selects its measure; pressing the selected tile keeps it.
       onChange={onSelect}
       aria-labelledby={[labelId, valueId, text.note ? noteId : null].filter(Boolean).join(' ')}
-      className={`bg-surface flex h-full w-full flex-col gap-1.5 rounded-(--radius) p-3 text-start outline-2 -outline-offset-2 ${PRESS}`}
-      style={{ outlineColor: selected ? color : 'transparent' }}
+      className={`bg-surface flex h-full w-full flex-col gap-1.5 rounded-(--radius) p-3 text-start ${PRESS}`}
+      // The selection ring is an inset shadow, so the outline stays free for the focus ring.
+      style={{ boxShadow: selected ? `inset 0 0 0 2px ${color}` : undefined }}
     >
       <span className="flex min-w-0 items-center gap-2">
         <span

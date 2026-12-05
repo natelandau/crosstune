@@ -18,8 +18,11 @@ export interface StatsCardProps {
   headlineInColor?: boolean
   /** One line under the headline, for its unit or scope. */
   secondary?: ReactNode
-  /** Announces the headline and its line when they change, as a selection in the chart does. */
-  live?: boolean
+  /**
+   * What a screen reader announces when it changes, such as a pressed selection in the chart.
+   * Leave it empty while nothing is pressed, so a hover never announces.
+   */
+  announcement?: string
   /** Spans both columns of a two-column page. */
   wide?: boolean
   /** The card's one chart. */
@@ -39,7 +42,7 @@ export function StatsCard({
   headline,
   headlineInColor = false,
   secondary,
-  live = false,
+  announcement,
   wide = false,
   children,
 }: StatsCardProps) {
@@ -66,7 +69,7 @@ export function StatsCard({
         {controls}
       </div>
       {hasReadout && (
-        <div role={live ? 'status' : undefined}>
+        <div>
           {headline !== undefined && (
             <span
               className="t-screen-title t-num block"
@@ -74,11 +77,16 @@ export function StatsCard({
             >
               {headline}
             </span>
-          )}{' '}
+          )}
           {secondary !== undefined && (
             <span className="t-secondary text-secondary t-num block">{secondary}</span>
           )}
         </div>
+      )}
+      {announcement !== undefined && (
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
       )}
       {children}
     </section>

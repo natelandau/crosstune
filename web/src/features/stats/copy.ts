@@ -395,6 +395,15 @@ export function measureLine(measure: Measure, value: number, scope: string): str
   return `${measureValue(measure, value)} ${measureUnitLine(measure, value, scope)}`
 }
 
+/**
+ * An Over time bar before tracking started, as assistive technology names it: `Mar 2025 ·
+ * Not recorded before Oct 2026`.
+ */
+export function untrackedBarLabel(label: string, trackingStart: string): string {
+  const point = label.length === 4 ? label : monthLabel(label)
+  return `${point}${SUMMARY_SEPARATOR}${notRecordedBefore(trackingStart)}`
+}
+
 /** The Over time chart's name for assistive technology: `Tunes added in 2026`. */
 export function overTimeChartLabel(measure: Measure, scope: string): string {
   return `${MEASURE_LABELS[measure]} ${scope}`

@@ -14,6 +14,7 @@ import {
   CURRENT_YEAR_RANGE,
   MEASURE_LABELS,
   measureLine,
+  measureUnitLine,
   measureValue,
   MONTHS_HEADER,
   NOT_RECORDED_VALUE,
@@ -26,6 +27,7 @@ import {
   sinceLabel,
   summaryLead,
   summarySentence,
+  untrackedBarLabel,
   dayDetail,
   keyCellLabel,
   keyModeCellLabel,
@@ -267,13 +269,33 @@ const overTime = () => page.getByRole('region', { name: MONTHS_HEADER })
 const tile = (label: string) => page.getByRole('button', { name: new RegExp(`^${label} `) })
 const chip = (label: string) => overTime().getByRole('button', { name: label, exact: true })
 
-it('selects a tile’s measure in Over time', async () => {
+it('selects a tile’s measure in Over time, and a new measure starts with no bar selected', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, (db) => addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z'))
   await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'true')
+  const march = () =>
+    overTime().getByRole('button', { name: measureLine('tunes_added', 1, seriesScope('2026-03')) })
+  await march().click()
+  await expect.element(march()).toHaveAttribute('aria-pressed', 'true')
   await tile(MEASURE_LABELS.recordings).click()
   await expect.element(chip(MEASURE_LABELS.recordings)).toHaveAttribute('aria-pressed', 'true')
   await expect.element(tile(MEASURE_LABELS.recordings)).toHaveAttribute('aria-pressed', 'true')
   await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'false')
+  await chip(MEASURE_LABELS.tunes_added).click()
+  await expect.element(march()).toHaveAttribute('aria-pressed', 'false')
+})
+
+it('draws a visible focus ring on a tile and a chip that are not selected', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, (db) => addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z'))
+  for (const control of [tile(MEASURE_LABELS.recordings), chip(MEASURE_LABELS.recordings)]) {
+    await expect.element(control).toBeVisible()
+    // A key press first, so the browser treats the focus as keyboard focus and shows the ring.
+    await userEvent.keyboard('{Tab}')
+    control.element().focus()
+    await expect.element(control).toHaveFocus()
+    const style = getComputedStyle(control.element())
+    expect(style.outlineStyle).not.toBe('none')
+    expect(style.outlineColor).not.toBe('rgba(0, 0, 0, 0)')
+  }
 })
 
 it('shows a selected month against the same month a year before, and clears it on a second press', async () => {
@@ -281,22 +303,35 @@ it('shows a selected month against the same month a year before, and clears it o
     for (let i = 0; i < 7; i++) await addTuneOn(db, `now${i}`, '2026-03-15T12:00:00.000Z')
     for (let i = 0; i < 4; i++) await addTuneOn(db, `before${i}`, '2025-03-15T12:00:00.000Z')
   })
-  const readout = overTime().getByRole('status')
-  const total = measureLine('tunes_added', 7, periodScope({ kind: 'year', year: 2026 }, null, ''))
-  await expect.element(readout).toHaveTextContent(total)
+  const announced = overTime().getByRole('status')
+  const totalLine = overTime().getByText(
+    measureUnitLine('tunes_added', 7, periodScope({ kind: 'year', year: 2026 }, null, '')),
+    { exact: true },
+  )
+  const selectedLine = selectedBarLine(
+    'tunes_added',
+    7,
+    seriesScope('2026-03'),
+    4,
+    seriesScope('2025-03'),
+  )
+  await expect.element(totalLine).toBeVisible()
   const march = overTime().getByRole('button', {
     name: measureLine('tunes_added', 7, seriesScope('2026-03')),
   })
+  // A hover shows the month but announces nothing; only a press does.
+  await march.hover()
+  await expect.element(overTime().getByText(selectedLine, { exact: true })).toBeVisible()
+  await expect.element(announced).toHaveTextContent('')
   await march.click()
   await expect
-    .element(readout)
-    .toHaveTextContent(
-      `${measureValue('tunes_added', 7)} ${selectedBarLine('tunes_added', 7, seriesScope('2026-03'), 4, seriesScope('2025-03'))}`,
-    )
+    .element(announced)
+    .toHaveTextContent(`${measureValue('tunes_added', 7)} ${selectedLine}`)
   await expect.element(march).toHaveAttribute('aria-pressed', 'true')
   await march.click()
   await expect.element(march).toHaveAttribute('aria-pressed', 'false')
-  await expect.element(readout).toHaveTextContent(total)
+  await expect.element(announced).toHaveTextContent('')
+  await expect.element(totalLine).toBeVisible()
 })
 
 it.each([
@@ -339,6 +374,14 @@ it('shows a dash for time playing in a year before tracking started', async () =
       }),
     )
     .toBeVisible()
+  // A month before tracking reads as not recorded, never as 0.
+  await chip(MEASURE_LABELS.time_playing).click()
+  await overTime()
+    .getByRole('button', { name: untrackedBarLabel('2025-03', '2026-10-01') })
+    .click()
+  await expect
+    .element(overTime().getByRole('status'))
+    .toHaveTextContent(`${NOT_RECORDED_VALUE} ${notRecordedBefore('2026-10-01')}`)
 })
 
 it('labels the period above the year: the current year, a past year, and All time', async () => {
@@ -346,11 +389,10 @@ it('labels the period above the year: the current year, a past year, and All tim
     await addTuneOn(db, 't1', '2024-08-20T12:00:00.000Z')
     await addTuneOn(db, 't2', '2025-05-10T12:00:00.000Z')
   })
-  // The header is a region named by its year, or by All time.
-  const header = () => page.getByRole('region', { name: new RegExp(`^(\\d{4}|${ALL_TIME})$`) })
-  await expect.element(header().getByText(CURRENT_YEAR_RANGE, { exact: true })).toBeVisible()
+  await expect.element(page.getByText(CURRENT_YEAR_RANGE, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
-  await expect.element(header().getByText(PAST_YEAR_RANGE, { exact: true })).toBeVisible()
+  await expect.element(page.getByText(PAST_YEAR_RANGE, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: ALL_TIME, exact: true }).click()
-  await expect.element(header().getByText(sinceLabel('2024-08'), { exact: true })).toBeVisible()
+  // The tiles' notes repeat the date in All time; the header's label comes first.
+  await expect.element(page.getByText(sinceLabel('2024-08'), { exact: true }).first()).toBeVisible()
 })

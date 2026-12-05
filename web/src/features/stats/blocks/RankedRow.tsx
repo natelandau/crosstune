@@ -21,6 +21,11 @@ export interface RankedRowProps {
   action?: RankedRowAction
 }
 
+/** The bar's share of the track: 0 to 1, and 0 for a ratio that is not a number, as 0 / 0. */
+function barShare(fraction: number): number {
+  return Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0
+}
+
 /**
  * One row of a ranked section: the leading mark, the name over a bar scaled to the top row, and
  * the value. Render each row of Most played, the breakdowns, Played with, and Places with it, as
@@ -35,7 +40,7 @@ export function RankedRow({ mark, name, value, fraction, barColor, action }: Ran
         <span aria-hidden className="block h-1.5 rounded-(--radius-item)">
           <span
             className="block h-full rounded-(--radius-item)"
-            style={{ width: `${Math.max(0, Math.min(1, fraction)) * 100}%`, background: barColor }}
+            style={{ width: `${barShare(fraction) * 100}%`, background: barColor }}
           />
         </span>
       </span>

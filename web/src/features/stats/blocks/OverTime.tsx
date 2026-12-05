@@ -16,6 +16,7 @@ import {
   periodScope,
   selectedBarLine,
   seriesScope,
+  untrackedBarLabel,
 } from '../copy'
 import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
@@ -35,8 +36,14 @@ interface Slot {
   previous: SeriesPoint | undefined
 }
 
-function valueOf(point: SeriesPoint | undefined, measure: Measure): number {
-  return point ? (measureTotal(point.values, measure) ?? 0) : 0
+/** A point's value, or null for time playing before tracking started or a missing point. */
+function valueOf(point: SeriesPoint | undefined, measure: Measure): number | null {
+  return point ? measureTotal(point.values, measure) : null
+}
+
+interface Readout {
+  headline: string
+  secondary: string
 }
 
 function seriesLabel(label: string): string {
@@ -62,53 +69,74 @@ export function OverTime({
   measure: Measure
   onSelectMeasure: (measure: Measure) => void
 }) {
-  // Kept with its measure, so a measure picked from a tile or a chip starts with no selection.
-  const [selection, setSelection] = useState<{ measure: Measure; label: string } | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  const selected = selection?.measure === measure ? selection.label : null
+  // A new measure, from a tile or a chip, starts with no selection.
+  const [selectionMeasure, setSelectionMeasure] = useState(measure)
+  if (selectionMeasure !== measure) {
+    setSelectionMeasure(measure)
+    setSelected(null)
+    setHovered(null)
+  }
   const color = STATS_COLOR_VALUES[measure]
   const slots: Slot[] = stats.series.map((point, index) => ({
     point,
     previous: stats.previous_series[index],
   }))
   const shown = slots.find((slot) => slot.point.label === (hovered ?? selected))
+  const pressed = slots.find((slot) => slot.point.label === selected)
   const max = Math.max(
     1,
-    ...slots.flatMap((slot) => [valueOf(slot.point, measure), valueOf(slot.previous, measure)]),
+    ...slots.flatMap((slot) => [
+      valueOf(slot.point, measure) ?? 0,
+      valueOf(slot.previous, measure) ?? 0,
+    ]),
   )
+  // Months before tracking have no value, so they stay out of the average.
+  const known = slots.flatMap((slot) => valueOf(slot.point, measure) ?? [])
   const average =
-    slots.length === 0
-      ? 0
-      : slots.reduce((sum, slot) => sum + valueOf(slot.point, measure), 0) / slots.length
+    known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0) / known.length
   const scope = periodScope(stats.period, overview.first_month, today)
   const total = measureTotal(stats.totals, measure)
   const hasPrevious = stats.previous_series.length > 0
 
-  let headline: string
-  let secondary: string
-  if (shown) {
-    const value = valueOf(shown.point, measure)
-    headline = measureValue(measure, value)
-    secondary = shown.previous
-      ? selectedBarLine(
-          measure,
-          value,
-          seriesScope(shown.point.label),
-          valueOf(shown.previous, measure),
-          seriesScope(shown.previous.label),
-        )
-      : measureUnitLine(measure, value, seriesScope(shown.point.label))
-  } else if (total === null) {
-    headline = NOT_RECORDED_VALUE
-    secondary = overview.tracking_start ? notRecordedBefore(overview.tracking_start) : ''
-  } else {
-    headline = measureValue(measure, total)
-    secondary = measureUnitLine(measure, total, scope)
+  const untracked: Readout = {
+    headline: NOT_RECORDED_VALUE,
+    secondary: overview.tracking_start ? notRecordedBefore(overview.tracking_start) : '',
   }
+  const pointReadout = (slot: Slot): Readout => {
+    const value = valueOf(slot.point, measure)
+    if (value === null) return untracked
+    const previous = valueOf(slot.previous, measure)
+    const pointScope = seriesScope(slot.point.label)
+    return {
+      headline: measureValue(measure, value),
+      secondary:
+        slot.previous && previous !== null
+          ? selectedBarLine(measure, value, pointScope, previous, seriesScope(slot.previous.label))
+          : measureUnitLine(measure, value, pointScope),
+    }
+  }
+  const barLabel = (slot: Slot): string => {
+    const value = valueOf(slot.point, measure)
+    if (value === null && overview.tracking_start) {
+      return untrackedBarLabel(slot.point.label, overview.tracking_start)
+    }
+    return measureLine(measure, value ?? 0, seriesScope(slot.point.label))
+  }
+  const readout: Readout = shown
+    ? pointReadout(shown)
+    : total === null
+      ? untracked
+      : {
+          headline: measureValue(measure, total),
+          secondary: measureUnitLine(measure, total, scope),
+        }
+  const pressedReadout = pressed ? pointReadout(pressed) : undefined
 
   const chartWidth = Math.max(1, slots.length) * SLOT_WIDTH
   const barHeight = (value: number) => (value / max) * CHART_HEIGHT
-  const averageY = CHART_HEIGHT - barHeight(average)
+  const averageY = average === null ? null : CHART_HEIGHT - barHeight(average)
   const first = slots[0]?.point.label
   const last = slots[slots.length - 1]?.point.label
 
@@ -118,10 +146,10 @@ export function OverTime({
       color={measure}
       title={MONTHS_HEADER}
       wide
-      headline={headline}
+      headline={readout.headline}
       headlineInColor
-      secondary={secondary}
-      live
+      secondary={readout.secondary}
+      announcement={pressedReadout ? `${pressedReadout.headline} ${pressedReadout.secondary}` : ''}
       controls={
         <div className="flex flex-wrap gap-1">
           {shownMeasures(overview.uses_learning).map((chip) => (
@@ -130,8 +158,12 @@ export function OverTime({
               isSelected={chip === measure}
               // The shown measure stays selected: pressing its chip again keeps it.
               onChange={() => onSelectMeasure(chip)}
-              className={`t-caption hover:bg-tint-subtle relative inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 outline-2 -outline-offset-2 ${PRESS}`}
-              style={{ outlineColor: chip === measure ? STATS_COLOR_VALUES[chip] : 'transparent' }}
+              className={`t-caption text-primary hover:bg-tint-subtle relative inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${PRESS}`}
+              // The selection ring is an inset shadow, so the outline stays free for the focus ring.
+              style={{
+                boxShadow:
+                  chip === measure ? `inset 0 0 0 2px ${STATS_COLOR_VALUES[chip]}` : undefined,
+              }}
             >
               {chip === measure && <TintFill color={STATS_COLOR_VALUES[chip]} />}
               <span className="relative">{MEASURE_LABELS[chip]}</span>
@@ -150,41 +182,46 @@ export function OverTime({
           {slots.map((slot, index) => {
             const x = index * SLOT_WIDTH
             const value = valueOf(slot.point, measure)
+            const previous = valueOf(slot.previous, measure)
             const dimmed = shown !== undefined && shown !== slot
             return (
               <g key={slot.point.label}>
-                {slot.previous && (
+                {previous !== null && (
                   <rect
                     x={x + SLOT_WIDTH * 0.05}
                     width={SLOT_WIDTH * 0.9}
-                    y={CHART_HEIGHT - barHeight(valueOf(slot.previous, measure))}
-                    height={barHeight(valueOf(slot.previous, measure))}
+                    y={CHART_HEIGHT - barHeight(previous)}
+                    height={barHeight(previous)}
                     className="fill-text-tertiary"
                     // Light enough that the period's bars lead; the legend names the year.
                     opacity={0.4}
                   />
                 )}
-                <rect
-                  x={x + (SLOT_WIDTH * (1 - BAR_SHARE)) / 2}
-                  width={SLOT_WIDTH * BAR_SHARE}
-                  y={CHART_HEIGHT - barHeight(value)}
-                  height={barHeight(value)}
-                  style={{ fill: color }}
-                  opacity={dimmed ? 0.35 : 1}
-                />
+                {value !== null && (
+                  <rect
+                    x={x + (SLOT_WIDTH * (1 - BAR_SHARE)) / 2}
+                    width={SLOT_WIDTH * BAR_SHARE}
+                    y={CHART_HEIGHT - barHeight(value)}
+                    height={barHeight(value)}
+                    style={{ fill: color }}
+                    opacity={dimmed ? 0.35 : 1}
+                  />
+                )}
               </g>
             )
           })}
-          <line
-            x1={0}
-            x2={chartWidth}
-            y1={averageY}
-            y2={averageY}
-            strokeWidth={1.5}
-            strokeDasharray="4 3"
-            vectorEffect="non-scaling-stroke"
-            className="stroke-text-tertiary"
-          />
+          {averageY !== null && (
+            <line
+              x1={0}
+              x2={chartWidth}
+              y1={averageY}
+              y2={averageY}
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+              vectorEffect="non-scaling-stroke"
+              className="stroke-text-tertiary"
+            />
+          )}
         </svg>
         <div
           role="group"
@@ -196,14 +233,10 @@ export function OverTime({
               key={slot.point.label}
               isSelected={selected === slot.point.label}
               onChange={(isSelected) => {
-                setSelection(isSelected ? { measure, label: slot.point.label } : null)
+                setSelected(isSelected ? slot.point.label : null)
                 setHovered(null)
               }}
-              aria-label={measureLine(
-                measure,
-                valueOf(slot.point, measure),
-                seriesScope(slot.point.label),
-              )}
+              aria-label={barLabel(slot)}
               onHoverStart={() => setHovered(slot.point.label)}
               className="h-full min-w-0 flex-1 cursor-default rounded-(--radius-item)"
             />
@@ -234,10 +267,15 @@ export function OverTime({
             {stats.period.year - 1}
           </li>
         )}
-        <li className="flex items-center gap-1.5">
-          <span aria-hidden className="border-text-tertiary w-3.5 border-t-[1.5px] border-dashed" />
-          {averageLine(measure, average)}
-        </li>
+        {average !== null && (
+          <li className="flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className="border-text-tertiary w-3.5 border-t-[1.5px] border-dashed"
+            />
+            {averageLine(measure, average)}
+          </li>
+        )}
       </ul>
     </StatsCard>
   )
