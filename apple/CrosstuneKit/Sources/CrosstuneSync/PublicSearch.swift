@@ -1,6 +1,7 @@
 import CrosstuneAPI
 import Foundation
 import OpenAPIRuntime
+import Synchronization
 
 /// Find recordings for a person with no account. It goes to a public route that takes no token
 /// and sends only the search text, providers, country, and a random install ID, so nothing in it
@@ -8,6 +9,8 @@ import OpenAPIRuntime
 public struct PublicSearch: Sendable {
     /// Where the install's random ID is kept.
     public static let installIDKey = "installID"
+    /// Makes the read and the first write one step, so two first searches at once keep one ID.
+    private static let installIDLock = Mutex(())
 
     private let client: Client
     private let installID: @Sendable () -> String
@@ -30,10 +33,12 @@ public struct PublicSearch: Sendable {
     /// The install's random ID, made on first use and kept in `defaults`, so the route can limit
     /// searches per install.
     public static func installID(in defaults: UserDefaults) -> String {
-        if let kept = defaults.string(forKey: installIDKey), UUID(uuidString: kept) != nil { return kept }
-        let made = UUID().uuidString
-        defaults.set(made, forKey: installIDKey)
-        return made
+        installIDLock.withLock { _ in
+            if let kept = defaults.string(forKey: installIDKey), UUID(uuidString: kept) != nil { return kept }
+            let made = UUID().uuidString
+            defaults.set(made, forKey: installIDKey)
+            return made
+        }
     }
 
     /// Searches `providers` for recordings matching `q`. Never throws. Offline only when the device
