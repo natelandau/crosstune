@@ -1,0 +1,87 @@
+{
+  "description": "Across a 30-minute clock change, a play fills its hour to the next local :00 and goes on from the new local time: 01:50 for 40 minutes puts 10 minutes in hour 1 and 30 in hour 2.",
+  "input": {
+    "today": "2026-12-05",
+    "time_zone": "Australia/Lord_Howe",
+    "instruments": [],
+    "tunes": [],
+    "user_tunes": [],
+    "recordings": [],
+    "recording_links": [],
+    "lists": [],
+    "scans": [],
+    "scan_views": [
+      {"id": "v1", "started_at": "2026-10-05T01:00:00.000Z"},
+      {"id": "v2", "started_at": "2026-10-06T01:00:00.000Z"},
+      {"id": "v3", "started_at": "2026-10-07T01:00:00.000Z"},
+      {"id": "v4", "started_at": "2026-10-08T01:00:00.000Z"},
+      {"id": "v5", "started_at": "2026-10-09T01:00:00.000Z"},
+      {"id": "v6", "started_at": "2026-10-10T01:00:00.000Z"}
+    ],
+    "play_events": [
+      {"id": "p1", "started_at": "2026-10-03T15:20:00.000Z", "listened_ms": 2400000, "recording_id": "r1"}
+    ],
+    "practice_sessions": [],
+    "status_changes": [],
+    "places": []
+  },
+  "overview": {
+    "years": [2026],
+    "first_month": "2026-10",
+    "tracking_start": "2026-10-04",
+    "uses_learning": false
+  },
+  "periods": [
+    {
+      "period": {"kind": "year", "year": 2026},
+      "expected": {
+        "period": {"kind": "year", "year": 2026},
+        "start": "2026-01-01",
+        "end": "2026-12-05",
+        "totals": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 2400000},
+        "previous": {"tunes_added": null, "tunes_learned": null, "recordings": null, "time_playing_ms": null},
+        "series": [
+          {"label": "2026-01", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-02", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-03", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-04", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-05", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-06", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-07", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-08", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-09", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-10", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 2400000}},
+          {"label": "2026-11", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
+          {"label": "2026-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
+        ],
+        "previous_series": [],
+        "activity": {
+          "visible": true,
+          "start": "2026-01-01",
+          "end": "2026-12-05",
+          "active_days": 7,
+          "days": [
+            {"date": "2026-10-04", "playing_ms": 2400000, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 2400000, "level": 1},
+            {"date": "2026-10-05", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 1, "weight_ms": 0, "level": 1},
+            {"date": "2026-10-06", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 1, "weight_ms": 0, "level": 1},
+            {"date": "2026-10-07", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 1, "weight_ms": 0, "level": 1},
+            {"date": "2026-10-08", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 1, "weight_ms": 0, "level": 1},
+            {"date": "2026-10-09", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 1, "weight_ms": 0, "level": 1},
+            {"date": "2026-10-10", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 1, "weight_ms": 0, "level": 1}
+          ]
+        },
+        "hours": [
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 600000, 1800000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        ],
+        "busiest_time": {"weekday": 6, "part": "night"},
+        "most_played": []
+      }
+    }
+  ]
+}

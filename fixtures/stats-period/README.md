@@ -15,6 +15,14 @@ A client passes a case only when every output equals its expected value
 exactly. Work out each expected value by hand from the input, never
 from an implementation's output.
 
+Notes for ports:
+
+- Text sorts and ties by Unicode code points, never a locale collator.
+  Swift compares `unicodeScalars` lexicographically and never uses
+  String `<`, which treats canonically equal strings as equal.
+- Instants can carry fractional seconds. Swift parses them with
+  `.withFractionalSeconds`.
+
 Rules the cases pin where the spec leaves a choice:
 
 - Every date is the local date in `time_zone`. An instant near midnight

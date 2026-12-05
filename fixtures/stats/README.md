@@ -34,6 +34,8 @@ Rules the cases pin where the spec leaves a choice:
   modes, so the modes can sum to more than the row. The
   key and mode rarity still reads only the first part's mode.
 - Text sorts and ties by plain code points, never a locale collator.
+  A Swift port compares `unicodeScalars` lexicographically and never
+  uses String `<`, which treats canonically equal strings as equal.
 - Breakdowns and rarities group values the way the catalog filter matches
   them, by the fold in `fixtures/text/README.md`, so case, accents, NFC
   against NFD, and outer whitespace never split a group, and tapping a
@@ -46,5 +48,4 @@ Rules the cases pin where the spec leaves a choice:
   spelling when the mode folds to a known mode, otherwise the spelling
   most tunes use for it across the whole catalog.
 - On this day names tunes by tune ID and recordings by recording ID. A
-  February 29 anchor shows on February 28 only in a year with no February
-  29.
+  February 29 anchor shows on February 28 only in a year with no February 29.
