@@ -81,11 +81,11 @@ files, never here.
 
 ### The system
 
-| Tier       | Holds                                          | Named by                                           |
-| ---------- | ---------------------------------------------- | -------------------------------------------------- |
-| Primitive  | Raw values                                     | Hue and step: `blue-700`, `warm-gray-50`           |
-| Role       | What a component paints with                   | Job: `page-background`, `text-secondary`, `accent` |
-| Data color | Keys, loops, the heatmap, the tuner, waveforms | What it draws, defined from a role or primitive    |
+| Tier       | Holds                                                          | Named by                                           |
+| ---------- | -------------------------------------------------------------- | -------------------------------------------------- |
+| Primitive  | Raw values                                                     | Hue and step: `blue-700`, `warm-gray-50`           |
+| Role       | What a component paints with                                   | Job: `page-background`, `text-secondary`, `accent` |
+| Data color | Keys, loops, the heatmap, stats measures, the tuner, waveforms | What it draws, defined from a role or primitive    |
 
 - No hue in a role name, so a role can point at any hue without a
   rename.
@@ -145,8 +145,8 @@ A role only one platform has is on that platform's page.
 - Never color alone: a state shown in color also shows in shape or
   words. A glyph keeps its own color on a selected row, because the
   color is its meaning.
-- Status, key, loop, and heatmap colors are identical on every
-  platform.
+- Status, key, loop, heatmap, and stats measure colors are identical on
+  every platform.
 
 ### Changing the system
 

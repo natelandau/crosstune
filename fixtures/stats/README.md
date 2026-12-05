@@ -11,8 +11,9 @@ A row may carry a field stats never reads, and a null field may be
 written as `null` or left out; a client reads both spellings the same.
 `expected` is the whole `Stats` the module returns for that input, and a
 client passes a case only when its output equals it exactly.
-`on_this_day` and `rarities` are every anniversary and rarity of today,
-which the period stats' Highlights row draws from.
+`on_this_day` and `rarities` are top-level keys beside `input` and
+`expected`: every anniversary and rarity of today, which the period
+stats' Highlights row draws from.
 
 `Stats` holds the values that are the same in every period: counts and
 breakdowns. The period stats have their own cases and rules in
@@ -43,7 +44,7 @@ Rules the cases pin where the spec leaves a choice:
   A group shows its most common trimmed spelling, ties to the first in
   UTF-16 code unit order, and rows order by that spelling. Rarities count
   groups, so a value another tune holds in another case is not rare.
-- The key grid spells each mode one way in every key: the vocabulary's
+- The key breakdown spells each mode one way in every key: the vocabulary's
   spelling when the mode folds to a known mode, otherwise the spelling
   most tunes use for it across the whole catalog.
 - On this day names tunes by tune ID and recordings by recording ID. A
