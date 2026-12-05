@@ -46,6 +46,8 @@ struct HeatmapCell: Equatable {
 struct HeatmapGrid: View {
     let layout: HeatmapLayout
     let cells: [HeatmapCell?]
+    /// Names the stats `cells` were built from: equal IDs mean equal cells.
+    let cellsID: PeriodStatsID
     let selected: Int?
     let tap: (Int) -> Void
     let hover: (Int?) -> Void
@@ -53,7 +55,7 @@ struct HeatmapGrid: View {
     @State private var size = CGSize.zero
 
     var body: some View {
-        HeatmapCells(layout: layout, cells: cells)
+        HeatmapCells(layout: layout, cells: cells, cellsID: cellsID)
             .equatable()
             .onGeometryChange(for: CGSize.self) {
                 $0.size
@@ -95,15 +97,17 @@ struct HeatmapGrid: View {
     }
 }
 
-/// The cells, equal for equal cells, so a move of the pointer or the ring redraws none of them.
+/// The cells, equal for cells built from the same stats, so a move of the pointer or the ring
+/// redraws none of them.
 private struct HeatmapCells: View, Equatable {
     let layout: HeatmapLayout
     let cells: [HeatmapCell?]
+    let cellsID: PeriodStatsID
 
     @Environment(\.colorScheme) private var scheme
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.layout == rhs.layout && lhs.cells == rhs.cells
+        lhs.layout == rhs.layout && lhs.cellsID == rhs.cellsID
     }
 
     var body: some View {

@@ -8,6 +8,8 @@ struct ActivityYearGrid: View {
     let calendar: ActivityCalendar
     /// One cell per day of `calendar`.
     let dayCells: [HeatmapCell?]
+    /// Names the stats `dayCells` were built from.
+    let cellsID: PeriodStatsID
     let selected: String?
     let tap: (String) -> Void
     let hover: (String?) -> Void
@@ -23,7 +25,8 @@ struct ActivityYearGrid: View {
         VStack(alignment: .leading, spacing: spacing(4)) {
             ActivityWeekLabels(calendar: calendar).equatable()
             HeatmapGrid(
-                layout: layout, cells: cells, selected: selected.flatMap(calendar.index(of:)).map { $0 + lead },
+                layout: layout, cells: cells, cellsID: cellsID,
+                selected: selected.flatMap(calendar.index(of:)).map { $0 + lead },
                 tap: { tap(calendar.days[$0 - lead].date) },
                 hover: { cell in hover(cell.map { calendar.days[$0 - lead].date }) })
         }

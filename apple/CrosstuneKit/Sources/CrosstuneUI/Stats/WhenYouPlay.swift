@@ -11,6 +11,8 @@ struct WhenYouPlayCard: View {
     /// 7 rows, Monday first, of 24 hours, in ms.
     let hours: [[Int]]
     let busiest: PeriodStats.BusiestTime
+    /// Names the stats `hours` come from.
+    let statsID: PeriodStatsID
 
     @State private var selection = ChartSelection<Int>()
     /// The grid's size, which sets each weekday name's row to its row of cells and each hour
@@ -49,6 +51,7 @@ struct WhenYouPlayCard: View {
                                 level: Self.level(values[cell], busiest: busiestMs),
                                 label: values[cell] > 0 ? detail(cell, values: values) : nil)
                         },
+                        cellsID: statsID,
                         selected: selection.tapped,
                         tap: { selection.tap($0) },
                         hover: { selection.hover($0) }

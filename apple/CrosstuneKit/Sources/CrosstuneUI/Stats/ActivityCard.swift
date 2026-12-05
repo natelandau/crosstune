@@ -9,6 +9,8 @@ import SwiftUI
 struct ActivityCard: View {
     let model: StatsModel
     let activity: PeriodStats.Activity
+    /// Names the stats `activity` comes from.
+    let statsID: PeriodStatsID
     let today: String
     /// Month calendars rather than the year grid.
     let compact: Bool
@@ -19,7 +21,7 @@ struct ActivityCard: View {
     private var isAllTime: Bool { model.period == .allTime }
 
     var body: some View {
-        let (calendar, dayCells) = built.value(activity, today: today)
+        let (calendar, dayCells) = built.value(activity, id: statsID, today: today)
         StatsCard(
             StatsCopy.activityHeader, systemImage: "calendar", color: .timePlaying,
             headline: Text(StatsCopy.daysWithMusic(activity.activeDays)).monospacedDigit(),
@@ -28,12 +30,12 @@ struct ActivityCard: View {
             Group {
                 if compact {
                     ActivityMonths(
-                        calendar: calendar, dayCells: dayCells, selected: model.selectedDate, hovered: hovered,
-                        tap: tap, hover: hover)
+                        calendar: calendar, dayCells: dayCells, cellsID: statsID, selected: model.selectedDate,
+                        hovered: hovered, tap: tap, hover: hover)
                 } else {
                     ActivityYearGrid(
-                        calendar: calendar, dayCells: dayCells, selected: model.selectedDate, tap: tap,
-                        hover: hover)
+                        calendar: calendar, dayCells: dayCells, cellsID: statsID, selected: model.selectedDate,
+                        tap: tap, hover: hover)
                 }
             }
             .gridCursor { move($0, in: calendar) }
@@ -101,22 +103,24 @@ struct ActivityCard: View {
     }
 }
 
-/// The calendar and its day cells, built once per activity and day rather than on every move of
-/// the pointer, which redraws the card for its detail line. Each cell's VoiceOver label formats a
+/// The calendar and its day cells, built once per period's stats rather than on every move of the
+/// pointer, which redraws the card for its detail line. Each cell's VoiceOver label formats a
 /// date, so rebuilding them all per move would be wasted work.
 @MainActor
 final class ActivityCalendarCache {
-    private var key: (activity: PeriodStats.Activity, today: String)?
+    private var key: PeriodStatsID?
     private var built: (calendar: ActivityCalendar, dayCells: [HeatmapCell?])?
 
-    /// The calendar of `activity` and one cell per day of it, in the calendar's order.
-    func value(_ activity: PeriodStats.Activity, today: String) -> (ActivityCalendar, [HeatmapCell?]) {
-        if let key, let built, key.activity == activity, key.today == today {
+    /// The calendar of `activity` and one cell per day of it, in the calendar's order. `id` names
+    /// the stats `activity` comes from, and with them the day `today` they were read for.
+    func value(_ activity: PeriodStats.Activity, id: PeriodStatsID, today: String) -> (ActivityCalendar, [HeatmapCell?])
+    {
+        if let built, key == id {
             return (built.calendar, built.dayCells)
         }
         let calendar = ActivityCalendar(activity)
         let dayCells = ActivityCard.cells(calendar.days, leadingBlanks: 0, today: today)
-        key = (activity, today)
+        key = id
         built = (calendar, dayCells)
         return (calendar, dayCells)
     }

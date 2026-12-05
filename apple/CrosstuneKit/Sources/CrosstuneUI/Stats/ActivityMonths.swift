@@ -8,6 +8,8 @@ struct ActivityMonths: View {
     let calendar: ActivityCalendar
     /// One cell per day of `calendar`.
     let dayCells: [HeatmapCell?]
+    /// Names the stats `dayCells` were built from.
+    let cellsID: PeriodStatsID
     let selected: String?
     /// The day under the pointer, so leaving one month clears it only when it is that month's.
     let hovered: String?
@@ -42,7 +44,7 @@ struct ActivityMonths: View {
         let selectedIndex = selected.flatMap { date in month.days.firstIndex { $0.date == date } }
         return HeatmapGrid(
             layout: HeatmapLayout(columns: 7, rows: (cells.count + 6) / 7, gap: 2, byColumns: false),
-            cells: cells, selected: selectedIndex.map { $0 + lead },
+            cells: cells, cellsID: cellsID, selected: selectedIndex.map { $0 + lead },
             tap: { tap(month.days[$0 - lead].date) },
             hover: { cell in
                 if let cell {

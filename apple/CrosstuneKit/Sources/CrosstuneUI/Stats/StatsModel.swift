@@ -443,6 +443,9 @@ public final class StatsModel {
     /// The shown period's stats. Nil until the rows have been read. While a period computes it
     /// keeps the last one shown, so the page never empties between periods.
     public private(set) var periodStats: PeriodStats?
+    /// Names `periodStats`, so a view built from them can tell new stats from the ones it last
+    /// drew without comparing them.
+    private(set) var periodStatsID: PeriodStatsID?
     /// The day selected in Activity, `YYYY-MM-DD`, or nil.
     public var selectedDate: String?
 
@@ -567,13 +570,18 @@ public final class StatsModel {
         guard let view, view.readID == key.read else { return }
         resetCacheIfStale(view)
         if let cached = periodCache.entries[key.period] {
-            periodStats = cached
+            show(cached, read: view.readID)
             return
         }
         let computed = await Self.compute(view.prepared, period: key.period)
         guard view.readID == self.view?.readID else { return }
         periodCache.entries[key.period] = computed
-        if period == key.period { periodStats = computed }
+        if period == key.period { show(computed, read: view.readID) }
+    }
+
+    private func show(_ stats: PeriodStats, read: UUID) {
+        periodStats = stats
+        periodStatsID = PeriodStatsID(read: read, period: stats.period)
     }
 
     @concurrent private nonisolated static func compute(_ prepared: PreparedStatsInput, period: Period) async
@@ -601,6 +609,12 @@ public final class StatsModel {
 private struct ReadKey: Equatable, Sendable {
     var read: UUID?
     var isHeld: Bool
+}
+
+/// Names one period's stats computed from one read of the rows.
+struct PeriodStatsID: Hashable, Sendable {
+    let read: UUID
+    let period: Period
 }
 
 /// The rows read and the period shown, which together decide the period stats on screen.

@@ -14,25 +14,11 @@ struct StatTiles: View {
     @ScaledMetric(relativeTo: .body) private var tileMinWidth: CGFloat = 150
 
     var body: some View {
-        let measures = model.measures
-        ViewThatFits(in: .horizontal) {
-            // Each tile fills its row's height, so tiles with and without a note stay level.
-            HStack(alignment: .top, spacing: spacing(12)) {
-                ForEach(measures, id: \.self) { measure in
-                    tile(measure).frame(minWidth: tileMinWidth)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Grid(horizontalSpacing: spacing(12), verticalSpacing: spacing(12)) {
-                ForEach(Array(stride(from: 0, to: measures.count, by: 2)), id: \.self) { start in
-                    GridRow(alignment: .top) {
-                        ForEach(measures[start..<min(start + 2, measures.count)], id: \.self) { measure in
-                            tile(measure)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+        // Each tile fills its row's height, so tiles with and without a note stay level.
+        CardRowsLayout(
+            horizontalSpacing: spacing(12), verticalSpacing: spacing(12), oneRowMinimumWidth: tileMinWidth
+        ) {
+            ForEach(model.measures, id: \.self) { tile($0) }
         }
         .statsDrawsInWhenShown()
     }

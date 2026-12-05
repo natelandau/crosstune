@@ -185,8 +185,8 @@ struct StatsDocument: View {
     /// columns does not draw in again.
     @State private var drawIn = StatsDrawIn()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The width the page lays its cards out in, which picks one or two columns.
-    @State private var width: CGFloat = 0
+    /// The columns the cards after Activity sit in, from the width the page lays its cards out in.
+    @State private var columnCount = 1
     /// The narrowest a card's column may be before the cards stack in one column.
     @ScaledMetric(relativeTo: .body) private var minimumColumnWidth = PageStyle.cardColumnMinWidth
 
@@ -199,11 +199,13 @@ struct StatsDocument: View {
     /// A page too narrow for two columns, where Highlights scroll and Activity shows months. By
     /// width, so a regular-width split view's narrow detail column or a Mac sheet reads the same
     /// as an iPhone.
-    private var compact: Bool {
-        Self.columnCount(width: width, minimumColumnWidth: minimumColumnWidth, spacing: spacing(16)) == 1
-    }
+    private var compact: Bool { columnCount == 1 }
+
+    private var columnSpacing: CGFloat { spacing(16) }
 
     var body: some View {
+        let minimumColumnWidth = self.minimumColumnWidth
+        let columnSpacing = self.columnSpacing
         VStack(alignment: .leading, spacing: PageStyle.sectionGap) {
             if headsItself {
                 Text(StatsCopy.title)
@@ -211,20 +213,20 @@ struct StatsDocument: View {
                     .tracking(PageStyle.pageTitleTracking)
                     .accessibilityAddTraits(.isHeader)
             }
-            if let periodStats = model.periodStats {
+            if let periodStats = model.periodStats, let periodStatsID = model.periodStatsID {
                 PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
                     .drawsIn(.tiles, state: $drawIn, reduceMotion: reduceMotion)
                 OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
                     .drawsIn(.overTime, state: $drawIn, reduceMotion: reduceMotion)
-                sections(StatsSection.shown(periodStats, catalog: view.stats), stats: periodStats)
+                sections(StatsSection.shown(periodStats, catalog: view.stats), stats: periodStats, id: periodStatsID)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
+        .onGeometryChange(for: Int.self) {
+            Self.columnCount(width: $0.size.width, minimumColumnWidth: minimumColumnWidth, spacing: columnSpacing)
         } action: {
-            width = $0
+            columnCount = $0
         }
     }
 
@@ -235,43 +237,36 @@ struct StatsDocument: View {
         width >= minimumColumnWidth * 2 + spacing ? 2 : 1
     }
 
-    @ViewBuilder private func sections(_ shown: [StatsSection], stats: PeriodStats) -> some View {
-        let columnSpacing = spacing(16)
-        if Self.columnCount(width: width, minimumColumnWidth: minimumColumnWidth, spacing: columnSpacing) == 1 {
-            ForEach(shown, id: \.self) { drawnSection($0, stats: stats) }
+    @ViewBuilder private func sections(_ shown: [StatsSection], stats: PeriodStats, id: PeriodStatsID) -> some View {
+        if compact {
+            ForEach(shown, id: \.self) { drawnSection($0, stats: stats, id: id) }
         } else {
             let spanning = shown.filter(\.spansColumns)
             let paired = shown.filter { !$0.spansColumns }
-            ForEach(spanning, id: \.self) { drawnSection($0, stats: stats) }
-            Grid(alignment: .topLeading, horizontalSpacing: columnSpacing, verticalSpacing: PageStyle.sectionGap) {
-                ForEach(Array(stride(from: 0, to: paired.count, by: 2)), id: \.self) { start in
-                    GridRow {
-                        ForEach(paired[start..<min(start + 2, paired.count)], id: \.self) {
-                            drawnSection($0, stats: stats)
-                        }
-                    }
-                }
+            ForEach(spanning, id: \.self) { drawnSection($0, stats: stats, id: id) }
+            CardRowsLayout(horizontalSpacing: columnSpacing, verticalSpacing: PageStyle.sectionGap) {
+                ForEach(paired, id: \.self) { drawnSection($0, stats: stats, id: id) }
             }
             // Each card fills its row's height, so the two cards of a row line up.
             .environment(\.statsCardFillsRow, true)
         }
     }
 
-    private func drawnSection(_ section: StatsSection, stats: PeriodStats) -> some View {
-        self.section(section, stats: stats)
+    private func drawnSection(_ section: StatsSection, stats: PeriodStats, id: PeriodStatsID) -> some View {
+        self.section(section, stats: stats, id: id)
             .drawsIn(.section(section), state: $drawIn, reduceMotion: reduceMotion)
     }
 
-    @ViewBuilder private func section(_ section: StatsSection, stats: PeriodStats) -> some View {
+    @ViewBuilder private func section(_ section: StatsSection, stats: PeriodStats, id: PeriodStatsID) -> some View {
         let breakdowns = view.stats.breakdowns
         switch section {
         case .highlights:
             HighlightsRow(model: model, view: view, stats: stats, compact: compact)
         case .activity:
-            ActivityCard(model: model, activity: stats.activity, today: view.today, compact: compact)
+            ActivityCard(model: model, activity: stats.activity, statsID: id, today: view.today, compact: compact)
         case .whenYouPlay:
             if let hours = stats.hours, let busiest = stats.busiestTime {
-                WhenYouPlayCard(hours: hours, busiest: busiest)
+                WhenYouPlayCard(hours: hours, busiest: busiest, statsID: id)
                     // A new period starts with no hour selected.
                     .id(stats.period)
             }

@@ -94,22 +94,23 @@ struct OverTimeChart: View {
 
     private var measure: StatsMeasure { model.measure }
     private var color: Color { Palette.stats(measure.color, scheme: scheme) }
-    private var points: [OverTimePoint] { OverTimePoint.points(stats, measure: measure) }
     private var selected: String? { selection.shown }
-    private var selectedPoint: OverTimePoint? { selected.flatMap { label in points.first { $0.label == label } } }
 
     var body: some View {
+        let points = OverTimePoint.points(stats, measure: measure)
+        let selectedPoint = selected.flatMap { label in points.first { $0.label == label } }
         StatsCard(
-            StatsCopy.monthsHeader, systemImage: "chart.bar.fill", color: measure.color, headline: headline,
+            StatsCopy.monthsHeader, systemImage: "chart.bar.fill", color: measure.color,
+            headline: headline(selectedPoint),
             // One number that counts to the period's total or the selected bar's value, so
             // selecting a bar updates it in place.
-            headlineCount: Double(selectedPoint?.value ?? headlineValue ?? 0), line: line
+            headlineCount: Double(selectedPoint?.value ?? headlineValue ?? 0), line: line(selectedPoint)
         ) {
             chips
         } content: {
             VStack(alignment: .leading, spacing: spacing(8)) {
-                chart.statsDrawsInWhenShown()
-                legend
+                chart(points).statsDrawsInWhenShown()
+                legend(points)
             }
         }
         .onChange(of: stats.period) { selection.clear() }
@@ -122,7 +123,7 @@ struct OverTimeChart: View {
         measure.value(stats.totals).map { drawn ? $0 : 0 }
     }
 
-    private var headline: Text {
+    private func headline(_ selectedPoint: OverTimePoint?) -> Text {
         let value: String =
             if let selectedPoint {
                 StatsCopy.measureValue(measure, selectedPoint.value)
@@ -132,7 +133,7 @@ struct OverTimeChart: View {
         return Text(value).foregroundStyle(color).monospacedDigit()
     }
 
-    private var line: String {
+    private func line(_ selectedPoint: OverTimePoint?) -> String {
         guard let point = selectedPoint else {
             let scope = StatsCopy.periodScope(stats.period, today: today, firstMonth: overview.firstMonth)
             return StatsCopy.measureUnitLine(measure, measure.value(stats.totals) ?? 0, scope: scope)
@@ -170,8 +171,7 @@ struct OverTimeChart: View {
         .scrollIndicators(.hidden)
     }
 
-    private var chart: some View {
-        let points = points
+    private func chart(_ points: [OverTimePoint]) -> some View {
         let average = OverTimePoint.average(points)
         let highest = points.flatMap { [$0.value, $0.previous ?? 0] }.max() ?? 0
         // The bars and the average grow from the baseline as the card draws in.
@@ -233,12 +233,13 @@ struct OverTimeChart: View {
                         }
                     )
                     .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let location):
-                            selection.hover(Self.label(at: location, proxy: proxy, in: geometry))
-                        case .ended:
-                            selection.hover(nil)
-                        }
+                        let label: String? =
+                            switch phase {
+                            case .active(let location): Self.label(at: location, proxy: proxy, in: geometry)
+                            case .ended: nil
+                            }
+                        // Each move of the pointer reports, but only a new bar redraws the card.
+                        if label != selection.hovered { selection.hover(label) }
                     }
                     .accessibilityHidden(true)
             }
@@ -255,7 +256,7 @@ struct OverTimeChart: View {
     private var measureName: String { StatsCopy.measureLabel(measure) }
 
     /// The two years the bars compare, only when the period holds the year before's bars.
-    @ViewBuilder private var legend: some View {
+    @ViewBuilder private func legend(_ points: [OverTimePoint]) -> some View {
         if case .year(let year) = stats.period, points.contains(where: { $0.previous != nil }) {
             HStack(spacing: spacing(16)) {
                 legendItem(String(year), color: color)
