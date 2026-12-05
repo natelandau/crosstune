@@ -1,13 +1,5 @@
 import { CalendarDays } from 'lucide-react'
-import {
-  useId,
-  useMemo,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react'
+import { useId, useMemo, type ReactNode } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { addDays, addMonths, daysSinceEpoch, monthEnd, monthsBetween, weekday } from '../calendar'
 import {
@@ -19,7 +11,12 @@ import {
   weekMonthLabels,
 } from '../copy'
 import type { Activity as ActivityData, ActivityDay, Level } from '../types'
-import { useHeatmapCursor, WEEK_COLUMN_STEPS, WEEK_ROW_STEPS } from '../useHeatmapCursor'
+import {
+  useHeatmapCursor,
+  useHeatmapGrid,
+  WEEK_COLUMN_STEPS,
+  WEEK_ROW_STEPS,
+} from '../useHeatmapCursor'
 import { StatsCard } from './StatsCard'
 import { HEAT_FILLS, heatEdge } from './heat'
 
@@ -70,7 +67,6 @@ export function Activity({
   onSelectDate: (date: string) => void
 }) {
   const calendars = useFrame() === 'phone'
-  const [hovered, setHovered] = useState<string | null>(null)
   const idPrefix = useId()
   const { start, end } = activity
 
@@ -107,30 +103,17 @@ export function Activity({
 
   const detailOf = (date: string) =>
     activityDayDetail(span.byDate.get(date) ?? emptyDay(date), today)
+  // A day after the period's last answers neither a press nor a hover.
+  const { hovered, gridProps } = useHeatmapGrid(
+    cursor,
+    (date) => (date <= end ? date : null),
+    indexOf,
+  )
   const shown = hovered ?? selectedDate
-  const dateAt = (event: SyntheticEvent) => {
-    const date = (event.target as HTMLElement).closest<HTMLElement>('[data-date]')?.dataset.date
-    return date && date <= end ? date : null
-  }
-  const press = (event: SyntheticEvent) => {
-    const date = dateAt(event)
-    if (date) cursor.choose(indexOf(date))
-  }
-  const point = (event: PointerEvent) => {
-    // A scroll moves the cells under a still pointer and the browser reports a move with no
-    // distance; that is not the musician pointing at a day.
-    if (event.movementX !== 0 || event.movementY !== 0) setHovered(dateAt(event))
-  }
-  const move = (event: KeyboardEvent) => {
-    if (cursor.move(event.key)) {
-      event.preventDefault()
-      setHovered(null)
-    }
-  }
   const cell = (entry: CalendarDay) => (
     <div
       key={entry.date}
-      data-date={entry.date}
+      data-cell={entry.date}
       role={entry.day ? 'img' : undefined}
       aria-label={entry.day ? entry.label : undefined}
       aria-hidden={entry.day ? undefined : true}
@@ -159,10 +142,7 @@ export function Activity({
         aria-label={ACTIVITY_HEADER}
         tabIndex={0}
         className="rounded-(--radius-item)"
-        onClick={press}
-        onPointerMove={point}
-        onPointerLeave={() => setHovered(null)}
-        onKeyDown={move}
+        {...gridProps}
       >
         {calendars ? (
           <div className="grid grid-cols-3 gap-x-3 gap-y-3.5">

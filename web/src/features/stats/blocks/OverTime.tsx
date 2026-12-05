@@ -8,13 +8,13 @@ import {
   measureLine,
   measureUnitLine,
   measureValue,
-  monthLabel,
   MONTHS_HEADER,
   NOT_RECORDED_VALUE,
   notRecordedBefore,
   overTimeChartLabel,
   periodScope,
   selectedBarLine,
+  seriesPointLabel,
   seriesScope,
   untrackedBarLabel,
 } from '../copy'
@@ -46,10 +46,6 @@ function valueOf(point: SeriesPoint | undefined, measure: Measure): number | nul
 interface Readout {
   headline: string
   secondary: string
-}
-
-function seriesLabel(label: string): string {
-  return label.length === 4 ? label : monthLabel(label)
 }
 
 /**
@@ -208,8 +204,8 @@ export function OverTime({
       </div>
       {first && last && (
         <div aria-hidden className="t-caption text-secondary t-num flex justify-between">
-          <span>{seriesLabel(first)}</span>
-          <span>{seriesLabel(last)}</span>
+          <span>{seriesPointLabel(first)}</span>
+          <span>{seriesPointLabel(last)}</span>
         </div>
       )}
       <ul className="t-caption text-secondary t-num flex flex-wrap items-center gap-x-4 gap-y-1">

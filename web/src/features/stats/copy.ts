@@ -309,9 +309,17 @@ export function summaryLead(period: Period, firstMonth: string | null, today: st
   return capitalize(periodScope(period, firstMonth, today))
 }
 
+/**
+ * An Over time point's label as the page shows it: `Mar 2026` for a month (`YYYY-MM`), `2025`
+ * for a year.
+ */
+export function seriesPointLabel(label: string): string {
+  return label.length === 4 ? label : monthLabel(label)
+}
+
 /** The scope of one Over time bar: `in Mar 2026` for a month, `in 2025` for a year. */
 export function seriesScope(label: string): string {
-  return `in ${label.length === 4 ? label : monthLabel(label)}`
+  return `in ${seriesPointLabel(label)}`
 }
 
 /** A measure's unit, singular at one: `tunes added`, `recordings made`. */
@@ -355,8 +363,7 @@ export function measureLine(measure: Measure, value: number, scope: string): str
  * Not recorded before Oct 2026`.
  */
 export function untrackedBarLabel(label: string, trackingStart: string): string {
-  const point = label.length === 4 ? label : monthLabel(label)
-  return `${point}${SUMMARY_SEPARATOR}${notRecordedBefore(trackingStart)}`
+  return `${seriesPointLabel(label)}${SUMMARY_SEPARATOR}${notRecordedBefore(trackingStart)}`
 }
 
 /** The Over time chart's name for assistive technology: `Tunes added in 2026`. */

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { clamp } from '../../math'
 
 /** How far each arrow key moves the cursor, in cells of the grid's reading order. */
@@ -77,4 +77,58 @@ export function useHeatmapCursor(
     if (index >= 0 && index <= last) set(index)
   }
   return { chosen, choose, move }
+}
+
+/** The handlers a heatmap grid element takes. */
+interface HeatmapGridHandlers {
+  onClick(event: SyntheticEvent): void
+  onPointerMove(event: PointerEvent): void
+  onPointerLeave(): void
+  onKeyDown(event: KeyboardEvent): void
+}
+
+interface HeatmapGrid<Cell> {
+  /** The cell under the pointer, or null. */
+  hovered: Cell | null
+  /** Spread on the grid element. */
+  gridProps: HeatmapGridHandlers
+}
+
+/**
+ * Wires a one-tab-stop heatmap grid to its cursor: a press chooses the cell under it, the pointer
+ * shows the cell it is over, and the arrow keys move the cursor and drop the hover. Use it on the
+ * element that holds the cells, each marked with `data-cell`. `cellOf` reads a cell from its
+ * `data-cell` value, null for one that is shown but never chosen; `indexOf` is its cursor index.
+ */
+export function useHeatmapGrid<Cell>(
+  cursor: HeatmapCursor,
+  cellOf: (value: string) => Cell | null,
+  indexOf: (cell: Cell) => number,
+): HeatmapGrid<Cell> {
+  const [hovered, setHovered] = useState<Cell | null>(null)
+  const cellAt = (event: SyntheticEvent) => {
+    const value = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]')?.dataset.cell
+    return value === undefined ? null : cellOf(value)
+  }
+  return {
+    hovered,
+    gridProps: {
+      onClick: (event) => {
+        const cell = cellAt(event)
+        if (cell !== null) cursor.choose(indexOf(cell))
+      },
+      onPointerMove: (event) => {
+        // A scroll moves the cells under a still pointer and the browser reports a move with no
+        // distance; that is not the musician pointing at a cell.
+        if (event.movementX !== 0 || event.movementY !== 0) setHovered(cellAt(event))
+      },
+      onPointerLeave: () => setHovered(null),
+      onKeyDown: (event) => {
+        if (cursor.move(event.key)) {
+          event.preventDefault()
+          setHovered(null)
+        }
+      },
+    },
+  }
 }

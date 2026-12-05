@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react'
-import { useState, type KeyboardEvent, type PointerEvent, type SyntheticEvent } from 'react'
+import { useState } from 'react'
 import {
   busiestTimeHeadline,
   hourCellDetail,
@@ -8,7 +8,7 @@ import {
   weekdayShortName,
 } from '../copy'
 import type { BusiestTime, Level } from '../types'
-import { rowSteps, useHeatmapCursor } from '../useHeatmapCursor'
+import { rowSteps, useHeatmapCursor, useHeatmapGrid } from '../useHeatmapCursor'
 import { HEAT_FILLS, heatEdge } from './heat'
 import { StatsCard } from './StatsCard'
 
@@ -35,7 +35,6 @@ function levelOf(ms: number, max: number): Level {
 export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: BusiestTime }) {
   const cells = hours.flat()
   const max = Math.max(0, ...cells)
-  const [hovered, setHovered] = useState<number | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
   const cursor = useHeatmapCursor(cells.length, {
     steps: rowSteps(HOURS),
@@ -46,26 +45,8 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
   })
   const detailOf = (index: number) =>
     hourCellDetail(Math.floor(index / HOURS), index % HOURS, cells[index] ?? 0)
+  const { hovered, gridProps } = useHeatmapGrid(cursor, Number, (index) => index)
   const shown = hovered ?? selected
-
-  const cellAt = (event: SyntheticEvent) => {
-    const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]')?.dataset.cell
-    return cell === undefined ? null : Number(cell)
-  }
-  const press = (event: SyntheticEvent) => {
-    const index = cellAt(event)
-    if (index !== null) cursor.choose(index)
-  }
-  const point = (event: PointerEvent) => {
-    // A scroll reports a move with no distance under a still pointer; that is not pointing.
-    if (event.movementX !== 0 || event.movementY !== 0) setHovered(cellAt(event))
-  }
-  const move = (event: KeyboardEvent) => {
-    if (cursor.move(event.key)) {
-      event.preventDefault()
-      setHovered(null)
-    }
-  }
 
   return (
     <StatsCard
@@ -81,10 +62,7 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
         aria-label={WHEN_YOU_PLAY_HEADER}
         tabIndex={0}
         className="flex flex-col gap-0.5 rounded-(--radius-item)"
-        onClick={press}
-        onPointerMove={point}
-        onPointerLeave={() => setHovered(null)}
-        onKeyDown={move}
+        {...gridProps}
       >
         {hours.map((row, weekday) => (
           <div key={weekday} className="flex items-center gap-0.5">
