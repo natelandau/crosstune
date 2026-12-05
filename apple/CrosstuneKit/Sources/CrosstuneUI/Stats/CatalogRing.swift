@@ -1,0 +1,118 @@
+import CrosstuneCommands
+import CrosstuneDesign
+import CrosstuneVocabulary
+import SwiftUI
+
+/// Today's catalog in every period: a ring of the three statuses with the total in its center, a
+/// legend row per status that opens the Catalog filtered to it, and one line of the other counts.
+/// Always shown, at zero too.
+struct CatalogCard: View {
+    let counts: Stats.Counts
+    /// Nil where values only read, as in the Mac Settings window.
+    let open: CatalogTapThrough?
+
+    @Environment(\.spacing) private var spacing
+
+    var body: some View {
+        let byStatus = StatusBar.byStatus(counts)
+        StatsCard(StatsCopy.catalogHeader, systemImage: "books.vertical", color: .tunesLearned, line: StatsCopy.today) {
+            VStack(alignment: .leading, spacing: spacing(12)) {
+                HStack(spacing: spacing(20)) {
+                    CatalogRing(byStatus: byStatus, total: counts.tunes)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Vocabulary.statuses, id: \.self) { status in
+                            legendRow(status, count: byStatus[status] ?? 0)
+                        }
+                    }
+                }
+                if let line = StatsCopy.catalogCountsLine(counts) {
+                    Text(line)
+                        .font(PageStyle.secondary)
+                        .monospacedDigit()
+                        .foregroundStyle(.textSecondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func legendRow(_ status: String, count: Int) -> some View {
+        let row = HStack(spacing: spacing(8)) {
+            // The word beside it names the status.
+            StatusGlyph(status)
+                .accessibilityHidden(true)
+            Text(StatusStyle.label(status))
+                .foregroundStyle(.textPrimary)
+            Spacer(minLength: spacing(8))
+            Text(groupedThousands(count))
+                .monospacedDigit()
+                .foregroundStyle(.textSecondary)
+        }
+        .font(PageStyle.body)
+        .frame(minHeight: PageStyle.minTarget)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(StatsCopy.valueLabel(StatusStyle.label(status), count))
+        if let open {
+            Button {
+                open(status: status)
+            } label: {
+                row
+            }
+            .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
+        } else {
+            row
+        }
+    }
+}
+
+/// The ring of the three statuses, one arc per status clockwise from the top, each as long as its
+/// share of the catalog, with the total in its center.
+private struct CatalogRing: View {
+    let byStatus: [String: Int]
+    let total: Int
+
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 112
+    @ScaledMetric(relativeTo: .body) private var stroke: CGFloat = 12
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Palette.field, lineWidth: stroke)
+            ForEach(Self.arcs(byStatus), id: \.status) { arc in
+                Circle()
+                    .trim(from: arc.start, to: arc.end)
+                    .stroke(StatusBar.color(arc.status), style: StrokeStyle(lineWidth: stroke))
+                    .rotationEffect(.degrees(-90))
+            }
+            VStack(spacing: 0) {
+                Text(groupedThousands(total))
+                    .font(.platform(.title2, mac: .readout).weight(.semibold))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text(StatsCopy.tunesLabel)
+                    .font(PageStyle.secondary)
+                    .foregroundStyle(.textSecondary)
+            }
+            .padding(stroke)
+        }
+        .frame(width: side, height: side)
+        .padding(stroke / 2)
+        // The legend says each count, so the ring reads only its total.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(StatsCopy.countTunes(total))
+    }
+
+    /// Each status's arc as fractions of the circle, in the vocabulary's order. A status with no
+    /// tunes has no arc.
+    private static func arcs(_ byStatus: [String: Int]) -> [(status: String, start: Double, end: Double)] {
+        let segments = StatusBar.segments(byStatus)
+        let total = segments.reduce(0) { $0 + $1.count }
+        var start = 0.0
+        return segments.map { segment in
+            let end = start + Double(segment.count) / Double(total)
+            defer { start = end }
+            return (segment.status, start, end)
+        }
+    }
+}

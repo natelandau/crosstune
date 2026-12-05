@@ -6,11 +6,15 @@ import Foundation
 public enum StatsCopy {
     nonisolated public static let title = "Stats"
 
-    nonisolated public static let countsHeader = "Catalog"
+    nonisolated public static let catalogHeader = "Catalog"
     nonisolated public static let monthsHeader = "Over time"
     nonisolated public static let highlightsHeader = "Highlights"
     nonisolated public static let activityHeader = "Activity"
     nonisolated public static let whenYouPlayHeader = "When you play"
+    nonisolated public static let mostPlayedHeader = "Most played"
+    nonisolated public static let keysHeader = "Keys"
+    nonisolated public static let playedWithHeader = "Played with"
+    nonisolated public static let placesHeader = "Places"
 
     nonisolated public static let tunesLabel = "Tunes"
     nonisolated public static let listsLabel = "Lists"
@@ -20,19 +24,23 @@ public enum StatsCopy {
     nonisolated public static let tunesAddedLabel = "Tunes added"
     /// The period that covers every year with data.
     nonisolated public static let allTime = "All time"
-    /// Names the key grid for assistive technology.
-    nonisolated public static let keyGridCaption = "Tunes by key and mode"
-
-    /// Column headings for the key grid, short enough to sit side by side at phone width.
-    nonisolated public static let modeColumns = [
-        "major": "Maj", "minor": "Min", "dorian": "Dor", "mixolydian": "Mix", "modal": "Modal", "other": "Other",
-    ]
+    /// Opens a breakdown past its first rows.
+    nonisolated public static let showAll = "Show all"
+    /// Closes an opened breakdown back to its first rows.
+    nonisolated public static let showLess = "Show less"
+    /// The scope line of the cards that describe today's catalog in every period.
+    nonisolated public static let today = "Today"
+    nonisolated public static let mostPlayedLine = "Time playing your recordings of each tune"
+    nonisolated public static let playedWithLine = "People on your recordings"
+    nonisolated public static let placesLine = "Where your recordings were made"
+    /// A place known only by its coordinates.
+    nonisolated public static let unnamedPlace = "Unnamed place"
 
     nonisolated static func count(_ n: Int, _ one: String, _ many: String) -> String {
         "\(groupedThousands(n)) \(n == 1 ? one : many)"
     }
 
-    nonisolated private static func countTunes(_ n: Int) -> String { count(n, "tune", "tunes") }
+    nonisolated static func countTunes(_ n: Int) -> String { count(n, "tune", "tunes") }
     nonisolated static func countRecordings(_ n: Int) -> String { count(n, "recording", "recordings") }
     nonisolated private static func countScans(_ n: Int) -> String { count(n, "scan", "scans") }
 
@@ -46,29 +54,52 @@ public enum StatsCopy {
         .joined(separator: " · ")
     }
 
-    /// The button that opens a breakdown past its first rows: `Show all 12`.
-    nonisolated public static func showAll(_ count: Int) -> String {
-        "Show all \(groupedThousands(count))"
-    }
-
-    /// The quiet line under the counts, shown only when some tunes are archived.
+    /// The Catalog card's archived part, shown only when some tunes are archived.
     nonisolated public static func archivedLine(_ n: Int) -> String {
         "\(count(n, "archived tune", "archived tunes")), not counted above"
     }
 
-    /// The counts block's scans line, shown only when there are any: `86 scans across 41 tunes`.
+    /// The Catalog card's scans part, shown only when there are any: `86 scans across 41 tunes`.
     nonisolated public static func scansLine(scans: Int, tunes: Int) -> String {
         "\(countScans(scans)) across \(countTunes(tunes))"
     }
 
-    /// A key's total in the key grid, as assistive technology reads its control.
-    nonisolated public static func keyCellLabel(_ key: String, _ n: Int) -> String {
-        "\(key), \(countTunes(n))"
+    /// The Catalog card's line under its legend: lists, links, scans across tunes, and archived
+    /// tunes, each only when nonzero. Nil when every one is zero.
+    nonisolated public static func catalogCountsLine(_ counts: Stats.Counts) -> String? {
+        let parts = [
+            counts.lists > 0 ? "\(listsLabel) \(groupedThousands(counts.lists))" : nil,
+            counts.links > 0 ? "\(linksLabel) \(groupedThousands(counts.links))" : nil,
+            counts.scans > 0 ? scansLine(scans: counts.scans, tunes: counts.scanTunes) : nil,
+            counts.archived > 0 ? archivedLine(counts.archived) : nil,
+        ]
+        .compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// One key and mode cell of the key grid.
-    nonisolated public static func keyModeCellLabel(_ key: String, _ mode: String, _ n: Int) -> String {
-        "\(key) \(mode), \(countTunes(n))"
+    /// A breakdown row as assistive technology reads it: `Irish, 3 tunes`.
+    nonisolated public static func valueLabel(_ value: String, _ n: Int) -> String {
+        "\(value), \(countTunes(n))"
+    }
+
+    /// The Keys headline, from the top row: `Mostly D`.
+    nonisolated public static func keysHeadline(_ name: String) -> String {
+        "Mostly \(name)"
+    }
+
+    /// The Played with headline, from the first name as written: `Ruth Adams most of all`.
+    nonisolated public static func playedWithHeadline(_ name: String) -> String {
+        "\(name) most of all"
+    }
+
+    /// The Places headline: `7 places`.
+    nonisolated public static func placesHeadline(_ n: Int) -> String {
+        count(n, "place", "places")
+    }
+
+    /// The selected pin's name and count under the Places map: `The Hall · 2 recordings`.
+    nonisolated public static func placeDetail(name: String?, count: Int) -> String {
+        "\(name ?? unnamedPlace) · \(countRecordings(count))"
     }
 
     nonisolated private static func formatter(_ template: String) -> DateFormatter {

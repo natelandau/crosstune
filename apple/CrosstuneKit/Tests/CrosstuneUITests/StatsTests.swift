@@ -190,12 +190,11 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsCopy.activityDayDetail(day, today: "2026-10-04").contains("1 scan viewed"))
     }
 
-    @Test func emptyCatalogShowsCountsAndNoPeriodCards() async throws {
+    @Test func anEmptyCatalogShowsOnlyTheCatalogCard() async throws {
         let root = TemporaryRoot()
         let model = try await loaded(try root.open())
         let view = try #require(model.view)
-        #expect(StatsBlock.blocks(view.stats).map(\.header) == [StatsCopy.countsHeader])
-        #expect(PeriodCard.shown(try #require(model.periodStats)).isEmpty)
+        #expect(StatsSection.shown(try #require(model.periodStats), catalog: view.stats) == [.catalog])
     }
 
     @Test func unusedAttributeHasNoSection() async throws {
@@ -203,13 +202,8 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let store = try root.open()
         try await store.write { try addTune($0, "t1", "Sally Ann", key: "D", modes: ["major"]) }
         let model = try await loaded(store)
-        let headers = StatsBlock.blocks(try #require(model.view).stats).map(\.header)
-        #expect(
-            headers == [
-                StatsCopy.countsHeader, CatalogFacet.key.label,
-            ])
-        #expect(headers.contains(CatalogFacet.tuneType.label) == false)
-        #expect(headers.contains(CatalogFacet.genre.label) == false)
+        let sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        #expect(sections == [.catalog, .keys])
     }
 
     @Test func valueRowsCarryTheirFacets() async throws {
@@ -219,11 +213,12 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try addTune($0, "t1", "Sally Ann", composer: "Ed Haley", timeSignature: "3/4", learnedFrom: "Kevin")
         }
         let model = try await loaded(store)
-        let facets = StatsBlock.blocks(try #require(model.view).stats).compactMap { block -> CatalogFacet? in
-            if case .values(_, let facet) = block { facet } else { nil }
+        let sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        let facets = sections.compactMap { section -> CatalogFacet? in
+            if case .breakdown(let facet) = section { facet } else { nil }
         }
         #expect(facets == [.timeSignature, .composer, .learnedFrom])
-        #expect(StatsLink.value("3/4", facet: .timeSignature) == [.timeSignature: "3/4"])
+        #expect(StatsLink.value("Ed Haley", facet: .composer) == [.composer: "Ed Haley"])
     }
 
     @Test func statsRenderOfflineFromLocalRows() async throws {
@@ -271,6 +266,11 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         try await eventually { !catalog.isSavingFilters }
         stored = CatalogFilters(stored: try await store.meta(.catalogFilters, as: JSONValue.self))
         #expect(stored == CatalogFilters(facets: [.key: "E", .mode: "dorian"]))
+
+        open(status: "learning")
+        try await eventually { !catalog.isSavingFilters }
+        stored = CatalogFilters(stored: try await store.meta(.catalogFilters, as: JSONValue.self))
+        #expect(stored == CatalogFilters(status: "learning"))
     }
 
     @Test func splitViewOpensTheCatalogRow() {
@@ -280,44 +280,87 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(place.sidebar == .catalog)
     }
 
-    @Test func breakdownShowsTopEightThenShowAll() {
-        func values(_ n: Int) -> [Stats.Value] { (0..<n).map { Stats.Value(value: "v\($0)", count: n - $0) } }
+    @Test func showAllRevealsEveryRowAndShowLessCollapses() {
+        let twelve = Array(0..<12)
 
-        let twelve = StatsBreakdown.visible(values(12), expanded: false)
-        #expect(twelve.shown.count == 8)
-        #expect(twelve.hidden == 4)
-        #expect(twelve.shown.map(\.value) == values(8).map(\.value))
+        let collapsed = StatsBreakdown.visible(twelve, expanded: false)
+        #expect(collapsed.shown == Array(0..<6))
+        #expect(collapsed.expands)
 
-        let opened = StatsBreakdown.visible(values(12), expanded: true)
-        #expect(opened.shown.count == 12)
-        #expect(opened.hidden == 0)
+        let opened = StatsBreakdown.visible(twelve, expanded: true)
+        #expect(opened.shown == twelve)
+        #expect(opened.expands)
 
-        let eight = StatsBreakdown.visible(values(8), expanded: false)
-        #expect(eight.shown.count == 8)
-        #expect(eight.hidden == 0)
+        let six = StatsBreakdown.visible(Array(0..<6), expanded: false)
+        #expect(six.shown == Array(0..<6))
+        #expect(six.expands == false)
     }
 
     @Test func shareBarIsCountOverMaxWithinZeroToOne() {
-        #expect(ShareBarRow.share(count: 5, max: 10) == 0.5)
-        #expect(ShareBarRow.share(count: 12, max: 10) == 1)
-        #expect(ShareBarRow.share(count: -1, max: 10) == 0)
-        #expect(ShareBarRow.share(count: 3, max: 0) == 0)
+        #expect(RankedRow<EmptyView>.share(count: 5, max: 10) == 0.5)
+        #expect(RankedRow<EmptyView>.share(count: 12, max: 10) == 1)
+        #expect(RankedRow<EmptyView>.share(count: -1, max: 10) == 0)
+        #expect(RankedRow<EmptyView>.share(count: 3, max: 0) == 0)
     }
 
-    @Test func countsLineJoinsListsRecordingsLinksAndScans() {
-        func counts(scans: Int) -> Stats.Counts {
+    @Test func catalogLineListsOnlyNonzeroCounts() {
+        func counts(lists: Int, links: Int, scans: Int, archived: Int) -> Stats.Counts {
             Stats.Counts(
-                known: 0, learning: 0, wantToLearn: 0, tunes: 0, archived: 0, lists: 2, recordings: 6, links: 3,
-                scans: scans, scanTunes: 1)
+                known: 0, learning: 0, wantToLearn: 0, tunes: 0, archived: archived, lists: lists, recordings: 6,
+                links: links, scans: scans, scanTunes: 1)
         }
-        #expect(StatsDocument.countsLine(counts(scans: 0)) == "Lists 2 · Recordings 6 · Links 3")
+        #expect(StatsCopy.catalogCountsLine(counts(lists: 0, links: 0, scans: 0, archived: 0)) == nil)
+        #expect(StatsCopy.catalogCountsLine(counts(lists: 2, links: 0, scans: 0, archived: 0)) == "Lists 2")
         #expect(
-            StatsDocument.countsLine(counts(scans: 4))
-                == "Lists 2 · Recordings 6 · Links 3 · \(StatsCopy.scansLine(scans: 4, tunes: 1))")
+            StatsCopy.catalogCountsLine(counts(lists: 2, links: 3, scans: 4, archived: 1))
+                == "Lists 2 · Links 3 · \(StatsCopy.scansLine(scans: 4, tunes: 1)) · \(StatsCopy.archivedLine(1))")
     }
 
-    @Test func showAllNamesTheTotal() {
-        #expect(StatsCopy.showAll(12) == "Show all 12")
+    @Test func aKeyRowCountsEveryTuneInTheKey() {
+        let rows = KeyRanking.rows([
+            Stats.KeyRow(
+                key: "D", count: 5, modes: [.init(value: "major", count: 3), .init(value: "dorian", count: 1)])
+        ])
+        #expect(rows.first { $0.mode == nil }?.count == 5)
+    }
+
+    @Test func aModeRowCountsItsTunesWhichAlsoCountInTheKey() {
+        let rows = KeyRanking.rows([
+            Stats.KeyRow(key: "D", count: 3, modes: [.init(value: "major", count: 3)]),
+            Stats.KeyRow(key: "A", count: 2, modes: [.init(value: "dorian", count: 2)]),
+        ])
+        #expect(rows.map(\.name) == ["D", "D major", "A", "A dorian"])
+        #expect(rows.map(\.count) == [3, 3, 2, 2])
+    }
+
+    @Test func modeOtherGetsNoRow() {
+        let rows = KeyRanking.rows([Stats.KeyRow(key: "G", count: 2, modes: [.init(value: "other", count: 2)])])
+        #expect(rows.map(\.name) == ["G"])
+        #expect(rows.map(\.count) == [2])
+    }
+
+    @Test func playedWithAndPlacesAreAbsentWhenEmpty() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann")
+            try writer.put(Recording(id: "r1", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000))
+        }
+        let model = try await loaded(store)
+        var sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        #expect(sections.contains(.playedWith) == false)
+        #expect(sections.contains(.places) == false)
+
+        try await store.write { writer in
+            try writer.put(
+                Recording(
+                    id: "r2", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000,
+                    players: "Ruth Adams", placeLat: 45.5, placeLon: -122.6))
+        }
+        try await eventually { model.periodStats?.places.isEmpty == false }
+        sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        #expect(sections.contains(.playedWith))
+        #expect(sections.contains(.places))
     }
 
     @Test func activityDayDetailNamesOnlyNonzeroParts() {
@@ -594,6 +637,9 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsLink.value("Irish", facet: .genre) == [.genre: "Irish"])
         #expect(StatsLink.value("All", facet: .genre) == nil)
         #expect(StatsLink.value("None", facet: .genre) == [.genre: "None"])
+        // Time signature and learned from only read on the stats page.
+        #expect(StatsLink.value("3/4", facet: .timeSignature) == nil)
+        #expect(StatsLink.value("Kevin", facet: .learnedFrom) == nil)
         #expect(StatsLink.key("None") == nil)
         #expect(StatsLink.keyMode(key: "D", mode: "ALL") == nil)
         #expect(StatsLink.keyMode(key: "D", mode: "major") == [.key: "D", .mode: "major"])
@@ -937,17 +983,5 @@ struct StatsChartTests {
     ])
     func aChangeUnderTheShownUnitReadsAsNoChange(measure: StatsMeasure, value: Int, previous: Int, line: String) {
         #expect(StatsCopy.changeLine(measure, value: value, previous: previous, previousYear: 2025) == line)
-    }
-}
-
-@Suite("Key grid spreading")
-struct KeyGridSpreadTests {
-    @Test func spreadsInASplitDetailColumnOnly() {
-        #if os(iOS)
-            #expect(KeyGridView.spreads(inPadSplit: true))
-            #expect(KeyGridView.spreads(inPadSplit: false) == false)
-        #else
-            #expect(KeyGridView.spreads(inPadSplit: false))
-        #endif
     }
 }

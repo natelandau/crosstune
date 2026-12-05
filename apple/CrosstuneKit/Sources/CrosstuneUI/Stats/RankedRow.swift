@@ -7,8 +7,9 @@ import SwiftUI
 struct RankedRow<Mark: View>: View {
     private let name: String
     private let value: String
-    private let share: Double
+    private let fraction: Double
     private let barColor: Color
+    private let label: String
     private let mark: Mark
 
     @Environment(\.spacing) private var spacing
@@ -16,15 +17,19 @@ struct RankedRow<Mark: View>: View {
     /// - Parameters:
     ///   - value: The value as the row shows it, such as `14 recordings` or `3 h 12 m`.
     ///   - amount: The number the bar measures, against `top`, the first row's.
+    ///   - label: What VoiceOver reads for the row, when `name, value` would not say what the
+    ///     value counts, such as a bare number.
     ///   - mark: A key chip, an initial, or a pin. The name beside it says what it is, so
     ///     VoiceOver skips it.
     init(
-        _ name: String, value: String, amount: Int, top: Int, barColor: Color, @ViewBuilder mark: () -> Mark
+        _ name: String, value: String, amount: Int, top: Int, barColor: Color, label: String? = nil,
+        @ViewBuilder mark: () -> Mark
     ) {
         self.name = name
         self.value = value
-        share = ShareBarRow.share(count: amount, max: top)
+        fraction = Self.share(count: amount, max: top)
         self.barColor = barColor
+        self.label = label ?? "\(name), \(value)"
         self.mark = mark()
     }
 
@@ -47,7 +52,7 @@ struct RankedRow<Mark: View>: View {
                 GeometryReader { proxy in
                     Capsule()
                         .fill(barColor)
-                        .frame(width: proxy.size.width * share)
+                        .frame(width: proxy.size.width * fraction)
                 }
                 .frame(height: 4)
             }
@@ -55,6 +60,19 @@ struct RankedRow<Mark: View>: View {
         .frame(minHeight: PageStyle.minTarget)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(value)")
+        .accessibilityLabel(label)
+    }
+
+    /// The bar's fraction of the row: `count` over `max`, within 0 to 1, and 0 when `max` is 0.
+    nonisolated static func share(count: Int, max: Int) -> Double {
+        guard max > 0 else { return 0 }
+        return Swift.min(1, Swift.max(0, Double(count) / Double(max)))
+    }
+}
+
+extension RankedRow where Mark == EmptyView {
+    /// A row with no leading mark, for a plain value whose name says it all.
+    init(_ name: String, value: String, amount: Int, top: Int, barColor: Color, label: String? = nil) {
+        self.init(name, value: value, amount: amount, top: top, barColor: barColor, label: label) { EmptyView() }
     }
 }

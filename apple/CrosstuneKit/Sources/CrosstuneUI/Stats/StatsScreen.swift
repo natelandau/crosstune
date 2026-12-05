@@ -7,7 +7,7 @@ import CrosstuneVocabulary
 import SwiftUI
 
 /// A look back over a period, pushed from the Settings summary row. The period header, the stat
-/// tiles, Over time, and counts always show; every other card or block shows only when the period
+/// tiles, Over time, and the Catalog card always show; every other card shows only when the period
 /// or the catalog holds something for it.
 public struct StatsScreen: View {
     @Environment(\.store) private var store
@@ -49,69 +49,62 @@ public struct StatsScreen: View {
 /// The stats screen pushed over Settings.
 struct StatsRoute: Hashable {}
 
-/// One card of the stats screen that follows the period, in the order the screen shows them.
-enum PeriodCard: CaseIterable {
-    case highlights, activity, whenYouPlay
-
-    /// The cards `stats` holds something for. A card whose data is empty is absent.
-    static func shown(_ stats: PeriodStats) -> [PeriodCard] {
-        allCases.filter { card in
-            switch card {
-            case .highlights: !stats.highlights.isEmpty
-            case .activity: stats.activity.visible
-            case .whenYouPlay: stats.hours != nil && stats.busiestTime != nil
-            }
-        }
-    }
-}
-
-/// One block of the stats screen, in the order the screen shows them.
-enum StatsBlock: Identifiable {
-    case counts
-    case keys
+/// One section of the stats screen after the Over time chart, in the order the screen shows them.
+enum StatsSection: Hashable {
+    case highlights, activity, whenYouPlay, mostPlayed, catalog, keys
     /// A breakdown of one attribute, headed by the label of the catalog filter its values set.
-    case values([Stats.Value], facet: CatalogFacet)
+    case breakdown(CatalogFacet)
+    case playedWith, places
 
-    var id: String { header }
-
-    var header: String {
-        switch self {
-        case .counts: StatsCopy.countsHeader
-        case .keys: CatalogFacet.key.label
-        case .values(_, let facet): facet.label
-        }
+    /// The sections `stats` and today's `catalog` hold something for. A section whose data is
+    /// empty is absent; Catalog always shows.
+    static func shown(_ stats: PeriodStats, catalog: Stats) -> [StatsSection] {
+        let breakdowns = catalog.breakdowns
+        // An instrument this build cannot name has no catalog filter to open.
+        let tunings = breakdowns.tunings.map(\.instrument).filter { Vocabulary.instrumentLabels[$0] != nil }
+        let facets: [CatalogFacet] =
+            [.tuneType] + tunings.map(CatalogFacet.tuning) + [.genre, .timeSignature, .composer, .learnedFrom]
+        var sections: [StatsSection] = []
+        if !stats.highlights.isEmpty { sections.append(.highlights) }
+        if stats.activity.visible { sections.append(.activity) }
+        if stats.hours != nil && stats.busiestTime != nil { sections.append(.whenYouPlay) }
+        if !stats.mostPlayed.isEmpty { sections.append(.mostPlayed) }
+        sections.append(.catalog)
+        if !breakdowns.key.isEmpty { sections.append(.keys) }
+        sections += facets.filter { !values(of: $0, in: breakdowns).isEmpty }.map(StatsSection.breakdown)
+        if !stats.players.isEmpty { sections.append(.playedWith) }
+        if !stats.places.isEmpty { sections.append(.places) }
+        return sections
     }
 
-    /// The blocks `stats` has something for.
-    static func blocks(_ stats: Stats) -> [StatsBlock] {
-        let breakdowns = stats.breakdowns
-        let tunings = breakdowns.tunings.compactMap { row -> StatsBlock? in
-            // An instrument this build cannot name has no catalog filter to open.
-            guard Vocabulary.instrumentLabels[row.instrument] != nil else { return nil }
-            return .values(row.values, facet: .tuning(row.instrument))
+    /// Whether the section spans both columns at regular width.
+    var spansColumns: Bool {
+        self == .highlights || self == .activity
+    }
+
+    /// A breakdown's values from today's catalog.
+    static func values(of facet: CatalogFacet, in breakdowns: Stats.Breakdowns) -> [Stats.Value] {
+        switch facet {
+        case .tuneType: breakdowns.tuneType
+        case .genre: breakdowns.genre
+        case .timeSignature: breakdowns.timeSignature
+        case .composer: breakdowns.composer
+        case .learnedFrom: breakdowns.learnedFrom
+        case .tuning(let instrument): breakdowns.tunings.first { $0.instrument == instrument }?.values ?? []
+        case .key, .mode: []
         }
-        let values: [StatsBlock] =
-            [.values(breakdowns.tuneType, facet: .tuneType)]
-            + tunings
-            + [
-                .values(breakdowns.genre, facet: .genre),
-                .values(breakdowns.timeSignature, facet: .timeSignature),
-                .values(breakdowns.composer, facet: .composer),
-                .values(breakdowns.learnedFrom, facet: .learnedFrom),
-            ]
-        var blocks: [StatsBlock] = [.counts]
-        if !breakdowns.key.isEmpty { blocks.append(.keys) }
-        blocks += values.filter {
-            if case .values(let values, _) = $0 { !values.isEmpty } else { true }
-        }
-        return blocks
     }
 }
 
 /// The catalog filters a stats value opens with, or nil for a value no filter can hold, which
 /// only reads.
 enum StatsLink {
-    static func value(_ value: String, facet: CatalogFacet) -> [CatalogFacet: String]? { filters([facet: value]) }
+    /// Facets whose stats rows only read: the page lists them but never opens the catalog at them.
+    private static let readOnlyFacets: Set<CatalogFacet> = [.timeSignature, .learnedFrom]
+
+    static func value(_ value: String, facet: CatalogFacet) -> [CatalogFacet: String]? {
+        readOnlyFacets.contains(facet) ? nil : filters([facet: value])
+    }
 
     static func key(_ key: String) -> [CatalogFacet: String]? { filters([.key: key]) }
 
@@ -131,7 +124,16 @@ struct CatalogTapThrough {
     let showRoot: MenuAction
 
     func callAsFunction(_ facets: [CatalogFacet: String]) {
-        catalog.replaceFilters(with: CatalogFilters(facets: facets))
+        show(CatalogFilters(facets: facets))
+    }
+
+    /// Opens the Catalog showing only the tunes with `status`.
+    func callAsFunction(status: String) {
+        show(CatalogFilters(status: status))
+    }
+
+    private func show(_ filters: CatalogFilters) {
+        catalog.replaceFilters(with: filters)
         catalog.query = ""
         showRoot()
     }
@@ -165,8 +167,9 @@ private struct StatsContent: View {
     }
 }
 
-/// The stats as a document: one plain section per block, laid out at its full height so a
-/// snapshot can draw it without the scroll view.
+/// The stats as a document: the period header, the tiles, and Over time, then a card per section,
+/// laid out at its full height so a snapshot can draw it without the scroll view. At regular width
+/// the cards after Activity sit in two columns.
 struct StatsDocument: View {
     let model: StatsModel
     let view: StatsView
@@ -174,11 +177,13 @@ struct StatsDocument: View {
 
     @Environment(CatalogModel.self) private var catalog: CatalogModel?
     @Environment(\.openCatalogRoot) private var openCatalogRoot
+    @Environment(\.spacing) private var spacing
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
-    /// The breakdown blocks, by id, opened past their first rows.
-    @State private var expanded: Set<String> = []
+    /// The breakdowns opened past their first rows. Kept here so a card that moves to another
+    /// row of the columns stays open.
+    @State private var expanded: Set<StatsSection> = []
 
     /// Nil outside the shell, as in the Mac Settings window, where values only count.
     private var tapThrough: CatalogTapThrough? {
@@ -186,7 +191,8 @@ struct StatsDocument: View {
         return CatalogTapThrough(catalog: catalog, showRoot: openCatalogRoot)
     }
 
-    /// An iPhone or a compact iPad window, where Highlights scroll and Activity shows months.
+    /// An iPhone or a compact iPad window, where Highlights scroll, Activity shows months, and
+    /// every card takes the full width.
     private var compact: Bool {
         #if os(iOS)
             sizeClass == .compact
@@ -207,19 +213,34 @@ struct StatsDocument: View {
                 PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
-                ForEach(PeriodCard.shown(periodStats), id: \.self) { card in
-                    periodCard(card, stats: periodStats)
-                }
-            }
-            ForEach(StatsBlock.blocks(view.stats)) { block in
-                section(block)
+                sections(StatsSection.shown(periodStats, catalog: view.stats), stats: periodStats)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func periodCard(_ card: PeriodCard, stats: PeriodStats) -> some View {
-        switch card {
+    @ViewBuilder private func sections(_ shown: [StatsSection], stats: PeriodStats) -> some View {
+        if compact {
+            ForEach(shown, id: \.self) { section($0, stats: stats) }
+        } else {
+            let spanning = shown.filter(\.spansColumns)
+            let paired = shown.filter { !$0.spansColumns }
+            ForEach(spanning, id: \.self) { section($0, stats: stats) }
+            Grid(alignment: .topLeading, horizontalSpacing: spacing(16), verticalSpacing: PageStyle.sectionGap) {
+                ForEach(Array(stride(from: 0, to: paired.count, by: 2)), id: \.self) { start in
+                    GridRow {
+                        ForEach(paired[start..<min(start + 2, paired.count)], id: \.self) { section($0, stats: stats) }
+                    }
+                }
+            }
+            // Each card fills its row's height, so the two cards of a row line up.
+            .environment(\.statsCardFillsRow, true)
+        }
+    }
+
+    @ViewBuilder private func section(_ section: StatsSection, stats: PeriodStats) -> some View {
+        let breakdowns = view.stats.breakdowns
+        switch section {
         case .highlights:
             HighlightsRow(model: model, view: view, stats: stats, compact: compact)
         case .activity:
@@ -230,209 +251,35 @@ struct StatsDocument: View {
                     // A new period starts with no hour selected.
                     .id(stats.period)
             }
-        }
-    }
-
-    @ViewBuilder private func section(_ block: StatsBlock) -> some View {
-        let stats = view.stats
-        switch block {
-        case .counts:
-            PageSection(block.header) { countsBlock(stats.counts) }
+        case .mostPlayed:
+            MostPlayedCard(tunes: stats.mostPlayed, view: view)
+        case .catalog:
+            CatalogCard(counts: view.stats.counts, open: tapThrough)
         case .keys:
-            PageSection(block.header) {
-                KeyGridView(rows: stats.breakdowns.key, open: tapThrough)
-            }
-        case .values(let values, let facet):
-            PageSection(block.header) { breakdown(id: block.id, values, facet: facet) }
+            let rows = BreakdownRow.keys(breakdowns.key)
+            BreakdownCard(
+                title: StatsCopy.keysHeader, systemImage: "pianokeys",
+                headline: rows.first.map { StatsCopy.keysHeadline($0.name) }, rows: rows,
+                expanded: expansion(section), open: tapThrough)
+        case .breakdown(let facet):
+            BreakdownCard(
+                title: facet.label, systemImage: "tag", headline: nil,
+                rows: BreakdownRow.values(StatsSection.values(of: facet, in: breakdowns), facet: facet),
+                expanded: expansion(section), open: tapThrough)
+        case .playedWith:
+            PlayedWithCard(players: stats.players)
+        case .places:
+            PlacesCard(places: stats.places)
+                // A new period starts with no pin selected.
+                .id(stats.period)
         }
     }
 
-    /// Lists, recordings, and links, then scans when there are any, on one line.
-    static func countsLine(_ counts: Stats.Counts) -> String {
-        let parts =
-            [
-                (StatsCopy.listsLabel, counts.lists), (StatsCopy.recordingsLabel, counts.recordings),
-                (StatsCopy.linksLabel, counts.links),
-            ]
-            .map { "\($0.0) \(groupedThousands($0.1))" }
-            + (counts.scans > 0 ? [StatsCopy.scansLine(scans: counts.scans, tunes: counts.scanTunes)] : [])
-        return parts.joined(separator: " · ")
-    }
-
-    private func countsBlock(_ counts: Stats.Counts) -> some View {
-        let byStatus = StatusBar.byStatus(counts)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(groupedThousands(counts.tunes))
-                    .font(.platform(.title2, mac: .readout).weight(.semibold))
-                    .monospacedDigit()
-                Text(StatsCopy.tunesLabel)
-                    .font(PageStyle.body)
-                    .foregroundStyle(.textSecondary)
-            }
-            .accessibilityElement(children: .combine)
-            // The rows under it say each count, so the bar would say them twice.
-            StatusBar(counts: byStatus)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Vocabulary.statuses, id: \.self) { status in
-                    HStack(spacing: 8) {
-                        // The word beside it names the status.
-                        StatusGlyph(status)
-                            .accessibilityHidden(true)
-                        Text(StatusStyle.label(status))
-                        Spacer(minLength: 8)
-                        Text(groupedThousands(byStatus[status] ?? 0)).monospacedDigit()
-                    }
-                    .font(PageStyle.body)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            Text(Self.countsLine(counts))
-                .font(PageStyle.body)
-                .monospacedDigit()
-            if counts.archived > 0 {
-                Text(StatsCopy.archivedLine(counts.archived))
-                    .font(PageStyle.secondary)
-                    .foregroundStyle(.textSecondary)
-            }
-        }
-    }
-
-    @ViewBuilder private func breakdown(id: String, _ values: [Stats.Value], facet: CatalogFacet) -> some View {
-        let isOpen = expanded.contains(id)
-        let parts = StatsBreakdown.visible(values, expanded: isOpen)
-        let peak = values.map(\.count).max() ?? 0
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(parts.shown, id: \.value) { value in
-                valueRow(value, max: peak, facet: facet)
-            }
-            if parts.hidden > 0 {
-                Button(StatsCopy.showAll(values.count)) { expanded.insert(id) }
-                    .buttonStyle(.text)
-            }
-        }
-    }
-
-    @ViewBuilder private func valueRow(_ value: Stats.Value, max: Int, facet: CatalogFacet) -> some View {
-        if let tapThrough, let link = StatsLink.value(value.value, facet: facet) {
-            Button {
-                tapThrough(link)
-            } label: {
-                ShareBarRow(value: value, max: max, link: true)
-            }
-            .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
-        } else {
-            ShareBarRow(value: value, max: max, link: false)
-        }
-    }
-}
-
-/// Keys down, modes across. A key's own control filters by the key alone, with its total; a
-/// cell filters by the key and the mode together. Without `open` the grid only reads.
-struct KeyGridView: View {
-    let rows: [Stats.KeyRow]
-    let open: CatalogTapThrough?
-
-    @Environment(\.inPadSplit) private var inPadSplit
-
-    /// Whether the grid spreads across the row rather than hugging its leading edge. The iPad's
-    /// detail column has room for it.
-    nonisolated static func spreads(inPadSplit: Bool) -> Bool {
-        PageStyle.keyGridSpreads || inPadSplit
-    }
-
-    private var spreads: Bool { Self.spreads(inPadSplit: inPadSplit) }
-
-    /// The modes some tune in a key holds, in vocabulary order, then any this build does not know.
-    private var modes: [String] {
-        let used = Set(rows.flatMap { $0.modes.map(\.value) })
-        return Vocabulary.modes.filter(used.contains) + used.subtracting(Vocabulary.modes).sorted()
-    }
-
-    var body: some View {
-        Group {
-            if spreads {
-                ViewThatFits(in: .horizontal) {
-                    grid.frame(maxWidth: .infinity)
-                    scrolling
-                }
-            } else {
-                scrolling
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(StatsCopy.keyGridCaption)
-    }
-
-    /// Five or six modes outgrow a phone's row, so the grid scrolls sideways rather than clip.
-    private var scrolling: some View {
-        ScrollView(.horizontal) { grid }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    }
-
-    private var grid: some View {
-        let modes = modes
-        return Grid(alignment: .center, horizontalSpacing: 12, verticalSpacing: 4) {
-            GridRow {
-                Text(CatalogFacet.key.label)
-                    .gridColumnAlignment(.leading)
-                ForEach(modes, id: \.self) { mode in
-                    Text(StatsCopy.modeColumns[mode] ?? mode)
-                        .accessibilityLabel(mode)
-                }
-            }
-            .font(.platform(.footnote))
-            .foregroundStyle(.textSecondary)
-            ForEach(rows, id: \.key) { row in
-                GridRow {
-                    cell(
-                        StatsCopy.keyCellLabel(row.key, row.count), facets: StatsLink.key(row.key), alignment: .leading
-                    ) {
-                        HStack(spacing: 8) {
-                            KeyPill(row.key, size: .compact)
-                            Text(groupedThousands(row.count))
-                        }
-                    }
-                    ForEach(modes, id: \.self) { mode in
-                        if let n = row.modes.first(where: { $0.value == mode })?.count {
-                            cell(
-                                StatsCopy.keyModeCellLabel(row.key, mode, n),
-                                facets: StatsLink.keyMode(key: row.key, mode: mode)
-                            ) {
-                                Text(groupedThousands(n))
-                            }
-                        } else {
-                            Color.clear.frame(width: 1, height: 1)
-                        }
-                    }
-                }
-                .monospacedDigit()
-            }
-        }
-    }
-
-    @ViewBuilder private func cell(
-        _ label: String, facets: [CatalogFacet: String]?, alignment: Alignment = .center,
-        @ViewBuilder content: () -> some View
-    ) -> some View {
-        let spreads = spreads
-        let content = content()
-            .frame(
-                minWidth: minimumTapTarget, maxWidth: spreads ? .infinity : nil, minHeight: minimumTapTarget,
-                alignment: spreads ? alignment : .center)
-        if let open, let facets {
-            Button {
-                open(facets)
-            } label: {
-                content.contentShape(.rect)
-            }
-            .buttonStyle(.labelOnly)
-            .accessibilityLabel(label)
-        } else {
-            content
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label)
-        }
+    private func expansion(_ section: StatsSection) -> Binding<Bool> {
+        Binding(
+            get: { expanded.contains(section) },
+            set: { isOpen in
+                if isOpen { expanded.insert(section) } else { expanded.remove(section) }
+            })
     }
 }

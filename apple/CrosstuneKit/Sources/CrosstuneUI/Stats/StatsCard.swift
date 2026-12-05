@@ -15,6 +15,7 @@ struct StatsCard<Controls: View, Content: View>: View {
     private let content: Content
 
     @Environment(\.spacing) private var spacing
+    @Environment(\.statsCardFillsRow) private var fillsRow
 
     /// - Parameters:
     ///   - color: The section's measure color, or nil for a neutral icon square.
@@ -65,9 +66,15 @@ struct StatsCard<Controls: View, Content: View>: View {
             content
         }
         .padding(PageStyle.startCardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
         .background(Palette.surface, in: .rect(cornerRadius: PageStyle.surfaceRadius))
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a stats card stretches to the height it is offered, so two cards side by side in a
+    /// row of columns end level.
+    @Entry var statsCardFillsRow = false
 }
 
 extension StatsCard where Controls == EmptyView {
