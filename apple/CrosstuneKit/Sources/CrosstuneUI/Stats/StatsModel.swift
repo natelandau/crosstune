@@ -541,11 +541,17 @@ public final class StatsModel {
         chosenMeasure = measure
     }
 
+    /// The year `delta` steps away through the years with data, or nil past either end or in All
+    /// time. The shown year need not have data itself, such as one whose rows were deleted, so the
+    /// arrows still lead back to a year that has.
     private func yearAfterStep(_ delta: Int) -> Int? {
-        guard !showsAllTime, let years = overview?.years, let index = years.firstIndex(of: shownYear) else {
-            return nil
+        guard !showsAllTime, delta != 0, let years = overview?.years else { return nil }
+        if delta > 0 {
+            let later = years.filter { $0 > shownYear }
+            return later.indices.contains(delta - 1) ? later[delta - 1] : nil
         }
-        return years.indices.contains(index + delta) ? years[index + delta] : nil
+        let earlier = years.filter { $0 < shownYear }
+        return earlier.indices.contains(earlier.count + delta) ? earlier[earlier.count + delta] : nil
     }
 
     /// Publishes the stats computed off the main actor from the latest read, unless a pull holds

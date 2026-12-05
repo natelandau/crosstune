@@ -697,6 +697,40 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(model.canStepYear(1))
     }
 
+    @Test func stepsOnFromAShownYearThatLostItsData() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2024-03-14T12:00:00.000Z")!)
+            try addTune(writer, "t2", "Cluck Old Hen", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2024, 2025, 2026] }
+        model.stepYear(-1)
+        #expect(model.period == .year(2025))
+        let created = Timestamp(iso: "2025-03-14T12:00:00.000Z")!
+        try await store.write { writer in
+            try writer.put(
+                UserTune(id: "u-t2", createdAt: created, deletedAt: noon, tuneID: "t2", status: "known"))
+        }
+        try await eventually { model.overview?.years == [2024, 2026] }
+        #expect(model.canStepYear(-1))
+        #expect(model.canStepYear(1))
+        model.stepYear(-1)
+        #expect(model.period == .year(2024))
+    }
+
+    @Test(arguments: [
+        (recorded: [Int?.none, 60_000, 120_000], average: Double?.some(90_000)),
+        (recorded: [Int?.none, .none], average: Double?.none),
+    ])
+    func overTimeAverageLeavesOutPointsBeforeTracking(recorded: [Int?], average: Double?) {
+        let points = recorded.enumerated().map { index, value in
+            OverTimePoint(label: "2026-0\(index + 1)", recorded: value, previousLabel: nil, previous: nil)
+        }
+        #expect(OverTimePoint.average(points) == average)
+    }
+
     @Test func leavingAllTimeReturnsToTheYearShownBefore() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

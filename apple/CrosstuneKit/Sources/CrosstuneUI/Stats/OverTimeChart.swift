@@ -55,25 +55,31 @@ typealias OverTimeSelection = ChartSelection<String>
 struct OverTimePoint: Identifiable {
     /// `YYYY-MM` for a month, `YYYY` for a year.
     let label: String
-    let value: Int
+    /// Nil for time playing in a point before tracking started.
+    let recorded: Int?
     let previousLabel: String?
     let previous: Int?
 
     var id: String { label }
 
-    /// The points of `measure` over the period. A month before tracking started counts as 0.
+    /// The bar's height: 0 for a point before tracking started.
+    var value: Int { recorded ?? 0 }
+
+    /// The points of `measure` over the period.
     static func points(_ stats: PeriodStats, measure: StatsMeasure) -> [OverTimePoint] {
         stats.series.enumerated().map { index, point in
             let before = stats.previousSeries.indices.contains(index) ? stats.previousSeries[index] : nil
             return OverTimePoint(
-                label: point.label, value: measure.value(point.values) ?? 0, previousLabel: before?.label,
+                label: point.label, recorded: measure.value(point.values), previousLabel: before?.label,
                 previous: before.flatMap { measure.value($0.values) })
         }
     }
 
-    /// The mean of the points' values, 0 with none.
-    static func average(_ points: [OverTimePoint]) -> Double {
-        points.isEmpty ? 0 : Double(points.reduce(0) { $0 + $1.value }) / Double(points.count)
+    /// The mean of the recorded points' values, or nil with none. Points before tracking started
+    /// have no value, so they stay out of the average.
+    static func average(_ points: [OverTimePoint]) -> Double? {
+        let recorded = points.compactMap(\.recorded)
+        return recorded.isEmpty ? nil : Double(recorded.reduce(0, +)) / Double(recorded.count)
     }
 }
 
@@ -126,24 +132,31 @@ struct OverTimeChart: View {
     private func headline(_ selectedPoint: OverTimePoint?) -> Text {
         let value: String =
             if let selectedPoint {
-                StatsCopy.measureValue(measure, selectedPoint.value)
+                StatsCopy.totalValue(measure, selectedPoint.recorded)
             } else {
                 StatsCopy.totalValue(measure, headlineValue)
             }
         return Text(value).foregroundStyle(color).monospacedDigit()
     }
 
+    /// The line under the headline for a period or point before tracking started.
+    private var notRecordedLine: String {
+        overview.trackingStart.map(StatsCopy.notRecordedBefore) ?? ""
+    }
+
     private func line(_ selectedPoint: OverTimePoint?) -> String {
         guard let point = selectedPoint else {
+            guard let total = measure.value(stats.totals) else { return notRecordedLine }
             let scope = StatsCopy.periodScope(stats.period, today: today, firstMonth: overview.firstMonth)
-            return StatsCopy.measureUnitLine(measure, measure.value(stats.totals) ?? 0, scope: scope)
+            return StatsCopy.measureUnitLine(measure, total, scope: scope)
         }
+        guard let value = point.recorded else { return notRecordedLine }
         let scope = StatsCopy.seriesScope(point.label)
         guard let previous = point.previous, let previousLabel = point.previousLabel else {
-            return StatsCopy.measureUnitLine(measure, point.value, scope: scope)
+            return StatsCopy.measureUnitLine(measure, value, scope: scope)
         }
         return StatsCopy.selectedBarLine(
-            measure, point.value, scope: scope, previous: previous, previousScope: StatsCopy.seriesScope(previousLabel))
+            measure, value, scope: scope, previous: previous, previousScope: StatsCopy.seriesScope(previousLabel))
     }
 
     /// One chip per measure the page offers. The chosen chip takes a light tint of its measure's
@@ -174,6 +187,7 @@ struct OverTimeChart: View {
     private func chart(_ points: [OverTimePoint]) -> some View {
         let average = OverTimePoint.average(points)
         let highest = points.flatMap { [$0.value, $0.previous ?? 0] }.max() ?? 0
+        let notRecorded = notRecordedLine
         // The bars and the average grow from the baseline as the card draws in.
         let height: Double = drawn ? 1 : 0
         return Chart {
@@ -196,9 +210,9 @@ struct OverTimeChart: View {
                 )
                 .cornerRadius(2)
                 .accessibilityLabel(StatsCopy.seriesName(point.label))
-                .accessibilityValue(StatsCopy.measureValue(measure, point.value))
+                .accessibilityValue(point.recorded.map { StatsCopy.measureValue(measure, $0) } ?? notRecorded)
             }
-            if !points.isEmpty {
+            if let average {
                 RuleMark(y: .value(measureName, average * height))
                     .foregroundStyle(color)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -210,7 +224,7 @@ struct OverTimeChart: View {
                     .accessibilityLabel(StatsCopy.averageLine(measure, average))
             }
         }
-        .chartYScale(domain: 0...max(Double(highest), average, 1))
+        .chartYScale(domain: 0...max(Double(highest), average ?? 0, 1))
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: Self.axisLabels(points.map(\.label))) { value in
