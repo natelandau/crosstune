@@ -24,6 +24,7 @@ import { DRAW_TRANSITION, useCardDrawIn } from '../useDrawIn'
 import { useLatest } from '../../../ui/useLatest'
 import { useResetOnChange } from '../../../ui/useResetOnChange'
 import { DURATION, EASE_CSS } from '../../../theme/motion'
+import { useScheme } from '../../../theme/useScheme'
 import { StatsCard } from './StatsCard'
 
 const MAP_HEIGHT = 240
@@ -198,7 +199,10 @@ function PlacesMap({
   selectedKey: string | null
   onToggle: (key: string) => void
 }) {
-  const { mapkit, scheme, element, map, failed, fail, message } = useStillMap(periodKey(period))
+  // A new period or scheme tries a failed map again.
+  const { mapkit, scheme, element, map, failed, fail, message } = useStillMap(
+    `${periodKey(period)},${useScheme()}`,
+  )
   const pins = useRef(new Map<string, Pin>())
   const drawIn = useCardDrawIn()
   const reduceMotion = useReducedMotionConfig() ?? false
