@@ -29,13 +29,19 @@ extension URLSession {
 public struct LinkLookup: Sendable {
     private let session: URLSession
     private let timeout: Duration
+    private let clock: any Clock<Duration>
 
     /// - Parameters:
     ///   - timeout: How long one request may wait for each answer; the whole lookup gives up
     ///     after three times this.
-    public init(session: URLSession = .linkLookup, timeout: Duration = .seconds(5)) {
+    ///   - clock: Times the whole lookup's deadline. A test passes a clock it moves by hand.
+    public init(
+        session: URLSession = .linkLookup, timeout: Duration = .seconds(5),
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.session = session
         self.timeout = timeout
+        self.clock = clock
     }
 
     /// The link `raw` names, with what its service says about it. Never fails: a lookup that
@@ -44,7 +50,7 @@ public struct LinkLookup: Sendable {
         let link = unresolvedLink(raw)
         guard let request = metadataRequest(for: link) else { return link }
         do {
-            let body = try await withDeadline(timeout * 3) { try await fetch(request) }
+            let body = try await withDeadline(timeout * 3, on: clock) { try await fetch(request) }
             return try readMetadata(link, body: body)
         } catch is CancellationError {
             return link
@@ -106,14 +112,14 @@ private func queryEncoded(_ text: String) -> String {
     text.addingPercentEncoding(withAllowedCharacters: queryUnreserved) ?? text
 }
 
-/// Runs `operation`, cancelling it once `limit` passes.
+/// Runs `operation`, cancelling it once `limit` passes on `clock`.
 private func withDeadline<Value: Sendable>(
-    _ limit: Duration, _ operation: @escaping @Sendable () async throws -> Value
+    _ limit: Duration, on clock: any Clock<Duration>, _ operation: @escaping @Sendable () async throws -> Value
 ) async throws -> Value {
     try await withThrowingTaskGroup(of: Value?.self) { group in
         group.addTask { try await operation() }
         group.addTask {
-            try await Task.sleep(for: limit)
+            try await clock.sleep(for: limit)
             return nil
         }
         defer { group.cancelAll() }
