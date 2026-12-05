@@ -25,6 +25,8 @@ package enum PageStyle {
         package static let keyPopoverWidth: CGFloat = 280
         package static let pageMargin = MacStyle.pageMargin
         package static let pageMaxWidth = MacStyle.pageMaxWidth
+        /// The stats page's cap, wider than other pages so its cards can sit in two columns.
+        package static let statsPageMaxWidth: CGFloat = 1080
         /// A window has no bar title over the page, so a page with no title of its own heads itself.
         package static let pageHeadsItself = true
         /// How far below its place a page's title starts as the page arrives.
@@ -76,6 +78,8 @@ package enum PageStyle {
         package static let keyPopoverWidth: CGFloat = 300
         package static let pageMargin: CGFloat = 20
         package static let pageMaxWidth: CGFloat = 680
+        /// The stats page's cap, wider than other pages so its cards can sit in two columns.
+        package static let statsPageMaxWidth: CGFloat = 1080
         /// The navigation bar carries the title of a pushed page.
         package static let pageHeadsItself = false
         /// The pushed page arrives by its own transition, so its title needs no rise.

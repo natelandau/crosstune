@@ -14,6 +14,7 @@ struct MostPlayedCard: View {
     var body: some View {
         let top = tunes.first?.ms ?? 0
         let color = Palette.stats(.timePlaying, scheme: scheme)
+        let keys = keyTexts
         StatsCard(
             StatsCopy.mostPlayedHeader, systemImage: "play.fill", color: .timePlaying,
             headline: tunes.first.flatMap { view.tuneTitles[$0.tuneID] }.map { Text($0) },
@@ -26,7 +27,7 @@ struct MostPlayedCard: View {
                             view.tuneTitles[tune.tuneID] ?? "", value: StatsCopy.formatTimePlaying(tune.ms),
                             amount: tune.ms, top: top, barColor: color
                         ) {
-                            if let key = keyText(tune.tuneID) {
+                            if let key = keys[tune.tuneID] {
                                 KeyPill(key.key, suffix: key.suffix, size: .compact)
                             }
                         }
@@ -38,7 +39,13 @@ struct MostPlayedCard: View {
         .contentMask()
     }
 
-    private func keyText(_ tuneID: String) -> KeyModeText? {
-        view.input.tunes.first { $0.id == tuneID }.flatMap { KeyModeText(key: $0.key, modes: $0.modes) }
+    /// Each listed tune's key, read in one pass over the catalog.
+    private var keyTexts: [String: KeyModeText] {
+        let listed = Set(tunes.map(\.tuneID))
+        var keys: [String: KeyModeText] = [:]
+        for tune in view.input.tunes where listed.contains(tune.id) {
+            keys[tune.id] = KeyModeText(key: tune.key, modes: tune.modes)
+        }
+        return keys
     }
 }

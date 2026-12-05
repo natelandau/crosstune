@@ -147,7 +147,7 @@ private struct StatsContent: View {
     var body: some View {
         ScrollView {
             StatsDocument(model: model, view: view, headsItself: headsItself)
-                .frame(maxWidth: PageStyle.pageMaxWidth, alignment: .leading)
+                .frame(maxWidth: PageStyle.statsPageMaxWidth, alignment: .leading)
                 .padding(margins)
                 .frame(maxWidth: .infinity)
         }
@@ -168,8 +168,8 @@ private struct StatsContent: View {
 }
 
 /// The stats as a document: the period header, the tiles, and Over time, then a card per section,
-/// laid out at its full height so a snapshot can draw it without the scroll view. At regular width
-/// the cards after Activity sit in two columns.
+/// laid out at its full height so a snapshot can draw it without the scroll view. When the page is
+/// wide enough, the cards after Activity sit in two columns.
 struct StatsDocument: View {
     let model: StatsModel
     let view: StatsView
@@ -184,6 +184,10 @@ struct StatsDocument: View {
     /// The breakdowns opened past their first rows. Kept here so a card that moves to another
     /// row of the columns stays open.
     @State private var expanded: Set<StatsSection> = []
+    /// The width the page lays its cards out in, which picks one or two columns.
+    @State private var width: CGFloat = 0
+    /// The narrowest a card's column may be before the cards stack in one column.
+    @ScaledMetric(relativeTo: .body) private var minimumColumnWidth: CGFloat = 320
 
     /// Nil outside the shell, as in the Mac Settings window, where values only count.
     private var tapThrough: CatalogTapThrough? {
@@ -191,8 +195,7 @@ struct StatsDocument: View {
         return CatalogTapThrough(catalog: catalog, showRoot: openCatalogRoot)
     }
 
-    /// An iPhone or a compact iPad window, where Highlights scroll, Activity shows months, and
-    /// every card takes the full width.
+    /// An iPhone or a compact iPad window, where Highlights scroll and Activity shows months.
     private var compact: Bool {
         #if os(iOS)
             sizeClass == .compact
@@ -217,16 +220,29 @@ struct StatsDocument: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
+    }
+
+    /// The columns the cards after Activity sit in: two when both fit at `minimumColumnWidth`
+    /// with `spacing` between them, else one. By the width the page has, so a narrow sheet or
+    /// split view stacks the cards whatever the platform.
+    nonisolated static func columnCount(width: CGFloat, minimumColumnWidth: CGFloat, spacing: CGFloat) -> Int {
+        width >= minimumColumnWidth * 2 + spacing ? 2 : 1
     }
 
     @ViewBuilder private func sections(_ shown: [StatsSection], stats: PeriodStats) -> some View {
-        if compact {
+        let columnSpacing = spacing(16)
+        if Self.columnCount(width: width, minimumColumnWidth: minimumColumnWidth, spacing: columnSpacing) == 1 {
             ForEach(shown, id: \.self) { section($0, stats: stats) }
         } else {
             let spanning = shown.filter(\.spansColumns)
             let paired = shown.filter { !$0.spansColumns }
             ForEach(spanning, id: \.self) { section($0, stats: stats) }
-            Grid(alignment: .topLeading, horizontalSpacing: spacing(16), verticalSpacing: PageStyle.sectionGap) {
+            Grid(alignment: .topLeading, horizontalSpacing: columnSpacing, verticalSpacing: PageStyle.sectionGap) {
                 ForEach(Array(stride(from: 0, to: paired.count, by: 2)), id: \.self) { start in
                     GridRow {
                         ForEach(paired[start..<min(start + 2, paired.count)], id: \.self) { section($0, stats: stats) }

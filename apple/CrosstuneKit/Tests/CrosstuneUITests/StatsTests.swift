@@ -296,6 +296,11 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(six.expands == false)
     }
 
+    @Test(arguments: [(CGFloat(0), 1), (488, 1), (655, 1), (656, 2), (1_000, 2)])
+    func cardsSitInTwoColumnsOnlyWhereBothFit(width: CGFloat, columns: Int) {
+        #expect(StatsDocument.columnCount(width: width, minimumColumnWidth: 320, spacing: 16) == columns)
+    }
+
     @Test func shareBarIsCountOverMaxWithinZeroToOne() {
         #expect(RankedRow<EmptyView>.share(count: 5, max: 10) == 0.5)
         #expect(RankedRow<EmptyView>.share(count: 12, max: 10) == 1)

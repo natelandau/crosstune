@@ -103,8 +103,12 @@ private struct CatalogRing: View {
         .accessibilityLabel(StatsCopy.countTunes(total))
     }
 
+    /// Half the gap between two arcs, as a fraction of the circle.
+    private static let arcGap = 0.006
+
     /// Each status's arc as fractions of the circle, in the vocabulary's order. A status with no
-    /// tunes has no arc.
+    /// tunes has no arc. With more than one arc, each is trimmed at both ends so a gap parts it from
+    /// its neighbors and it reads as its own shape; a short arc gives up at most half its length.
     private static func arcs(_ byStatus: [String: Int]) -> [(status: String, start: Double, end: Double)] {
         let segments = StatusBar.segments(byStatus)
         let total = segments.reduce(0) { $0 + $1.count }
@@ -112,7 +116,8 @@ private struct CatalogRing: View {
         return segments.map { segment in
             let end = start + Double(segment.count) / Double(total)
             defer { start = end }
-            return (segment.status, start, end)
+            let inset = segments.count > 1 ? min(arcGap, (end - start) / 4) : 0
+            return (segment.status, start + inset, end - inset)
         }
     }
 }

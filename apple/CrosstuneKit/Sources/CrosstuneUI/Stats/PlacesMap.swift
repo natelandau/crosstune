@@ -60,16 +60,15 @@ private struct PlacesMap: View {
                     coordinate: CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon), anchor: .center
                 ) {
                     PlacePin(
-                        count: place.count, size: pinSize(place.count, most: most),
-                        isSelected: place.key == selectedKey)
+                        place: place, size: pinSize(place.count, most: most), isSelected: place.key == selectedKey)
                 }
                 .annotationTitles(.hidden)
                 .tag(place.key)
             }
         }
         .contentMask()
-        // The camera is set only when the map is made, so new places make a new map.
-        .id(places.map(\.key))
+        // The camera is set only when the map is made, so a new or moved pin makes a new map.
+        .id(places.map { PinPosition(key: $0.key, lat: $0.lat, lon: $0.lon) })
     }
 
     /// A pin's diameter by area, so a place with four times the recordings looks four times as big.
@@ -96,17 +95,16 @@ private struct PlacesMap: View {
 }
 
 /// One place's pin: a circle in the places color, as wide as its share of recordings allows, with
-/// the count inside. The selected pin carries a ring in the primary text color. The annotation's
-/// title names the place for VoiceOver.
+/// the count inside. The selected pin carries a ring in the primary text color.
 private struct PlacePin: View {
-    let count: Int
+    let place: PeriodStats.Place
     let size: CGFloat
     let isSelected: Bool
 
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Text(groupedThousands(count))
+        Text(groupedThousands(place.count))
             .font(.platform(.caption).weight(.semibold))
             .monospacedDigit()
             .minimumScaleFactor(0.6)
@@ -120,6 +118,16 @@ private struct PlacePin: View {
                     Circle().strokeBorder(Palette.textPrimary, lineWidth: 2)
                 }
             }
+            .accessibilityElement(children: .ignore)
+            // The annotation's own title is hidden, so the pin names its place.
+            .accessibilityLabel(StatsCopy.placeDetail(name: place.name, count: place.count))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
+
+/// A pin's place and where it sits, which the map's fitted camera follows.
+private struct PinPosition: Hashable {
+    let key: String
+    let lat: Double
+    let lon: Double
 }
