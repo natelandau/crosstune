@@ -11,6 +11,7 @@ struct PeriodHeader: View {
     let stats: PeriodStats
 
     @Environment(\.spacing) private var spacing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let period = stats.period
@@ -18,14 +19,23 @@ struct PeriodHeader: View {
             Text(StatsCopy.periodHeaderLabel(period, today: today, firstMonth: overview.firstMonth))
                 .font(PageStyle.secondary)
                 .foregroundStyle(.textSecondary)
-            HStack(spacing: spacing(4)) {
-                arrow(-1, name: StatsCopy.previousYear, systemImage: "chevron.left")
-                Text(StatsCopy.periodName(period))
-                    .font(.platform(.largeTitle, mac: .readout).weight(.bold))
-                    .monospacedDigit()
-                    .accessibilityAddTraits(.isHeader)
-                arrow(1, name: StatsCopy.nextYear, systemImage: "chevron.right")
-                Spacer(minLength: spacing(8))
+            // At accessibility text sizes the year and All time do not fit one line, so All
+            // time moves under the year rather than wrapping the year's digits.
+            let rowLayout =
+                dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing(6)))
+                : AnyLayout(HStackLayout(spacing: spacing(8)))
+            rowLayout {
+                HStack(spacing: spacing(4)) {
+                    arrow(-1, name: StatsCopy.previousYear, systemImage: "chevron.left")
+                    Text(StatsCopy.periodName(period))
+                        .font(.platform(.largeTitle, mac: .readout).weight(.bold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    arrow(1, name: StatsCopy.nextYear, systemImage: "chevron.right")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Chip(.choice(isChosen: period == .allTime)) {
                     model.toggleAllTime()
                 } label: {
