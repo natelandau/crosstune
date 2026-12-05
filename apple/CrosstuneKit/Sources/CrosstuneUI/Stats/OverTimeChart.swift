@@ -4,17 +4,35 @@ import CrosstuneCommands
 import CrosstuneDesign
 import SwiftUI
 
-/// The bar Over time shows as selected.
-enum OverTimeSelection {
-    /// The bar a tap or click leaves selected: the bar tapped, or none when it was already the
-    /// selected one. A tap that lands on no bar keeps the selection.
-    static func afterTap(selected: String?, tapped: String?) -> String? {
-        guard let tapped else { return selected }
-        return tapped == selected ? nil : tapped
-    }
+/// Which Over time bar shows as selected, from the bar a tap or click chose and the bar under the
+/// pointer.
+struct OverTimeSelection: Equatable {
+    /// The bar a tap or click selected.
+    private(set) var tapped: String?
+    /// The bar under the pointer, on a Mac or an iPad with a pointer.
+    private(set) var hovered: String?
 
     /// The bar shown as selected: the one under the pointer while it hovers, else the one tapped.
-    static func shown(tapped: String?, hovered: String?) -> String? { hovered ?? tapped }
+    var shown: String? { hovered ?? tapped }
+
+    /// A tap or click on `bar`, nil off the bars, which keeps the selection. A tap on the selected
+    /// bar clears it, and the hover too, since the pointer resting there would show it again; the
+    /// pointer's next move brings hover back.
+    mutating func tap(_ bar: String?) {
+        guard let bar else { return }
+        if bar == tapped {
+            tapped = nil
+            hovered = nil
+        } else {
+            tapped = bar
+        }
+    }
+
+    /// The pointer moved over `bar`, or off the bars or the chart with nil.
+    mutating func hover(_ bar: String?) { hovered = bar }
+
+    /// Clears the tapped bar, as when the period or the measure changes.
+    mutating func clear() { tapped = nil }
 }
 
 /// One bar of Over time and the same month of the year before, when the period compares with one.
@@ -52,10 +70,7 @@ struct OverTimeChart: View {
     let today: String
     let stats: PeriodStats
 
-    /// The bar a tap or click selected.
-    @State private var tapped: String?
-    /// The bar under the pointer, on a Mac or an iPad with a pointer.
-    @State private var hovered: String?
+    @State private var selection = OverTimeSelection()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.spacing) private var spacing
     @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 160
@@ -63,7 +78,7 @@ struct OverTimeChart: View {
     private var measure: StatsMeasure { model.measure }
     private var color: Color { Palette.stats(measure.color, scheme: scheme) }
     private var points: [OverTimePoint] { OverTimePoint.points(stats, measure: measure) }
-    private var selected: String? { OverTimeSelection.shown(tapped: tapped, hovered: hovered) }
+    private var selected: String? { selection.shown }
     private var selectedPoint: OverTimePoint? { selected.flatMap { label in points.first { $0.label == label } } }
 
     var body: some View {
@@ -77,8 +92,8 @@ struct OverTimeChart: View {
                 legend
             }
         }
-        .onChange(of: stats.period) { tapped = nil }
-        .onChange(of: measure) { tapped = nil }
+        .onChange(of: stats.period) { selection.clear() }
+        .onChange(of: measure) { selection.clear() }
     }
 
     private var headline: Text {
@@ -186,16 +201,15 @@ struct OverTimeChart: View {
                     .contentShape(.rect)
                     .gesture(
                         SpatialTapGesture().onEnded { tap in
-                            tapped = OverTimeSelection.afterTap(
-                                selected: tapped, tapped: Self.label(at: tap.location, proxy: proxy, in: geometry))
+                            selection.tap(Self.label(at: tap.location, proxy: proxy, in: geometry))
                         }
                     )
                     .onContinuousHover { phase in
                         switch phase {
                         case .active(let location):
-                            hovered = Self.label(at: location, proxy: proxy, in: geometry)
+                            selection.hover(Self.label(at: location, proxy: proxy, in: geometry))
                         case .ended:
-                            hovered = nil
+                            selection.hover(nil)
                         }
                     }
                     .accessibilityHidden(true)

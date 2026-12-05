@@ -751,23 +751,41 @@ struct StatsChartTests {
         #expect(Sparkline.segments(values).count == max(values.count - 1, 0))
     }
 
-    @Test(arguments: [
-        (selected: String?.none, tapped: String?("2026-03"), next: String?("2026-03")),
-        (selected: "2026-03", tapped: "2026-03", next: nil),
-        (selected: "2026-03", tapped: "2026-04", next: "2026-04"),
-        (selected: "2026-03", tapped: nil, next: "2026-03"),
-    ])
-    func tappingTheSelectedBarAgainClearsIt(selected: String?, tapped: String?, next: String?) {
-        #expect(OverTimeSelection.afterTap(selected: selected, tapped: tapped) == next)
+    /// A step of pointer or touch input over the chart.
+    enum SelectionStep: Sendable, CustomTestStringConvertible {
+        case tap(String?)
+        case hover(String?)
+
+        var testDescription: String {
+            switch self {
+            case .tap(let bar): "tap \(bar ?? "off the bars")"
+            case .hover(let bar): "hover \(bar ?? "off the chart")"
+            }
+        }
     }
 
     @Test(arguments: [
-        (tapped: String?("2026-03"), hovered: String?("2026-05"), shown: String?("2026-05")),
-        (tapped: "2026-03", hovered: nil, shown: "2026-03"),
-        (tapped: nil, hovered: nil, shown: nil),
+        (steps: [SelectionStep.tap("2026-03")], shown: String?("2026-03")),
+        (steps: [.tap("2026-03"), .tap("2026-03")], shown: nil),
+        (steps: [.tap("2026-03"), .tap("2026-04")], shown: "2026-04"),
+        (steps: [.tap("2026-03"), .tap(nil)], shown: "2026-03"),
+        (steps: [.tap("2026-03"), .hover("2026-05")], shown: "2026-05"),
+        (steps: [.tap("2026-03"), .hover("2026-05"), .hover(nil)], shown: "2026-03"),
+        // A click ends with the pointer still on the bar, which keeps it selected.
+        (steps: [.hover("2026-03"), .tap("2026-03")], shown: "2026-03"),
+        // A second click on the hovered, selected bar clears it although the pointer stays there.
+        (steps: [.hover("2026-03"), .tap("2026-03"), .tap("2026-03")], shown: nil),
+        (steps: [.hover("2026-03"), .tap("2026-03"), .tap("2026-03"), .hover("2026-03")], shown: "2026-03"),
     ])
-    func hoverShowsItsBarOverTheTappedOne(tapped: String?, hovered: String?, shown: String?) {
-        #expect(OverTimeSelection.shown(tapped: tapped, hovered: hovered) == shown)
+    func selectionFollowsTapsAndThePointer(steps: [SelectionStep], shown: String?) {
+        var selection = OverTimeSelection()
+        for step in steps {
+            switch step {
+            case .tap(let bar): selection.tap(bar)
+            case .hover(let bar): selection.hover(bar)
+            }
+        }
+        #expect(selection.shown == shown)
     }
 
     @Test(arguments: [
