@@ -102,9 +102,12 @@ struct BreakdownCard: View {
             title, systemImage: systemImage, color: nil, headline: headline.map { Text($0) }, line: StatsCopy.today
         ) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(parts.shown) { row in
-                    rowView(row, top: top)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(parts.shown) { row in
+                        rowView(row, top: top)
+                    }
                 }
+                .statsDrawsInWhenShown()
                 if parts.expands {
                     Button(expanded ? StatsCopy.showLess : StatsCopy.showAll) {
                         expanded.toggle()

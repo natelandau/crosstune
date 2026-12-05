@@ -26,6 +26,7 @@ struct PlacesCard: View {
                 PlacesMap(places: places, drawn: drawn, selectedKey: $selectedKey)
                     .frame(height: mapHeight)
                     .clipShape(.rect(cornerRadius: PageStyle.surfaceRadius / 2))
+                    .statsDrawsInWhenShown()
                 Group {
                     if let selected {
                         Text(StatsCopy.placeDetail(name: selected.name, count: selected.count))

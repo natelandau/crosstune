@@ -19,6 +19,7 @@ struct CatalogCard: View {
             VStack(alignment: .leading, spacing: spacing(12)) {
                 HStack(spacing: spacing(20)) {
                     CatalogRing(byStatus: byStatus, total: counts.tunes)
+                        .statsDrawsInWhenShown()
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Vocabulary.statuses, id: \.self) { status in
                             legendRow(status, count: byStatus[status] ?? 0)

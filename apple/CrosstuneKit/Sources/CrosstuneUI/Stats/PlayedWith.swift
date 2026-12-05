@@ -27,6 +27,7 @@ struct PlayedWithCard: View {
                     }
                 }
             }
+            .statsDrawsInWhenShown()
         }
         // The headline and every row name a person.
         .contentMask()

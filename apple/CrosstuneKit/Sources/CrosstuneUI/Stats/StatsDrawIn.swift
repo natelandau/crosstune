@@ -1,18 +1,19 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The cards of the stats page that have drawn in on this visit. A card draws in the first time it
-/// enters the view and stays drawn: scrolling back, a new period, or a move to the other column
-/// layout never draws it again. Under Reduce Motion every card shows drawn from the start.
+/// The cards of the stats page that have drawn in on this visit. A card draws in the first time its
+/// chart, map, or rows enter the view, and stays drawn: scrolling back, a new period, or a move to
+/// the other column layout never draws it again. Under Reduce Motion every card shows drawn from
+/// the start.
 struct StatsDrawIn: Equatable {
     enum Card: Hashable {
         case tiles, overTime
         case section(StatsSection)
     }
 
-    /// How much of a card shows before it draws in. Low, so a card taller than the window still
-    /// draws in once it is well in view.
-    static let visibleShare = 0.2
+    /// How much of a card's chart, map, or rows shows before the card draws in, so the growth
+    /// plays where it can be seen.
+    static let visibleShare = 0.5
 
     private var drawn: Set<Card> = []
 
@@ -31,6 +32,16 @@ extension EnvironmentValues {
     /// Whether the stats card around a view has drawn in. True outside a card, so a chart drawn on
     /// its own shows its values.
     @Entry var statsDrawn = true
+
+    /// Reports that the drawing part of the stats card around a view entered or left the view. Nil
+    /// outside a card.
+    @Entry var statsDrawInVisibility: StatsDrawInVisibility?
+}
+
+/// The action a card's chart, map, or rows calls as it enters or leaves the view, which draws the
+/// card in.
+struct StatsDrawInVisibility {
+    let changed: (Bool) -> Void
 }
 
 extension View {
@@ -51,6 +62,12 @@ extension View {
         modifier(StatsCount(value: value))
     }
 
+    /// Marks the part of a stats card that grows as the card draws in: the card draws in once
+    /// this part is well in view, not when the card's top edge appears.
+    func statsDrawsInWhenShown() -> some View {
+        modifier(StatsDrawsInWhenShown())
+    }
+
     /// Under Reduce Motion, fades a chart from its old values to its new ones when `key` changes,
     /// in place of the move the chart makes otherwise.
     func statsChangeFade<Key: Hashable>(_ key: Key) -> some View {
@@ -67,6 +84,18 @@ private struct StatsCount: ViewModifier {
         content
             .contentTransition(reduceMotion ? .opacity : .numericText(value: value))
             .statsAnimation(value: value)
+    }
+}
+
+private struct StatsDrawsInWhenShown: ViewModifier {
+    @Environment(\.statsDrawInVisibility) private var visibility
+
+    func body(content: Content) -> some View {
+        if let visibility {
+            content.onScrollVisibilityChange(threshold: StatsDrawIn.visibleShare, visibility.changed)
+        } else {
+            content
+        }
     }
 }
 

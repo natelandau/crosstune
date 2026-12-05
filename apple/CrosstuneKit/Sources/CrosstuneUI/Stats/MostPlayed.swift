@@ -34,6 +34,7 @@ struct MostPlayedCard: View {
                     }
                 }
             }
+            .statsDrawsInWhenShown()
         }
         // The headline and every row name a tune.
         .contentMask()

@@ -101,13 +101,14 @@ struct OverTimeChart: View {
     var body: some View {
         StatsCard(
             StatsCopy.monthsHeader, systemImage: "chart.bar.fill", color: measure.color, headline: headline,
-            // The period's total counts; a selected bar's value shows at once.
-            headlineCount: selectedPoint == nil ? Double(headlineValue ?? 0) : nil, line: line
+            // One number that counts to the period's total or the selected bar's value, so
+            // selecting a bar updates it in place.
+            headlineCount: Double(selectedPoint?.value ?? headlineValue ?? 0), line: line
         ) {
             chips
         } content: {
             VStack(alignment: .leading, spacing: spacing(8)) {
-                chart
+                chart.statsDrawsInWhenShown()
                 legend
             }
         }

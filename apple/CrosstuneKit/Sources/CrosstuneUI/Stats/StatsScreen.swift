@@ -307,16 +307,19 @@ struct StatsDocument: View {
 }
 
 extension View {
-    /// Draws the card in the first time it enters the scroll view.
+    /// Draws the card in the first time the part of it marked `statsDrawsInWhenShown` enters the
+    /// scroll view.
     fileprivate func drawsIn(
         _ card: StatsDrawIn.Card, state: Binding<StatsDrawIn>, reduceMotion: Bool
     ) -> some View {
         environment(\.statsDrawn, state.wrappedValue.isDrawn(card, reduceMotion: reduceMotion))
-            .onScrollVisibilityChange(threshold: StatsDrawIn.visibleShare) { isVisible in
-                var next = state.wrappedValue
-                next.visibilityChanged(card, isVisible: isVisible)
-                // Writes only a change, so a card scrolling past redraws nothing.
-                if next != state.wrappedValue { state.wrappedValue = next }
-            }
+            .environment(
+                \.statsDrawInVisibility,
+                StatsDrawInVisibility { isVisible in
+                    var next = state.wrappedValue
+                    next.visibilityChanged(card, isVisible: isVisible)
+                    // Writes only a change, so a card scrolling past redraws nothing.
+                    if next != state.wrappedValue { state.wrappedValue = next }
+                })
     }
 }

@@ -34,6 +34,7 @@ struct StatTiles: View {
                 }
             }
         }
+        .statsDrawsInWhenShown()
     }
 
     private func tile(_ measure: StatsMeasure) -> some View {
