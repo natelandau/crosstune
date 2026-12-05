@@ -24,6 +24,8 @@ import { openTestDb } from '../test/db'
 import { stubSystemDarkForTest } from '../test/scheme'
 import { destination, DESTINATIONS } from '../layout/destinations'
 import { renderApp } from '../test/renderApp'
+import { TunerMicContext } from '../features/tuner/useTuner'
+import { fakeTunerMic } from '../test/fakeTunerMic'
 import { TUNE } from '../features/tune/tunePageCopy'
 import { CANCEL } from '../ui/Confirm'
 import { renderWithProviders } from '../test/render'
@@ -87,7 +89,14 @@ it.each(['regular', 'large'] as const)(
 )
 
 it('shows the account button on each phone root screen', async () => {
-  const { router } = await renderApp({ path: '/catalog', db: openTestDb(), frame: PHONE })
+  const { router } = await renderApp({
+    path: '/catalog',
+    db: openTestDb(),
+    frame: PHONE,
+    wrap: (app) => (
+      <TunerMicContext.Provider value={fakeTunerMic().deps}>{app}</TunerMicContext.Provider>
+    ),
+  })
   for (const id of PHONE_TABS) {
     const { label, root } = destination(id)
     await router.navigate(root)

@@ -12,6 +12,8 @@ import { openTestDb } from '../test/db'
 import { stubSystemDarkForTest } from '../test/scheme'
 import { recordingRow, tuneRow, userTuneRow } from '../test/rows'
 import { renderApp } from '../test/renderApp'
+import { TunerMicContext } from '../features/tuner/useTuner'
+import { fakeTunerMic } from '../test/fakeTunerMic'
 import { destination } from './destinations'
 import { ACCOUNT_BUTTON, PHONE_TABS } from './tabs'
 
@@ -49,7 +51,14 @@ async function scrollList(top: number) {
 }
 
 it('puts the title, the buttons, then the account button in one row on each phone root', async () => {
-  const { router } = await renderApp({ path: '/catalog', db: openTestDb(), frame: PHONE })
+  const { router } = await renderApp({
+    path: '/catalog',
+    db: openTestDb(),
+    frame: PHONE,
+    wrap: (app) => (
+      <TunerMicContext.Provider value={fakeTunerMic().deps}>{app}</TunerMicContext.Provider>
+    ),
+  })
   for (const id of PHONE_TABS) {
     const { label, root } = destination(id)
     await router.navigate(root)
@@ -205,7 +214,14 @@ it.each([
   ['the tuner', 'dark', '/tuner', true],
 ])('keeps the account initials at 4.5:1 on %s in %s', async (_where, _name, path, dark) => {
   stubSystemDarkForTest(dark)
-  await renderApp({ path, db: openTestDb(), frame: PHONE })
+  await renderApp({
+    path,
+    db: openTestDb(),
+    frame: PHONE,
+    wrap: (app) => (
+      <TunerMicContext.Provider value={fakeTunerMic().deps}>{app}</TunerMicContext.Provider>
+    ),
+  })
   await expect.poll(() => document.documentElement.dataset.scheme).toBe(dark ? 'dark' : 'light')
   await expect.element(account()).toBeVisible()
   const disc = account().element().querySelector('span')!
