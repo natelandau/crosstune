@@ -21,8 +21,7 @@ public func computeStats(_ input: StatsInput) -> Stats {
     return Stats(
         counts: counts(input, entries: entries, current: current),
         recorded: Stats.Recorded(count: recordings.count, totalMs: totalMs),
-        equivalence: totalMs < minEquivalenceMs
-            ? nil : equivalence(totalMs: totalMs, today: input.today, current: current, recordings: recordings),
+        equivalence: equivalence(totalMs: totalMs, today: input.today, current: current, recordings: recordings),
         months: months(
             today: input.today,
             tunesAdded: entries.compactMap { localDate($0.userTune.createdAt, in: zone) },
@@ -36,7 +35,7 @@ public func computeStats(_ input: StatsInput) -> Stats {
 }
 
 /// A recording's length between its trim points, or zero before its duration is known.
-private func trimmedLength(_ recording: StatsInput.Recording) -> Int {
+func trimmedLength(_ recording: StatsInput.Recording) -> Int {
     let end = recording.trimEndMs ?? recording.durationMs ?? 0
     return max(0, end - recording.trimStartMs)
 }
@@ -44,7 +43,7 @@ private func trimmedLength(_ recording: StatsInput.Recording) -> Int {
 // MARK: - Catalog
 
 /// Every user-tune not deleted, with its tune when that is not deleted either.
-private func catalogEntries(_ input: StatsInput) -> [StatsEntry] {
+func catalogEntries(_ input: StatsInput) -> [StatsEntry] {
     var tuneByID: [TextKey: StatsInput.Tune] = [:]
     for tune in input.tunes where !isSet(tune.deletedAt) { tuneByID[TextKey(tune.id)] = tune }
     return input.userTunes.compactMap { userTune in
@@ -101,10 +100,12 @@ private func mostRecordedTune(
     return (top.tune.id, median(lengths[TextKey(top.tune.id)]!.sorted()))
 }
 
-/// One comparison per day: the date picks among the entries the total fits.
-private func equivalence(
+/// The comparison under a recorded total, one per day: the date picks among the entries the total
+/// fits. `current` is today's non-archived catalog, which names the `tune` entry's tune.
+func equivalence(
     totalMs: Int, today: String, current: [StatsEntry], recordings: [StatsInput.Recording]
 ) -> Stats.Equivalence? {
+    guard totalMs >= minEquivalenceMs else { return nil }
     let tune = mostRecordedTune(current: current, recordings: recordings)
     let candidates = equivalences.filter {
         totalMs >= $0.minMs && totalMs <= $0.maxMs && ($0.id != .tune || tune != nil)
@@ -149,11 +150,21 @@ private func emptyDay(_ date: String) -> Stats.Day {
         statusChanges: 0, level: 0)
 }
 
-/// Four steps by quartile of the musician's own days with music: `q(p)` is the nearest-rank
-/// value, `v[ceil(p * n) - 1]` of the ascending lengths. A day active with no music is level 1.
+/// Four steps by quartile of the musician's own weighted days: `q(p)` is the nearest-rank value,
+/// `v[ceil(p * n) - 1]` of the ascending weights above 0. Returns the level of a weight; a weight
+/// of 0 is level 0, and a caller lifts an active day with no weight to level 1.
+func quartileLevels(_ weights: [Int]) -> (Int) -> Int {
+    let sorted = weights.filter { $0 > 0 }.sorted()
+    func q(_ p: Double) -> Int { sorted[Int((p * Double(sorted.count)).rounded(.up)) - 1] }
+    return { weight in
+        guard weight > 0 else { return 0 }
+        return weight <= q(0.25) ? 1 : weight <= q(0.5) ? 2 : weight <= q(0.75) ? 3 : 4
+    }
+}
+
+/// A day active with no music is level 1.
 private func assignLevels(_ days: inout [Stats.Day]) {
-    let lengths = days.map(\.musicMs).filter { $0 > 0 }.sorted()
-    func q(_ p: Double) -> Int { lengths[Int((p * Double(lengths.count)).rounded(.up)) - 1] }
+    let levelOf = quartileLevels(days.map(\.musicMs))
     for index in days.indices {
         let day = days[index]
         let active =
@@ -161,7 +172,7 @@ private func assignLevels(_ days: inout [Stats.Day]) {
             || day.recordings > 0 || day.statusChanges > 0
         days[index].level =
             if day.musicMs > 0 {
-                day.musicMs <= q(0.25) ? 1 : day.musicMs <= q(0.5) ? 2 : day.musicMs <= q(0.75) ? 3 : 4
+                levelOf(day.musicMs)
             } else {
                 active ? 1 : 0
             }
@@ -246,7 +257,8 @@ private func earliest<Row>(
     }
 }
 
-private func onThisDay(
+/// The anniversaries of today, from every catalog entry, archived ones included, and live recordings.
+func onThisDay(
     _ input: StatsInput, zone: TimeZone, entries: [StatsEntry], recordings: [StatsInput.Recording]
 ) -> [Stats.OnThisDay] {
     guard let today = PlainDate(input.today) else { return [] }

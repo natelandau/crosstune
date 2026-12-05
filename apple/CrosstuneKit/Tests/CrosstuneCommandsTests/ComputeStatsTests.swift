@@ -4,18 +4,25 @@ import Testing
 @testable import CrosstuneCommands
 
 /// The cases the web stats module passes too, so both clients show the same page.
-private let fixtureDirectory = URL(filePath: #filePath)
+private let fixturesRoot = URL(filePath: #filePath)
     .deletingLastPathComponent()  // CrosstuneCommandsTests
     .deletingLastPathComponent()  // Tests
     .deletingLastPathComponent()  // CrosstuneKit
     .deletingLastPathComponent()  // apple
     .deletingLastPathComponent()  // repository root
-    .appending(path: "fixtures/stats", directoryHint: .isDirectory)
+    .appending(path: "fixtures", directoryHint: .isDirectory)
 
-private let fixtureNames: [String] =
-    ((try? FileManager.default.contentsOfDirectory(atPath: fixtureDirectory.path(percentEncoded: false))) ?? [])
-    .filter { $0.hasSuffix(".json") }
-    .sorted()
+private let fixtureDirectory = fixturesRoot.appending(path: "stats", directoryHint: .isDirectory)
+private let periodFixtureDirectory = fixturesRoot.appending(path: "stats-period", directoryHint: .isDirectory)
+
+private func jsonNames(in directory: URL) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? [])
+        .filter { $0.hasSuffix(".json") }
+        .sorted()
+}
+
+private let fixtureNames = jsonNames(in: fixtureDirectory)
+private let periodFixtureNames = jsonNames(in: periodFixtureDirectory)
 
 private struct Fixture: Decodable {
     let input: StatsInput
@@ -38,6 +45,65 @@ struct ComputeStatsTests {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         #expect(try encoder.encode(stats) == encoder.encode(fixture.expected))
+    }
+}
+
+private struct PeriodFixture: Decodable {
+    struct Case: Decodable {
+        let period: Period
+        let expected: PeriodStats
+    }
+
+    let input: StatsInput
+    let overview: StatsOverview
+    let periods: [Case]
+}
+
+/// The cases of fixtures/stats-period, which the web module passes too.
+struct PeriodStatsTests {
+    @Test func findsTheSharedFixtures() {
+        #expect(periodFixtureNames.count >= 28)
+    }
+
+    @Test(arguments: periodFixtureNames)
+    func matchesTheSharedFixture(_ name: String) throws {
+        let data = try Data(contentsOf: periodFixtureDirectory.appending(path: name))
+        let fixture = try JSONDecoder().decode(PeriodFixture.self, from: data)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let overview = computeStatsOverview(fixture.input)
+        #expect(overview == fixture.overview)
+        for periodCase in fixture.periods {
+            let stats = computePeriodStats(fixture.input, period: periodCase.period)
+            #expect(stats == periodCase.expected, "\(periodCase.period)")
+            #expect(try encoder.encode(stats) == encoder.encode(periodCase.expected), "\(periodCase.period)")
+        }
+    }
+
+    // All time covers every live recording, so its total must equal the whole-catalog one.
+    @Test(arguments: periodFixtureNames)
+    func allTimeRecordsWhatTheWholeCatalogDoes(_ name: String) throws {
+        let data = try Data(contentsOf: periodFixtureDirectory.appending(path: name))
+        let fixture = try JSONDecoder().decode(PeriodFixture.self, from: data)
+        let stats = computeStats(fixture.input)
+        for periodCase in fixture.periods where periodCase.period == .allTime {
+            #expect(stats.recorded == periodCase.expected.recorded)
+            #expect(stats.equivalence == periodCase.expected.equivalence)
+        }
+    }
+
+    @Test(arguments: [
+        ("Ruth Adams, Ben and Ada", ["Ruth Adams", "Ben", "Ada"]),
+        ("Anderson & Brandy", ["Anderson", "Brandy"]),
+        ("Ruth, , & Ben", ["Ruth", "Ben"]),
+        ("Ada / Ben + Cy; Dee\nEve", ["Ada", "Ben", "Cy", "Dee", "Eve"]),
+        ("Ada AND Ben\r\nCy", ["Ada", "Ben", "Cy"]),
+        ("Ada & & Ben", ["Ada", "Ben"]),
+        ("Ada/Ben", ["Ada/Ben"]),
+        ("   ", []),
+    ])
+    func readsPlayerNames(_ text: String, _ names: [String]) {
+        #expect(playerNames(text) == names)
     }
 }
 

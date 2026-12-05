@@ -21,9 +21,10 @@ public struct StatsInput: Codable, Sendable {
     public var playEvents: [PlayEvent]
     public var practiceSessions: [PracticeSession]
     public var statusChanges: [StatusChange]
+    public var places: [Place]
 
     enum CodingKeys: String, CodingKey {
-        case today, instruments, tunes, recordings, lists, scans
+        case today, instruments, tunes, recordings, lists, scans, places
         case timeZone = "time_zone"
         case userTunes = "user_tunes"
         case recordingLinks = "recording_links"
@@ -36,7 +37,8 @@ public struct StatsInput: Codable, Sendable {
     public init(
         today: String, timeZone: String, instruments: [String], tunes: [Tune], userTunes: [UserTune],
         recordings: [Recording], recordingLinks: [Row], lists: [Row], scans: [Scan], scanViews: [ScanView],
-        playEvents: [PlayEvent], practiceSessions: [PracticeSession], statusChanges: [StatusChange]
+        playEvents: [PlayEvent], practiceSessions: [PracticeSession], statusChanges: [StatusChange],
+        places: [Place] = []
     ) {
         self.today = today
         self.timeZone = timeZone
@@ -51,6 +53,7 @@ public struct StatsInput: Codable, Sendable {
         self.playEvents = playEvents
         self.practiceSessions = practiceSessions
         self.statusChanges = statusChanges
+        self.places = places
     }
 
     public struct Tune: Codable, Sendable {
@@ -134,20 +137,31 @@ public struct StatsInput: Codable, Sendable {
         public var trimStartMs: Int
         public var trimEndMs: Int?
         public var deletedAt: String?
+        /// Free text naming who played.
+        public var players: String?
+        public var placeID: String?
+        public var placeName: String?
+        public var placeLat: Double?
+        public var placeLon: Double?
 
         enum CodingKeys: String, CodingKey {
-            case id
+            case id, players
             case tuneID = "tune_id"
             case recordedAt = "recorded_at"
             case durationMs = "duration_ms"
             case trimStartMs = "trim_start_ms"
             case trimEndMs = "trim_end_ms"
             case deletedAt = "deleted_at"
+            case placeID = "place_id"
+            case placeName = "place_name"
+            case placeLat = "place_lat"
+            case placeLon = "place_lon"
         }
 
         public init(
             id: String, tuneID: String?, recordedAt: String, durationMs: Int?, trimStartMs: Int, trimEndMs: Int?,
-            deletedAt: String?
+            deletedAt: String?, players: String? = nil, placeID: String? = nil, placeName: String? = nil,
+            placeLat: Double? = nil, placeLon: Double? = nil
         ) {
             self.id = id
             self.tuneID = tuneID
@@ -156,6 +170,11 @@ public struct StatsInput: Codable, Sendable {
             self.trimStartMs = trimStartMs
             self.trimEndMs = trimEndMs
             self.deletedAt = deletedAt
+            self.players = players
+            self.placeID = placeID
+            self.placeName = placeName
+            self.placeLat = placeLat
+            self.placeLon = placeLon
         }
     }
 
@@ -212,17 +231,29 @@ public struct StatsInput: Codable, Sendable {
         public var id: String
         public var startedAt: String
         public var listenedMs: Int
+        public var tuneID: String?
+        public var recordingID: String?
+        public var linkID: String?
 
         enum CodingKeys: String, CodingKey {
             case id
             case startedAt = "started_at"
             case listenedMs = "listened_ms"
+            case tuneID = "tune_id"
+            case recordingID = "recording_id"
+            case linkID = "link_id"
         }
 
-        public init(id: String, startedAt: String, listenedMs: Int) {
+        public init(
+            id: String, startedAt: String, listenedMs: Int, tuneID: String? = nil, recordingID: String? = nil,
+            linkID: String? = nil
+        ) {
             self.id = id
             self.startedAt = startedAt
             self.listenedMs = listenedMs
+            self.tuneID = tuneID
+            self.recordingID = recordingID
+            self.linkID = linkID
         }
     }
 
@@ -230,35 +261,68 @@ public struct StatsInput: Codable, Sendable {
         public var id: String
         public var startedAt: String
         public var durationMs: Int
+        public var tuneID: String?
 
         enum CodingKeys: String, CodingKey {
             case id
             case startedAt = "started_at"
             case durationMs = "duration_ms"
+            case tuneID = "tune_id"
         }
 
-        public init(id: String, startedAt: String, durationMs: Int) {
+        public init(id: String, startedAt: String, durationMs: Int, tuneID: String? = nil) {
             self.id = id
             self.startedAt = startedAt
             self.durationMs = durationMs
+            self.tuneID = tuneID
         }
     }
 
     public struct StatusChange: Codable, Sendable {
         public var id: String
+        public var userTuneID: String?
         public var fromStatus: String?
+        public var toStatus: String?
         public var changedAt: String
 
         enum CodingKeys: String, CodingKey {
             case id
+            case userTuneID = "user_tune_id"
             case fromStatus = "from_status"
+            case toStatus = "to_status"
             case changedAt = "changed_at"
         }
 
-        public init(id: String, fromStatus: String?, changedAt: String) {
+        public init(
+            id: String, userTuneID: String? = nil, fromStatus: String?, toStatus: String? = nil, changedAt: String
+        ) {
             self.id = id
+            self.userTuneID = userTuneID
             self.fromStatus = fromStatus
+            self.toStatus = toStatus
             self.changedAt = changedAt
+        }
+    }
+
+    /// A saved place a recording can name.
+    public struct Place: Codable, Sendable {
+        public var id: String
+        public var name: String
+        public var lat: Double?
+        public var lon: Double?
+        public var deletedAt: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, lat, lon
+            case deletedAt = "deleted_at"
+        }
+
+        public init(id: String, name: String, lat: Double?, lon: Double?, deletedAt: String?) {
+            self.id = id
+            self.name = name
+            self.lat = lat
+            self.lon = lon
+            self.deletedAt = deletedAt
         }
     }
 }
@@ -567,6 +631,395 @@ public struct Stats: Codable, Equatable, Sendable {
             self.value = value
             self.instrument = instrument
             self.tuneID = tuneID
+        }
+    }
+}
+
+// MARK: - Periods
+
+/// The span the stats page shows: one calendar year, or everything.
+public enum Period: Codable, Equatable, Hashable, Sendable {
+    case year(Int)
+    case allTime
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, year
+    }
+
+    private enum Kind: String, Codable {
+        case year
+        case allTime = "all_time"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(Kind.self, forKey: .kind) {
+        case .year: self = .year(try container.decode(Int.self, forKey: .year))
+        case .allTime: self = .allTime
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .year(let year):
+            try container.encode(Kind.year, forKey: .kind)
+            try container.encode(year, forKey: .year)
+        case .allTime:
+            try container.encode(Kind.allTime, forKey: .kind)
+        }
+    }
+}
+
+/// The years and boundaries every period of the stats page shares.
+public struct StatsOverview: Codable, Equatable, Sendable {
+    /// Every year with data, oldest first; always holds the current year.
+    public var years: [Int]
+    /// The `YYYY-MM` of the oldest item, or nil with no data.
+    public var firstMonth: String?
+    /// The local date of the oldest play event or practice session.
+    public var trackingStart: String?
+    public var usesLearning: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case years
+        case firstMonth = "first_month"
+        case trackingStart = "tracking_start"
+        case usesLearning = "uses_learning"
+    }
+
+    public init(years: [Int], firstMonth: String?, trackingStart: String?, usesLearning: Bool) {
+        self.years = years
+        self.firstMonth = firstMonth
+        self.trackingStart = trackingStart
+        self.usesLearning = usesLearning
+    }
+}
+
+/// One card of the Highlights row.
+public enum Highlight: Codable, Equatable, Sendable {
+    case busiestDay(date: String, playingMs: Int)
+    case longestRecording(recordingID: String, lengthMs: Int)
+    case mostRecorded(tuneID: String, count: Int)
+    case recorded(totalMs: Int, equivalence: Stats.Equivalence?)
+    case rarity(Stats.Rarity)
+    case onThisDay(Stats.OnThisDay)
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, date, count, equivalence, rarity, line
+        case playingMs = "playing_ms"
+        case recordingID = "recording_id"
+        case lengthMs = "length_ms"
+        case tuneID = "tune_id"
+        case totalMs = "total_ms"
+    }
+
+    private enum Kind: String, Codable {
+        case busiestDay = "busiest_day"
+        case longestRecording = "longest_recording"
+        case mostRecorded = "most_recorded"
+        case recorded
+        case rarity
+        case onThisDay = "on_this_day"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(Kind.self, forKey: .kind) {
+        case .busiestDay:
+            self = .busiestDay(
+                date: try container.decode(String.self, forKey: .date),
+                playingMs: try container.decode(Int.self, forKey: .playingMs))
+        case .longestRecording:
+            self = .longestRecording(
+                recordingID: try container.decode(String.self, forKey: .recordingID),
+                lengthMs: try container.decode(Int.self, forKey: .lengthMs))
+        case .mostRecorded:
+            self = .mostRecorded(
+                tuneID: try container.decode(String.self, forKey: .tuneID),
+                count: try container.decode(Int.self, forKey: .count))
+        case .recorded:
+            self = .recorded(
+                totalMs: try container.decode(Int.self, forKey: .totalMs),
+                equivalence: try container.decodeIfPresent(Stats.Equivalence.self, forKey: .equivalence))
+        case .rarity:
+            self = .rarity(try container.decode(Stats.Rarity.self, forKey: .rarity))
+        case .onThisDay:
+            self = .onThisDay(try container.decode(Stats.OnThisDay.self, forKey: .line))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .busiestDay(let date, let playingMs):
+            try container.encode(Kind.busiestDay, forKey: .kind)
+            try container.encode(date, forKey: .date)
+            try container.encode(playingMs, forKey: .playingMs)
+        case .longestRecording(let recordingID, let lengthMs):
+            try container.encode(Kind.longestRecording, forKey: .kind)
+            try container.encode(recordingID, forKey: .recordingID)
+            try container.encode(lengthMs, forKey: .lengthMs)
+        case .mostRecorded(let tuneID, let count):
+            try container.encode(Kind.mostRecorded, forKey: .kind)
+            try container.encode(tuneID, forKey: .tuneID)
+            try container.encode(count, forKey: .count)
+        case .recorded(let totalMs, let equivalence):
+            try container.encode(Kind.recorded, forKey: .kind)
+            try container.encode(totalMs, forKey: .totalMs)
+            try container.encode(equivalence, forKey: .equivalence)
+        case .rarity(let rarity):
+            try container.encode(Kind.rarity, forKey: .kind)
+            try container.encode(rarity, forKey: .rarity)
+        case .onThisDay(let line):
+            try container.encode(Kind.onThisDay, forKey: .kind)
+            try container.encode(line, forKey: .line)
+        }
+    }
+}
+
+/// Everything the stats page shows for one period.
+public struct PeriodStats: Codable, Equatable, Sendable {
+    public var period: Period
+    /// The first local date the period covers.
+    public var start: String
+    /// The last local date the period covers; a current year ends today.
+    public var end: String
+    public var totals: MeasureValues
+    /// Nil in All time.
+    public var previous: PreviousValues?
+    public var series: [SeriesPoint]
+    public var previousSeries: [SeriesPoint]
+    /// A year's days, or in All time the last 12 months.
+    public var activity: Activity
+    /// 7 rows, Monday first, of 24 local hours, in ms. Nil under 7 active days in the period, when
+    /// the period ends before tracking started, or when every cell is 0.
+    public var hours: [[Int]]?
+    /// Nil when `hours` is nil.
+    public var busiestTime: BusiestTime?
+    /// The top five tunes by time playing, empty before tracking started.
+    public var mostPlayed: [TunePlayingTime]
+    /// Live recordings added in the period: count and trimmed total.
+    public var recorded: Stats.Recorded
+    public var equivalence: Stats.Equivalence?
+    /// The top five names on the period's recordings.
+    public var players: [PlayerCount]
+    /// Every place of the period's recordings that has coordinates.
+    public var places: [Place]
+    /// At most six, in a fixed order of kinds.
+    public var highlights: [Highlight]
+
+    enum CodingKeys: String, CodingKey {
+        case period, start, end, totals, previous, series, activity, hours, recorded, equivalence, players, places
+        case highlights
+        case previousSeries = "previous_series"
+        case busiestTime = "busiest_time"
+        case mostPlayed = "most_played"
+    }
+
+    public init(
+        period: Period, start: String, end: String, totals: MeasureValues, previous: PreviousValues?,
+        series: [SeriesPoint], previousSeries: [SeriesPoint], activity: Activity, hours: [[Int]]?,
+        busiestTime: BusiestTime?, mostPlayed: [TunePlayingTime], recorded: Stats.Recorded,
+        equivalence: Stats.Equivalence?, players: [PlayerCount], places: [Place], highlights: [Highlight]
+    ) {
+        self.period = period
+        self.start = start
+        self.end = end
+        self.totals = totals
+        self.previous = previous
+        self.series = series
+        self.previousSeries = previousSeries
+        self.activity = activity
+        self.hours = hours
+        self.busiestTime = busiestTime
+        self.mostPlayed = mostPlayed
+        self.recorded = recorded
+        self.equivalence = equivalence
+        self.players = players
+        self.places = places
+        self.highlights = highlights
+    }
+}
+
+extension PeriodStats {
+    /// The four measures of a span.
+    public struct MeasureValues: Codable, Equatable, Sendable {
+        public var tunesAdded: Int
+        public var tunesLearned: Int
+        public var recordings: Int
+        /// Nil when the span ends before the oldest play event or practice session.
+        public var timePlayingMs: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case recordings
+            case tunesAdded = "tunes_added"
+            case tunesLearned = "tunes_learned"
+            case timePlayingMs = "time_playing_ms"
+        }
+
+        public init(tunesAdded: Int, tunesLearned: Int, recordings: Int, timePlayingMs: Int?) {
+            self.tunesAdded = tunesAdded
+            self.tunesLearned = tunesLearned
+            self.recordings = recordings
+            self.timePlayingMs = timePlayingMs
+        }
+    }
+
+    /// The measures of the span a year compares with; a value is nil when that span comes before
+    /// the measure's first year.
+    public struct PreviousValues: Codable, Equatable, Sendable {
+        public var tunesAdded: Int?
+        public var tunesLearned: Int?
+        public var recordings: Int?
+        public var timePlayingMs: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case recordings
+            case tunesAdded = "tunes_added"
+            case tunesLearned = "tunes_learned"
+            case timePlayingMs = "time_playing_ms"
+        }
+
+        public init(tunesAdded: Int?, tunesLearned: Int?, recordings: Int?, timePlayingMs: Int?) {
+            self.tunesAdded = tunesAdded
+            self.tunesLearned = tunesLearned
+            self.recordings = recordings
+            self.timePlayingMs = timePlayingMs
+        }
+    }
+
+    public struct SeriesPoint: Codable, Equatable, Sendable {
+        /// `YYYY-MM` for a month, `YYYY` for a year.
+        public var label: String
+        public var values: MeasureValues
+
+        public init(label: String, values: MeasureValues) {
+            self.label = label
+            self.values = values
+        }
+    }
+
+    public struct ActivityDay: Codable, Equatable, Sendable {
+        /// `YYYY-MM-DD`.
+        public var date: String
+        /// Play events of a recording, plus sessions, by the date they started.
+        public var playingMs: Int
+        public var recordings: Int
+        public var tunesAdded: Int
+        /// Changes from one status to another; the status a tune was created with is not one.
+        public var statusChanges: Int
+        public var scanViews: Int
+        /// `playingMs` plus the trimmed length of the recordings made that day.
+        public var weightMs: Int
+        /// 1 through 4 by quartile of weight.
+        public var level: Int
+
+        enum CodingKeys: String, CodingKey {
+            case date, recordings, level
+            case playingMs = "playing_ms"
+            case tunesAdded = "tunes_added"
+            case statusChanges = "status_changes"
+            case scanViews = "scan_views"
+            case weightMs = "weight_ms"
+        }
+
+        public init(
+            date: String, playingMs: Int, recordings: Int, tunesAdded: Int, statusChanges: Int, scanViews: Int,
+            weightMs: Int, level: Int
+        ) {
+            self.date = date
+            self.playingMs = playingMs
+            self.recordings = recordings
+            self.tunesAdded = tunesAdded
+            self.statusChanges = statusChanges
+            self.scanViews = scanViews
+            self.weightMs = weightMs
+            self.level = level
+        }
+    }
+
+    public struct Activity: Codable, Equatable, Sendable {
+        /// At least 7 active days in the range.
+        public var visible: Bool
+        public var start: String
+        public var end: String
+        public var activeDays: Int
+        /// Only the active days, oldest first; the page fills in the empty days from start to end.
+        public var days: [ActivityDay]
+
+        enum CodingKeys: String, CodingKey {
+            case visible, start, end, days
+            case activeDays = "active_days"
+        }
+
+        public init(visible: Bool, start: String, end: String, activeDays: Int, days: [ActivityDay]) {
+            self.visible = visible
+            self.start = start
+            self.end = end
+            self.activeDays = activeDays
+            self.days = days
+        }
+    }
+
+    public enum PartOfDay: String, Codable, Sendable, CaseIterable {
+        // Declared in tie order: an earlier part wins a tie.
+        case morning, afternoon, evening, night
+    }
+
+    public struct BusiestTime: Codable, Equatable, Sendable {
+        /// 0 for Monday through 6 for Sunday.
+        public var weekday: Int
+        public var part: PartOfDay
+
+        public init(weekday: Int, part: PartOfDay) {
+            self.weekday = weekday
+            self.part = part
+        }
+    }
+
+    public struct TunePlayingTime: Codable, Equatable, Sendable {
+        public var tuneID: String
+        public var ms: Int
+
+        enum CodingKeys: String, CodingKey {
+            case ms
+            case tuneID = "tune_id"
+        }
+
+        public init(tuneID: String, ms: Int) {
+            self.tuneID = tuneID
+            self.ms = ms
+        }
+    }
+
+    /// A name read from recordings' players, and how many recordings name it.
+    public struct PlayerCount: Codable, Equatable, Sendable {
+        public var name: String
+        public var count: Int
+
+        public init(name: String, count: Int) {
+            self.name = name
+            self.count = count
+        }
+    }
+
+    /// The recordings made at one place, pinned at the mean of their coordinates.
+    public struct Place: Codable, Equatable, Sendable {
+        /// `id:<place_id>`, `name:<folded name>`, or `at:<lat>,<lon>` in thousandths of a degree.
+        public var key: String
+        /// Nil for a place known only by its coordinates.
+        public var name: String?
+        public var lat: Double
+        public var lon: Double
+        public var count: Int
+
+        public init(key: String, name: String?, lat: Double, lon: Double, count: Int) {
+            self.key = key
+            self.name = name
+            self.lat = lat
+            self.lon = lon
+            self.count = count
         }
     }
 }

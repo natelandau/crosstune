@@ -86,3 +86,50 @@ func monthsBetween(_ first: String, _ last: String) -> [String] {
     }
     return months
 }
+
+/// The last `YYYY-MM-DD` of a `YYYY-MM`.
+func monthEnd(_ month: String) -> String {
+    guard let first = PlainDate("\(addMonths(month, 1))-01") else { return month }
+    return PlainDate(daysSinceEpoch: first.daysSinceEpoch - 1).text
+}
+
+/// A year as the four digits a `YYYY-MM-DD` date starts with.
+func yearLabel(_ year: Int) -> String {
+    String(format: "%04d", year)
+}
+
+/// The year a `YYYY-MM-DD` or `YYYY-MM` text starts with.
+func yearOf(_ date: String) -> Int {
+    Int(date.prefix(4)) ?? 0
+}
+
+/// The local wall-clock reading of an instant, to place it in a day and hour.
+struct LocalDateTime {
+    /// `YYYY-MM-DD`.
+    let date: String
+    /// 0 for Monday through 6 for Sunday.
+    let weekday: Int
+    let hour: Int
+    let minute: Int
+    let second: Int
+    let millisecond: Int
+}
+
+/// The local wall-clock reading of `timestamp` in `zone`.
+func localDateTime(_ timestamp: Timestamp, in zone: TimeZone) -> LocalDateTime? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    let millisecond = floorMod(Int(timestamp.milliseconds), 1000)
+    let seconds = (Int(timestamp.milliseconds) - millisecond) / 1000
+    // Whole seconds, so a floating-point fraction never tips the reading into the next second.
+    // Modern zone offsets are whole seconds, so the UTC milliseconds are the local ones.
+    let parts = calendar.dateComponents(
+        [.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: Double(seconds)))
+    guard let year = parts.year, let month = parts.month, let day = parts.day, let hour = parts.hour,
+        let minute = parts.minute, let second = parts.second
+    else { return nil }
+    let date = PlainDate(year: year, month: month, day: day)
+    return LocalDateTime(
+        date: date.text, weekday: floorMod(date.weekday + 6, 7), hour: hour, minute: minute, second: second,
+        millisecond: millisecond)
+}

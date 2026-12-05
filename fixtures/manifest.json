@@ -80,7 +80,9 @@
       "readers": [
         "web/src/features/stats/periodStats.test.ts"
       ],
-      "apple_suites": []
+      "apple_suites": [
+        "CrosstuneCommandsTests/PeriodStatsTests"
+      ]
     },
     "text": {
       "sources": [
