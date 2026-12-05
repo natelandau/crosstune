@@ -148,7 +148,7 @@ describe('PlayLog reports', () => {
   const ORIGIN = {
     context: 'list' as const,
     listId: 'list-1',
-    report: { source: 'list' as const, queue: 'playlist' as const, trigger: 'tap' as const },
+    report: { source: 'list' as const, queue: 'playlist' as const, trigger: 'chosen' as const },
   }
 
   it('PlayLog reports a 3-second play that it does not write', () => {
@@ -199,7 +199,7 @@ describe('PlayLog reports', () => {
     log.playing(true)
     advance(1_000)
     log.end('closed')
-    expect(ended.map((play) => play.origin.report?.trigger)).toEqual(['tap', 'auto_advance'])
+    expect(ended.map((play) => play.origin.report?.trigger)).toEqual(['chosen', 'auto_advance'])
   })
 
   it('a system action marks only the open play', () => {

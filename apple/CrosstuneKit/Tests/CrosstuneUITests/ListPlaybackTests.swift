@@ -795,7 +795,7 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         let ended = fixture.sent("playback_ended")
         #expect(ended.map { $0["queue"] } == [.string("playlist"), .string("playlist")])
         #expect(ended.map { $0["source"] } == [.string("list"), .string("list")])
-        #expect(ended.map { $0["trigger"] } == [.string("tap"), .string("auto_advance")])
+        #expect(ended.map { $0["trigger"] } == [.string("chosen"), .string("auto_advance")])
         #expect(ended.map { $0["ended_by"] } == [.string("finished"), .string("finished")])
         #expect(ended.map { $0["list_id"] } == [.string("list1"), .string("list1")])
         playback.end()

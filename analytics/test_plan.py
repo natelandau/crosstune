@@ -19,7 +19,6 @@ BASE: dict = {
     "clients": ["site", "apple", "web"],
     "buckets": {"count": ["0", "1-9", "10-49", "50-199", "200+"]},
     "enums": {"source": ["catalog", "tune"]},
-    "stored_enums": [],
     "retired": {"tune_added": "tune_created"},
     "super_properties": {
         "product": {
@@ -98,47 +97,6 @@ def test_reports_a_non_snake_case_event_name(tmp_path):
     assert any("TuneCreated" in f for f in problems(tmp_path, edit))
 
 
-def _rename_event(p: dict) -> None:
-    p["events"]["sheet_opened"] = p["events"].pop("tune_created")
-
-
-def _rename_property(p: dict) -> None:
-    properties = p["events"]["tune_created"]["properties"]
-    properties["from_row"] = properties.pop("source")
-
-
-def _rename_enum(p: dict) -> None:
-    p["enums"]["premium_group"] = p["enums"].pop("source")
-    p["super_properties"]["product"]["enum"] = "premium_group"
-    p["person_properties"]["setting_audio_quality"]["enum"] = "premium_group"
-    p["settings"]["audio_quality"]["enum"] = "premium_group"
-    prop(p, "source")["enum"] = "premium_group"
-
-
-@pytest.mark.parametrize(
-    ("edit", "name"),
-    [
-        (_rename_event, "sheet_opened"),
-        (lambda p: p["enums"]["source"].append("recordings_tabs"), "recordings_tabs"),
-        (_rename_property, "from_row"),
-        (_rename_enum, "premium_group"),
-        (lambda p: p["enums"]["source"].append("recordings_line"), "recordings_line"),
-    ],
-)
-def test_reports_a_name_with_a_ui_element_word(tmp_path, edit, name):
-    found = problems(tmp_path, edit)
-    assert len(found) == 1
-    assert name in found[0]
-
-
-def test_allows_a_ui_element_word_in_a_stored_enum(tmp_path):
-    def edit(p) -> None:
-        p["enums"]["source"].append("line_dance")
-        p["stored_enums"] = ["source"]
-
-    assert problems(tmp_path, edit) == []
-
-
 @pytest.mark.parametrize(
     ("edit", "fragment"),
     [
@@ -153,10 +111,9 @@ def test_allows_a_ui_element_word_in_a_stored_enum(tmp_path):
         ),
         (lambda p: p["retired"].update({"Bad Key": "x"}), "event.property"),
         (lambda p: p["retired"].update(tune_removed=""), "replaced it"),
-        (lambda p: p.update(stored_enums=["nope"]), "unknown enum"),
     ],
 )
-def test_reports_a_bad_retired_entry_or_stored_enum(tmp_path, edit, fragment):
+def test_reports_a_bad_retired_entry(tmp_path, edit, fragment):
     found = problems(tmp_path, edit)
     assert len(found) == 1
     assert fragment in found[0]
@@ -251,6 +208,46 @@ def test_every_shipped_name_is_kept_or_retired():
             pytest.fail("no main branch to compare with; the checkout needs fetch-depth: 0")
         pytest.skip("no main branch to compare with")
     assert unretired_removals(base=shipped, current=json.loads(PLAN.read_text())) == []
+
+
+def _rename_event(p: dict) -> None:
+    p["events"]["dialog_opened"] = p["events"].pop("tune_created")
+
+
+def _rename_property(p: dict) -> None:
+    properties = p["events"]["tune_created"]["properties"]
+    properties["from_row"] = properties.pop("source")
+
+
+def _rename_enum(p: dict) -> None:
+    p["enums"]["premium_tab"] = p["enums"].pop("source")
+    for spec in (
+        prop(p, "source"),
+        p["super_properties"]["product"],
+        p["person_properties"]["setting_audio_quality"],
+        p["settings"]["audio_quality"],
+    ):
+        spec["enum"] = "premium_tab"
+
+
+@pytest.mark.parametrize(
+    ("edit", "name"),
+    [
+        (_rename_event, "dialog_opened"),
+        (_rename_property, "from_row"),
+        (_rename_enum, "premium_tab"),
+        (lambda p: p["enums"]["source"].append("recordings_tabs"), "recordings_tabs"),
+        (lambda p: p["enums"]["source"].append("swipe"), "swipe"),
+    ],
+)
+def test_reports_a_name_with_a_control_or_gesture_word(tmp_path, edit, name):
+    found = problems(tmp_path, edit)
+    assert len(found) == 1
+    assert name in found[0]
+
+
+def test_allows_a_ui_word_that_is_also_a_product_term(tmp_path):
+    assert problems(tmp_path, lambda p: p["enums"]["source"].append("sheet_music")) == []
 
 
 def test_allows_a_builtin_event_with_any_name(tmp_path):

@@ -142,7 +142,7 @@ export function ListPlaybackProvider({
   // The recording practice holds, whose natural end the list holds at.
   const holding = useRef<string | null>(null)
   // What moved the queue last, which a tune passed over hands on to the one that plays.
-  const trigger = useRef<Trigger>('tap')
+  const trigger = useRef<Trigger>('chosen')
   // A start not yet reported, sent once its first tune loads.
   const unreportedStart = useRef<{
     shuffle: boolean
@@ -409,7 +409,7 @@ export function ListPlaybackProvider({
     playerRef.current.close()
     chooseShuffle(shuffled)
     const queue = createQueue(playable, { shuffled, random })
-    trigger.current = 'tap'
+    trigger.current = 'chosen'
     unreportedStart.current = {
       shuffle: shuffled,
       repeat: repeatRef.current,
@@ -426,7 +426,7 @@ export function ListPlaybackProvider({
     const queue = jumpTo(current.queue, tuneId)
     if (!queue) return false
     engine.prime()
-    move(current, queue, 'forward', 'tap')
+    move(current, queue, 'forward', 'chosen')
     return true
   }
 

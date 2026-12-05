@@ -291,7 +291,7 @@ final class PlayerActivity {
     /// How a play on the recording screen reports.
     private var screenAttribution: PlayAttribution {
         PlayAttribution(
-            source: .recording, queue: .single, trigger: .tap, kind: screenKind, service: nil, tune: screenTune)
+            source: .recording, queue: .single, trigger: .chosen, kind: screenKind, service: nil, tune: screenTune)
     }
 
     private func report(_ ended: EndedPlay) {

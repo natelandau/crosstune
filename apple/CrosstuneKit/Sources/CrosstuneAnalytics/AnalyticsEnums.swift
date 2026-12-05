@@ -110,7 +110,7 @@ public enum PlaybackQueue: String, CaseIterable, Sendable {
 
 /// What started a play.
 public enum PlaybackTrigger: String, CaseIterable, Sendable {
-    case tap
+    case chosen
     case autoAdvance = "auto_advance"
     case skip
 }

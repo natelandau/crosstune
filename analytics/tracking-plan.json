@@ -99,7 +99,7 @@
       "playlist"
     ],
     "trigger": [
-      "tap",
+      "chosen",
       "auto_advance",
       "skip"
     ],
@@ -361,16 +361,6 @@
       "dismissed"
     ]
   },
-  "stored_enums": [
-    "tune_status",
-    "service",
-    "instrument",
-    "tune_field",
-    "audio_quality",
-    "play_first",
-    "appearance",
-    "capture_channels"
-  ],
   "retired": {
     "premium_sheet_shown": "premium_offer_shown",
     "start_chosen": "account_offer_answered with place welcome and answer not_now",
@@ -390,7 +380,8 @@
     "place=recordings_count": "recordings_on_device",
     "place=recordings_reminder": "recordings",
     "place=save_audio": "save_archive_recording",
-    "via=picker": "files"
+    "via=picker": "files",
+    "trigger=tap": "chosen"
   },
   "super_properties": {
     "product": {

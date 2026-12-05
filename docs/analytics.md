@@ -27,13 +27,15 @@ two audiences.
 
 - **Names.** An event name is `object_verb` in snake_case and past tense.
 - **Words.** Every event, property, and enum value names what the person
-  did, a glossary noun, or a value of the `screen` enum. Never a UI
-  element (`just analytics::check` rejects those words), the text of a
-  button or label, or a term coined in code. Labels change; the value
-  outlives them.
+  did, a glossary noun, or a value of the `screen` enum. Never where a
+  press landed (a row, dock, or toolbar), the text of a button
+  or label, or a term coined in code. Labels and layouts change; the
+  value outlives them. `just analytics::check` rejects words that only
+  name a control or gesture, such as `row`, `tab`, or `tap`. Any other
+  UI word (sheet, group, menu) follows this rule by judgment: fine as
+  the product's term, such as sheet music.
 - **Stored values.** An enum that copies a stored field, such as
-  `tune_status` or `service`, uses the stored value, not its label, and
-  is listed in `stored_enums`.
+  `tune_status` or `service`, uses the stored value, not its label.
 - **Frozen once shipped.** Never rename a shipped event, property, or
   enum value. PostHog keeps old events under the old string, so every
   chart and funnel splits at the rename. A renamed label, or a renamed
@@ -89,11 +91,11 @@ two audiences.
    clients that send it, its properties, and its `answers`: the keys of
    the questions it answers, from the `questions` section.
 2. Run `just analytics::check`. It rejects, among other problems, a
-   name that is not snake_case or holds a UI element word, an unknown
-   enum, bucket, or question, a string property without an enum,
-   bucket, or format, and a retired name sent again. A renamed or
-   removed name: also run `just analytics::test`, which compares the
-   plan with `main`.
+   name that is not snake_case or holds a word that only names a
+   control or gesture, an unknown enum, bucket, or question, a string
+   property without an enum, bucket, or format, and a retired name sent
+   again. A renamed or removed name: also run `just analytics::test`,
+   which compares the plan with `main`.
 3. Add the code to each client that sends the event. On Apple, a model
    receives the `AnalyticsClient` as an init parameter, and a view reads
    it from the environment. On the web, a component reads the client

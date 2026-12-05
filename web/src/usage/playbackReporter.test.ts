@@ -66,7 +66,7 @@ describe('createPlaybackReporter', () => {
         props: {
           source: 'player',
           queue: 'single',
-          trigger: 'tap',
+          trigger: 'chosen',
           kind: 'archive',
           listened_bucket: '<10s',
           completed: false,
@@ -85,7 +85,7 @@ describe('createPlaybackReporter', () => {
       origin: {
         context: 'list',
         listId: 'list-1',
-        report: { source: 'list', queue: 'single', trigger: 'tap' },
+        report: { source: 'list', queue: 'single', trigger: 'chosen' },
       },
       endedBy: 'closed',
     })
@@ -95,7 +95,7 @@ describe('createPlaybackReporter', () => {
         props: {
           source: 'list',
           queue: 'single',
-          trigger: 'tap',
+          trigger: 'chosen',
           kind: 'link',
           service: 'youtube',
           ended_by: 'closed',

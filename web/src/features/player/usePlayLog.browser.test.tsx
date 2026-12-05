@@ -427,12 +427,12 @@ function fakeMediaSession() {
 
 const TUNE_ROW: PlayOrigin = {
   context: 'row',
-  report: { source: 'tune', queue: 'single', trigger: 'tap' },
+  report: { source: 'tune', queue: 'single', trigger: 'chosen' },
 }
 const LIST_ROW: PlayOrigin = {
   context: 'list',
   listId: 'list-1',
-  report: { source: 'list', queue: 'single', trigger: 'tap' },
+  report: { source: 'list', queue: 'single', trigger: 'chosen' },
 }
 
 /** Each playback report's recording or link, how it ended, and whether the system drove it. */
@@ -512,7 +512,7 @@ describe('usePlayLog reports', () => {
           props: {
             source: 'tune',
             queue: 'single',
-            trigger: 'tap',
+            trigger: 'chosen',
             kind: 'imported',
             listened_bucket: '<10s',
             completed: false,
@@ -599,7 +599,7 @@ describe('usePlayLog reports', () => {
     const report = {
       source: 'list',
       queue: 'single',
-      trigger: 'tap',
+      trigger: 'chosen',
       kind: 'link',
       service: 'youtube',
       system_controlled: false,

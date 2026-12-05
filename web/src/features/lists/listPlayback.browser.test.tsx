@@ -370,7 +370,7 @@ it('a single play from a list row is queue single with list_id', async () => {
         props: {
           source: 'list',
           queue: 'single',
-          trigger: 'tap',
+          trigger: 'chosen',
           kind: 'link',
           service: 'youtube',
           ended_by: 'closed',

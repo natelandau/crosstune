@@ -37,35 +37,50 @@ SET_MODES = {"once", "always"}
 FORMATS = {"iso8601", "version", "free"}
 SNAKE_CASE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 FREE_KEYS = re.compile(r"^(\$|utm_)")
-# A name with one of these words describes where a press landed, which moves with every redesign,
-# so a chart split on it breaks. Names say what the person did, a product noun, or a screen.
-UI_ELEMENT_WORDS = frozenset(
+# Words that only ever name a control, a layout part, or a gesture: how a person acted, never
+# what they meant, and a layout or gesture changes with every redesign. A UI word that can also
+# be a product term, such as sheet (sheet music) or group, stays off this list.
+UI_ONLY_WORDS = frozenset(
     {
-        "badge",
-        "banner",
+        "accordion",
+        "breadcrumb",
         "button",
-        "capsule",
-        "card",
         "carousel",
-        "chip",
+        "checkbox",
+        "chevron",
+        "cta",
         "dialog",
         "dock",
-        "drawer",
-        "group",
-        "line",
-        "menu",
+        "drag",
+        "dropdown",
+        "hamburger",
+        "hover",
         "modal",
+        "navbar",
         "overlay",
+        "pane",
         "picker",
-        "pill",
         "popover",
+        "press",
         "row",
-        "sheet",
+        "scroll",
+        "scrollbar",
         "sidebar",
+        "slider",
+        "snackbar",
+        "spinner",
+        "statusbar",
+        "stepper",
+        "swipe",
         "tab",
-        "tile",
+        "tabbar",
+        "tap",
+        "textbox",
+        "textfield",
+        "titlebar",
         "toast",
         "toolbar",
+        "tooltip",
     }
 )
 # A retired key: an event, `event.property`, or `property=value` for a value of that property
@@ -91,25 +106,23 @@ def _check_ui_words(where: str, name: str, problems: list[str]) -> None:
     words = sorted(
         word
         for word in name.split("_")
-        if word in UI_ELEMENT_WORDS or word.removesuffix("s") in UI_ELEMENT_WORDS
+        if word in UI_ONLY_WORDS or word.removesuffix("s") in UI_ONLY_WORDS
     )
     if words:
         problems.append(
-            f"{where}: {name!r} names a UI element ({', '.join(words)}); "
-            "name the person's intent, a product noun, or a screen instead"
+            f"{where}: {name!r} names a control or gesture ({', '.join(words)}); "
+            "name what the person meant to do, a product noun, or a screen instead"
         )
 
 
 def _check_name(where: str, name: str, problems: list[str]) -> None:
-    """Check a name PostHog stores: snake_case and free of UI element words."""
+    """Check a name PostHog stores: snake_case, and no word that only names a control."""
     if not SNAKE_CASE.match(name):
         problems.append(f"{where}: name is not snake_case")
     _check_ui_words(where=where, name=name, problems=problems)
 
 
-def _check_values(
-    kind: str, table: dict, problems: list[str], *, stored: frozenset[str] = frozenset()
-) -> None:
+def _check_values(kind: str, table: dict, problems: list[str]) -> None:
     for name, values in table.items():
         _check_name(where=f"{kind} {name!r}", name=name, problems=problems)
         if not isinstance(values, list) or not values:
@@ -119,9 +132,8 @@ def _check_values(
         else:
             if len(set(values)) != len(values):
                 problems.append(f"{kind} {name!r}: duplicate values")
-            if name not in stored:
-                for value in values:
-                    _check_ui_words(where=f"{kind} {name!r} value", name=value, problems=problems)
+            for value in values:
+                _check_ui_words(where=f"{kind} {name!r} value", name=value, problems=problems)
 
 
 def _check_answers(where: str, answers: list, plan: dict, problems: list[str]) -> None:
@@ -384,18 +396,6 @@ def _check_retired(plan: dict, problems: list[str]) -> None:
             problems.append(f"{where}: the plan sends it again; a retired name is never reused")
 
 
-def _stored_enums(plan: dict, problems: list[str]) -> frozenset[str]:
-    """Return the enums that copy stored values, which keep the stored strings."""
-    stored = plan.get("stored_enums")
-    if not isinstance(stored, list) or not all(_is_name(name) for name in stored):
-        problems.append("stored_enums must be a list of enum names")
-        return frozenset()
-    problems.extend(
-        f"stored_enums: unknown enum {name!r}" for name in stored if name not in plan["enums"]
-    )
-    return frozenset(stored)
-
-
 def check(path: Path) -> list[str]:
     """Return one line per problem in the plan at `path`."""
     try:
@@ -425,9 +425,7 @@ def check(path: Path) -> list[str]:
         return problems
 
     _check_values("bucket", plan["buckets"], problems)
-    _check_values(
-        "enum", plan["enums"], problems, stored=_stored_enums(plan=plan, problems=problems)
-    )
+    _check_values("enum", plan["enums"], problems)
     _check_retired(plan=plan, problems=problems)
 
     for key, spec in plan["super_properties"].items():

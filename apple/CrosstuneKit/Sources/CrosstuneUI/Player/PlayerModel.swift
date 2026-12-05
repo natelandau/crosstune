@@ -389,7 +389,7 @@ public final class PlayerModel {
         let same = holds(item.kind, id: item.id)
         activity.begin(
             PlaySubject(kind: item.kind, id: item.id), origin: origin,
-            attribution: PlayAttribution(item, source: source, queue: .single, trigger: .tap), keepsSame: same)
+            attribution: PlayAttribution(item, source: source, queue: .single, trigger: .chosen), keepsSame: same)
         // A queued song sits in a guard queue that reports to the queue; resuming it after the
         // queue is let go would pause on a guard copy, so it loads again unguarded.
         let queued = queue != nil || audio.holdsSession

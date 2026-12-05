@@ -22,7 +22,7 @@ export interface PlayOrigin {
 
 /** A one-off play started by a tap on `source`. */
 export function tappedFrom(source: Source): PlayAttribution {
-  return { source, queue: 'single', trigger: 'tap' }
+  return { source, queue: 'single', trigger: 'chosen' }
 }
 
 /** A play started on a recording's own page, its Play or practice's. */
