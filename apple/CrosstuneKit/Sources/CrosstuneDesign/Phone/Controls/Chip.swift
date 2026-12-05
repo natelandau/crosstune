@@ -166,7 +166,7 @@ package struct ChipMenu<Items: View, Label: View>: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(ChipButtonStyle(kind: kind, color: nil, labelColor: nil))
+            .buttonStyle(ChipButtonStyle(kind: kind, color: nil, labelColor: nil, ring: nil))
             // Left free to narrow at the sizes where the label wraps.
             .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
         #endif
