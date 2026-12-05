@@ -424,6 +424,33 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         }
     }
 
+    @Test func statsColorsMatchTheWebAndContrastWithTheSurface() {
+        let web: [Palette.StatsColor: (light: String, dark: String)] = [
+            .tunesAdded: ("#d4622f", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
+            .recordings: ("#c43d6e", "#f07aa0"), .timePlaying: ("#5856d6", "#a09ef7"),
+            .people: ("#0e7c86", "#4cc9d3"), .places: ("#8e44ad", "#c995e6"),
+        ]
+        func luminance(_ hex: String) -> Double {
+            let rgb = UInt32(hex.dropFirst(), radix: 16)!
+            func channel(_ shift: UInt32) -> Double {
+                let c = Double(rgb >> shift & 0xff) / 255
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        }
+        func contrast(_ a: String, _ b: String) -> Double {
+            let (x, y) = (luminance(a), luminance(b))
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        #expect(Set(Palette.StatsColor.allCases) == Set(web.keys))
+        for (color, expected) in web {
+            #expect(Palette.statsHex(color, dark: false).lowercased() == expected.light)
+            #expect(Palette.statsHex(color, dark: true).lowercased() == expected.dark)
+            #expect(contrast(expected.light, "#f3f1ed") >= 3)
+            #expect(contrast(expected.dark, "#1e2024") >= 3)
+        }
+    }
+
     #if os(macOS)
         /// The Mac draws the same tested ramp as iOS, not a tint at reduced opacity, whose
         /// lightest step would vanish into the row.

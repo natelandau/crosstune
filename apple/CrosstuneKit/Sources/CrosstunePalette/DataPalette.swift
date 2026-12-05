@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The colors of data drawings: loops, the heatmap, and the tuner. Each differs from every role
+/// The colors of data drawings: loops, the heatmap, the stats measures, and the tuner. Each differs from every role
 /// on purpose, and each derived step is defined here rather than where it is drawn.
 extension Palette {
     // MARK: Loops
@@ -44,7 +44,7 @@ extension Palette {
     /// `#rrggbb` for an active day at `level`, 1 through 4. Each step darkens in light mode and
     /// lightens in dark mode, and holds at least 3:1 against every surface the grid can sit on:
     /// the grouped row and page in light (#FFFFFF down to #E5E5EA) and dark (#000000 up to
-    /// #3A3A3C) on iOS and macOS. The web's `--heat-1` to `--heat-4` match.
+    /// #3A3A3C) on iOS and macOS. The web's `--heatmap-1` to `--heatmap-4` match.
     package static func heatmapHex(_ level: Int, dark: Bool) -> String {
         hex(of: heatmapValue(level, dark: dark))
     }
@@ -57,6 +57,29 @@ extension Palette {
     private static func heatmapValue(_ level: Int, dark isDark: Bool) -> UInt32 {
         let index = min(max(level, 1), Primitive.heatmapLight.count) - 1
         return isDark ? Primitive.heatmapDark[index] : Primitive.heatmapLight[index]
+    }
+
+    // MARK: Stats
+
+    /// A stats measure, each drawn in its own color.
+    package enum StatsColor: CaseIterable, Sendable {
+        case tunesAdded, tunesLearned, recordings, timePlaying, people, places
+    }
+
+    /// `#rrggbb` for a stats measure. Each holds at least 3:1 against a surface. The web's
+    /// `--stats-tunes-added` and its siblings match.
+    package static func statsHex(_ measure: StatsColor, dark: Bool) -> String {
+        hex(of: statsValue(measure, dark: dark))
+    }
+
+    /// The color a stats measure draws its marks in.
+    package static func stats(_ measure: StatsColor, scheme: ColorScheme) -> Color {
+        color(of: statsValue(measure, dark: scheme == .dark))
+    }
+
+    private static func statsValue(_ measure: StatsColor, dark isDark: Bool) -> UInt32 {
+        let index = StatsColor.allCases.firstIndex(of: measure) ?? 0
+        return isDark ? Primitive.statsDark[index] : Primitive.statsLight[index]
     }
 
     // MARK: Tuner

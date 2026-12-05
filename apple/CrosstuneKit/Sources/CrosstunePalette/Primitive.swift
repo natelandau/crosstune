@@ -57,6 +57,11 @@ package enum Primitive {
     package static let loopDark: [UInt32] = [0x3570dc, 0xc0560a, 0x26853c, 0xc8368c, 0x0f808a, 0x7d56d8]
 
     /// The heatmap's four steps, lightest active day first, in each appearance.
-    package static let heatmapLight: [UInt32] = [0x707c93, 0x56627a, 0x3b465b, 0x1f2634]
-    package static let heatmapDark: [UInt32] = [0x7f8ba2, 0xa0abbf, 0xc2c9d7, 0xe4e8ef]
+    package static let heatmapLight: [UInt32] = [0x7a78dc, 0x5856d6, 0x3f3db0, 0x2a2980]
+    package static let heatmapDark: [UInt32] = [0x7f7de0, 0x9593f0, 0xadabf7, 0xcfcefb]
+
+    /// The stats measures' mark colors, in `StatsColor` order, in each appearance. Tunes learned
+    /// is the known status green.
+    package static let statsLight: [UInt32] = [0xd4622f, 0x248a3d, 0xc43d6e, 0x5856d6, 0x0e7c86, 0x8e44ad]
+    package static let statsDark: [UInt32] = [0xf08a5d, 0x30d158, 0xf07aa0, 0xa09ef7, 0x4cc9d3, 0xc995e6]
 }

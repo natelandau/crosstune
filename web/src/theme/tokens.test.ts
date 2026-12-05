@@ -2,7 +2,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, relativeLuminance } from '../test/contrast'
-import { HEAT_STEPS, KEY_COLORS, LOOP_COLORS, PALETTE, type Palette } from './tokens'
+import {
+  HEAT_STEPS,
+  KEY_COLORS,
+  LOOP_COLORS,
+  PALETTE,
+  STATS_COLORS,
+  type Palette,
+  type StatsColor,
+} from './tokens'
 
 // contrastRatio measures rgb() strings, and the palette is hex.
 function rgb(hex: string): string {
@@ -199,6 +207,19 @@ describe.each(['light', 'dark'] as const)('the music palettes in %s', (scheme) =
       expect(ratio(color, PALETTE[scheme].pageBackground)).toBeGreaterThanOrEqual(3)
     },
   )
+
+  it.each(Object.entries(STATS_COLORS[scheme]) as [StatsColor, string][])(
+    'matches tokens.ts for the stats color %s and reads against a surface',
+    (color, hex) => {
+      const name = `--stats-${color.replaceAll('_', '-')}`
+      expect(token(name)).toBe(normal(hex))
+      expect(ratio(hex, PALETTE[scheme].surface)).toBeGreaterThanOrEqual(3)
+    },
+  )
+
+  it('draws tunes learned in the known status color', () => {
+    expect(STATS_COLORS[scheme].tunes_learned).toBe(PALETTE[scheme].statusKnown)
+  })
 })
 
 /** Every token on the tuner's background in a scheme, with tunerTheme.css's redeclarations
