@@ -280,7 +280,7 @@
 
   /* Each stats measure's mark color, 3:1 or better on a surface. Tunes learned is the known
      status color. */
-  --stats-tunes-added: #d4622f;
+  --stats-tunes-added: #cf5f2c;
   --stats-tunes-learned: var(--status-known);
   --stats-recordings: #c43d6e;
   --stats-time-playing: #5856d6;

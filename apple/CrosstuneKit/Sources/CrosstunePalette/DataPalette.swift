@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The colors of data drawings: loops, the heatmap, the stats measures, and the tuner. Each differs from every role
-/// on purpose, and each derived step is defined here rather than where it is drawn.
+/// The colors of data drawings: loops, the heatmap, the stats measures, and the tuner. Each
+/// differs from every role on purpose, and each derived step is defined here rather than where it
+/// is drawn.
 extension Palette {
     // MARK: Loops
 
@@ -78,8 +79,18 @@ extension Palette {
     }
 
     private static func statsValue(_ measure: StatsColor, dark isDark: Bool) -> UInt32 {
-        let index = StatsColor.allCases.firstIndex(of: measure) ?? 0
-        return isDark ? Primitive.statsDark[index] : Primitive.statsLight[index]
+        switch measure {
+        case .tunesAdded: isDark ? Primitive.statsTunesAddedDark : Primitive.statsTunesAddedLight
+        case .tunesLearned: packedValue(of: isDark ? Primitive.green400 : Primitive.green700)
+        case .recordings: isDark ? Primitive.statsRecordingsDark : Primitive.statsRecordingsLight
+        case .timePlaying: isDark ? Primitive.statsTimePlayingDark : Primitive.statsTimePlayingLight
+        case .people: isDark ? Primitive.statsPeopleDark : Primitive.statsPeopleLight
+        case .places: isDark ? Primitive.statsPlacesDark : Primitive.statsPlacesLight
+        }
+    }
+
+    private static func packedValue(of hex: String) -> UInt32 {
+        UInt32(hex.dropFirst(), radix: 16) ?? 0
     }
 
     // MARK: Tuner

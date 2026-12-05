@@ -401,7 +401,13 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsCopy.weekMonthLabels(days(from: "2026-09-06", count: 26)) == [nil, nil, nil, "Oct"])
     }
 
-    @Test func everyHeatStepContrastsWithEverySurface() {
+    // Grouped rows and pages on iOS and macOS, with a margin past each.
+    private static let lightSurfaces: [UInt32] = [0xffffff, 0xf5f5f5, 0xf2f2f7, 0xececec, 0xe5e5ea]
+    private static let darkSurfaces: [UInt32] = [0x000000, 0x1c1c1e, 0x1e1e1e, 0x2c2c2e, 0x323232, 0x3a3a3c]
+
+    private static func packed(_ hex: String) -> UInt32 { UInt32(hex.dropFirst(), radix: 16)! }
+
+    private static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
         func luminance(_ rgb: UInt32) -> Double {
             func channel(_ shift: UInt32) -> Double {
                 let c = Double(rgb >> shift & 0xff) / 255
@@ -409,46 +415,57 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             }
             return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
         }
-        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-            let (x, y) = (luminance(a), luminance(b))
-            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-        }
-        // Grouped rows and pages on iOS and macOS, with a margin past each.
-        let lightSurfaces: [UInt32] = [0xffffff, 0xf5f5f5, 0xf2f2f7, 0xececec, 0xe5e5ea]
-        let darkSurfaces: [UInt32] = [0x000000, 0x1c1c1e, 0x1e1e1e, 0x2c2c2e, 0x323232, 0x3a3a3c]
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    @Test func everyHeatStepContrastsWithEverySurface() {
         for step in Primitive.heatmapLight {
-            for surface in lightSurfaces { #expect(contrast(step, surface) >= 3) }
+            for surface in Self.lightSurfaces { #expect(Self.contrast(step, surface) >= 3) }
         }
         for step in Primitive.heatmapDark {
-            for surface in darkSurfaces { #expect(contrast(step, surface) >= 3) }
+            for surface in Self.darkSurfaces { #expect(Self.contrast(step, surface) >= 3) }
         }
     }
 
-    @Test func statsColorsMatchTheWebAndContrastWithTheSurface() {
+    @Test func heatmapStepsMatchTheWeb() {
+        let web: [(light: String, dark: String)] = [
+            ("#7a78dc", "#7f7de0"), ("#5856d6", "#9593f0"), ("#3f3db0", "#adabf7"), ("#2a2980", "#cfcefb"),
+        ]
+        for (index, expected) in web.enumerated() {
+            #expect(Palette.heatmapHex(index + 1, dark: false) == expected.light)
+            #expect(Palette.heatmapHex(index + 1, dark: true) == expected.dark)
+        }
+    }
+
+    @Test func statsColorsMatchTheWebAndContrastWithEverySurface() {
         let web: [Palette.StatsColor: (light: String, dark: String)] = [
-            .tunesAdded: ("#d4622f", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
+            .tunesAdded: ("#cf5f2c", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
             .recordings: ("#c43d6e", "#f07aa0"), .timePlaying: ("#5856d6", "#a09ef7"),
             .people: ("#0e7c86", "#4cc9d3"), .places: ("#8e44ad", "#c995e6"),
         ]
-        func luminance(_ hex: String) -> Double {
-            let rgb = UInt32(hex.dropFirst(), radix: 16)!
-            func channel(_ shift: UInt32) -> Double {
-                let c = Double(rgb >> shift & 0xff) / 255
-                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
-        }
-        func contrast(_ a: String, _ b: String) -> Double {
-            let (x, y) = (luminance(a), luminance(b))
-            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-        }
         #expect(Set(Palette.StatsColor.allCases) == Set(web.keys))
+        let surfaces = (
+            light: Self.lightSurfaces + [Self.packed(Palette.hex(.surface, .light))],
+            dark: Self.darkSurfaces + [Self.packed(Palette.hex(.surface, .dark))]
+        )
         for (color, expected) in web {
-            #expect(Palette.statsHex(color, dark: false).lowercased() == expected.light)
-            #expect(Palette.statsHex(color, dark: true).lowercased() == expected.dark)
-            #expect(contrast(expected.light, "#f3f1ed") >= 3)
-            #expect(contrast(expected.dark, "#1e2024") >= 3)
+            #expect(Palette.statsHex(color, dark: false) == expected.light)
+            #expect(Palette.statsHex(color, dark: true) == expected.dark)
+            for surface in surfaces.light {
+                #expect(Self.contrast(Self.packed(expected.light), surface) >= 3)
+            }
+            for surface in surfaces.dark {
+                #expect(Self.contrast(Self.packed(expected.dark), surface) >= 3)
+            }
         }
+    }
+
+    @Test(arguments: [ColorScheme.light, .dark])
+    func tunesLearnedIsTheKnownStatusColor(scheme: ColorScheme) {
+        #expect(
+            Palette.statsHex(.tunesLearned, dark: scheme == .dark).lowercased()
+                == Palette.hex(.statusKnown, scheme).lowercased())
     }
 
     #if os(macOS)
