@@ -37,7 +37,7 @@ import { clearFresh } from '../tune/freshTune'
 import { NEW_TUNE_PATH, tuneHomePath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
 import { recordingRow, tuneRow, userTuneRow } from '../../test/rows'
-import { viewTransitionsDone } from '../../test/viewTransitions'
+import { trackViewTransitions } from '../../test/viewTransitions'
 import { ANY, FILTERS } from '../../ui/filterCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { CLEAR_SEARCH } from '../../ui/searchCopy'
@@ -328,25 +328,18 @@ it('walks two rows on two quick arrow presses on wide', async () => {
   const { router } = await mount(db, { frame: WIDE })
   await expect.element(row('Angeline')).toBeVisible()
   row('Angeline').element().focus()
+  const transitions = trackViewTransitions()
   await userEvent.keyboard('{Enter}')
   await expect.element(row('Angeline')).toHaveAttribute('aria-selected', 'true')
-  await expect.poll(viewTransitionsDone).toBe(true)
+  await transitions.finished()
   // React holds every commit while a view transition runs, so a keyboard pick starts none.
-  let started = 0
-  const original = document.startViewTransition.bind(document)
-  document.startViewTransition = ((arg: StartViewTransitionOptions) => {
-    started++
-    return original(arg)
-  }) as typeof document.startViewTransition
-  onTestFinished(() => {
-    document.startViewTransition = original
-  })
+  const opened = transitions.started.length
   await userEvent.keyboard('{ArrowDown}{ArrowDown}')
   await expect.poll(() => router.state.location.pathname).toBe(`/catalog/${ids['Forked Deer']}`)
   await expect
     .element(tunePage().getByRole('heading', { level: 1 }))
     .toHaveTextContent('Forked Deer')
-  expect(started).toBe(0)
+  expect(transitions.started).toHaveLength(opened)
 })
 
 it('announces a new count when the scope changes, never while typing', async () => {
@@ -389,12 +382,13 @@ it('names an exact match the archived setting hides, opens it from Open, and on 
     reason: 'archived',
   } as Parameters<typeof hiddenMatchText>[0]
   await expect.element(page.getByText(literally(hiddenMatchText(outcome)))).toBeVisible()
+  const transitions = trackViewTransitions()
   await page.getByRole('link', { name: openTuneName('Old Joe Clark') }).click()
   await expect.poll(() => router.state.location.pathname).toBe(`/catalog/${ids['Old Joe Clark']}`)
   // The page pushes in by a view transition, and React holds the next navigation until it
   // ends, so the catalog the search types into is back only after that.
   await expect.element(tunePage().getByRole('heading', { level: 1 })).toBeVisible()
-  await expect.poll(viewTransitionsDone).toBe(true)
+  await transitions.finished()
 
   await router.navigate('/catalog')
   await search().fill('Old Joe Clark')
