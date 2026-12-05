@@ -21,9 +21,9 @@ Rules the cases pin where the spec leaves a choice:
   counts on the local day it falls on, not its UTC day.
 - The years are those of live catalog entries' `created_at` and learned
   dates, live recordings' `recorded_at`, counted play events, and
-  practice sessions, oldest first, plus the year of `today`. A year with no data is not a
-  year. `first_month` is the month of the oldest of those items, or null
-  with none.
+  practice sessions, oldest first, plus the year of `today`. A year with
+  no data is not a year. `first_month` is the month of the oldest of
+  those items, or null with none.
 - Time playing counts play events with a `recording_id`, plus practice
   sessions. A play event with a `link_id`, or with no recording, adds no
   time and makes no year and no `first_month`.
@@ -40,8 +40,8 @@ Rules the cases pin where the spec leaves a choice:
   `known` that has a `from_status`. A change with a null `from_status`
   records the status a tune was created with, so it never counts. A
   deleted user-tune is never learned. Tunes learned counts live catalog
-  entries by that date. "First" orders `changed_at` as instants, to the
-  fraction of a second, then by ID.
+  entries by that date. `changed_at` values are parsed as instants that
+  can carry fractional seconds, and the earliest change wins.
 - `uses_learning` is true when any live user-tune has a learned date.
 - Time playing for a span or a series point is null when the span ends
   before `tracking_start`. With no `tracking_start`, it is 0. A span that
@@ -56,8 +56,8 @@ Rules the cases pin where the spec leaves a choice:
 - A `previous` catalog value (tunes added, tunes learned, recordings) is
   null when the year before comes before the first year of the catalog
   measures, or when there is none. Its time playing is null when
-  `tracking_start` is null or comes after the previous span ends. A previous span
-  that holds `tracking_start` counts from that day.
+  `tracking_start` is null or comes after the previous span ends. A
+  previous span that holds `tracking_start` counts from that day.
 - A year's `series` has one point per month, labeled `YYYY-MM`, from
   January through the period's last month. All time has one point per
   month when it covers 36 months or fewer, else one point per year,
