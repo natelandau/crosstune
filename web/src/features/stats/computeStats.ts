@@ -1,31 +1,18 @@
 import { compareText } from '../../text/spelling'
 import { appendTo, breakdowns, rarities, type Entry } from './breakdowns'
-import {
-  addDays,
-  addMonths,
-  daysSinceEpoch,
-  isLeapYear,
-  localDate,
-  monthsBetween,
-  weekday,
-} from './calendar'
+import { daysSinceEpoch, isLeapYear, localDate } from './calendar'
 import { EQUIVALENCES } from './equivalences'
 import type {
   Counts,
-  Day,
   Equivalence,
-  Heatmap,
   Level,
-  Months,
   OnThisDay,
   Stats,
   StatsInput,
   StatsRecording,
 } from './types'
 
-const MIN_VISIBLE_DAYS = 7
 const MAX_ON_THIS_DAY = 3
-const HEATMAP_WEEKS = 52
 // Under a minute recorded, no comparison reads as more than a joke.
 const MIN_EQUIVALENCE_MS = 60_000
 
@@ -121,48 +108,6 @@ export function equivalence(
   return pick.id === 'tune' ? { id: pick.id, n, tune_id: tune!.tuneId } : { id: pick.id, n }
 }
 
-function months(today: string, tunesAdded: readonly string[], recorded: readonly string[]): Months {
-  const thisMonth = today.slice(0, 7)
-  const tally = (dates: readonly string[]) => {
-    const byMonth = new Map<string, number>()
-    for (const date of dates) {
-      const month = date.slice(0, 7)
-      byMonth.set(month, (byMonth.get(month) ?? 0) + 1)
-    }
-    return byMonth
-  }
-  const tunes = tally(tunesAdded)
-  const recordings = tally(recorded)
-  const row = (month: string) => ({
-    month,
-    tunes_added: tunes.get(month) ?? 0,
-    recordings: recordings.get(month) ?? 0,
-  })
-  const last12 = monthsBetween(addMonths(thisMonth, -11), thisMonth).map(row)
-  const first = [...tunes.keys(), ...recordings.keys()]
-    .filter((month) => month <= thisMonth)
-    .sort(compareText)[0]
-  return {
-    last12,
-    all_time: first ? monthsBetween(first, thisMonth).map(row) : [],
-    has_all_time: first !== undefined && first < last12[0]!.month,
-  }
-}
-
-function emptyDay(date: string): Day {
-  return {
-    date,
-    music_ms: 0,
-    plays: 0,
-    practice_sessions: 0,
-    scan_views: 0,
-    tunes_added: 0,
-    recordings: 0,
-    status_changes: 0,
-    level: 0,
-  }
-}
-
 /**
  * Four steps by quartile of the musician's own weighted days: `q(p)` is the nearest-rank
  * value, `v[ceil(p * n) - 1]` of the ascending weights above 0. Returns the level of a weight;
@@ -174,74 +119,6 @@ export function quartileLevels(weights: readonly number[]): (weight: number) => 
   return (weight) => {
     if (weight <= 0) return 0
     return weight <= q(0.25) ? 1 : weight <= q(0.5) ? 2 : weight <= q(0.75) ? 3 : 4
-  }
-}
-
-/** A day active with no music is level 1. */
-function assignLevels(days: Day[]): void {
-  const levelOf = quartileLevels(days.map((day) => day.music_ms))
-  for (const day of days) {
-    const active =
-      day.plays > 0 ||
-      day.practice_sessions > 0 ||
-      day.scan_views > 0 ||
-      day.tunes_added > 0 ||
-      day.recordings > 0 ||
-      day.status_changes > 0
-    day.level = day.music_ms > 0 ? levelOf(day.music_ms) : active ? 1 : 0
-  }
-}
-
-function heatmap(input: StatsInput, entries: Entry[], recordings: StatsRecording[]): Heatmap {
-  const { today, time_zone: zone } = input
-  const start = addDays(today, -weekday(today) - HEATMAP_WEEKS * 7)
-  const days: Day[] = []
-  const byDate = new Map<string, Day>()
-  for (let date = start; date <= today; date = addDays(date, 1)) {
-    const day = emptyDay(date)
-    days.push(day)
-    byDate.set(date, day)
-  }
-  const at = (instant: string) => byDate.get(localDate(instant, zone))
-  for (const play of input.play_events) {
-    const day = at(play.started_at)
-    if (day) {
-      day.plays++
-      day.music_ms += play.listened_ms
-    }
-  }
-  for (const session of input.practice_sessions) {
-    const day = at(session.started_at)
-    if (day) {
-      day.practice_sessions++
-      day.music_ms += session.duration_ms
-    }
-  }
-  for (const view of input.scan_views) {
-    const day = at(view.started_at)
-    if (day) day.scan_views++
-  }
-  for (const recording of recordings) {
-    const day = at(recording.recorded_at)
-    if (day) {
-      day.recordings++
-      day.music_ms += trimmedLength(recording)
-    }
-  }
-  for (const { userTune } of entries) {
-    const day = at(userTune.created_at)
-    if (day) day.tunes_added++
-  }
-  // A user-tune's first row records its creation, already counted as a tune added.
-  for (const change of input.status_changes) {
-    const day = change.from_status ? at(change.changed_at) : undefined
-    if (day) day.status_changes++
-  }
-  assignLevels(days)
-  return {
-    visible: days.filter((day) => day.level > 0).length >= MIN_VISIBLE_DAYS,
-    start,
-    days,
   }
 }
 
@@ -304,25 +181,15 @@ export function onThisDay(
 }
 
 /**
- * Everything the stats page shows, from the rows on the device. Pure: the Swift module must
- * return the same for every case in fixtures/stats.
+ * The catalog stats every period shares, from the rows on the device. Pure: the Swift module
+ * must return the same for every case in fixtures/stats.
  */
 export function computeStats(input: StatsInput): Stats {
   const entries = catalogEntries(input)
   const current = entries.filter((entry) => !entry.userTune.archived_at)
   const recordings = input.recordings.filter((recording) => !recording.deleted_at)
-  const totalMs = recordings.reduce((sum, recording) => sum + trimmedLength(recording), 0)
-  const zone = input.time_zone
   return {
     counts: counts(input, entries, current),
-    recorded: { count: recordings.length, total_ms: totalMs },
-    equivalence: equivalence(totalMs, input.today, current, recordings),
-    months: months(
-      input.today,
-      entries.map((entry) => localDate(entry.userTune.created_at, zone)),
-      recordings.map((recording) => localDate(recording.recorded_at, zone)),
-    ),
-    heatmap: heatmap(input, entries, recordings),
     on_this_day: onThisDay(input, entries, recordings),
     breakdowns: breakdowns(current, input.instruments),
     rarities: rarities(current, input.instruments),

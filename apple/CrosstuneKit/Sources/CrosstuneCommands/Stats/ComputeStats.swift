@@ -5,29 +5,18 @@ import Foundation
 // A port of web/src/features/stats. Both clients must return the same `Stats` for every case in
 // fixtures/stats, so each rule and tie-break here mirrors the web module.
 
-private let minVisibleDays = 7
 private let maxOnThisDay = 3
-private let heatmapWeeks = 52
 // Under a minute recorded, no comparison reads as more than a joke.
 private let minEquivalenceMs = 60_000
 
-/// Everything the stats page shows, from the rows on the device.
+/// The catalog stats every period shares, from the rows on the device.
 public func computeStats(_ input: StatsInput) -> Stats {
     let zone = TimeZone(identifier: input.timeZone) ?? .gmt
     let entries = catalogEntries(input)
     let current = entries.filter { !isSet($0.userTune.archivedAt) }
     let recordings = input.recordings.filter { !isSet($0.deletedAt) }
-    let totalMs = recordings.reduce(0) { $0 + trimmedLength($1) }
     return Stats(
         counts: counts(input, entries: entries, current: current),
-        recorded: Stats.Recorded(count: recordings.count, totalMs: totalMs),
-        equivalence: equivalence(totalMs: totalMs, today: input.today, current: current, recordings: recordings),
-        months: months(
-            today: input.today,
-            tunesAdded: entries.compactMap { localDate($0.userTune.createdAt, in: zone) },
-            recorded: recordings.compactMap { localDate($0.recordedAt, in: zone) }
-        ),
-        heatmap: heatmap(input, zone: zone, entries: entries, recordings: recordings),
         onThisDay: onThisDay(input, zone: zone, entries: entries, recordings: recordings),
         breakdowns: breakdowns(current, instruments: input.instruments),
         rarities: rarities(current, instruments: input.instruments)
@@ -117,38 +106,7 @@ func equivalence(
     return Stats.Equivalence(id: pick.id, n: n, tuneID: pick.id == .tune ? tune!.tuneID : nil)
 }
 
-// MARK: - Months
-
-private func months(today: String, tunesAdded: [String], recorded: [String]) -> Stats.Months {
-    let thisMonth = String(today.prefix(7))
-    func tally(_ dates: [String]) -> [String: Int] {
-        var byMonth: [String: Int] = [:]
-        for date in dates { byMonth[String(date.prefix(7)), default: 0] += 1 }
-        return byMonth
-    }
-    let tunes = tally(tunesAdded)
-    let recordings = tally(recorded)
-    func row(_ month: String) -> Stats.Month {
-        Stats.Month(month: month, tunesAdded: tunes[month] ?? 0, recordings: recordings[month] ?? 0)
-    }
-    let last12 = monthsBetween(addMonths(thisMonth, -11), thisMonth).map(row)
-    let first = (Array(tunes.keys) + Array(recordings.keys))
-        .filter { !precedes(thisMonth, $0) }
-        .min(by: precedes)
-    return Stats.Months(
-        last12: last12,
-        allTime: first.map { monthsBetween($0, thisMonth).map(row) } ?? [],
-        hasAllTime: first.map { precedes($0, last12[0].month) } ?? false
-    )
-}
-
-// MARK: - Heatmap
-
-private func emptyDay(_ date: String) -> Stats.Day {
-    Stats.Day(
-        date: date, musicMs: 0, plays: 0, practiceSessions: 0, scanViews: 0, tunesAdded: 0, recordings: 0,
-        statusChanges: 0, level: 0)
-}
+// MARK: - Activity levels
 
 /// Four steps by quartile of the musician's own weighted days: `q(p)` is the nearest-rank value,
 /// `v[ceil(p * n) - 1]` of the ascending weights above 0. Returns the level of a weight; a weight
@@ -160,77 +118,6 @@ func quartileLevels(_ weights: [Int]) -> (Int) -> Int {
         guard weight > 0 else { return 0 }
         return weight <= q(0.25) ? 1 : weight <= q(0.5) ? 2 : weight <= q(0.75) ? 3 : 4
     }
-}
-
-/// A day active with no music is level 1.
-private func assignLevels(_ days: inout [Stats.Day]) {
-    let levelOf = quartileLevels(days.map(\.musicMs))
-    for index in days.indices {
-        let day = days[index]
-        let active =
-            day.plays > 0 || day.practiceSessions > 0 || day.scanViews > 0 || day.tunesAdded > 0
-            || day.recordings > 0 || day.statusChanges > 0
-        days[index].level =
-            if day.musicMs > 0 {
-                levelOf(day.musicMs)
-            } else {
-                active ? 1 : 0
-            }
-    }
-}
-
-/// The first day the heatmap shows: the Sunday `heatmapWeeks` weeks before the week of `today`.
-private func heatmapStartDay(_ today: PlainDate) -> Int {
-    today.daysSinceEpoch - today.weekday - heatmapWeeks * 7
-}
-
-private func heatmap(
-    _ input: StatsInput, zone: TimeZone, entries: [StatsEntry], recordings: [StatsInput.Recording]
-) -> Stats.Heatmap {
-    guard let today = PlainDate(input.today) else {
-        return Stats.Heatmap(visible: false, start: input.today, days: [])
-    }
-    let startDay = heatmapStartDay(today)
-    var days = (startDay...today.daysSinceEpoch).map { emptyDay(PlainDate(daysSinceEpoch: $0).text) }
-    func index(_ instant: String) -> Int? {
-        guard let date = localPlainDate(instant, in: zone) else { return nil }
-        let offset = date.daysSinceEpoch - startDay
-        return days.indices.contains(offset) ? offset : nil
-    }
-    for play in input.playEvents {
-        guard let i = index(play.startedAt) else { continue }
-        days[i].plays += 1
-        days[i].musicMs += play.listenedMs
-    }
-    for session in input.practiceSessions {
-        guard let i = index(session.startedAt) else { continue }
-        days[i].practiceSessions += 1
-        days[i].musicMs += session.durationMs
-    }
-    for view in input.scanViews {
-        guard let i = index(view.startedAt) else { continue }
-        days[i].scanViews += 1
-    }
-    for recording in recordings {
-        guard let i = index(recording.recordedAt) else { continue }
-        days[i].recordings += 1
-        days[i].musicMs += trimmedLength(recording)
-    }
-    for entry in entries {
-        guard let i = index(entry.userTune.createdAt) else { continue }
-        days[i].tunesAdded += 1
-    }
-    // A user-tune's first row records its creation, already counted as a tune added.
-    for change in input.statusChanges where isSet(change.fromStatus) {
-        guard let i = index(change.changedAt) else { continue }
-        days[i].statusChanges += 1
-    }
-    assignLevels(&days)
-    return Stats.Heatmap(
-        visible: days.count { $0.level > 0 } >= minVisibleDays,
-        start: PlainDate(daysSinceEpoch: startDay).text,
-        days: days
-    )
 }
 
 // MARK: - On this day

@@ -36,7 +36,7 @@ function placeKey(recording: StatsRecording, saved: StatsPlace | undefined): str
   return at ? `at:${milli(at.lat)},${milli(at.lon)}` : null
 }
 
-/** The spelling most recordings use, ties to the first in code point order. */
+/** The spelling most recordings use, ties to the first in UTF-16 code unit order. */
 function mostCommonName(recordings: readonly StatsRecording[]): string | null {
   const groups = groupByFold(recordings, (recording) => recording.place_name).sort(
     (a, b) => b.members.length - a.members.length || compareText(a.shown, b.shown),

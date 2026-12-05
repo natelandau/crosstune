@@ -17,9 +17,10 @@ from an implementation's output.
 
 Notes for ports:
 
-- Text sorts and ties by Unicode code points, never a locale collator.
-  Swift compares `unicodeScalars` lexicographically and never uses
-  String `<`, which treats canonically equal strings as equal.
+- Text sorts and ties by UTF-16 code units, as JavaScript's `<` compares
+  strings, never by a locale collator. Swift compares `utf16`
+  lexicographically and never uses String `<`, which treats canonically
+  equal strings as equal.
 - Instants can carry fractional seconds. Swift parses them with
   `.withFractionalSeconds`.
 - Player names split on whitespace as JavaScript's `\s` matches it, and
@@ -117,16 +118,20 @@ Rules the cases pin where the spec leaves a choice:
 - `most_played` sums time playing with a `tune_id` that started in the
   period range, by tune, for tunes with a live tune and a live
   user-tune, archived ones included. It holds the top 5 with time above
-  0, by time, then title in code point order, then tune ID. It is empty
+  0, by time, then title in UTF-16 code unit order, then tune ID. It is empty
   when the period ends before `tracking_start`.
+- A recording's trimmed length runs from `trim_start_ms` to
+  `trim_end_ms`, else to `duration_ms`, else to 0. It is never less
+  than 0.
 - The period's recordings are the live recordings whose `recorded_at`
   falls in the period range. `recorded` counts them and sums their
   trimmed lengths.
-- `equivalence` follows the rule in `fixtures/stats/README.md`, on the
-  period's recorded total, with `today` and today's non-archived catalog.
-  The equivalence's tune comes from the period's recordings. In All time,
-  `recorded` and `equivalence` equal what `computeStats` returns for the
-  same input.
+- `equivalence` reads the period's recorded total, with `today` and
+  today's non-archived catalog. Under one minute, it is null. Its tune
+  comes from the period's recordings, counts only recordings with a
+  trimmed length more than 0, and is absent when no tune has one. The
+  day number of `today` picks among the entries that fit the total.
+  With no entry that fits, the equivalence is null.
 - All time ends today, as every other measure does. A recording dated
   after today is in no period.
 - A recording's players field splits into names at commas, semicolons,
@@ -135,10 +140,10 @@ Rules the cases pin where the spec leaves a choice:
   at either end of a part also splits, and two joiners in a row split
   twice. Each name is trimmed, and a name the fold calls blank is
   dropped. Names merge by the fold in `fixtures/text/README.md` and show
-  their most common spelling, ties to the first in code point order. A
+  their most common spelling, ties to the first in UTF-16 code unit order. A
   name counts once per recording, with the spelling written first in
-  it. `players` holds the top 5 by count, ties by name in code point
-  order.
+  it. `players` holds the top 5 by count, ties by name in UTF-16
+  code unit order.
 - A place's key is the first of: `id:<place_id>` when that saved place
   exists and is not deleted; `name:<fold>` when `place_name` is not
   blank; `at:<lat>,<lon>` in thousandths of a degree when the recording

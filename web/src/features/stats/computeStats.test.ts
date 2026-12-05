@@ -15,7 +15,7 @@ const fixtures = import.meta.glob<Fixture>('../../../../fixtures/stats/*.json', 
 
 describe('computeStats', () => {
   test('finds the shared fixtures', () => {
-    expect(Object.keys(fixtures).length).toBeGreaterThanOrEqual(14)
+    expect(Object.keys(fixtures).length).toBeGreaterThanOrEqual(13)
   })
 
   test.each(Object.entries(fixtures).map(([path, fixture]) => [path.split('/').pop(), fixture]))(

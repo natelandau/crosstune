@@ -137,40 +137,7 @@ export interface Equivalence {
   tune_id?: string
 }
 
-export interface Month {
-  /** `YYYY-MM`. */
-  month: string
-  tunes_added: number
-  recordings: number
-}
-
-export interface Months {
-  last12: Month[]
-  all_time: Month[]
-  has_all_time: boolean
-}
-
 export type Level = 0 | 1 | 2 | 3 | 4
-
-export interface Day {
-  /** `YYYY-MM-DD`. */
-  date: string
-  music_ms: number
-  plays: number
-  practice_sessions: number
-  scan_views: number
-  tunes_added: number
-  recordings: number
-  status_changes: number
-  level: Level
-}
-
-export interface Heatmap {
-  visible: boolean
-  /** The Sunday the first column starts on. */
-  start: string
-  days: Day[]
-}
 
 export type OnThisDayKind =
   'first_tune' | 'first_recording' | 'tune_added' | 'recording' | 'learned'
@@ -212,12 +179,9 @@ export interface Rarity {
   tune_id: string
 }
 
+/** The stats that read the same in every period. */
 export interface Stats {
   counts: Counts
-  recorded: Recorded
-  equivalence: Equivalence | null
-  months: Months
-  heatmap: Heatmap
   on_this_day: OnThisDay[]
   breakdowns: Breakdowns
   rarities: Rarity[]

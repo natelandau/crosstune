@@ -327,31 +327,20 @@ public struct StatsInput: Codable, Equatable, Sendable {
     }
 }
 
-/// Everything the stats page shows.
+/// The stats that read the same in every period.
 public struct Stats: Codable, Equatable, Sendable {
     public var counts: Counts
-    public var recorded: Recorded
-    public var equivalence: Equivalence?
-    public var months: Months
-    public var heatmap: Heatmap
     public var onThisDay: [OnThisDay]
     public var breakdowns: Breakdowns
     public var rarities: [Rarity]
 
     enum CodingKeys: String, CodingKey {
-        case counts, recorded, equivalence, months, heatmap, breakdowns, rarities
+        case counts, breakdowns, rarities
         case onThisDay = "on_this_day"
     }
 
-    public init(
-        counts: Counts, recorded: Recorded, equivalence: Equivalence?, months: Months, heatmap: Heatmap,
-        onThisDay: [OnThisDay], breakdowns: Breakdowns, rarities: [Rarity]
-    ) {
+    public init(counts: Counts, onThisDay: [OnThisDay], breakdowns: Breakdowns, rarities: [Rarity]) {
         self.counts = counts
-        self.recorded = recorded
-        self.equivalence = equivalence
-        self.months = months
-        self.heatmap = heatmap
         self.onThisDay = onThisDay
         self.breakdowns = breakdowns
         self.rarities = rarities
@@ -432,93 +421,6 @@ public struct Stats: Codable, Equatable, Sendable {
             self.id = id
             self.n = n
             self.tuneID = tuneID
-        }
-    }
-
-    public struct Month: Codable, Equatable, Sendable {
-        /// `YYYY-MM`.
-        public var month: String
-        public var tunesAdded: Int
-        public var recordings: Int
-
-        enum CodingKeys: String, CodingKey {
-            case month, recordings
-            case tunesAdded = "tunes_added"
-        }
-
-        public init(month: String, tunesAdded: Int, recordings: Int) {
-            self.month = month
-            self.tunesAdded = tunesAdded
-            self.recordings = recordings
-        }
-    }
-
-    public struct Months: Codable, Equatable, Sendable {
-        public var last12: [Month]
-        public var allTime: [Month]
-        public var hasAllTime: Bool
-
-        enum CodingKeys: String, CodingKey {
-            case last12
-            case allTime = "all_time"
-            case hasAllTime = "has_all_time"
-        }
-
-        public init(last12: [Month], allTime: [Month], hasAllTime: Bool) {
-            self.last12 = last12
-            self.allTime = allTime
-            self.hasAllTime = hasAllTime
-        }
-    }
-
-    public struct Day: Codable, Equatable, Sendable {
-        /// `YYYY-MM-DD`.
-        public var date: String
-        public var musicMs: Int
-        public var plays: Int
-        public var practiceSessions: Int
-        public var scanViews: Int
-        public var tunesAdded: Int
-        public var recordings: Int
-        public var statusChanges: Int
-        /// 0 for a day with nothing, then 1 through 4 by quartile of music.
-        public var level: Int
-
-        enum CodingKeys: String, CodingKey {
-            case date, plays, recordings, level
-            case musicMs = "music_ms"
-            case practiceSessions = "practice_sessions"
-            case scanViews = "scan_views"
-            case tunesAdded = "tunes_added"
-            case statusChanges = "status_changes"
-        }
-
-        public init(
-            date: String, musicMs: Int, plays: Int, practiceSessions: Int, scanViews: Int, tunesAdded: Int,
-            recordings: Int, statusChanges: Int, level: Int
-        ) {
-            self.date = date
-            self.musicMs = musicMs
-            self.plays = plays
-            self.practiceSessions = practiceSessions
-            self.scanViews = scanViews
-            self.tunesAdded = tunesAdded
-            self.recordings = recordings
-            self.statusChanges = statusChanges
-            self.level = level
-        }
-    }
-
-    public struct Heatmap: Codable, Equatable, Sendable {
-        public var visible: Bool
-        /// The Sunday the first column starts on.
-        public var start: String
-        public var days: [Day]
-
-        public init(visible: Bool, start: String, days: [Day]) {
-            self.visible = visible
-            self.start = start
-            self.days = days
         }
     }
 

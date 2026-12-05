@@ -28,7 +28,7 @@ func present(_ value: String?) -> String? {
 
 // MARK: - Breakdowns
 
-/// Count descending, then value in code point order.
+/// Count descending, then value in UTF-16 code unit order.
 private func byCountThenValue(_ a: Stats.Value, _ b: Stats.Value) -> Bool {
     a.count != b.count ? a.count > b.count : precedes(a.value, b.value)
 }

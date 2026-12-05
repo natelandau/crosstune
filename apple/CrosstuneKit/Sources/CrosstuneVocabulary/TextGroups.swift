@@ -33,7 +33,7 @@ public func heldSpelling(_ value: String?) -> String? {
 
 /// Items grouped the way the catalog filter matches their trimmed spelling, so a group's shown
 /// spelling filters to exactly its members. A blank spelling joins no group. `shown` is the
-/// spelling most members hold, ties to the first in code point order.
+/// spelling most members hold, ties to the first in UTF-16 code unit order.
 public func groupByFold<T>(_ items: [T], spelling: (T) -> String?) -> [(shown: String, members: [T])] {
     var groups: [TextKey: (spellings: [TextKey: Int], members: [T])] = [:]
     for item in items {

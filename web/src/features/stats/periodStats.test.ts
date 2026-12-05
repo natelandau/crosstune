@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { computeStats } from './computeStats'
 import { computePeriodStats, computeStatsOverview } from './periodStats'
 import type { Period, PeriodStats, StatsInput, StatsOverview } from './types'
 
@@ -21,7 +20,7 @@ const cases = Object.entries(fixtures).map(
 
 describe('computePeriodStats', () => {
   test('finds the shared fixtures', () => {
-    expect(cases.length).toBeGreaterThanOrEqual(28)
+    expect(cases.length).toBeGreaterThanOrEqual(31)
   })
 
   test.each(cases)('%s', (_name, { input, overview, periods }) => {
@@ -30,19 +29,4 @@ describe('computePeriodStats', () => {
       expect(computePeriodStats(input, period)).toEqual(expected)
     }
   })
-
-  // All time covers every live recording, so its total must equal the whole-catalog one.
-  test.each(cases)(
-    '%s: All time records what the old stats page did',
-    (_name, { input, periods }) => {
-      for (const { period, expected } of periods) {
-        if (period.kind !== 'all_time') continue
-        const { recorded, equivalence } = computeStats(input)
-        expect({ recorded, equivalence }).toEqual({
-          recorded: expected.recorded,
-          equivalence: expected.equivalence,
-        })
-      }
-    },
-  )
 })

@@ -31,7 +31,7 @@ private struct Fixture: Decodable {
 
 struct ComputeStatsTests {
     @Test func findsTheSharedFixtures() {
-        #expect(fixtureNames.count >= 14)
+        #expect(fixtureNames.count >= 13)
     }
 
     @Test(arguments: fixtureNames)
@@ -62,7 +62,7 @@ private struct PeriodFixture: Decodable {
 /// The cases of fixtures/stats-period, which the web module passes too.
 struct PeriodStatsTests {
     @Test func findsTheSharedFixtures() {
-        #expect(periodFixtureNames.count >= 28)
+        #expect(periodFixtureNames.count >= 31)
     }
 
     @Test(arguments: periodFixtureNames)
@@ -100,18 +100,6 @@ struct PeriodStatsTests {
             array.map(withoutNulls) as NSArray
         default:
             value
-        }
-    }
-
-    // All time covers every live recording, so its total must equal the whole-catalog one.
-    @Test(arguments: periodFixtureNames)
-    func allTimeRecordsWhatTheWholeCatalogDoes(_ name: String) throws {
-        let data = try Data(contentsOf: periodFixtureDirectory.appending(path: name))
-        let fixture = try JSONDecoder().decode(PeriodFixture.self, from: data)
-        let stats = computeStats(fixture.input)
-        for periodCase in fixture.periods where periodCase.period == .allTime {
-            #expect(stats.recorded == periodCase.expected.recorded)
-            #expect(stats.equivalence == periodCase.expected.equivalence)
         }
     }
 

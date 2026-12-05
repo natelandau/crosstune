@@ -20,9 +20,9 @@ export function playerNames(text: string): string[] {
 }
 
 /**
- * The five names on the most recordings, ties by name in code point order. Names the catalog
- * filter calls the same merge and show their most common spelling; a name counts once per
- * recording.
+ * The five names on the most recordings, ties by name in UTF-16 code unit order. Names the
+ * catalog filter calls the same merge and show their most common spelling; a name counts once
+ * per recording.
  */
 export function playerCounts(recordings: readonly StatsRecording[]): PlayerCount[] {
   const mentions = recordings.flatMap((recording) => {

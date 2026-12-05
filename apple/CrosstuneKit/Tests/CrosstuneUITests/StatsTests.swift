@@ -577,22 +577,19 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             summary
                 == StatsSummary(
                     tunes: stats.counts.tunes, lists: stats.counts.lists, recordings: stats.counts.recordings,
-                    scans: stats.counts.scans, recordedMs: stats.recorded.totalMs,
-                    byStatus: StatusBar.byStatus(stats.counts)))
+                    scans: stats.counts.scans, recordedMs: 85_000, byStatus: StatusBar.byStatus(stats.counts)))
         #expect(summary.tunes == 4)
         #expect(summary.scans == 3)
-        #expect(summary.recordedMs == 85_000)
     }
 
     @Test(arguments: ["UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago", "America/New_York", "Australia/Lord_Howe"])
     func narrowReadsMatchEveryRow(_ zoneID: String) async throws {
         let zone = try #require(TimeZone(identifier: zoneID))
         let today = "2026-10-04"
-        let start = "2025-10-05"
         let root = TemporaryRoot()
         let store = try root.open()
-        // Instants on and around the heatmap's first and last days, where a zone moves a row
-        // across the edge, plus rows long before it and after today.
+        // Instants on and around today and its date a year earlier, where a zone moves a row onto
+        // or off an anniversary, plus rows long before and after today.
         let instants = [
             "2024-01-01T12:00:00.000Z", "2025-10-03T23:30:00.000Z", "2025-10-04T10:00:00.000Z",
             "2025-10-04T13:30:00.000Z", "2025-10-05T00:30:00.000Z", "2025-10-05T11:00:00.000Z",
@@ -633,8 +630,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
                 try statsFromEveryRow(db, settingsRow: settingsRow, today: today, zone: zone)
             )
         }
-        #expect(narrow.heatmap.start == start)
-        #expect(narrow.heatmap.days.contains { $0.plays > 0 })
         #expect(narrow == whole)
     }
 

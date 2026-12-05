@@ -30,7 +30,7 @@ private func placeKey(_ recording: StatsInput.Recording, saved: StatsInput.Place
     return "at:\(milli(at.lat)),\(milli(at.lon))"
 }
 
-/// The spelling most recordings use, ties to the first in code point order.
+/// The spelling most recordings use, ties to the first in UTF-16 code unit order.
 private func mostCommonName(_ recordings: [StatsInput.Recording]) -> String? {
     groupByFold(recordings, spelling: \.placeName)
         .min { a, b in
@@ -52,7 +52,7 @@ private func pin(of group: PlaceMembers) -> Coordinates? {
     return Coordinates(lat: lat / Double(located.count), lon: lon / Double(located.count))
 }
 
-/// Name in code point order, a place with no name last.
+/// Name in UTF-16 code unit order, a place with no name last.
 private func compareNames(_ a: String?, _ b: String?) -> Int {
     switch (a, b) {
     case (nil, nil): 0
