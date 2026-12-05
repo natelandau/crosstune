@@ -324,7 +324,7 @@ async function captureGallery(browser: Browser, origin: string): Promise<void> {
   await shoot(page, '390-touch-light-confirm')
   await context.close()
   ;({ context, page } = await openGallery(browser, origin, DESKTOP, 'pointer', LIGHT))
-  await page.getByRole('button', { name: 'Show toast' }).click()
+  await page.getByRole('button', { name: 'Show toast', exact: true }).click()
   await page.getByText('Archived 3 items').waitFor()
   // Opened from the keyboard so the shot also shows the focus ring on a menu item.
   await page.getByRole('button', { name: 'More actions' }).focus()
