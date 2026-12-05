@@ -4,7 +4,7 @@ import { getMeta, setMeta } from '../../db/meta'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
-import { recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import { playEventRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { DEFAULT_FILTERS, FACET_LABELS, META_CATALOG_FILTERS } from '../catalog/filters'
 import { FILTER_SAVE_ERROR } from '../catalog/useCatalogFilters'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
@@ -199,5 +199,20 @@ describe('useStatsScreen period', () => {
     await db.user_tunes.put(userTuneRow('u-t1', 't1', { learned_on: null }))
     await expect.poll(() => result.current.overview?.uses_learning).toBe(false)
     await expect.poll(() => result.current.measure).toBe('tunes_added')
+  })
+
+  it('in All time, makes a busiest day selectable only in a year that shows Activity', async () => {
+    await db.recordings.put(recordingRow('r1', { added_at: '2024-03-14T12:00:00.000Z' }))
+    for (let day = 14; day < 21; day++) {
+      await db.play_events.put(
+        playEventRow(`p${day}`, { started_at: `2026-03-${day}T12:00:00.000Z` }),
+      )
+    }
+    const { result } = setup()
+    await expect.poll(() => result.current.overview).toBeDefined()
+    act(() => result.current.toggleAllTime())
+    await expect.poll(() => result.current.periodStats?.period.kind).toBe('all_time')
+    expect(result.current.isBusiestDaySelectable('2024-03-14')).toBe(false)
+    expect(result.current.isBusiestDaySelectable('2026-03-14')).toBe(true)
   })
 })

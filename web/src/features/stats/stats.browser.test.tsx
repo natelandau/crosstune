@@ -353,7 +353,7 @@ it('tries the map again in a new period after it failed', async () => {
   options.mapFails = false
   await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
   await expect.element(fries).toBeVisible()
-  expect(seen.maps).toHaveLength(1)
+  await expect.poll(() => seen.maps).toHaveLength(1)
 })
 
 it('shows Played with from the names on the period’s recordings', async () => {
@@ -472,7 +472,9 @@ it('shows a tile’s final value on the first paint with reduced motion', async 
   holdMotionClock()
   await mount(SETTINGS_STATS_PATH, PHONE, seedSevenAdded)
   await expect.element(addedTile()).toBeVisible()
-  expect(tile(MEASURE_LABELS.tunes_added).getByText('0', { exact: true }).query()).toBeNull()
+  await expect
+    .element(tile(MEASURE_LABELS.tunes_added).getByText('0', { exact: true }))
+    .not.toBeInTheDocument()
 })
 
 it('clears a selected bar when the period changes', async () => {
@@ -766,8 +768,18 @@ it('leaves out Activity and When you play under seven days with music', async ()
   await expect.element(highlights().getByRole('button')).not.toBeInTheDocument()
 })
 
-it('leaves out Highlights with nothing to highlight', async () => {
+it('leaves out every optional card on an empty account, and shows no NaN', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE)
   await expect.element(page.getByText(CURRENT_YEAR_RANGE, { exact: true })).toBeVisible()
-  await expect.element(highlights()).not.toBeInTheDocument()
+  for (const header of [
+    HIGHLIGHTS_HEADER,
+    ACTIVITY_HEADER,
+    WHEN_YOU_PLAY_HEADER,
+    MOST_PLAYED_HEADER,
+    PLAYED_WITH_HEADER,
+    PLACES_HEADER,
+  ]) {
+    await expect.element(page.getByRole('region', { name: header })).not.toBeInTheDocument()
+  }
+  await expect.element(page.getByText('NaN')).not.toBeInTheDocument()
 })
