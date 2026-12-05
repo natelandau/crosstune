@@ -419,6 +419,20 @@ it('sits in the detail beside the settings on wide, and the stats block leaves a
   await expect.poll(at(router)).toBe(SETTINGS.root)
 })
 
+const rootPx = (name: string) =>
+  parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name))
+
+it('widens past a document page on a large screen, up to the wide page width', async () => {
+  await mount(SETTINGS_STATS_PATH, { width: 1920, height: 1080 })
+  const title = page.getByRole('heading', { level: 1, name: STATS_TITLE })
+  await expect.element(title).toBeVisible()
+  const article = title.element().closest('article')!
+  await expect
+    .poll(() => article.getBoundingClientRect().width)
+    .toBeGreaterThan(rootPx('--container-page'))
+  expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(rootPx('--container-page-wide'))
+})
+
 it('shows by itself on the phone with Back to Settings', async () => {
   const { router } = await mount(SETTINGS_STATS_PATH)
   const back = page.getByRole('main').getByRole('link', { name: SETTINGS.label })

@@ -40,10 +40,12 @@
   --dur-spin: 700ms;
 }
 
-/* A document page's readable width, as `max-w-page`. In px, so the text size setting scales
-   the type and not the column. */
+/* A document page's readable width, as `max-w-page`, and a page of cards in columns, such as
+   the stats, as `max-w-page-wide`. In px, so the text size setting scales the type and not the
+   column. */
 @theme {
   --container-page: 680px;
+  --container-page-wide: 1080px;
 }
 
 /* The tune page's attributes column, its hairline included: narrowest, widest, and the width

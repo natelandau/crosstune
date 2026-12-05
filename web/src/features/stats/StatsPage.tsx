@@ -69,7 +69,7 @@ export function StatsPage({ now }: { now?: Date }) {
         title={STATS_TITLE}
         leading={<BackLink to={SETTINGS.root} label={SETTINGS.label} />}
       />
-      <article className="max-w-page @container mx-auto w-full px-4 pt-2 pb-12">
+      <article className="max-w-page-wide @container mx-auto w-full px-4 pt-2 pb-12">
         <h1 ref={titleRef} className="t-page-title pb-6 select-text">
           {STATS_TITLE}
         </h1>
