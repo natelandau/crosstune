@@ -26,8 +26,12 @@ class StripeUnavailableError(Exception):
     """Stripe did not confirm the request: a transport failure, an unexpected status, or no data."""
 
 
-class StripeNoPaymentError(StripeUnavailableError):
-    """Stripe lists no invoice that charged the subscription, so it has no payment to refund."""
+class StripeNoPaymentError(Exception):
+    """Stripe lists no invoice that charged the subscription, so it has no payment to refund.
+
+    A definite answer, not an outage, so it is not a `StripeUnavailableError`: a retry gets
+    the same answer.
+    """
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,8 @@ class StripeRest:
             and i.get("amount_paid") != 0
         ]
         if not datable:
+            # Final even with an unpaid invoice listed: RevenueCat checkout takes no payment
+            # method that settles later, so a live subscription's first charge never pends.
             msg = f"Stripe lists no dated invoice that charged for {subscription_id}"
             raise StripeNoPaymentError(msg)
         oldest = min(datable, key=lambda i: i["created"])

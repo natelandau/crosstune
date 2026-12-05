@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,7 +17,7 @@ from crosstune.billing.access import (
 from crosstune.billing.emails import notice_key, withdrawal_email
 from crosstune.billing.notices import notice_recorded, record_notice
 from crosstune.billing.revenuecat import RevenueCatUnavailableError
-from crosstune.billing.stripe import StripeUnavailableError
+from crosstune.billing.stripe import StripeNoPaymentError, StripeUnavailableError
 from crosstune.db.base import utc_now
 from crosstune.db.locks import billing_lock, lock_user
 from crosstune.email.resend import MailerUnavailableError
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from crosstune.billing.stripe import StripeSubscriptions
     from crosstune.config import Settings
     from crosstune.email.resend import Mailer
+    from crosstune.errors import WithdrawalRefusal
 
 log = logging.getLogger(__name__)
 
@@ -175,20 +176,22 @@ async def _refund(
 ) -> uuid.UUID:
     """Check the user may withdraw, refund the first payment, and commit the refund.
 
+    A first charged invoice outside the window, or no charged invoice at all, is recorded on
+    the grant and committed before the refusal, so the window reads as closed from then on.
+
     Returns:
         The refunded grant's id.
 
-    A first charged invoice outside the window is recorded on the grant and committed before
-    the refusal, so the window reads as closed from then on.
-
     Raises:
         WithdrawalRefusedError: Already withdrawn, no live web subscription, or the window
-            closed, or Stripe's first charged invoice falls outside the window.
+            closed, or Stripe's first charged invoice falls outside the window, or Stripe
+            never charged the subscription.
         BillingUnavailableError: RevenueCat or Stripe did not confirm; nothing was written.
     """
     grant, subscription_id = await withdrawable_grant(
         session, user.id, now, allow_repeat=allow_repeat
     )
+    ids = {"user": str(user.id), "subscription": subscription_id}
     store_id: str | None = None
     payment_intent: str | None = None
     try:
@@ -197,34 +200,56 @@ async def _refund(
             payment_intent = await refundable_payment(stripe, grant, store_id)
             if payment_intent is not None:
                 await stripe.refund(payment_intent, idempotency_key=refund_key(subscription_id))
+    except StripeNoPaymentError:
+        # Nothing was paid, so nothing is refunded: the subscriber cancels the usual way instead.
+        log.warning("Stripe never charged a subscription; withdrawal refused", extra=ids)
+        await _refuse(
+            session=session, grant=grant, settings=settings, now=now, reason="no_web_subscription"
+        )
     except (StripeUnavailableError, RevenueCatUnavailableError) as exc:
         log.warning(
             "could not refund a withdrawal; nothing was recorded",
-            extra={"user": str(user.id), "subscription": subscription_id, "store_id": store_id},
+            extra={**ids, "store_id": store_id},
         )
         raise BillingUnavailableError(_CANNOT_WITHDRAW) from exc
     if store_id is None:
         log.warning(
-            "RevenueCat lists no Stripe item for a withdrawal; nothing was recorded",
-            extra={"user": str(user.id), "subscription": subscription_id},
+            "RevenueCat lists no Stripe item for a withdrawal; nothing was recorded", extra=ids
         )
         raise BillingUnavailableError(_CANNOT_WITHDRAW)
     if payment_intent is None:
         log.error(
-            "the first Stripe invoice falls outside the withdrawal window; refused",
-            extra={"user": str(user.id), "subscription": subscription_id},
+            "the first Stripe invoice falls outside the withdrawal window; refused", extra=ids
         )
-        grant.refund_refused_at = now
-        await session.flush()
-        await refresh_entitlement(session, user.id, settings, now)
-        await session.commit()
-        raise WithdrawalRefusedError(reason="window_closed")
+        await _refuse(
+            session=session, grant=grant, settings=settings, now=now, reason="window_closed"
+        )
 
     grant.refunded_at = now
     grant.store_id = store_id
     grant_id = grant.id
     await session.commit()
     return grant_id
+
+
+async def _refuse(
+    session: AsyncSession,
+    grant: Grant,
+    settings: Settings,
+    now: datetime,
+    *,
+    reason: WithdrawalRefusal,
+) -> NoReturn:
+    """Close the grant's withdrawal window for good, commit, and refuse with `reason`.
+
+    Raises:
+        WithdrawalRefusedError: Always, with `reason`.
+    """
+    grant.refund_refused_at = now
+    await session.flush()
+    await refresh_entitlement(session=session, user_id=grant.user_id, settings=settings, now=now)
+    await session.commit()
+    raise WithdrawalRefusedError(reason=reason)
 
 
 async def _pending_grant_id(session: AsyncSession, user_id: uuid.UUID) -> uuid.UUID | None:
@@ -339,6 +364,7 @@ async def refundable_payment(
     subscription, so no payment is refunded.
 
     Raises:
+        StripeNoPaymentError: Stripe never charged the subscription.
         StripeUnavailableError: Stripe failed or no paid payment was found.
     """
     payment = await stripe.first_payment(store_id)
