@@ -178,9 +178,6 @@ struct StatsDocument: View {
     @Environment(CatalogModel.self) private var catalog: CatalogModel?
     @Environment(\.openCatalogRoot) private var openCatalogRoot
     @Environment(\.spacing) private var spacing
-    #if os(iOS)
-        @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
     /// The breakdowns opened past their first rows. Kept here so a card that moves to another
     /// row of the columns stays open.
     @State private var expanded: Set<StatsSection> = []
@@ -199,13 +196,11 @@ struct StatsDocument: View {
         return CatalogTapThrough(catalog: catalog, showRoot: openCatalogRoot)
     }
 
-    /// An iPhone or a compact iPad window, where Highlights scroll and Activity shows months.
+    /// A page too narrow for two columns, where Highlights scroll and Activity shows months. By
+    /// width, so a regular-width split view's narrow detail column or a Mac sheet reads the same
+    /// as an iPhone.
     private var compact: Bool {
-        #if os(iOS)
-            sizeClass == .compact
-        #else
-            false
-        #endif
+        Self.columnCount(width: width, minimumColumnWidth: minimumColumnWidth, spacing: spacing(16)) == 1
     }
 
     var body: some View {
