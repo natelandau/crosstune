@@ -135,7 +135,7 @@ export function OverTime({
       readout.headline
     ) : (
       <AnimatedNumber
-        // A new measure counts from zero rather than from another measure's total.
+        // A new measure shows its total at once, never counting from another measure's total.
         key={measure}
         value={total}
         format={(value) => measureValue(measure, value)}

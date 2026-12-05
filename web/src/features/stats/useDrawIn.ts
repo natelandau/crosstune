@@ -4,8 +4,8 @@ import { animate, useInView, useReducedMotionConfig } from 'motion/react'
 import { DURATION, EASE, EASE_CSS } from '../../theme/motion'
 import { useLatest } from '../../ui/useLatest'
 
-/** The one transition of every stats chart, as long as `--dur-draw`. */
-export const DRAW_TRANSITION = { duration: 0.7, ease: EASE } as const
+/** The one transition of every stats chart. */
+export const DRAW_TRANSITION = { duration: DURATION.draw, ease: EASE } as const
 
 /** The same transition as a CSS value, for a color that changes with a chart's bars. */
 export const DRAW_TRANSITION_CSS = `var(--dur-draw) ${EASE_CSS}`
@@ -23,6 +23,8 @@ export function useDrawIn(ref: RefObject<Element | null>): number {
   const reduceMotion = useReducedMotion()
   const inView = useInView(ref, { once: true })
   const [progress, setProgress] = useState(0)
+  // Drawn in for good under reduced motion, so turning it off later never redraws from 0.
+  if (reduceMotion && progress !== 1) setProgress(1)
   const progressRef = useLatest(progress)
   useEffect(() => {
     if (!inView || reduceMotion || progressRef.current === 1) return
@@ -53,9 +55,11 @@ const mix = (from: number, to: number, t: number) => from + (to - from) * t
 export function useTweenedValues(targets: readonly number[]): readonly number[] {
   const reduceMotion = useReducedMotion()
   const [shown, setShown] = useState(targets)
+  const key = targets.join(' ')
+  // Kept current under reduced motion, so turning it off later never moves from stale values.
+  if (reduceMotion && shown.join(' ') !== key) setShown(targets)
   const shownRef = useLatest(shown)
   const targetsRef = useLatest(targets)
-  const key = targets.join(' ')
   useEffect(() => {
     const to = targetsRef.current
     const from = shownRef.current

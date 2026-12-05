@@ -74,6 +74,7 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { SETTINGS_CATEGORIES } from '../settings/settingsCopy'
 import { FixedNow } from '../../ui/useNow'
+import { MAP_UNAVAILABLE } from '../../ui/LocationMap'
 import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { emulateReducedMotion } from '../../test/reducedMotion'
 import { pollStill } from '../../test/stillPoll'
@@ -318,6 +319,38 @@ it('shows a selected pin’s name and count under the map', async () => {
     .toHaveTextContent([UNNAMED_PLACE, countRecordings(1)].join(SUMMARY_SEPARATOR))
   // The map fits every pin.
   await expect.poll(() => seen.shownItems.at(-1)).toHaveLength(2)
+})
+
+/** Fries in the current year and the year before, so a pin shows in both periods. */
+async function seedPlacesTwoYears(db: CrosstuneDb) {
+  const at = { place_lat: 36.66, place_lon: -80.92, place_name: 'Fries' }
+  await db.recordings.put(recordingRow('r1', { added_at: '2026-03-14T18:00:00.000Z', ...at }))
+  await db.recordings.put(recordingRow('r2', { added_at: '2025-03-14T18:00:00.000Z', ...at }))
+}
+
+it('clears a selected pin when the period changes', async () => {
+  const { mapkit } = fakeMapKit()
+  await mount(SETTINGS_STATS_PATH, PHONE, seedPlacesTwoYears, mapkit)
+  const places = page.getByRole('region', { name: PLACES_HEADER })
+  const fries = places.getByRole('button', { name: rankedRowLabel('Fries', countRecordings(1)) })
+  await fries.click()
+  await expect.element(fries).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
+  await expect.element(fries).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(places.getByRole('status')).toHaveTextContent('')
+})
+
+it('tries the map again in a new period after it failed', async () => {
+  const options = { mapFails: true }
+  const { mapkit, seen } = fakeMapKit(options)
+  await mount(SETTINGS_STATS_PATH, PHONE, seedPlacesTwoYears, mapkit)
+  const places = page.getByRole('region', { name: PLACES_HEADER })
+  const fries = places.getByRole('button', { name: rankedRowLabel('Fries', countRecordings(1)) })
+  await expect.element(places.getByText(MAP_UNAVAILABLE, { exact: true })).toBeVisible()
+  options.mapFails = false
+  await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
+  await expect.element(fries).toBeVisible()
+  expect(seen.maps).toHaveLength(1)
 })
 
 it('shows Played with from the names on the period’s recordings', async () => {

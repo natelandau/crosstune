@@ -16,7 +16,7 @@ import {
   UNNAMED_PLACE,
 } from '../copy'
 import type { Period, RecordingPlace } from '../types'
-import { DRAW_TRANSITION, useDrawIn } from '../useDrawIn'
+import { DRAW_TRANSITION, useCardDrawIn } from '../useDrawIn'
 import { useLatest } from '../../../ui/useLatest'
 import { DURATION, EASE_CSS } from '../../../theme/motion'
 import { StatsCard } from './StatsCard'
@@ -37,49 +37,51 @@ function pinSize(count: number, most: number): number {
   return Math.round(PIN_MIN + (PIN_MAX - PIN_MIN) * Math.sqrt(count / Math.max(most, 1)))
 }
 
-/**
- * A pin as a button: a circle in the places color, sized by the place's count, with the count
- * inside. MapKit draws it at the place, centered on the spot.
- */
-function pinElement(place: RecordingPlace, size: number, onSelect: () => void): HTMLElement {
-  const pin = document.createElement('button')
-  pin.type = 'button'
-  pin.textContent = place.count.toLocaleString('en-US')
-  pin.setAttribute('aria-label', rankedRowLabel(placeName(place), countRecordings(place.count)))
-  pin.setAttribute('aria-pressed', 'false')
-  pin.className =
-    't-caption t-num flex items-center justify-center rounded-full font-semibold transition-shadow'
-  Object.assign(pin.style, {
-    width: `${size}px`,
-    height: `${size}px`,
-    background: 'var(--stats-places)',
-    color: 'var(--surface)',
-  })
-  pin.addEventListener('click', onSelect)
-  return pin
+/** A placed pin: the button MapKit positions, and the circle inside it that scales. */
+interface Pin {
+  button: HTMLElement
+  /** Scaled in place of the button, whose transform MapKit may own. */
+  face: HTMLElement
+  size: number
+  count: number
 }
 
 /**
- * Pins every place on `map` and fits the map to them, returning a call that takes them away.
- * Fills `pins` and `sizes` by place.
+ * A pin as a button sized by the place's count, holding a circle in the places color with the
+ * count inside. MapKit draws it at the place, centered on the spot.
  */
+function pinElement(place: RecordingPlace, size: number, onSelect: () => void): Pin {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.setAttribute('aria-label', rankedRowLabel(placeName(place), countRecordings(place.count)))
+  button.setAttribute('aria-pressed', 'false')
+  button.className = 'rounded-full transition-shadow'
+  Object.assign(button.style, { width: `${size}px`, height: `${size}px` })
+  const face = document.createElement('span')
+  face.textContent = place.count.toLocaleString('en-US')
+  face.className =
+    't-caption t-num flex size-full items-center justify-center rounded-full font-semibold'
+  Object.assign(face.style, { background: 'var(--stats-places)', color: 'var(--surface)' })
+  button.append(face)
+  button.addEventListener('click', onSelect)
+  return { button, face, size, count: place.count }
+}
+
+/** Pins every place on `map`, filling `pins`, and fits the map to them. Returns a call that takes them away. */
 function pinPlaces(
   mapkit: MapKit,
   map: MapKitMap,
   places: readonly RecordingPlace[],
   onSelect: (key: string) => void,
-  pins: Map<string, HTMLElement>,
-  sizes: Map<string, number>,
+  pins: Map<string, Pin>,
 ): () => void {
   const most = Math.max(...places.map((place) => place.count))
-  sizes.clear()
   const annotations = places.map((place) => {
     const size = pinSize(place.count, most)
-    const element = pinElement(place, size, () => onSelect(place.key))
-    pins.set(place.key, element)
-    sizes.set(place.key, size)
+    const pin = pinElement(place, size, () => onSelect(place.key))
+    pins.set(place.key, pin)
     return map.addAnnotation(
-      new mapkit.Annotation(new mapkit.Coordinate(place.lat, place.lon), () => element, {
+      new mapkit.Annotation(new mapkit.Coordinate(place.lat, place.lon), () => pin.button, {
         anchorOffset: new DOMPoint(0, size / 2),
         calloutEnabled: false,
       }),
@@ -91,7 +93,6 @@ function pinPlaces(
     minimumSpan: new mapkit.CoordinateSpan(MINIMUM_SPAN_DEGREES, MINIMUM_SPAN_DEGREES),
   })
   return () => {
-    pins.clear()
     for (const annotation of annotations) map.removeAnnotation(annotation)
   }
 }
@@ -100,77 +101,119 @@ interface PinMotion {
   /** The card's draw-in progress when the pins were placed. */
   drawIn: number
   reduceMotion: boolean
-  /** Each place's pin size before these pins, empty for the first pins. */
-  sizesBefore: ReadonlyMap<string, number>
+  /** The pins these replace, by place; empty for the first pins. */
+  before: ReadonlyMap<string, Pin>
 }
 
 /**
  * Moves newly placed pins from their old size to their new one, scaling in a place that had no
- * pin. Under reduced motion new pins fade in instead. While the card draws in, its progress
- * scales the pins, so they start at that scale. Returns the animations it started.
+ * pin. Under reduced motion a pin whose count changed fades in instead. While the card draws in,
+ * its progress scales the pins, so they start at that scale. Returns the animations it started.
  */
 function animatePins(
-  pins: ReadonlyMap<string, HTMLElement>,
-  sizes: ReadonlyMap<string, number>,
-  { drawIn, reduceMotion, sizesBefore }: PinMotion,
+  pins: ReadonlyMap<string, Pin>,
+  { drawIn, reduceMotion, before }: PinMotion,
 ): AnimationPlaybackControls[] {
   if (drawIn < 1) {
-    for (const pin of pins.values()) pin.style.transform = `scale(${drawIn})`
+    for (const { face } of pins.values()) face.style.transform = `scale(${drawIn})`
     return []
   }
   if (reduceMotion) {
-    if (sizesBefore.size > 0) {
-      for (const pin of pins.values()) {
-        pin.animate({ opacity: [0, 1] }, { duration: DURATION.base * 1000, easing: EASE_CSS })
-      }
+    if (before.size === 0) return []
+    for (const [key, { face, count }] of pins) {
+      if (before.get(key)?.count === count) continue
+      face.animate({ opacity: [0, 1] }, { duration: DURATION.base * 1000, easing: EASE_CSS })
     }
     return []
   }
-  return [...pins].flatMap(([key, pin]) => {
-    const before = sizesBefore.get(key)
-    const size = sizes.get(key) ?? 0
-    const from = before === undefined || size === 0 ? 0 : before / size
-    return from === 1 ? [] : [animate(pin, { scale: [from, 1] }, DRAW_TRANSITION)]
+  return [...pins].flatMap(([key, { face, size }]) => {
+    const from = (before.get(key)?.size ?? 0) / size
+    return from === 1 ? [] : [animate(face, { scale: [from, 1] }, DRAW_TRANSITION)]
   })
 }
 
 /** Marks the selected pin pressed, with a ring in the primary text color apart from the focus outline. */
-function markSelectedPin(pins: ReadonlyMap<string, HTMLElement>, selectedKey: string | null) {
-  for (const [key, pin] of pins) {
+function markSelectedPin(pins: ReadonlyMap<string, Pin>, selectedKey: string | null) {
+  for (const [key, { button }] of pins) {
     const isSelected = key === selectedKey
-    pin.setAttribute('aria-pressed', String(isSelected))
-    pin.style.boxShadow = isSelected
+    button.setAttribute('aria-pressed', String(isSelected))
+    button.style.boxShadow = isSelected
       ? '0 0 0 2px var(--surface), 0 0 0 4px var(--text-primary)'
       : ''
   }
 }
 
+const periodName = (period: Period) => (period.kind === 'year' ? String(period.year) : period.kind)
+
 /**
  * Where the period's recordings were made: a map with a pin per place, sized by its recordings
  * and showing their count, fitted to every pin. Selecting a pin shows its name and count under
- * the map. Render it only when a recording in the period has a place. The pins scale in as the
- * card draws in, and a new period moves each pin to its new size and clears the selection.
+ * the map. Render it only when a recording in the period has a place. A new period clears the
+ * selection.
  */
 export function Places({ period, places }: { period: Period; places: readonly RecordingPlace[] }) {
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [selectionPeriod, setSelectionPeriod] = useState(periodName(period))
+  if (selectionPeriod !== periodName(period)) {
+    setSelectionPeriod(periodName(period))
+    setSelectedKey(null)
+  }
+  const selected = places.find((place) => place.key === selectedKey) ?? null
+  // "Fries · 2 recordings": the selected pin's name and count.
+  const readout = selected
+    ? [placeName(selected), countRecordings(selected.count)].join(SUMMARY_SEPARATOR)
+    : ''
+  return (
+    <StatsCard
+      icon={MapPin}
+      color="places"
+      title={PLACES_HEADER}
+      headline={placesHeadline(places.length)}
+      secondary={PLACES_LINE}
+      announcement={readout}
+    >
+      <PlacesMap
+        period={period}
+        places={places}
+        selectedKey={selectedKey}
+        // A second press on the selected pin clears the selection.
+        onToggle={(key) => setSelectedKey((current) => (current === key ? null : key))}
+      />
+      <p className="t-secondary text-secondary t-num min-h-lh">{readout}</p>
+    </StatsCard>
+  )
+}
+
+/**
+ * The map and its pins, inside the card so the pins read its draw-in. The pins scale in as the
+ * card draws in, and a new period moves each pin to its new size and retries a map that failed.
+ */
+function PlacesMap({
+  period,
+  places,
+  selectedKey,
+  onToggle,
+}: {
+  period: Period
+  places: readonly RecordingPlace[]
+  selectedKey: string | null
+  onToggle: (key: string) => void
+}) {
   const { mapkit, status } = useMapKitState()
   const scheme = useScheme()
   const element = useRef<HTMLDivElement>(null)
   const map = useRef<MapKitMap | null>(null)
-  const pins = useRef(new Map<string, HTMLElement>())
+  const pins = useRef(new Map<string, Pin>())
   const [failed, setFailed] = useState(false)
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const periodName = period.kind === 'year' ? String(period.year) : period.kind
-  const [selectionPeriod, setSelectionPeriod] = useState(periodName)
-  if (selectionPeriod !== periodName) {
-    setSelectionPeriod(periodName)
-    setSelectedKey(null)
+  const [failedPeriod, setFailedPeriod] = useState(periodName(period))
+  if (failedPeriod !== periodName(period)) {
+    setFailedPeriod(periodName(period))
+    setFailed(false)
   }
-  const area = useRef<HTMLDivElement>(null)
-  const drawIn = useDrawIn(area)
+  const drawIn = useCardDrawIn()
   const reduceMotion = useReducedMotionConfig() ?? false
   const pinMotionRef = useLatest({ drawIn, reduceMotion })
-  const pinSizes = useRef(new Map<string, number>())
-  const selected = places.find((place) => place.key === selectedKey) ?? null
+  const onToggleRef = useLatest(onToggle)
 
   // One map per scheme; new places move the pins rather than drawing a new map.
   useEffect(() => {
@@ -202,14 +245,12 @@ export function Places({ period, places }: { period: Period; places: readonly Re
   useEffect(() => {
     const shown = map.current
     if (!mapkit || !shown || places.length === 0) return
-    const pinned = pins.current
-    const sizes = pinSizes.current
+    const placed = pins.current
     try {
-      // A second press on the selected pin clears the selection.
-      const toggle = (key: string) => setSelectedKey((current) => (current === key ? null : key))
-      const sizesBefore = new Map(sizes)
-      const unpin = pinPlaces(mapkit, shown, places, toggle, pinned, sizes)
-      const animations = animatePins(pinned, sizes, { ...pinMotionRef.current, sizesBefore })
+      const before = new Map(placed)
+      placed.clear()
+      const unpin = pinPlaces(mapkit, shown, places, (key) => onToggleRef.current(key), placed)
+      const animations = animatePins(placed, { ...pinMotionRef.current, before })
       return () => {
         for (const animation of animations) animation.stop()
         try {
@@ -221,46 +262,24 @@ export function Places({ period, places }: { period: Period; places: readonly Re
     } catch {
       queueMicrotask(() => setFailed(true))
     }
-  }, [mapkit, scheme, failed, places, pinMotionRef])
+  }, [mapkit, scheme, failed, places, pinMotionRef, onToggleRef])
 
   useEffect(() => {
-    for (const pin of pins.current.values()) {
-      pin.style.transform = drawIn < 1 ? `scale(${drawIn})` : ''
+    for (const { face } of pins.current.values()) {
+      face.style.transform = drawIn < 1 ? `scale(${drawIn})` : ''
     }
   }, [drawIn])
 
   useEffect(() => markSelectedPin(pins.current, selectedKey), [selectedKey, places, mapkit, scheme])
 
   const message = useMapMessage(status, failed)
-  // "Fries · 2 recordings": the selected pin's name and count.
-  const readout = selected
-    ? [placeName(selected), countRecordings(selected.count)].join(SUMMARY_SEPARATOR)
-    : ''
+  if (message) return <MapMessage message={message} height={MAP_HEIGHT} />
+  if (!mapkit || failed) return null
   return (
-    <StatsCard
-      icon={MapPin}
-      color="places"
-      title={PLACES_HEADER}
-      headline={placesHeadline(places.length)}
-      secondary={PLACES_LINE}
-      announcement={readout}
-    >
-      {/* Always in the page, so the card draws in even before the map loads. */}
-      <div ref={area} className="flex flex-col gap-3">
-        {message ? (
-          <MapMessage message={message} height={MAP_HEIGHT} />
-        ) : (
-          mapkit &&
-          !failed && (
-            <div
-              ref={element}
-              className="ph-no-capture w-full overflow-hidden rounded-lg"
-              style={{ height: MAP_HEIGHT }}
-            />
-          )
-        )}
-        <p className="t-secondary text-secondary t-num min-h-lh">{readout}</p>
-      </div>
-    </StatsCard>
+    <div
+      ref={element}
+      className="ph-no-capture w-full overflow-hidden rounded-lg"
+      style={{ height: MAP_HEIGHT }}
+    />
   )
 }
