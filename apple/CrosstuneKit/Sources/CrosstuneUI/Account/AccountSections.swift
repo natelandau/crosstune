@@ -60,6 +60,14 @@ public struct AccountSections: View {
     public static let updateRequiredFooter =
         "Signing out and deleting your account need the latest version of Crosstune."
     public static let signedInOffline = "Signed in (offline)"
+    /// Sign-out refused because the device's own tunes cannot be read.
+    public static let deviceCatalogUnreadableTitle = "Can't sign out yet"
+
+    /// Under ``deviceCatalogUnreadableTitle``. `device` is the device's own name, such as iPhone.
+    nonisolated public static func deviceCatalogUnreadableBody(device: String) -> String {
+        "Crosstune can't read the tunes on this \(device), so it can't tell whether they are all in your account. "
+            + "Update Crosstune, then try again."
+    }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "account")
 
@@ -206,6 +214,12 @@ public struct AccountSections: View {
         return isOffline ? offlineFooter : failure
     }
 
+    /// What the failure line says after a sign-out failed.
+    static func signOutFailureMessage(_ error: any Error) -> String {
+        guard case AccountSession.LeaveError.deviceCatalogUnreadable = error else { return failureMessage(error) }
+        return deviceCatalogUnreadableTitle + "\n" + deviceCatalogUnreadableBody(device: DeviceFamily.current.name)
+    }
+
     /// Clerk has no user until it loads, so offline the row says so instead of an email.
     static func identity(_ session: AccountSession) -> String {
         identity(email: session.email, phase: session.phase, hasNetwork: session.hasNetwork)
@@ -260,7 +274,7 @@ public struct AccountSections: View {
                     return
                 }
                 if leftoversAsk.signOutRefused(error) { return }
-                failure.wrappedValue = failureMessage(error)
+                failure.wrappedValue = Self.signOutFailureMessage(error)
             }
         }
     }

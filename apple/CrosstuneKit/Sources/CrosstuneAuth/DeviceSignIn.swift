@@ -159,28 +159,38 @@ extension AccountSession {
         }
     }
 
-    /// Throws ``AccountSession/LeaveError/unsyncedChanges`` while the device catalog is bound to
-    /// `userID`'s account and the account's store still sends or uploads something the copy gave
-    /// it. Waits for the copy's steps under way first, so it judges where the copy stands. With no
-    /// copy open, as for a catalog that failed to open, the binding on disk decides. A binding that
-    /// cannot be read is reported and does not refuse.
+    /// Refuses sign-out while the device catalog's copy into `userID`'s account may still need
+    /// this device. Call before leaving deletes the account's catalog.
     ///
-    /// A copy that cannot settle with nothing under way, as when the server refuses a copied row,
-    /// is reported and does not refuse: the device catalog keeps those rows and stays bound, and
-    /// refusing would hold the person in with nothing they can do.
+    /// With a copy open, waits for its steps under way, then throws
+    /// ``AccountSession/LeaveError/unsyncedChanges`` while the account's store still sends or
+    /// uploads something the copy gave it. A copy that cannot settle with nothing under way, as
+    /// when the server refuses a copied row, is reported and does not refuse: the device catalog
+    /// keeps those rows and stays bound, and refusing would hold the person in with nothing they
+    /// can do.
+    ///
+    /// With no copy open, the catalog on disk decides:
+    /// - A copy that settled, whose delete of the catalog then failed, does not refuse. The failed
+    ///   delete was reported, and the catalog's next open deletes it instead.
+    /// - A catalog still bound to `userID` that no copy opened throws
+    ///   ``AccountSession/LeaveError/deviceCatalogUnreadable`` once the sign-in is confirmed, since
+    ///   the catalog could not be opened, and ``AccountSession/LeaveError/unsyncedChanges`` before.
+    /// - A binding that cannot be read is reported and does not refuse.
     func refuseUnsettledDeviceCopy(into userID: String) async throws {
         guard let copy = deviceCopy, copy.accountUserID == userID else {
             guard deviceCatalogExists else { return }
-            let bound: String?
+            let state: DeviceCatalog.CopyState
             do {
-                bound = try await Self.deviceCatalogBoundUser(root: storeRoot)
+                state = try await Self.deviceCatalogCopyState(root: storeRoot)
             } catch {
                 // Leaving costs at most a second copy later; refusing would hold the person in.
                 diagnostics.report(error, area: .account)
                 return
             }
-            if bound == userID { throw LeaveError.unsyncedChanges }
-            return
+            guard state.boundUser == userID, !state.isSettled else { return }
+            // A confirmed sign-in opens a copy, so none is open only for a catalog it could not open.
+            guard case .signedIn(userID, confirmed: true) = phase else { throw LeaveError.unsyncedChanges }
+            throw LeaveError.deviceCatalogUnreadable
         }
         await copy.work?.value
         guard deviceCopy === copy, copy.isBound, let device = copy.device, let account = store,
@@ -220,6 +230,12 @@ extension AccountSession {
 
     private func readDeviceCatalog(for copy: DeviceCopy) async {
         guard deviceCopy === copy else { return }
+        if await Self.deleteSettledDeviceCatalog(root: storeRoot, diagnostics: diagnostics) {
+            guard deviceCopy === copy else { return }
+            endDeviceCopy(copy)
+            await deviceCatalogDeleted(into: copy.accountUserID)
+            return
+        }
         let device: CrosstuneStore
         do {
             device = try await openDeviceCatalog().get()
@@ -324,7 +340,8 @@ extension AccountSession {
             try await CatalogCopy.finish(device: device, account: account, root: storeRoot)
         } catch {
             try? device.close()
-            // Otherwise the catalog stays bound to this account, and the next launch continues the copy.
+            // Otherwise the catalog's next open deletes it once the finish marked it settled, and
+            // continues the copy when the finish failed before that.
             if !deviceCatalogExists { await deviceCatalogDeleted(into: copy.accountUserID) }
             throw error
         }

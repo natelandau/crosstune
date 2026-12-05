@@ -209,6 +209,8 @@ public enum CatalogCopy {
         guard try await isSettled(device: device, account: account) else {
             throw NotSettled(accountUserID: account.userID)
         }
+        // A catalog whose delete fails is then deleted on its next open rather than copied again.
+        try await device.setMeta(.deviceCatalogSettledInto, to: account.userID)
         try device.close()
         try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: root)
         // After the delete: with the device catalog still there, a run without these rows would

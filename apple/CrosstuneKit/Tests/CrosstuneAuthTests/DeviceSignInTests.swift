@@ -534,7 +534,8 @@ private final class AppLog {
         return session
     }
 
-    /// A catalog this build cannot open still holds the copy's binding on disk.
+    /// A catalog this build cannot open still holds the copy's binding on disk, so whether the
+    /// account holds its tunes is unknown.
     @Test func aBoundCatalogTheSessionCouldNotOpenBlocksSignOut() async throws {
         try await makeDeviceCatalog(boundTo: accountUserID)
         let device = try root.open(CrosstuneStore.deviceStoreID)
@@ -545,10 +546,34 @@ private final class AppLog {
         await session.syncNow()
         #expect(session.deviceCopy == nil)
 
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await session.signOut() }
+        await #expect(throws: AccountSession.LeaveError.deviceCatalogUnreadable) { try await session.signOut() }
 
         #expect(clerk.user?.id == accountUserID)
         #expect(deviceFolderExists())
+    }
+
+    /// A copy that settled holds the person in no longer when only the delete of the device catalog
+    /// failed. The catalog's next open deletes it, so the next account never gets its tunes again.
+    @Test func aSettledCopyWhoseDeleteFailedAllowsSignOut() async throws {
+        try await makeDeviceCatalog(boundTo: accountUserID)
+        try await makeAccountCatalog()
+        // The device folder cannot move to the trash, so its delete fails.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.url.path)
+        let session = launchSignedIn()
+        try await eventually { (try? DeviceCatalog.copyState(root: root.url).isSettled) == true }
+        try await eventually { session.deviceCopy == nil }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.url.path)
+        #expect(deviceFolderExists())
+
+        try await session.signOut()
+
+        #expect(session.phase == .signedOut)
+        clerk.user = ClerkAccountUser(id: accountUserID, createdAt: .distantPast)
+        session.clerkUserChanged()
+        session.phaseChanged()
+        try await eventually { session.store?.userID == accountUserID && !deviceFolderExists() }
+        await session.syncNow()
+        #expect(try await liveTuneIDs(try #require(session.store)).isEmpty)
     }
 
     /// An unreadable binding never holds the person in: the device folder stays either way.

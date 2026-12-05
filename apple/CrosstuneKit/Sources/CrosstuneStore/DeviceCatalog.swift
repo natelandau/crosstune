@@ -27,20 +27,38 @@ public enum DeviceCatalog {
         try Meta.value(db, .deviceCatalogFormat, as: Int.self) != nil
     }
 
+    /// Where a copy into an account left the catalog on disk.
+    public struct CopyState: Equatable, Sendable {
+        /// The account a copy bound the catalog to, nil while unbound.
+        public let boundUser: String?
+        /// Whether the bound account's server holds everything the catalog held, so the catalog
+        /// only waits to be deleted and is never copied again.
+        public let isSettled: Bool
+    }
+
     /// The account a copy bound the catalog to, nil when there is no catalog or it is unbound. Reads
     /// the file without opening the catalog as a store, so it works on a catalog this build cannot
     /// open, such as one a newer build wrote.
     public static func boundUser(root: URL = CrosstuneStore.defaultRoot) throws -> String? {
+        try copyState(root: root).boundUser
+    }
+
+    /// Where a copy left the catalog, unbound when there is no catalog. Reads the file as
+    /// ``boundUser(root:)`` does, so it works on a catalog this build cannot open.
+    public static func copyState(root: URL = CrosstuneStore.defaultRoot) throws -> CopyState {
+        let unbound = CopyState(boundUser: nil, isSettled: false)
         let file = try CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root)
             .appending(path: CrosstuneStore.databaseFileName)
-        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return unbound }
         var configuration = Configuration()
         configuration.readonly = true
         let database = try DatabaseQueue(path: file.path(percentEncoded: false), configuration: configuration)
         defer { try? database.close() }
         return try database.read { db in
-            guard try db.tableExists("meta") else { return nil }
-            return try Meta.value(db, .deviceCatalogBoundUser, as: String.self)
+            guard try db.tableExists("meta") else { return unbound }
+            let bound = try Meta.value(db, .deviceCatalogBoundUser, as: String.self)
+            let settledInto = try Meta.value(db, .deviceCatalogSettledInto, as: String.self)
+            return CopyState(boundUser: bound, isSettled: bound != nil && settledInto == bound)
         }
     }
 

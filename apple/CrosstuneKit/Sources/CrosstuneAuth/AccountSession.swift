@@ -63,6 +63,9 @@ public final class AccountSession {
         case deleteUnconfirmed
         /// Apple did not confirm the account, so the delete was never sent.
         case appleNotConfirmed
+        /// The device catalog's copy into this account is unfinished and the catalog cannot be
+        /// opened, as when a newer build wrote it, so what the account still lacks is unknown.
+        case deviceCatalogUnreadable
 
         public static let offlineMessage = "This needs a connection."
         public static let unsyncedChangesMessage = "Some changes have not synced yet. Try again once they have."
@@ -87,6 +90,8 @@ public final class AccountSession {
             case .deleteFailed: Self.deleteFailedMessage
             case .deleteUnconfirmed: Self.deleteUnconfirmedMessage
             case .appleNotConfirmed: Self.appleNotConfirmedMessage
+            // The account view words this refusal itself, naming the device.
+            case .deviceCatalogUnreadable: nil
             }
         }
     }
@@ -1376,6 +1381,9 @@ public final class AccountSession {
                 self?.finishOpen(userID, number: number)
                 return
             }
+            if userID == CrosstuneStore.deviceStoreID {
+                _ = await Self.deleteSettledDeviceCatalog(root: root, diagnostics: diagnostics)
+            }
             let result = await Self.openStore(userID: userID, root: root, diagnostics: diagnostics)
             guard let self else {
                 try? result.get().close()
@@ -1581,6 +1589,28 @@ extension AccountSession {
     @concurrent
     nonisolated static func deviceCatalogBoundUser(root: URL) async throws -> String? {
         try DeviceCatalog.boundUser(root: root)
+    }
+
+    /// Where a copy left the device catalog on disk, read off the main actor without opening it as
+    /// a store.
+    @concurrent
+    nonisolated static func deviceCatalogCopyState(root: URL) async throws -> DeviceCatalog.CopyState {
+        try DeviceCatalog.copyState(root: root)
+    }
+
+    /// Deletes a device catalog whose copy settled but whose own delete failed, so it is never
+    /// opened as the device's catalog or copied into an account again. Returns whether it deleted
+    /// one. Call only while nothing holds the catalog open.
+    @concurrent
+    nonisolated static func deleteSettledDeviceCatalog(root: URL, diagnostics: DiagnosticsClient) async -> Bool {
+        do {
+            guard try DeviceCatalog.copyState(root: root).isSettled else { return false }
+            try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: root)
+            return true
+        } catch {
+            diagnostics.report(error, area: .account)
+            return false
+        }
     }
 
     /// Opens the account at the next launch rather than an empty device catalog.

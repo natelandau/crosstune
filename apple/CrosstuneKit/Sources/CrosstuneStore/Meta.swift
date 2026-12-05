@@ -45,6 +45,9 @@ public enum MetaKey: String, Sendable {
     case deviceCatalogFormat = "device_catalog_format"
     /// The account a copy of the device catalog belongs to, nil until a copy starts.
     case deviceCatalogBoundUser = "device_catalog_bound_user"
+    /// The account whose copy of the device catalog settled, so the catalog only waits to be
+    /// deleted. Counts only while it matches ``deviceCatalogBoundUser``.
+    case deviceCatalogSettledInto = "device_catalog_settled_into"
     /// The device's Premium purchase, ``DevicePremium``, in the device store only.
     case devicePremium = "device_premium"
     /// Whether this device bought or restored Premium with no account, in the device store only.
