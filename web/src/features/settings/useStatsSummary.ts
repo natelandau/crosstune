@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TuneStatus } from '../../api/vocabulary'
 import { useDb } from '../../db/DbProvider'
 import { SUMMARY_SEPARATOR, summaryParts } from '../stats/copy'
-import { useStats } from '../stats/useStats'
+import { statsDayOf, useStats } from '../stats/useStats'
 
 export interface StatsSummary {
   /** The catalog in one line. */
@@ -19,8 +19,8 @@ export interface StatsSummary {
  */
 export function useStatsSummary(): StatsSummary | null {
   const db = useDb()
-  const [now] = useState(() => new Date())
-  const view = useStats(db, now, { history: false })
+  const [day] = useState(() => statsDayOf(new Date()))
+  const view = useStats(db, day, { history: false })
   if (!view) return null
   const { counts, recorded } = view.stats
   const parts = summaryParts({

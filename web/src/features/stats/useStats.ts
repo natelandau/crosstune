@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { INSTRUMENTS } from '../../api/vocabulary'
 import { useAuthSession } from '../../auth/AuthContext'
 import { settingsId } from '../../commands/settings'
@@ -23,6 +23,22 @@ export interface StatsView {
   recordingTitles: ReadonlyMap<string, string | null>
 }
 
+/** The local date the stats are for, and the zone every instant is read in. */
+export interface StatsDay {
+  /** `YYYY-MM-DD`. */
+  today: string
+  timeZone: string
+}
+
+/**
+ * The local day of `now` in the device's zone. A caller keeps the result in state, so a page
+ * left open past midnight keeps its date until reopened.
+ */
+export function statsDayOf(now: Date): StatsDay {
+  const timeZone = localTimeZone()
+  return { today: localDate(now.toISOString(), timeZone), timeZone }
+}
+
 /**
  * The stats for the rows on the device, live, or undefined until they have been read.
  * `computeStats` runs again only when a read store changes. With `history`, the event stores
@@ -31,16 +47,11 @@ export interface StatsView {
  */
 export function useStats(
   db: CrosstuneDb,
-  now: Date,
+  { today, timeZone }: StatsDay,
   { history = true }: { history?: boolean } = {},
 ): StatsView | undefined {
   const { userId } = useAuthSession()
   const engine = useSyncEngine()
-  // The day the page opened on: a page left open past midnight keeps its date until reopened.
-  const [{ today, timeZone }] = useState(() => {
-    const zone = localTimeZone()
-    return { today: localDate(now.toISOString(), zone), timeZone: zone }
-  })
 
   const rows = useLiveQuery(async () => {
     const [tunes, userTunes, recordings, links, lists, scans, places, settings] = await Promise.all(

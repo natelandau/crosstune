@@ -405,8 +405,8 @@ export function averageLine(measure: Measure, average: number): string {
 }
 
 /**
- * A tile's change from the year before: `▲ 12 vs 2025`, `▼ 3 h 10 m vs 2025`. No change reads
- * `0 vs 2025`, with no arrow.
+ * A tile's change from the year before: `▲ 12 vs 2025`, `▼ 3 h 10 m vs 2025`. No change, or a
+ * change that rounds to zero, reads `0 vs 2025`, with no arrow.
  */
 export function changeLine(
   measure: Measure,
@@ -415,8 +415,10 @@ export function changeLine(
   previousYear: number,
 ): string {
   const delta = value - previous
-  const arrow = delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : ''
-  return `${arrow}${measureValue(measure, Math.abs(delta))} vs ${previousYear}`
+  const shown = measureValue(measure, Math.abs(delta))
+  // A time change under a minute reads as no change, not as "▲ 0 min".
+  if (delta === 0 || shown === measureValue(measure, 0)) return `0 vs ${previousYear}`
+  return `${delta > 0 ? '▲' : '▼'} ${shown} vs ${previousYear}`
 }
 
 /** The time-playing tile's note for a period before tracking: `Not recorded before Oct 2026`. */

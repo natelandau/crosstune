@@ -121,6 +121,7 @@ describe('changeLine', () => {
     ['recordings', 34, 37, '▼ 3 vs 2025'],
     ['time_playing', 4 * 3_600_000, 50 * 60_000, '▲ 3 h 10 m vs 2025'],
     ['tunes_added', 5, 5, '0 vs 2025'],
+    ['time_playing', 30_000, 0, '0 vs 2025'],
   ] as const)('reads %s %i against %i as %s', (measure, value, previous, line) => {
     expect(changeLine(measure, value, previous, 2025)).toBe(line)
   })

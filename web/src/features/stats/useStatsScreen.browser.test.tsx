@@ -142,7 +142,7 @@ describe('useStatsScreen period', () => {
     await expect.poll(() => busiest()?.date).toBe('2026-03-14')
     act(() => result.current.selectBusiestDay(busiest()!.date))
     await expect.poll(() => yearOf(result.current.period)).toBe(2026)
-    expect(result.current.selectedDate).toBe('2026-03-14')
+    await expect.poll(() => result.current.selectedDate).toBe('2026-03-14')
   })
 
   it('in All time, switches to a selected date’s year only outside the activity range', async () => {
@@ -153,10 +153,10 @@ describe('useStatsScreen period', () => {
     await expect.poll(() => result.current.periodStats?.period.kind).toBe('all_time')
     act(() => result.current.selectDate('2026-02-10'))
     await expect.poll(() => result.current.selectedDate).toBe('2026-02-10')
-    expect(yearOf(result.current.period)).toBe('all_time')
+    await expect.poll(() => yearOf(result.current.period)).toBe('all_time')
     act(() => result.current.selectDate('2024-05-10'))
     await expect.poll(() => yearOf(result.current.period)).toBe(2024)
-    expect(result.current.selectedDate).toBe('2024-05-10')
+    await expect.poll(() => result.current.selectedDate).toBe('2024-05-10')
   })
 
   it('recomputes a period already shown when the rows change', async () => {

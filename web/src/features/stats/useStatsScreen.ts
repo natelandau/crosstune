@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useDb } from '../../db/DbProvider'
-import { localTimeZone } from '../../text/localDate'
 import { DEFAULT_FILTERS, type CatalogFilters } from '../catalog/filters'
 import { writeSearchQuery } from '../../ui/searchSession'
 import { useCatalogFilters } from '../catalog/useCatalogFilters'
-import { localDate } from './calendar'
 import { computePeriodStats, computeStatsOverview } from './periodStats'
-import type { Measure, Period, PeriodStats, StatsOverview } from './types'
-import { useStats, type StatsView } from './useStats'
+import type { Measure, Period, PeriodStats, StatsInput, StatsOverview } from './types'
+import { statsDayOf, useStats, type StatsView } from './useStats'
 
 export interface StatsScreenOptions {
   openCatalog(): void
@@ -56,6 +54,21 @@ interface PeriodState {
   allTime: boolean
 }
 
+/** The period's stats from the cache, computed and stored on the first ask. */
+function periodStatsFor(
+  cache: Map<string, PeriodStats>,
+  input: StatsInput,
+  period: Period,
+): PeriodStats {
+  const key = period.kind === 'all_time' ? ALL_TIME_KEY : String(period.year)
+  const cached = cache.get(key)
+  if (cached) return cached
+  const computed = computePeriodStats(input, period)
+  // Written during render: an idempotent lazy cache, the same input always gives the same result.
+  cache.set(key, computed)
+  return computed
+}
+
 function yearOfDate(date: string): number {
   return Number(date.slice(0, 4))
 }
@@ -63,15 +76,15 @@ function yearOfDate(date: string): number {
 /** The stats page's data, its period and selections, and its catalog tap-through. */
 export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsScreen {
   const db = useDb()
-  const [opened] = useState(() => now ?? new Date())
-  const view = useStats(db, opened)
+  // One day for the stats and the period, so the page opens on the year the stats count as today.
+  const [day] = useState(() => statsDayOf(now ?? new Date()))
+  const view = useStats(db, day)
   const [, updateFilters, error] = useCatalogFilters()
   // The header whose write failed, set only once it has, so a later tap elsewhere never carries
   // the message over before its own write settles. A write that succeeds clears the error.
   const [failed, setFailed] = useState<string | null>(null)
-  // The same local date `useStats` computes the stats for, so the page opens on today's year.
   const [periodState, setPeriodState] = useState<PeriodState>(() => ({
-    year: yearOfDate(localDate(opened.toISOString(), localTimeZone())),
+    year: yearOfDate(day.today),
     allTime: false,
   }))
   const [measure, setMeasure] = useState<Measure>('tunes_added')
@@ -86,12 +99,7 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
   const period: Period = periodState.allTime
     ? { kind: 'all_time' }
     : { kind: 'year', year: periodState.year }
-  const cacheKey = period.kind === 'all_time' ? ALL_TIME_KEY : String(period.year)
-  let periodStats = periodCache?.get(cacheKey)
-  if (input && periodCache && !periodStats) {
-    periodStats = computePeriodStats(input, period)
-    periodCache.set(cacheKey, periodStats)
-  }
+  const periodStats = input && periodCache && periodStatsFor(periodCache, input, period)
 
   const showYear = (year: number) => setPeriodState({ year, allTime: false })
 
