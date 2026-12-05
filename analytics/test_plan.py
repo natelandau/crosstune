@@ -94,6 +94,38 @@ def test_reports_a_non_snake_case_event_name(tmp_path):
     assert any("TuneCreated" in f for f in problems(tmp_path, edit))
 
 
+def _rename_event(p: dict) -> None:
+    p["events"]["sheet_opened"] = p["events"].pop("tune_created")
+
+
+def _rename_property(p: dict) -> None:
+    properties = p["events"]["tune_created"]["properties"]
+    properties["from_row"] = properties.pop("source")
+
+
+def _rename_enum(p: dict) -> None:
+    p["enums"]["premium_group"] = p["enums"].pop("source")
+    p["super_properties"]["product"]["enum"] = "premium_group"
+    p["person_properties"]["setting_audio_quality"]["enum"] = "premium_group"
+    p["settings"]["audio_quality"]["enum"] = "premium_group"
+    prop(p, "source")["enum"] = "premium_group"
+
+
+@pytest.mark.parametrize(
+    ("edit", "name"),
+    [
+        (_rename_event, "sheet_opened"),
+        (_rename_property, "from_row"),
+        (_rename_enum, "premium_group"),
+        (lambda p: p["enums"]["source"].append("recordings_line"), "recordings_line"),
+    ],
+)
+def test_reports_a_name_with_a_ui_element_word(tmp_path, edit, name):
+    found = problems(tmp_path, edit)
+    assert len(found) == 1
+    assert name in found[0]
+
+
 def test_allows_a_builtin_event_with_any_name(tmp_path):
     def edit(p) -> None:
         p["events"]["Application Opened"] = {

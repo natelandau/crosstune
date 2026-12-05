@@ -26,8 +26,18 @@ two audiences.
 ## Rules
 
 - **Names.** An event name is `object_verb` in snake_case and past tense.
-  Name the intent of the user, never the screen or component that sends
-  the event.
+- **Words.** Every event, property, and enum value names what the person
+  did, a glossary noun, or a value of the `screen` enum. Never a UI
+  element (`just analytics::check` rejects those words), the text of a
+  button or label, or a term coined in code. Labels change; the value
+  outlives them.
+- **Stored values.** An enum that copies a stored field, such as
+  `tune_status` or `service`, uses the stored value, not its label.
+- **Frozen once shipped.** Never rename a shipped event, property, or
+  enum value. PostHog keeps old events under the old string, so every
+  chart and funnel splits at the rename. A renamed label, or a renamed
+  Swift or TypeScript case, keeps its analytics string. A value that no
+  longer fits: add a value and stop sending the old one.
 - **One event per object and action.** Write `tune_deleted` and
   `list_deleted`, never `item_deleted`. `setting_changed` is the one
   exception. It covers many small switches, and its `setting` property

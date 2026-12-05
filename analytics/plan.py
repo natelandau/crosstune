@@ -37,6 +37,36 @@ SET_MODES = {"once", "always"}
 FORMATS = {"iso8601", "version", "free"}
 SNAKE_CASE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 FREE_KEYS = re.compile(r"^(\$|utm_)")
+# A name with one of these words describes where a press landed, which moves with every redesign,
+# so a chart split on it breaks. Names say what the person did, a product noun, or a screen.
+UI_ELEMENT_WORDS = frozenset(
+    {
+        "badge",
+        "banner",
+        "button",
+        "capsule",
+        "card",
+        "carousel",
+        "chip",
+        "dialog",
+        "dock",
+        "drawer",
+        "group",
+        "line",
+        "modal",
+        "overlay",
+        "pill",
+        "popover",
+        "row",
+        "rows",
+        "sheet",
+        "sidebar",
+        "tab",
+        "tile",
+        "toast",
+        "toolbar",
+    }
+)
 SECTIONS = (
     "buckets",
     "enums",
@@ -52,10 +82,24 @@ def _is_name(value: object) -> bool:
     return isinstance(value, str) and bool(value)
 
 
+def _check_ui_words(where: str, name: str, problems: list[str]) -> None:
+    words = sorted(UI_ELEMENT_WORDS.intersection(name.split("_")))
+    if words:
+        problems.append(
+            f"{where}: {name!r} names a UI element ({', '.join(words)}); "
+            "name the person's intent, a product noun, or a screen instead"
+        )
+
+
 def _check_values(kind: str, table: dict, problems: list[str]) -> None:
     for name, values in table.items():
         if not SNAKE_CASE.match(name):
             problems.append(f"{kind} {name!r}: name is not snake_case")
+        _check_ui_words(f"{kind} {name!r}", name, problems)
+        if isinstance(values, list):
+            for value in values:
+                if isinstance(value, str):
+                    _check_ui_words(f"{kind} {name!r} value", value, problems)
         if not isinstance(values, list) or not values:
             problems.append(f"{kind} {name!r}: values must be a non-empty list")
         elif not all(_is_name(v) for v in values):
@@ -107,8 +151,10 @@ def _check_property(where: str, key: str, spec: object, plan: dict, problems: li
     if not isinstance(spec, dict):
         problems.append(f"{where}: must be an object")
         return False
-    if not FREE_KEYS.match(key) and not SNAKE_CASE.match(key):
-        problems.append(f"{where}: name is not snake_case")
+    if not FREE_KEYS.match(key):
+        if not SNAKE_CASE.match(key):
+            problems.append(f"{where}: name is not snake_case")
+        _check_ui_words(where, key, problems)
     kind = spec.get("type")
     if not _is_name(kind) or kind not in TYPES:
         problems.append(f"{where}: unknown type {kind!r}")
@@ -143,8 +189,10 @@ def _check_event(name: str, event: object, plan: dict, problems: list[str]) -> N
         problems.append(f"{where}: must be an object")
         return
     builtin = event.get("builtin") is True
-    if not builtin and not name.startswith("$") and not SNAKE_CASE.match(name):
-        problems.append(f"{where}: name is not snake_case")
+    if not builtin and not name.startswith("$"):
+        if not SNAKE_CASE.match(name):
+            problems.append(f"{where}: name is not snake_case")
+        _check_ui_words(where, name, problems)
     if not event.get("description"):
         problems.append(f"{where}: missing description")
     _check_clients(where, event.get("clients"), problems)
