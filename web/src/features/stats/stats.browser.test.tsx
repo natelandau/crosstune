@@ -188,7 +188,7 @@ it('shows each breakdown the catalog uses, the composer included', async () => {
     .element(composer.getByRole('button', { name: valueLabel('Tommy Jarrell', 2) }))
     .toBeVisible()
   const keys = page.getByRole('region', { name: KEYS_HEADER })
-  await expect.element(keys.getByText(keysHeadline('D'), { exact: true })).toBeVisible()
+  await expect.element(keys.getByText(keysHeadline('D major'), { exact: true })).toBeVisible()
   await expect
     .element(page.getByRole('region', { name: FACET_LABELS.genre }))
     .not.toBeInTheDocument()

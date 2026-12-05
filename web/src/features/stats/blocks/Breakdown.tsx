@@ -8,6 +8,7 @@ import { KeyPill } from '../../../ui/KeyPill'
 import { pitchClass } from '../../../ui/keyColor'
 import { breakdownGroups, valueFilter } from '../breakdowns'
 import { KEYS_HEADER, keysHeadline, SHOW_ALL, SHOW_LESS, TODAY, valueLabel } from '../copy'
+import { keyRanking } from '../keyRanking'
 import type { Breakdowns as BreakdownsData, KeyRow } from '../types'
 import { keyModeLabel } from '../../tune/keyMode'
 import { PRESS } from './press'
@@ -30,8 +31,6 @@ interface BreakdownRow {
   id: string
   /** The value as the row names it: `Irish`, `D`, `A dorian`. */
   name: string
-  /** The value as assistive technology reads it: `Irish`, `D major`, `A dorian`. */
-  spoken: string
   count: number
   /** A key chip; none for a plain value, whose name shows instead. */
   mark?: ReactNode
@@ -47,34 +46,26 @@ function keyBarColor(key: string): string {
 }
 
 /**
- * One Keys row per key and mode a tune holds, most tunes first: the chip abbreviated as the
- * catalog shows it ("A dor"), the name in full ("D", "A dorian"). A row opens the catalog
- * filtered to its key and mode when both are catalog filter values.
+ * The Keys rows as ranked rows: each name in full ("D", "D major", "A dorian") beside a chip
+ * abbreviated as the catalog shows it. A key-and-mode row opens the catalog filtered to both;
+ * a key-alone row opens the key filter, which also shows that key's tunes with a mode.
  */
-function keyModeRows(
+function keyRows(
   rows: readonly KeyRow[],
   onFilter: (patch: Partial<CatalogFilters>) => void,
 ): BreakdownRow[] {
-  return rows
-    .flatMap(({ key, modes }) =>
-      modes.map(({ value: mode, count }) => {
-        const { suffix, spoken } = keyModeLabel(key, mode)
-        return {
-          id: `${key}\u0000${mode}`,
-          // A mode the chip leaves unabbreviated, as major, is left out of the name too: "D".
-          name: suffix === '' ? key : spoken,
-          spoken,
-          count,
-          mark: <KeyPill value={key} suffix={suffix} compact />,
-          barColor: keyBarColor(key),
-          onOpen:
-            isFilterValue('key', key) && isFilterValue('mode', mode)
-              ? () => onFilter({ key, mode })
-              : undefined,
-        }
-      }),
-    )
-    .sort((a, b) => b.count - a.count)
+  return keyRanking(rows).map(({ key, mode, name, count }) => {
+    const { suffix } = keyModeLabel(key, mode ?? undefined)
+    const opens = isFilterValue('key', key) && (mode === null || isFilterValue('mode', mode))
+    return {
+      id: `${key}\u0000${mode ?? ''}`,
+      name,
+      count,
+      mark: <KeyPill value={key} suffix={suffix} compact />,
+      barColor: keyBarColor(key),
+      onOpen: opens ? () => onFilter(mode === null ? { key } : { key, mode }) : undefined,
+    }
+  })
 }
 
 /**
@@ -91,7 +82,7 @@ export function Breakdowns({
   onFilter: OnFilter
   filterError: (header: string) => string | null
 }) {
-  const keys = keyModeRows(breakdowns.key, (patch) => onFilter(patch, KEYS_HEADER))
+  const keys = keyRows(breakdowns.key, (patch) => onFilter(patch, KEYS_HEADER))
   const topKey = keys[0]
   return (
     <>
@@ -118,7 +109,6 @@ export function Breakdowns({
               return {
                 id: value,
                 name: value,
-                spoken: value,
                 count,
                 barColor: NEUTRAL_BAR,
                 onOpen: patch ? () => onFilter(patch, header) : undefined,
@@ -156,7 +146,7 @@ function Breakdown({
   return (
     <StatsCard icon={icon} color="neutral" title={title} headline={headline} secondary={TODAY}>
       <ul id={listId} className="-mx-2 flex flex-col">
-        {shown.map(({ id, name, spoken, count, mark, barColor, onOpen }) => (
+        {shown.map(({ id, name, count, mark, barColor, onOpen }) => (
           <RankedRow
             key={id}
             mark={mark}
@@ -164,8 +154,8 @@ function Breakdown({
             value={count.toLocaleString('en-US')}
             fraction={count / top}
             barColor={barColor}
-            action={onOpen && { label: valueLabel(spoken, count), onPress: onOpen }}
-            label={valueLabel(spoken, count)}
+            action={onOpen && { label: valueLabel(name, count), onPress: onOpen }}
+            label={valueLabel(name, count)}
           />
         ))}
       </ul>
