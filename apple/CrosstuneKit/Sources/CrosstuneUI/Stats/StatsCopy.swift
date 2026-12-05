@@ -413,10 +413,15 @@ public enum StatsCopy {
     /// A recording's length as `m:ss`, or `h:mm:ss` from an hour.
     nonisolated public static func formatRecordingLength(_ ms: Int) -> String {
         let total = Int((Double(ms) / 1000).rounded())
-        let seconds = String(format: "%02d", total % 60)
         let hours = total / 3600
         let minutes = (total % 3600) / 60
-        return hours > 0 ? "\(hours):\(String(format: "%02d", minutes)):\(seconds)" : "\(minutes):\(seconds)"
+        let seconds = twoDigits(total % 60)
+        return hours > 0 ? "\(hours):\(twoDigits(minutes)):\(seconds)" : "\(minutes):\(seconds)"
+    }
+
+    /// `n` with a leading zero below 10, in the en-US digits every stats line uses.
+    nonisolated private static func twoDigits(_ n: Int) -> String {
+        n.formatted(.number.precision(.integerLength(2...)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
     }
 
     /// The Recorded highlight's value: `9 h 12 m recorded`.

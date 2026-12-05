@@ -85,7 +85,7 @@ private struct PlacesMap: View {
     }
 
     /// The least ground the map spans, in degrees, so a single place shows its surroundings.
-    private static let minimumSpanDegrees = 0.02
+    nonisolated private static let minimumSpanDegrees = 0.02
 
     /// The region around every place, with room past the outer pins for their size.
     nonisolated static func fittedRegion(_ places: [PeriodStats.Place]) -> MKCoordinateRegion {

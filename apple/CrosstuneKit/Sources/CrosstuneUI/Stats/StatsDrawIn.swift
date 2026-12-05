@@ -38,10 +38,32 @@ extension EnvironmentValues {
     @Entry var statsDrawInVisibility: StatsDrawInVisibility?
 }
 
+/// The page's drawn cards, held by reference so the action each card reads from the environment
+/// compares equal across redraws.
+@MainActor
+@Observable
+final class StatsDrawInState {
+    var value = StatsDrawIn()
+}
+
 /// The action a card's chart, map, or rows calls as it enters or leaves the view, which draws the
-/// card in.
-struct StatsDrawInVisibility {
-    let changed: (Bool) -> Void
+/// card in. Equal for the same card on the same page, so a page redraw does not update every card
+/// that reads it.
+@MainActor
+struct StatsDrawInVisibility: Equatable {
+    let card: StatsDrawIn.Card
+    let state: StatsDrawInState
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.card == rhs.card && lhs.state === rhs.state
+    }
+
+    func changed(_ isVisible: Bool) {
+        var next = state.value
+        next.visibilityChanged(card, isVisible: isVisible)
+        // Writes only a change, so a card scrolling past redraws nothing.
+        if next != state.value { state.value = next }
+    }
 }
 
 extension View {

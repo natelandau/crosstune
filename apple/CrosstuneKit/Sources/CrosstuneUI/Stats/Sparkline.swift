@@ -81,19 +81,12 @@ struct Sparkline: View {
 
 /// The sparkline's curve scaled into a rect: the line alone, or closed down to the baseline for
 /// its fill. All zeros draw a flat line on the baseline.
+@Animatable
 private struct SparklineShape: Shape {
     var series: StatsSeries
     /// The share of the rect's height the curve rises to, 0 on the baseline.
     var height: CGFloat
-    let closed: Bool
-
-    var animatableData: AnimatablePair<CGFloat, StatsSeries> {
-        get { AnimatablePair(height, series) }
-        set {
-            height = newValue.first
-            series = newValue.second
-        }
-    }
+    @AnimatableIgnored let closed: Bool
 
     func path(in rect: CGRect) -> Path {
         let values = series.values

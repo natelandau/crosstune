@@ -183,7 +183,7 @@ struct StatsDocument: View {
     @State private var expanded: Set<StatsSection> = []
     /// The cards that have drawn in. Kept here so a card that moves to another row of the
     /// columns does not draw in again.
-    @State private var drawIn = StatsDrawIn()
+    @State private var drawIn = StatsDrawInState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The columns the cards after Activity sit in, from the width the page lays its cards out in.
     @State private var columnCount = 1
@@ -216,9 +216,9 @@ struct StatsDocument: View {
             if let periodStats = model.periodStats, let periodStatsID = model.periodStatsID {
                 PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
-                    .drawsIn(.tiles, state: $drawIn, reduceMotion: reduceMotion)
+                    .drawsIn(.tiles, state: drawIn, reduceMotion: reduceMotion)
                 OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
-                    .drawsIn(.overTime, state: $drawIn, reduceMotion: reduceMotion)
+                    .drawsIn(.overTime, state: drawIn, reduceMotion: reduceMotion)
                 sections(StatsSection.shown(periodStats, catalog: view.stats), stats: periodStats, id: periodStatsID)
             }
         }
@@ -254,7 +254,7 @@ struct StatsDocument: View {
 
     private func drawnSection(_ section: StatsSection, stats: PeriodStats, id: PeriodStatsID) -> some View {
         self.section(section, stats: stats, id: id)
-            .drawsIn(.section(section), state: $drawIn, reduceMotion: reduceMotion)
+            .drawsIn(.section(section), state: drawIn, reduceMotion: reduceMotion)
     }
 
     @ViewBuilder private func section(_ section: StatsSection, stats: PeriodStats, id: PeriodStatsID) -> some View {
@@ -279,12 +279,12 @@ struct StatsDocument: View {
             BreakdownCard(
                 title: StatsCopy.keysHeader, systemImage: "pianokeys",
                 headline: rows.first.map { StatsCopy.keysHeadline($0.name) }, rows: rows,
-                expanded: expansion(section), open: tapThrough)
+                expanded: $expanded[contains: section], open: tapThrough)
         case .breakdown(let facet):
             BreakdownCard(
                 title: facet.label, systemImage: "tag", headline: nil,
                 rows: BreakdownRow.values(StatsSection.values(of: facet, in: breakdowns), facet: facet),
-                expanded: expansion(section), open: tapThrough)
+                expanded: $expanded[contains: section], open: tapThrough)
         case .playedWith:
             PlayedWithCard(players: stats.players)
         case .places:
@@ -292,12 +292,16 @@ struct StatsDocument: View {
         }
     }
 
-    private func expansion(_ section: StatsSection) -> Binding<Bool> {
-        Binding(
-            get: { expanded.contains(section) },
-            set: { isOpen in
-                if isOpen { expanded.insert(section) } else { expanded.remove(section) }
-            })
+}
+
+extension Set {
+    /// Whether the set holds `member`; setting it inserts or removes the member, so a binding
+    /// to one member's presence is a key path rather than a closure.
+    fileprivate subscript(contains member: Element) -> Bool {
+        get { contains(member) }
+        set {
+            if newValue { insert(member) } else { remove(member) }
+        }
     }
 }
 
@@ -305,16 +309,9 @@ extension View {
     /// Draws the card in the first time the part of it marked `statsDrawsInWhenShown` enters the
     /// scroll view.
     fileprivate func drawsIn(
-        _ card: StatsDrawIn.Card, state: Binding<StatsDrawIn>, reduceMotion: Bool
+        _ card: StatsDrawIn.Card, state: StatsDrawInState, reduceMotion: Bool
     ) -> some View {
-        environment(\.statsDrawn, state.wrappedValue.isDrawn(card, reduceMotion: reduceMotion))
-            .environment(
-                \.statsDrawInVisibility,
-                StatsDrawInVisibility { isVisible in
-                    var next = state.wrappedValue
-                    next.visibilityChanged(card, isVisible: isVisible)
-                    // Writes only a change, so a card scrolling past redraws nothing.
-                    if next != state.wrappedValue { state.wrappedValue = next }
-                })
+        environment(\.statsDrawn, state.value.isDrawn(card, reduceMotion: reduceMotion))
+            .environment(\.statsDrawInVisibility, StatsDrawInVisibility(card: card, state: state))
     }
 }

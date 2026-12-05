@@ -16,12 +16,16 @@ struct ActivityCard: View {
     let compact: Bool
 
     @State private var hovered: String?
-    @State private var built = ActivityCalendarCache()
+    /// The calendar and its day cells, built once per period's stats.
+    @State private var built = PeriodStatsCache<(calendar: ActivityCalendar, dayCells: [HeatmapCell?])>()
 
     private var isAllTime: Bool { model.period == .allTime }
 
     var body: some View {
-        let (calendar, dayCells) = built.value(activity, id: statsID, today: today)
+        let (calendar, dayCells) = built.value(id: statsID) {
+            let calendar = ActivityCalendar(activity)
+            return (calendar, Self.cells(calendar.days, leadingBlanks: 0, today: today))
+        }
         StatsCard(
             StatsCopy.activityHeader, systemImage: "calendar", color: .timePlaying,
             headline: Text(StatsCopy.daysWithMusic(activity.activeDays)).monospacedDigit(),
@@ -100,28 +104,5 @@ struct ActivityCard: View {
                     level: day.activity?.level ?? 0, isDimmed: day.isAfterEnd,
                     label: day.activity.map { StatsCopy.activityDayDetail($0, today: today) })
             }
-    }
-}
-
-/// The calendar and its day cells, built once per period's stats rather than on every move of the
-/// pointer, which redraws the card for its detail line. Each cell's VoiceOver label formats a
-/// date, so rebuilding them all per move would be wasted work.
-@MainActor
-final class ActivityCalendarCache {
-    private var key: PeriodStatsID?
-    private var built: (calendar: ActivityCalendar, dayCells: [HeatmapCell?])?
-
-    /// The calendar of `activity` and one cell per day of it, in the calendar's order. `id` names
-    /// the stats `activity` comes from, and with them the day `today` they were read for.
-    func value(_ activity: PeriodStats.Activity, id: PeriodStatsID, today: String) -> (ActivityCalendar, [HeatmapCell?])
-    {
-        if let built, key == id {
-            return (built.calendar, built.dayCells)
-        }
-        let calendar = ActivityCalendar(activity)
-        let dayCells = ActivityCard.cells(calendar.days, leadingBlanks: 0, today: today)
-        key = id
-        built = (calendar, dayCells)
-        return (calendar, dayCells)
     }
 }

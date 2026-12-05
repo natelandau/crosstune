@@ -18,6 +18,7 @@ struct WhenYouPlayCard: View {
     /// The grid's size, which sets each weekday name's row to its row of cells and each hour
     /// label over its column.
     @State private var gridSize = CGSize.zero
+    @State private var cells = PeriodStatsCache<[HeatmapCell?]>()
     @Environment(\.spacing) private var spacing
     @ScaledMetric(relativeTo: .caption2) private var rowLabelWidth: CGFloat = 26
 
@@ -46,10 +47,12 @@ struct WhenYouPlayCard: View {
                 VStack(alignment: .leading, spacing: spacing(4)) {
                     HeatmapGrid(
                         layout: layout,
-                        cells: values.indices.map { cell in
-                            HeatmapCell(
-                                level: Self.level(values[cell], busiest: busiestMs),
-                                label: values[cell] > 0 ? detail(cell, values: values) : nil)
+                        cells: cells.value(id: statsID) {
+                            values.indices.map { cell in
+                                HeatmapCell(
+                                    level: Self.level(values[cell], busiest: busiestMs),
+                                    label: values[cell] > 0 ? detail(cell, values: values) : nil)
+                            }
                         },
                         cellsID: statsID,
                         selected: selection.tapped,
