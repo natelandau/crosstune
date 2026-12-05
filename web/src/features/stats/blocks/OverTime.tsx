@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
-import { ToggleButton as AriaToggleButton } from 'react-aria-components'
+import { ToggleButton as AriaToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import {
   ALL_TIME,
   averageLine,
@@ -52,8 +52,9 @@ interface Readout {
  * The Over time card: a picker of the shown measures, the period total in the measure's color,
  * and one bar per month (or per year in a long All time) with the same month of the year before
  * behind it and a dashed line at the average. Pressing or hovering a bar shows that point
- * against the year before; pressing the selected bar again clears it. A new measure or period
- * starts with no selection, while the bars move to their new heights.
+ * against the year before; pressing the selected bar again clears it. The bars are one tab stop,
+ * walked with the arrow keys. A new measure or period starts with no selection, while the bars
+ * move to their new heights.
  */
 export function OverTime({
   stats,
@@ -182,25 +183,27 @@ export function OverTime({
           shown={shown}
           measureAndPeriod={measureAndPeriod}
         />
-        <div
-          role="group"
+        <ToggleButtonGroup
           aria-label={overTimeChartLabel(measure, scope)}
+          selectionMode="single"
+          selectedKeys={selected === null ? [] : [selected]}
+          onSelectionChange={(keys) => {
+            const [next] = keys
+            setSelected(next === undefined ? null : String(next))
+            setHovered(null)
+          }}
           className="absolute inset-0 flex"
         >
           {slots.map((slot) => (
             <AriaToggleButton
               key={slot.point.label}
-              isSelected={selected === slot.point.label}
-              onChange={(isSelected) => {
-                setSelected(isSelected ? slot.point.label : null)
-                setHovered(null)
-              }}
+              id={slot.point.label}
               aria-label={barLabel(slot)}
               onHoverStart={() => setHovered(slot.point.label)}
               className="h-full min-w-0 flex-1 cursor-default rounded-(--radius-item)"
             />
           ))}
-        </div>
+        </ToggleButtonGroup>
       </div>
       {first && last && (
         <div aria-hidden className="t-caption text-secondary t-num flex justify-between">
@@ -219,10 +222,7 @@ export function OverTime({
         </li>
         {hasPrevious && stats.period.kind === 'year' && (
           <li className="flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="bg-text-tertiary size-2.5 rounded-(--radius-item) opacity-40"
-            />
+            <span aria-hidden className="bg-text-tertiary size-2.5 rounded-(--radius-item)" />
             {stats.period.year - 1}
           </li>
         )}
@@ -301,9 +301,8 @@ function Bars({
                 width={SLOT_WIDTH * 0.9}
                 y={CHART_HEIGHT - previousHeight}
                 height={previousHeight}
+                // Full strength: any lighter, it falls under 3:1 on the surface.
                 className="fill-text-tertiary"
-                // Light enough that the period's bars lead; the legend names the year.
-                opacity={0.4}
               />
             )}
             {valueOf(slot.point, measure) !== null && (

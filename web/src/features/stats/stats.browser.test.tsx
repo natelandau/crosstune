@@ -427,20 +427,20 @@ it('shows by itself on the phone with Back to Settings', async () => {
 const overTime = () => page.getByRole('region', { name: MONTHS_HEADER })
 const tile = (label: string) => page.getByRole('button', { name: new RegExp(`^${label} `) })
 const chip = (label: string) => overTime().getByRole('button', { name: label, exact: true })
+const bar = (name: string) => overTime().getByRole('radio', { name })
 
 it('selects a tile’s measure in Over time, and a new measure starts with no bar selected', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, (db) => addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z'))
   await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'true')
-  const march = () =>
-    overTime().getByRole('button', { name: measureLine('tunes_added', 1, seriesScope('2026-03')) })
+  const march = () => bar(measureLine('tunes_added', 1, seriesScope('2026-03')))
   await march().click()
-  await expect.element(march()).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(march()).toHaveAttribute('aria-checked', 'true')
   await tile(MEASURE_LABELS.recordings).click()
   await expect.element(chip(MEASURE_LABELS.recordings)).toHaveAttribute('aria-pressed', 'true')
   await expect.element(tile(MEASURE_LABELS.recordings)).toHaveAttribute('aria-pressed', 'true')
   await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'false')
   await chip(MEASURE_LABELS.tunes_added).click()
-  await expect.element(march()).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(march()).toHaveAttribute('aria-checked', 'false')
 })
 
 async function seedSevenAdded(db: CrosstuneDb) {
@@ -477,12 +477,11 @@ it('clears a selected bar when the period changes', async () => {
     await addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z')
     await addTuneOn(db, 't2', '2025-03-15T12:00:00.000Z')
   })
-  const march = (month: string) =>
-    overTime().getByRole('button', { name: measureLine('tunes_added', 1, seriesScope(month)) })
+  const march = (month: string) => bar(measureLine('tunes_added', 1, seriesScope(month)))
   await march('2026-03').click()
-  await expect.element(march('2026-03')).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(march('2026-03')).toHaveAttribute('aria-checked', 'true')
   await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
-  await expect.element(march('2025-03')).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(march('2025-03')).toHaveAttribute('aria-checked', 'false')
   await expect.element(overTime().getByRole('status')).toHaveTextContent('')
 })
 
@@ -518,9 +517,7 @@ it('shows a selected month against the same month a year before, and clears it o
     seriesScope('2025-03'),
   )
   await expect.element(totalLine).toBeVisible()
-  const march = overTime().getByRole('button', {
-    name: measureLine('tunes_added', 7, seriesScope('2026-03')),
-  })
+  const march = bar(measureLine('tunes_added', 7, seriesScope('2026-03')))
   // A hover shows the month but announces nothing; only a press does.
   await march.hover()
   await expect.element(overTime().getByText(selectedLine, { exact: true })).toBeVisible()
@@ -529,11 +526,24 @@ it('shows a selected month against the same month a year before, and clears it o
   await expect
     .element(announced)
     .toHaveTextContent(`${measureValue('tunes_added', 7)} ${selectedLine}`)
-  await expect.element(march).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(march).toHaveAttribute('aria-checked', 'true')
   await march.click()
-  await expect.element(march).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(march).toHaveAttribute('aria-checked', 'false')
   await expect.element(announced).toHaveTextContent('')
   await expect.element(totalLine).toBeVisible()
+})
+
+it('reaches the Over time bars in one tab stop and walks the months with the arrow keys', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, (db) => addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z'))
+  const lastChip = chip(MEASURE_LABELS.time_playing)
+  await expect.element(lastChip).toBeVisible()
+  lastChip.element().focus()
+  await userEvent.keyboard('{Tab}')
+  await expect.element(bar(measureLine('tunes_added', 0, seriesScope('2026-01')))).toHaveFocus()
+  await userEvent.keyboard('{ArrowRight}')
+  await expect.element(bar(measureLine('tunes_added', 0, seriesScope('2026-02')))).toHaveFocus()
+  await userEvent.keyboard('{Tab}')
+  await expect.poll(() => document.activeElement?.getAttribute('role')).not.toBe('radio')
 })
 
 it.each([
@@ -578,9 +588,7 @@ it('shows a dash for time playing in a year before tracking started', async () =
     .toBeVisible()
   // A month before tracking reads as not recorded, never as 0.
   await chip(MEASURE_LABELS.time_playing).click()
-  await overTime()
-    .getByRole('button', { name: untrackedBarLabel('2025-03', '2026-10-01') })
-    .click()
+  await bar(untrackedBarLabel('2025-03', '2026-10-01')).click()
   await expect
     .element(overTime().getByRole('status'))
     .toHaveTextContent(`${NOT_RECORDED_VALUE} ${notRecordedBefore('2026-10-01')}`)
