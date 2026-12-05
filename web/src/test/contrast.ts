@@ -80,3 +80,41 @@ export function compositeOver(tint: string, background: string): string {
   const mix = (top: number, under: number) => Math.round(top * 255 * alpha + under * (1 - alpha))
   return `rgb(${mix(r!, br!)}, ${mix(g!, bg!)}, ${mix(b!, bb!)})`
 }
+
+/** Lays a translucent rgb() or rgba() color, at `opacity`, over an opaque one. */
+function layerOver(color: string, opacity: number, under: string): string {
+  const [r, g, b, alpha] = parts(color)
+  const [ur, ug, ub] = parts(under)
+  const top = alpha * opacity
+  const mix = (over: number, base: number) => over * top + base * (1 - top)
+  return `rgb(${mix(r, ur)}, ${mix(g, ug)}, ${mix(b, ub)})`
+}
+
+/**
+ * The color an element is drawn over: the first opaque surface under it, with every translucent
+ * layer between laid on top. A layer is an ancestor's own background, or an absolutely placed
+ * element before the element's branch, such as a tint under an icon. Use it for a glyph on a
+ * tint, which `paintedBackground` reads straight through.
+ */
+export function backgroundUnder(element: Element): string {
+  // Innermost first: an ancestor's placed layers sit on its own background.
+  const layers: { color: string; opacity: number }[] = []
+  let base = getComputedStyle(document.body).backgroundColor
+  let branch = element
+  for (let node = element.parentElement; node; branch = node, node = node.parentElement) {
+    const placed = [...node.children].slice(0, [...node.children].indexOf(branch))
+    for (const layer of placed.reverse()) {
+      const style = getComputedStyle(layer)
+      if (style.position === 'absolute') {
+        layers.push({ color: style.backgroundColor, opacity: Number(style.opacity) })
+      }
+    }
+    const own = getComputedStyle(node).backgroundColor
+    if (parts(own)[3] === 1) {
+      base = own
+      break
+    }
+    layers.push({ color: own, opacity: 1 })
+  }
+  return layers.reduceRight((under, layer) => layerOver(layer.color, layer.opacity, under), base)
+}

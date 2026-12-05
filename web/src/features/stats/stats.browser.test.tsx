@@ -60,6 +60,7 @@ import {
   TUNES_LABEL,
   valueLabel,
 } from './copy'
+import { shownMeasures } from './measures'
 import type { ActivityDay } from './types'
 import { openTestDb } from '../../test/db'
 import { playEventRow, scanRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
@@ -78,6 +79,8 @@ import { MAP_UNAVAILABLE } from '../../ui/LocationMap'
 import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { emulateReducedMotion } from '../../test/reducedMotion'
 import { pollStill } from '../../test/stillPoll'
+import { backgroundUnder, contrastRatio, glyphColor } from '../../test/contrast'
+import { stubSystemDarkForTest } from '../../test/scheme'
 
 vi.mock('@clerk/react', () => import('../../fixture/clerkStub'))
 
@@ -708,6 +711,37 @@ it('reads a busiest day with no time playing as what else happened on it', async
   const detail = [recordingsMadePart(1), tunesAddedPart(2)].join(SUMMARY_SEPARATOR)
   await expect.element(highlights().getByText(detail, { exact: true })).toBeVisible()
 })
+
+it.each([
+  ['light', false],
+  ['dark', true],
+])(
+  'draws every data-color glyph at 3:1 on its tint in %s, a hovered card included',
+  async (_name, dark) => {
+    stubSystemDarkForTest(dark)
+    await mount(SETTINGS_STATS_PATH, WIDE, async (db) => {
+      await seedWeek(db)
+      await addTuneOn(db, 'learned', '2026-03-14T12:00:00.000Z', '2026-03-20')
+    })
+    await expect.poll(() => document.documentElement.dataset.scheme).toBe(dark ? 'dark' : 'light')
+    await expect.element(tile(MEASURE_LABELS.tunes_learned)).toBeVisible()
+    await expect.element(highlights()).toBeVisible()
+    const glyphs = [
+      ...shownMeasures(true).map((measure) => tile(MEASURE_LABELS[measure]).element()),
+      overTime().element(),
+    ].map((holder) => holder.querySelector('svg')!)
+    for (const glyph of glyphs) {
+      expect(contrastRatio(glyphColor(glyph), backgroundUnder(glyph))).toBeGreaterThanOrEqual(3)
+    }
+    for (const card of highlights().element().querySelectorAll('li > *')) {
+      await userEvent.hover(card)
+      // The card eases into its hover, so measure once the transition has run.
+      await expect.poll(() => card.getAnimations().length).toBe(0)
+      const glyph = card.querySelector('svg')!
+      expect(contrastRatio(glyphColor(glyph), backgroundUnder(glyph))).toBeGreaterThanOrEqual(3)
+    }
+  },
+)
 
 it('shows the time in a When you play cell', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, seedWeek)

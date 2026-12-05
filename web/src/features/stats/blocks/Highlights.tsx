@@ -25,7 +25,7 @@ import {
 import { equivalenceText } from '../equivalences'
 import { STATS_COLOR_VALUES } from '../measures'
 import type { Highlight, OnThisDay, StatsInput } from '../types'
-import { PRESS } from './press'
+import { PRESS } from '../../../ui/press'
 import { TintFill } from './TintFill'
 
 const RECORDING_KINDS: readonly OnThisDay['kind'][] = ['first_recording', 'recording']
@@ -169,6 +169,8 @@ function HighlightCard({ card }: { card: Card }) {
   const labelledBy = [`${id}-label`, card.value && `${id}-value`, card.detail && `${id}-detail`]
     .filter(Boolean)
     .join(' ')
+  // The press squeezes without a hover tint: a tint over the card's own would take its glyph
+  // under 3:1.
   const className = `relative flex h-full min-h-36 w-full flex-col justify-between gap-3 rounded-(--radius) p-3.5 text-left ${card.action ? PRESS : ''}`
   const body = (
     <>
@@ -239,7 +241,8 @@ export function Highlights({
       <h2 id={titleId} className="t-heading">
         {HIGHLIGHTS_HEADER}
       </h2>
-      <ul className="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 @xl:mx-0 @xl:grid @xl:auto-cols-fr @xl:grid-flow-col @xl:overflow-visible @xl:px-0">
+      {/* The vertical padding keeps a card's focus ring clear of the scroll box's clip. */}
+      <ul className="-mx-4 -my-1 flex snap-x gap-2.5 overflow-x-auto px-4 py-1 @xl:mx-0 @xl:grid @xl:auto-cols-fr @xl:grid-flow-col @xl:overflow-visible @xl:px-0">
         {highlights.map((highlight, index) => (
           <li key={`${highlight.kind}:${index}`} className="w-56 shrink-0 snap-start @xl:w-auto">
             <HighlightCard
