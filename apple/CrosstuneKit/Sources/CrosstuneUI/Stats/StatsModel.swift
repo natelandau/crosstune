@@ -1,4 +1,5 @@
 import CrosstuneCommands
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneSync
 import CrosstuneVocabulary
@@ -9,12 +10,26 @@ import Observation
 /// The stats for the rows on the device, with the names the lines need.
 public struct StatsView: Equatable, Sendable {
     public var stats: Stats
+    /// The rows the stats were computed from, for computing one period of the page at a time.
+    public var input: StatsInput
+    /// The years and boundaries every period shares.
+    public var overview: StatsOverview
+    /// The current year's stats, computed with the rest so the page opens without computing it.
+    public var openingPeriod: PeriodStats
     /// The local date the stats were computed for, `YYYY-MM-DD`.
     public var today: String
     /// Every tune's title, deleted ones included, for the lines that name a tune.
     public var tuneTitles: [String: String]
     /// What a recording line calls a recording: its tune's title, else its label, else nil.
     public var recordingTitles: [String: String?]
+    /// Names this read, so a cache of what was computed from it knows when the rows changed. Left
+    /// out of equality: a read whose rows match the last one keeps the last one's caches.
+    let readID = UUID()
+
+    public static func == (lhs: StatsView, rhs: StatsView) -> Bool {
+        lhs.today == rhs.today && lhs.input == rhs.input && lhs.stats == rhs.stats
+            && lhs.tuneTitles == rhs.tuneTitles && lhs.recordingTitles == rhs.recordingTitles
+    }
 
     /// The title an on-this-day line names, from the tune or the recording it is about.
     public func title(for line: Stats.OnThisDay) -> String? {
@@ -34,17 +49,13 @@ public struct StatsView: Equatable, Sendable {
         let links = try StatsRows.Live.fetchAll(db, sql: StatsRows.Live.sql(RecordingLink.databaseTableName))
         let lists = try StatsRows.Live.fetchAll(db, sql: StatsRows.Live.sql(TuneList.databaseTableName))
         let scans = try StatsRows.Scan.fetchAll(db)
+        let places = try StatsRows.Place.fetchAll(db)
         let settings = try UserSettings.fetchOne(db, key: settingsRow).flatMap { $0.deletedAt == nil ? $0 : nil }
-        // Only the heatmap reads the history, so a row its weeks cannot hold is never read.
-        let bounds = heatmapInstantBounds(today: today)
-        func inWindow<Row: TableRecord>(_ row: Row.Type, _ column: Column) -> QueryInterfaceRequest<Row> {
-            guard let bounds else { return Row.none() }
-            return Row.filter(column >= bounds.from && column < bounds.to)
-        }
-        let plays = try inWindow(StatsRows.Play.self, Column("started_at")).fetchAll(db)
-        let sessions = try inWindow(StatsRows.Session.self, Column("started_at")).fetchAll(db)
-        let views = try inWindow(StatsRows.View.self, Column("started_at")).fetchAll(db)
-        let changes = try inWindow(StatsRows.Change.self, Column("changed_at")).fetchAll(db)
+        // Every period reads the whole history: All time and past years reach back to the oldest row.
+        let plays = try StatsRows.Play.fetchAll(db)
+        let sessions = try StatsRows.Session.fetchAll(db)
+        let views = try StatsRows.View.fetchAll(db)
+        let changes = try StatsRows.Change.fetchAll(db)
         let played = Set(settings?.instruments ?? [])
         let input = StatsInput(
             today: today, timeZone: timeZone.identifier,
@@ -67,20 +78,29 @@ public struct StatsView: Equatable, Sendable {
                     id: $0.id, tuneID: $0.tuneID, recordedAt: $0.addedAt.iso,
                     durationMs: $0.durationMs.map(Int.init),
                     trimStartMs: Int($0.trimStartMs), trimEndMs: $0.trimEndMs.map(Int.init),
-                    deletedAt: $0.deletedAt?.iso)
+                    deletedAt: $0.deletedAt?.iso, players: $0.players, placeID: $0.placeID,
+                    placeName: $0.placeName, placeLat: $0.placeLat, placeLon: $0.placeLon)
             },
             recordingLinks: links.map { StatsInput.Row(id: $0.id, deletedAt: $0.deletedAt?.iso) },
             lists: lists.map { StatsInput.Row(id: $0.id, deletedAt: $0.deletedAt?.iso) },
             scans: scans.map { StatsInput.Scan(id: $0.id, tuneID: $0.tuneID, deletedAt: $0.deletedAt?.iso) },
             scanViews: views.map { StatsInput.ScanView(id: $0.id, startedAt: $0.startedAt.iso) },
             playEvents: plays.map {
-                StatsInput.PlayEvent(id: $0.id, startedAt: $0.startedAt.iso, listenedMs: Int($0.listenedMs))
+                StatsInput.PlayEvent(
+                    id: $0.id, startedAt: $0.startedAt.iso, listenedMs: Int($0.listenedMs), tuneID: $0.tuneID,
+                    recordingID: $0.recordingID, linkID: $0.linkID)
             },
             practiceSessions: sessions.map {
-                StatsInput.PracticeSession(id: $0.id, startedAt: $0.startedAt.iso, durationMs: Int($0.durationMs))
+                StatsInput.PracticeSession(
+                    id: $0.id, startedAt: $0.startedAt.iso, durationMs: Int($0.durationMs), tuneID: $0.tuneID)
             },
             statusChanges: changes.map {
-                StatsInput.StatusChange(id: $0.id, fromStatus: $0.fromStatus, changedAt: $0.changedAt.iso)
+                StatsInput.StatusChange(
+                    id: $0.id, userTuneID: $0.userTuneID, fromStatus: $0.fromStatus, toStatus: $0.toStatus,
+                    changedAt: $0.changedAt.iso)
+            },
+            places: places.map {
+                StatsInput.Place(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, deletedAt: $0.deletedAt?.iso)
             })
         let tuneTitles = Dictionary(tunes.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let recordingTitles = Dictionary(
@@ -89,7 +109,9 @@ public struct StatsView: Equatable, Sendable {
             },
             uniquingKeysWith: { first, _ in first })
         return StatsView(
-            stats: computeStats(input), today: today, tuneTitles: tuneTitles, recordingTitles: recordingTitles)
+            stats: computeStats(input), input: input, overview: computeStatsOverview(input),
+            openingPeriod: computePeriodStats(input, period: .year(calendarYear(today))), today: today,
+            tuneTitles: tuneTitles, recordingTitles: recordingTitles)
     }
 }
 
@@ -159,14 +181,40 @@ private enum StatsRows {
         var trimStartMs: Int64
         var trimEndMs: Int64?
         var deletedAt: Timestamp?
+        var players: String?
+        var placeID: String?
+        var placeName: String?
+        var placeLat: Double?
+        var placeLon: Double?
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
-            case id, label
+            case id, label, players
             case tuneID = "tune_id"
             case addedAt = "added_at"
             case durationMs = "duration_ms"
             case trimStartMs = "trim_start_ms"
             case trimEndMs = "trim_end_ms"
+            case deletedAt = "deleted_at"
+            case placeID = "place_id"
+            case placeName = "place_name"
+            case placeLat = "place_lat"
+            case placeLon = "place_lon"
+        }
+    }
+
+    struct Place: Decodable, FetchableRecord, TableRecord {
+        static let databaseTableName = SyncTable.places.rawValue
+        static var databaseSelection: [any SQLSelectable] { CodingKeys.allCases }
+        static func fetchAll(_ db: Database) throws -> [Self] { try all().order(Column.rowID).fetchAll(db) }
+
+        var id: String
+        var name: String
+        var lat: Double
+        var lon: Double
+        var deletedAt: Timestamp?
+
+        enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
+            case id, name, lat, lon
             case deletedAt = "deleted_at"
         }
     }
@@ -207,11 +255,17 @@ private enum StatsRows {
         var id: String
         var startedAt: Timestamp
         var listenedMs: Int64
+        var tuneID: String?
+        var recordingID: String?
+        var linkID: String?
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
             case id
             case startedAt = "started_at"
             case listenedMs = "listened_ms"
+            case tuneID = "tune_id"
+            case recordingID = "recording_id"
+            case linkID = "link_id"
         }
     }
 
@@ -222,11 +276,13 @@ private enum StatsRows {
         var id: String
         var startedAt: Timestamp
         var durationMs: Int64
+        var tuneID: String?
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
             case id
             case startedAt = "started_at"
             case durationMs = "duration_ms"
+            case tuneID = "tune_id"
         }
     }
 
@@ -248,25 +304,81 @@ private enum StatsRows {
         static var databaseSelection: [any SQLSelectable] { CodingKeys.allCases }
 
         var id: String
+        var userTuneID: String
         var fromStatus: String?
+        var toStatus: String
         var changedAt: Timestamp
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
             case id
+            case userTuneID = "user_tune_id"
             case fromStatus = "from_status"
+            case toStatus = "to_status"
             case changedAt = "changed_at"
         }
     }
 }
 
+/// One of the four measures the stat tiles, the summary sentence, and Over time show.
+public enum StatsMeasure: CaseIterable, Sendable {
+    case tunesAdded, tunesLearned, recordings, timePlaying
+
+    /// The measure's value in a span; nil for time playing before tracking started.
+    func value(_ values: PeriodStats.MeasureValues) -> Int? {
+        switch self {
+        case .tunesAdded: values.tunesAdded
+        case .tunesLearned: values.tunesLearned
+        case .recordings: values.recordings
+        case .timePlaying: values.timePlayingMs
+        }
+    }
+
+    /// The measure's value in the span a year compares with; nil before the measure's first year.
+    func value(_ values: PeriodStats.PreviousValues) -> Int? {
+        switch self {
+        case .tunesAdded: values.tunesAdded
+        case .tunesLearned: values.tunesLearned
+        case .recordings: values.recordings
+        case .timePlaying: values.timePlayingMs
+        }
+    }
+
+    /// The data color the measure draws in, from its tile to its Over time bars.
+    var color: Palette.StatsColor {
+        switch self {
+        case .tunesAdded: .tunesAdded
+        case .tunesLearned: .tunesLearned
+        case .recordings: .recordings
+        case .timePlaying: .timePlaying
+        }
+    }
+}
+
+/// The year of a local date, `YYYY-MM-DD`.
+nonisolated func calendarYear(_ date: String) -> Int {
+    Int(date.prefix(4)) ?? 0
+}
+
 /// The stats screen's state: the stats for the rows on the device, redrawn whenever a table they
-/// read changes.
+/// read changes, and the period and measure the page shows.
 @MainActor
 @Observable
 public final class StatsModel {
     private let engine: SyncEngine?
     private let live: LiveQuery<StatsView?>
     @ObservationIgnored private var pulled = false
+    /// The year shown, kept while All time is on so leaving it returns there.
+    private var shownYear: Int
+    private var showsAllTime = false
+    /// One entry per period shown, so stepping back to a year does not compute it again.
+    @ObservationIgnored private var periodCache: [Period: PeriodStats] = [:]
+    /// The read `periodCache` was computed from. A new read starts an empty cache.
+    @ObservationIgnored private var cachedRead: UUID?
+
+    /// The measure Over time shows.
+    public private(set) var measure: StatsMeasure = .tunesAdded
+    /// The day selected in Activity, `YYYY-MM-DD`, or nil.
+    public var selectedDate: String?
 
     /// - Parameters:
     ///   - engine: Pulls the history once the screen appears. Nil where there is no account.
@@ -276,6 +388,7 @@ public final class StatsModel {
         self.engine = engine
         let settingsRow = settingsID(clerkUserID: store.userID)
         let today = localDate(Timestamp(now).iso, in: timeZone) ?? ""
+        shownYear = calendarYear(today)
         live = LiveQuery(store, initial: nil) { db in
             try StatsView.fetch(db, settingsRow: settingsRow, today: today, timeZone: timeZone)
         }
@@ -285,6 +398,61 @@ public final class StatsModel {
     public var view: StatsView? { live.value }
 
     public var stats: Stats? { view?.stats }
+
+    /// The years and boundaries every period shares; nil until the rows have been read.
+    public var overview: StatsOverview? { view?.overview }
+
+    /// The period every section follows. The page opens on the current year.
+    public var period: Period { showsAllTime ? .allTime : .year(shownYear) }
+
+    /// The shown period's stats; nil until the rows have been read.
+    public var periodStats: PeriodStats? {
+        guard let view else { return nil }
+        if cachedRead != view.readID {
+            cachedRead = view.readID
+            periodCache = [view.openingPeriod.period: view.openingPeriod]
+        }
+        let period = period
+        if let cached = periodCache[period] { return cached }
+        let computed = computePeriodStats(view.input, period: period)
+        periodCache[period] = computed
+        return computed
+    }
+
+    /// The measures the page offers: Tunes learned only for a musician who uses learning.
+    public var measures: [StatsMeasure] {
+        StatsMeasure.allCases.filter { $0 != .tunesLearned || overview?.usesLearning == true }
+    }
+
+    /// Whether `stepYear(delta)` would move: false at either end of the years with data and in
+    /// All time.
+    public func canStepYear(_ delta: Int) -> Bool { yearAfterStep(delta) != nil }
+
+    /// Steps `delta` years through the years with data. Does nothing at either end or in All time.
+    public func stepYear(_ delta: Int) {
+        guard let year = yearAfterStep(delta) else { return }
+        shownYear = year
+        selectedDate = nil
+    }
+
+    /// Enters All time, or leaves it for the year shown before it.
+    public func toggleAllTime() {
+        showsAllTime.toggle()
+        selectedDate = nil
+    }
+
+    /// Shows `measure` in Over time. A measure the page does not offer is ignored.
+    public func select(measure: StatsMeasure) {
+        guard measures.contains(measure) else { return }
+        self.measure = measure
+    }
+
+    private func yearAfterStep(_ delta: Int) -> Int? {
+        guard !showsAllTime, let years = overview?.years, let index = years.firstIndex(of: shownYear) else {
+            return nil
+        }
+        return years.indices.contains(index + delta) ? years[index + delta] : nil
+    }
 
     /// Starts the history pull, once per model. The screen keeps drawing from what is stored and
     /// redraws as pages land; a failure leaves the screen as it was.

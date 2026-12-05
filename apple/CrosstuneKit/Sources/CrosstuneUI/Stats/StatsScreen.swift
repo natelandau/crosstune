@@ -6,8 +6,9 @@ import CrosstuneSync
 import CrosstuneVocabulary
 import SwiftUI
 
-/// A look back over the catalog, pushed from the Settings summary row. Counts and the recorded
-/// total always show; every other block shows only when the catalog holds something for it.
+/// A look back over a period, pushed from the Settings summary row. The period header, the stat
+/// tiles, Over time, counts, and the recorded total always show; every other block shows only when
+/// the catalog holds something for it.
 public struct StatsScreen: View {
     @Environment(\.store) private var store
     @Environment(SyncEngine.self) private var engine: SyncEngine?
@@ -27,8 +28,8 @@ public struct StatsScreen: View {
 
     public var body: some View {
         Group {
-            if let view = model?.model.view {
-                StatsContent(view: view, headsItself: headsItself)
+            if let model = model?.model, let view = model.view {
+                StatsContent(model: model, view: view, headsItself: headsItself)
                     .screenView(.stats)
             } else {
                 // Loading is silence.
@@ -52,7 +53,6 @@ struct StatsRoute: Hashable {}
 enum StatsBlock: Identifiable {
     case counts
     case recorded
-    case months
     case activity
     case onThisDay
     case keys
@@ -66,7 +66,6 @@ enum StatsBlock: Identifiable {
         switch self {
         case .counts: StatsCopy.countsHeader
         case .recorded: StatsCopy.recordedHeader
-        case .months: StatsCopy.monthsHeader
         case .activity: StatsCopy.activityHeader
         case .onThisDay: StatsCopy.onThisDayHeader
         case .keys: CatalogFacet.key.label
@@ -93,7 +92,6 @@ enum StatsBlock: Identifiable {
                 .values(breakdowns.learnedFrom, facet: .learnedFrom),
             ]
         var blocks: [StatsBlock] = [.counts, .recorded]
-        if !stats.months.allTime.isEmpty { blocks.append(.months) }
         if stats.heatmap.visible { blocks.append(.activity) }
         if !stats.onThisDay.isEmpty { blocks.append(.onThisDay) }
         if !breakdowns.key.isEmpty { blocks.append(.keys) }
@@ -135,12 +133,13 @@ struct CatalogTapThrough {
 }
 
 private struct StatsContent: View {
+    let model: StatsModel
     let view: StatsView
     let headsItself: Bool
 
     var body: some View {
         ScrollView {
-            StatsDocument(view: view, headsItself: headsItself)
+            StatsDocument(model: model, view: view, headsItself: headsItself)
                 .frame(maxWidth: PageStyle.pageMaxWidth, alignment: .leading)
                 .padding(margins)
                 .frame(maxWidth: .infinity)
@@ -164,6 +163,7 @@ private struct StatsContent: View {
 /// The stats as a document: one plain section per block, laid out at its full height so a
 /// snapshot can draw it without the scroll view.
 struct StatsDocument: View {
+    let model: StatsModel
     let view: StatsView
     var headsItself = PageStyle.pageHeadsItself
 
@@ -171,7 +171,6 @@ struct StatsDocument: View {
     @Environment(\.openCatalogRoot) private var openCatalogRoot
     @Environment(\.detailTune) private var detailTune
     @Environment(\.commands) private var commands
-    @State private var allTime = false
     /// The breakdown blocks, by id, opened past their first rows.
     @State private var expanded: Set<String> = []
 
@@ -188,6 +187,11 @@ struct StatsDocument: View {
                     .font(PageStyle.pageTitle)
                     .tracking(PageStyle.pageTitleTracking)
                     .accessibilityAddTraits(.isHeader)
+            }
+            if let periodStats = model.periodStats {
+                PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
+                StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
+                OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
             }
             ForEach(StatsBlock.blocks(view.stats)) { block in
                 section(block)
@@ -215,18 +219,6 @@ struct StatsDocument: View {
                         .foregroundStyle(.textSecondary)
                     }
                 }
-            }
-        case .months:
-            PageSection(block.header) {
-                if stats.months.hasAllTime {
-                    Chip(.choice(isChosen: allTime)) {
-                        allTime.toggle()
-                    } label: {
-                        Text(StatsCopy.allTime)
-                    }
-                }
-            } content: {
-                MonthBarsView(months: stats.months, allTime: allTime)
             }
         case .activity:
             PageSection(block.header) {

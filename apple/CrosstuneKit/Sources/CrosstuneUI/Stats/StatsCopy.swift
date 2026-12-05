@@ -19,7 +19,7 @@ public enum StatsCopy {
     nonisolated public static let linksLabel = "Links"
 
     nonisolated public static let tunesAddedLabel = "Tunes added"
-    /// The toggle that widens the month bars from the last 12 months to every month.
+    /// The period that covers every year with data.
     nonisolated public static let allTime = "All time"
     nonisolated public static let activityHint = "Tap a day to see what happened."
     /// Names the key grid for assistive technology.
@@ -91,6 +91,7 @@ public enum StatsCopy {
     nonisolated private static let plainDate = formatter("yyyy-MM-dd")
     nonisolated private static let shortMonth = formatter("MMM")
     nonisolated private static let monthYear = formatter("MMM yyyy")
+    nonisolated private static let longMonthYear = formatter("MMMM yyyy")
     nonisolated private static let dayThisYear = formatter("MMM d")
     nonisolated private static let dayOtherYear = formatter("MMM d, yyyy")
 
@@ -174,5 +175,160 @@ public enum StatsCopy {
         case .tuneType: "Your only \(rarity.value)"
         case .genre: "Your only \(rarity.value) tune"
         }
+    }
+
+    // MARK: - Period, measures, and Over time
+
+    nonisolated public static let tunesLearnedLabel = "Tunes learned"
+    nonisolated public static let timePlayingLabel = "Time playing recordings"
+    nonisolated public static let firstYear = "First year"
+    /// The header label above the current year.
+    nonisolated public static let currentYearRange = "January 1 to today"
+    /// The header label above a past year.
+    nonisolated public static let pastYearRange = "January to December"
+    /// The time-playing tile's value for a period that ends before tracking started.
+    nonisolated public static let notRecordedValue = "–"
+    /// Names the year arrows for assistive technology and the pointer's tooltip.
+    nonisolated public static let previousYear = "Previous year"
+    nonisolated public static let nextYear = "Next year"
+
+    nonisolated public static func measureLabel(_ measure: StatsMeasure) -> String {
+        switch measure {
+        case .tunesAdded: tunesAddedLabel
+        case .tunesLearned: tunesLearnedLabel
+        case .recordings: recordingsLabel
+        case .timePlaying: timePlayingLabel
+        }
+    }
+
+    /// A stretch of time as `3 h 12 m`, or `42 min` under an hour. Minutes round down.
+    nonisolated public static func formatTimePlaying(_ ms: Int) -> String {
+        let minutes = ms / 60_000
+        let hours = minutes / 60
+        return hours > 0 ? "\(hours) h \(minutes % 60) m" : "\(minutes) min"
+    }
+
+    /// All time's header label and scope: `Since August 2024`, from the `YYYY-MM` of the oldest item.
+    nonisolated public static func sinceLabel(_ month: String) -> String {
+        "Since \(utcDate("\(month)-01").map(longMonthYear.string) ?? month)"
+    }
+
+    /// The `YYYY-MM` All time starts at: the oldest item's, or `today`'s with no data.
+    nonisolated private static func firstMonth(_ firstMonth: String?, today: String) -> String {
+        firstMonth ?? String(today.prefix(7))
+    }
+
+    /// The header label above the year.
+    nonisolated public static func periodHeaderLabel(_ period: Period, today: String, firstMonth: String?) -> String {
+        switch period {
+        case .allTime: sinceLabel(Self.firstMonth(firstMonth, today: today))
+        case .year(let year): year == calendarYear(today) ? currentYearRange : pastYearRange
+        }
+    }
+
+    /// The period's name as the header shows it, large: `2026`, or `All time`.
+    nonisolated public static func periodName(_ period: Period) -> String {
+        switch period {
+        case .allTime: allTime
+        case .year(let year): String(year)
+        }
+    }
+
+    /// The scope a unit line ends with: `in 2026`, or `since August 2024` for All time.
+    nonisolated public static func periodScope(_ period: Period, today: String, firstMonth: String?) -> String {
+        switch period {
+        case .year(let year): return "in \(year)"
+        case .allTime:
+            let since = sinceLabel(Self.firstMonth(firstMonth, today: today))
+            return since.prefix(1).lowercased() + since.dropFirst()
+        }
+    }
+
+    /// The scope of one Over time bar: `in Mar 2026` for a month, `in 2025` for a year.
+    nonisolated public static func seriesScope(_ label: String) -> String {
+        "in \(seriesName(label))"
+    }
+
+    /// A series point's name as assistive technology reads it: `Mar 2026`, or `2025`.
+    nonisolated public static func seriesName(_ label: String) -> String {
+        label.count == 4 ? label : monthLabel(label)
+    }
+
+    /// A series point's short name under its bar: `Mar` for a month, `2025` for a year.
+    nonisolated public static func seriesAxisLabel(_ label: String) -> String {
+        label.count == 4 ? label : utcDate("\(label)-01").map(shortMonth.string) ?? label
+    }
+
+    /// A measure's unit, singular at one: `tunes added`, `recordings made`.
+    nonisolated private static func measureUnit(_ measure: StatsMeasure, _ n: Double) -> String {
+        let one = n == 1
+        return switch measure {
+        case .tunesAdded: one ? "tune added" : "tunes added"
+        case .tunesLearned: one ? "tune learned" : "tunes learned"
+        case .recordings: one ? "recording made" : "recordings made"
+        case .timePlaying: "playing your recordings"
+        }
+    }
+
+    /// The unit under a measure's value: `tunes added in 2026`, `recordings made in Mar 2026`, or
+    /// `playing your recordings since August 2024`. `n` picks the singular.
+    nonisolated public static func measureUnitLine(_ measure: StatsMeasure, _ n: Int, scope: String) -> String {
+        "\(measureUnit(measure, Double(n))) \(scope)"
+    }
+
+    /// A measure's value as a tile or headline shows it; time playing is in ms.
+    nonisolated public static func measureValue(_ measure: StatsMeasure, _ value: Int) -> String {
+        measure == .timePlaying ? formatTimePlaying(value) : groupedThousands(value)
+    }
+
+    /// The selected bar's line: `tunes added in Mar 2026 · 4 in Mar 2025`.
+    nonisolated public static func selectedBarLine(
+        _ measure: StatsMeasure, _ value: Int, scope: String, previous: Int, previousScope: String
+    ) -> String {
+        "\(measureUnitLine(measure, value, scope: scope)) · \(measureValue(measure, previous)) \(previousScope)"
+    }
+
+    /// The dashed line's label: `Average 4 tunes added`, to one decimal place.
+    nonisolated public static func averageLine(_ measure: StatsMeasure, _ average: Double) -> String {
+        if measure == .timePlaying {
+            return "Average \(formatTimePlaying(Int(average))) \(measureUnit(measure, average))"
+        }
+        let rounded = (average * 10).rounded() / 10
+        return "Average \(rounded.formatted(oneDecimal)) \(measureUnit(measure, rounded))"
+    }
+
+    nonisolated private static let oneDecimal = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US"))
+        .precision(.fractionLength(0...1))
+
+    /// A tile's change from the year before: `▲ 12 vs 2025`, `▼ 3 h 10 m vs 2025`. No change, or a
+    /// change that rounds to zero in the shown unit, reads `0 vs 2025`, with no arrow.
+    nonisolated public static func changeLine(
+        _ measure: StatsMeasure, value: Int, previous: Int, previousYear: Int
+    ) -> String {
+        let delta = value - previous
+        let shown = measureValue(measure, abs(delta))
+        if delta == 0 || shown == measureValue(measure, 0) { return "0 vs \(previousYear)" }
+        return "\(delta > 0 ? "▲" : "▼") \(shown) vs \(previousYear)"
+    }
+
+    /// The time-playing tile's note for a period before tracking: `Not recorded before Oct 2026`.
+    nonisolated public static func notRecordedBefore(_ trackingStart: String) -> String {
+        "Not recorded before \(monthLabel(String(trackingStart.prefix(7))))"
+    }
+
+    /// The period header's sentence: `In 2026 you added 48 tunes, learned 19, and made 37
+    /// recordings.` `learned` is nil for a musician who does not use learning.
+    nonisolated public static func summarySentence(
+        _ period: Period, today: String, firstMonth: String?, added: Int, learned: Int?, recordings: Int
+    ) -> String {
+        let lead =
+            switch period {
+            case .year(let year): "In \(year)"
+            case .allTime: sinceLabel(Self.firstMonth(firstMonth, today: today))
+            }
+        let addedPart = "added \(countTunes(added))"
+        let madePart = "made \(countRecordings(recordings))"
+        guard let learned else { return "\(lead) you \(addedPart) and \(madePart)." }
+        return "\(lead) you \(addedPart), learned \(groupedThousands(learned)), and \(madePart)."
     }
 }

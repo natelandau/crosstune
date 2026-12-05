@@ -4,7 +4,7 @@ import CrosstuneStore
 // row type names only the fields stats reads.
 
 /// Everything stats reads: the device's local day and zone, and the local rows.
-public struct StatsInput: Codable, Sendable {
+public struct StatsInput: Codable, Equatable, Sendable {
     /// The device's local date, `YYYY-MM-DD`.
     public var today: String
     /// An IANA zone; every instant is read as a local date in it.
@@ -56,7 +56,7 @@ public struct StatsInput: Codable, Sendable {
         self.places = places
     }
 
-    public struct Tune: Codable, Sendable {
+    public struct Tune: Codable, Equatable, Sendable {
         public var id: String
         public var title: String
         public var key: String?
@@ -93,7 +93,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct UserTune: Codable, Sendable {
+    public struct UserTune: Codable, Equatable, Sendable {
         public var id: String
         public var tuneID: String
         public var status: String
@@ -129,7 +129,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct Recording: Codable, Sendable {
+    public struct Recording: Codable, Equatable, Sendable {
         public var id: String
         public var tuneID: String?
         public var recordedAt: String
@@ -179,7 +179,7 @@ public struct StatsInput: Codable, Sendable {
     }
 
     /// A list or a recording link, which stats only counts.
-    public struct Row: Codable, Sendable {
+    public struct Row: Codable, Equatable, Sendable {
         public var id: String
         public var deletedAt: String?
 
@@ -194,7 +194,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct Scan: Codable, Sendable {
+    public struct Scan: Codable, Equatable, Sendable {
         public var id: String
         public var tuneID: String
         public var deletedAt: String?
@@ -212,7 +212,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct ScanView: Codable, Sendable {
+    public struct ScanView: Codable, Equatable, Sendable {
         public var id: String
         public var startedAt: String
 
@@ -227,7 +227,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct PlayEvent: Codable, Sendable {
+    public struct PlayEvent: Codable, Equatable, Sendable {
         public var id: String
         public var startedAt: String
         public var listenedMs: Int
@@ -257,7 +257,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct PracticeSession: Codable, Sendable {
+    public struct PracticeSession: Codable, Equatable, Sendable {
         public var id: String
         public var startedAt: String
         public var durationMs: Int
@@ -278,7 +278,7 @@ public struct StatsInput: Codable, Sendable {
         }
     }
 
-    public struct StatusChange: Codable, Sendable {
+    public struct StatusChange: Codable, Equatable, Sendable {
         public var id: String
         public var userTuneID: String?
         public var fromStatus: String?
@@ -305,7 +305,7 @@ public struct StatsInput: Codable, Sendable {
     }
 
     /// A saved place a recording can name.
-    public struct Place: Codable, Sendable {
+    public struct Place: Codable, Equatable, Sendable {
         public var id: String
         public var name: String
         public var lat: Double?

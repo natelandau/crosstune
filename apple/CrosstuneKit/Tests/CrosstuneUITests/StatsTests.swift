@@ -206,7 +206,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let headers = StatsBlock.blocks(try #require(model.view).stats).map(\.header)
         #expect(
             headers == [
-                StatsCopy.countsHeader, StatsCopy.recordedHeader, StatsCopy.monthsHeader, CatalogFacet.key.label,
+                StatsCopy.countsHeader, StatsCopy.recordedHeader, CatalogFacet.key.label,
             ])
         #expect(headers.contains(CatalogFacet.tuneType.label) == false)
         #expect(headers.contains(CatalogFacet.genre.label) == false)
@@ -605,6 +605,150 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             return CatalogFilters(stored: stored) == CatalogFilters(facets: [.key: "D"])
         }
         try await eventually { catalog.results?.filters == CatalogFilters(facets: [.key: "D"]) }
+    }
+
+    @Test func opensOnTheCurrentYear() async throws {
+        let root = TemporaryRoot()
+        let model = try await loaded(try root.open())
+        #expect(model.period == .year(2026))
+        #expect(model.periodStats?.period == .year(2026))
+    }
+
+    @Test func stepsThroughTheYearsWithDataAndStopsAtTheEnds() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.stepYear(1)
+        #expect(model.period == .year(2026))
+        model.stepYear(-1)
+        #expect(model.period == .year(2025))
+        #expect(model.periodStats?.totals.tunesAdded == 1)
+        model.stepYear(-1)
+        #expect(model.period == .year(2025))
+        #expect(!model.canStepYear(-1))
+        #expect(model.canStepYear(1))
+    }
+
+    @Test func leavingAllTimeReturnsToTheYearShownBefore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.stepYear(-1)
+        model.toggleAllTime()
+        #expect(model.period == .allTime)
+        #expect(model.periodStats?.period == .allTime)
+        model.stepYear(1)
+        #expect(model.period == .allTime)
+        model.toggleAllTime()
+        #expect(model.period == .year(2025))
+    }
+
+    @Test(arguments: [
+        (learnedOn: String?.none, measures: [StatsMeasure.tunesAdded, .recordings, .timePlaying]),
+        (learnedOn: "2026-03-01", measures: [StatsMeasure.tunesAdded, .tunesLearned, .recordings, .timePlaying]),
+    ])
+    func measuresLeaveOutTunesLearnedWithoutLearning(learnedOn: String?, measures: [StatsMeasure]) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try writer.put(Tune(id: "t1", createdAt: noon, title: "Sally Ann"))
+            try writer.put(
+                UserTune(id: "u-t1", createdAt: noon, tuneID: "t1", status: "known", learnedOn: learnedOn))
+        }
+        let model = try await loaded(store)
+        #expect(model.measures == measures)
+        model.select(measure: .tunesLearned)
+        #expect(model.measure == (measures.contains(.tunesLearned) ? .tunesLearned : .tunesAdded))
+    }
+
+    @Test func periodStatsReadPlayersPlacesAndTimePlayingFromTheStore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann")
+            try writer.put(SavedPlace(id: "p1", name: "The Hall", lat: 45.5, lon: -122.6))
+            try writer.put(
+                Recording(
+                    id: "r1", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000,
+                    players: "Ruth Adams, Ben Lee", placeLat: 45.5, placeLon: -122.6, placeID: "p1"))
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 120_000, recordingID: "r1", tuneID: "t1"))
+            // A link's play counts nowhere.
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 600_000, linkID: "l1", tuneID: "t1"))
+            try writer.record(
+                PracticeSession(
+                    recordingID: "r1", tuneID: "t1", startedAt: noon, durationMs: 180_000, speedPercent: 100,
+                    pitchCents: 0))
+        }
+        let stats = try #require(try await loaded(store).periodStats)
+        #expect(stats.totals.timePlayingMs == 300_000)
+        #expect(stats.mostPlayed.map(\.tuneID) == ["t1"])
+        #expect(stats.players.map(\.name) == ["Ben Lee", "Ruth Adams"])
+        #expect(stats.places.map(\.name) == ["The Hall"])
+    }
+
+    @Test func theShownPeriodFollowsAWriteAfterItWasComputed() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let model = try await loaded(store)
+        #expect(model.periodStats?.totals.recordings == 0)
+        try await store.write { writer in
+            try writer.put(Recording(tuneID: nil, source: "recorded", addedAt: noon, durationMs: 60_000))
+        }
+        try await eventually { model.periodStats?.totals.recordings == 1 }
+    }
+}
+
+@Suite("Stats charts")
+struct StatsChartTests {
+    @Test(arguments: [
+        [0.0, 0, 0, 0],
+        [0.0, 12, 0, 0, 3, 30, 2],
+        [5.0],
+        [1.0, 1, 40, 1, 1],
+        [0.0, 0.001, 900, 899, 0],
+    ])
+    func sparklineControlPointsStayBetweenZeroAndTheHighest(_ values: [Double]) {
+        let highest = values.max() ?? 0
+        for segment in Sparkline.segments(values) {
+            for point in [segment.start, segment.control1, segment.control2, segment.end] {
+                #expect(!point.y.isNaN && !point.x.isNaN)
+                #expect(point.y >= 0 && point.y <= highest)
+            }
+        }
+        #expect(Sparkline.segments(values).count == max(values.count - 1, 0))
+    }
+
+    @Test(arguments: [
+        (current: String?.none, picked: String?("2026-03"), pointer: false, next: String?("2026-03")),
+        (current: "2026-03", picked: "2026-03", pointer: false, next: nil),
+        (current: "2026-03", picked: "2026-04", pointer: false, next: "2026-04"),
+        (current: "2026-03", picked: nil, pointer: false, next: "2026-03"),
+        (current: "2026-03", picked: "2026-03", pointer: true, next: "2026-03"),
+        (current: "2026-03", picked: nil, pointer: true, next: nil),
+    ])
+    func tappingTheSelectedBarAgainClearsIt(current: String?, picked: String?, pointer: Bool, next: String?) {
+        #expect(OverTimeSelection.next(current: current, picked: picked, followsPointer: pointer) == next)
+    }
+
+    @Test(arguments: [
+        (measure: StatsMeasure.tunesAdded, value: 7, previous: 4, line: "▲ 3 vs 2025"),
+        (measure: .recordings, value: 2, previous: 5, line: "▼ 3 vs 2025"),
+        (measure: .recordings, value: 5, previous: 5, line: "0 vs 2025"),
+        (measure: .timePlaying, value: 11_400_000, previous: 0, line: "▲ 3 h 10 m vs 2025"),
+        (measure: .timePlaying, value: 30_000, previous: 0, line: "0 vs 2025"),
+    ])
+    func aChangeUnderTheShownUnitReadsAsNoChange(measure: StatsMeasure, value: Int, previous: Int, line: String) {
+        #expect(StatsCopy.changeLine(measure, value: value, previous: previous, previousYear: 2025) == line)
     }
 }
 

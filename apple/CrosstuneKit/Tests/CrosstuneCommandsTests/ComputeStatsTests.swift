@@ -140,12 +140,3 @@ struct EquivalenceTextTests {
         #expect(equivalenceText(equivalence, tuneTitle: "Soldier's Joy") == text)
     }
 }
-
-struct HeatmapBoundsTests {
-    @Test func heatmapBoundsPadTheShownWeeksByTwoDays() throws {
-        let bounds = try #require(heatmapInstantBounds(today: "2026-10-04"))
-        #expect(bounds.from == "2025-10-03")
-        #expect(bounds.to == "2026-10-06")
-        #expect(heatmapInstantBounds(today: "") == nil)
-    }
-}

@@ -23,16 +23,23 @@ package struct Chip<Label: View>: View {
     private let kind: Kind
     private let color: Color?
     private let labelColor: Color?
+    private let ring: Color?
     private let action: () -> Void
     private let label: Label
 
+    /// - Parameters:
+    ///   - color: A fill in place of the kind's own.
+    ///   - labelColor: A label color in place of the kind's own.
+    ///   - ring: A ring around the capsule in this color, such as a chosen value that keeps a light
+    ///     fill.
     package init(
-        _ kind: Kind, color: Color? = nil, labelColor: Color? = nil, action: @escaping () -> Void,
-        @ViewBuilder label: () -> Label
+        _ kind: Kind, color: Color? = nil, labelColor: Color? = nil, ring: Color? = nil,
+        action: @escaping () -> Void, @ViewBuilder label: () -> Label
     ) {
         self.kind = kind
         self.color = color
         self.labelColor = labelColor
+        self.ring = ring
         self.action = action
         self.label = label()
     }
@@ -45,12 +52,12 @@ package struct Chip<Label: View>: View {
             .buttonStyle(
                 MacChipStyle(
                     state: kind.macState, hue: color ?? kind.macHue, hueText: labelColor ?? kind.macHueText,
-                    size: .standalone)
+                    ring: ring, size: .standalone)
             )
             .accessibilityAddTraits(kind == .choice(isChosen: true) ? .isSelected : [])
         #else
             Button(action: action) { label }
-                .buttonStyle(ChipButtonStyle(kind: kind, color: color, labelColor: labelColor))
+                .buttonStyle(ChipButtonStyle(kind: kind, color: color, labelColor: labelColor, ring: ring))
                 .accessibilityAddTraits(kind == .choice(isChosen: true) ? .isSelected : [])
         #endif
     }
@@ -252,9 +259,10 @@ package struct ChipLabel: View {
         let kind: ChipKind
         let color: Color?
         let labelColor: Color?
+        let ring: Color?
 
         func makeBody(configuration: Configuration) -> some View {
-            ChipFace(kind: kind, color: color, labelColor: labelColor, isCompact: false) {
+            ChipFace(kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: false) {
                 configuration.label
             }
             .pressDim(configuration.isPressed)
@@ -268,6 +276,7 @@ package struct ChipLabel: View {
         let kind: ChipKind
         let color: Color?
         let labelColor: Color?
+        var ring: Color?
         let isCompact: Bool
         var tabularDigits = true
         @ViewBuilder let content: Content
@@ -282,8 +291,8 @@ package struct ChipLabel: View {
 
         private func face(disabled: Bool) -> ChipFaceBody<Content> {
             ChipFaceBody(
-                kind: kind, color: color, labelColor: labelColor, isCompact: isCompact, disabled: disabled,
-                tabularDigits: tabularDigits, content: content)
+                kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: isCompact,
+                disabled: disabled, tabularDigits: tabularDigits, content: content)
         }
     }
 
@@ -307,6 +316,7 @@ package struct ChipLabel: View {
         let kind: ChipKind
         let color: Color?
         let labelColor: Color?
+        let ring: Color?
         let isCompact: Bool
         let disabled: Bool
         let tabularDigits: Bool
@@ -348,6 +358,11 @@ package struct ChipLabel: View {
             .padding(.vertical, isCompact ? 0 : spacing.chipVertical)
             .frame(minHeight: isCompact ? compactHeight : nil)
             .background(disabled ? AnyShapeStyle(.clear) : fill, in: .capsule)
+            .overlay {
+                if let ring, !disabled {
+                    Capsule().strokeBorder(ring, lineWidth: 1.5)
+                }
+            }
         }
 
         private var fill: AnyShapeStyle {

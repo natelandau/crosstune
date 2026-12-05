@@ -59,6 +59,8 @@ package enum PageStyle {
         package static let listHeaderInsets = MacStyle.columnRowInsets()
         /// Where the practice screen's loop name sits in its row.
         package static let loopSwitcherAlignment = Alignment.leading
+        /// A chart's selected mark follows the pointer, as hover does everywhere on the Mac.
+        package static let chartSelectionFollowsPointer = true
     #else
         package static let body = Font.body
         package static let secondary = Font.subheadline
@@ -105,6 +107,8 @@ package enum PageStyle {
         package static let listHeaderHeight = minimumTapTarget
         package static let listHeaderInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
         package static let loopSwitcherAlignment = Alignment.center
+        /// A tap selects a chart's mark and a second tap on it clears the selection.
+        package static let chartSelectionFollowsPointer = false
     #endif
 
     /// The widest a card that floats over a page's body grows.
