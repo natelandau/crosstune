@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { ToggleButton as AriaToggleButton } from 'react-aria-components'
 import {
@@ -21,6 +21,8 @@ import {
 import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
 import { PRESS } from '../../../ui/press'
+import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
+import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
 import { TintFill } from './TintFill'
 
@@ -54,7 +56,8 @@ function seriesLabel(label: string): string {
  * The Over time card: a picker of the shown measures, the period total in the measure's color,
  * and one bar per month (or per year in a long All time) with the same month of the year before
  * behind it and a dashed line at the average. Pressing or hovering a bar shows that point
- * against the year before; pressing the selected bar again clears it.
+ * against the year before; pressing the selected bar again clears it. A new measure or period
+ * starts with no selection, while the bars move to their new heights.
  */
 export function OverTime({
   stats,
@@ -71,10 +74,11 @@ export function OverTime({
 }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  // A new measure, from a tile or a chip, starts with no selection.
-  const [selectionMeasure, setSelectionMeasure] = useState(measure)
-  if (selectionMeasure !== measure) {
-    setSelectionMeasure(measure)
+  // A new measure, from a tile or a chip, or a new period starts with no selection.
+  const measureAndPeriod = `${measure} ${stats.period.kind === 'year' ? stats.period.year : stats.period.kind}`
+  const [shownMeasureAndPeriod, setShownMeasureAndPeriod] = useState(measureAndPeriod)
+  if (shownMeasureAndPeriod !== measureAndPeriod) {
+    setShownMeasureAndPeriod(measureAndPeriod)
     setSelected(null)
     setHovered(null)
   }
@@ -85,13 +89,6 @@ export function OverTime({
   }))
   const shown = slots.find((slot) => slot.point.label === (hovered ?? selected))
   const pressed = slots.find((slot) => slot.point.label === selected)
-  const max = Math.max(
-    1,
-    ...slots.flatMap((slot) => [
-      valueOf(slot.point, measure) ?? 0,
-      valueOf(slot.previous, measure) ?? 0,
-    ]),
-  )
   // Months before tracking have no value, so they stay out of the average.
   const known = slots.flatMap((slot) => valueOf(slot.point, measure) ?? [])
   const average =
@@ -132,11 +129,20 @@ export function OverTime({
           headline: measureValue(measure, total),
           secondary: measureUnitLine(measure, total, scope),
         }
+  // The period total counts; a pointed-at bar's value shows at once.
+  const headline: ReactNode =
+    shown || total === null ? (
+      readout.headline
+    ) : (
+      <AnimatedNumber
+        // A new measure counts from zero rather than from another measure's total.
+        key={measure}
+        value={total}
+        format={(value) => measureValue(measure, value)}
+      />
+    )
   const pressedReadout = pressed ? pointReadout(pressed) : undefined
 
-  const chartWidth = Math.max(1, slots.length) * SLOT_WIDTH
-  const barHeight = (value: number) => (value / max) * CHART_HEIGHT
-  const averageY = average === null ? null : CHART_HEIGHT - barHeight(average)
   const first = slots[0]?.point.label
   const last = slots[slots.length - 1]?.point.label
 
@@ -146,7 +152,7 @@ export function OverTime({
       color={measure}
       title={MONTHS_HEADER}
       wide
-      headline={readout.headline}
+      headline={headline}
       headlineInColor
       secondary={readout.secondary}
       announcement={pressedReadout ? `${pressedReadout.headline} ${pressedReadout.secondary}` : ''}
@@ -173,56 +179,13 @@ export function OverTime({
       }
     >
       <div className="relative h-40" onPointerLeave={() => setHovered(null)}>
-        <svg
-          aria-hidden
-          viewBox={`0 0 ${chartWidth} ${CHART_HEIGHT}`}
-          preserveAspectRatio="none"
-          className="border-default absolute inset-0 h-full w-full overflow-visible border-b"
-        >
-          {slots.map((slot, index) => {
-            const x = index * SLOT_WIDTH
-            const value = valueOf(slot.point, measure)
-            const previous = valueOf(slot.previous, measure)
-            const dimmed = shown !== undefined && shown !== slot
-            return (
-              <g key={slot.point.label}>
-                {previous !== null && (
-                  <rect
-                    x={x + SLOT_WIDTH * 0.05}
-                    width={SLOT_WIDTH * 0.9}
-                    y={CHART_HEIGHT - barHeight(previous)}
-                    height={barHeight(previous)}
-                    className="fill-text-tertiary"
-                    // Light enough that the period's bars lead; the legend names the year.
-                    opacity={0.4}
-                  />
-                )}
-                {value !== null && (
-                  <rect
-                    x={x + (SLOT_WIDTH * (1 - BAR_SHARE)) / 2}
-                    width={SLOT_WIDTH * BAR_SHARE}
-                    y={CHART_HEIGHT - barHeight(value)}
-                    height={barHeight(value)}
-                    style={{ fill: color }}
-                    opacity={dimmed ? 0.35 : 1}
-                  />
-                )}
-              </g>
-            )
-          })}
-          {averageY !== null && (
-            <line
-              x1={0}
-              x2={chartWidth}
-              y1={averageY}
-              y2={averageY}
-              strokeWidth={1.5}
-              strokeDasharray="4 3"
-              vectorEffect="non-scaling-stroke"
-              className="stroke-text-tertiary"
-            />
-          )}
-        </svg>
+        <Bars
+          slots={slots}
+          measure={measure}
+          average={average}
+          shown={shown}
+          measureAndPeriod={measureAndPeriod}
+        />
         <div
           role="group"
           aria-label={overTimeChartLabel(measure, scope)}
@@ -278,5 +241,100 @@ export function OverTime({
         )}
       </ul>
     </StatsCard>
+  )
+}
+
+/**
+ * The chart's bars and average line. They grow from the baseline as the card draws in, and move
+ * to their new heights, and to a new measure's color, when the period or the measure changes.
+ */
+function Bars({
+  slots,
+  measure,
+  average,
+  shown,
+  measureAndPeriod,
+}: {
+  slots: readonly Slot[]
+  measure: Measure
+  average: number | null
+  shown: Slot | undefined
+  /** Names the measure and the period, for the fade that stands in for the moves. */
+  measureAndPeriod: string
+}) {
+  const drawIn = useCardDrawIn()
+  const svgRef = useRef<SVGSVGElement>(null)
+  useFadeOnChange(svgRef, measureAndPeriod)
+  const color = STATS_COLOR_VALUES[measure]
+  const max = Math.max(
+    1,
+    ...slots.flatMap((slot) => [
+      valueOf(slot.point, measure) ?? 0,
+      valueOf(slot.previous, measure) ?? 0,
+    ]),
+  )
+  const heightOf = (value: number | null) => ((value ?? 0) / max) * CHART_HEIGHT
+  // Heights rather than values move, so a new measure's scale never jumps. The average leads and
+  // each slot follows, so a period with more slots only adds to the end.
+  const [averageHeight = 0, ...slotHeights] = useTweenedValues([
+    heightOf(average),
+    ...slots.flatMap((slot) => [
+      heightOf(valueOf(slot.point, measure)),
+      heightOf(valueOf(slot.previous, measure)),
+    ]),
+  ]).map((height) => height * drawIn)
+  const chartWidth = Math.max(1, slots.length) * SLOT_WIDTH
+  return (
+    <svg
+      ref={svgRef}
+      aria-hidden
+      viewBox={`0 0 ${chartWidth} ${CHART_HEIGHT}`}
+      preserveAspectRatio="none"
+      className="border-default absolute inset-0 h-full w-full overflow-visible border-b"
+    >
+      {slots.map((slot, index) => {
+        const x = index * SLOT_WIDTH
+        const height = slotHeights[index * 2] ?? 0
+        const previousHeight = slotHeights[index * 2 + 1] ?? 0
+        const dimmed = shown !== undefined && shown !== slot
+        return (
+          <g key={slot.point.label}>
+            {valueOf(slot.previous, measure) !== null && (
+              <rect
+                x={x + SLOT_WIDTH * 0.05}
+                width={SLOT_WIDTH * 0.9}
+                y={CHART_HEIGHT - previousHeight}
+                height={previousHeight}
+                className="fill-text-tertiary"
+                // Light enough that the period's bars lead; the legend names the year.
+                opacity={0.4}
+              />
+            )}
+            {valueOf(slot.point, measure) !== null && (
+              <rect
+                x={x + (SLOT_WIDTH * (1 - BAR_SHARE)) / 2}
+                width={SLOT_WIDTH * BAR_SHARE}
+                y={CHART_HEIGHT - height}
+                height={height}
+                style={{ fill: color, transition: `fill ${DRAW_TRANSITION_CSS}` }}
+                opacity={dimmed ? 0.35 : 1}
+              />
+            )}
+          </g>
+        )
+      })}
+      {average !== null && (
+        <line
+          x1={0}
+          x2={chartWidth}
+          y1={CHART_HEIGHT - averageHeight}
+          y2={CHART_HEIGHT - averageHeight}
+          strokeWidth={1.5}
+          strokeDasharray="4 3"
+          vectorEffect="non-scaling-stroke"
+          className="stroke-text-tertiary"
+        />
+      )}
+    </svg>
   )
 }

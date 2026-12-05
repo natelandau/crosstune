@@ -91,7 +91,6 @@ export function StatsPage({ now }: { now?: Date }) {
               onSelectMeasure={selectMeasure}
             />
             <OverTime
-              key={period.kind === 'all_time' ? period.kind : period.year}
               stats={periodStats}
               overview={overview}
               today={view.today}
@@ -145,10 +144,7 @@ export function StatsPage({ now }: { now?: Date }) {
               />
               {periodStats.players.length > 0 && <PlayedWith players={periodStats.players} />}
               {periodStats.places.length > 0 && (
-                <Places
-                  key={period.kind === 'all_time' ? period.kind : period.year}
-                  places={periodStats.places}
-                />
+                <Places period={period} places={periodStats.places} />
               )}
             </div>
           </div>

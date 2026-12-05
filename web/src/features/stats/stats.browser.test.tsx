@@ -74,6 +74,9 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { SETTINGS_CATEGORIES } from '../settings/settingsCopy'
 import { FixedNow } from '../../ui/useNow'
+import { holdMotionClock, motionFrames } from '../../test/motionClock'
+import { emulateReducedMotion } from '../../test/reducedMotion'
+import { pollStill } from '../../test/stillPoll'
 
 vi.mock('@clerk/react', () => import('../../fixture/clerkStub'))
 
@@ -405,6 +408,49 @@ it('selects a tile’s measure in Over time, and a new measure starts with no ba
   await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'false')
   await chip(MEASURE_LABELS.tunes_added).click()
   await expect.element(march()).toHaveAttribute('aria-pressed', 'false')
+})
+
+async function seedSevenAdded(db: CrosstuneDb) {
+  for (let i = 0; i < 7; i++) await addTuneOn(db, `t${i}`, '2026-03-15T12:00:00.000Z')
+}
+
+const addedTile = () =>
+  tile(MEASURE_LABELS.tunes_added).getByText(measureValue('tunes_added', 7), { exact: true })
+
+it('counts a tile up from zero while its name already reads the final value', async () => {
+  holdMotionClock()
+  await mount(SETTINGS_STATS_PATH, PHONE, seedSevenAdded)
+  const zero = tile(MEASURE_LABELS.tunes_added).getByText('0', { exact: true })
+  await expect.element(zero).toBeVisible()
+  await expect
+    .element(page.getByRole('button', { name: new RegExp(`^${MEASURE_LABELS.tunes_added} 7 `) }))
+    .toBeVisible()
+  await pollStill(() => {
+    motionFrames(100)
+    return zero.query() === null && addedTile().query() !== null
+  }).toBe(true)
+})
+
+it('shows a tile’s final value on the first paint with reduced motion', async () => {
+  await emulateReducedMotion()
+  holdMotionClock()
+  await mount(SETTINGS_STATS_PATH, PHONE, seedSevenAdded)
+  await expect.element(addedTile()).toBeVisible()
+  expect(tile(MEASURE_LABELS.tunes_added).getByText('0', { exact: true }).query()).toBeNull()
+})
+
+it('clears a selected bar when the period changes', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z')
+    await addTuneOn(db, 't2', '2025-03-15T12:00:00.000Z')
+  })
+  const march = (month: string) =>
+    overTime().getByRole('button', { name: measureLine('tunes_added', 1, seriesScope(month)) })
+  await march('2026-03').click()
+  await expect.element(march('2026-03')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
+  await expect.element(march('2025-03')).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(overTime().getByRole('status')).toHaveTextContent('')
 })
 
 it('draws a visible focus ring on a tile and a chip that are not selected', async () => {

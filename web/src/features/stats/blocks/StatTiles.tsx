@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { ToggleButton as AriaToggleButton } from 'react-aria-components'
 import {
@@ -14,13 +14,16 @@ import { monotonePath } from '../sparkline'
 import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
 import type { Measure, PeriodStats, StatsOverview } from '../types'
 import { PRESS } from '../../../ui/press'
+import { useDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
+import { AnimatedNumber } from './AnimatedNumber'
 import { TintFill } from './TintFill'
 
 const SPARK_WIDTH = 120
 const SPARK_HEIGHT = 36
 
 interface TileText {
-  value: string
+  /** The total, which counts up; null for a period before tracking, which shows a dash. */
+  total: number | null
   /** The change line, its note, or null for none. */
   note: string | null
 }
@@ -34,19 +37,20 @@ function tileText(
   const total = measureTotal(stats.totals, measure)
   if (total === null) {
     return {
-      value: NOT_RECORDED_VALUE,
+      total: null,
       note: overview.tracking_start ? notRecordedBefore(overview.tracking_start) : null,
     }
   }
-  const value = measureValue(measure, total)
   // With no play events at all, time playing is 0 with no note.
-  if (measure === 'time_playing' && overview.tracking_start === null) return { value, note: null }
+  if (measure === 'time_playing' && overview.tracking_start === null) {
+    return { total, note: null }
+  }
   if (stats.period.kind === 'all_time') {
-    return { value, note: sinceLabel(overview.first_month ?? today.slice(0, 7)) }
+    return { total, note: sinceLabel(overview.first_month ?? today.slice(0, 7)) }
   }
   const previous = stats.previous ? measureTotal(stats.previous, measure) : null
   return {
-    value,
+    total,
     note:
       previous === null ? FIRST_YEAR : changeLine(measure, total, previous, stats.period.year - 1),
   }
@@ -56,7 +60,7 @@ function tileText(
  * The period's four measures as tiles, in the Measures order, each with its value, sparkline,
  * and change from the year before. Pressing a tile shows its measure in Over time; the shown
  * measure's tile carries a ring in its color. Tunes learned shows only to a musician who uses
- * learning.
+ * learning. The tiles draw in together, the first time they enter the view.
  */
 export function StatTiles({
   stats,
@@ -71,8 +75,10 @@ export function StatTiles({
   measure: Measure
   onSelectMeasure: (measure: Measure) => void
 }) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const drawIn = useDrawIn(listRef)
   return (
-    <ul className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
+    <ul ref={listRef} className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
       {shownMeasures(overview.uses_learning).map((tileMeasure) => (
         <li key={tileMeasure} className="min-w-0">
           <Tile
@@ -80,6 +86,7 @@ export function StatTiles({
             text={tileText(tileMeasure, stats, overview, today)}
             series={stats.series.map((point) => measureTotal(point.values, tileMeasure) ?? 0)}
             selected={tileMeasure === measure}
+            drawIn={drawIn}
             onSelect={() => onSelectMeasure(tileMeasure)}
           />
         </li>
@@ -93,12 +100,14 @@ function Tile({
   text,
   series,
   selected,
+  drawIn,
   onSelect,
 }: {
   measure: Measure
   text: TileText
   series: readonly number[]
   selected: boolean
+  drawIn: number
   onSelect: () => void
 }) {
   const labelId = useId()
@@ -106,7 +115,9 @@ function Tile({
   const noteId = useId()
   const Icon = MEASURE_ICONS[measure]
   const color = STATS_COLOR_VALUES[measure]
-  const { line, area } = monotonePath(series, SPARK_WIDTH, SPARK_HEIGHT)
+  const { line, area } = monotonePath(useTweenedValues(series), SPARK_WIDTH, SPARK_HEIGHT)
+  const sparkRef = useRef<SVGSVGElement>(null)
+  useFadeOnChange(sparkRef, series.join(' '))
   return (
     <AriaToggleButton
       isSelected={selected}
@@ -131,24 +142,36 @@ function Tile({
         </span>
       </span>
       <span id={valueId} className="t-screen-title t-num">
-        {text.value}
+        {text.total === null ? (
+          NOT_RECORDED_VALUE
+        ) : (
+          <AnimatedNumber
+            value={text.total}
+            format={(total) => measureValue(measure, total)}
+            drawIn={drawIn}
+          />
+        )}
       </span>
       <svg
+        ref={sparkRef}
         aria-hidden
         viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
         preserveAspectRatio="none"
         className="block h-9 w-full overflow-visible"
       >
-        <path d={area} fillOpacity={0.15} style={{ fill: color }} />
-        <path
-          d={line}
-          fill="none"
-          strokeWidth={2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-          style={{ stroke: color }}
-        />
+        {/* Grows from the bottom edge as the tiles draw in. */}
+        <g transform={`translate(0 ${SPARK_HEIGHT * (1 - drawIn)}) scale(1 ${drawIn})`}>
+          <path d={area} fillOpacity={0.15} style={{ fill: color }} />
+          <path
+            d={line}
+            fill="none"
+            strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            style={{ stroke: color }}
+          />
+        </g>
       </svg>
       {text.note && (
         <span id={noteId} className="t-caption text-secondary t-num">

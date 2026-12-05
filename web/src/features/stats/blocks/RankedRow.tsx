@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { Button as AriaButton } from 'react-aria-components'
+import { useCardDrawIn, useFadeOnChange, useTweenedNumber } from '../useDrawIn'
 import { PRESS } from './press'
 
 /** What pressing a ranked row does: run a handler, or open a path in the app. */
@@ -34,7 +35,8 @@ function barShare(fraction: number): number {
 /**
  * One row of a ranked section: the leading mark, the name over a bar scaled to the top row, and
  * the value. Render each row of Most played, the breakdowns, Played with, and Places with it, as
- * an item of a list, so every ranked section reads the same.
+ * an item of a list, so every ranked section reads the same. The bar grows as its card draws in
+ * and moves to a new length when the value changes.
  */
 export function RankedRow({
   mark,
@@ -45,6 +47,10 @@ export function RankedRow({
   action,
   label,
 }: RankedRowProps) {
+  const share = barShare(fraction)
+  const barLength = useTweenedNumber(share) * useCardDrawIn()
+  const barRef = useRef<HTMLSpanElement>(null)
+  useFadeOnChange(barRef, share)
   const body = (
     <>
       {mark && <span className="flex shrink-0 items-center">{mark}</span>}
@@ -52,8 +58,9 @@ export function RankedRow({
         <span className="t-body truncate">{name}</span>
         <span aria-hidden className="block h-1.5 rounded-(--radius-item)">
           <span
+            ref={barRef}
             className="block h-full rounded-(--radius-item)"
-            style={{ width: `${barShare(fraction) * 100}%`, background: barColor }}
+            style={{ width: `${barLength * 100}%`, background: barColor }}
           />
         </span>
       </span>
