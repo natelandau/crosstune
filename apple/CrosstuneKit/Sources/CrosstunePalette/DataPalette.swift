@@ -81,16 +81,12 @@ extension Palette {
     private static func statsValue(_ measure: StatsColor, dark isDark: Bool) -> UInt32 {
         switch measure {
         case .tunesAdded: isDark ? Primitive.statsTunesAddedDark : Primitive.statsTunesAddedLight
-        case .tunesLearned: packedValue(of: isDark ? Primitive.green400 : Primitive.green700)
+        case .tunesLearned: isDark ? Primitive.green400Packed : Primitive.green700Packed
         case .recordings: isDark ? Primitive.statsRecordingsDark : Primitive.statsRecordingsLight
         case .timePlaying: isDark ? Primitive.statsTimePlayingDark : Primitive.statsTimePlayingLight
         case .people: isDark ? Primitive.statsPeopleDark : Primitive.statsPeopleLight
         case .places: isDark ? Primitive.statsPlacesDark : Primitive.statsPlacesLight
         }
-    }
-
-    private static func packedValue(of hex: String) -> UInt32 {
-        UInt32(hex.dropFirst(), radix: 16) ?? 0
     }
 
     // MARK: Tuner
