@@ -96,7 +96,7 @@
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2025-06-05", "playing_ms": 240000},
+          {"kind": "busiest_day", "date": "2025-06-05", "playing_ms": 240000, "recordings": 0, "tunes_added": 0},
           {"kind": "longest_recording", "recording_id": "r1", "length_ms": 90000},
           {"kind": "recorded", "total_ms": 90000, "equivalence": null}
         ]

@@ -89,7 +89,7 @@
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000},
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0},
           {"kind": "longest_recording", "recording_id": "r3", "length_ms": 600000},
           {"kind": "most_recorded", "tune_id": "t3", "count": 2},
           {"kind": "recorded", "total_ms": 1260000, "equivalence": {"id": "tune", "n": 4, "tune_id": "t3"}},
@@ -143,7 +143,7 @@
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000},
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0},
           {"kind": "longest_recording", "recording_id": "r3", "length_ms": 600000},
           {"kind": "most_recorded", "tune_id": "t3", "count": 2},
           {"kind": "recorded", "total_ms": 1260000, "equivalence": {"id": "tune", "n": 4, "tune_id": "t3"}},

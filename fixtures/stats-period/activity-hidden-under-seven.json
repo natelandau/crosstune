@@ -76,7 +76,7 @@
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2026-11-06", "playing_ms": 60000}
+          {"kind": "busiest_day", "date": "2026-11-06", "playing_ms": 60000, "recordings": 0, "tunes_added": 0}
         ]
       }
     }

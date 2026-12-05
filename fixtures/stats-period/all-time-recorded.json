@@ -68,7 +68,7 @@
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2025-12-05", "playing_ms": 0},
+          {"kind": "busiest_day", "date": "2025-12-05", "playing_ms": 0, "recordings": 1, "tunes_added": 0},
           {"kind": "longest_recording", "recording_id": "r1", "length_ms": 900000},
           {"kind": "most_recorded", "tune_id": "t2", "count": 2},
           {"kind": "recorded", "total_ms": 2400000, "equivalence": {"id": "tune", "n": 4, "tune_id": "t1"}}

@@ -152,8 +152,9 @@ Rules the cases pin where the spec leaves a choice:
   qualifies:
   1. `busiest_day`: the day in the period range with the largest
      `weight_ms` above 0, ties to the earlier day. It reports that day's
-     `playing_ms`. In All time the range is the whole period, not the
-     activity range.
+     `playing_ms`, `recordings`, and `tunes_added`, counted as an
+     activity day counts them. In All time the range is the whole
+     period, not the activity range.
   2. `longest_recording`: the period's recording with the longest
      trimmed length above 0, ties by recording ID.
   3. `most_recorded`: the tune with the most of the period's recordings,

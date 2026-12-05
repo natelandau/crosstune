@@ -271,7 +271,15 @@ function busiestDay(days: Map<string, DayCounts>, range: DateRange): Highlight |
   for (const day of activeDaysWithin(days, range)) {
     if (day.weight_ms > (busiest?.weight_ms ?? 0)) busiest = day
   }
-  return busiest && { kind: 'busiest_day', date: busiest.date, playing_ms: busiest.playing_ms }
+  return (
+    busiest && {
+      kind: 'busiest_day',
+      date: busiest.date,
+      playing_ms: busiest.playing_ms,
+      recordings: busiest.recordings,
+      tunes_added: busiest.tunes_added,
+    }
+  )
 }
 
 /** The recording with the longest trimmed length, ties by recording ID. */

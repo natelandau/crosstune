@@ -310,7 +310,14 @@ export interface RecordingPlace {
 }
 
 export type Highlight =
-  | { kind: 'busiest_day'; date: string; playing_ms: number }
+  | {
+      kind: 'busiest_day'
+      date: string
+      playing_ms: number
+      /** Counted as `ActivityDay` counts them, since the day can fall outside the activity range. */
+      recordings: number
+      tunes_added: number
+    }
   | { kind: 'longest_recording'; recording_id: string; length_ms: number }
   | { kind: 'most_recorded'; tune_id: string; count: number }
   | { kind: 'recorded'; total_ms: number; equivalence: Equivalence | null }
