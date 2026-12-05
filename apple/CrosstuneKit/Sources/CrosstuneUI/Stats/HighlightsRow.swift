@@ -17,7 +17,7 @@ struct HighlightsRow: View {
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 200
 
     var body: some View {
-        let contents = stats.highlights.map { HighlightContent($0, view: view, stats: stats) }
+        let contents = stats.highlights.map { HighlightContent($0, view: view) }
         PageSection(StatsCopy.highlightsHeader) {
             if compact {
                 ScrollView(.horizontal) {
@@ -41,7 +41,7 @@ struct HighlightsRow: View {
     private var busiestDayToPrepare: String? {
         guard stats.period == .allTime else { return nil }
         return stats.highlights.lazy.compactMap { highlight -> String? in
-            if case .busiestDay(let date, _) = highlight { date } else { nil }
+            if case .busiestDay(let date, _, _, _) = highlight { date } else { nil }
         }.first
     }
 
@@ -82,17 +82,15 @@ struct HighlightContent: Identifiable {
     let detail: String?
     let action: Action?
 
-    init(_ highlight: Highlight, view: StatsView, stats: PeriodStats) {
+    init(_ highlight: Highlight, view: StatsView) {
         switch highlight {
-        case .busiestDay(let date, let playingMs):
-            // The highlight carries only the time playing; the rest of the day comes from Activity.
-            let day = stats.activity.days.first { $0.date == date }
+        case .busiestDay(let date, let playingMs, let recordings, let tunesAdded):
             self.init(
                 id: "busiest_day:\(date)", systemImage: "calendar", color: .timePlaying,
                 label: StatsCopy.busiestDayLabel,
                 value: StatsCopy.dayLabel(date, today: view.today),
                 detail: StatsCopy.busiestDayDetail(
-                    playingMs: playingMs, recordings: day?.recordings ?? 0, tunesAdded: day?.tunesAdded ?? 0),
+                    playingMs: playingMs, recordings: recordings, tunesAdded: tunesAdded),
                 action: .selectDay(date))
         case .longestRecording(let recordingID, let lengthMs):
             self.init(
@@ -226,17 +224,24 @@ private struct HighlightCard: View {
 enum StatsTarget: Hashable {
     case tune(String)
     case recording(String)
+
+    /// Opens recording `id`'s page where the shell shows recordings, reported as asked for from
+    /// the stats page.
+    @MainActor static func openRecording(_ id: String, with open: RecordingPageOpener) {
+        open(id, source: .stats)
+    }
 }
 
 /// Opens a tune or a recording from the stats page: a tune in the split view's detail column, or
-/// pushed onto the stack the page sits in. Outside the shell, as in the Mac Settings window, which
-/// has no shell to show either in, the label only reads.
+/// pushed onto the stack the page sits in, and a recording's page through the shell. Outside the
+/// shell, as in the Mac Settings window, which has no shell to show either in, the label only reads.
 struct StatsOpenLink<Label: View>: View {
     let target: StatsTarget
     @ViewBuilder let label: Label
 
     @Environment(\.detailTune) private var detailTune
     @Environment(\.commands) private var commands
+    @Environment(\.openRecordingPage) private var openRecordingPage
 
     var body: some View {
         switch target {
@@ -258,28 +263,19 @@ struct StatsOpenLink<Label: View>: View {
                 label
             }
             .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
-        case .recording(let id) where commands != nil:
-            NavigationLink {
-                StatsRecordingPage(recordingID: id)
-            } label: {
+        case .recording(let id):
+            if let openRecordingPage {
+                Button {
+                    StatsTarget.openRecording(id, with: openRecordingPage)
+                } label: {
+                    label
+                }
+                .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
+            } else {
                 label
             }
-            .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
         default:
             label
         }
-    }
-}
-
-/// A recording's page pushed over the stats page, which leaves by popping back to it.
-private struct StatsRecordingPage: View {
-    let recordingID: String
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        RecordingPage(recordingID: recordingID, parent: RecordingPageParent(showsClose: false) { dismiss() })
-            // What the page opens is pushed over it, and the shell does not keep it.
-            .environment(\.stackPath, nil)
     }
 }

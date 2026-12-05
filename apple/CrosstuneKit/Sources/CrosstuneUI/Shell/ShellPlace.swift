@@ -61,8 +61,10 @@ final class ShellPlace {
         }
     }
 
-    /// Shows `destination` in the iPhone and iPad tabs: its tab, with nothing open.
+    /// Shows `destination` in the iPhone and iPad tabs: its tab, with nothing open, and the
+    /// compact window's Settings sheet down unless `destination` is Settings.
     func showTabRoot(_ destination: Destination) {
+        if destination != .settings { closeSettingsSheet() }
         tabPaths[destination] = nil
         if destination == .lists { tabList = nil }
         if destination == .settings {
@@ -125,6 +127,7 @@ final class ShellPlace {
     /// tab shows tunes, else in the Recordings tab. Reopening the page on show takes it back from
     /// a tune pushed over it.
     func openRecordingPageInTabs(_ id: String) {
+        closeSettingsSheet()
         if !showsTunes(tab) { tab = .recordings }
         tabPaths[tab, default: PagePath()].recording = id
         tabPaths[tab]?.pageTune = nil
@@ -143,6 +146,12 @@ final class ShellPlace {
             tabPaths[.catalog, default: PagePath()].recording = nil
             tabPaths[.catalog, default: PagePath()].tune = draft
         #endif
+    }
+
+    /// Closes the compact window's Settings sheet, as for a page asked for from stats, which would
+    /// otherwise open unseen under it. The sheet keeps its pages, so it reopens where it was left.
+    private func closeSettingsSheet() {
+        settingsSheetChanged(shown: false)
     }
 
     /// Whether a tab's screen opens tunes: the catalog, the recordings, and an open list.

@@ -698,7 +698,9 @@ public struct StatsOverview: Codable, Equatable, Sendable {
 
 /// One card of the Highlights row.
 public enum Highlight: Codable, Equatable, Sendable {
-    case busiestDay(date: String, playingMs: Int)
+    /// `recordings` and `tunesAdded` are counted as `ActivityDay` counts them, since the day can fall
+    /// outside the activity range.
+    case busiestDay(date: String, playingMs: Int, recordings: Int, tunesAdded: Int)
     case longestRecording(recordingID: String, lengthMs: Int)
     case mostRecorded(tuneID: String, count: Int)
     case recorded(totalMs: Int, equivalence: Stats.Equivalence?)
@@ -706,8 +708,9 @@ public enum Highlight: Codable, Equatable, Sendable {
     case onThisDay(Stats.OnThisDay)
 
     private enum CodingKeys: String, CodingKey {
-        case kind, date, count, equivalence, rarity, line
+        case kind, date, count, equivalence, rarity, line, recordings
         case playingMs = "playing_ms"
+        case tunesAdded = "tunes_added"
         case recordingID = "recording_id"
         case lengthMs = "length_ms"
         case tuneID = "tune_id"
@@ -729,7 +732,9 @@ public enum Highlight: Codable, Equatable, Sendable {
         case .busiestDay:
             self = .busiestDay(
                 date: try container.decode(String.self, forKey: .date),
-                playingMs: try container.decode(Int.self, forKey: .playingMs))
+                playingMs: try container.decode(Int.self, forKey: .playingMs),
+                recordings: try container.decode(Int.self, forKey: .recordings),
+                tunesAdded: try container.decode(Int.self, forKey: .tunesAdded))
         case .longestRecording:
             self = .longestRecording(
                 recordingID: try container.decode(String.self, forKey: .recordingID),
@@ -752,10 +757,12 @@ public enum Highlight: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .busiestDay(let date, let playingMs):
+        case .busiestDay(let date, let playingMs, let recordings, let tunesAdded):
             try container.encode(Kind.busiestDay, forKey: .kind)
             try container.encode(date, forKey: .date)
             try container.encode(playingMs, forKey: .playingMs)
+            try container.encode(recordings, forKey: .recordings)
+            try container.encode(tunesAdded, forKey: .tunesAdded)
         case .longestRecording(let recordingID, let lengthMs):
             try container.encode(Kind.longestRecording, forKey: .kind)
             try container.encode(recordingID, forKey: .recordingID)

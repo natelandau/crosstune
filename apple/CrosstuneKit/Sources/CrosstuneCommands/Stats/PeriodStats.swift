@@ -282,7 +282,9 @@ private func busiestDay(_ days: [String: PeriodStats.ActivityDay], range: DateRa
     for day in activeDays(days, within: range) where day.weightMs > (busiest?.weightMs ?? 0) {
         busiest = day
     }
-    return busiest.map { .busiestDay(date: $0.date, playingMs: $0.playingMs) }
+    return busiest.map {
+        .busiestDay(date: $0.date, playingMs: $0.playingMs, recordings: $0.recordings, tunesAdded: $0.tunesAdded)
+    }
 }
 
 /// The recording with the longest trimmed length, ties by recording ID.

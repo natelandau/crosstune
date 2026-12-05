@@ -846,6 +846,20 @@ struct ShellPlaceTests {
         #expect(place.tab == .recordings)
     }
 
+    /// What stats opens in the tabs would sit under the sheet, which reopens where it was left.
+    @Test(arguments: [true, false])
+    func openingATabFromTheCompactSettingsSheetClosesIt(opensRecordingPage: Bool) {
+        let place = ShellPlace()
+        place.isCompact = true
+        place.tab = .lists
+        place.showSettingsPage(.stats)
+
+        if opensRecordingPage { place.openRecordingPageInTabs("r1") } else { place.showTabRoot(.catalog) }
+
+        #expect(place.settingsSheetShown == false)
+        #expect(place.settingsPath == NavigationPath([SettingsPage.stats]))
+    }
+
     @Test func showSettingsPresentsTheRoot() {
         let place = ShellPlace()
         place.isCompact = true

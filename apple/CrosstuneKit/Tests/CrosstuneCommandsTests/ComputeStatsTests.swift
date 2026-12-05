@@ -73,10 +73,33 @@ struct PeriodStatsTests {
         encoder.outputFormatting = .sortedKeys
         let overview = computeStatsOverview(fixture.input)
         #expect(overview == fixture.overview)
-        for periodCase in fixture.periods {
+        let rawExpected = try rawExpectedCases(data)
+        #expect(rawExpected.count == fixture.periods.count)
+        for (periodCase, rawCase) in zip(fixture.periods, rawExpected) {
             let stats = computePeriodStats(fixture.input, period: periodCase.period)
             #expect(stats == periodCase.expected, "\(periodCase.period)")
             #expect(try encoder.encode(stats) == encoder.encode(periodCase.expected), "\(periodCase.period)")
+            // Decoding drops keys the Swift types lack, so only the fixture's own JSON shows a missing field.
+            let encoded = try JSONSerialization.jsonObject(with: encoder.encode(stats))
+            #expect(withoutNulls(encoded) as? NSDictionary == rawCase, "\(periodCase.period)")
+        }
+    }
+
+    /// Each case's `expected` object as plain JSON, nulls removed: a nil key may be omitted or null.
+    private func rawExpectedCases(_ data: Data) throws -> [NSDictionary] {
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let periods = root?["periods"] as? [[String: Any]] ?? []
+        return periods.compactMap { withoutNulls($0["expected"] as Any) as? NSDictionary }
+    }
+
+    private func withoutNulls(_ value: Any) -> Any {
+        switch value {
+        case let object as [String: Any]:
+            object.filter { !($0.value is NSNull) }.mapValues(withoutNulls) as NSDictionary
+        case let array as [Any]:
+            array.map(withoutNulls) as NSArray
+        default:
+            value
         }
     }
 

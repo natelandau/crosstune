@@ -599,6 +599,16 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsLink.keyMode(key: "D", mode: "major") == [.key: "D", .mode: "major"])
     }
 
+    @Test func aRecordingOpenedFromStatsReportsTheStatsSource() {
+        let place = ShellPlace()
+        let player = PlayerModel(audio: FakeAudio())
+
+        StatsTarget.openRecording("r1", with: .shell(place, player: player))
+
+        #expect(place.takeUnreportedOpen(of: "r1")?.source == .stats)
+        #expect(player.pageSource == .stats)
+    }
+
     @Test func aCatalogTapLandsBeforeTheCatalogLoads() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
