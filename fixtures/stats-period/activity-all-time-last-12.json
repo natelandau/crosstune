@@ -90,6 +90,15 @@
         "most_played": [
           {"tune_id": "t2", "ms": 1200000},
           {"tune_id": "t1", "ms": 900000}
+        ],
+        "recorded": {"count": 2, "total_ms": 180000},
+        "equivalence": {"id": "tune", "n": 3, "tune_id": "t1"},
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-01-07", "playing_ms": 1200000},
+          {"kind": "longest_recording", "recording_id": "r2", "length_ms": 120000},
+          {"kind": "recorded", "total_ms": 180000, "equivalence": {"id": "tune", "n": 3, "tune_id": "t1"}}
         ]
       }
     }

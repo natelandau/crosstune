@@ -72,8 +72,8 @@ function median(sorted: readonly number[]): number {
 
 /** The tune with the most recordings that have a length, and its median length. */
 function mostRecordedTune(
-  current: Entry[],
-  recordings: StatsRecording[],
+  current: readonly Entry[],
+  recordings: readonly StatsRecording[],
 ): { tuneId: string; medianMs: number } | null {
   const lengths = new Map<string, number[]>()
   for (const recording of recordings) {
@@ -98,13 +98,17 @@ function mostRecordedTune(
   }
 }
 
-/** One comparison per day: the date picks among the entries the total fits. */
-function equivalence(
+/**
+ * The comparison under a recorded total, one per day: the date picks among the entries the total
+ * fits. `current` is today's non-archived catalog, which names the `tune` entry's tune.
+ */
+export function equivalence(
   totalMs: number,
   today: string,
-  current: Entry[],
-  recordings: StatsRecording[],
+  current: readonly Entry[],
+  recordings: readonly StatsRecording[],
 ): Equivalence | null {
+  if (totalMs < MIN_EQUIVALENCE_MS) return null
   const tune = mostRecordedTune(current, recordings)
   const candidates = EQUIVALENCES.filter(
     (entry) =>
@@ -250,7 +254,12 @@ function earliest<T extends { id: string }>(
   )[0]
 }
 
-function onThisDay(input: StatsInput, entries: Entry[], recordings: StatsRecording[]): OnThisDay[] {
+/** The anniversaries of today, from every catalog entry, archived ones included, and live recordings. */
+export function onThisDay(
+  input: StatsInput,
+  entries: readonly Entry[],
+  recordings: readonly StatsRecording[],
+): OnThisDay[] {
   const { today, time_zone: zone } = input
   const year = Number(today.slice(0, 4))
   const monthDay = today.slice(5)
@@ -307,8 +316,7 @@ export function computeStats(input: StatsInput): Stats {
   return {
     counts: counts(input, entries, current),
     recorded: { count: recordings.length, total_ms: totalMs },
-    equivalence:
-      totalMs < MIN_EQUIVALENCE_MS ? null : equivalence(totalMs, input.today, current, recordings),
+    equivalence: equivalence(totalMs, input.today, current, recordings),
     months: months(
       input.today,
       entries.map((entry) => localDate(entry.userTune.created_at, zone)),

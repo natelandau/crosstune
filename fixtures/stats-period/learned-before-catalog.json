@@ -59,7 +59,12 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": []
       }
     },
     {
@@ -103,7 +108,12 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": []
       }
     },
     {
@@ -136,7 +146,12 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": []
       }
     }
   ]

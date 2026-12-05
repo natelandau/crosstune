@@ -81,7 +81,14 @@
           [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         ],
         "busiest_time": {"weekday": 1, "part": "afternoon"},
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-06-02", "playing_ms": 600000}
+        ]
       }
     }
   ]

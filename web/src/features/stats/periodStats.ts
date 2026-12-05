@@ -1,8 +1,17 @@
 import { compareText } from '../../text/spelling'
 import { addMonths, localDate } from './calendar'
-import { catalogEntries, quartileLevels, trimmedLength } from './computeStats'
+import { rarities, type Entry } from './breakdowns'
+import {
+  catalogEntries,
+  equivalence,
+  onThisDay,
+  quartileLevels,
+  trimmedLength,
+} from './computeStats'
 import { busiestTime, hourGrid, playingEvents } from './hours'
 import { learnedDates, usesLearning } from './learned'
+import { groupPlaces } from './places'
+import { playerCounts } from './players'
 import {
   periodRange,
   previousSpan,
@@ -14,12 +23,15 @@ import {
 import type {
   Activity,
   ActivityDay,
+  Equivalence,
+  Highlight,
   MeasureValues,
   Period,
   PeriodStats,
   PreviousValues,
   SeriesPoint,
   StatsInput,
+  StatsRecording,
   StatsOverview,
   TunePlayingTime,
 } from './types'
@@ -27,6 +39,10 @@ import type {
 // Under this many active days, the Activity and When you play cards are absent.
 const MIN_ACTIVE_DAYS = 7
 const MOST_PLAYED_COUNT = 5
+const MAX_HIGHLIGHTS = 6
+const MAX_HIGHLIGHT_RARITIES = 2
+const MAX_HIGHLIGHT_ANNIVERSARIES = 2
+const MIN_MOST_RECORDED = 2
 
 interface TimedEntry {
   date: string
@@ -249,9 +265,91 @@ function mostPlayed(input: StatsInput, range: DateRange): TunePlayingTime[] {
     .map(([tune_id, ms]) => ({ tune_id, ms }))
 }
 
+/** The day with the most weight in the range, ties to the earlier day. */
+function busiestDay(days: Map<string, DayCounts>, range: DateRange): Highlight | null {
+  let busiest: DayCounts | null = null
+  for (const day of activeDaysWithin(days, range)) {
+    if (day.weight_ms > (busiest?.weight_ms ?? 0)) busiest = day
+  }
+  return busiest && { kind: 'busiest_day', date: busiest.date, playing_ms: busiest.playing_ms }
+}
+
+/** The recording with the longest trimmed length, ties by recording ID. */
+function longestRecording(recordings: readonly StatsRecording[]): Highlight | null {
+  const longest = recordings
+    .map((recording) => ({ id: recording.id, ms: trimmedLength(recording) }))
+    .filter(({ ms }) => ms > 0)
+    .sort((a, b) => b.ms - a.ms || compareText(a.id, b.id))[0]
+  return longest
+    ? { kind: 'longest_recording', recording_id: longest.id, length_ms: longest.ms }
+    : null
+}
+
+/**
+ * The tune with the most of the given recordings, at least two, ties by title and then ID. Only a tune
+ * whose tune and user-tune are both live counts; an archived tune counts.
+ */
+function mostRecorded(
+  entries: readonly Entry[],
+  recordings: readonly StatsRecording[],
+): Highlight | null {
+  const titles = new Map(entries.map(({ tune }) => [tune.id, tune.title]))
+  const countByTune = new Map<string, number>()
+  for (const { tune_id: tuneId } of recordings) {
+    if (tuneId && titles.has(tuneId)) countByTune.set(tuneId, (countByTune.get(tuneId) ?? 0) + 1)
+  }
+  const top = [...countByTune]
+    .filter(([, count]) => count >= MIN_MOST_RECORDED)
+    .sort(
+      ([a, aCount], [b, bCount]) =>
+        bCount - aCount || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
+    )[0]
+  return top ? { kind: 'most_recorded', tune_id: top[0], count: top[1] } : null
+}
+
+interface HighlightSources {
+  days: Map<string, DayCounts>
+  /** Every catalog entry, archived ones included. */
+  entries: readonly Entry[]
+  /** Today's non-archived catalog. */
+  current: readonly Entry[]
+  range: DateRange
+  recordings: readonly StatsRecording[]
+  totalMs: number
+  equivalence: Equivalence | null
+  /** The current year and All time show today's rarities and anniversaries. */
+  includesToday: boolean
+}
+
+/** The Highlights row: each kind only when the period holds its value, in a fixed order. */
+function highlights(input: StatsInput, sources: HighlightSources): Highlight[] {
+  const list: Highlight[] = []
+  const add = (highlight: Highlight | null) => {
+    if (highlight) list.push(highlight)
+  }
+  add(busiestDay(sources.days, sources.range))
+  add(longestRecording(sources.recordings))
+  add(mostRecorded(sources.entries, sources.recordings))
+  if (sources.totalMs > 0) {
+    add({ kind: 'recorded', total_ms: sources.totalMs, equivalence: sources.equivalence })
+  }
+  if (sources.includesToday) {
+    const liveRecordings = input.recordings.filter((recording) => !recording.deleted_at)
+    const rarest = rarities(sources.current, input.instruments).slice(0, MAX_HIGHLIGHT_RARITIES)
+    const anniversaries = onThisDay(input, sources.entries, liveRecordings).slice(
+      0,
+      MAX_HIGHLIGHT_ANNIVERSARIES,
+    )
+    for (const rarity of rarest) add({ kind: 'rarity', rarity })
+    for (const line of anniversaries) add({ kind: 'on_this_day', line })
+  }
+  return list.slice(0, MAX_HIGHLIGHTS)
+}
+
 /**
  * The four measures of one period, their change against the year before, the series the
- * tiles and Over time chart draw, and the Activity, When you play, and Most played cards.
+ * tiles and Over time chart draw, and the Highlights, Activity, When you play, Most played,
+ * Played with, and Places cards.
  * Pure: the Swift module must return the same for every case in fixtures/stats-period.
  */
 export function computePeriodStats(input: StatsInput, period: Period): PeriodStats {
@@ -268,6 +366,14 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
       : hourGrid(input, range.start, range.end)
   // A grid of zeros has nothing to show, so the card is absent.
   const hours = grid?.some((row) => row.some((ms) => ms > 0)) ? grid : null
+  const recordings = input.recordings.filter(
+    (recording) =>
+      !recording.deleted_at && isWithin(localDate(recording.recorded_at, input.time_zone), range),
+  )
+  const totalMs = recordings.reduce((sum, recording) => sum + trimmedLength(recording), 0)
+  const entries = catalogEntries(input)
+  const current = entries.filter((entry) => !entry.userTune.archived_at)
+  const periodEquivalence = equivalence(totalMs, input.today, current, recordings)
   return {
     period,
     start: range.start,
@@ -285,5 +391,19 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
     hours,
     busiest_time: busiestTime(hours),
     most_played: beforeTracking ? [] : mostPlayed(input, range),
+    recorded: { count: recordings.length, total_ms: totalMs },
+    equivalence: periodEquivalence,
+    players: playerCounts(recordings),
+    places: groupPlaces(recordings, input.places),
+    highlights: highlights(input, {
+      days,
+      entries,
+      current,
+      range,
+      recordings,
+      totalMs,
+      equivalence: periodEquivalence,
+      includesToday: period.kind === 'all_time' || period.year === Number(input.today.slice(0, 4)),
+    }),
   }
 }

@@ -22,6 +22,11 @@ Notes for ports:
   String `<`, which treats canonically equal strings as equal.
 - Instants can carry fractional seconds. Swift parses them with
   `.withFractionalSeconds`.
+- Player names split on whitespace as JavaScript's `\s` matches it, and
+  `and` matches in any ASCII case.
+- A coordinate key rounds half away from zero, as Swift's `.rounded()`
+  does. JavaScript's `Math.round` rounds -62.5 to -62, so the web client
+  rounds the absolute value and restores the sign.
 
 Rules the cases pin where the spec leaves a choice:
 
@@ -112,3 +117,44 @@ Rules the cases pin where the spec leaves a choice:
   user-tune, archived ones included. It holds the top 5 with time above
   0, by time, then title in code point order, then tune ID. It is empty
   when the period ends before `tracking_start`.
+- The period's recordings are the live recordings whose `recorded_at`
+  falls in the period range. `recorded` counts them and sums their
+  trimmed lengths.
+- `equivalence` follows the rule in `fixtures/stats/README.md`, on the
+  period's recorded total, with `today` and today's non-archived catalog.
+  The equivalence's tune comes from the period's recordings. In All time,
+  `recorded` and `equivalence` equal what `computeStats` returns for the
+  same input.
+- A recording's players field splits into names at commas, semicolons,
+  and line breaks, and at `and`, `&`, `+`, or `/` with whitespace on both
+  sides. Each name is trimmed, and a name the fold calls blank is
+  dropped. Names merge by the fold in `fixtures/text/README.md` and show
+  their most common spelling, ties to the first in code point order. A
+  name counts once per recording, with the spelling written first in
+  it. `players` holds the top 5 by count, ties by name in code point
+  order.
+- A place's key is the first of: `id:<place_id>` when that saved place
+  exists and is not deleted; `name:<fold>` when `place_name` is not
+  blank; `at:<lat>,<lon>` in thousandths of a degree when the recording
+  has both coordinates. A recording with none of these has no place.
+- A place's name is its saved place's name, else its most common
+  `place_name` spelling, else null. Its coordinates are the mean of its
+  recordings' coordinates, summed in input order, else the saved place's.
+  A place with neither is dropped. Places order by count, then name with
+  null last, then key.
+- `highlights` holds at most 6, in this order, each only when it
+  qualifies:
+  1. `busiest_day`: the day in the period range with the largest
+     `weight_ms` above 0, ties to the earlier day. It reports that day's
+     `playing_ms`. In All time the range is the whole period, not the
+     activity range.
+  2. `longest_recording`: the period's recording with the longest
+     trimmed length above 0, ties by recording ID.
+  3. `most_recorded`: the tune with the most of the period's recordings,
+     at least 2, ties by title and then tune ID. Its tune and user-tune
+     are live; an archived tune counts.
+  4. `recorded`: when the period's `total_ms` is above 0, with the
+     period's `equivalence`.
+  5. In the year of `today` and All time only: the first 2 rarities and
+     then the first 2 on-this-day lines, by the rules in
+     `fixtures/stats/README.md`, over today's catalog.

@@ -74,7 +74,14 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 8000}
+        ]
       }
     },
     {
@@ -113,7 +120,14 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 1, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2025-10-03", "playing_ms": 70000}
+        ]
       }
     }
   ]

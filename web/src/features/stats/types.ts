@@ -292,6 +292,31 @@ export interface TunePlayingTime {
   ms: number
 }
 
+/** A name read from recordings' players, and how many recordings name it. */
+export interface PlayerCount {
+  name: string
+  count: number
+}
+
+/** The recordings made at one place, pinned at the mean of their coordinates. */
+export interface RecordingPlace {
+  /** `id:<place_id>`, `name:<folded name>`, or `at:<lat>,<lon>` in thousandths of a degree. */
+  key: string
+  /** Null for a place known only by its coordinates. */
+  name: string | null
+  lat: number
+  lon: number
+  count: number
+}
+
+export type Highlight =
+  | { kind: 'busiest_day'; date: string; playing_ms: number }
+  | { kind: 'longest_recording'; recording_id: string; length_ms: number }
+  | { kind: 'most_recorded'; tune_id: string; count: number }
+  | { kind: 'recorded'; total_ms: number; equivalence: Equivalence | null }
+  | { kind: 'rarity'; rarity: Rarity }
+  | { kind: 'on_this_day'; line: OnThisDay }
+
 export interface PeriodStats {
   period: Period
   /** The first local date the period covers. */
@@ -314,4 +339,14 @@ export interface PeriodStats {
   busiest_time: BusiestTime | null
   /** The top five tunes by time playing, empty before tracking started. */
   most_played: TunePlayingTime[]
+  /** Live recordings added in the period: count and trimmed total. */
+  recorded: Recorded
+  /** The existing rule, on the period's recorded total. */
+  equivalence: Equivalence | null
+  /** The top five names on the period's recordings. */
+  players: PlayerCount[]
+  /** Every place of the period's recordings that has coordinates. */
+  places: RecordingPlace[]
+  /** At most six, in a fixed order of kinds. */
+  highlights: Highlight[]
 }

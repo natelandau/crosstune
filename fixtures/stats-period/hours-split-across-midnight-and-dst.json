@@ -67,7 +67,14 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2025-12-31", "playing_ms": 1200000}
+        ]
       }
     },
     {
@@ -131,7 +138,14 @@
           [1200000, 4200000, 0, 1200000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         ],
         "busiest_time": {"weekday": 6, "part": "night"},
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-11-01", "playing_ms": 3600000}
+        ]
       }
     },
     {
@@ -183,7 +197,14 @@
           [1200000, 4200000, 0, 1200000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         ],
         "busiest_time": {"weekday": 6, "part": "night"},
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 0, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-11-01", "playing_ms": 3600000}
+        ]
       }
     }
   ]

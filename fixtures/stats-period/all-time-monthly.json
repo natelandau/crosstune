@@ -76,7 +76,14 @@
         },
         "hours": null,
         "busiest_time": null,
-        "most_played": []
+        "most_played": [],
+        "recorded": {"count": 2, "total_ms": 0},
+        "equivalence": null,
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-06-06", "playing_ms": 5000}
+        ]
       }
     }
   ]
