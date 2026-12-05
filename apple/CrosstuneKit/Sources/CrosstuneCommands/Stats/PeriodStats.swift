@@ -105,12 +105,14 @@ private struct DatedItems {
     let timePlaying: [TimedEntry]
     /// Every play event and practice session, link plays included: when tracking started.
     let trackedEvents: [String]
+    /// A live tune has a learned date.
+    let usesLearning: Bool
 
     var catalogDates: [String] { tunesAdded + tunesLearned + recordings }
 
-    init(_ input: StatsInput, zone: TimeZone) {
+    init(_ input: StatsInput, zone: TimeZone, entries: [StatsEntry]) {
         let learned = learnedDates(input, zone: zone)
-        let entries = catalogEntries(input)
+        usesLearning = !learned.isEmpty
         tunesAdded = entries.compactMap { localDate($0.userTune.createdAt, in: zone) }
         tunesLearned = entries.compactMap { learned[TextKey($0.userTune.id)] }
         recordings = input.recordings.filter { !isSet($0.deletedAt) }.compactMap {
@@ -143,20 +145,20 @@ private func measureValues(_ items: DatedItems, range: DateRange, trackingStart:
         timePlayingMs: beforeTracking ? nil : playingMs)
 }
 
-private func overview(_ input: StatsInput, items: DatedItems, zone: TimeZone) -> StatsOverview {
+private func overview(_ input: StatsInput, items: DatedItems) -> StatsOverview {
     let dates = items.catalogDates + items.timePlaying.map(\.date)
     let years = Set(dates.map(yearOf) + [yearOf(input.today)])
     return StatsOverview(
         years: years.sorted(),
         firstMonth: earliestDate(dates).map { String($0.prefix(7)) },
         trackingStart: earliestDate(items.trackedEvents),
-        usesLearning: !learnedDates(input, zone: zone).isEmpty)
+        usesLearning: items.usesLearning)
 }
 
 /// The years and boundaries every period of the stats page shares.
 public func computeStatsOverview(_ input: StatsInput) -> StatsOverview {
     let zone = TimeZone(identifier: input.timeZone) ?? .gmt
-    return overview(input, items: DatedItems(input, zone: zone), zone: zone)
+    return overview(input, items: DatedItems(input, zone: zone, entries: catalogEntries(input)))
 }
 
 private func previousValues(
@@ -354,11 +356,11 @@ private func highlights(_ input: StatsInput, zone: TimeZone, sources: HighlightS
 /// with, and Places cards.
 public func computePeriodStats(_ input: StatsInput, period: Period) -> PeriodStats {
     let zone = TimeZone(identifier: input.timeZone) ?? .gmt
-    let items = DatedItems(input, zone: zone)
-    let overview = overview(input, items: items, zone: zone)
+    let entries = catalogEntries(input)
+    let items = DatedItems(input, zone: zone, entries: entries)
+    let overview = overview(input, items: items)
     let trackingStart = overview.trackingStart
     let range = periodRange(period, overview: overview, today: input.today)
-    let entries = catalogEntries(input)
     let days = dayCounts(input, zone: zone, entries: entries)
     let beforeTracking = trackingStart.map { precedes(range.end, $0) } ?? false
     let grid =

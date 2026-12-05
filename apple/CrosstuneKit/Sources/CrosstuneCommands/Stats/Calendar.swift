@@ -54,11 +54,24 @@ func localPlainDate(_ text: String, in zone: TimeZone) -> PlainDate? {
     Timestamp(iso: text).flatMap { localPlainDate($0, in: zone) }
 }
 
-/// The local date of `timestamp` in `zone`.
-func localPlainDate(_ timestamp: Timestamp, in zone: TimeZone) -> PlainDate? {
+/// The calendar reading of `timestamp` in `zone`, and its milliseconds into the second. Every
+/// local reading goes through here, so the date an instant counts on and its hour never drift.
+private func wallClock(
+    _ timestamp: Timestamp, in zone: TimeZone, _ components: Set<Calendar.Component>
+) -> (parts: DateComponents, millisecond: Int) {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
-    let parts = calendar.dateComponents([.year, .month, .day], from: timestamp.date)
+    let millisecond = floorMod(Int(timestamp.milliseconds), 1000)
+    let seconds = (Int(timestamp.milliseconds) - millisecond) / 1000
+    // Whole seconds, so a floating-point fraction never tips the reading into the next second.
+    // Modern zone offsets are whole seconds, so the UTC milliseconds are the local ones.
+    let parts = calendar.dateComponents(components, from: Date(timeIntervalSince1970: Double(seconds)))
+    return (parts, millisecond)
+}
+
+/// The local date of `timestamp` in `zone`.
+func localPlainDate(_ timestamp: Timestamp, in zone: TimeZone) -> PlainDate? {
+    let parts = wallClock(timestamp, in: zone, [.year, .month, .day]).parts
     guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
     return PlainDate(year: year, month: month, day: day)
 }
@@ -89,7 +102,10 @@ func monthsBetween(_ first: String, _ last: String) -> [String] {
 
 /// The last `YYYY-MM-DD` of a `YYYY-MM`.
 func monthEnd(_ month: String) -> String {
-    guard let first = PlainDate("\(addMonths(month, 1))-01") else { return month }
+    guard let first = PlainDate("\(addMonths(month, 1))-01") else {
+        assertionFailure("monthEnd expects a YYYY-MM month")
+        return month
+    }
     return PlainDate(daysSinceEpoch: first.daysSinceEpoch - 1).text
 }
 
@@ -100,7 +116,11 @@ func yearLabel(_ year: Int) -> String {
 
 /// The year a `YYYY-MM-DD` or `YYYY-MM` text starts with.
 func yearOf(_ date: String) -> Int {
-    Int(date.prefix(4)) ?? 0
+    guard let year = Int(date.prefix(4)) else {
+        assertionFailure("yearOf expects a date that starts with a four-digit year")
+        return 0
+    }
+    return year
 }
 
 /// The local wall-clock reading of an instant, to place it in a day and hour.
@@ -117,14 +137,7 @@ struct LocalDateTime {
 
 /// The local wall-clock reading of `timestamp` in `zone`.
 func localDateTime(_ timestamp: Timestamp, in zone: TimeZone) -> LocalDateTime? {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = zone
-    let millisecond = floorMod(Int(timestamp.milliseconds), 1000)
-    let seconds = (Int(timestamp.milliseconds) - millisecond) / 1000
-    // Whole seconds, so a floating-point fraction never tips the reading into the next second.
-    // Modern zone offsets are whole seconds, so the UTC milliseconds are the local ones.
-    let parts = calendar.dateComponents(
-        [.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: Double(seconds)))
+    let (parts, millisecond) = wallClock(timestamp, in: zone, [.year, .month, .day, .hour, .minute, .second])
     guard let year = parts.year, let month = parts.month, let day = parts.day, let hour = parts.hour,
         let minute = parts.minute, let second = parts.second
     else { return nil }

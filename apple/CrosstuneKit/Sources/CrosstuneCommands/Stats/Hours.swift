@@ -44,7 +44,10 @@ func hourGrid(_ input: StatsInput, zone: TimeZone, start: String, end: String) -
             remaining -= stretch
             at += stretch
             if remaining > 0 {
-                guard let next = localDateTime(Timestamp(milliseconds: Int64(at)), in: zone) else { break }
+                guard let next = localDateTime(Timestamp(milliseconds: Int64(at)), in: zone) else {
+                    assertionFailure("A play's later hour has no local reading")
+                    break
+                }
                 local = next
             }
         }
