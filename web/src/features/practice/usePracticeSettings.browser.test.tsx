@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { recordingAnalytics } from '../../usage/testing'
 import type { LocalRecording } from '../../db/types'
 import { openTestDb } from '../../test/db'
-import { dataProviders, fakeAudioContextForTest, fakePlaybackEngine } from '../../test/providers'
+import { dataProviders, fakePlaybackEngine } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { DEFAULT_ISOLATE, isolateFromRow } from '../player/isolate/isolateSetting'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
@@ -15,8 +15,6 @@ async function mount(overrides: Partial<LocalRecording> = {}) {
   const recording = { ...recordingRow('rec-1'), ...overrides }
   await db.recordings.put(recording)
   const analytics = recordingAnalytics()
-  // A pitch or isolate change builds the engine's audio stage, which needs an AudioContext.
-  fakeAudioContextForTest()
   const engine = fakePlaybackEngine()
   onTestFinished(() => engine.dispose())
   const data = dataProviders({ db, analytics })
