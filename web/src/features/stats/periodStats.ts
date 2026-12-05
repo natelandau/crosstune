@@ -90,9 +90,18 @@ function earliestDate(dates: readonly string[]): string | null {
   return dates.toSorted(compareText)[0] ?? null
 }
 
+function catalogDates(items: DatedItems): string[] {
+  return [...items.tunesAdded, ...items.tunesLearned, ...items.recordings]
+}
+
+/** The first year of the catalog measures; a year with only time playing does not count. */
+function firstCatalogYear(items: DatedItems): number | null {
+  const first = earliestDate(catalogDates(items))
+  return first === null ? null : Number(first.slice(0, 4))
+}
+
 function overviewFrom(input: StatsInput, items: DatedItems): StatsOverview {
-  const playingDates = items.timePlaying.map((entry) => entry.date)
-  const dates = [...items.tunesAdded, ...items.recordings, ...playingDates]
+  const dates = [...catalogDates(items), ...items.timePlaying.map((entry) => entry.date)]
   const years = new Set(dates.map((date) => Number(date.slice(0, 4))))
   years.add(Number(input.today.slice(0, 4)))
   return {
@@ -111,14 +120,14 @@ export function computeStatsOverview(input: StatsInput): StatsOverview {
 function previousValues(
   items: DatedItems,
   year: number,
-  overview: StatsOverview,
+  trackingStart: string | null,
   today: string,
 ): PreviousValues {
-  const previousYear = year - 1
-  const { tracking_start: trackingStart } = overview
   const values = measureValues(items, previousSpan(year, today), trackingStart)
-  const catalogKnown = previousYear >= overview.years[0]!
-  const playingKnown = trackingStart !== null && Number(trackingStart.slice(0, 4)) <= previousYear
+  const catalogYear = firstCatalogYear(items)
+  const catalogKnown = catalogYear !== null && year - 1 >= catalogYear
+  // With no events at all, the span's 0 is no comparison; before tracking it is already null.
+  const playingKnown = trackingStart !== null
   return {
     tunes_added: catalogKnown ? values.tunes_added : null,
     tunes_learned: catalogKnown ? values.tunes_learned : null,
@@ -155,7 +164,9 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
     end: range.end,
     totals: measureValues(items, range, trackingStart),
     previous:
-      period.kind === 'year' ? previousValues(items, period.year, overview, input.today) : null,
+      period.kind === 'year'
+        ? previousValues(items, period.year, trackingStart, input.today)
+        : null,
     series: seriesPoints(items, seriesSpans(period, range), trackingStart),
     previous_series: comparesWithYearBefore
       ? seriesPoints(items, yearMonthSpans(period.year - 1), trackingStart)
