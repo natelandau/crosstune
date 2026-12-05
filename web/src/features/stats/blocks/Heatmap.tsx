@@ -21,7 +21,7 @@ const STEPS = [
  */
 export function Heatmap({ heatmap, today }: { heatmap: HeatmapData; today: string }) {
   const { days } = heatmap
-  const cursor = useHeatmapCursor(days)
+  const cursor = useHeatmapCursor(days.length)
   const { chosen } = cursor
   const day = chosen === null ? undefined : days[chosen]
   const choose = (event: SyntheticEvent) => {

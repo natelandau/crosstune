@@ -9,6 +9,12 @@ import { DEFAULT_FILTERS, FACET_LABELS, META_CATALOG_FILTERS } from '../catalog/
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import {
   ACTIVITY_HEADER,
+  activityDayDetail,
+  HIGHLIGHT_LABELS,
+  HIGHLIGHTS_HEADER,
+  hourCellDetail,
+  monthLabel,
+  WHEN_YOU_PLAY_HEADER,
   ALL_TIME,
   CATALOG_HEADER,
   CURRENT_YEAR_RANGE,
@@ -40,9 +46,9 @@ import {
   TUNES_LABEL,
   valueLabel,
 } from './copy'
-import type { Day, Heatmap as HeatmapData } from './types'
+import type { ActivityDay, Day, Heatmap as HeatmapData } from './types'
 import { openTestDb } from '../../test/db'
-import { playEventRow, tuneRow, userTuneRow } from '../../test/rows'
+import { playEventRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { destination } from '../../layout/destinations'
 import { SIDEBAR } from '../../app/Sidebar'
 import { TUNE } from '../tune/tunePageCopy'
@@ -87,6 +93,7 @@ async function mount(path: string, frame = PHONE, seed?: (db: CrosstuneDb) => Pr
 
 /** The day the stats page opens on, so the current year and its comparisons never drift. */
 const NOW = new Date('2026-10-04T12:00:00.000Z')
+const NOW_DATE = '2026-10-04'
 
 /** Adds a known tune added on `createdAt`, an instant. */
 async function addTuneOn(db: CrosstuneDb, id: string, createdAt: string, learnedOn?: string) {
@@ -395,4 +402,97 @@ it('labels the period above the year: the current year, a past year, and All tim
   await page.getByRole('button', { name: ALL_TIME, exact: true }).click()
   // The tiles' notes repeat the date in All time; the header's label comes first.
   await expect.element(page.getByText(sinceLabel('2024-08'), { exact: true }).first()).toBeVisible()
+})
+
+const MINUTE = 60_000
+const highlights = () => page.getByRole('region', { name: HIGHLIGHTS_HEADER })
+const activity = () => page.getByRole('region', { name: ACTIVITY_HEADER })
+const whenYouPlay = () => page.getByRole('region', { name: WHEN_YOU_PLAY_HEADER })
+
+/** The busiest day of the seeded week: 42 minutes playing, one recording made, two tunes added. */
+const BUSIEST: ActivityDay = {
+  date: '2026-03-14',
+  playing_ms: 42 * MINUTE,
+  recordings: 1,
+  tunes_added: 2,
+  status_changes: 0,
+  scan_views: 0,
+  weight_ms: 43 * MINUTE,
+  level: 4,
+}
+const BUSIEST_PLAY = '2026-03-14T12:00:00.000Z'
+
+/** Seven days with music, Mar 14 to 20, so Activity and When you play both show. */
+async function seedWeek(db: CrosstuneDb) {
+  await db.play_events.put(
+    playEventRow('p0', { started_at: BUSIEST_PLAY, listened_ms: 42 * MINUTE }),
+  )
+  for (let i = 1; i < 7; i++) {
+    const started = `2026-03-${14 + i}T12:00:00.000Z`
+    await db.play_events.put(
+      playEventRow(`p${i}`, { started_at: started, listened_ms: 5 * MINUTE }),
+    )
+  }
+  await db.recordings.put(
+    recordingRow('rec-1', { added_at: '2026-03-14T18:00:00.000Z', duration_ms: MINUTE }),
+  )
+  await addTuneOn(db, 'a', '2026-03-14T12:00:00.000Z')
+  await addTuneOn(db, 'b', '2026-03-14T12:00:00.000Z')
+}
+
+it.each([
+  { frame: PHONE, calendars: true },
+  { frame: WIDE, calendars: false },
+])(
+  'shows Activity as month calendars on a phone and as one year grid on wide: $calendars',
+  async ({ frame, calendars }) => {
+    await mount(SETTINGS_STATS_PATH, frame, seedWeek)
+    const day = activity().getByRole('img', { name: activityDayDetail(BUSIEST, NOW_DATE) })
+    await expect.element(day).toBeVisible()
+    const march = activity().getByRole('group', { name: monthLabel('2026-03'), exact: true })
+    if (calendars) await expect.element(march.getByRole('img').first()).toBeVisible()
+    else await expect.element(march).not.toBeInTheDocument()
+  },
+)
+
+it('shows a selected day’s date and parts in Activity', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, seedWeek)
+  const detail = activityDayDetail(BUSIEST, NOW_DATE)
+  await expect.element(activity().getByRole('status')).toHaveTextContent('')
+  await activity().getByRole('img', { name: detail }).click()
+  await expect.element(activity().getByRole('status')).toHaveTextContent(detail)
+})
+
+it('selects the busiest day in Activity from its highlight', async () => {
+  await mount(SETTINGS_STATS_PATH, WIDE, seedWeek)
+  await highlights()
+    .getByRole('button', { name: new RegExp(`^${HIGHLIGHT_LABELS.busiest_day} `) })
+    .click()
+  await expect
+    .element(activity().getByRole('status'))
+    .toHaveTextContent(activityDayDetail(BUSIEST, NOW_DATE))
+})
+
+it('shows the time in a When you play cell', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, seedWeek)
+  // The page reads instants in the device's zone, as the browser's own clock does.
+  const local = new Date(BUSIEST_PLAY)
+  const cell = hourCellDetail((local.getDay() + 6) % 7, local.getHours(), 42 * MINUTE)
+  await whenYouPlay().getByRole('img', { name: cell }).click()
+  await expect.element(whenYouPlay().getByRole('status')).toHaveTextContent(cell)
+})
+
+it('leaves out Activity and When you play under seven days with music', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, (db) =>
+    db.play_events.put(playEventRow('p1', { started_at: BUSIEST_PLAY })),
+  )
+  await expect.element(highlights()).toBeVisible()
+  await expect.element(whenYouPlay()).not.toBeInTheDocument()
+  await expect.element(activity()).not.toBeInTheDocument()
+})
+
+it('leaves out Highlights with nothing to highlight', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE)
+  await expect.element(page.getByText(CURRENT_YEAR_RANGE, { exact: true })).toBeVisible()
+  await expect.element(highlights()).not.toBeInTheDocument()
 })

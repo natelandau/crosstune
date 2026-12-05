@@ -8,7 +8,12 @@
   ],
   "ignoreBinaries": ["just", "sips"],
   "ignoreDependencies": ["neonctl", "wrangler"],
-  "ignoreFiles": ["src/features/stats/blocks/RankedRow.tsx"],
+  "ignoreFiles": [
+    "src/features/stats/blocks/RankedRow.tsx",
+    "src/features/stats/blocks/OnThisDay.tsx",
+    "src/features/stats/blocks/Rarities.tsx",
+    "src/features/stats/blocks/Recorded.tsx"
+  ],
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
     "src/api/vocabulary.ts": ["exports", "types"],

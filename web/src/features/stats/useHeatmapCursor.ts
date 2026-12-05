@@ -1,34 +1,80 @@
 import { useState } from 'react'
-import type { Day } from './types'
 import { clamp } from '../../math'
 
-// Weeks are columns, so a column away is a week away and a row away is a day.
-const STEPS: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }
+/** How far each arrow key moves the cursor, in cells of the grid's reading order. */
+export interface CursorSteps {
+  ArrowLeft: number
+  ArrowRight: number
+  ArrowUp: number
+  ArrowDown: number
+}
+
+/** Rows of `length` cells, read left to right: a month calendar's weeks, or a day's hours. */
+export function rowSteps(length: number): CursorSteps {
+  return { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -length, ArrowDown: length }
+}
+
+/** A week per column, a day per row: the year grid, where a column away is a week away. */
+export const WEEK_COLUMN_STEPS: CursorSteps = {
+  ArrowLeft: -7,
+  ArrowRight: 7,
+  ArrowUp: -1,
+  ArrowDown: 1,
+}
+
+/** A week per row, as a month calendar lays out its days. */
+export const WEEK_ROW_STEPS = rowSteps(7)
 
 export interface HeatmapCursor {
-  /** The chosen day's index in `days`, or null before any is chosen. */
+  /** The chosen cell's index, or null before any is chosen. */
   chosen: number | null
   choose(index: number): void
   /** Moves for a key name; true when the key moved the cursor, so its default is spent. */
   move(key: string): boolean
 }
 
-/** The heatmap's chosen day, moved by arrow keys, Home, and End, clamped to `days`. */
-export function useHeatmapCursor(days: readonly Day[]): HeatmapCursor {
-  const [chosen, setChosen] = useState<number | null>(null)
-  const last = days.length - 1
+export interface HeatmapCursorOptions {
+  /** The grid's layout, as the distance each arrow moves. Weeks as columns by default. */
+  steps?: CursorSteps
+  /** The cell the first arrow lands on; the last by default, as today is in a year of days. */
+  first?: number
+  /** The chosen index, when the caller keeps it, such as a selected day the page shares. */
+  chosen?: number | null
+  /** Called with each index the cursor chooses. */
+  onChoose?(index: number): void
+}
+
+function isArrow(key: string): key is keyof CursorSteps {
+  return key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown'
+}
+
+/**
+ * The chosen cell of a heatmap of `count` cells, moved by arrow keys, Home, and End, clamped to
+ * the cells. Use it for a grid too dense for a tab stop per cell: the grid is one tab stop and
+ * the cursor walks its cells in the layout `steps` describes.
+ */
+export function useHeatmapCursor(
+  count: number,
+  { steps = WEEK_COLUMN_STEPS, first, chosen: controlled, onChoose }: HeatmapCursorOptions = {},
+): HeatmapCursor {
+  const [own, setOwn] = useState<number | null>(null)
+  const chosen = controlled === undefined ? own : controlled
+  const last = count - 1
+  const set = (index: number) => {
+    setOwn(index)
+    onChoose?.(index)
+  }
   const move = (key: string) => {
     let next: number | null = null
-    // The first arrow lands on today, the day a musician looks for first.
-    if (key in STEPS) next = chosen === null ? last : chosen + STEPS[key]!
+    if (isArrow(key)) next = chosen === null ? (first ?? last) : chosen + steps[key]
     else if (key === 'Home') next = 0
     else if (key === 'End') next = last
-    if (next === null) return false
-    setChosen(clamp(next, 0, last))
+    if (next === null || last < 0) return false
+    set(clamp(next, 0, last))
     return true
   }
   const choose = (index: number) => {
-    if (index >= 0 && index <= last) setChosen(index)
+    if (index >= 0 && index <= last) set(index)
   }
   return { chosen, choose, move }
 }

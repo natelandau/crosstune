@@ -518,10 +518,19 @@ export function busiestTimeHeadline({ weekday, part }: BusiestTime): string {
   return `${WEEKDAYS[weekday]} ${PARTS_OF_DAY[part]}`
 }
 
+/** An hour of the day on a 12-hour clock: `12 am`, `3 pm`. */
+export function hourLabel(hour: number): string {
+  return `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}`
+}
+
+/** A When you play row's initial, `weekday` 0 for Monday: `M`. */
+export function weekdayInitial(weekday: number): string {
+  return WEEKDAYS[weekday]!.charAt(0)
+}
+
 /** One When you play cell, `weekday` 0 for Monday: `Sundays, 3 pm · 2 h 40 m`. */
 export function hourCellDetail(weekday: number, hour: number, ms: number): string {
-  const clock = `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}`
-  return `${WEEKDAYS[weekday]}s, ${clock}${SUMMARY_SEPARATOR}${formatTimePlaying(ms)}`
+  return `${WEEKDAYS[weekday]}s, ${hourLabel(hour)}${SUMMARY_SEPARATOR}${formatTimePlaying(ms)}`
 }
 
 /** A day as a highlight shows it: `Mar 14`, with the year only when it is not `today`'s. */
