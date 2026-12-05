@@ -159,29 +159,22 @@ extension View {
         }
     }
 
-    /// Makes a heatmap one focus stop that the arrow keys, Home, and End walk. `move` returns the
-    /// detail of the cell it moved to, which VoiceOver reads, or nil for a key it left alone.
-    func heatmapKeyboard(_ move: @escaping (KeyEquivalent) -> String?) -> some View {
-        modifier(HeatmapKeyboard(move: move))
+    /// Makes a grid one focus stop with a cursor that the arrow keys, Home, and End walk. `move`
+    /// returns the detail of the cell it moved to, which VoiceOver reads, or nil for a key it left
+    /// alone.
+    func gridCursor(_ move: @escaping (KeyEquivalent) -> String?) -> some View {
+        modifier(GridCursor(move: move))
     }
 }
 
-private struct HeatmapKeyboard: ViewModifier {
+private struct GridCursor: ViewModifier {
     let move: (KeyEquivalent) -> String?
 
-    #if !os(macOS)
-        @FocusState private var focused: Bool
-    #endif
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     func body(content: Content) -> some View {
         content
-            #if os(macOS)
-                .macFocusStop(shape: .rect)
-            #else
-                .focusable()
-                .focused($focused)
-            #endif
+            .keyboardFocusStop(shape: .rect)
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end]) { press in
                 guard let detail = move(press.key) else { return .ignored }
                 // The detail changes in place, which VoiceOver would not otherwise read.
@@ -196,8 +189,9 @@ private struct HeatmapKeyboard: ViewModifier {
     }
 }
 
-/// How far an arrow key moves through cells in reading order, for a grid `length` cells across.
-enum HeatmapStep {
+/// How far an arrow key moves a grid's cursor through cells in reading order, for a grid `length`
+/// cells across.
+enum GridStep {
     /// Rows of `length` cells: a month calendar's weeks, or a day's hours.
     static func byRows(_ key: KeyEquivalent, length: Int) -> Int? {
         switch key {

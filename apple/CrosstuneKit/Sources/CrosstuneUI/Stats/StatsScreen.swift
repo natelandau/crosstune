@@ -147,7 +147,7 @@ private struct StatsContent: View {
     var body: some View {
         ScrollView {
             StatsDocument(model: model, view: view, headsItself: headsItself)
-                .frame(maxWidth: PageStyle.statsPageMaxWidth, alignment: .leading)
+                .frame(maxWidth: PageStyle.pageWideMaxWidth, alignment: .leading)
                 .padding(margins)
                 .frame(maxWidth: .infinity)
         }
@@ -188,7 +188,7 @@ struct StatsDocument: View {
     /// The width the page lays its cards out in, which picks one or two columns.
     @State private var width: CGFloat = 0
     /// The narrowest a card's column may be before the cards stack in one column.
-    @ScaledMetric(relativeTo: .body) private var minimumColumnWidth: CGFloat = 320
+    @ScaledMetric(relativeTo: .body) private var minimumColumnWidth = PageStyle.cardColumnMinWidth
 
     /// Nil outside the shell, as in the Mac Settings window, where values only count.
     private var tapThrough: CatalogTapThrough? {

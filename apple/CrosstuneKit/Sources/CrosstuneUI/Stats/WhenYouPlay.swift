@@ -60,7 +60,7 @@ struct WhenYouPlayCard: View {
                     hourLabels
                 }
             }
-            .heatmapKeyboard { move($0, values: values, busiestMs: busiestMs) }
+            .gridCursor { move($0, values: values, busiestMs: busiestMs) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(StatsCopy.whenYouPlayHeader)
         }
@@ -120,7 +120,7 @@ struct WhenYouPlayCard: View {
         let last = values.count - 1
         guard last >= 0 else { return nil }
         let next: Int
-        if let step = HeatmapStep.byRows(key, length: Self.hoursPerDay) {
+        if let step = GridStep.byRows(key, length: Self.hoursPerDay) {
             next = selection.tapped.map { $0 + step } ?? values.firstIndex(of: busiestMs) ?? 0
         } else if key == .home {
             next = 0

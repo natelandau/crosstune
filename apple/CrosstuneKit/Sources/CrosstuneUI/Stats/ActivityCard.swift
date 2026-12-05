@@ -36,7 +36,7 @@ struct ActivityCard: View {
                         hover: hover)
                 }
             }
-            .heatmapKeyboard { move($0, in: calendar) }
+            .gridCursor { move($0, in: calendar) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(StatsCopy.activityHeader)
         }
@@ -62,7 +62,7 @@ struct ActivityCard: View {
 
     private func move(_ key: KeyEquivalent, in calendar: ActivityCalendar) -> String? {
         let next: String? =
-            if let step = compact ? HeatmapStep.byRows(key, length: 7) : HeatmapStep.byWeekColumns(key) {
+            if let step = compact ? GridStep.byRows(key, length: 7) : GridStep.byWeekColumns(key) {
                 calendar.date(from: model.selectedDate, movedBy: step)
             } else if key == .home {
                 calendar.days.first?.date
