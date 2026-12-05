@@ -264,17 +264,6 @@ export function formatTimePlaying(ms: number): string {
   return hours > 0 ? `${hours} h ${minutes % 60} m` : `${minutes} min`
 }
 
-/** A recording's length as `h:mm:ss`, or `m:ss` under an hour. */
-export function formatRecordingLength(ms: number): string {
-  const total = Math.round(ms / 1000)
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const seconds = String(total % 60).padStart(2, '0')
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
-    : `${minutes}:${seconds}`
-}
-
 const MONTH_LONG = new Intl.DateTimeFormat('en-US', {
   month: 'long',
   year: 'numeric',

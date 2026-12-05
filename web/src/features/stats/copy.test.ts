@@ -4,7 +4,6 @@ import {
   activityDayDetail,
   averageLine,
   changeLine,
-  formatRecordingLength,
   formatTimePlaying,
   hourCellDetail,
   measureUnitLine,
@@ -72,14 +71,13 @@ describe('onThisDayLine', () => {
   })
 })
 
-describe('formatTimePlaying and formatRecordingLength', () => {
+describe('formatTimePlaying', () => {
   it.each([
-    [42 * 60_000 + 59_000, '42 min', '42:59'],
-    [3 * 3_600_000 + 12 * 60_000 + 5_000, '3 h 12 m', '3:12:05'],
-    [65_000, '1 min', '1:05'],
-  ])('reads %i ms as %s and %s', (ms, playing, length) => {
+    [42 * 60_000 + 59_000, '42 min'],
+    [3 * 3_600_000 + 12 * 60_000 + 5_000, '3 h 12 m'],
+    [65_000, '1 min'],
+  ])('reads %i ms as %s', (ms, playing) => {
     expect(formatTimePlaying(ms)).toBe(playing)
-    expect(formatRecordingLength(ms)).toBe(length)
   })
 })
 

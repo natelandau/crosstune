@@ -3,13 +3,13 @@ import { useId } from 'react'
 import { useOpenRecordingPage, type OpenRecordingPage } from '../../player/recordingPageOpener'
 import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
+import { formatDuration } from '../../../text/format'
 import { localDate } from '../calendar'
 import {
   activityDayParts,
   addedMonthLine,
   countRecordings,
   dayLabel,
-  formatRecordingLength,
   HIGHLIGHT_LABELS,
   HIGHLIGHTS_HEADER,
   onThisDayLine,
@@ -103,7 +103,7 @@ function cardOf(
         icon: Mic,
         color: 'recordings',
         label: HIGHLIGHT_LABELS.longest_recording,
-        value: formatRecordingLength(highlight.length_ms),
+        value: formatDuration(highlight.length_ms),
         detail: recordingTitles.get(highlight.recording_id) ?? null,
         action: recordingOpen(input, highlight.recording_id, openRecording),
       }
