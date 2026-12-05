@@ -254,6 +254,44 @@ export interface StatsOverview {
   uses_learning: boolean
 }
 
+export interface ActivityDay {
+  /** `YYYY-MM-DD`. */
+  date: string
+  /** Play events of a recording, plus sessions, by the date they started. */
+  playing_ms: number
+  recordings: number
+  tunes_added: number
+  /** Changes from one status to another; the status a tune was created with is not one. */
+  status_changes: number
+  scan_views: number
+  /** `playing_ms` plus the trimmed length of the recordings made that day. */
+  weight_ms: number
+  level: Level
+}
+
+export interface Activity {
+  /** At least 7 active days in the range. */
+  visible: boolean
+  start: string
+  end: string
+  active_days: number
+  /** Only the active days, oldest first; the page fills in the empty days from start to end. */
+  days: ActivityDay[]
+}
+
+export type PartOfDay = 'morning' | 'afternoon' | 'evening' | 'night'
+
+export interface BusiestTime {
+  /** 0 for Monday through 6 for Sunday. */
+  weekday: number
+  part: PartOfDay
+}
+
+export interface TunePlayingTime {
+  tune_id: string
+  ms: number
+}
+
 export interface PeriodStats {
   period: Period
   /** The first local date the period covers. */
@@ -265,4 +303,15 @@ export interface PeriodStats {
   previous: PreviousValues | null
   series: SeriesPoint[]
   previous_series: SeriesPoint[]
+  /** A year's days, or in All time the last 12 months. */
+  activity: Activity
+  /**
+   * 7 rows, Monday first, of 24 local hours, in ms. Null under 7 active days in the period or
+   * when the period ends before tracking started.
+   */
+  hours: number[][] | null
+  /** Null when `hours` is null or holds only zeros. */
+  busiest_time: BusiestTime | null
+  /** The top five tunes by time playing, empty before tracking started. */
+  most_played: TunePlayingTime[]
 }

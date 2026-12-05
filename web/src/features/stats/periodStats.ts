@@ -1,6 +1,7 @@
 import { compareText } from '../../text/spelling'
-import { localDate } from './calendar'
-import { catalogEntries } from './computeStats'
+import { addMonths, localDate } from './calendar'
+import { catalogEntries, quartileLevels, trimmedLength } from './computeStats'
+import { busiestTime, hourGrid, playingEvents } from './hours'
 import { learnedDates, usesLearning } from './learned'
 import {
   periodRange,
@@ -11,6 +12,8 @@ import {
   type SeriesSpan,
 } from './period'
 import type {
+  Activity,
+  ActivityDay,
   MeasureValues,
   Period,
   PeriodStats,
@@ -18,7 +21,12 @@ import type {
   SeriesPoint,
   StatsInput,
   StatsOverview,
+  TunePlayingTime,
 } from './types'
+
+// Under this many active days, the Activity and When you play cards are absent.
+const MIN_ACTIVE_DAYS = 7
+const MOST_PLAYED_COUNT = 5
 
 interface TimedEntry {
   date: string
@@ -45,16 +53,10 @@ function datedItems(input: StatsInput): DatedItems {
     recordings: input.recordings
       .filter((recording) => !recording.deleted_at)
       .map((recording) => localDate(recording.recorded_at, zone)),
-    // A play of a link, or one with no recording, is not time playing recordings.
-    timePlaying: [
-      ...input.play_events
-        .filter((play) => play.recording_id)
-        .map((play) => ({ date: localDate(play.started_at, zone), ms: play.listened_ms })),
-      ...input.practice_sessions.map((session) => ({
-        date: localDate(session.started_at, zone),
-        ms: session.duration_ms,
-      })),
-    ],
+    timePlaying: playingEvents(input).map((event) => ({
+      date: localDate(event.started_at, zone),
+      ms: event.ms,
+    })),
     trackedEvents: [...input.play_events, ...input.practice_sessions].map((event) =>
       localDate(event.started_at, zone),
     ),
@@ -147,10 +149,110 @@ function seriesPoints(
   }))
 }
 
+type DayCounts = Omit<ActivityDay, 'level'>
+
+/** What happened on each local date with any activity, by date; a play counts on its start date. */
+function dayCounts(input: StatsInput): Map<string, DayCounts> {
+  const zone = input.time_zone
+  const byDate = new Map<string, DayCounts>()
+  const at = (instant: string): DayCounts => {
+    const date = localDate(instant, zone)
+    let day = byDate.get(date)
+    if (!day) {
+      day = {
+        date,
+        playing_ms: 0,
+        recordings: 0,
+        tunes_added: 0,
+        status_changes: 0,
+        scan_views: 0,
+        weight_ms: 0,
+      }
+      byDate.set(date, day)
+    }
+    return day
+  }
+  for (const event of playingEvents(input)) {
+    const day = at(event.started_at)
+    day.playing_ms += event.ms
+    day.weight_ms += event.ms
+  }
+  for (const recording of input.recordings) {
+    if (recording.deleted_at) continue
+    const day = at(recording.recorded_at)
+    day.recordings++
+    day.weight_ms += trimmedLength(recording)
+  }
+  for (const { userTune } of catalogEntries(input)) at(userTune.created_at).tunes_added++
+  // A change with no `from_status` stamps the status a tune was created with: not a change.
+  for (const change of input.status_changes) {
+    if (change.from_status) at(change.changed_at).status_changes++
+  }
+  for (const view of input.scan_views) at(view.started_at).scan_views++
+  return byDate
+}
+
+function isActive(day: DayCounts): boolean {
+  return (
+    day.playing_ms > 0 ||
+    day.recordings > 0 ||
+    day.tunes_added > 0 ||
+    day.status_changes > 0 ||
+    day.scan_views > 0
+  )
+}
+
+function activeDaysWithin(days: Map<string, DayCounts>, range: DateRange): DayCounts[] {
+  return [...days.values()]
+    .filter((day) => isWithin(day.date, range) && isActive(day))
+    .sort((a, b) => compareText(a.date, b.date))
+}
+
+/** A year covers itself; All time covers the last 12 months, from the first of the month. */
+function activityRange(period: Period, range: DateRange, today: string): DateRange {
+  if (period.kind === 'year') return range
+  return { start: `${addMonths(today.slice(0, 7), -11)}-01`, end: today }
+}
+
+function activity(days: Map<string, DayCounts>, range: DateRange): Activity {
+  const active = activeDaysWithin(days, range)
+  const levelOf = quartileLevels(active.map((day) => day.weight_ms))
+  return {
+    visible: active.length >= MIN_ACTIVE_DAYS,
+    start: range.start,
+    end: range.end,
+    active_days: active.length,
+    days: active.map((day) => ({ ...day, level: day.weight_ms > 0 ? levelOf(day.weight_ms) : 1 })),
+  }
+}
+
 /**
- * The four measures of one period, their change against the year before, and the series the
- * tiles and Over time chart draw. Pure: the Swift module must return the same for every case
- * in fixtures/stats-period.
+ * The tunes with the most time playing in the range, top first, ties by title and then ID.
+ * Only a tune whose tune and user-tune are both live counts; an archived tune counts.
+ */
+function mostPlayed(input: StatsInput, range: DateRange): TunePlayingTime[] {
+  const titles = new Map(catalogEntries(input).map(({ tune }) => [tune.id, tune.title]))
+  const msByTune = new Map<string, number>()
+  for (const event of playingEvents(input)) {
+    const tuneId = event.tune_id
+    if (!tuneId || !titles.has(tuneId)) continue
+    if (!isWithin(localDate(event.started_at, input.time_zone), range)) continue
+    msByTune.set(tuneId, (msByTune.get(tuneId) ?? 0) + event.ms)
+  }
+  return [...msByTune]
+    .filter(([, ms]) => ms > 0)
+    .sort(
+      ([a, aMs], [b, bMs]) =>
+        bMs - aMs || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
+    )
+    .slice(0, MOST_PLAYED_COUNT)
+    .map(([tune_id, ms]) => ({ tune_id, ms }))
+}
+
+/**
+ * The four measures of one period, their change against the year before, the series the
+ * tiles and Over time chart draw, and the Activity, When you play, and Most played cards.
+ * Pure: the Swift module must return the same for every case in fixtures/stats-period.
  */
 export function computePeriodStats(input: StatsInput, period: Period): PeriodStats {
   const items = datedItems(input)
@@ -158,6 +260,12 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
   const trackingStart = overview.tracking_start
   const range = periodRange(period, overview, input.today)
   const comparesWithYearBefore = period.kind === 'year' && period.year - 1 >= overview.years[0]!
+  const days = dayCounts(input)
+  const beforeTracking = trackingStart !== null && range.end < trackingStart
+  const hours =
+    beforeTracking || activeDaysWithin(days, range).length < MIN_ACTIVE_DAYS
+      ? null
+      : hourGrid(input, range.start, range.end)
   return {
     period,
     start: range.start,
@@ -171,5 +279,9 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
     previous_series: comparesWithYearBefore
       ? seriesPoints(items, yearMonthSpans(period.year - 1), trackingStart)
       : [],
+    activity: activity(days, activityRange(period, range, input.today)),
+    hours,
+    busiest_time: busiestTime(hours),
+    most_played: beforeTracking ? [] : mostPlayed(input, range),
   }
 }

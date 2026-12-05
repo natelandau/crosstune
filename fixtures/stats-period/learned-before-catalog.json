@@ -49,7 +49,17 @@
           {"label": "2019-11", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2019-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
         ],
-        "previous_series": []
+        "previous_series": [],
+        "activity": {
+          "visible": false,
+          "start": "2019-01-01",
+          "end": "2019-12-31",
+          "active_days": 0,
+          "days": []
+        },
+        "hours": null,
+        "busiest_time": null,
+        "most_played": []
       }
     },
     {
@@ -81,7 +91,19 @@
           {"label": "2025-10", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2025-11", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2025-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
-        ]
+        ],
+        "activity": {
+          "visible": false,
+          "start": "2026-01-01",
+          "end": "2026-06-15",
+          "active_days": 1,
+          "days": [
+            {"date": "2026-02-02", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1}
+          ]
+        },
+        "hours": null,
+        "busiest_time": null,
+        "most_played": []
       }
     },
     {
@@ -102,7 +124,19 @@
           {"label": "2025", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2026", "values": {"tunes_added": 1, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
         ],
-        "previous_series": []
+        "previous_series": [],
+        "activity": {
+          "visible": false,
+          "start": "2025-07-01",
+          "end": "2026-06-15",
+          "active_days": 1,
+          "days": [
+            {"date": "2026-02-02", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1}
+          ]
+        },
+        "hours": null,
+        "busiest_time": null,
+        "most_played": []
       }
     }
   ]

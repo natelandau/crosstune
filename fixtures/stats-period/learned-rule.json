@@ -75,7 +75,33 @@
           {"label": "2025-10", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2025-11", "values": {"tunes_added": 0, "tunes_learned": 1, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2025-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
-        ]
+        ],
+        "activity": {
+          "visible": true,
+          "start": "2026-01-01",
+          "end": "2026-06-15",
+          "active_days": 7,
+          "days": [
+            {"date": "2026-01-05", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-01-10", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-03-03", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 1, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-04-01", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 1, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-04-20", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 1, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-05-01", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 1, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-05-05", "playing_ms": 0, "recordings": 0, "tunes_added": 0, "status_changes": 1, "scan_views": 0, "weight_ms": 0, "level": 1}
+          ]
+        },
+        "hours": [
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        ],
+        "busiest_time": null,
+        "most_played": []
       }
     },
     {
@@ -100,7 +126,21 @@
           {"label": "2025-11", "values": {"tunes_added": 0, "tunes_learned": 1, "recordings": 0, "time_playing_ms": 0}},
           {"label": "2025-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
         ],
-        "previous_series": []
+        "previous_series": [],
+        "activity": {
+          "visible": false,
+          "start": "2025-01-01",
+          "end": "2025-12-31",
+          "active_days": 3,
+          "days": [
+            {"date": "2025-05-01", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2025-06-01", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2025-09-01", "playing_ms": 0, "recordings": 0, "tunes_added": 1, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1}
+          ]
+        },
+        "hours": null,
+        "busiest_time": null,
+        "most_played": []
       }
     }
   ]

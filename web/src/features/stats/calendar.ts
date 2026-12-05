@@ -4,6 +4,19 @@
 const DAY_MS = 86_400_000
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>()
+
+type DateParts = Partial<Record<Intl.DateTimeFormatPartTypes, string>>
+
+function formatParts(format: Intl.DateTimeFormat, instant: string): DateParts {
+  const parts: DateParts = {}
+  for (const part of format.formatToParts(new Date(instant))) parts[part.type] = part.value
+  return parts
+}
+
+function datePart(parts: DateParts): string {
+  return `${parts.year!.padStart(4, '0')}-${parts.month}-${parts.day}`
+}
 
 /** The local `YYYY-MM-DD` of an instant in an IANA zone. */
 export function localDate(instant: string, timeZone: string): string {
@@ -17,9 +30,48 @@ export function localDate(instant: string, timeZone: string): string {
     })
     formatters.set(timeZone, format)
   }
-  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {}
-  for (const part of format.formatToParts(new Date(instant))) parts[part.type] = part.value
-  return `${parts.year!.padStart(4, '0')}-${parts.month}-${parts.day}`
+  return datePart(formatParts(format, instant))
+}
+
+export interface LocalDateTime {
+  /** `YYYY-MM-DD`. */
+  date: string
+  /** 0 for Monday through 6 for Sunday. */
+  weekday: number
+  hour: number
+  minute: number
+  second: number
+  millisecond: number
+}
+
+/** The local wall-clock reading of an instant in an IANA zone, to place it in a day and hour. */
+export function localDateTime(instant: string, timeZone: string): LocalDateTime {
+  let format = dateTimeFormatters.get(timeZone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+    dateTimeFormatters.set(timeZone, format)
+  }
+  const parts = formatParts(format, instant)
+  const date = datePart(parts)
+  const ms = Date.parse(instant)
+  return {
+    date,
+    weekday: (weekday(date) + 6) % 7,
+    hour: Number(parts.hour),
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+    // Modern zone offsets are whole seconds, so the UTC milliseconds are the local ones.
+    millisecond: ((ms % 1000) + 1000) % 1000,
+  }
 }
 
 function toUtc(date: string): number {

@@ -66,3 +66,42 @@ Rules the cases pin where the spec leaves a choice:
 - `previous_series` holds the 12 whole months of the year before. It is
   empty in All time and when the year before is older than every year in
   `years`.
+- Time playing never counts a play event with a `link_id` or with no
+  recording: not in `playing_ms`, a day's weight, `hours`, or
+  `most_played`, and it makes no day active.
+- `activity` covers the period range in a year. In All time it covers the
+  first day of the month 11 months before `today`'s month through
+  `today`.
+- An activity day counts, on the local date each item starts: time
+  playing (`playing_ms`), live recordings by `recorded_at`, tunes added
+  as the Tunes added measure counts them, status changes with a
+  `from_status`, and scan views. `weight_ms` is `playing_ms` plus the
+  trimmed length of that day's recordings.
+- A day is active when any of `playing_ms`, `recordings`, `tunes_added`,
+  `status_changes`, or `scan_views` is above 0. `days` lists only the
+  active days in the activity range, oldest first. `active_days` counts
+  them, and `visible` is true at 7 or more.
+- A day's `level` is 1 to 4 by the quartiles of `weight_ms` over the
+  range's days with weight above 0: `q(p)` is `v[ceil(p * n) - 1]` of the
+  ascending weights, and a day is the first step whose quartile it does
+  not exceed. An active day with no weight is level 1.
+- `hours` is 7 rows, Monday first, of 24 local hours, in ms, over the
+  items that start in the period range: time playing and the trimmed
+  length of live recordings at the hour of `recorded_at`. A play or
+  session fills its hour up to the next local `:00`, then goes on from
+  that instant, so the hour a clock change skips gets nothing and the
+  hour it repeats gets both parts. Its whole length still counts on its
+  start date for every other value.
+- `hours` is null when the period range holds fewer than 7 active days,
+  or when the period ends before `tracking_start`. With no
+  `tracking_start`, it can hold only recorded lengths, or only zeros.
+- `busiest_time` is the row with the largest sum, ties to the earlier
+  row, and the part of the day with the largest sum in that row: morning
+  5 to 11, afternoon 12 to 16, evening 17 to 21, night 22 to 4. Ties go
+  to the earlier part in that order. It is null when `hours` is null or
+  holds only zeros.
+- `most_played` sums time playing with a `tune_id` that started in the
+  period range, by tune, for tunes with a live tune and a live
+  user-tune, archived ones included. It holds the top 5 with time above
+  0, by time, then title in code point order, then tune ID. It is empty
+  when the period ends before `tracking_start`.

@@ -30,7 +30,7 @@ const HEATMAP_WEEKS = 52
 const MIN_EQUIVALENCE_MS = 60_000
 
 /** A recording's length between its trim points, or zero before its duration is known. */
-function trimmedLength(recording: StatsRecording): number {
+export function trimmedLength(recording: StatsRecording): number {
   const end = recording.trim_end_ms ?? recording.duration_ms ?? 0
   return Math.max(0, end - recording.trim_start_ms)
 }
@@ -160,15 +160,22 @@ function emptyDay(date: string): Day {
 }
 
 /**
- * Four steps by quartile of the musician's own days with music: `q(p)` is the nearest-rank
- * value, `v[ceil(p * n) - 1]` of the ascending lengths. A day active with no music is level 1.
+ * Four steps by quartile of the musician's own weighted days: `q(p)` is the nearest-rank
+ * value, `v[ceil(p * n) - 1]` of the ascending weights above 0. Returns the level of a weight;
+ * a weight of 0 is level 0, and a caller lifts an active day with no weight to level 1.
  */
+export function quartileLevels(weights: readonly number[]): (weight: number) => Level {
+  const sorted = weights.filter((ms) => ms > 0).sort((a, b) => a - b)
+  const q = (p: number) => sorted[Math.ceil(p * sorted.length) - 1]!
+  return (weight) => {
+    if (weight <= 0) return 0
+    return weight <= q(0.25) ? 1 : weight <= q(0.5) ? 2 : weight <= q(0.75) ? 3 : 4
+  }
+}
+
+/** A day active with no music is level 1. */
 function assignLevels(days: Day[]): void {
-  const lengths = days
-    .map((day) => day.music_ms)
-    .filter((ms) => ms > 0)
-    .sort((a, b) => a - b)
-  const q = (p: number) => lengths[Math.ceil(p * lengths.length) - 1]!
+  const levelOf = quartileLevels(days.map((day) => day.music_ms))
   for (const day of days) {
     const active =
       day.plays > 0 ||
@@ -177,14 +184,7 @@ function assignLevels(days: Day[]): void {
       day.tunes_added > 0 ||
       day.recordings > 0 ||
       day.status_changes > 0
-    let level: Level = 0
-    if (day.music_ms > 0) {
-      level =
-        day.music_ms <= q(0.25) ? 1 : day.music_ms <= q(0.5) ? 2 : day.music_ms <= q(0.75) ? 3 : 4
-    } else if (active) {
-      level = 1
-    }
-    day.level = level
+    day.level = day.music_ms > 0 ? levelOf(day.music_ms) : active ? 1 : 0
   }
 }
 
