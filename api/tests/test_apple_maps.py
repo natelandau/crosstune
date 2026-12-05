@@ -4,7 +4,6 @@ import httpx2
 import pytest
 
 from crosstune.places.maps import (
-    MAPS_URL,
     MAX_HITS,
     AppleMaps,
     MapsBusyError,
@@ -14,13 +13,10 @@ from crosstune.places.maps import (
 )
 from crosstune.vocabulary import LIMITS
 from tests.conftest import MockHttp
-from tests.helpers import ec_pem
+from tests.helpers import MAPS_REVERSE_URL, MAPS_SEARCH_URL, MAPS_TOKEN_URL, ec_pem
 
 pytestmark = pytest.mark.anyio
 
-TOKEN_URL = f"{MAPS_URL}/v1/token"
-SEARCH_URL = f"{MAPS_URL}/v1/searchAutocomplete"
-REVERSE_URL = f"{MAPS_URL}/v1/reverseGeocode"
 
 GALAX = {
     "name": "Galax",
@@ -100,11 +96,13 @@ def maps(clock: Clock) -> AppleMaps:
 def http() -> MockHttp:
     http = MockHttp()
     http.add(
-        TOKEN_URL,
+        MAPS_TOKEN_URL,
         httpx2.Response(200, json={"accessToken": "maps-access", "expiresInSeconds": 1800}),
     )
-    http.add(SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_HIT, NO_POINT, ENNIS_HIT]}))
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": [GALAX, ENNIS]}))
+    http.add(
+        MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_HIT, NO_POINT, ENNIS_HIT]})
+    )
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [GALAX, ENNIS]}))
     return http
 
 
@@ -117,9 +115,9 @@ async def test_token_exchange_is_cached(maps: AppleMaps, http: MockHttp) -> None
         await maps.search(client, "galax", country="US", timeout=5)
         await maps.search(client, "ennis", country="US", timeout=5)
 
-    assert len(_sent(http, TOKEN_URL)) == 1
-    assert _sent(http, TOKEN_URL)[0].headers["Authorization"].startswith("Bearer ey")
-    searches = _sent(http, SEARCH_URL)
+    assert len(_sent(http, MAPS_TOKEN_URL)) == 1
+    assert _sent(http, MAPS_TOKEN_URL)[0].headers["Authorization"].startswith("Bearer ey")
+    searches = _sent(http, MAPS_SEARCH_URL)
     assert [call.headers["Authorization"] for call in searches] == ["Bearer maps-access"] * 2
 
 
@@ -131,7 +129,7 @@ async def test_token_is_refetched_after_expiry(
         clock.now += 1741
         await maps.search(client, "galax", country="US", timeout=5)
 
-    assert len(_sent(http, TOKEN_URL)) == 2
+    assert len(_sent(http, MAPS_TOKEN_URL)) == 2
 
 
 async def test_search_returns_named_hits(maps: AppleMaps, http: MockHttp) -> None:
@@ -149,14 +147,14 @@ async def test_search_returns_named_hits(maps: AppleMaps, http: MockHttp) -> Non
             kind="town",
         ),
     ]
-    assert _sent(http, SEARCH_URL)[0].url.params["q"] == "galax"
+    assert _sent(http, MAPS_SEARCH_URL)[0].url.params["q"] == "galax"
 
 
 async def test_search_leans_toward_the_account_country(maps: AppleMaps, http: MockHttp) -> None:
     async with http.client() as client:
         await maps.search(client, "galax", country="US", timeout=5)
 
-    params = _sent(http, SEARCH_URL)[0].url.params
+    params = _sent(http, MAPS_SEARCH_URL)[0].url.params
     assert params["resultTypeFilter"] == "poi,address"
     assert params["searchLocation"] == "39.54,-97.48"
     for hint in ("searchRegion", "userLocation", "limitToCountries"):
@@ -169,7 +167,7 @@ async def test_search_leans_toward_a_given_point_over_the_country(
     async with http.client() as client:
         await maps.search(client, "globe bar", country="US", near=(40.7394, -73.9826), timeout=5)
 
-    assert _sent(http, SEARCH_URL)[0].url.params["searchLocation"] == "40.7394,-73.9826"
+    assert _sent(http, MAPS_SEARCH_URL)[0].url.params["searchLocation"] == "40.7394,-73.9826"
 
 
 async def test_search_leans_toward_a_given_point_with_no_country(
@@ -178,7 +176,7 @@ async def test_search_leans_toward_a_given_point_with_no_country(
     async with http.client() as client:
         await maps.search(client, "globe bar", country=None, near=(40.7394, -73.9826), timeout=5)
 
-    assert _sent(http, SEARCH_URL)[0].url.params["searchLocation"] == "40.7394,-73.9826"
+    assert _sent(http, MAPS_SEARCH_URL)[0].url.params["searchLocation"] == "40.7394,-73.9826"
 
 
 @pytest.mark.parametrize("country", [None, "XX"])
@@ -188,7 +186,7 @@ async def test_search_without_a_known_country_leans_nowhere(
     async with http.client() as client:
         await maps.search(client, "galax", country=country, timeout=5)
 
-    params = _sent(http, SEARCH_URL)[0].url.params
+    params = _sent(http, MAPS_SEARCH_URL)[0].url.params
     for hint in ("searchLocation", "searchRegion", "userLocation", "limitToCountries"):
         assert hint not in params
 
@@ -209,7 +207,7 @@ async def test_search_rows_leave_out_the_account_country(maps: AppleMaps, http: 
 
 async def test_search_names_each_hit_as_picked(maps: AppleMaps, http: MockHttp) -> None:
     results = [JALOPY_HIT, _centre_st("MA", 42.33), GALAX_HIT]
-    http.add(SEARCH_URL, httpx2.Response(200, json={"results": results}))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": results}))
     async with http.client() as client:
         hits = await maps.search(client, "jalopy", country="US", timeout=5)
 
@@ -238,7 +236,7 @@ async def test_search_names_each_hit_as_picked(maps: AppleMaps, http: MockHttp) 
 async def test_search_lists_one_address_in_every_state(maps: AppleMaps, http: MockHttp) -> None:
     states = ["MA", "IA", "KS", "NJ", "NC"]
     results = [_centre_st(state, 40.0 + i) for i, state in enumerate(states)]
-    http.add(SEARCH_URL, httpx2.Response(200, json={"results": results}))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": results}))
     async with http.client() as client:
         hits = await maps.search(client, "1038 centre street, newton", country="US", timeout=5)
 
@@ -255,7 +253,7 @@ async def test_search_skips_a_hit_without_coordinates(
     maps: AppleMaps, http: MockHttp, location: dict | None
 ) -> None:
     pointless = {**GALAX_HIT, "location": location}
-    http.add(SEARCH_URL, httpx2.Response(200, json={"results": [pointless, ENNIS_HIT]}))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [pointless, ENNIS_HIT]}))
     async with http.client() as client:
         hits = await maps.search(client, "galax", country="US", timeout=5)
 
@@ -263,7 +261,7 @@ async def test_search_skips_a_hit_without_coordinates(
 
 
 async def test_search_returns_at_most_max_hits(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_HIT] * 15}))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_HIT] * 15}))
     async with http.client() as client:
         hits = await maps.search(client, "galax", country="US", timeout=5)
 
@@ -275,7 +273,7 @@ async def test_search_cuts_a_long_name_to_the_stored_length(
     maps: AppleMaps, http: MockHttp
 ) -> None:
     long_place = _suggestion("x" * 300)
-    http.add(SEARCH_URL, httpx2.Response(200, json={"results": [long_place]}))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [long_place]}))
     async with http.client() as client:
         [hit] = await maps.search(client, "galax", country="US", timeout=5)
 
@@ -287,11 +285,11 @@ async def test_reverse_name_uses_first_result(maps: AppleMaps, http: MockHttp) -
         name = await maps.reverse_name(client, 36.6612, -80.9239, accuracy_m=None, timeout=5)
 
     assert name == "Galax, VA"
-    assert _sent(http, REVERSE_URL)[0].url.params["loc"] == "36.6612,-80.9239"
+    assert _sent(http, MAPS_REVERSE_URL)[0].url.params["loc"] == "36.6612,-80.9239"
 
 
 async def test_reverse_place_returns_name_and_address(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
     async with http.client() as client:
         place = await maps.reverse_place(client, 40.7399, -73.9853, country=None, timeout=5)
 
@@ -301,7 +299,7 @@ async def test_reverse_place_returns_name_and_address(maps: AppleMaps, http: Moc
         lat=40.7399,
         lon=-73.9853,
     )
-    assert _sent(http, REVERSE_URL)[0].url.params["loc"] == "40.7399,-73.9853"
+    assert _sent(http, MAPS_REVERSE_URL)[0].url.params["loc"] == "40.7399,-73.9853"
 
 
 async def test_reverse_place_names_a_venue_with_its_street_and_town(
@@ -324,7 +322,7 @@ async def test_reverse_place_names_a_venue_with_its_street_and_town(
             "United States",
         ],
     }
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": [venue]}))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [venue]}))
     async with http.client() as client:
         place = await maps.reverse_place(client, 40.68, -74.0, country=None, timeout=5)
 
@@ -346,7 +344,7 @@ async def test_reverse_place_outside_the_us_keeps_the_country_and_drops_the_post
         },
         "formattedAddressLines": ["Hauptstrasse 5", "10115 Berlin", "Germany"],
     }
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": [berlin]}))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [berlin]}))
     async with http.client() as client:
         abroad = await maps.reverse_place(client, 52.5, 13.4, country="US", timeout=5)
         home = await maps.reverse_place(client, 52.5, 13.4, country="DE", timeout=5)
@@ -358,13 +356,13 @@ async def test_reverse_place_outside_the_us_keeps_the_country_and_drops_the_post
 
 
 async def test_reverse_place_is_none_without_results(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": []}))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": []}))
     async with http.client() as client:
         assert await maps.reverse_place(client, 0.0, 0.0, country=None, timeout=5) is None
 
 
 async def test_reverse_name_is_none_without_results(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": []}))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": []}))
     async with http.client() as client:
         assert await maps.reverse_name(client, 0.0, 0.0, accuracy_m=None, timeout=5) is None
 
@@ -380,7 +378,7 @@ async def test_reverse_name_passes_accuracy_through(maps: AppleMaps, http: MockH
             "fullThoroughfare": "1 Main St",
         },
     }
-    http.add(REVERSE_URL, httpx2.Response(200, json={"results": [street]}))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [street]}))
     async with http.client() as client:
         precise = await maps.reverse_name(client, 36.66, -80.92, accuracy_m=10, timeout=5)
         loose = await maps.reverse_name(client, 36.66, -80.92, accuracy_m=200, timeout=5)
@@ -390,7 +388,7 @@ async def test_reverse_name_passes_accuracy_through(maps: AppleMaps, http: MockH
 
 
 async def test_busy_maps_raises_with_retry_after(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(SEARCH_URL, httpx2.Response(429, headers={"Retry-After": "30"}))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(429, headers={"Retry-After": "30"}))
     async with http.client() as client:
         with pytest.raises(MapsBusyError) as caught:
             await maps.search(client, "galax", country="US", timeout=5)
@@ -399,7 +397,7 @@ async def test_busy_maps_raises_with_retry_after(maps: AppleMaps, http: MockHttp
 
 
 async def test_a_failing_maps_raises_maps_error(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(SEARCH_URL, httpx2.Response(500))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(500))
     async with http.client() as client:
         with pytest.raises(MapsError):
             await maps.search(client, "galax", country="US", timeout=5)
@@ -413,7 +411,7 @@ async def test_token_is_still_cached_just_before_the_margin(
         clock.now += 1739
         await maps.search(client, "galax", country="US", timeout=5)
 
-    assert len(_sent(http, TOKEN_URL)) == 1
+    assert len(_sent(http, MAPS_TOKEN_URL)) == 1
 
 
 @pytest.mark.parametrize(
@@ -428,7 +426,7 @@ async def test_token_is_still_cached_just_before_the_margin(
 async def test_malformed_token_body_raises_maps_error(
     maps: AppleMaps, http: MockHttp, body: dict
 ) -> None:
-    http.add(TOKEN_URL, httpx2.Response(200, json=body))
+    http.add(MAPS_TOKEN_URL, httpx2.Response(200, json=body))
     async with http.client() as client:
         with pytest.raises(MapsError):
             await maps.search(client, "galax", country="US", timeout=5)
@@ -438,7 +436,7 @@ async def test_malformed_token_body_raises_maps_error(
 async def test_unreadable_lookup_body_raises_maps_error(
     maps: AppleMaps, http: MockHttp, text: str
 ) -> None:
-    http.add(SEARCH_URL, httpx2.Response(200, text=text))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(200, text=text))
     async with http.client() as client:
         with pytest.raises(MapsError):
             await maps.search(client, "galax", country="US", timeout=5)
@@ -458,7 +456,7 @@ async def test_unreadable_lookup_body_raises_maps_error(
 async def test_busy_maps_falls_back_to_the_default_delay(
     maps: AppleMaps, http: MockHttp, headers: dict[str, str], expected: float
 ) -> None:
-    http.add(SEARCH_URL, httpx2.Response(429, headers=headers))
+    http.add(MAPS_SEARCH_URL, httpx2.Response(429, headers=headers))
     async with http.client() as client:
         with pytest.raises(MapsBusyError) as caught:
             await maps.search(client, "galax", country="US", timeout=5)
@@ -467,7 +465,7 @@ async def test_busy_maps_falls_back_to_the_default_delay(
 
 
 async def test_busy_token_exchange_raises_with_retry_after(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(TOKEN_URL, httpx2.Response(429, headers={"Retry-After": "12"}))
+    http.add(MAPS_TOKEN_URL, httpx2.Response(429, headers={"Retry-After": "12"}))
     async with http.client() as client:
         with pytest.raises(MapsBusyError) as caught:
             await maps.search(client, "galax", country="US", timeout=5)
@@ -478,13 +476,13 @@ async def test_busy_token_exchange_raises_with_retry_after(maps: AppleMaps, http
 async def test_a_rejected_token_is_dropped(maps: AppleMaps, http: MockHttp) -> None:
     async with http.client() as client:
         await maps.search(client, "galax", country="US", timeout=5)
-        http.add(SEARCH_URL, httpx2.Response(401))
+        http.add(MAPS_SEARCH_URL, httpx2.Response(401))
         with pytest.raises(MapsError):
             await maps.search(client, "galax", country="US", timeout=5)
-        http.add(SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_HIT]}))
+        http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_HIT]}))
         hits = await maps.search(client, "galax", country="US", timeout=5)
 
-    assert len(_sent(http, TOKEN_URL)) == 2
+    assert len(_sent(http, MAPS_TOKEN_URL)) == 2
     assert hits == [PlaceHit("Galax, VA", 36.6612, -80.9239, title="Galax, VA", kind="town")]
 
 
@@ -504,7 +502,7 @@ async def test_a_rejected_token_is_dropped(maps: AppleMaps, http: MockHttp) -> N
 async def test_a_lookup_failure_says_whether_a_retry_could_help(
     maps: AppleMaps, http: MockHttp, status: int, *, transient: bool
 ) -> None:
-    http.add(REVERSE_URL, httpx2.Response(status))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(status))
     async with http.client() as client:
         with pytest.raises(MapsError) as caught:
             await maps.reverse_name(client, 36.66, -80.92, accuracy_m=None, timeout=5)
@@ -513,7 +511,7 @@ async def test_a_lookup_failure_says_whether_a_retry_could_help(
 
 
 async def test_an_unreadable_answer_is_permanent(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(REVERSE_URL, httpx2.Response(200, text="<html>"))
+    http.add(MAPS_REVERSE_URL, httpx2.Response(200, text="<html>"))
     async with http.client() as client:
         with pytest.raises(MapsError) as caught:
             await maps.reverse_name(client, 36.66, -80.92, accuracy_m=None, timeout=5)
@@ -522,7 +520,7 @@ async def test_an_unreadable_answer_is_permanent(maps: AppleMaps, http: MockHttp
 
 
 async def test_a_missing_access_token_is_permanent(maps: AppleMaps, http: MockHttp) -> None:
-    http.add(TOKEN_URL, httpx2.Response(200, json={}))
+    http.add(MAPS_TOKEN_URL, httpx2.Response(200, json={}))
     async with http.client() as client:
         with pytest.raises(MapsError) as caught:
             await maps.reverse_name(client, 36.66, -80.92, accuracy_m=None, timeout=5)
