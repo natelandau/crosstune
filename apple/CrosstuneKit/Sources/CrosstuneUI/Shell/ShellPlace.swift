@@ -13,8 +13,11 @@ final class ShellPlace {
     /// The tune in the Mac split view's detail column, and the recording page over it, under
     /// which the tune stays mounted.
     var detailPath = PagePath()
-    /// The iPhone and iPad shells' tab.
-    var tab: Destination = .catalog
+    /// The iPhone and iPad shells' tab. A change to any tab but Settings closes the compact
+    /// window's Settings sheet.
+    var tab: Destination = .catalog {
+        didSet { if tab != oldValue, tab != .settings { closeSettingsSheet() } }
+    }
     /// Whether the scene's saved tab replaces `tab` as the shell appears. False keeps a tab chosen
     /// before the shell shows, as a sample screen's.
     var restoresTab = true
@@ -28,8 +31,11 @@ final class ShellPlace {
             }
         }
     }
-    /// What each tab has open over its screen: pushed on iPhone, in the detail column on iPad.
-    var tabPaths: [Destination: PagePath] = [:]
+    /// What each tab has open over its screen: pushed on iPhone, in the detail column on iPad. Every
+    /// write closes the compact window's Settings sheet.
+    var tabPaths: [Destination: PagePath] = [:] {
+        didSet { closeSettingsSheet() }
+    }
     /// The last recording page asked for in this window, until that page reports it opened.
     /// Observed, so a page already on show takes a fresh request for its own recording.
     private(set) var unreportedOpen: PageOpen?
@@ -64,13 +70,13 @@ final class ShellPlace {
     /// Shows `destination` in the iPhone and iPad tabs: its tab, with nothing open, and the
     /// compact window's Settings sheet down unless `destination` is Settings.
     func showTabRoot(_ destination: Destination) {
-        if destination != .settings { closeSettingsSheet() }
-        tabPaths[destination] = nil
-        if destination == .lists { tabList = nil }
         if destination == .settings {
             settingsPage = nil
             settingsPath = NavigationPath()
+        } else {
+            tabPaths[destination] = nil
         }
+        if destination == .lists { tabList = nil }
         tab = destination
     }
 
@@ -127,7 +133,6 @@ final class ShellPlace {
     /// tab shows tunes, else in the Recordings tab. Reopening the page on show takes it back from
     /// a tune pushed over it.
     func openRecordingPageInTabs(_ id: String) {
-        closeSettingsSheet()
         if !showsTunes(tab) { tab = .recordings }
         tabPaths[tab, default: PagePath()].recording = id
         tabPaths[tab]?.pageTune = nil
@@ -148,9 +153,11 @@ final class ShellPlace {
         #endif
     }
 
-    /// Closes the compact window's Settings sheet, as for a page asked for from stats, which would
-    /// otherwise open unseen under it. The sheet keeps its pages, so it reopens where it was left.
-    /// Does nothing with no sheet up, which keeps a restored Settings tab saved as the scene's.
+    /// Closes the compact window's Settings sheet as the tab changes or a tab's path is written,
+    /// since anything opened in the tabs would otherwise sit unseen under the sheet. Settings has no
+    /// tab path, and choosing its tab keeps the sheet. The sheet keeps its pages, so it reopens
+    /// where it was left. Does nothing with no sheet up, which keeps a restored Settings tab saved
+    /// as the scene's.
     private func closeSettingsSheet() {
         if settingsSheetShown { settingsSheetChanged(shown: false) }
     }
