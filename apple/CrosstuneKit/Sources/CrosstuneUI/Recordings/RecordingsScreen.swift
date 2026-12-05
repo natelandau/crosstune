@@ -132,6 +132,10 @@ private struct RecordingsContent: View {
     @Environment(\.diagnostics) private var diagnostics
     /// With no account, whether the reminder to create one shows.
     @State private var offerRows: LiveQuery<AccountOfferRows?>?
+    /// Hides the reminder at once when answered, so it leaves with an animation instead of
+    /// vanishing when the saved answer reaches the live query.
+    @State private var reminderDismissed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The offer opened from the note beside the count.
     @State private var accountOffer: AccountOffer?
 
@@ -141,10 +145,14 @@ private struct RecordingsContent: View {
 
     /// The reminder to create an account, as the list's first row, while it shows.
     @ViewBuilder private var reminderRow: some View {
-        if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !selection.isActive {
+        if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !reminderDismissed,
+            !selection.isActive
+        {
             AccountOfferRow(accountOffer: .recordingsReminder) { _ in
+                withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) { reminderDismissed = true }
                 AccountOfferRows.save(.recordingsReminderAnswered, in: store, diagnostics: diagnostics)
             }
+            .transition(.opacity)
             #if os(macOS)
                 .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
             #else

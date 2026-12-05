@@ -75,6 +75,12 @@ struct AccountOfferRows: Equatable, Sendable {
 /// An account offer as a row of a list, never a pop-up: its title and body over Create account
 /// and Not now. Create account opens the sign-up; the caller decides which answer keeps it away.
 struct AccountOfferRow: View {
+    /// How a list closes the gap an answered offer row leaves: the screen's state motion, or a
+    /// fade under Reduce Motion.
+    static func dismissAnimation(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? Motion.reducedFade : Motion.stateChange(phone: Motion.spring, reduceMotion: false)
+    }
+
     let accountOffer: AccountOffer
     /// Runs on Not now, and on Create account once the sign-up closes, so the row stays put while
     /// the sign-up it presents is open.

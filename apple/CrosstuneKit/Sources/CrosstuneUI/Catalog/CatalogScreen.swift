@@ -125,11 +125,6 @@ private struct CatalogContent: View {
     @State private var catalogOfferDismissed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The rows below close the gap with the screen's state motion, or a fade under Reduce Motion.
-    private var offerDismissAnimation: Animation? {
-        reduceMotion ? Motion.reducedFade : Motion.stateChange(phone: Motion.spring, reduceMotion: false)
-    }
-
     /// The sort as the musician changes it, which is what reports.
     private var chosenSort: Binding<CatalogSortChoice> {
         Binding {
@@ -396,7 +391,9 @@ private struct CatalogContent: View {
             {
                 AccountOfferRow(accountOffer: .catalogRow(for: .current)) { answer in
                     guard answer == .notNow else { return }
-                    withAnimation(offerDismissAnimation) { catalogOfferDismissed = true }
+                    withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) {
+                        catalogOfferDismissed = true
+                    }
                     AccountOfferRows.save(.catalogOfferAnswered, in: store, diagnostics: diagnostics)
                 }
                 .transition(.opacity)
