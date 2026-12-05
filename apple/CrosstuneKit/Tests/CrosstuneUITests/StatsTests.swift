@@ -516,13 +516,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         }
     }
 
-    @Test(arguments: [ColorScheme.light, .dark])
-    func tunesLearnedIsTheKnownStatusColor(scheme: ColorScheme) {
-        #expect(
-            Palette.statsHex(.tunesLearned, dark: scheme == .dark).lowercased()
-                == Palette.hex(.statusKnown, scheme).lowercased())
-    }
-
     #if os(macOS)
         /// The Mac draws the same tested ramp as iOS, not a tint at reduced opacity, whose
         /// lightest step would vanish into the row.

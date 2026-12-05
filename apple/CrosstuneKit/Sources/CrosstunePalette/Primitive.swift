@@ -51,10 +51,6 @@ package enum Primitive {
 
     package static let green400 = "#30D158"
     package static let green700 = "#248A3D"
-    /// The same greens packed as `0xrrggbb`, for a data color that reads one of them. A test holds
-    /// each equal to its string.
-    package static let green400Packed: UInt32 = 0x30d158
-    package static let green700Packed: UInt32 = 0x248a3d
 
     /// The six loop colors, one per slot, in each appearance.
     package static let loopLight: [UInt32] = [0x1f5fd6, 0xb34700, 0x1e7a34, 0xb0247a, 0x00727a, 0x6b3fc4]
@@ -64,8 +60,8 @@ package enum Primitive {
     package static let heatmapLight: [UInt32] = [0x7a78dc, 0x5856d6, 0x3f3db0, 0x2a2980]
     package static let heatmapDark: [UInt32] = [0x7f7de0, 0x9593f0, 0xadabf7, 0xcfcefb]
 
-    /// The stats measures' mark colors in each appearance. Tunes learned is the known status
-    /// green, so it reads `green700Packed` and `green400Packed` instead.
+    /// The stats measures' mark colors in each appearance. Tunes learned draws in the known
+    /// status role's color instead.
     package static let statsTunesAddedLight: UInt32 = 0xcf5f2c
     package static let statsTunesAddedDark: UInt32 = 0xf08a5d
     package static let statsRecordingsLight: UInt32 = 0xc43d6e

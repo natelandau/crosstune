@@ -69,24 +69,21 @@ extension Palette {
 
     /// `#rrggbb` for a stats measure. Each holds at least 3:1 against a surface. The web's
     /// `--stats-tunes-added` and its siblings match.
-    package static func statsHex(_ measure: StatsColor, dark: Bool) -> String {
-        hex(of: statsValue(measure, dark: dark))
+    package static func statsHex(_ measure: StatsColor, dark isDark: Bool) -> String {
+        switch measure {
+        // Tunes learned counts tunes that reached the known status, so it draws in that status's color.
+        case .tunesLearned: hex(.statusKnown, isDark ? .dark : .light).lowercased()
+        case .tunesAdded: hex(of: isDark ? Primitive.statsTunesAddedDark : Primitive.statsTunesAddedLight)
+        case .recordings: hex(of: isDark ? Primitive.statsRecordingsDark : Primitive.statsRecordingsLight)
+        case .timePlaying: hex(of: isDark ? Primitive.statsTimePlayingDark : Primitive.statsTimePlayingLight)
+        case .people: hex(of: isDark ? Primitive.statsPeopleDark : Primitive.statsPeopleLight)
+        case .places: hex(of: isDark ? Primitive.statsPlacesDark : Primitive.statsPlacesLight)
+        }
     }
 
     /// The color a stats measure draws its marks in.
     package static func stats(_ measure: StatsColor, scheme: ColorScheme) -> Color {
-        color(of: statsValue(measure, dark: scheme == .dark))
-    }
-
-    private static func statsValue(_ measure: StatsColor, dark isDark: Bool) -> UInt32 {
-        switch measure {
-        case .tunesAdded: isDark ? Primitive.statsTunesAddedDark : Primitive.statsTunesAddedLight
-        case .tunesLearned: isDark ? Primitive.green400Packed : Primitive.green700Packed
-        case .recordings: isDark ? Primitive.statsRecordingsDark : Primitive.statsRecordingsLight
-        case .timePlaying: isDark ? Primitive.statsTimePlayingDark : Primitive.statsTimePlayingLight
-        case .people: isDark ? Primitive.statsPeopleDark : Primitive.statsPeopleLight
-        case .places: isDark ? Primitive.statsPlacesDark : Primitive.statsPlacesLight
-        }
+        color(hex: statsHex(measure, dark: scheme == .dark))
     }
 
     // MARK: Tuner
