@@ -24,6 +24,8 @@ Notes for ports:
   `.withFractionalSeconds`.
 - Player names split on whitespace as JavaScript's `\s` matches it, and
   `and` matches in any ASCII case.
+- A coordinate key writes each milli-degree value as an integer with no
+  sign on zero: a latitude of -0.0004 rounds to `0`, never `-0`.
 - A coordinate key rounds half away from zero, as Swift's `.rounded()`
   does. JavaScript's `Math.round` rounds -62.5 to -62, so the web client
   rounds the absolute value and restores the sign.
@@ -125,9 +127,13 @@ Rules the cases pin where the spec leaves a choice:
   The equivalence's tune comes from the period's recordings. In All time,
   `recorded` and `equivalence` equal what `computeStats` returns for the
   same input.
+- All time ends today, as every other measure does. A recording dated
+  after today is in no period.
 - A recording's players field splits into names at commas, semicolons,
   and line breaks, and at `and`, `&`, `+`, or `/` with whitespace on both
-  sides. Each name is trimmed, and a name the fold calls blank is
+  sides. The start and end of each part count as whitespace, so a joiner
+  at either end of a part also splits, and two joiners in a row split
+  twice. Each name is trimmed, and a name the fold calls blank is
   dropped. Names merge by the fold in `fixtures/text/README.md` and show
   their most common spelling, ties to the first in code point order. A
   name counts once per recording, with the spelling written first in

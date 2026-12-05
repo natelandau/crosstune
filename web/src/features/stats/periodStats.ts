@@ -314,7 +314,10 @@ interface HighlightSources {
   /** Today's non-archived catalog. */
   current: readonly Entry[]
   range: DateRange
+  /** The period's live recordings. */
   recordings: readonly StatsRecording[]
+  /** Every live recording, in any period. */
+  liveRecordings: readonly StatsRecording[]
   totalMs: number
   equivalence: Equivalence | null
   /** The current year and All time show today's rarities and anniversaries. */
@@ -334,9 +337,8 @@ function highlights(input: StatsInput, sources: HighlightSources): Highlight[] {
     add({ kind: 'recorded', total_ms: sources.totalMs, equivalence: sources.equivalence })
   }
   if (sources.includesToday) {
-    const liveRecordings = input.recordings.filter((recording) => !recording.deleted_at)
     const rarest = rarities(sources.current, input.instruments).slice(0, MAX_HIGHLIGHT_RARITIES)
-    const anniversaries = onThisDay(input, sources.entries, liveRecordings).slice(
+    const anniversaries = onThisDay(input, sources.entries, sources.liveRecordings).slice(
       0,
       MAX_HIGHLIGHT_ANNIVERSARIES,
     )
@@ -366,9 +368,9 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
       : hourGrid(input, range.start, range.end)
   // A grid of zeros has nothing to show, so the card is absent.
   const hours = grid?.some((row) => row.some((ms) => ms > 0)) ? grid : null
-  const recordings = input.recordings.filter(
-    (recording) =>
-      !recording.deleted_at && isWithin(localDate(recording.recorded_at, input.time_zone), range),
+  const liveRecordings = input.recordings.filter((recording) => !recording.deleted_at)
+  const recordings = liveRecordings.filter((recording) =>
+    isWithin(localDate(recording.recorded_at, input.time_zone), range),
   )
   const totalMs = recordings.reduce((sum, recording) => sum + trimmedLength(recording), 0)
   const entries = catalogEntries(input)
@@ -401,6 +403,7 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
       current,
       range,
       recordings,
+      liveRecordings,
       totalMs,
       equivalence: periodEquivalence,
       includesToday: period.kind === 'all_time' || period.year === Number(input.today.slice(0, 4)),
