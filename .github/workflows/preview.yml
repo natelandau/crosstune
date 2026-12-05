@@ -61,8 +61,8 @@ jobs:
         uses: ./.github/actions/changes
         with:
           pattern: '^(api/|scripts/preview-railway\.sh$|\.github/workflows/preview\.yml$)'
-          # Tests and recipes never reach the deployed API.
-          exclude: '^api/(tests/|justfile$)'
+          # Tests, recipes, and contract-check settings never reach the deployed API.
+          exclude: '^api/(tests/|justfile$|oasdiff-levels\.txt$|breaking-changes-allowed\.txt$)'
 
   up:
     name: Create or refresh the preview environment
