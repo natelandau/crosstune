@@ -374,7 +374,7 @@ async def test_first_payment_ignores_invoices_without_an_integer_date(
         httpx2.Response(200, json={"data": [{"id": "in_x", "created": created}]}),
     )
 
-    with pytest.raises(StripeUnavailableError):
+    with pytest.raises(StripeNoPaymentError):
         await StripeRest(mock_http.client(), KEY, base_url=BASE).first_payment("sub_1")
 
 

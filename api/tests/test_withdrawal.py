@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from crosstune.billing.emails import notice_key
 from crosstune.billing.revenuecat import RevenueCatUnavailableError
-from crosstune.billing.stripe import StripeUnavailableError
+from crosstune.billing.stripe import StripeNoPaymentError, StripeUnavailableError
 from crosstune.billing.withdrawal import complete_pending_withdrawals, withdraw
 from crosstune.db.base import utc_now
 from crosstune.db.locks import lock_user
@@ -123,20 +123,32 @@ async def test_withdraw_on_day_15_is_refused_as_window_closed(
     assert (await _grant(verify_session)).withdrawn_at is None
 
 
-@pytest.mark.parametrize("invoiced", [timedelta(days=-2), timedelta(days=15)])
-async def test_a_first_invoice_outside_the_window_is_refused_and_closes_the_window(
-    client, app, make_token, verify_session, invoiced: timedelta
+@pytest.mark.parametrize(
+    ("invoiced", "reason"),
+    [
+        (timedelta(days=-2), "window_closed"),
+        (timedelta(days=15), "window_closed"),
+        (None, "no_web_subscription"),
+    ],
+    ids=["invoiced-before", "invoiced-after", "never-charged"],
+)
+async def test_no_first_payment_inside_the_window_is_refused_and_closes_the_window(
+    client, app, make_token, verify_session, invoiced: timedelta | None, reason: str
 ) -> None:
     headers = _headers(make_token)
     sub = web_subscription()
     await _subscribe(client, app, headers, sub)
     assert sub.started_at is not None
-    app.state.stripe.invoiced_at = sub.started_at + invoiced
+    if invoiced is None:
+        app.state.stripe.error = StripeNoPaymentError("nothing charged")
+        app.state.stripe.fail_only = "first_payment"
+    else:
+        app.state.stripe.invoiced_at = sub.started_at + invoiced
 
     response = await client.post(WITHDRAW, headers=headers)
 
     assert response.status_code == 409
-    assert response.json()["reason"] == "window_closed"
+    assert response.json()["reason"] == reason
     assert app.state.stripe.refunds == []
     assert app.state.stripe.cancelled == []
     grant = await _grant(verify_session)
