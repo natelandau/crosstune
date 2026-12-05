@@ -2,13 +2,23 @@ import type { Mode } from '../../api/vocabulary'
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
 import { isInstrument } from '../../db/types'
 import { formatRecorded } from './formatRecorded'
-import type { Day, OnThisDay, Rarity } from './types'
+import type {
+  ActivityDay,
+  BusiestTime,
+  Day,
+  Highlight,
+  Measure,
+  OnThisDay,
+  PartOfDay,
+  Period,
+  Rarity,
+} from './types'
 
 // Every word the stats page and the Settings summary row show.
 
 export const STATS_TITLE = 'Stats'
 
-export const COUNTS_HEADER = 'Catalog'
+export const CATALOG_HEADER = 'Catalog'
 export const RECORDED_HEADER = 'Recorded'
 export const MONTHS_HEADER = 'Over time'
 export const ACTIVITY_HEADER = 'Activity'
@@ -22,7 +32,7 @@ const LINKS_LABEL = 'Links'
 export const LEARNING_LABEL = STATUS_LABELS.learning
 
 export const TUNES_ADDED_LABEL = 'Tunes added'
-/** The toggle that widens the month bars from the last 12 months to every month. */
+/** The period that covers every year with data. */
 export const ALL_TIME = 'All time'
 export const ACTIVITY_HINT = 'Tap a day to see what happened.'
 /** Names the key grid's table for assistive technology. */
@@ -33,7 +43,8 @@ function count(n: number, one: string, many: string): string {
 }
 
 const countTunes = (n: number) => count(n, 'tune', 'tunes')
-const countRecordings = (n: number) => count(n, 'recording', 'recordings')
+/** A count of recordings: `7 recordings`, as the Most recorded detail and a Played with row show it. */
+export const countRecordings = (n: number) => count(n, 'recording', 'recordings')
 const countScans = (n: number) => count(n, 'scan', 'scans')
 
 /** What separates the parts of a stats line. */
@@ -246,4 +257,292 @@ export function rarityLine(rarity: Rarity): string {
     case 'genre':
       return `Your only ${rarity.value} tune`
   }
+}
+
+// The redesigned page: sections, measures, highlights, and the period.
+
+export const HIGHLIGHTS_HEADER = 'Highlights'
+export const WHEN_YOU_PLAY_HEADER = 'When you play'
+export const MOST_PLAYED_HEADER = 'Most played'
+export const PLAYED_WITH_HEADER = 'Played with'
+export const PLACES_HEADER = 'Places'
+export const KEYS_HEADER = 'Keys'
+
+export const MEASURE_LABELS: Record<Measure, string> = {
+  tunes_added: TUNES_ADDED_LABEL,
+  tunes_learned: 'Tunes learned',
+  recordings: RECORDINGS_LABEL,
+  time_playing: 'Time playing recordings',
+}
+
+/** The label of every highlight card but a rarity's, which is its rarity line. */
+export const HIGHLIGHT_LABELS: Record<Exclude<Highlight['kind'], 'rarity'>, string> = {
+  busiest_day: 'Busiest day',
+  longest_recording: 'Longest recording',
+  most_recorded: 'Most recorded',
+  recorded: RECORDED_HEADER,
+  on_this_day: ON_THIS_DAY_HEADER,
+}
+
+export const SHOW_ALL = 'Show all'
+export const SHOW_LESS = 'Show less'
+export const LAST_12_MONTHS = 'Last 12 months'
+/** The scope line of the cards that describe today's catalog in every period. */
+export const TODAY = 'Today'
+export const FIRST_YEAR = 'First year'
+export const UNNAMED_PLACE = 'Unnamed place'
+export const MOST_PLAYED_LINE = 'Time playing your recordings of each tune'
+export const PLAYED_WITH_LINE = 'People on your recordings'
+export const PLACES_LINE = 'Where your recordings were made'
+/** The header label above the current year. */
+export const CURRENT_YEAR_RANGE = 'January 1 to today'
+/** The header label above a past year. */
+export const PAST_YEAR_RANGE = 'January to December'
+/** The time-playing tile's value for a period that ends before tracking started. */
+export const NOT_RECORDED_VALUE = '–'
+
+/** A stretch of time as `3 h 12 m`, or `42 min` under an hour. Minutes round down. */
+export function formatTimePlaying(ms: number): string {
+  const minutes = Math.floor(ms / 60_000)
+  const hours = Math.floor(minutes / 60)
+  return hours > 0 ? `${hours} h ${minutes % 60} m` : `${minutes} min`
+}
+
+/** A recording's length as `h:mm:ss`, or `m:ss` under an hour. */
+export function formatRecordingLength(ms: number): string {
+  const total = Math.round(ms / 1000)
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = String(total % 60).padStart(2, '0')
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
+    : `${minutes}:${seconds}`
+}
+
+const MONTH_LONG = new Intl.DateTimeFormat('en-US', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/** All time's header label and scope: `Since August 2024`, from the `YYYY-MM` of the oldest item. */
+export function sinceLabel(month: string): string {
+  return `Since ${MONTH_LONG.format(new Date(`${month}-01T00:00:00Z`))}`
+}
+
+/**
+ * The header label above the year. All time starts at `firstMonth`, the oldest item's
+ * `YYYY-MM`, or at `today`'s month with no data.
+ */
+export function periodHeaderLabel(
+  period: Period,
+  today: string,
+  firstMonth: string | null,
+): string {
+  if (period.kind === 'all_time') return sinceLabel(firstMonth ?? today.slice(0, 7))
+  return period.year === Number(today.slice(0, 4)) ? CURRENT_YEAR_RANGE : PAST_YEAR_RANGE
+}
+
+/** The scope a unit line ends with: `in 2026`, or `since August 2024` for All time. */
+export function periodScope(period: Period, firstMonth: string | null, today: string): string {
+  if (period.kind === 'year') return `in ${period.year}`
+  const since = sinceLabel(firstMonth ?? today.slice(0, 7))
+  return since.charAt(0).toLowerCase() + since.slice(1)
+}
+
+/** The scope of one Over time bar: `in Mar 2026` for a month, `in 2025` for a year. */
+export function seriesScope(label: string): string {
+  return `in ${label.length === 4 ? label : monthLabel(label)}`
+}
+
+/** A measure's unit, singular at one: `tunes added`, `recordings made`. */
+function measureUnit(measure: Measure, n: number): string {
+  const one = n === 1
+  switch (measure) {
+    case 'tunes_added':
+      return one ? 'tune added' : 'tunes added'
+    case 'tunes_learned':
+      return one ? 'tune learned' : 'tunes learned'
+    case 'recordings':
+      return one ? 'recording made' : 'recordings made'
+    case 'time_playing':
+      return 'playing your recordings'
+  }
+}
+
+/**
+ * The unit under a measure's value: `tunes added in 2026`, `recordings made in Mar 2026`, or
+ * `playing your recordings since August 2024`. `n` picks the singular.
+ */
+export function measureUnitLine(measure: Measure, n: number, scope: string): string {
+  return `${measureUnit(measure, n)} ${scope}`
+}
+
+/** A measure's value as a tile or headline shows it; time playing is in ms. */
+export function measureValue(measure: Measure, value: number): string {
+  return measure === 'time_playing' ? formatTimePlaying(value) : value.toLocaleString('en-US')
+}
+
+/** The selected bar's line: `tunes added in Mar 2026 · 4 in Mar 2025`. */
+export function selectedBarLine(
+  measure: Measure,
+  value: number,
+  scope: string,
+  previousValue: number,
+  previousScope: string,
+): string {
+  return `${measureUnitLine(measure, value, scope)}${SUMMARY_SEPARATOR}${measureValue(measure, previousValue)} ${previousScope}`
+}
+
+/** The dashed line's label: `Average 4 tunes added`, to one decimal place. */
+export function averageLine(measure: Measure, average: number): string {
+  if (measure === 'time_playing') {
+    return `Average ${formatTimePlaying(average)} ${measureUnit(measure, average)}`
+  }
+  const rounded = Math.round(average * 10) / 10
+  const n = rounded.toLocaleString('en-US', { maximumFractionDigits: 1 })
+  return `Average ${n} ${measureUnit(measure, rounded)}`
+}
+
+/**
+ * A tile's change from the year before: `▲ 12 vs 2025`, `▼ 3 h 10 m vs 2025`. No change reads
+ * `0 vs 2025`, with no arrow.
+ */
+export function changeLine(
+  measure: Measure,
+  value: number,
+  previous: number,
+  previousYear: number,
+): string {
+  const delta = value - previous
+  const arrow = delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : ''
+  return `${arrow}${measureValue(measure, Math.abs(delta))} vs ${previousYear}`
+}
+
+/** The time-playing tile's note for a period before tracking: `Not recorded before Oct 2026`. */
+export function notRecordedBefore(trackingStart: string): string {
+  return `Not recorded before ${monthLabel(trackingStart.slice(0, 7))}`
+}
+
+/**
+ * The period header's sentence: `In 2026 you added 48 tunes, learned 19, and made 37
+ * recordings.` `learned` is null for a musician who does not use learning.
+ */
+export function summarySentence({
+  lead,
+  added,
+  learned,
+  recordings,
+}: {
+  /** `In 2026`, or `sinceLabel` for All time. */
+  lead: string
+  added: number
+  learned: number | null
+  recordings: number
+}): string {
+  const addedPart = `added ${countTunes(added)}`
+  const madePart = `made ${countRecordings(recordings)}`
+  return learned === null
+    ? `${lead} you ${addedPart} and ${madePart}.`
+    : `${lead} you ${addedPart}, learned ${learned.toLocaleString('en-US')}, and ${madePart}.`
+}
+
+/** The Recorded highlight's value: `9 h 12 m recorded`. */
+export function recordedTotal(ms: number): string {
+  return `${formatTimePlaying(ms)} recorded`
+}
+
+/** The Activity headline: `212 days with music`. */
+export function daysWithMusic(n: number): string {
+  return count(n, 'day with music', 'days with music')
+}
+
+/** The Places headline: `7 places`. */
+export function placesHeadline(n: number): string {
+  return count(n, 'place', 'places')
+}
+
+/** The Played with headline, from the first name as written: `Ruth Adams most of all`. */
+export function playedWithHeadline(name: string): string {
+  return `${name} most of all`
+}
+
+/** The Keys headline, from the top row: `Mostly D`. */
+export function keysHeadline(value: string): string {
+  return `Mostly ${value}`
+}
+
+/** A rarity highlight's detail, from the tune's local `YYYY-MM-DD` added date: `Added Mar 2025`. */
+export function addedMonthLine(date: string): string {
+  return `Added ${monthLabel(date.slice(0, 7))}`
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const PARTS_OF_DAY: Record<PartOfDay, string> = {
+  morning: 'mornings',
+  afternoon: 'afternoons',
+  evening: 'evenings',
+  night: 'nights',
+}
+
+/** The When you play headline: `Sunday afternoons`. */
+export function busiestTimeHeadline({ weekday, part }: BusiestTime): string {
+  return `${WEEKDAYS[weekday]} ${PARTS_OF_DAY[part]}`
+}
+
+/** One When you play cell, `weekday` 0 for Monday: `Sundays, 3 pm · 2 h 40 m`. */
+export function hourCellDetail(weekday: number, hour: number, ms: number): string {
+  const clock = `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}`
+  return `${WEEKDAYS[weekday]}s, ${clock}${SUMMARY_SEPARATOR}${formatTimePlaying(ms)}`
+}
+
+/** A day as a highlight shows it: `Mar 14`, with the year only when it is not `today`'s. */
+export function dayLabel(date: string, today: string): string {
+  const format = date.slice(0, 4) === today.slice(0, 4) ? DAY_THIS_YEAR : DAY_OTHER_YEAR
+  return format.format(new Date(`${date}T00:00:00Z`))
+}
+
+/** The time-playing part of a day: `42 min playing recordings`. */
+export function playingRecordingsPart(ms: number): string {
+  return `${formatTimePlaying(ms)} playing recordings`
+}
+
+/**
+ * An Activity day's nonzero parts: `42 min playing recordings`, `1 recording made`, and so on.
+ * The Busiest day highlight uses them as its detail when the day holds no time playing.
+ */
+export function activityDayParts(day: ActivityDay): string[] {
+  return [
+    day.playing_ms > 0 ? playingRecordingsPart(day.playing_ms) : null,
+    day.scan_views > 0 ? count(day.scan_views, 'scan viewed', 'scans viewed') : null,
+    day.recordings > 0 ? count(day.recordings, 'recording made', 'recordings made') : null,
+    day.tunes_added > 0 ? count(day.tunes_added, 'tune added', 'tunes added') : null,
+    day.status_changes > 0 ? count(day.status_changes, 'status change', 'status changes') : null,
+  ].filter((part) => part !== null)
+}
+
+const WEEKDAY_DAY_THIS_YEAR = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+const WEEKDAY_DAY_OTHER_YEAR = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/**
+ * An Activity day's detail, with the year only when it is not `today`'s: `Sun, Mar 14 · 42 min
+ * playing recordings · 1 recording made · 2 tunes added`.
+ */
+export function activityDayDetail(day: ActivityDay, today: string): string {
+  const format =
+    day.date.slice(0, 4) === today.slice(0, 4) ? WEEKDAY_DAY_THIS_YEAR : WEEKDAY_DAY_OTHER_YEAR
+  return [format.format(new Date(`${day.date}T00:00:00Z`)), ...activityDayParts(day)].join(
+    SUMMARY_SEPARATOR,
+  )
 }

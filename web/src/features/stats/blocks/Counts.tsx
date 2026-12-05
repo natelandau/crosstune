@@ -2,7 +2,7 @@
 import { Button as AriaButton } from 'react-aria-components'
 import { STATUSES, type TuneStatus } from '../../../api/vocabulary'
 import { STATUS_LABELS } from '../../../constants'
-import { archivedLine, COUNTS_HEADER, countsLine, TUNES_LABEL, valueLabel } from '../copy'
+import { archivedLine, CATALOG_HEADER, countsLine, TUNES_LABEL, valueLabel } from '../copy'
 import type { Counts as CountsData } from '../types'
 import { PageSection } from '../../../ui/PageSection'
 import { ErrorLine } from '../../../ui/ErrorLine'
@@ -29,7 +29,7 @@ export function Counts({
     want_to_learn: counts.want_to_learn,
   }
   return (
-    <PageSection title={COUNTS_HEADER}>
+    <PageSection title={CATALOG_HEADER}>
       <p className="flex items-baseline gap-2">
         <span className="t-page-title t-num">{counts.tunes.toLocaleString('en-US')}</span>
         <span className="t-body text-secondary">{TUNES_LABEL}</span>

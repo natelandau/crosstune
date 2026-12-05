@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { COUNTS_HEADER, STATS_TITLE } from './copy'
+import { CATALOG_HEADER, STATS_TITLE } from './copy'
 import { useStatsScreen } from './useStatsScreen'
 import { destination } from '../../layout/destinations'
 import { useDestination } from '../../layout/useDestination'
@@ -48,8 +48,8 @@ export function StatsPage({ now }: { now?: Date }) {
           <>
             <Counts
               counts={view.stats.counts}
-              onStatus={(status) => filter({ status }, COUNTS_HEADER)}
-              error={filterError(COUNTS_HEADER)}
+              onStatus={(status) => filter({ status }, CATALOG_HEADER)}
+              error={filterError(CATALOG_HEADER)}
             />
             <Recorded
               recorded={view.stats.recorded}

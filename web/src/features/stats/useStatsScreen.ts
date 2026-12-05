@@ -1,8 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useDb } from '../../db/DbProvider'
+import { localTimeZone } from '../../text/localDate'
 import { DEFAULT_FILTERS, type CatalogFilters } from '../catalog/filters'
 import { writeSearchQuery } from '../../ui/searchSession'
 import { useCatalogFilters } from '../catalog/useCatalogFilters'
+import { localDate } from './calendar'
+import { computePeriodStats, computeStatsOverview } from './periodStats'
+import type { Measure, Period, PeriodStats, StatsOverview } from './types'
 import { useStats, type StatsView } from './useStats'
 
 export interface StatsScreenOptions {
@@ -13,6 +17,27 @@ export interface StatsScreenOptions {
 
 export interface StatsScreen {
   view: StatsView | undefined
+  /** The years and boundaries every period shares; undefined until the rows have been read. */
+  overview: StatsOverview | undefined
+  period: Period
+  /** The shown period's stats; undefined until the rows have been read. */
+  periodStats: PeriodStats | undefined
+  /** Steps to the next or previous year with data. Does nothing at either end or in All time. */
+  stepYear(delta: -1 | 1): void
+  /** Enters All time, or leaves it for the year shown before it. */
+  toggleAllTime(): void
+  /** The measure Over time shows. */
+  measure: Measure
+  selectMeasure(measure: Measure): void
+  /** The day selected in Activity, `YYYY-MM-DD`, or null. */
+  selectedDate: string | null
+  /**
+   * Selects a day, or clears the selection with null. In All time, a date outside the activity
+   * range first switches the period to that date's year, so the day is on the grid.
+   */
+  selectDate(date: string | null): void
+  /** Selects the Busiest day highlight's date. In All time it always switches to that year first. */
+  selectBusiestDay(date: string): void
   /**
    * Opens the catalog showing exactly the tunes a value counted. When the filter cannot be
    * saved the catalog stays closed and `filterError(header)` reports it under `header`, the
@@ -23,7 +48,19 @@ export interface StatsScreen {
   filterError(header: string): string | null
 }
 
-/** The stats page's data and its catalog tap-through. */
+const ALL_TIME_KEY = 'all_time'
+
+/** The year a period shows, kept while All time is on so leaving it returns there. */
+interface PeriodState {
+  year: number
+  allTime: boolean
+}
+
+function yearOfDate(date: string): number {
+  return Number(date.slice(0, 4))
+}
+
+/** The stats page's data, its period and selections, and its catalog tap-through. */
 export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsScreen {
   const db = useDb()
   const [opened] = useState(() => now ?? new Date())
@@ -32,6 +69,58 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
   // The header whose write failed, set only once it has, so a later tap elsewhere never carries
   // the message over before its own write settles. A write that succeeds clears the error.
   const [failed, setFailed] = useState<string | null>(null)
+  // The same local date `useStats` computes the stats for, so the page opens on today's year.
+  const [periodState, setPeriodState] = useState<PeriodState>(() => ({
+    year: yearOfDate(localDate(opened.toISOString(), localTimeZone())),
+    allTime: false,
+  }))
+  const [measure, setMeasure] = useState<Measure>('tunes_added')
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+
+  const input = view?.input
+  const overview = useMemo(() => input && computeStatsOverview(input), [input])
+  // One entry per period shown, so stepping back to a year does not compute it again. A new
+  // input means the rows changed, which starts an empty cache.
+  const periodCache = useMemo(() => (input ? new Map<string, PeriodStats>() : undefined), [input])
+
+  const period: Period = periodState.allTime
+    ? { kind: 'all_time' }
+    : { kind: 'year', year: periodState.year }
+  const cacheKey = period.kind === 'all_time' ? ALL_TIME_KEY : String(period.year)
+  let periodStats = periodCache?.get(cacheKey)
+  if (input && periodCache && !periodStats) {
+    periodStats = computePeriodStats(input, period)
+    periodCache.set(cacheKey, periodStats)
+  }
+
+  const showYear = (year: number) => setPeriodState({ year, allTime: false })
+
+  const stepYear = (delta: -1 | 1) => {
+    if (!overview || periodState.allTime) return
+    const index = overview.years.indexOf(periodState.year)
+    const next = index === -1 ? undefined : overview.years[index + delta]
+    if (next === undefined) return
+    showYear(next)
+    setSelectedDate(null)
+  }
+
+  const toggleAllTime = () => {
+    setPeriodState((state) => ({ ...state, allTime: !state.allTime }))
+    setSelectedDate(null)
+  }
+
+  const selectDate = (date: string | null) => {
+    const activity = periodStats?.activity
+    const outsideActivity =
+      date !== null && activity !== undefined && (date < activity.start || date > activity.end)
+    if (periodState.allTime && outsideActivity) showYear(yearOfDate(date))
+    setSelectedDate(date)
+  }
+
+  const selectBusiestDay = (date: string) => {
+    if (periodState.allTime) showYear(yearOfDate(date))
+    setSelectedDate(date)
+  }
 
   // Every other filter and the search are cleared, so the catalog shows exactly the tunes the
   // value counted.
@@ -48,6 +137,16 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
 
   return {
     view,
+    overview,
+    period,
+    periodStats,
+    stepYear,
+    toggleAllTime,
+    measure,
+    selectMeasure: setMeasure,
+    selectedDate,
+    selectDate,
+    selectBusiestDay,
     filterCatalog,
     filterError: (header) => (failed === header ? error : null),
   }

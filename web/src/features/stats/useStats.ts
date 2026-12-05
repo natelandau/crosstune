@@ -9,10 +9,12 @@ import { useSyncEngine } from '../../sync/SyncProvider'
 import { localTimeZone } from '../../text/localDate'
 import { localDate } from './calendar'
 import { computeStats } from './computeStats'
-import type { Stats } from './types'
+import type { Stats, StatsInput } from './types'
 
 export interface StatsView {
   stats: Stats
+  /** The rows the stats were computed from, for computing one period of the page at a time. */
+  input: StatsInput
   /** The local date the stats were computed for, `YYYY-MM-DD`. */
   today: string
   /** Every tune's title, deleted ones included, for the lines that name a tune. */
@@ -88,7 +90,7 @@ export function useStats(
   return useMemo(() => {
     if (!rows) return undefined
     const played = new Set(storedInstruments(rows.settings) ?? [])
-    const stats = computeStats({
+    const input: StatsInput = {
       today,
       time_zone: timeZone,
       instruments: INSTRUMENTS.filter((instrument) => played.has(instrument)),
@@ -107,7 +109,8 @@ export function useStats(
       practice_sessions: rows.sessions,
       status_changes: rows.changes,
       places: rows.places,
-    })
+    }
+    const stats = computeStats(input)
     const tuneTitles = new Map(rows.tunes.map((tune) => [tune.id, tune.title]))
     const recordingTitles = new Map(
       rows.recordings.map((recording) => [
@@ -117,6 +120,6 @@ export function useStats(
           null,
       ]),
     )
-    return { stats, today, tuneTitles, recordingTitles }
+    return { stats, input, today, tuneTitles, recordingTitles }
   }, [rows, today, timeZone])
 }

@@ -9,7 +9,7 @@ import { DEFAULT_FILTERS, FACET_LABELS, META_CATALOG_FILTERS } from '../catalog/
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import {
   ACTIVITY_HEADER,
-  COUNTS_HEADER,
+  CATALOG_HEADER,
   dayDetail,
   keyCellLabel,
   keyModeCellLabel,
@@ -61,7 +61,7 @@ async function mount(path: string, frame = PHONE, seed?: (db: CrosstuneDb) => Pr
   return { ...app, db }
 }
 
-const counts = () => page.getByRole('region', { name: COUNTS_HEADER })
+const counts = () => page.getByRole('region', { name: CATALOG_HEADER })
 
 it('shows the tune total and the status split with each count', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
