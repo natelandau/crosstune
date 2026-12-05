@@ -26,6 +26,7 @@ from crosstune.db.base import utc_now
 from crosstune.db.locks import lock_user
 from crosstune.main import create_app
 from crosstune.models import User
+from crosstune.places.maps import MAPS_URL
 from crosstune.sync.rules import settings_id
 from crosstune.vocabulary import GrantEnvironment, GrantKind, GrantPeriod, GrantSource
 
@@ -34,6 +35,16 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sqlalchemy.ext.asyncio import AsyncEngine
+
+
+MAPS_TOKEN_URL = f"{MAPS_URL}/v1/token"
+MAPS_SEARCH_URL = f"{MAPS_URL}/v1/searchAutocomplete"
+MAPS_REVERSE_URL = f"{MAPS_URL}/v1/reverseGeocode"
+# One Apple Maps search result, as `searchAutocomplete` answers it.
+GALAX_SEARCH_HIT = {
+    "displayLines": ["Galax, VA", "United States"],
+    "location": {"latitude": 36.66123456, "longitude": -80.92391234},
+}
 
 
 def ec_pem(key: ec.EllipticCurvePrivateKey | None = None) -> str:

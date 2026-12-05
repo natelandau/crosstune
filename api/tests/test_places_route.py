@@ -18,7 +18,13 @@ from sqlalchemy import update
 
 from crosstune.models.user import User
 from crosstune.places.maps import MAPS_URL, AppleMaps
-from tests.helpers import ec_pem
+from tests.helpers import (
+    GALAX_SEARCH_HIT,
+    MAPS_REVERSE_URL,
+    MAPS_SEARCH_URL,
+    MAPS_TOKEN_URL,
+    ec_pem,
+)
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -28,9 +34,6 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.anyio
 
 URL = "/v1/places/search"
-TOKEN_URL = f"{MAPS_URL}/v1/token"
-SEARCH_URL = f"{MAPS_URL}/v1/searchAutocomplete"
-REVERSE_URL = f"{MAPS_URL}/v1/reverseGeocode"
 E_23RD = {
     "name": "158 E 23rd St",
     "country": "United States",
@@ -42,22 +45,6 @@ E_23RD = {
     },
     "formattedAddressLines": ["158 E 23rd St", "New York, NY 10010", "United States"],
 }
-GALAX = {
-    "displayLines": ["Galax, VA", "United States"],
-    "location": {"latitude": 36.66123456, "longitude": -80.92391234},
-}
-
-
-@pytest.fixture
-def maps(app: FastAPI, mock_http: MockHttp) -> AppleMaps:
-    maps = AppleMaps(team_id="TEAM123456", key_id="KEY1234567", private_key=ec_pem())
-    app.state.maps = maps
-    mock_http.add(
-        TOKEN_URL,
-        httpx2.Response(200, json={"accessToken": "maps-access", "expiresInSeconds": 1800}),
-    )
-    mock_http.add(SEARCH_URL, httpx2.Response(200, json={"results": [GALAX]}))
-    return maps
 
 
 @pytest.mark.usefixtures("maps")
@@ -83,10 +70,10 @@ async def test_search_returns_places(client, auth_headers) -> None:
 @pytest.mark.usefixtures("maps")
 async def test_search_returns_a_venue_as_picked(client, auth_headers, mock_http) -> None:
     venue = {
-        **GALAX,
+        **GALAX_SEARCH_HIT,
         "displayLines": ["Rex Theater", "113 E Grayson St, Galax, VA  24333, United States"],
     }
-    mock_http.add(SEARCH_URL, httpx2.Response(200, json={"results": [venue]}))
+    mock_http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [venue]}))
 
     response = await client.get(URL, params={"q": "rex"}, headers=auth_headers("user_123"))
 
@@ -102,8 +89,11 @@ async def test_search_returns_a_venue_as_picked(client, auth_headers, mock_http)
 async def test_search_returns_a_street_address_with_no_address_line(
     client, auth_headers, mock_http
 ) -> None:
-    street = {**GALAX, "displayLines": ["113 E Grayson St", "Galax, VA  24333, United States"]}
-    mock_http.add(SEARCH_URL, httpx2.Response(200, json={"results": [street]}))
+    street = {
+        **GALAX_SEARCH_HIT,
+        "displayLines": ["113 E Grayson St", "Galax, VA  24333, United States"],
+    }
+    mock_http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [street]}))
 
     response = await client.get(URL, params={"q": "113 e"}, headers=auth_headers("user_123"))
 
@@ -126,7 +116,7 @@ async def test_search_leans_toward_the_account_country(
 
     second = await client.get(URL, params={"q": "galax"}, headers=headers)
 
-    searches = [call for call in mock_http.calls if str(call.url).startswith(SEARCH_URL)]
+    searches = [call for call in mock_http.calls if str(call.url).startswith(MAPS_SEARCH_URL)]
     assert "searchLocation" not in searches[0].url.params
     assert searches[1].url.params["searchLocation"] == "39.54,-97.48"
     assert "limitToCountries" not in searches[1].url.params
@@ -152,7 +142,7 @@ async def _set_country(client, auth_headers, verify_session, country: str) -> No
 
 
 def _searches(mock_http: MockHttp) -> list[httpx2.Request]:
-    return [call for call in mock_http.calls if str(call.url).startswith(SEARCH_URL)]
+    return [call for call in mock_http.calls if str(call.url).startswith(MAPS_SEARCH_URL)]
 
 
 @pytest.mark.usefixtures("maps")
@@ -207,10 +197,10 @@ async def test_search_with_a_point_still_drops_the_home_country_name(
 ) -> None:
     await _set_country(client, auth_headers, verify_session, "US")
     venue = {
-        **GALAX,
+        **GALAX_SEARCH_HIT,
         "displayLines": ["Rex Theater", "113 E Grayson St, Galax, VA  24333, United States"],
     }
-    mock_http.add(SEARCH_URL, httpx2.Response(200, json={"results": [venue]}))
+    mock_http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [venue]}))
 
     response = await client.get(
         URL,
@@ -258,7 +248,7 @@ async def test_search_rate_limit(app, client, auth_headers) -> None:
 
 @pytest.mark.usefixtures("maps")
 async def test_busy_maps_answers_429_with_its_retry_after(client, auth_headers, mock_http) -> None:
-    mock_http.add(SEARCH_URL, httpx2.Response(429, headers={"Retry-After": "17"}))
+    mock_http.add(MAPS_SEARCH_URL, httpx2.Response(429, headers={"Retry-After": "17"}))
 
     response = await client.get(URL, params={"q": "galax"}, headers=auth_headers("user_123"))
 
@@ -268,7 +258,7 @@ async def test_busy_maps_answers_429_with_its_retry_after(client, auth_headers, 
 
 @pytest.mark.usefixtures("maps")
 async def test_failing_maps_is_unavailable(client, auth_headers, mock_http) -> None:
-    mock_http.add(SEARCH_URL, httpx2.Response(500))
+    mock_http.add(MAPS_SEARCH_URL, httpx2.Response(500))
 
     response = await client.get(URL, params={"q": "galax"}, headers=auth_headers("user_123"))
 
@@ -631,7 +621,7 @@ POINT = {"lat": 40.7399, "lon": -73.9853}
 
 @pytest.mark.usefixtures("maps")
 async def test_reverse_names_a_point_by_its_street_address(client, auth_headers, mock_http) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -648,7 +638,7 @@ async def test_reverse_names_a_point_by_its_street_address(client, auth_headers,
 async def test_reverse_and_search_accept_coordinates_on_the_edges(
     client, auth_headers, mock_http, edge
 ) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
     headers = auth_headers("user_123")
 
     reverse = await client.get(REVERSE, params=edge, headers=headers)
@@ -660,7 +650,7 @@ async def test_reverse_and_search_accept_coordinates_on_the_edges(
 
 @pytest.mark.usefixtures("maps")
 async def test_reverse_with_no_result_is_404(client, auth_headers, mock_http) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": []}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": []}))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -676,7 +666,7 @@ async def test_reverse_names_a_point_with_only_an_address_by_its_address(
         "countryCode": "US",
         "formattedAddressLines": ["Mile Marker 12", "Coconino County, AZ", "United States"],
     }
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [lines]}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [lines]}))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -690,7 +680,9 @@ async def test_reverse_names_a_point_with_only_an_address_by_its_address(
 
 @pytest.mark.usefixtures("maps")
 async def test_reverse_with_no_name_and_no_address_is_404(client, auth_headers, mock_http) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [{"country": "Nowhere"}]}))
+    mock_http.add(
+        MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [{"country": "Nowhere"}]})
+    )
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -701,7 +693,7 @@ async def test_reverse_with_no_name_and_no_address_is_404(client, auth_headers, 
 async def test_reverse_answers_429_with_busy_maps_retry_after(
     client, auth_headers, mock_http
 ) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(429, headers={"Retry-After": "17"}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(429, headers={"Retry-After": "17"}))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -711,7 +703,7 @@ async def test_reverse_answers_429_with_busy_maps_retry_after(
 
 @pytest.mark.usefixtures("maps")
 async def test_reverse_with_failing_maps_is_503(client, auth_headers, mock_http) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(500))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(500))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -720,7 +712,7 @@ async def test_reverse_with_failing_maps_is_503(client, auth_headers, mock_http)
 
 @pytest.mark.usefixtures("maps")
 async def test_reverse_shares_the_place_search_limit(app, client, auth_headers, mock_http) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
     headers = auth_headers("user_123")
     limit = app.state.settings.place_searches_per_minute
 
@@ -758,7 +750,7 @@ async def test_reverse_leaves_the_account_country_out_of_the_address(
         },
         "formattedAddressLines": ["Hauptstrasse 5", "10115 Berlin", "Germany"],
     }
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [berlin]}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [berlin]}))
 
     response = await client.get(REVERSE, params=POINT, headers=auth_headers("user_123"))
 
@@ -787,7 +779,7 @@ def _apple_lookups(mock_http: MockHttp) -> int:
     return sum(
         1
         for call in mock_http.calls
-        if str(call.url).startswith(MAPS_URL) and not str(call.url).startswith(TOKEN_URL)
+        if str(call.url).startswith(MAPS_URL) and not str(call.url).startswith(MAPS_TOKEN_URL)
     )
 
 
@@ -803,7 +795,7 @@ async def test_an_account_past_its_daily_budget_is_refused_until_midnight(  # no
     setting: str,
     refusal: int,
 ) -> None:
-    mock_http.add(REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
+    mock_http.add(MAPS_REVERSE_URL, httpx2.Response(200, json={"results": [E_23RD]}))
     _daily(app, **{setting: 2})
     headers = auth_headers("user_123")
 

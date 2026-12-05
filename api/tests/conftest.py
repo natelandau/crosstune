@@ -33,6 +33,7 @@ from crosstune.geo import NoCountryReader
 from crosstune.http import public_only_client
 from crosstune.main import create_app
 from crosstune.ops import local_storage
+from crosstune.places.maps import AppleMaps
 from tests import fake_media as fake_media_module
 from tests.fakes import (
     FakeAnalyticsPersons,
@@ -46,11 +47,15 @@ from tests.fakes import (
 )
 from tests.helpers import (
     DRIFT_RATIO,
+    GALAX_SEARCH_HIT,
     GAPPED_WEBM_GAP_AT_S,
     GAPPED_WEBM_GAP_MS,
     LONG_STALL_GAP_MS,
+    MAPS_SEARCH_URL,
+    MAPS_TOKEN_URL,
     STEPPED_BACK_MS,
     WEBM_START_OFFSET_S,
+    ec_pem,
     give_premium,
 )
 
@@ -401,6 +406,15 @@ async def _drop_dead_runs(conn: asyncpg.Connection) -> None:
             await conn.execute(f'drop database if exists "{row["datname"]}" with (force)')
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]):
+    """Keep the test body's report on the item, so a fixture's teardown can read whether it passed."""
+    report = yield
+    if report.when == "call":
+        item.call_report = report  # ty: ignore[unresolved-attribute]
+    return report
+
+
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Sweep dead runs' databases once, in the controller, so no two workers race to drop one."""
     if hasattr(session.config, "workerinput"):
@@ -702,6 +716,19 @@ def app(settings: Settings, engine, mock_http: MockHttp, object_store: FakeObjec
     app.state.object_store = object_store
     app.state.geo = NoCountryReader()
     return app
+
+
+@pytest.fixture
+def maps(app: FastAPI, mock_http: MockHttp) -> AppleMaps:
+    """Apple Maps with signing keys, answering token and search requests from canned responses."""
+    maps = AppleMaps(team_id="TEAM123456", key_id="KEY1234567", private_key=ec_pem())
+    app.state.maps = maps
+    mock_http.add(
+        MAPS_TOKEN_URL,
+        httpx2.Response(200, json={"accessToken": "maps-access", "expiresInSeconds": 1800}),
+    )
+    mock_http.add(MAPS_SEARCH_URL, httpx2.Response(200, json={"results": [GALAX_SEARCH_HIT]}))
+    return maps
 
 
 @pytest.fixture
