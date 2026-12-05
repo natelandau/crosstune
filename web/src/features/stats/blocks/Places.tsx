@@ -1,6 +1,11 @@
 import { MapPin } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { animate, useReducedMotionConfig, type AnimationPlaybackControls } from 'motion/react'
+import {
+  animate,
+  useMotionValueEvent,
+  useReducedMotionConfig,
+  type AnimationPlaybackControls,
+} from 'motion/react'
 import type { MapKit, MapKitMap } from '../../../platform/mapkit'
 import { MapMessage, useStillMap } from '../../../ui/LocationMap'
 import {
@@ -197,7 +202,7 @@ function PlacesMap({
   const pins = useRef(new Map<string, Pin>())
   const drawIn = useCardDrawIn()
   const reduceMotion = useReducedMotionConfig() ?? false
-  const pinMotionRef = useLatest({ drawIn, reduceMotion })
+  const reduceMotionRef = useLatest(reduceMotion)
   const onToggleRef = useLatest(onToggle)
 
   // New places move the pins rather than drawing a new map.
@@ -209,7 +214,11 @@ function PlacesMap({
       const before = new Map(placed)
       placed.clear()
       const unpin = pinPlaces(mapkit, shown, places, (key) => onToggleRef.current(key), placed)
-      const animations = animatePins(placed, { ...pinMotionRef.current, before })
+      const animations = animatePins(placed, {
+        drawIn: drawIn.get(),
+        reduceMotion: reduceMotionRef.current,
+        before,
+      })
       return () => {
         for (const animation of animations) animation.stop()
         try {
@@ -221,13 +230,13 @@ function PlacesMap({
     } catch {
       fail()
     }
-  }, [mapkit, scheme, failed, places, map, fail, pinMotionRef, onToggleRef])
+  }, [mapkit, scheme, failed, places, map, fail, drawIn, reduceMotionRef, onToggleRef])
 
-  useEffect(() => {
+  useMotionValueEvent(drawIn, 'change', (progress) => {
     for (const { face } of pins.current.values()) {
-      face.style.transform = drawIn < 1 ? `scale(${drawIn})` : ''
+      face.style.transform = progress < 1 ? `scale(${progress})` : ''
     }
-  }, [drawIn])
+  })
 
   useEffect(() => markSelectedPin(pins.current, selectedKey), [selectedKey, places, mapkit, scheme])
 

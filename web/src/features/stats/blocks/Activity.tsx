@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react'
-import { useId, useMemo, type ReactNode } from 'react'
+import { memo, useId, useMemo, type ReactNode } from 'react'
 import { useFrame } from '../../../platform/frame'
 import { addDays, addMonths, daysSinceEpoch, monthEnd, monthsBetween, weekday } from '../calendar'
 import {
@@ -35,6 +35,14 @@ function cellClass(level: Level, selected: boolean, after: boolean): string {
   return `aspect-square rounded-[2px] ${HEAT_FILLS[level]} ${heatEdge(level, selected)} ${after ? 'opacity-40' : ''}`
 }
 
+/** The calendar's span: its 12 months, every day in them, and those days by month. */
+interface CalendarSpan {
+  months: readonly string[]
+  days: readonly CalendarDay[]
+  daysByMonth: ReadonlyMap<string, readonly CalendarDay[]>
+  byDate: ReadonlyMap<string, ActivityDay>
+}
+
 /**
  * The Activity card: the period's days with music, shaded by weight in the heatmap ramp, as 12
  * month calendars on a phone and one year grid on wider frames. In All time it covers the last
@@ -55,25 +63,27 @@ export function Activity({
   onSelectDate: (date: string) => void
 }) {
   const calendars = useFrame() === 'phone'
-  const idPrefix = useId()
   const { start, end } = activity
 
-  const span = useMemo(() => {
+  const span = useMemo((): CalendarSpan => {
     const byDate = new Map(activity.days.map((day) => [day.date, day]))
     const first = start.slice(0, 7)
     const months = monthsBetween(first, addMonths(first, 11))
     const last = monthEnd(months[months.length - 1]!)
     const days: CalendarDay[] = []
+    const daysByMonth = new Map<string, CalendarDay[]>(months.map((month) => [month, []]))
     for (let date = `${first}-01`; date <= last; date = addDays(date, 1)) {
       const day = byDate.get(date)
-      days.push({
+      const entry = {
         date,
         day,
         after: date > end,
         label: day ? activityDayDetail(day, today) : '',
-      })
+      }
+      days.push(entry)
+      daysByMonth.get(date.slice(0, 7))?.push(entry)
     }
-    return { months, days, byDate }
+    return { months, days, daysByMonth, byDate }
   }, [activity.days, start, end, today])
 
   // The cursor walks the period's days, start through end, apart from the calendar's span.
@@ -98,18 +108,6 @@ export function Activity({
     indexOf,
   )
   const shown = hovered ?? selectedDate
-  const cell = (entry: CalendarDay) => (
-    <div
-      key={entry.date}
-      data-cell={entry.date}
-      role={entry.day ? 'img' : undefined}
-      aria-label={entry.day ? entry.label : undefined}
-      aria-hidden={entry.day ? undefined : true}
-      className={cellClass(entry.day?.level ?? 0, entry.date === selectedDate, entry.after)}
-    />
-  )
-  const blanks = (count: number, key: string) =>
-    Array.from({ length: count }, (_, index) => <div key={`${key}-${index}`} aria-hidden />)
 
   return (
     <StatsCard
@@ -132,41 +130,73 @@ export function Activity({
         className="rounded-(--radius-item)"
         {...gridProps}
       >
-        {calendars ? (
-          <div className="grid grid-cols-3 gap-x-3 gap-y-3.5">
-            {span.months.map((month) => {
-              const days = span.days.filter((entry) => entry.date.startsWith(month))
-              const labelId = `${idPrefix}-${month}`
-              return (
-                <div key={month} role="group" aria-labelledby={labelId}>
-                  <span id={labelId} className="t-caption text-secondary block pb-1">
-                    {monthLabel(month)}
-                  </span>
-                  <div className="grid grid-cols-7 gap-0.5">
-                    {blanks(weekday(`${month}-01`), month)}
-                    {days.map(cell)}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : (
-          <YearGrid days={span.days} cell={cell} blanks={blanks} />
-        )}
+        <ActivityGrid span={span} calendars={calendars} selectedDate={selectedDate} />
       </div>
     </StatsCard>
   )
 }
 
+function Cell({ entry, selected }: { entry: CalendarDay; selected: boolean }) {
+  return (
+    <div
+      data-cell={entry.date}
+      role={entry.day ? 'img' : undefined}
+      aria-label={entry.day ? entry.label : undefined}
+      aria-hidden={entry.day ? undefined : true}
+      className={cellClass(entry.day?.level ?? 0, selected, entry.after)}
+    />
+  )
+}
+
+function blanks(count: number, key: string): ReactNode[] {
+  return Array.from({ length: count }, (_, index) => <div key={`${key}-${index}`} aria-hidden />)
+}
+
+/**
+ * The calendar's cells, apart from the card, so a hover redraws only the line under the
+ * headline and never the year of cells.
+ */
+const ActivityGrid = memo(function ActivityGrid({
+  span,
+  calendars,
+  selectedDate,
+}: {
+  span: CalendarSpan
+  calendars: boolean
+  selectedDate: string | null
+}) {
+  const idPrefix = useId()
+  const cell = (entry: CalendarDay) => (
+    <Cell key={entry.date} entry={entry} selected={entry.date === selectedDate} />
+  )
+  if (!calendars) return <YearGrid days={span.days} cell={cell} />
+  return (
+    <div className="grid grid-cols-3 gap-x-3 gap-y-3.5">
+      {span.months.map((month) => {
+        const labelId = `${idPrefix}-${month}`
+        return (
+          <div key={month} role="group" aria-labelledby={labelId}>
+            <span id={labelId} className="t-caption text-secondary block pb-1">
+              {monthLabel(month)}
+            </span>
+            <div className="grid grid-cols-7 gap-0.5">
+              {blanks(weekday(`${month}-01`), month)}
+              {span.daysByMonth.get(month)?.map(cell)}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+})
+
 /** A column per week from Sunday, with the short month over the week that holds its 1st. */
 function YearGrid({
   days,
   cell,
-  blanks,
 }: {
   days: readonly CalendarDay[]
   cell: (entry: CalendarDay) => ReactNode
-  blanks: (count: number, key: string) => ReactNode[]
 }) {
   const lead = weekday(days[0]!.date)
   const columns = [...Array.from({ length: lead }, () => ({ date: '' })), ...days]

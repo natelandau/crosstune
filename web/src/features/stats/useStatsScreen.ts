@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { useDb } from '../../db/DbProvider'
 import { DEFAULT_FILTERS, type CatalogFilters } from '../catalog/filters'
 import { writeSearchQuery } from '../../ui/searchSession'
@@ -111,9 +111,13 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     [prepared],
   )
 
-  const period: Period = periodState.allTime
-    ? { kind: 'all_time' }
-    : { kind: 'year', year: periodState.year }
+  // The page shows the period a step behind the arrows while its stats compute, so stepping
+  // through years never blocks a press. The steps themselves read the latest period.
+  const shownPeriod = useDeferredValue(periodState)
+  const period: Period = useMemo(
+    () => (shownPeriod.allTime ? { kind: 'all_time' } : { kind: 'year', year: shownPeriod.year }),
+    [shownPeriod],
+  )
   const periodStats = prepared && periodCache && periodStatsFor(periodCache, prepared, period)
   // A measure the page no longer shows, such as Tunes learned once no tune is learned, falls back
   // to the first, so Over time never shows a measure with no chip.

@@ -1,7 +1,8 @@
 import { useRef, type ReactNode } from 'react'
+import { motion, useTransform } from 'motion/react'
 import { clamp } from '../../../math'
 import { PressableRow } from '../../../ui/PressableRow'
-import { useCardDrawIn, useFadeOnChange, useTweenedNumber } from '../useDrawIn'
+import { useDrawnValues, useFadeOnChange } from '../useDrawIn'
 
 /** What pressing a ranked row does: run a handler, or open a path in the app. */
 export type RankedRowAction = { onPress: () => void } | { to: string }
@@ -48,7 +49,8 @@ export function RankedRow({
   label,
 }: RankedRowProps) {
   const share = barShare(fraction)
-  const barLength = useTweenedNumber(share) * useCardDrawIn()
+  const drawn = useDrawnValues([share])
+  const barWidth = useTransform(() => `${(drawn.get()[0] ?? 0) * 100}%`)
   const barRef = useRef<HTMLSpanElement>(null)
   useFadeOnChange(barRef, share)
   const body = (
@@ -57,10 +59,10 @@ export function RankedRow({
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="t-body truncate">{name}</span>
         <span aria-hidden className="block h-1.5 rounded-(--radius-item)">
-          <span
+          <motion.span
             ref={barRef}
             className="block h-full rounded-(--radius-item)"
-            style={{ width: `${barLength * 100}%`, background: barColor }}
+            style={{ width: barWidth, background: barColor }}
           />
         </span>
       </span>

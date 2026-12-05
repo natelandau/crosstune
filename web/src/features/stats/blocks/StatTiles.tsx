@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import { useTransform, type MotionValue } from 'motion/react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { ToggleButton as AriaToggleButton } from 'react-aria-components'
 import {
@@ -14,7 +15,7 @@ import { monotonePath } from '../sparkline'
 import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
 import type { Measure, PeriodStats, StatsOverview } from '../types'
 import { PRESS } from '../../../ui/press'
-import { useDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
+import { useDrawIn, useFadeOnChange, useLiveAttribute, useTweenedValues } from '../useDrawIn'
 import { AnimatedNumber } from './AnimatedNumber'
 import { IconSquare } from './IconSquare'
 
@@ -107,14 +108,36 @@ function Tile({
   text: TileText
   series: readonly number[]
   selected: boolean
-  drawIn: number
+  drawIn: MotionValue<number>
   onSelect: () => void
 }) {
   const labelId = useId()
   const valueId = useId()
   const noteId = useId()
   const color = STATS_COLOR_VALUES[measure]
-  const { line, area } = monotonePath(useTweenedValues(series), SPARK_WIDTH, SPARK_HEIGHT)
+  const tweened = useTweenedValues(series)
+  const path = useTransform(() => monotonePath(tweened.get(), SPARK_WIDTH, SPARK_HEIGHT))
+  const lineRef = useRef<SVGPathElement>(null)
+  const areaRef = useRef<SVGPathElement>(null)
+  const line = useLiveAttribute(
+    lineRef,
+    'd',
+    useTransform(() => path.get().line),
+  )
+  const area = useLiveAttribute(
+    areaRef,
+    'd',
+    useTransform(() => path.get().area),
+  )
+  const growRef = useRef<SVGGElement>(null)
+  // Grows from the bottom edge as the tiles draw in.
+  const grow = useLiveAttribute(
+    growRef,
+    'transform',
+    useTransform(
+      () => `translate(0 ${SPARK_HEIGHT * (1 - drawIn.get())}) scale(1 ${drawIn.get()})`,
+    ),
+  )
   const sparkRef = useRef<SVGSVGElement>(null)
   useFadeOnChange(sparkRef, series.join(' '))
   return (
@@ -153,10 +176,14 @@ function Tile({
         preserveAspectRatio="none"
         className="block h-9 w-full overflow-visible"
       >
-        {/* Grows from the bottom edge as the tiles draw in. */}
-        <g transform={`translate(0 ${SPARK_HEIGHT * (1 - drawIn)}) scale(1 ${drawIn})`}>
-          <path d={area} style={{ fill: color, fillOpacity: 'var(--stats-area-opacity)' }} />
+        <g ref={growRef} transform={grow}>
           <path
+            ref={areaRef}
+            d={area}
+            style={{ fill: color, fillOpacity: 'var(--stats-area-opacity)' }}
+          />
+          <path
+            ref={lineRef}
             d={line}
             fill="none"
             strokeWidth={2}

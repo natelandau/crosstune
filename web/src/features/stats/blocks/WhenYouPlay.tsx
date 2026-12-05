@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react'
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import {
   busiestTimeHeadline,
   hourCellDetail,
@@ -33,8 +33,14 @@ function levelOf(ms: number, max: number): Level {
  * keys show a cell's weekday, hour, and time under the headline.
  */
 export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: BusiestTime }) {
-  const cells = hours.flat()
-  const max = Math.max(0, ...cells)
+  const { cells, max, labels } = useMemo(() => {
+    const flat = hours.flat()
+    return {
+      cells: flat,
+      max: Math.max(0, ...flat),
+      labels: flat.map((ms, index) => hourCellDetail(Math.floor(index / HOURS), index % HOURS, ms)),
+    }
+  }, [hours])
   const [selected, setSelected] = useState<number | null>(null)
   const cursor = useGridCursor(cells.length, {
     steps: rowSteps(HOURS),
@@ -43,8 +49,6 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
     chosen: selected,
     onChoose: setSelected,
   })
-  const detailOf = (index: number) =>
-    hourCellDetail(Math.floor(index / HOURS), index % HOURS, cells[index] ?? 0)
   const { hovered, gridProps } = useGridPointer(cursor, Number, (index) => index)
   const shown = hovered ?? selected
 
@@ -54,8 +58,8 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
       color="time_playing"
       title={WHEN_YOU_PLAY_HEADER}
       headline={busiestTimeHeadline(busiest)}
-      secondary={<span className="block min-h-lh">{shown === null ? '' : detailOf(shown)}</span>}
-      announcement={selected === null ? '' : detailOf(selected)}
+      secondary={<span className="block min-h-lh">{shown === null ? '' : labels[shown]}</span>}
+      announcement={selected === null ? '' : labels[selected]}
     >
       <div
         role="group"
@@ -64,33 +68,56 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
         className="flex flex-col gap-0.5 rounded-(--radius-item)"
         {...gridProps}
       >
-        {hours.map((row, weekday) => (
-          <div key={weekday} className="flex items-center gap-0.5">
-            <span aria-hidden className="t-caption text-secondary w-8 shrink-0">
-              {weekdayShortName(weekday)}
-            </span>
-            {row.map((ms, hour) => {
-              const index = weekday * HOURS + hour
-              const level = levelOf(ms, max)
-              return (
-                <div
-                  key={hour}
-                  data-cell={index}
-                  role={ms > 0 ? 'img' : undefined}
-                  aria-label={ms > 0 ? detailOf(index) : undefined}
-                  aria-hidden={ms > 0 ? undefined : true}
-                  className={`aspect-square min-w-0 flex-1 rounded-[2px] ${HEAT_FILLS[level]} ${heatEdge(level, index === selected)}`}
-                />
-              )
-            })}
-          </div>
-        ))}
-        <div aria-hidden className="t-caption text-secondary t-num flex justify-between pl-8.5">
-          {LABELED_HOURS.map((hour) => (
-            <span key={hour}>{hourLabel(hour)}</span>
-          ))}
-        </div>
+        <HourGrid hours={hours} max={max} labels={labels} selected={selected} />
       </div>
     </StatsCard>
   )
 }
+
+/**
+ * The weekday rows of hour cells and the hour labels, apart from the card, so a hover redraws
+ * only the line under the headline and never the grid.
+ */
+const HourGrid = memo(function HourGrid({
+  hours,
+  max,
+  labels,
+  selected,
+}: {
+  hours: number[][]
+  max: number
+  /** Each cell's detail, in reading order. */
+  labels: readonly string[]
+  selected: number | null
+}) {
+  return (
+    <>
+      {hours.map((row, weekday) => (
+        <div key={weekday} className="flex items-center gap-0.5">
+          <span aria-hidden className="t-caption text-secondary w-8 shrink-0">
+            {weekdayShortName(weekday)}
+          </span>
+          {row.map((ms, hour) => {
+            const index = weekday * HOURS + hour
+            const level = levelOf(ms, max)
+            return (
+              <div
+                key={hour}
+                data-cell={index}
+                role={ms > 0 ? 'img' : undefined}
+                aria-label={ms > 0 ? labels[index] : undefined}
+                aria-hidden={ms > 0 ? undefined : true}
+                className={`aspect-square min-w-0 flex-1 rounded-[2px] ${HEAT_FILLS[level]} ${heatEdge(level, index === selected)}`}
+              />
+            )
+          })}
+        </div>
+      ))}
+      <div aria-hidden className="t-caption text-secondary t-num flex justify-between pl-8.5">
+        {LABELED_HOURS.map((hour) => (
+          <span key={hour}>{hourLabel(hour)}</span>
+        ))}
+      </div>
+    </>
+  )
+})

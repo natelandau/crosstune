@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Library } from 'lucide-react'
+import { useMotionValueEvent } from 'motion/react'
 import { STATUSES, type TuneStatus } from '../../../api/vocabulary'
 import { STATUS_LABELS } from '../../../constants'
 import { ErrorLine } from '../../../ui/ErrorLine'
@@ -15,7 +16,7 @@ import {
   valueLabel,
 } from '../copy'
 import type { Counts } from '../types'
-import { useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
+import { useDrawnValues, useFadeOnChange } from '../useDrawIn'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
 
@@ -26,32 +27,57 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 /** The space between two arcs, along the ring, so each status reads as its own shape. */
 const ARC_GAP = 3
 
+/** One arc's stroke: its dash along the ring, where it starts, and whether it shows at all. */
+interface ArcStroke {
+  strokeDasharray: string
+  strokeDashoffset: number
+  visibility: 'visible' | 'hidden'
+}
+
 /**
  * One arc per status, clockwise from the top, each as long as its share of `lengths`. With more
  * than one arc, each gives up `gap` at its ends; a lone arc closes the ring.
  */
-function ringArcs(lengths: readonly number[], gap: number) {
+function ringArcs(lengths: readonly number[], gap: number): ArcStroke[] {
   let start = 0
-  return STATUSES.map((status, index) => {
+  return STATUSES.map((_, index) => {
     const length = lengths[index] ?? 0
-    const arc = { status, length: Math.max(0, length - gap), start: start + gap / 2 }
+    const shown = Math.max(0, length - gap)
+    const arc: ArcStroke = {
+      strokeDasharray: `${shown} ${CIRCUMFERENCE - shown}`,
+      strokeDashoffset: -(start + gap / 2),
+      visibility: shown > 0 ? 'visible' : 'hidden',
+    }
     start += length
     return arc
   })
 }
+
+const ARC_ATTRIBUTES = {
+  strokeDasharray: 'stroke-dasharray',
+  strokeDashoffset: 'stroke-dashoffset',
+  visibility: 'visibility',
+} as const
 
 /**
  * The ring of the three statuses with the total in its center. It sweeps clockwise from the top
  * as the card draws in, and each arc moves to its new length when the counts change.
  */
 function StatusRing({ byStatus, total }: { byStatus: Record<TuneStatus, number>; total: number }) {
-  const drawIn = useCardDrawIn()
   const ringRef = useRef<SVGSVGElement>(null)
   const shares = STATUSES.map((status) => (total > 0 ? byStatus[status] / total : 0))
   useFadeOnChange(ringRef, shares.join(' '))
-  const lengths = useTweenedValues(shares.map((share) => share * CIRCUMFERENCE)).map(
-    (length) => length * drawIn,
-  )
+  const gap = shares.filter((share) => share > 0).length > 1 ? ARC_GAP : 0
+  const lengths = useDrawnValues(shares.map((share) => share * CIRCUMFERENCE))
+  // The arcs move with no render per frame: each change writes their strokes in place.
+  useMotionValueEvent(lengths, 'change', (latest) => {
+    const circles = ringRef.current?.querySelectorAll('[data-arc]') ?? []
+    ringArcs(latest, gap).forEach((arc, index) => {
+      for (const [key, attribute] of Object.entries(ARC_ATTRIBUTES)) {
+        circles[index]?.setAttribute(attribute, String(arc[key as keyof ArcStroke]))
+      }
+    })
+  })
   return (
     <div className="relative shrink-0" style={{ width: SIZE, height: SIZE }}>
       {/* The legend says each count, so the ring would say them twice. */}
@@ -71,22 +97,19 @@ function StatusRing({ byStatus, total }: { byStatus: Record<TuneStatus, number>;
           stroke="var(--field)"
           strokeWidth={STROKE}
         />
-        {ringArcs(lengths, shares.filter((share) => share > 0).length > 1 ? ARC_GAP : 0).map(
-          ({ status, length, start }) =>
-            length > 0 && (
-              <circle
-                key={status}
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={RADIUS}
-                fill="none"
-                stroke={STATUS_COLORS[status]}
-                strokeWidth={STROKE}
-                strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}
-                strokeDashoffset={-start}
-              />
-            ),
-        )}
+        {ringArcs(lengths.get(), gap).map((arc, index) => (
+          <circle
+            key={STATUSES[index]}
+            data-arc
+            cx={SIZE / 2}
+            cy={SIZE / 2}
+            r={RADIUS}
+            fill="none"
+            stroke={STATUS_COLORS[STATUSES[index]!]}
+            strokeWidth={STROKE}
+            {...arc}
+          />
+        ))}
       </svg>
       <p className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="t-screen-title t-num">

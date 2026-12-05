@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { useMotionValueEvent } from 'motion/react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { ToggleButton as AriaToggleButton } from 'react-aria-components'
 import {
@@ -29,7 +30,7 @@ import { periodKey } from '../period'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
 import { Capsule } from '../../../ui/Capsule'
 import { useResetOnChange } from '../../../ui/useResetOnChange'
-import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
+import { DRAW_TRANSITION_CSS, useDrawnValues, useFadeOnChange } from '../useDrawIn'
 import { rowSteps, useGridCursor, useGridPointer } from '../../../ui/useGridCursor'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
@@ -255,6 +256,18 @@ export function OverTime({
   )
 }
 
+/** Sets a bar's top and height, or the average line's height, to `height` above the baseline. */
+function placeAt(element: SVGElement, height: number) {
+  const top = String(CHART_HEIGHT - height)
+  if (element.tagName === 'line') {
+    element.setAttribute('y1', top)
+    element.setAttribute('y2', top)
+    return
+  }
+  element.setAttribute('y', top)
+  element.setAttribute('height', String(height))
+}
+
 /**
  * The chart's bars and average line. They grow from the baseline as the card draws in, and move
  * to their new heights, and to a new measure's color, when the period or the measure changes.
@@ -273,7 +286,6 @@ function Bars({
   /** Names the measure and the period, for the fade that stands in for the moves. */
   measureAndPeriod: string
 }) {
-  const drawIn = useCardDrawIn()
   const svgRef = useRef<SVGSVGElement>(null)
   useFadeOnChange(svgRef, measureAndPeriod)
   const color = STATS_COLOR_VALUES[measure]
@@ -287,13 +299,20 @@ function Bars({
   const heightOf = (value: number | null) => ((value ?? 0) / max) * CHART_HEIGHT
   // Heights rather than values move, so a new measure's scale never jumps. The average leads and
   // each slot follows, so a period with more slots only adds to the end.
-  const [averageHeight = 0, ...slotHeights] = useTweenedValues([
+  const heights = useDrawnValues([
     heightOf(average),
     ...slots.flatMap((slot) => [
       heightOf(valueOf(slot.point, measure)),
       heightOf(valueOf(slot.previous, measure)),
     ]),
-  ]).map((height) => height * drawIn)
+  ])
+  // The bars move with no render per frame: each change writes their heights in place.
+  useMotionValueEvent(heights, 'change', (latest) => {
+    for (const element of svgRef.current?.querySelectorAll<SVGElement>('[data-height]') ?? []) {
+      placeAt(element, latest[Number(element.dataset.height)] ?? 0)
+    }
+  })
+  const [averageHeight = 0, ...slotHeights] = heights.get()
   const chartWidth = Math.max(1, slots.length) * SLOT_WIDTH
   return (
     <svg
@@ -312,6 +331,7 @@ function Bars({
           <g key={slot.point.label}>
             {valueOf(slot.previous, measure) !== null && (
               <rect
+                data-height={index * 2 + 2}
                 x={x + SLOT_WIDTH * 0.05}
                 width={SLOT_WIDTH * 0.9}
                 y={CHART_HEIGHT - previousHeight}
@@ -322,6 +342,7 @@ function Bars({
             )}
             {valueOf(slot.point, measure) !== null && (
               <rect
+                data-height={index * 2 + 1}
                 x={x + (SLOT_WIDTH * (1 - BAR_SHARE)) / 2}
                 width={SLOT_WIDTH * BAR_SHARE}
                 y={CHART_HEIGHT - height}
@@ -338,6 +359,7 @@ function Bars({
       })}
       {average !== null && (
         <line
+          data-height={0}
           x1={0}
           x2={chartWidth}
           y1={CHART_HEIGHT - averageHeight}
