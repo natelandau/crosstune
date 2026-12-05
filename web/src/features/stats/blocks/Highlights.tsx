@@ -20,7 +20,7 @@ import {
 } from '../copy'
 import { equivalenceText } from '../equivalences'
 import { emptyActivityDay } from '../periodStats'
-import { STATS_TINT_VALUES } from '../measures'
+import { STATS_CARD_TINT_VALUES } from '../measures'
 import type { Highlight, OnThisDay, StatsInput, StatsTune } from '../types'
 import { PressableRow } from '../../../ui/PressableRow'
 import { IconSquare } from './IconSquare'
@@ -164,7 +164,7 @@ function cardOf(
 
 function HighlightCard({ card }: { card: Card }) {
   const id = useId()
-  const tint = { background: STATS_TINT_VALUES[card.color] }
+  const tint = { background: STATS_CARD_TINT_VALUES[card.color] }
   const labelledBy = [`${id}-label`, card.value && `${id}-value`, card.detail && `${id}-detail`]
     .filter(Boolean)
     .join(' ')

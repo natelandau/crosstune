@@ -50,7 +50,7 @@ const SET_TONE = 'bg-tint font-medium text-on-tint hover:bg-tint-strong'
 const PRESSABLE = `${SHAPE} ${CAPSULE_HIT} ${PRESS} gap-1.5`
 // The ring is an inset shadow, so the outline stays free for the focus ring. The tint is an image
 // over the hover's fill, so a hovered chip keeps both.
-const CHART_CHIP = `t-caption text-primary hover:bg-tint-subtle inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${CAPSULE_HIT} ${PRESS} data-[selected]:bg-[image:linear-gradient(var(--chip-tint),var(--chip-tint))] data-[selected]:shadow-[inset_0_0_0_var(--selection-ring-width)_var(--chip-ring)]`
+const CHART_CHIP = `t-caption text-primary hover:bg-tint-subtle inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${CAPSULE_HIT} ${PRESS} data-[selected]:bg-[image:linear-gradient(var(--chip-tint),var(--chip-tint))] data-[selected]:shadow-[inset_0_0_0_var(--chip-ring-width)_var(--chip-ring)]`
 
 export function Capsule({
   label,

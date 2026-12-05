@@ -301,7 +301,7 @@ export type StatsColor =
 /** The color each stats measure draws its marks in, on a surface. */
 export const STATS_COLORS: Record<Scheme, Record<StatsColor, string>> = {
   light: {
-    tunes_added: '#CF5F2C',
+    tunes_added: '#C95A29',
     tunes_learned: PALETTE.light.statusKnown,
     recordings: '#C43D6E',
     time_playing: '#5856D6',

@@ -22,6 +22,16 @@ export const STATS_TINT_VALUES: Record<StatsColor, string> = {
   places: 'var(--stats-places-tint)',
 }
 
+/** Each data color's tint under a highlight card. */
+export const STATS_CARD_TINT_VALUES: Record<StatsColor, string> = {
+  tunes_added: 'var(--stats-tunes-added-card-tint)',
+  tunes_learned: 'var(--stats-tunes-learned-card-tint)',
+  recordings: 'var(--stats-recordings-card-tint)',
+  time_playing: 'var(--stats-time-playing-card-tint)',
+  people: 'var(--stats-people-card-tint)',
+  places: 'var(--stats-places-card-tint)',
+}
+
 /** The icon each measure carries into its tile, its chip, and the Over time card. */
 export const MEASURE_ICONS: Record<Measure, LucideIcon> = {
   tunes_added: Music,
