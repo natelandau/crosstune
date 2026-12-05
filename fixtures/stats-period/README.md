@@ -35,6 +35,9 @@ Rules the cases pin where the spec leaves a choice:
 
 - Every date is the local date in `time_zone`. An instant near midnight
   counts on the local day it falls on, not its UTC day.
+- An item of any kind dated after `today` counts nowhere: in no year,
+  `first_month`, `tracking_start`, period, series, activity day, or
+  highlight. A device with a wrong clock can save one.
 - The years are those of live catalog entries' `created_at` and learned
   dates, live recordings' `recorded_at`, counted play events, and
   practice sessions, oldest first, plus the year of `today`. A year with
@@ -132,8 +135,7 @@ Rules the cases pin where the spec leaves a choice:
   trimmed length more than 0, and is absent when no tune has one. The
   day number of `today` picks among the entries that fit the total.
   With no entry that fits, the equivalence is null.
-- All time ends today, as every other measure does. A recording dated
-  after today is in no period.
+- All time ends today, as every other measure does.
 - A recording's players field splits into names at commas, semicolons,
   and line breaks, and at `and`, `&`, `+`, or `/` with whitespace on both
   sides. The start and end of each part count as whitespace, so a joiner

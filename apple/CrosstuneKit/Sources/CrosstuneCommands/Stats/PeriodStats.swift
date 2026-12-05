@@ -237,13 +237,15 @@ private func emptyActivityDay(_ date: String) -> PeriodStats.ActivityDay {
 /// of one read of the rows computes from the result.
 public func prepareStatsInput(_ input: StatsInput) -> PreparedStatsInput {
     let calendar = zonedCalendar(input)
+    // A device with a wrong clock can date an item after today, which then counts nowhere.
+    func notAfterToday(_ date: String) -> Bool { !precedes(input.today, date) }
     let entries = catalogEntries(input)
     let learned = learnedDates(input, calendar: calendar)
-    let events = localPlayingEvents(input, calendar: calendar)
-    let recordings = localRecordings(input, calendar: calendar)
+    let events = localPlayingEvents(input, calendar: calendar).filter { notAfterToday($0.local.date) }
+    let recordings = localRecordings(input, calendar: calendar).filter { notAfterToday($0.local.date) }
     let items = DatedItems(
-        tunesAdded: entries.compactMap { localDate($0.userTune.createdAt, in: calendar) },
-        tunesLearned: entries.compactMap { learned[TextKey($0.userTune.id)] },
+        tunesAdded: entries.compactMap { localDate($0.userTune.createdAt, in: calendar) }.filter(notAfterToday),
+        tunesLearned: entries.compactMap { learned[TextKey($0.userTune.id)] }.filter(notAfterToday),
         recordings: recordings.map(\.local.date),
         timePlaying: events.map { TimedEntry(date: $0.local.date, ms: $0.event.ms) })
     let catalogDates = items.tunesAdded + items.tunesLearned + items.recordings
@@ -251,7 +253,7 @@ public func prepareStatsInput(_ input: StatsInput) -> PreparedStatsInput {
     // A link play counts no time but still marks when tracking started.
     let linkPlayDates = input.playEvents.filter { !isSet($0.recordingID) }.compactMap {
         localDate($0.startedAt, in: calendar)
-    }
+    }.filter(notAfterToday)
     let buckets = bucketItems(items)
     var titles: [TextKey: String] = [:]
     for entry in entries { titles[TextKey(entry.tune.id)] = entry.tune.title }

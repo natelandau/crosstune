@@ -271,13 +271,19 @@ function dayCounts(
  */
 export function prepareStatsInput(input: StatsInput): PreparedStatsInput {
   const zone = input.time_zone
+  // A device with a wrong clock can date an item after today, which then counts nowhere.
+  const notAfterToday = (date: string) => compareText(date, input.today) <= 0
   const entries = catalogEntries(input)
   const learned = learnedDates(input)
-  const events = localPlayingEvents(input)
-  const recordings = localRecordings(input)
+  const events = localPlayingEvents(input).filter((event) => notAfterToday(event.local.date))
+  const recordings = localRecordings(input).filter(({ local }) => notAfterToday(local.date))
   const items: DatedItems = {
-    tunesAdded: entries.map(({ userTune }) => localDate(userTune.created_at, zone)),
-    tunesLearned: entries.flatMap(({ userTune }) => learned.get(userTune.id) ?? []),
+    tunesAdded: entries
+      .map(({ userTune }) => localDate(userTune.created_at, zone))
+      .filter(notAfterToday),
+    tunesLearned: entries
+      .flatMap(({ userTune }) => learned.get(userTune.id) ?? [])
+      .filter(notAfterToday),
     recordings: recordings.map(({ local }) => local.date),
     timePlaying: events.map((event) => ({ date: event.local.date, ms: event.ms })),
   }
@@ -289,6 +295,7 @@ export function prepareStatsInput(input: StatsInput): PreparedStatsInput {
   const linkPlayDates = input.play_events
     .filter((play) => !play.recording_id)
     .map((play) => localDate(play.started_at, zone))
+    .filter(notAfterToday)
   const firstCatalogDate = earliestDate(catalogDates)
   return {
     input,
