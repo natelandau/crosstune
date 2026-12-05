@@ -138,6 +138,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # The breaking-change step reads the base branch's contract.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           enable-cache: true
@@ -148,3 +150,10 @@ jobs:
       - name: fail if the committed contract is stale
         working-directory: .
         run: git diff --exit-code -- api/openapi.json
+      # An installed Apple build keeps calling the API it shipped with, so a pull request
+      # may not break the contract its base branch serves.
+      - name: fail on a change that breaks an installed client
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: just breaking "origin/$BASE_REF"

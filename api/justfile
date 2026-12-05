@@ -29,6 +29,8 @@ e2e_env := "CROSSTUNE_DATABASE_URL='" + e2e_database_url + "' CROSSTUNE_STORAGE_
 # justfile starts this port and web/justfile points the preview proxy at it.
 e2e_port := trim(read("e2e-port"))
 
+oasdiff_image := "tufin/oasdiff:v1.42.0@sha256:e40b7fc48900e9d25da18a3dfe0d81b6df2ffa15f3e118b93ee75292ce3b7f6e"
+
 [default]
 _default:
     @just --list api
@@ -225,6 +227,22 @@ _contract-check:
 
 _export-openapi out:
     @uv run python -m crosstune.ops.openapi '{{ out }}'
+
+# Fail on a change that breaks old clients
+[group('contract')]
+[arg("base", help="The branch to compare with; the check reads the contract where this branch forked from it")]
+[script]
+breaking base="origin/main":
+    # oasdiff-levels.txt lowers the enum checks to warnings: the Apple client's generated
+    # types drop every string enum (apple/Tools normalize-contract), so a new value decodes.
+    # Not a gate: the result depends on the base branch, which gate-cache does not see.
+    fork="$(git merge-base HEAD "$1")"
+    mkdir -p .cache
+    base_contract=".cache/openapi-base.json"
+    git show "$fork:api/openapi.json" > "$base_contract"
+    docker run --rm --volume "$PWD:/api:ro" --workdir /api {{ oasdiff_image }} \
+        breaking "$base_contract" openapi.json --fail-on ERR --format singleline \
+        --severity-levels oasdiff-levels.txt --err-ignore breaking-changes-allowed.txt
 
 # Upgrade dependencies
 [group('maintenance')]

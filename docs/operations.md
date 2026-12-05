@@ -285,6 +285,7 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   then `just api::migrate`.
 - An API change: `just contract` makes the OpenAPI file and every
   generated client and vocabulary copy again.
+  Then `just api::breaking`, which CI also runs.
 - A validated value or length:
   1. Edit `api/src/crosstune/vocabulary.py`.
   2. Write the migration for its check constraint or column.
@@ -327,8 +328,9 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 ## Dependencies
 
 - `just update` upgrades the uv, pnpm, and Swift packages and the hook
-  versions. It leaves the Docker images in `api/Dockerfile` and
-  `compose.yml` and the GitHub Actions versions as they are.
+  versions. It leaves the Docker images in `api/Dockerfile`,
+  `compose.yml`, and `api/justfile` and the GitHub Actions versions as
+  they are. Dependabot does not see the `api/justfile` image.
 - A full update: `just update`, then raise those images and actions by
   hand or merge their Dependabot PRs. An image pinned by digest takes the
   digest of its new tag, also when the tag stays the same.
