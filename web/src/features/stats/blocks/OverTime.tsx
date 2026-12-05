@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
-import { ToggleButton as AriaToggleButton, ToggleButtonGroup } from 'react-aria-components'
+import { ToggleButton as AriaToggleButton } from 'react-aria-components'
 import {
   ALL_TIME,
   averageLine,
@@ -22,6 +22,7 @@ import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
 import { PRESS } from '../../../ui/press'
 import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
+import { rowSteps, useHeatmapCursor, useHeatmapGrid } from '../useHeatmapCursor'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
 import { TintFill } from './TintFill'
@@ -31,6 +32,8 @@ const SLOT_WIDTH = 10
 const CHART_HEIGHT = 100
 /** The share of a slot the period's bar fills, centered over the year before's wider bar. */
 const BAR_SHARE = 0.6
+/** Every arrow moves one bar: left and up to the earlier, right and down to the later. */
+const BAR_STEPS = rowSteps(1)
 
 /** A slot of the chart: the period's point, and the same month of the year before. */
 interface Slot {
@@ -70,21 +73,36 @@ export function OverTime({
   onSelectMeasure: (measure: Measure) => void
 }) {
   const [selected, setSelected] = useState<string | null>(null)
-  const [hovered, setHovered] = useState<string | null>(null)
   // A new measure, from a tile or a chip, or a new period starts with no selection.
   const measureAndPeriod = `${measure} ${stats.period.kind === 'year' ? stats.period.year : stats.period.kind}`
   const [shownMeasureAndPeriod, setShownMeasureAndPeriod] = useState(measureAndPeriod)
   if (shownMeasureAndPeriod !== measureAndPeriod) {
     setShownMeasureAndPeriod(measureAndPeriod)
     setSelected(null)
-    setHovered(null)
   }
   const color = STATS_COLOR_VALUES[measure]
   const slots: Slot[] = stats.series.map((point, index) => ({
     point,
     previous: stats.previous_series[index],
   }))
-  const shown = slots.find((slot) => slot.point.label === (hovered ?? selected))
+  const barsRef = useRef<HTMLDivElement>(null)
+  // The cursor is the bar that holds the tab stop; an arrow moves it, and the focus with it.
+  const [cursorIndex, setCursorIndex] = useState(0)
+  const tabStop = Math.min(cursorIndex, slots.length - 1)
+  const cursor = useHeatmapCursor(slots.length, {
+    steps: BAR_STEPS,
+    chosen: tabStop,
+    onChoose: (index) => {
+      setCursorIndex(index)
+      barsRef.current?.querySelectorAll<HTMLElement>('[data-cell]')[index]?.focus()
+    },
+  })
+  const grid = useHeatmapGrid(
+    cursor,
+    (label) => label,
+    (label) => slots.findIndex((slot) => slot.point.label === label),
+  )
+  const shown = slots.find((slot) => slot.point.label === (grid.hovered ?? selected))
   const pressed = slots.find((slot) => slot.point.label === selected)
   // Months before tracking have no value, so they stay out of the average.
   const known = slots.flatMap((slot) => valueOf(slot.point, measure) ?? [])
@@ -175,7 +193,7 @@ export function OverTime({
         </div>
       }
     >
-      <div className="relative h-40" onPointerLeave={() => setHovered(null)}>
+      <div className="relative h-40">
         <Bars
           slots={slots}
           measure={measure}
@@ -183,27 +201,28 @@ export function OverTime({
           shown={shown}
           measureAndPeriod={measureAndPeriod}
         />
-        <ToggleButtonGroup
+        <div
+          ref={barsRef}
+          role="group"
           aria-label={overTimeChartLabel(measure, scope)}
-          selectionMode="single"
-          selectedKeys={selected === null ? [] : [selected]}
-          onSelectionChange={(keys) => {
-            const [next] = keys
-            setSelected(next === undefined ? null : String(next))
-            setHovered(null)
-          }}
           className="absolute inset-0 flex"
+          {...grid.gridProps}
         >
-          {slots.map((slot) => (
+          {slots.map((slot, index) => (
             <AriaToggleButton
               key={slot.point.label}
-              id={slot.point.label}
+              data-cell={slot.point.label}
+              isSelected={selected === slot.point.label}
+              excludeFromTabOrder={index !== tabStop}
+              onChange={(isSelected) => {
+                setSelected(isSelected ? slot.point.label : null)
+                grid.choose(slot.point.label)
+              }}
               aria-label={barLabel(slot)}
-              onHoverStart={() => setHovered(slot.point.label)}
               className="h-full min-w-0 flex-1 cursor-default rounded-(--radius-item)"
             />
           ))}
-        </ToggleButtonGroup>
+        </div>
       </div>
       {first && last && (
         <div aria-hidden className="t-caption text-secondary t-num flex justify-between">

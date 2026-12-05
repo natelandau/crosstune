@@ -90,15 +90,21 @@ interface HeatmapGridHandlers {
 interface HeatmapGrid<Cell> {
   /** The cell under the pointer, or null. */
   hovered: Cell | null
+  /**
+   * Chooses a cell and drops the hover, as a press on it does. Call it from a cell that handles
+   * its own press, such as a button, whose click never reaches the grid.
+   */
+  choose(cell: Cell): void
   /** Spread on the grid element. */
   gridProps: HeatmapGridHandlers
 }
 
 /**
- * Wires a one-tab-stop heatmap grid to its cursor: a press chooses the cell under it, the pointer
+ * Wires a chart that is one tab stop to its cursor: a press chooses the cell under it, the pointer
  * shows the cell it is over, and the arrow keys move the cursor and drop the hover. Use it on the
- * element that holds the cells, each marked with `data-cell`. `cellOf` reads a cell from its
- * `data-cell` value, null for one that is shown but never chosen; `indexOf` is its cursor index.
+ * element that holds the cells, each marked with `data-cell`: a heatmap grid, or a row of bars
+ * whose tab stop follows the cursor. `cellOf` reads a cell from its `data-cell` value, null for
+ * one that is shown but never chosen; `indexOf` is its cursor index.
  */
 export function useHeatmapGrid<Cell>(
   cursor: HeatmapCursor,
@@ -110,12 +116,17 @@ export function useHeatmapGrid<Cell>(
     const value = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]')?.dataset.cell
     return value === undefined ? null : cellOf(value)
   }
+  const choose = (cell: Cell) => {
+    cursor.choose(indexOf(cell))
+    setHovered(null)
+  }
   return {
     hovered,
+    choose,
     gridProps: {
       onClick: (event) => {
         const cell = cellAt(event)
-        if (cell !== null) cursor.choose(indexOf(cell))
+        if (cell !== null) choose(cell)
       },
       onPointerMove: (event) => {
         // A scroll moves the cells under a still pointer and the browser reports a move with no
