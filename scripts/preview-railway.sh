@@ -122,18 +122,29 @@ up() {
   done < <(jq -r '. as $vars | $ARGS.positional[] | select(in($vars))' --args "${dropped_vars[@]}" <<<"$current")
 }
 
-read_hostname() {
+# The first domain the API service has in pr-*, or nothing. The raw CLI output goes to
+# `listed`, so a failed read shows what the CLI said.
+list_hostname() {
   local first_domain='[.. | objects | select(has("domain")) | .domain] | first // empty'
-  local listed hostname created=""
-  # The raw CLI output is kept so a failed read shows what the CLI said.
   listed="$(railway domain list --service "$RAILWAY_API_SERVICE_ID" --environment "$PR_NAME" --json 2>&1 || true)"
   hostname="$(jq -r "$first_domain" <<<"$listed" 2>/dev/null || true)"
-  if [[ -z "$hostname" ]]; then
+}
+
+read_hostname() {
+  local listed="" hostname="" created="" attempt
+  # A just-copied environment gets its service instance a little later. Until then the
+  # list is empty and the create answers "ServiceInstance not found", so only that answer
+  # retries.
+  for attempt in 1 2 3 4 5 6; do
+    list_hostname
+    [[ -n "$hostname" ]] && break
     created="$(railway domain --service "$RAILWAY_API_SERVICE_ID" --environment "$PR_NAME" --json 2>&1 || true)"
     # The create call's output is not relied on; the list is the source of truth.
-    listed="$(railway domain list --service "$RAILWAY_API_SERVICE_ID" --environment "$PR_NAME" --json 2>&1 || true)"
-    hostname="$(jq -r "$first_domain" <<<"$listed" 2>/dev/null || true)"
-  fi
+    list_hostname
+    [[ -n "$hostname" || "$created" != *"ServiceInstance not found"* || "$attempt" -eq 6 ]] && break
+    printf '%s\n' "the API service of $PR_NAME is not ready; retrying"
+    sleep $((attempt * 10))
+  done
   if [[ -z "$hostname" ]]; then
     printf '%s\n' "::error::no Railway domain for $PR_NAME"
     printf '%s\n' "domain list output: $listed"
