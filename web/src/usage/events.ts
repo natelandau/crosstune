@@ -20,6 +20,7 @@ export const SOURCES = [
   'command',
   'share',
   'widget',
+  'stats',
 ] as const
 export const ORIGINS = ['recorded', 'imported', 'archive'] as const
 export const KINDS = ['recorded', 'imported', 'archive', 'link'] as const

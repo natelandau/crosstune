@@ -31,6 +31,8 @@ public enum ActionSource: String, CaseIterable, Sendable {
     case share
     /// A Home screen, lock screen, or StandBy widget.
     case widget
+    /// The stats page, such as a recording opened from a highlight.
+    case stats
 }
 
 /// Where the tune import was opened.
