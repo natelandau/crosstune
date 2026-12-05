@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { recordingAnalytics } from '../../usage/testing'
 import type { LocalRecording } from '../../db/types'
 import { openTestDb } from '../../test/db'
-import { dataProviders, fakePlaybackEngine } from '../../test/providers'
+import { dataProviders, fakeAudioContextForTest, fakePlaybackEngine } from '../../test/providers'
 import { recordingRow } from '../../test/rows'
 import { DEFAULT_ISOLATE, isolateFromRow } from '../player/isolate/isolateSetting'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
@@ -15,6 +15,8 @@ async function mount(overrides: Partial<LocalRecording> = {}) {
   const recording = { ...recordingRow('rec-1'), ...overrides }
   await db.recordings.put(recording)
   const analytics = recordingAnalytics()
+  // A pitch or isolate change builds the engine's audio stage, which needs an AudioContext.
+  fakeAudioContextForTest()
   const engine = fakePlaybackEngine()
   onTestFinished(() => engine.dispose())
   const data = dataProviders({ db, analytics })
@@ -85,6 +87,15 @@ it('applies the engine the mono flag, reading an unknown one as stereo', async (
   const unknownSet = vi.spyOn(unknown.engine, 'setIsolate')
   act(() => unknown.hook.result.current.changeIsolate(MUTE_MID))
   expect(unknownSet).toHaveBeenCalledWith(MUTE_MID, false)
+
+  // Leaving writes both changes; they land before the databases are deleted.
+  mono.hook.unmount()
+  unknown.hook.unmount()
+  for (const { db } of [mono, unknown]) {
+    await expect
+      .poll(async () => isolateFromRow((await db.recordings.get('rec-1'))!))
+      .toEqual(MUTE_MID)
+  }
 })
 
 it('isolate_changed carries buckets only, never range values', async () => {

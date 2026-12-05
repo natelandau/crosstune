@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
-import { vi } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import { AnalyticsProvider } from '../usage/AnalyticsProvider'
 import type { AnalyticsClient } from '../usage/client'
 import { AuthProvider, type AuthSession } from '../auth/AuthContext'
@@ -76,6 +76,32 @@ export const playbackSettings: PlaybackSettings = {
 /** Skips the real isolate and Signalsmith worklets, which need a genuine `HTMLMediaElement`
  * to attach to. */
 const noopStage: CreateStage = async () => fakeStage().stage
+
+/**
+ * Stands in for the browser's AudioContext until the current test ends, for a test that builds
+ * an engine's audio stage but never listens to it. A real AudioContext opens the audio output
+ * device, which can stall the page for seconds during a full suite run.
+ */
+export function fakeAudioContextForTest(): void {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      state: AudioContextState = 'suspended'
+      resume = async () => {
+        this.state = 'running'
+      }
+      suspend = async () => {
+        this.state = 'suspended'
+      }
+      close = async () => {
+        this.state = 'closed'
+      }
+    },
+  )
+}
 
 /** A playback engine a test can drive and inspect without decoding real audio. Pass an
  * element (a `FakeAudioElement` whose `play` was overridden to reject, say) to control how
