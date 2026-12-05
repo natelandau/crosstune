@@ -19,7 +19,7 @@ struct PlanSection: View {
 
     /// Opens the Plan sheet, which shows purchase options to a free account and confirms a Premium one.
     static func open(_ premium: PremiumPresenter?) {
-        premium?.present(.plan, from: .planGroup)
+        premium?.present(.plan, for: .viewPlan)
     }
 
     var body: some View {

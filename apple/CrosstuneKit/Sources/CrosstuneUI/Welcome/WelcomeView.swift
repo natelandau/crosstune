@@ -47,9 +47,14 @@ final class WelcomeModel {
         self.startWithoutAccount = start
     }
 
+    /// Reports that the welcome screen offered an account, once for each time it appears.
+    func reportOfferShown() {
+        analytics.send(.accountOfferShown(place: .welcome))
+    }
+
     /// Opens the app with no account. The session's change of phase replaces this screen.
     func start() {
-        analytics.send(.startChosen)
+        analytics.send(.accountOfferAnswered(place: .welcome, answer: .notNow))
         startWithoutAccount()
     }
 
@@ -86,6 +91,7 @@ private struct WelcomeContent: View {
 
     var body: some View {
         layout
+            .onAppear { model.reportOfferShown() }
             .sheet(item: $model.authMode) { mode in
                 SignInSheet(mode: mode)
             }

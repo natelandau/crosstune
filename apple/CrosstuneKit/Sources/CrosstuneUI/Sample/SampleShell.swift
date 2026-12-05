@@ -117,7 +117,7 @@
                     let entry = SampleCatalog.playable
                     player.loadPaused(.recording(entry.recording, tuneTitle: entry.tuneTitle))
                     if screen != .recordingLoaded {
-                        place.openRecordingPage(entry.recording.id, tab: .practice, source: .dock)
+                        place.openRecordingPage(entry.recording.id, tab: .practice, source: .player)
                     }
                 }
                 #if os(macOS)

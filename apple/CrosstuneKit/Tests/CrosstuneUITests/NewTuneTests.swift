@@ -150,7 +150,7 @@ import Testing
         let draft = draft(added)
         draft.title = "Angeline"
 
-        let searched = Task { await added.add(title: "Rove Riley", source: .searchOffer) }
+        let searched = Task { await added.add(title: "Rove Riley", source: .search) }
         try await eventually { landSearch != nil }
         #expect(added.isAddRunning)
         let leaving = Task { await draft.leave() }

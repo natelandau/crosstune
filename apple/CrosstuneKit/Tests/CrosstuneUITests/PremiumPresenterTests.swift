@@ -35,14 +35,14 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        #expect(presenter.gateAddition(from: .record))
+        #expect(presenter.gateAddition(for: .record))
         #expect(presenter.presented == .recordings)
         #expect(
             sink.captures == [
                 .init(
-                    name: "premium_sheet_shown",
+                    name: "premium_offer_shown",
                     properties: [
-                        "reason": .string("recordings"), "from": .string("record"), "presentation": .string("sheet"),
+                        "reason": .string("recordings"), "action": .string("record"),
                     ])
             ])
     }
@@ -57,7 +57,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil, freeRecordingLimit: 5), kind: .free), analytics: sink.client)
 
-        #expect(presenter.gateAddition(adding, from: .record) == opens)
+        #expect(presenter.gateAddition(adding, for: .record) == opens)
         #expect(presenter.presented == (opens ? .recordings : nil))
     }
 
@@ -68,7 +68,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client, purchase: purchase)
 
-        presenter.present(.plan, from: .planGroup)
+        presenter.present(.plan, for: .viewPlan)
 
         #expect(presenter.presented == .plan)
         #expect(purchase.line == nil)
@@ -78,11 +78,11 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let purchase = PurchaseModel(client: FakePurchaseClient(), refresh: {}, sync: {}, analytics: sink.client)
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client, purchase: purchase)
-        presenter.present(.plan, from: .planGroup)
+        presenter.present(.plan, for: .viewPlan)
         purchase.period = .monthly
         presenter.presentation = nil
 
-        presenter.present(.recordings, from: .record)
+        presenter.present(.recordings, for: .record)
 
         #expect(purchase.period == .annual)
     }
@@ -92,7 +92,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: "trial", expiresAt: ends), kind: .premium), analytics: sink.client)
 
-        #expect(!presenter.gateAddition(from: .upload))
+        #expect(!presenter.gateAddition(for: .importAudio))
         #expect(presenter.presented == nil)
         #expect(sink.captures.isEmpty)
     }
@@ -101,7 +101,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let store = try root.open()
         let presenter = PremiumPresenter(plan: PlanModel(store: store), analytics: sink.client)
 
-        #expect(!presenter.gateAddition(from: .addToRecordings))
+        #expect(!presenter.gateAddition(for: .saveArchiveRecording))
         #expect(presenter.presented == nil)
         #expect(sink.captures.isEmpty)
     }
@@ -110,12 +110,12 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        _ = presenter.gateAddition(from: .record)
+        _ = presenter.gateAddition(for: .record)
         // A second tap while the sheet is still up shows nothing new.
-        _ = presenter.gateAddition(from: .record)
+        _ = presenter.gateAddition(for: .record)
         #expect(sink.captures.count == 1)
         presenter.presentation = nil
-        _ = presenter.gateAddition(from: .upload)
+        _ = presenter.gateAddition(for: .importAudio)
         #expect(sink.captures.count == 2)
     }
 
@@ -124,17 +124,16 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         await purchase.restore()
         purchase.period = .monthly
 
-        RecordingPlanOverlay.reportShowing(from: RecordingPage.planEntry, analytics: sink.client, purchase: purchase)
+        RecordingPlanOverlay.reportShowing(for: RecordingPage.planAction, analytics: sink.client, purchase: purchase)
 
         #expect(purchase.line == nil)
         #expect(purchase.period == .annual)
         #expect(
             sink.captures.last
                 == .init(
-                    name: "premium_sheet_shown",
+                    name: "premium_offer_shown",
                     properties: [
-                        "reason": .string("recordings"), "from": .string("recording_page"),
-                        "presentation": .string("overlay"),
+                        "reason": .string("recordings"), "action": .string("open_recording"),
                     ]))
     }
 
@@ -143,15 +142,15 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         client.purchaseResult = .pending
         let purchase = PurchaseModel(client: client, refresh: {}, sync: {}, analytics: sink.client)
         purchase.period = .monthly
-        await purchase.buy(from: RecordingPage.planEntry)
+        await purchase.buy(for: RecordingPage.planAction)
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client, purchase: purchase)
 
         if asOverlay {
             RecordingPlanOverlay.reportShowing(
-                from: RecordingPage.planEntry, analytics: sink.client, purchase: purchase)
+                for: RecordingPage.planAction, analytics: sink.client, purchase: purchase)
         } else {
-            presenter.present(.recordings, from: .recordingRow)
+            presenter.present(.recordings, for: .openRecording)
         }
 
         #expect(purchase.line == .pending)
@@ -260,22 +259,22 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         #expect(place.settingsPath.count == 1)
     }
 
-    @Test func presentShowsTheSheetFromAnEntry() async throws {
+    @Test func presentShowsThePlanSheetOnceForTheFirstAction() async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        presenter.present(.plan, from: .planGroup)
+        presenter.present(.plan, for: .viewPlan)
         #expect(presenter.presented == .plan)
-        #expect(presenter.presentation?.entry == .planGroup)
+        #expect(presenter.presentation?.action == .viewPlan)
         // A second ask while the sheet is up shows nothing new.
-        presenter.present(.plan, from: .upload)
-        #expect(presenter.presentation?.entry == .planGroup)
+        presenter.present(.plan, for: .importAudio)
+        #expect(presenter.presentation?.action == .viewPlan)
         #expect(
             sink.captures == [
                 .init(
-                    name: "premium_sheet_shown",
+                    name: "premium_offer_shown",
                     properties: [
-                        "reason": .string("plan"), "from": .string("plan_group"), "presentation": .string("sheet"),
+                        "reason": .string("plan"), "action": .string("view_plan"),
                     ])
             ])
     }
@@ -291,7 +290,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
         let place = ShellPlace()
         place.settingsSheetShown = settingsSheetShown
-        presenter.present(.plan, from: .planGroup)
+        presenter.present(.plan, for: .viewPlan)
 
         #expect(host.shown(presenter, place: place).wrappedValue?.reason == .plan)
         #expect(other.shown(presenter, place: place).wrappedValue == nil)
@@ -312,7 +311,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        #expect(!presenter.gatePlay(of: PremiumSubject(recordingID: "r1"), from: .recordingRow, player: nil))
+        #expect(!presenter.gatePlay(of: PremiumSubject(recordingID: "r1"), for: .openRecording, player: nil))
         #expect(presenter.presented == nil)
     }
 
@@ -321,16 +320,15 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
         let subject = PremiumSubject(recordingID: "r1")
 
-        #expect(presenter.gatePlay(of: subject, from: .recordingRow, player: nil))
+        #expect(presenter.gatePlay(of: subject, for: .openRecording, player: nil))
 
         #expect(presenter.presentation?.subject == subject)
         #expect(
             sink.captures == [
                 .init(
-                    name: "premium_sheet_shown",
+                    name: "premium_offer_shown",
                     properties: [
-                        "reason": .string("recordings"), "from": .string("recording_row"),
-                        "presentation": .string("sheet"),
+                        "reason": .string("recordings"), "action": .string("open_recording"),
                     ])
             ])
         presenter.presentation = nil
@@ -341,48 +339,26 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
 
-        _ = presenter.gateAddition(from: .upload)
-        #expect(presenter.presentation?.entry == .upload)
+        _ = presenter.gateAddition(for: .importAudio)
+        #expect(presenter.presentation?.action == .importAudio)
         presenter.presentation = nil
-        #expect(presenter.presentation?.entry == nil)
+        #expect(presenter.presentation?.action == nil)
     }
 
-    @Test(arguments: [(true, "recordings_line"), (false, "recording_row")])
-    func aDimmedRowOnTheTunePageReportsTheLineOnlyUnderIt(underLine: Bool, from: String) async throws {
-        let presenter = PremiumPresenter(
-            plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
-        let recording = Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, state: "ready")
-        let view = RecordingView(recording: recording, file: nil, tuneID: "t1", tuneTitle: "Kitchen Girl")
-
-        TuneMediaRows.item(view, underLine: underLine, uploadLimits: nil) { _ in }.offerPremium(presenter, player: nil)
-
-        #expect(presenter.presented == .recordings)
-        #expect(
-            sink.captures == [
-                .init(
-                    name: "premium_sheet_shown",
-                    properties: [
-                        "reason": .string("recordings"), "from": .string(from),
-                        "presentation": .string("sheet"),
-                    ])
-            ])
-    }
-
-    @Test func aDimmedRowOnTheRecordingsScreenReportsTheRow() async throws {
+    @Test func aDimmedRowReportsOpeningTheRecording() async throws {
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client)
         let recording = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready")
         let view = RecordingView(recording: recording, file: nil, tuneID: nil, tuneTitle: nil)
 
-        RecordingItem(view: view, source: .recordingsList) { _ in }.offerPremium(presenter, player: nil)
+        RecordingItem(view: view, source: .recordings) { _ in }.offerPremium(presenter, player: nil)
 
         #expect(
             sink.captures == [
                 .init(
-                    name: "premium_sheet_shown",
+                    name: "premium_offer_shown",
                     properties: [
-                        "reason": .string("recordings"), "from": .string("recording_row"),
-                        "presentation": .string("sheet"),
+                        "reason": .string("recordings"), "action": .string("open_recording"),
                     ])
             ])
     }

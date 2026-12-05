@@ -61,7 +61,7 @@ public final class RecordingBulkActions: BulkActionRunner {
     public func linkToNewTune(_ views: [RecordingView], title: String) async -> Bool {
         await run { commands in
             let created = try await commands.createTitleOnly(
-                title: title, source: .recordingsList, analytics: analytics)
+                title: title, source: .recordings, analytics: analytics)
             return try await link(views, to: created.tuneID, tuneTitle: created.title, with: commands)
         }
     }

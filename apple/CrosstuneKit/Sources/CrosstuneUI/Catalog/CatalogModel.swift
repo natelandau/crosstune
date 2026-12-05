@@ -365,7 +365,7 @@ public final class CatalogModel {
     /// The search's add row or Return is creating a tune by the typed title, which ends the
     /// search whatever the create's outcome.
     public func typedTitleAdded() {
-        reportSearch(tookOffer: true)
+        reportSearch(createdTune: true)
         query = ""
     }
 
@@ -409,20 +409,20 @@ public final class CatalogModel {
         settling = nil
         let text = Self.trimmed(query)
         guard !text.isEmpty, let count = results?.visible.count else { return }
-        if let settled = settledSearch, settled.query != text { reportSettled(tookOffer: false) }
+        if let settled = settledSearch, settled.query != text { reportSettled(createdTune: false) }
         settledSearch = (text, count)
     }
 
     /// Reports the search under way, settling it first if typing has not yet paused.
-    private func reportSearch(tookOffer: Bool = false) {
+    private func reportSearch(createdTune: Bool = false) {
         if settling != nil { settle() }
-        reportSettled(tookOffer: tookOffer)
+        reportSettled(createdTune: createdTune)
     }
 
-    private func reportSettled(tookOffer: Bool) {
+    private func reportSettled(createdTune: Bool) {
         guard let settled = settledSearch else { return }
         settledSearch = nil
-        analytics.send(.searchPerformed(resultCount: settled.count, tookOffer: tookOffer))
+        analytics.send(.searchPerformed(resultCount: settled.count, createdTune: createdTune))
     }
 
     /// Reports the order the musician chose. Kept apart from setting ``sort`` because every

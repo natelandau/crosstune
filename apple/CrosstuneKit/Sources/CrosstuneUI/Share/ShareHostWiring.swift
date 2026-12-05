@@ -25,7 +25,7 @@ struct ShareHostWiring: ViewModifier {
 
     private func showPlan() {
         guard scenePhase == .active, let host, let premium, host.plan.take() else { return }
-        premium.present(.recordings, from: .share)
+        premium.present(.recordings, for: .importAudio)
     }
 
     private func reportAdded() {

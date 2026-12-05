@@ -118,9 +118,9 @@ private func link(
 
 /// A recording tapped in the bar, and a link likewise, as a play log is told to report them.
 private let tap = PlayAttribution(
-    source: .dock, queue: .single, trigger: .tap, kind: .recorded, service: nil, tune: .known(nil))
+    source: .player, queue: .single, trigger: .tap, kind: .recorded, service: nil, tune: .known(nil))
 private let linkTap = PlayAttribution(
-    source: .dock, queue: .single, trigger: .tap, kind: .link, service: .youtube, tune: .known("t1"))
+    source: .player, queue: .single, trigger: .tap, kind: .link, service: .youtube, tune: .known("t1"))
 
 @MainActor
 struct PlayLogTests {
@@ -683,7 +683,7 @@ private final class EndedPlays {
         fixture.player.close()
         try await eventually { !fixture.sent("playback_ended").isEmpty }
         let report = try #require(fixture.sent("playback_ended").only)
-        #expect(report["kind"] == .string("slippery_hill"))
+        #expect(report["kind"] == .string("archive"))
         #expect(report["source"] == .string("tune"))
         #expect(report["service"] == nil)
     }
@@ -828,7 +828,7 @@ private final class EndedPlays {
         fixture.player.close()
 
         let report = try #require(fixture.sent("playback_ended").last)
-        #expect(report["source"] == .string("recording_screen"))
+        #expect(report["source"] == .string("recording"))
         #expect(report["trigger"] == .string("tap"))
         #expect(report["queue"] == .string("single"))
         #expect(fixture.recorded.plays.map(\.context) == ["dock"])

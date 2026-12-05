@@ -27,7 +27,8 @@ struct AccountOffer: Identifiable, Equatable {
     static let saveAudioBody = "The audio is downloaded and kept by Crosstune's server, so saving it needs an account."
 
     /// Save audio from a link, which the server does, so it needs an account.
-    static let saveAudio = AccountOffer(place: .saveAudio, title: saveAudioTitle, body: saveAudioBody)
+    static let saveArchiveRecording = AccountOffer(
+        place: .saveArchiveRecording, title: saveAudioTitle, body: saveAudioBody)
 
     static let catalogTitle = "Your tunes on every device"
     static let recordingsTitle = "Your recordings on every device"
@@ -47,14 +48,14 @@ struct AccountOffer: Identifiable, Equatable {
         }
     }
 
-    /// Beside the Recordings count with no account, which opens ``recordingsCount``.
+    /// Beside the Recordings count with no account, which opens ``recordingsOnDevice(for:)``.
     static func onlyOnThisDevice(_ device: DeviceFamily) -> String {
         "Only on this \(device.name)"
     }
 
     /// The row in the catalog, once it holds enough tunes to be worth having everywhere.
-    static func catalogRow(for device: DeviceFamily) -> AccountOffer {
-        AccountOffer(place: .catalogRow, title: catalogTitle, body: catalogBody(for: device))
+    static func catalog(for device: DeviceFamily) -> AccountOffer {
+        AccountOffer(place: .catalog, title: catalogTitle, body: catalogBody(for: device))
     }
 
     /// The Recordings offer's second paragraph: what is lost with `device` without an account.
@@ -64,14 +65,14 @@ struct AccountOffer: Identifiable, Equatable {
     }
 
     /// Opened from "Only on this iPhone" beside the Recordings count.
-    static func recordingsCount(for device: DeviceFamily) -> AccountOffer {
+    static func recordingsOnDevice(for device: DeviceFamily) -> AccountOffer {
         AccountOffer(
-            place: .recordingsCount, title: recordingsTitle, body: syncBody, detail: recordingsRisk(device))
+            place: .recordingsOnDevice, title: recordingsTitle, body: syncBody, detail: recordingsRisk(device))
     }
 
     /// The row in Recordings for a subscriber who chose Not now after the purchase.
-    static let recordingsReminder = AccountOffer(
-        place: .recordingsReminder, title: recordingsTitle, body: syncBody)
+    static let recordings = AccountOffer(
+        place: .recordings, title: recordingsTitle, body: syncBody)
 }
 
 /// Reports to analytics that an offer appeared and how it was answered. An offer counts as shown

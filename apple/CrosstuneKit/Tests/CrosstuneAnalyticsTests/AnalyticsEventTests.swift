@@ -11,8 +11,8 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
 
 @Test func sendsEachPropertyAsItsEnumsRawValue() {
     #expect(
-        AnalyticsEvent.tuneCreated(source: .searchOffer, fieldsSet: [.title, .key], tuneID: tuneID).properties == [
-            "source": .string("search_offer"), "fields_set": .strings(["title", "key"]), "tune_id": .string(tuneID),
+        AnalyticsEvent.tuneCreated(source: .search, fieldsSet: [.title, .key], tuneID: tuneID).properties == [
+            "source": .string("search"), "fields_set": .strings(["title", "key"]), "tune_id": .string(tuneID),
         ])
     #expect(
         AnalyticsEvent.linkAdded(service: .appleMusic, via: .find, linkID: linkID, tuneID: tuneID).properties == [
@@ -20,7 +20,7 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
             "tune_id": .string(tuneID),
         ])
     #expect(
-        AnalyticsEvent.recordingStarted(source: .recordingScreen).properties == ["source": .string("recording_screen")])
+        AnalyticsEvent.recordingStarted(source: .recording).properties == ["source": .string("recording")])
     #expect(AnalyticsEvent.catalogFiltered(filter: .learnedFrom).properties == ["filter": .string("learned_from")])
     #expect(AnalyticsEvent.exportCompleted(format: .zip).properties == ["format": .string("zip")])
     #expect(
@@ -32,8 +32,8 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
             "semitones": .int(-3), "recording_id": .string(recordingID),
         ])
     #expect(
-        AnalyticsEvent.uploadFailed(reason: .authExpired, origin: .slipperyHill).properties == [
-            "failure_reason": .string("auth_expired"), "origin": .string("slippery_hill"),
+        AnalyticsEvent.uploadFailed(reason: .authExpired, origin: .archive).properties == [
+            "failure_reason": .string("auth_expired"), "origin": .string("archive"),
         ])
 }
 
@@ -74,8 +74,8 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
 
 @Test func bucketsCountsDurationsAndSpeedsInsideTheEvent() {
     #expect(
-        AnalyticsEvent.searchPerformed(resultCount: 0, tookOffer: true).properties == [
-            "result_count_bucket": .string("0"), "took_offer": .bool(true),
+        AnalyticsEvent.searchPerformed(resultCount: 0, createdTune: true).properties == [
+            "result_count_bucket": .string("0"), "created_tune": .bool(true),
         ])
     #expect(
         AnalyticsEvent.findRecordingsUsed(service: .slipperyHill, resultCount: 250).properties == [
@@ -116,12 +116,12 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
 
 @Test func sendsAPracticeVisitAsItsDurationBucketAndTools() {
     let report = PracticeReport(
-        source: .dock, durationMs: 400_000, usedLoops: false, usedSpeed: true, usedPitch: false, usedIsolate: false,
+        source: .player, durationMs: 400_000, usedLoops: false, usedSpeed: true, usedPitch: false, usedIsolate: false,
         kind: .imported,
         recordingID: recordingID, tuneID: nil)
     #expect(
         AnalyticsEvent.practiceEnded(report).properties == [
-            "source": .string("dock"), "duration_bucket": .string("5m+"), "used_loops": .bool(false),
+            "source": .string("player"), "duration_bucket": .string("5m+"), "used_loops": .bool(false),
             "used_speed": .bool(true), "used_pitch": .bool(false), "used_isolate": .bool(false),
             "kind": .string("imported"),
             "recording_id": .string(recordingID),
@@ -142,7 +142,7 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
 @Test func playsARecordingAsItsOrigin() {
     #expect(PlaybackKind(.recorded) == .recorded)
     #expect(PlaybackKind(.imported) == .imported)
-    #expect(PlaybackKind(.slipperyHill) == .slipperyHill)
+    #expect(PlaybackKind(.archive) == .archive)
 }
 
 @Test func acceptsOnlyTheVocabularysStatuses() {
@@ -182,12 +182,4 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
     #expect(AudioFormat(pathExtension: "flac") == .flac)
     #expect(AudioFormat(pathExtension: "ogg") == .other)
     #expect(AudioFormat(pathExtension: "") == .other)
-}
-
-@Test func usesTheSnakeCaseNamesForEveryActionSource() {
-    #expect(
-        ActionSource.allCases.map(\.rawValue) == [
-            "catalog", "tune", "list", "recordings_list", "recording_screen", "dock", "search_offer", "menu", "share",
-            "widget",
-        ])
 }

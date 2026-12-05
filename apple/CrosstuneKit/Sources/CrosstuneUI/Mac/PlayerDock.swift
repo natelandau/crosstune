@@ -159,7 +159,7 @@ import CrosstuneDesign
                         PlayerBar.showLabel(player, playback: playback),
                         systemImage: "arrow.up.left.and.arrow.down.right", help: PlayerBar.show
                     ) {
-                        player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .dock)
+                        player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .player)
                     }
                 }
                 close

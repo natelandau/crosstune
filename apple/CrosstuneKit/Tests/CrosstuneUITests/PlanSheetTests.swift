@@ -321,7 +321,7 @@ private let contextCases: [ContextCase] = [
         await model.loadOffers()
 
         model.period = .monthly
-        await PlanSheet.subscribe(model, from: .record)
+        await PlanSheet.subscribe(model, for: .record)
 
         #expect(client.purchased == [.monthly])
     }
@@ -332,7 +332,7 @@ private let contextCases: [ContextCase] = [
         let model = PurchaseModel(client: client, refresh: {}, sync: {}, analytics: sink.client)
         await model.loadOffers()
 
-        await PlanSheet.subscribe(model, from: .record)
+        await PlanSheet.subscribe(model, for: .record)
 
         #expect(client.purchased == [.monthly])
     }
@@ -361,12 +361,13 @@ private let contextCases: [ContextCase] = [
         let model = PurchaseModel(client: FakePurchaseClient(), refresh: {}, sync: {}, analytics: sink.client)
         await model.loadOffers()
 
-        _ = presenter.gateAddition(from: .record)
-        await PlanSheet.subscribe(model, from: try #require(presenter.presentation?.entry))
+        _ = presenter.gateAddition(for: .record)
+        await PlanSheet.subscribe(model, for: try #require(presenter.presentation?.action))
 
         #expect(
             sink.captures.contains(
-                .init(name: "purchase_started", properties: ["period": .string("annual"), "from": .string("record")])))
+                .init(name: "purchase_started", properties: ["period": .string("annual"), "action": .string("record")]))
+        )
     }
 
     @Test func theSheetOpensAtFullHeight() {
@@ -508,7 +509,7 @@ private let contextCases: [ContextCase] = [
         let model = PurchaseModel(client: client, refresh: {}, sync: {}, analytics: sink.client)
         await model.restore()
 
-        await model.buy(from: .record)
+        await model.buy(for: .record)
 
         #expect(model.line == .failed)
         #expect(PlanSheet.restoreLine(model) == nil)
@@ -528,7 +529,7 @@ private let contextCases: [ContextCase] = [
         let plan = PlanModel(store: store, now: { instant })
         try await eventually { plan.plan.kind == .free }
         let presenter = PremiumPresenter(plan: plan, analytics: sink.client)
-        presenter.present(.plan, from: .planGroup)
+        presenter.present(.plan, for: .viewPlan)
 
         try await write("apple")
         try await eventually { plan.plan.kind == .premium }
@@ -605,7 +606,7 @@ private let contextCases: [ContextCase] = [
                 client: FakePurchaseClient(), refresh: {}, sync: {}, isOffline: { true },
                 analytics: RecordingAnalyticsSink().client)
             let chrome = PlanPanel.macChrome(
-                plan: Plan(kind: .free, hadPremium: true), context: context, purchase: purchase, entry: .recordingRow,
+                plan: Plan(kind: .free, hadPremium: true), context: context, purchase: purchase, action: .openRecording,
                 close: nil)
             #expect(chrome.title == context.title)
             #expect(chrome.subtitle == context.body)

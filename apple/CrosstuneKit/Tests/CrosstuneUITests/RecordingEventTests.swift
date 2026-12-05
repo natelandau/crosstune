@@ -21,7 +21,7 @@ import Testing
         recorder = Recorder(store: try root.open(), input: input, channels: { .mono })
     }
 
-    private func sheet(source: ActionSource = .dock, tuneID: String? = nil) -> RecordSheetModel {
+    private func sheet(source: ActionSource = .anyScreen, tuneID: String? = nil) -> RecordSheetModel {
         RecordSheetModel(recorder: recorder, tuneID: tuneID, source: source, analytics: sink.client)
     }
 
@@ -89,7 +89,7 @@ import Testing
 
         #expect(
             sink.captures == [
-                .init(name: "recording_started", properties: ["source": .string("dock")]),
+                .init(name: "recording_started", properties: ["source": .string("any_screen")]),
                 .init(name: "recording_discarded", properties: ["duration_bucket": .string("<30s")]),
             ])
     }

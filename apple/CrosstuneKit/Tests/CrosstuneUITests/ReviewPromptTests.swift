@@ -13,7 +13,7 @@ private let tuneCreated = AnalyticsEvent.tuneCreated(source: .catalog, fieldsSet
 private let recordingSaved = AnalyticsEvent.recordingSaved(seconds: 30, recordingID: recordingID, tuneID: tuneID)
 private let practiceEnded = AnalyticsEvent.practiceEnded(
     PracticeReport(
-        source: .recordingsList, durationMs: 150_000, usedLoops: true, usedSpeed: false, usedPitch: false,
+        source: .recordings, durationMs: 150_000, usedLoops: true, usedSpeed: false, usedPitch: false,
         usedIsolate: false,
         kind: .recorded, recordingID: recordingID, tuneID: tuneID))
 
@@ -112,7 +112,7 @@ struct ReviewPromptTests {
         for event in [tuneCreated, recordingSaved, practiceEnded] { prompt.note(event) }
         clock.now = clock.now.addingTimeInterval(8 * 86_400)
         open(prompt, times: ReviewPrompt.opensNeeded - 1)
-        prompt.note(.searchPerformed(resultCount: 3, tookOffer: false))
+        prompt.note(.searchPerformed(resultCount: 3, createdTune: false))
         #expect(prompt.isDue == false)
 
         prompt.note(recordingSaved)

@@ -139,7 +139,7 @@ public struct PlayerBar: View {
                 itemLabel(glyph: glyph)
             } else {
                 Button {
-                    player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .dock)
+                    player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .player)
                 } label: {
                     itemLabel(glyph: glyph)
                         .contentShape(.rect)

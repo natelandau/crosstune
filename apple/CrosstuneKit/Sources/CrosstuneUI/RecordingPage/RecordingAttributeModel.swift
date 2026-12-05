@@ -66,7 +66,7 @@ final class RecordingAttributeModel {
         failure = nil
         do {
             let created = try await Commands(store: store).createTitleOnly(
-                title: title, source: .recordingScreen, recordingID: recordingID, analytics: analytics)
+                title: title, source: .recording, recordingID: recordingID, analytics: analytics)
             if created.filingError != nil { failure = Self.filingFailed }
         } catch {
             fail(error)

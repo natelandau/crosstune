@@ -34,13 +34,13 @@ import Testing
         PlanSection.open(presenter)
 
         #expect(presenter.presented == .plan)
-        #expect(presenter.presentation?.entry == .planGroup)
+        #expect(presenter.presentation?.action == .viewPlan)
         #expect(
             sink.captures == [
                 .init(
-                    name: "premium_sheet_shown",
+                    name: "premium_offer_shown",
                     properties: [
-                        "reason": .string("plan"), "from": .string("plan_group"), "presentation": .string("sheet"),
+                        "reason": .string("plan"), "action": .string("view_plan"),
                     ])
             ])
     }

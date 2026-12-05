@@ -159,7 +159,7 @@ private func stored(_ store: CrosstuneStore, sourceLocation: SourceLocation = #_
         #expect(editor.usePin(try #require(pin.pin)))
         #expect(editor.name("Kitchen"))
         // Naming keeps the pin's point, so the place is still set by a pin.
-        #expect(edit.placeMethod == .pin)
+        #expect(edit.locationMethod == .pin)
         #expect(await editor.leave() == nil)
 
         let place = try #require(try await store.read { db in try SavedPlace.fetchOne(db) })
@@ -195,7 +195,7 @@ private func stored(_ store: CrosstuneStore, sourceLocation: SourceLocation = #_
 
         #expect(editor.usePin(try #require(pin.pin)))
         #expect(edit.isEdited)
-        #expect(edit.placeMethod == .pin)
+        #expect(edit.locationMethod == .pin)
         #expect(editor.edit.place?.name == rex.name)
         #expect(editor.edit.placeCoordinate == galax)
         // Staged only: nothing is written until the editor leaves.
@@ -210,7 +210,7 @@ private func stored(_ store: CrosstuneStore, sourceLocation: SourceLocation = #_
         #expect(written.placeOrigin == PlaceOrigin.picked.rawValue)
         #expect(written.placeID == nil)
         #expect(try await store.read { db in try SavedPlace.fetchCount(db) } == 0)
-        #expect(sink.captures.map(\.name) == ["recording_place_set"])
+        #expect(sink.captures.map(\.name) == ["recording_location_set"])
         #expect(sink.captures.first?.properties["method"] == .string("pin"))
     }
 
@@ -240,7 +240,7 @@ private func stored(_ store: CrosstuneStore, sourceLocation: SourceLocation = #_
         #expect(written.placeName == rex.name)
         #expect(written.placeLat == galax.lat)
         #expect(written.placeOrigin == PlaceOrigin.picked.rawValue)
-        #expect(sink.captures.map(\.name) == ["recording_place_set", "saved_location_created"])
+        #expect(sink.captures.map(\.name) == ["recording_location_set", "saved_location_created"])
         #expect(sink.captures.first?.properties["method"] == .string("pin"))
     }
 

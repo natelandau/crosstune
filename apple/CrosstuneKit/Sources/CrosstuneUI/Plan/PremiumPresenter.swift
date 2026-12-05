@@ -10,8 +10,8 @@ final class PremiumPresenter {
     /// One showing of the Plan sheet.
     struct Presentation: Identifiable, Equatable {
         let reason: PremiumReason
-        /// Where it was opened from, so a purchase in it reports its entry.
-        let entry: PremiumEntry
+        /// The action that opened the sheet, which a purchase reports.
+        let action: PremiumAction
         /// The recording it was opened from, which its context names and exports.
         let subject: PremiumSubject?
 
@@ -38,30 +38,30 @@ final class PremiumPresenter {
     /// Opens the Plan sheet when the plan has no room for any of `count` new recordings, and returns
     /// whether it did. Files that partly fit open nothing, since the ones that fit are added. A plan
     /// without a limit, or not read yet, gates nothing.
-    func gateAddition(_ count: Int = 1, from entry: PremiumEntry) -> Bool {
+    func gateAddition(_ count: Int = 1, for action: PremiumAction) -> Bool {
         guard count > 0, plan.playing.room == 0 else { return false }
-        present(.recordings, from: entry)
+        present(.recordings, for: action)
         return true
     }
 
     /// Opens the Plan sheet for the tapped recording when the plan holds it back, and returns whether
     /// it did.
-    func gatePlay(of subject: PremiumSubject, from entry: PremiumEntry, player: PlayerModel?) -> Bool {
+    func gatePlay(of subject: PremiumSubject, for action: PremiumAction, player: PlayerModel?) -> Bool {
         guard plan.playing.keeping(loadedIn: player).holdsBack(subject.recordingID) else { return false }
-        present(.recordings, from: entry, subject: subject)
+        present(.recordings, for: action, subject: subject)
         return true
     }
 
-    /// Shows the Plan sheet for `reason`, opened from `entry`, and from `subject` when a recording
-    /// was tapped.
-    func present(_ reason: PremiumReason, from entry: PremiumEntry, subject: PremiumSubject? = nil) {
+    /// Shows the Plan sheet for `reason` and `action`, and for `subject` when a recording was
+    /// tapped.
+    func present(_ reason: PremiumReason, for action: PremiumAction, subject: PremiumSubject? = nil) {
         // A second tap behind the sheet already up is not another showing.
         guard presented == nil else { return }
         // Before the sheet first renders, so an earlier outcome or choice never shows in it for
         // a frame.
         purchase?.resetForShowing()
-        presentation = Presentation(reason: reason, entry: entry, subject: subject)
-        analytics.send(.premiumSheetShown(reason: reason, from: entry, presentation: .sheet))
+        presentation = Presentation(reason: reason, action: action, subject: subject)
+        analytics.send(.premiumOfferShown(reason: reason, action: action))
     }
 }
 

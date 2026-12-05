@@ -108,8 +108,8 @@ public struct AppShell: View {
             .modifier(ShareHostWiring(premium: premium, recordings: recordings, places: places))
             #if DEBUG
                 .opensForSample(.record) { startRecording(tuneID: nil, source: .menu) }
-                .opensForSample(.plan, when: premium != nil) { premium?.present(.plan, from: .planGroup) }
-                .opensForSample(.planMember, when: premium != nil) { premium?.present(.plan, from: .planGroup) }
+                .opensForSample(.plan, when: premium != nil) { premium?.present(.plan, for: .viewPlan) }
+                .opensForSample(.planMember, when: premium != nil) { premium?.present(.plan, for: .viewPlan) }
                 .opensSampleSettingsPage(place)
             #endif
             .coversShell(widgetFailure != nil)
@@ -291,7 +291,7 @@ public struct AppShell: View {
     }
 
     private func record() {
-        startRecording(tuneID: nil, source: .dock)
+        startRecording(tuneID: nil, source: .anyScreen)
     }
 
     /// Opens the record sheet, unless another window's sheet has the microphone or the plan
@@ -300,7 +300,7 @@ public struct AppShell: View {
     /// nothing.
     private func startRecording(tuneID: String?, source: ActionSource) {
         guard RecordSheetItem.mayReplace(recordSheetItem), recorders.isFree(for: store) else { return }
-        guard premium?.gateAddition(from: .record) != true else { return }
+        guard premium?.gateAddition(for: .record) != true else { return }
         // Playback would be recorded along with the instrument.
         PlayerBar.closePlayer(player, listPlayback)
         let model = RecordSheetModel(
@@ -433,7 +433,7 @@ extension AppShell: WidgetShellActions {
 
     func showPlan(forRecording id: String) {
         player.isExpanded = false
-        premium?.present(.recordings, from: .recordingRow, subject: PremiumSubject(recordingID: id))
+        premium?.present(.recordings, for: .openRecording, subject: PremiumSubject(recordingID: id))
     }
 }
 
