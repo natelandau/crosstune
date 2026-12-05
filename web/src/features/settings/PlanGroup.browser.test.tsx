@@ -174,11 +174,11 @@ describe('PlanGroup', () => {
       await expect.element(planRow).toHaveAccessibleDescription(SEE_PLAN)
       await planRow.click()
       await expect
-        .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
+        .poll(() => analytics.sends().filter((send) => send.name === 'premium_offer_shown'))
         .toEqual([
           {
-            name: 'premium_sheet_shown',
-            props: { reason: 'plan', from: 'plan_group', presentation: 'sheet' },
+            name: 'premium_offer_shown',
+            props: { reason: 'plan', action: 'view_plan' },
           },
         ])
       await expect.element(planSheet()).toBeVisible()
@@ -189,11 +189,11 @@ describe('PlanGroup', () => {
     const { analytics } = await mount({}, null)
     await page.getByRole('button', { name: new RegExp(`^${PLAN_FREE} `) }).click()
     await expect
-      .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
+      .poll(() => analytics.sends().filter((send) => send.name === 'premium_offer_shown'))
       .toEqual([
         {
-          name: 'premium_sheet_shown',
-          props: { reason: 'plan', from: 'plan_group', presentation: 'sheet' },
+          name: 'premium_offer_shown',
+          props: { reason: 'plan', action: 'view_plan' },
         },
       ])
     await expect.element(planSheet()).toBeVisible()

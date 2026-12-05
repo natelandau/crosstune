@@ -402,7 +402,7 @@ private func loop(_ id: String) -> RecordingLoop {
         fixture.player.screenClosed()
         try await eventually { !fixture.sent("playback_ended").isEmpty }
         let report = try #require(fixture.sent("playback_ended").only)
-        #expect(report["source"] == .string("recording_screen"))
+        #expect(report["source"] == .string("recording"))
         #expect(report["ended_by"] == .string("closed"))
         #expect(fixture.sent("practice_ended").isEmpty)
     }

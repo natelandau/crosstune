@@ -118,7 +118,7 @@ const opened = (analytics: ReturnType<typeof recordingAnalytics>) =>
   analytics.sends().filter((send) => send.name === 'recording_page_opened')
 
 it.each([
-  ['the Recordings list', RECORDINGS.root, `${RECORDINGS.root}/recording/rA`, 'recordings_list'],
+  ['the Recordings list', RECORDINGS.root, `${RECORDINGS.root}/recording/rA`, 'recordings'],
   ['the tune page', TUNE_PATH, `${TUNE_PATH}/recordings/rA`, 'tune'],
   ["a list's tune page", LIST_TUNE_PATH, `${LIST_TUNE_PATH}/recordings/rA`, 'tune'],
 ] as const)('a row tap opens the recording page from %s', async (_, path, to, source) => {

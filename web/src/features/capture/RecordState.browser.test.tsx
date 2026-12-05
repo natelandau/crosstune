@@ -41,7 +41,7 @@ describe('RecordStateProvider', () => {
       result.current.start({ tuneId: 't1', source: 'tune' })
       result.current.start({ tuneId: 't2', source: 'tune' })
     })
-    act(() => result.current.start({ source: 'dock' }))
+    act(() => result.current.start({ source: 'any_screen' }))
 
     expect(result.current.target).toEqual({ tuneId: 't1', source: 'tune' })
     expect(player.close).toHaveBeenCalledOnce()
@@ -57,8 +57,8 @@ describe('RecordStateProvider', () => {
     expect(result.current.target).toBeNull()
     expect(result.current.lastSaved).toEqual({ recordingId: 'r1', at: expect.any(Number) })
 
-    act(() => result.current.start({ source: 'dock' }))
-    expect(result.current.target).toEqual({ tuneId: null, source: 'dock' })
+    act(() => result.current.start({ source: 'any_screen' }))
+    expect(result.current.target).toEqual({ tuneId: null, source: 'any_screen' })
     act(() => result.current.close())
     // A discarded recording keeps the last save.
     expect(result.current.lastSaved?.recordingId).toBe('r1')

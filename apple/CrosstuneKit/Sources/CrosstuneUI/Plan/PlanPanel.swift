@@ -8,13 +8,13 @@ import SwiftUI
 /// What a free account can buy: the context area with its export action, the comparison, and the
 /// period choice with Subscribe. It loads the store's offers and shows the store's alerts. Closing
 /// is left to its host. On the Mac its host draws the frame that
-/// ``macChrome(plan:context:purchase:entry:close:)`` names: the title, the line, and Subscribe.
+/// ``macChrome(plan:context:purchase:action:close:)`` names: the title, the line, and Subscribe.
 struct PlanPanel: View {
     let context: PlanContext
     /// Nil in a build that offers no purchase.
     let purchase: PurchaseModel?
-    /// Where the panel was opened from, which a purchase reports.
-    let entry: PremiumEntry
+    /// The action that opened the panel, which a purchase reports.
+    let action: PremiumAction
     let onAction: (PlanContextAction) -> Void
     let host: Host
 
@@ -50,12 +50,12 @@ struct PlanPanel: View {
     }
 
     init(
-        context: PlanContext, purchase: PurchaseModel?, entry: PremiumEntry,
+        context: PlanContext, purchase: PurchaseModel?, action: PremiumAction,
         onAction: @escaping (PlanContextAction) -> Void, host: Host
     ) {
         self.context = context
         self.purchase = purchase
-        self.entry = entry
+        self.action = action
         self.onAction = onAction
         self.host = host
     }
@@ -157,7 +157,7 @@ struct PlanPanel: View {
 
         private func subscribeButton(_ purchase: PurchaseModel) -> some View {
             Button(PlanText.subscribe) {
-                Task { await PlanSheet.subscribe(purchase, from: entry) }
+                Task { await PlanSheet.subscribe(purchase, for: action) }
             }
             .disabled(purchase.isWorking)
         }
@@ -368,13 +368,13 @@ struct RestorePurchasesButton: View {
         /// The context's title and line over the panel, and Subscribe with Close before it when
         /// `close` is set.
         static func macChrome(
-            plan: Plan, context: PlanContext, purchase: PurchaseModel?, entry: PremiumEntry,
+            plan: Plan, context: PlanContext, purchase: PurchaseModel?, action: PremiumAction,
             close: (@MainActor () -> Void)?
         ) -> MacChrome {
             let sale = PlanSheet.sale(plan: plan, offers: purchase?.offers, line: purchase?.line)
             let footer = macFooter(sale, isWorking: purchase?.isWorking ?? false, close: close) {
                 guard let purchase else { return }
-                Task { await PlanSheet.subscribe(purchase, from: entry) }
+                Task { await PlanSheet.subscribe(purchase, for: action) }
             }
             return MacChrome(
                 title: context.title, subtitle: context.body, footer: footer,

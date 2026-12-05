@@ -151,7 +151,7 @@ import Testing
         buyPremium()
 
         #expect(premium.presentation?.reason == .recordings)
-        #expect(premium.presentation?.entry == .recordingSaved)
+        #expect(premium.presentation?.action == .viewPlan)
     }
 
     struct Overlap: Sendable, CustomTestStringConvertible {

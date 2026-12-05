@@ -15,7 +15,7 @@ export const realDebounceClock: DebounceClock = {
 
 export interface DebouncedSearch {
   resultCount: number
-  addedTypedTitle: boolean
+  createdTune: boolean
 }
 
 export interface SearchDebouncer {
@@ -23,8 +23,8 @@ export interface SearchDebouncer {
   setCount: (count: number | undefined) => void
   /** The query changed. A blank query ends the search; any other counts after a pause. */
   typed: (query: string) => void
-  /** The search is done, so the debounced query is reported, `addedTypedTitle` if it made a tune. */
-  finish: (addedTypedTitle?: boolean) => void
+  /** The search is done, so the debounced query is reported, `createdTune` if it made a tune. */
+  finish: (createdTune?: boolean) => void
   /** Drops the pause timer without reporting. */
   dispose: () => void
 }
@@ -50,11 +50,11 @@ export function createSearchDebouncer(
     cancel = null
   }
 
-  const reportDebounced = (addedTypedTitle: boolean) => {
+  const reportDebounced = (createdTune: boolean) => {
     if (!debounced) return
     const { count: resultCount } = debounced
     debounced = null
-    report({ resultCount, addedTypedTitle })
+    report({ resultCount, createdTune })
   }
 
   const debounce = () => {
@@ -66,10 +66,10 @@ export function createSearchDebouncer(
     debounced = { query: text, count }
   }
 
-  const finish = (addedTypedTitle = false) => {
+  const finish = (createdTune = false) => {
     if (cancel !== null) debounce()
     awaitingCount = false
-    reportDebounced(addedTypedTitle)
+    reportDebounced(createdTune)
   }
 
   return {

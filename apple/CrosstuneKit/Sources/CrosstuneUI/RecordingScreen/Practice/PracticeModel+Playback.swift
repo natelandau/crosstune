@@ -51,7 +51,7 @@ extension PracticeModel {
         let position = TimeInterval(ownPositionMs) / 1000
         guard
             player.play(
-                .recording(row, tuneTitle: tuneTitle), at: position, origin: .dock, source: .recordingScreen,
+                .recording(row, tuneTitle: tuneTitle), at: position, origin: .dock, source: .recording,
                 page: page)
         else { return }
         ownEdits = PlaybackSettings()

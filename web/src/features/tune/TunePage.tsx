@@ -430,7 +430,6 @@ function TuneSections({
   const folded =
     media.recordingRows.length > 0 &&
     media.recordingRows.every((row) => heldBack(row.view.recording.id))
-  const premiumFrom = folded ? 'recordings_line' : undefined
   const [unfolded, setUnfolded] = useState(false)
   const recordingRows = folded && !unfolded ? [] : media.recordingRows
   const storage = useStorage() ?? null
@@ -476,8 +475,7 @@ function TuneSections({
                   <RecordingRow
                     key={row.view.recording.id}
                     row={row}
-                    onRetry={(kind) => media.retry(row.view, kind, premiumFrom)}
-                    premiumFrom={premiumFrom}
+                    onRetry={(kind) => media.retry(row.view, kind)}
                     storage={storage}
                     localOnlyRows={localOnlyRows}
                   />

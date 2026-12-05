@@ -21,7 +21,7 @@ import Testing
         recorder = Recorder(store: try root.open(), input: input, channels: { .mono })
     }
 
-    private func sheet(source: ActionSource = .dock, tuneID: String? = nil) -> RecordSheetModel {
+    private func sheet(source: ActionSource = .anyScreen, tuneID: String? = nil) -> RecordSheetModel {
         RecordSheetModel(recorder: recorder, tuneID: tuneID, source: source, analytics: sink.client)
     }
 
@@ -30,9 +30,9 @@ import Testing
     }
 
     @Test func reportsARecordingStartedAndSavedWithItsLength() async throws {
-        let model = sheet(source: .menu)
+        let model = sheet(source: .command)
         await model.begin()
-        #expect(sink.captures == [.init(name: "recording_started", properties: ["source": .string("menu")])])
+        #expect(sink.captures == [.init(name: "recording_started", properties: ["source": .string("command")])])
 
         try input.play(seconds: 45)
         await model.stop()
@@ -40,7 +40,7 @@ import Testing
         let recordingID = try #require(recorder.savedRecordingID)
         #expect(
             sink.captures == [
-                .init(name: "recording_started", properties: ["source": .string("menu")]),
+                .init(name: "recording_started", properties: ["source": .string("command")]),
                 .init(
                     name: "recording_saved",
                     properties: [
@@ -89,7 +89,7 @@ import Testing
 
         #expect(
             sink.captures == [
-                .init(name: "recording_started", properties: ["source": .string("dock")]),
+                .init(name: "recording_started", properties: ["source": .string("any_screen")]),
                 .init(name: "recording_discarded", properties: ["duration_bucket": .string("<30s")]),
             ])
     }

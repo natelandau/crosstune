@@ -24,8 +24,6 @@ struct RecordingItem: View {
     var sort: RecordingSort?
     /// Opens the recording's tune from a tune line under the row's meta. Nil leaves the line out.
     var onOpenTune: (() -> Void)?
-    /// Where a press on a row the plan holds back is reported as coming from.
-    var premiumEntry: PremiumEntry = .recordingRow
     /// True while the list selects rows, when a press on the row selects it and does nothing
     /// else.
     var isSelecting = false
@@ -74,7 +72,7 @@ struct RecordingItem: View {
     /// play it, and leaves playback as it is. While the plan holds the recording back, shows the Plan
     /// sheet instead.
     func openPage(_ open: RecordingPageOpener?, player: PlayerModel?, premium: PremiumPresenter?) {
-        guard premium?.gatePlay(of: subject, from: premiumEntry, player: player) != true else { return }
+        guard premium?.gatePlay(of: subject, for: .openRecording, player: player) != true else { return }
         open?(view.id, source: source)
     }
 
@@ -102,14 +100,14 @@ struct RecordingItem: View {
     /// the Plan sheet shows instead.
     func retry(_ kind: RecordingText.Retry, premium: PremiumPresenter?) {
         if RecordingLimitRow(view.recording).playsWithoutPlace {
-            guard premium?.gateAddition(from: premiumEntry) != true else { return }
+            guard premium?.gateAddition(for: .retryRecording) != true else { return }
         }
         onRetry(kind)
     }
 
     /// Shows the Plan sheet for a press the plan holds back.
     func offerPremium(_ premium: PremiumPresenter?, player: PlayerModel?) {
-        _ = premium?.gatePlay(of: subject, from: premiumEntry, player: player)
+        _ = premium?.gatePlay(of: subject, for: .openRecording, player: player)
     }
 
     private var subject: PremiumSubject {

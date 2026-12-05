@@ -389,7 +389,7 @@ private struct CatalogContent: View {
             if offerRows?.value?.showsCatalogOffer(query: model.query) == true, !catalogOfferDismissed,
                 !selection.isActive
             {
-                AccountOfferRow(accountOffer: .catalogRow(for: .current)) { answer in
+                AccountOfferRow(accountOffer: .catalog(for: .current)) { answer in
                     guard answer == .notNow else { return }
                     withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) {
                         catalogOfferDismissed = true
@@ -542,7 +542,7 @@ private struct CatalogContent: View {
         guard let addedTune else { return }
         model.typedTitleAdded()
         Task {
-            if let tuneID = await addedTune.addAfterAnyRunning(title: title, source: .searchOffer) { open(tuneID) }
+            if let tuneID = await addedTune.addAfterAnyRunning(title: title, source: .search) { open(tuneID) }
         }
     }
 

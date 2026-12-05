@@ -325,7 +325,7 @@ it('Use this spot stages the place and saves on dismissal', async () => {
     .poll(() => analytics.sends())
     .toEqual([
       {
-        name: 'recording_place_set',
+        name: 'recording_location_set',
         props: { method: 'pin', recording_id: 'r1', replaced: true },
       },
     ])
@@ -361,7 +361,7 @@ it('a typed name creates a saved location linked to the recording', async () => 
     .poll(() => analytics.sends())
     .toEqual([
       {
-        name: 'recording_place_set',
+        name: 'recording_location_set',
         props: { method: 'pin', recording_id: 'r1', replaced: true },
       },
       { name: 'saved_location_created', props: { method: 'custom' } },
@@ -497,7 +497,7 @@ it.each([
       .poll(() => analytics.sends())
       .toEqual([
         {
-          name: 'recording_place_set',
+          name: 'recording_location_set',
           props: { method: 'pin', recording_id: 'r1', replaced: true },
         },
       ])

@@ -559,11 +559,11 @@ struct TuneMediaRows: View {
         if !collapses || showsRecordings {
             #if os(macOS)
                 ForEach(detail.recordings) { recording in
-                    recordingRow(recording, underLine: collapses)
+                    recordingRow(recording)
                 }
             #else
                 SwipeRows(data: detail.recordings, rowGap: TunePageColumn.mediaRowGap) { recording in
-                    recordingRow(recording, underLine: collapses)
+                    recordingRow(recording)
                 }
             #endif
         }
@@ -595,14 +595,16 @@ struct TuneMediaRows: View {
         }
     #endif
 
-    private func recordingRow(_ entry: TuneRecording, underLine: Bool) -> some View {
+    private func recordingRow(_ entry: TuneRecording) -> some View {
         let view = RecordingView(
             recording: entry.recording, file: entry.file, tuneID: detail.tune.id, tuneTitle: detail.tune.title,
             holdsSplitAudio: entry.holdsSplitAudio)
         // The screen's own title above already names the tune.
         let pinned = detail.userTune.playRecordingID == view.id
         return HStack {
-            Self.item(view, underLine: underLine, uploadLimits: detail.uploadLimits) { kind in retry(view.id, kind) }
+            RecordingItem(
+                view: view, source: .tune, tuneNamedAbove: true, uploadLimits: detail.uploadLimits,
+                onRetry: { kind in retry(view.id, kind) })
             if pinned { PinnedMark() }
         }
         .newRecordingHighlight(view.id)
@@ -624,18 +626,6 @@ struct TuneMediaRows: View {
         !recordings.isEmpty && recordings.allSatisfy { playing.holdsBack($0.id) }
     }
 
-    /// A recording's row on the page. A press the plan holds back is reported as coming from the
-    /// recordings line for a row under it.
-    static func item(
-        _ view: RecordingView, underLine: Bool, uploadLimits: StorageUsage?,
-        onRetry: @escaping (RecordingText.Retry) -> Void
-    ) -> RecordingItem {
-        RecordingItem(
-            view: view, source: .tune, tuneNamedAbove: true, uploadLimits: uploadLimits,
-            premiumEntry: underLine ? .recordingsLine : .recordingRow,
-            onRetry: onRetry)
-    }
-
     private func retry(_ recordingID: String, _ kind: RecordingText.Retry) {
         guard let transfers else { return }
         Task { await model.runMediaAction { try await transfers.retry(recordingID, kind) } }
@@ -653,7 +643,7 @@ struct TuneMediaRows: View {
         let addToRecordings: (() -> Void)? =
             canAddToRecordings(link: link, recordings: detail.recordings.map(\.recording))
             ? {
-                guard premium?.gateAddition(from: .addToRecordings) != true else { return }
+                guard premium?.gateAddition(for: .saveArchiveRecording) != true else { return }
                 Task { await model.addRecordingFromLink(link.id, places: places) }
             } : nil
         return HStack {

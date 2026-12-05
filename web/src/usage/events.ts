@@ -12,16 +12,17 @@ export const SOURCES = [
   'catalog',
   'tune',
   'list',
-  'recordings_list',
-  'recording_screen',
-  'dock',
-  'search_offer',
-  'menu',
+  'recordings',
+  'recording',
+  'player',
+  'any_screen',
+  'search',
+  'command',
   'share',
   'widget',
 ] as const
-export const ORIGINS = ['recorded', 'imported', 'slippery_hill'] as const
-export const KINDS = ['recorded', 'imported', 'slippery_hill', 'link'] as const
+export const ORIGINS = ['recorded', 'imported', 'archive'] as const
+export const KINDS = ['recorded', 'imported', 'archive', 'link'] as const
 export const QUEUES = ['single', 'playlist'] as const
 export const TRIGGERS = ['tap', 'auto_advance', 'skip'] as const
 export const ENDED_BYS = ['finished', 'skipped', 'paused', 'closed'] as const
@@ -48,7 +49,7 @@ export const SERVICES = [
   'other',
 ] as const
 const LINK_VIAS = ['paste', 'find', 'share'] as const
-const AUDIO_IMPORT_VIAS = ['picker', 'share'] as const
+const AUDIO_IMPORT_VIAS = ['files', 'share'] as const
 const SCAN_VIAS = ['camera', 'document_scanner', 'photo_library', 'file'] as const
 export const TUNE_FIELDS = [
   'title',
@@ -92,21 +93,14 @@ export const IMPORT_ENTRIES = ['settings', 'empty_catalog'] as const
 const IMPORT_READERS = ['plain'] as const
 const IMPORT_LISTS = ['none', 'new', 'existing'] as const
 export const PREMIUM_REASONS = ['recordings', 'scans', 'plan'] as const
-export const PREMIUM_ENTRIES = [
+export const PREMIUM_ACTIONS = [
   'record',
-  'upload',
-  'add_to_recordings',
-  'recording_row',
-  'recording_page',
-  'recordings_line',
-  'scan',
-  'add_scan',
-  'plan_group',
-  'link_recordings',
-  'share',
-  'recording_saved',
+  'import_audio',
+  'save_archive_recording',
+  'open_recording',
+  'retry_recording',
+  'view_plan',
 ] as const
-export const PREMIUM_PRESENTATIONS = ['sheet', 'overlay'] as const
 export const PURCHASE_PERIODS = ['annual', 'monthly'] as const
 const PURCHASE_FAILURES = ['cancelled', 'error', 'pending'] as const
 const APPEARANCES = ['system', 'light', 'dark'] as const
@@ -120,7 +114,7 @@ export const INSTRUMENTS = [
   'bouzouki',
   'mountain_dulcimer',
 ] as const
-const PLACE_METHODS = [
+const LOCATION_METHODS = [
   'search',
   'suggestion',
   'nearby',
@@ -193,13 +187,12 @@ export const ENUMS = {
   import_reader: IMPORT_READERS,
   import_list: IMPORT_LISTS,
   premium_reason: PREMIUM_REASONS,
-  premium_entry: PREMIUM_ENTRIES,
-  premium_presentation: PREMIUM_PRESENTATIONS,
+  premium_action: PREMIUM_ACTIONS,
   purchase_period: PURCHASE_PERIODS,
   purchase_failure: PURCHASE_FAILURES,
   tune_status: TUNE_STATUSES,
   instrument: INSTRUMENTS,
-  place_method: PLACE_METHODS,
+  location_method: LOCATION_METHODS,
   recording_page_layout: RECORDING_PAGE_LAYOUTS,
   saved_location_method: SAVED_LOCATION_METHODS,
 } as const
@@ -232,15 +225,14 @@ export type ImportReader = (typeof IMPORT_READERS)[number]
 export type ImportList = (typeof IMPORT_LISTS)[number]
 /** The plan's `premium_reason` enum without `scans`, since every plan opens scans here. */
 export type PremiumReason = Exclude<(typeof PREMIUM_REASONS)[number], 'scans'>
-export type PremiumEntry = (typeof PREMIUM_ENTRIES)[number]
-export type PremiumPresentation = (typeof PREMIUM_PRESENTATIONS)[number]
+export type PremiumAction = (typeof PREMIUM_ACTIONS)[number]
 export type PurchasePeriod = (typeof PURCHASE_PERIODS)[number]
 export type PurchaseFailure = (typeof PURCHASE_FAILURES)[number]
 export type Appearance = (typeof APPEARANCES)[number]
 export type TuneStatus = (typeof TUNE_STATUSES)[number]
 export type Instrument = (typeof INSTRUMENTS)[number]
 export type RecordingPageLayout = (typeof RECORDING_PAGE_LAYOUTS)[number]
-export type PlaceMethod = (typeof PLACE_METHODS)[number]
+export type LocationMethod = (typeof LOCATION_METHODS)[number]
 export type SavedLocationMethod = (typeof SAVED_LOCATION_METHODS)[number]
 export type Screen = (typeof SCREENS)[number]
 export type SettingName = (typeof SETTING_NAMES)[number]
@@ -292,7 +284,7 @@ export interface EventProps {
     action: BulkAction
     fields_changed?: TuneField[]
   }
-  search_performed: { result_count_bucket: CountBucket; took_offer: boolean }
+  search_performed: { result_count_bucket: CountBucket; created_tune: boolean }
   catalog_filtered: { filter: Filter }
   catalog_sorted: { sort: Sort }
   lyrics_opened: { tune_id: string }
@@ -334,8 +326,8 @@ export interface EventProps {
   recording_filed: { from: FiledFrom; origin: Origin; recording_id: string; tune_id: string }
   recording_unfiled: { origin: Origin; recording_id: string }
   recording_renamed: { origin: Origin; recording_id: string }
-  recording_place_set: { method: PlaceMethod; recording_id: string; replaced: boolean }
-  recording_place_cleared: { recording_id: string }
+  recording_location_set: { method: LocationMethod; recording_id: string; replaced: boolean }
+  recording_location_cleared: { recording_id: string }
   saved_location_created: { method: SavedLocationMethod }
   saved_location_renamed: Empty
   saved_location_deleted: Empty
@@ -395,12 +387,8 @@ export interface EventProps {
   setting_changed: SettingChange
   usage_sharing_disabled: Empty
   storage_limit_reached: { storage_used: BytesBucket }
-  premium_sheet_shown: {
-    reason: PremiumReason
-    from: PremiumEntry
-    presentation: PremiumPresentation
-  }
-  purchase_started: { period: PurchasePeriod; from: PremiumEntry }
+  premium_offer_shown: { reason: PremiumReason; action: PremiumAction }
+  purchase_started: { period: PurchasePeriod; action: PremiumAction }
   purchase_completed: { period: PurchasePeriod; has_account?: boolean }
   purchase_failed: { period: PurchasePeriod; reason: PurchaseFailure }
   upload_failed: { failure_reason: FailureReason; origin: Origin }

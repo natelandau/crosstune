@@ -114,14 +114,14 @@ private struct RefreshFailed: Error {}
 
     @Test func aCompletedPurchaseRefreshesThenSyncs() async {
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(client.purchased == [.annual])
         #expect(calls.order == ["refresh", "sync"])
         #expect(model.line == .subscribed)
         #expect(model.isWorking == false)
         #expect(
             sink.captures == [
-                event("purchase_started", ["period": "annual", "from": "plan_group"]),
+                event("purchase_started", ["period": "annual", "action": "view_plan"]),
                 purchaseCompleted,
             ])
     }
@@ -129,15 +129,15 @@ private struct RefreshFailed: Error {}
     @Test func buysTheChosenPeriod() async {
         let model = model()
         model.period = .monthly
-        await model.buy(from: .record)
+        await model.buy(for: .record)
         #expect(client.purchased == [.monthly])
-        #expect(sink.captures.first == event("purchase_started", ["period": "monthly", "from": "record"]))
+        #expect(sink.captures.first == event("purchase_started", ["period": "monthly", "action": "record"]))
     }
 
     @Test func aCompletedPurchaseIsKeptWhenTheRefreshFails() async {
         calls.refreshError = RefreshFailed()
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == .subscribed)
         #expect(calls.order == ["refresh", "sync"])
         #expect(sink.captures.last == purchaseCompleted)
@@ -146,7 +146,7 @@ private struct RefreshFailed: Error {}
     @Test func aCancelledPurchaseSaysNothing() async {
         client.purchaseResult = .cancelled
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == nil)
         #expect(calls.order.isEmpty)
         #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "cancelled"]))
@@ -155,7 +155,7 @@ private struct RefreshFailed: Error {}
     @Test func aPendingPurchaseWaits() async {
         client.purchaseResult = .pending
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == .pending)
         #expect(calls.order.isEmpty)
         #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "pending"]))
@@ -164,7 +164,7 @@ private struct RefreshFailed: Error {}
     @Test func aPurchaseOfAnotherAccountIsAnError() async {
         client.purchaseResult = .otherAccount
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == .otherAccount)
         #expect(calls.order.isEmpty)
         #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "error"]))
@@ -173,7 +173,7 @@ private struct RefreshFailed: Error {}
     @Test func aFailedPurchaseFails() async {
         client.purchaseResult = .failed
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == .failed)
         #expect(calls.order.isEmpty)
         #expect(sink.captures.last == event("purchase_failed", ["period": "annual", "reason": "error"]))
@@ -182,9 +182,9 @@ private struct RefreshFailed: Error {}
     @Test func aNewActionClearsTheLine() async {
         client.purchaseResult = .failed
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         client.purchaseResult = .cancelled
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == nil)
     }
 
@@ -206,7 +206,7 @@ private struct RefreshFailed: Error {}
     @Test func clearingTheLineForgetsTheLastOutcome() async {
         client.purchaseResult = .failed
         let model = model()
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.lineFrom == .purchase)
         model.clearLine()
         #expect(model.line == nil)
@@ -247,7 +247,7 @@ private struct RefreshFailed: Error {}
         client.devicePremium = activePremium
         let model = model(deviceStore: store)
 
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
 
         try await eventually { plan.plan.kind == .premium }
         #expect(try await store.meta(.boughtWithoutAccount, as: Bool.self) == true)
@@ -342,10 +342,10 @@ private struct RefreshFailed: Error {}
     @Test func anActionWhileWorkingDoesNothing() async {
         let held = HeldClient()
         let model = PurchaseModel(client: held, refresh: {}, sync: {}, analytics: sink.client)
-        let first = Task { await model.buy(from: .planGroup) }
+        let first = Task { await model.buy(for: .viewPlan) }
         await held.started()
         #expect(model.isWorking)
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         await model.restore()
         held.finish()
         await first.value
@@ -359,11 +359,11 @@ private struct RefreshFailed: Error {}
         let shell = PurchaseModel(client: held, refresh: {}, sync: {}, analytics: sink.client)
         let settings = PurchaseModel(client: held, refresh: {}, sync: {}, analytics: sink.client)
         let other = PurchaseModel(client: FakePurchaseClient(), refresh: {}, sync: {}, analytics: sink.client)
-        let first = Task { await shell.buy(from: .planGroup) }
+        let first = Task { await shell.buy(for: .viewPlan) }
         await held.started()
         #expect(settings.isWorking)
         #expect(other.isWorking == false)
-        await settings.buy(from: .planGroup)
+        await settings.buy(for: .viewPlan)
         await settings.restore()
         held.finish()
         await first.value

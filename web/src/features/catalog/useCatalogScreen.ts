@@ -102,10 +102,10 @@ export function useCatalogScreen({
   const analytics = useAnalytics()
   const debouncer = useMemo(
     () =>
-      createSearchDebouncer(debounceClock, ({ resultCount, addedTypedTitle }) =>
+      createSearchDebouncer(debounceClock, ({ resultCount, createdTune }) =>
         analytics.send('search_performed', {
           result_count_bucket: countBucket(resultCount),
-          took_offer: addedTypedTitle,
+          created_tune: createdTune,
         }),
       ),
     [debounceClock, analytics],

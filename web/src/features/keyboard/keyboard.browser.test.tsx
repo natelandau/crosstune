@@ -155,7 +155,7 @@ it('reports the menu as the source of a recording started with R', async () => {
 
   await expect
     .poll(() => analytics.sends())
-    .toEqual([{ name: 'recording_started', props: { source: 'menu' } }])
+    .toEqual([{ name: 'recording_started', props: { source: 'command' } }])
 })
 
 it('goes to Lists on G then L', async () => {

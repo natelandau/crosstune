@@ -21,10 +21,10 @@ import Testing
         return (store, catalog)
     }
 
-    private func searched(_ count: String, tookOffer: Bool = false) -> RecordingAnalyticsSink.Capture {
+    private func searched(_ count: String, createdTune: Bool = false) -> RecordingAnalyticsSink.Capture {
         .init(
             name: "search_performed",
-            properties: ["result_count_bucket": .string(count), "took_offer": .bool(tookOffer)])
+            properties: ["result_count_bucket": .string(count), "created_tune": .bool(createdTune)])
     }
 
     /// Types `text` a keystroke at a time and waits until it has settled.
@@ -93,7 +93,7 @@ import Testing
 
         catalog.typedTitleAdded()
 
-        #expect(sink.captures == [searched("0", tookOffer: true)])
+        #expect(sink.captures == [searched("0", createdTune: true)])
     }
 
     @Test func reportsNoSearchForWhitespaceOrANewTuneWithoutOne() async throws {

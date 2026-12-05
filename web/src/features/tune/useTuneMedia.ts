@@ -3,7 +3,7 @@ import { CircleDot, Download, Link, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { serviceOf } from '../../usage/service'
-import type { PremiumEntry, Source } from '../../usage/events'
+import type { Source } from '../../usage/events'
 import { removeLink } from '../../commands/links'
 import { addRecordingFromLink } from '../../commands/recordings'
 import { setPlaySource } from '../../commands/tunes'
@@ -66,7 +66,7 @@ export interface TuneMediaData {
   error: string | null
   /** True while a row action is in flight. */
   pending: boolean
-  retry: (view: RecordingView, kind: 'upload' | 'transcode', from?: PremiumEntry) => void
+  retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
   /** The ways to add a recording: record, paste a link, and find one. */
   addItems: MenuItem[]
   /** The last of those, also offered on its own by an empty Recordings section. */
@@ -179,7 +179,7 @@ export function useTuneMedia(
             icon: Download,
             tone: 'neutral' as const,
             onPress: () => {
-              if (refuseAtLimit('add_to_recordings')) return
+              if (refuseAtLimit('save_archive_recording')) return
               run(async () => {
                 const recordingId = await addRecordingFromLink(db, link.id)
                 analytics.send('archive_recording_saved', {

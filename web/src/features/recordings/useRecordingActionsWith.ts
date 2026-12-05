@@ -5,7 +5,6 @@ import { isFailedWithoutAudio } from '../../billing/playingRecordings'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import type { PremiumEntry } from '../../usage/events'
 import { recordingOrigin } from '../../usage/origin'
 import { deleteRecording, retryUpload } from '../../commands/recordings'
 import { setPlaySource } from '../../commands/tunes'
@@ -39,8 +38,8 @@ export interface RecordingActions {
   setUploadError: (message: string | null) => void
   /** Runs any other mutation the same list offers, reporting it on the same one line. */
   run: (action: () => Promise<unknown>) => void
-  /** `from` is where a retry the plan has no room for counts as opening the Plan sheet from. */
-  retry: (view: RecordingView, kind: 'upload' | 'transcode', from?: PremiumEntry) => void
+  /** Retries a stuck recording, or opens the Plan sheet when the plan has no room for it. */
+  retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
   /** A row's swipe, hover, and menu actions: Delete alone, since the row opens the
    * recording's page. */
   actionsFor: (view: RecordingView) => RowAction[]
@@ -143,14 +142,10 @@ export function useRecordingActionsWith({
     })
   }
 
-  const retry = (
-    view: RecordingView,
-    kind: 'upload' | 'transcode',
-    from: PremiumEntry = 'recording_row',
-  ) => {
+  const retry = (view: RecordingView, kind: 'upload' | 'transcode') => {
     const id = view.recording.id
     // It takes no place until a retry gives it audio.
-    if (isFailedWithoutAudio(view.recording) && refuseAtLimit(from)) return
+    if (isFailedWithoutAudio(view.recording) && refuseAtLimit('retry_recording')) return
     if (kind === 'transcode') {
       run(() => engine.retry(id))
       return

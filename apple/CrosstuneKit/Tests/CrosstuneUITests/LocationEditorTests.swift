@@ -166,7 +166,7 @@ private func stored(_ store: CrosstuneStore, _ id: String = "r1", sourceLocation
             device: device, analytics: sink.client)
         #expect(editor.isCurrentLocationOff == false)
         #expect(await editor.useCurrentLocation())
-        #expect(edit.placeMethod == .currentLocation)
+        #expect(edit.locationMethod == .currentLocation)
         #expect(editor.edit.placeCoordinate == fix)
         // The server names the spot, so the editor shows no name for it yet.
         #expect(editor.edit.place == nil)
@@ -180,7 +180,7 @@ private func stored(_ store: CrosstuneStore, _ id: String = "r1", sourceLocation
         #expect(written.placeAccuracyM == 12)
         #expect(written.placeOrigin == PlaceOrigin.device.rawValue)
         #expect(written.placeID == nil)
-        #expect(sink.captures.map(\.name) == ["recording_place_set"])
+        #expect(sink.captures.map(\.name) == ["recording_location_set"])
         #expect(sink.captures.first?.properties["method"] == .string("current_location"))
     }
 
@@ -790,7 +790,7 @@ struct DistanceTextTests {
         editor.query = "Galax"
         #expect(await editor.pick(FakePlaceSearch.completion("Galax", "Virginia, United States")))
         #expect(edit.place == galax)
-        #expect(edit.placeMethod == .search)
+        #expect(edit.locationMethod == .search)
         #expect(editor.query.isEmpty)
         #expect(editor.showsResults == false)
         #expect(editor.edit.place == galax)
@@ -802,7 +802,7 @@ struct DistanceTextTests {
             store, placedRecording(), others: [placedRecording("r2", name: galax.name, at: galax.coordinate)])
         #expect(editor.pickRecent(galax))
         #expect(edit.place == galax)
-        #expect(edit.placeMethod == .suggestion)
+        #expect(edit.locationMethod == .suggestion)
     }
 
     @Test func clearAsksToClearThePlace() async throws {
@@ -1022,7 +1022,7 @@ struct DistanceTextTests {
         let bar = try #require(editor.namingCandidates.first)
         #expect(editor.pickCandidate(bar))
         #expect(edit.place?.name == "The bar")
-        #expect(edit.placeMethod == .saved)
+        #expect(edit.locationMethod == .saved)
     }
 
     @Test func namingTheCurrentLocationKeepsTheDevicePoint() async throws {

@@ -156,7 +156,7 @@ export function RecordingsScreen() {
   // With no room for another recording, Upload and a drop answer with the Plan sheet. Judged
   // again once the files are picked, since the picker can stay open while another device adds one.
   const importFiles = (files: File[]) => {
-    if (!refuseAtLimit('upload')) void screen.importFiles(files)
+    if (!refuseAtLimit('import_audio')) void screen.importFiles(files)
   }
   const drop = useFileDrop(pointer ? importFiles : undefined)
 
@@ -178,7 +178,7 @@ export function RecordingsScreen() {
       onOpenTune={!grouped && view.tuneId ? () => openTune(view.tuneId!) : undefined}
       onRetry={(kind) => retry(view, kind)}
       playOrigin={RECORDINGS_ROW_ORIGIN}
-      pageSource="recordings_list"
+      pageSource="recordings"
       storage={storage}
       localOnlyRows={localOnlyRows}
     />
@@ -203,7 +203,10 @@ export function RecordingsScreen() {
         }
         actions={
           <>
-            <UploadControl onFiles={importFiles} refuseAtLimit={() => refuseAtLimit('upload')} />
+            <UploadControl
+              onFiles={importFiles}
+              refuseAtLimit={() => refuseAtLimit('import_audio')}
+            />
             {filtersShown && !filtersInMore && (
               <FiltersBarButton count={setCount} onPress={() => setFiltersOpen(true)} />
             )}

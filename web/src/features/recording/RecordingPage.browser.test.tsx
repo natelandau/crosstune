@@ -175,10 +175,10 @@ const rowPlay = (label: string) =>
     .first()
     .getByRole('button', { name: playName(label), exact: true })
 const planSheetShown = (analytics: ReturnType<typeof recordingAnalytics>) =>
-  analytics.sends().filter((send) => send.name === 'premium_sheet_shown')
+  analytics.sends().filter((send) => send.name === 'premium_offer_shown')
 const PAGE_PLAN_OVERLAY = {
-  name: 'premium_sheet_shown',
-  props: { reason: 'recordings', from: 'recording_page', presentation: 'overlay' },
+  name: 'premium_offer_shown',
+  props: { reason: 'recordings', action: 'open_recording' },
 }
 
 /** Plays `label` from its row's play control on the tune page. */
@@ -262,7 +262,7 @@ it("reports a play from practice as from the recording's page", async () => {
         .filter((send) => send.name === 'playback_ended')
         .map((send) => (send.props as { source: string }).source),
     )
-    .toEqual(['recording_screen'])
+    .toEqual(['recording'])
 })
 
 it('plays on practice with no dock, and stops once the page goes', async () => {
@@ -404,7 +404,7 @@ it('sends recording_page_opened with the layout', async () => {
   await expect.poll(opened).toEqual([
     {
       name: 'recording_page_opened',
-      props: { recording_id: 'rA', layout: 'practice', source: 'recordings_list' },
+      props: { recording_id: 'rA', layout: 'practice', source: 'recordings' },
     },
   ])
   await showDetails()
@@ -731,7 +731,7 @@ it('the overlay subscribes at once, and sells nothing more before the plan follo
   await expect.poll(() => purchase.mock.calls).toEqual([['annual']])
   await expect
     .poll(() => analytics.sends().filter((send) => send.name === 'purchase_started'))
-    .toEqual([{ name: 'purchase_started', props: { period: 'annual', from: 'recording_page' } }])
+    .toEqual([{ name: 'purchase_started', props: { period: 'annual', action: 'open_recording' } }])
   await expect.element(overlay.getByText(SUBSCRIBED, { exact: true })).toBeVisible()
   await expect.element(subscribe).not.toBeInTheDocument()
 })

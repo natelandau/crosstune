@@ -84,7 +84,7 @@ function useCommands(navigate: QuickFindNavigate): QuickFindCommand[] {
       id: 'newTune',
       label: shortcutLabel('newTune'),
       shortcut: 'newTune',
-      run: () => navigate(NEW_TUNE_PATH, newTuneState('menu')),
+      run: () => navigate(NEW_TUNE_PATH, newTuneState('command')),
     },
     ...(record.available
       ? [
@@ -92,7 +92,7 @@ function useCommands(navigate: QuickFindNavigate): QuickFindCommand[] {
             id: 'record',
             label: shortcutLabel('record'),
             shortcut: 'record' as const,
-            run: () => record.start({ source: 'menu' }),
+            run: () => record.start({ source: 'command' }),
           },
         ]
       : []),

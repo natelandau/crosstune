@@ -27,7 +27,7 @@ import { Button } from '../../ui/Button'
 import { CANCEL, CLOSE, OK } from '../../ui/confirmCopy'
 import { FixedNow } from '../../ui/useNow'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
-import type { PremiumEntry, PremiumReason } from '../../usage/events'
+import type { PremiumAction, PremiumReason } from '../../usage/events'
 import { recordingAnalytics } from '../../usage/testing'
 import { addedDay } from '../../text/format'
 import { NEW_RECORDING } from '../capture/recordCopy'
@@ -125,7 +125,7 @@ async function mount(db: CrosstuneDb, path: string, held = 5) {
 }
 
 const shown = (analytics: ReturnType<typeof recordingAnalytics>) =>
-  analytics.sends().filter((send) => send.name === 'premium_sheet_shown')
+  analytics.sends().filter((send) => send.name === 'premium_offer_shown')
 
 it('answers Record with the Plan sheet, not the recorder, with no room left', async () => {
   fakeMediaForTest()
@@ -140,8 +140,8 @@ it('answers Record with the Plan sheet, not the recorder, with no room left', as
     .poll(() => analytics.sends())
     .toEqual([
       {
-        name: 'premium_sheet_shown',
-        props: { reason: 'recordings', from: 'record', presentation: 'sheet' },
+        name: 'premium_offer_shown',
+        props: { reason: 'recordings', action: 'record' },
       },
     ])
 })
@@ -162,8 +162,8 @@ it("answers Record on a tune's start card with the Plan sheet with no room left"
     .poll(() => shown(analytics))
     .toEqual([
       {
-        name: 'premium_sheet_shown',
-        props: { reason: 'recordings', from: 'record', presentation: 'sheet' },
+        name: 'premium_offer_shown',
+        props: { reason: 'recordings', action: 'record' },
       },
     ])
 })
@@ -189,8 +189,8 @@ it('answers a dropped audio file with the Plan sheet, adding nothing, with no ro
     .poll(() => shown(analytics))
     .toEqual([
       {
-        name: 'premium_sheet_shown',
-        props: { reason: 'recordings', from: 'upload', presentation: 'sheet' },
+        name: 'premium_offer_shown',
+        props: { reason: 'recordings', action: 'import_audio' },
       },
     ])
   expect(await db.recordings.count()).toBe(5)
@@ -206,8 +206,8 @@ it('answers Upload with the Plan sheet with no room left', async () => {
     .poll(() => shown(analytics))
     .toEqual([
       {
-        name: 'premium_sheet_shown',
-        props: { reason: 'recordings', from: 'upload', presentation: 'sheet' },
+        name: 'premium_offer_shown',
+        props: { reason: 'recordings', action: 'import_audio' },
       },
     ])
 })
@@ -250,7 +250,7 @@ it('opens the sheet already describing what it is for', async () => {
   renderWithProviders(
     <Data>
       <PremiumSheetProvider>
-        <Opener reason="plan" from="plan_group" />
+        <Opener reason="plan" action="view_plan" />
       </PremiumSheetProvider>
     </Data>,
   )
@@ -261,8 +261,8 @@ it('opens the sheet already describing what it is for', async () => {
   expect(descriptions).not.toContain(null)
   expect(analytics.sends()).toEqual([
     {
-      name: 'premium_sheet_shown',
-      props: { reason: 'plan', from: 'plan_group', presentation: 'sheet' },
+      name: 'premium_offer_shown',
+      props: { reason: 'plan', action: 'view_plan' },
     },
   ])
 })
@@ -270,15 +270,15 @@ it('opens the sheet already describing what it is for', async () => {
 const NOW = Date.parse('2026-10-10T12:00:00.000Z')
 function Opener({
   reason,
-  from,
+  action,
   subject,
 }: {
   reason: PremiumReason
-  from: PremiumEntry
+  action: PremiumAction
   subject?: PremiumSubject
 }) {
   const premium = usePremiumSheet()
-  return <Button label="Open Premium" onPress={() => premium.open(reason, from, subject)} />
+  return <Button label="Open Premium" onPress={() => premium.open(reason, action, subject)} />
 }
 
 /** Hands out the sheet's launcher, so a test can open the sheet at a moment no tap could. */
@@ -294,7 +294,7 @@ async function openPaywall({
   store = fakeStore(),
   engine = fakeEngine(),
   reason = 'recordings',
-  from = 'record',
+  action = 'record',
   subject,
   seed,
   plan = row.premium_source ? 'premium' : 'free',
@@ -306,7 +306,7 @@ async function openPaywall({
   store?: Store | null
   engine?: SyncEngine
   reason?: PremiumReason
-  from?: PremiumEntry
+  action?: PremiumAction
   subject?: PremiumSubject
   /** Writes rows before the sheet mounts. */
   seed?: (db: CrosstuneDb) => Promise<void>
@@ -330,7 +330,7 @@ async function openPaywall({
           {wrap(
             <PlayingRecordingsProvider>
               <PremiumSheetProvider>
-                <Opener reason={reason} from={from} subject={subject} />
+                <Opener reason={reason} action={action} subject={subject} />
                 <HoldLauncher
                   onLauncher={(launcher) => {
                     holder.launcher = launcher
@@ -665,7 +665,10 @@ it('subscribe waits for the sheet to close before purchasing', async () => {
     )
     return 'cancelled' as const
   })
-  const { analytics } = await openPaywall({ store: fakeStore({ purchase }), from: 'upload' })
+  const { analytics } = await openPaywall({
+    store: fakeStore({ purchase }),
+    action: 'import_audio',
+  })
   await planSheet().getByText(PERIOD_MONTHLY, { exact: true }).click()
   await planSheet().getByRole('button', { name: SUBSCRIBE }).click()
 
@@ -675,7 +678,7 @@ it('subscribe waits for the sheet to close before purchasing', async () => {
   await expect.element(planSheet()).not.toBeInTheDocument()
   expect(purchaseSends(analytics)[0]).toEqual({
     name: 'purchase_started',
-    props: { period: 'monthly', from: 'upload' },
+    props: { period: 'monthly', action: 'import_audio' },
   })
 })
 
@@ -691,7 +694,7 @@ it('completed purchase refreshes, syncs, and shows the toast', async () => {
   await expect.element(page.getByText(SUBSCRIBED)).toBeVisible()
   await expect.poll(() => calls).toEqual(['refresh', 'sync'])
   expect(purchaseSends(analytics)).toEqual([
-    { name: 'purchase_started', props: { period: 'annual', from: 'record' } },
+    { name: 'purchase_started', props: { period: 'annual', action: 'record' } },
     { name: 'purchase_completed', props: { period: 'annual' } },
   ])
 })
@@ -709,7 +712,7 @@ it('a completed purchase keeps the settled line until the plan turns Premium', a
   })
   observer.observe(document.body, { subtree: true, childList: true })
   onTestFinished(() => observer.disconnect())
-  launcher().open('plan', 'plan_group')
+  launcher().open('plan', 'view_plan')
 
   await expect.element(planSheet().getByText(SUBSCRIBED, { exact: true })).toBeVisible()
   expect(planSheet().getByRole('button', { name: SUBSCRIBE }).query()).toBeNull()
@@ -744,7 +747,7 @@ it('cancelled purchase shows nothing', async () => {
   await expect
     .poll(() => purchaseSends(analytics))
     .toEqual([
-      { name: 'purchase_started', props: { period: 'annual', from: 'record' } },
+      { name: 'purchase_started', props: { period: 'annual', action: 'record' } },
       { name: 'purchase_failed', props: { period: 'annual', reason: 'cancelled' } },
     ])
   expect(page.getByText(SUBSCRIBED).query()).toBeNull()
@@ -761,7 +764,7 @@ it('failed purchase shows the failure alert', async () => {
   await expect.element(alert).toBeVisible()
   await expect.element(alert.getByText(SUBSCRIBE_FAILED_MESSAGE)).toBeVisible()
   expect(purchaseSends(analytics)).toEqual([
-    { name: 'purchase_started', props: { period: 'annual', from: 'record' } },
+    { name: 'purchase_started', props: { period: 'annual', action: 'record' } },
     { name: 'purchase_failed', props: { period: 'annual', reason: 'error' } },
   ])
 })
@@ -1052,7 +1055,7 @@ it('a stripe member manages on the web, and the sheet never asks the store for o
     row: { premium_source: 'stripe', premium_expires_at: RENEWAL, auto_renews: true },
     store: fakeStore({ offers }),
     reason: 'plan',
-    from: 'plan_group',
+    action: 'view_plan',
   })
 
   await expectMemberView()
@@ -1070,7 +1073,7 @@ it('an App Store member manages in App Store settings', async () => {
   await openPaywall({
     row: { premium_source: 'apple', premium_expires_at: RENEWAL, auto_renews: false },
     reason: 'plan',
-    from: 'plan_group',
+    action: 'view_plan',
   })
 
   await expectMemberView()
@@ -1085,7 +1088,7 @@ it('an App Store member manages in App Store settings', async () => {
 })
 
 it('the sheet follows the plan while open', async () => {
-  const { db } = await openPaywall({ reason: 'plan', from: 'plan_group' })
+  const { db } = await openPaywall({ reason: 'plan', action: 'view_plan' })
   await expect.element(planSheet().getByRole('table')).toBeVisible()
 
   await db.entitlements.put(

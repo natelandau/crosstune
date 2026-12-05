@@ -51,7 +51,7 @@ struct ShellControls: ViewModifier {
                 \.goToRecordingAction,
                 isActive && player.item?.kind == .recording
                     ? MenuAction(id: ShellActionID.goToRecording(player: ObjectIdentifier(player), window: window)) {
-                        player.openLoaded(recordingPage: openRecordingPage, tune: nil, source: .menu)
+                        player.openLoaded(recordingPage: openRecordingPage, tune: nil, source: .command)
                     } : nil
             )
             .focusedSceneValue(

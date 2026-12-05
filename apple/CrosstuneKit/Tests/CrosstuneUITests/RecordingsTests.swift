@@ -778,11 +778,11 @@ struct RecordingsScreenPartsTests {
         let search = LocationEditorModel(edit: edit, search: { FakePlaceSearch(near: $0) })
         #expect(search.pickRecent(spot))
         #expect(edit.place == spot)
-        #expect(edit.placeMethod == .suggestion)
+        #expect(edit.locationMethod == .suggestion)
         #expect(edit.isEdited)
         #expect(search.clear())
         #expect(edit.place == nil)
-        #expect(edit.placeMethod == nil)
+        #expect(edit.locationMethod == nil)
     }
 
     @Test func reportsAnEditThatFails() async throws {
@@ -990,10 +990,10 @@ struct RecordingsScreenPartsTests {
         #expect(saved.placeName == street)
         #expect(saved.placeAccuracyM == 12)
         #expect(
-            sink.captures.map(\.name).sorted() == ["recording_place_set", "saved_location_created"])
+            sink.captures.map(\.name).sorted() == ["recording_location_set", "saved_location_created"])
         #expect(
             sink.captures.first { $0.name == "saved_location_created" }?.properties == ["method": .string("custom")])
-        #expect(sink.captures.first { $0.name == "recording_place_set" }?.properties["method"] == .string("saved"))
+        #expect(sink.captures.first { $0.name == "recording_location_set" }?.properties["method"] == .string("saved"))
     }
 
     @Test func namingOnALinkedRecordingRelinksOnlyThatRecording() async throws {
@@ -1028,7 +1028,7 @@ struct RecordingsScreenPartsTests {
         edit.pickNearby(.venue(venue))
         #expect(edit.place?.name == "Rex Theater")
         #expect(edit.placeAddress == "113 E Grayson St, Galax, VA")
-        #expect(edit.placeMethod == .nearby)
+        #expect(edit.locationMethod == .nearby)
         #expect(await edit.save())
 
         let place = try #require(try await savedPlaces(store).first)
@@ -1043,7 +1043,7 @@ struct RecordingsScreenPartsTests {
         #expect(saved.placeName == street)
         #expect(
             sink.captures.first { $0.name == "saved_location_created" }?.properties == ["method": .string("nearby")])
-        #expect(sink.captures.first { $0.name == "recording_place_set" }?.properties["method"] == .string("nearby"))
+        #expect(sink.captures.first { $0.name == "recording_location_set" }?.properties["method"] == .string("nearby"))
     }
 
     @Test func pickingASearchedVenueCreatesASavedPlaceAndMovesTheRecording() async throws {
@@ -1088,7 +1088,7 @@ struct RecordingsScreenPartsTests {
         #expect(saved.place == town)
         #expect(saved.placeID == nil)
         #expect(saved.placeOrigin == "picked")
-        #expect(sink.captures.map(\.name) == ["recording_place_set"])
+        #expect(sink.captures.map(\.name) == ["recording_location_set"])
     }
 
     @Test func aPickAndTheSavedPlaceItMakesWaitForSave() async throws {
@@ -1283,7 +1283,7 @@ struct RecordingsScreenPartsTests {
         #expect(saved.place == jalopy)
         #expect(saved.placeID == nil)
         // The search pick is what was written, so it is what the event says.
-        #expect(sink.captures.first { $0.name == "recording_place_set" }?.properties["method"] == .string("search"))
+        #expect(sink.captures.first { $0.name == "recording_location_set" }?.properties["method"] == .string("search"))
     }
 
     @Test func aSearchPickLinkedToASavedPlaceDeletedMeanwhileSavesItsOwn() async throws {
@@ -1397,7 +1397,7 @@ struct RecordingsScreenPartsTests {
         try await eventually { edit.place?.name == street }
         edit.pickSearch(PickedPlace(place: jalopy, saving: nil))
         #expect(await edit.save())
-        #expect(sink.captures.first { $0.name == "recording_place_set" }?.properties["replaced"] == .bool(true))
+        #expect(sink.captures.first { $0.name == "recording_location_set" }?.properties["replaced"] == .bool(true))
     }
 
     @Test func aLinkedRecordingLeavesTheRecentLocations() async throws {

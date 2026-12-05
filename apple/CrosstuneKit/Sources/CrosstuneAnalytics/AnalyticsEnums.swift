@@ -18,12 +18,16 @@ public enum ActionSource: String, CaseIterable, Sendable {
     case catalog
     case tune
     case list
-    case recordingsList = "recordings_list"
+    case recordings
     /// A recording's own screen.
-    case recordingScreen = "recording_screen"
-    case dock
-    case searchOffer = "search_offer"
-    case menu
+    case recording
+    /// The player: its bar, the Mac player, and its badges.
+    case player
+    /// A control that is present on every screen.
+    case anyScreen = "any_screen"
+    case search
+    /// A menu command or keyboard shortcut.
+    case command
     case share
     /// A Home screen, lock screen, or StandBy widget.
     case widget
@@ -51,13 +55,13 @@ public enum ImportList: String, CaseIterable, Sendable {
 public enum RecordingOrigin: String, CaseIterable, Sendable {
     case recorded
     case imported
-    case slipperyHill = "slippery_hill"
+    case archive
 }
 
-/// How a recording's place was chosen: typed into search, picked from a suggestion, from the
+/// How a recording's location was chosen: typed into search, picked from a suggestion, from the
 /// places near the recording, from the saved locations, from the device's current location, or
 /// from a pin placed on the map.
-public enum PlaceMethod: String, CaseIterable, Sendable {
+public enum LocationMethod: String, CaseIterable, Sendable {
     case search
     case suggestion
     case nearby
@@ -85,7 +89,7 @@ public enum SavedLocationMethod: String, CaseIterable, Sendable {
 public enum PlaybackKind: String, CaseIterable, Sendable {
     case recorded
     case imported
-    case slipperyHill = "slippery_hill"
+    case archive
     case link
 
     public init(_ origin: RecordingOrigin) {
@@ -93,7 +97,7 @@ public enum PlaybackKind: String, CaseIterable, Sendable {
             switch origin {
             case .recorded: .recorded
             case .imported: .imported
-            case .slipperyHill: .slipperyHill
+            case .archive: .archive
             }
     }
 }
@@ -184,7 +188,7 @@ public enum LinkVia: String, CaseIterable, Sendable {
 
 /// How audio files came in.
 public enum AudioImportVia: String, CaseIterable, Sendable {
-    case picker
+    case files
     case share
 }
 
@@ -284,27 +288,14 @@ public enum PremiumReason: String, CaseIterable, Sendable {
     case plan
 }
 
-/// The control a free account tapped that opened the Plan sheet.
-public enum PremiumEntry: String, CaseIterable, Sendable {
+/// The action the plan held back, or the press that opened the Plan sheet.
+public enum PremiumAction: String, CaseIterable, Sendable {
     case record
-    case upload
-    case addToRecordings = "add_to_recordings"
-    case recordingRow = "recording_row"
-    case recordingPage = "recording_page"
-    case recordingsLine = "recordings_line"
-    case scan
-    case addScan = "add_scan"
-    case planGroup = "plan_group"
-    case linkRecordings = "link_recordings"
-    case share
-    case recordingSaved = "recording_saved"
-}
-
-/// How the Plan sheet showed: a sheet that closes, or an overlay on the page of a recording that the
-/// plan holds back.
-public enum PremiumPresentation: String, CaseIterable, Sendable {
-    case sheet
-    case overlay
+    case importAudio = "import_audio"
+    case saveArchiveRecording = "save_archive_recording"
+    case openRecording = "open_recording"
+    case retryRecording = "retry_recording"
+    case viewPlan = "view_plan"
 }
 
 /// The billing period of a Premium purchase.
@@ -330,11 +321,12 @@ public enum RestoreOutcome: String, CaseIterable, Sendable {
 
 /// Where the offer to create an account appeared.
 public enum AccountOfferPlace: String, CaseIterable, Sendable {
-    case catalogRow = "catalog_row"
-    case recordingsCount = "recordings_count"
-    case afterPurchase = "after_purchase"
-    case recordingsReminder = "recordings_reminder"
-    case saveAudio = "save_audio"
+    case welcome
+    case catalog
+    case recordings
+    case recordingsOnDevice = "recordings_on_device"
+    case saveArchiveRecording = "save_archive_recording"
+    case purchase
     case settings
 }
 

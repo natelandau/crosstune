@@ -16,7 +16,7 @@ import {
 } from './usePlayer'
 import type { PlayerItem } from '../../domain/playerItem'
 
-const DOCK_ORIGIN: PlayOrigin = { context: 'dock', report: tappedFrom('dock') }
+const DOCK_ORIGIN: PlayOrigin = { context: 'dock', report: tappedFrom('player') }
 
 export function PlayerProvider({
   children,

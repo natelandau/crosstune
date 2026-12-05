@@ -288,7 +288,7 @@ describe('useTuneMedia', () => {
   })
 
   it.each([
-    { held: 5, room: 0, saved: 0, sent: ['premium_sheet_shown'] },
+    { held: 5, room: 0, saved: 0, sent: ['premium_offer_shown'] },
     { held: 3, room: 2, saved: 1, sent: ['archive_recording_saved'] },
     { held: 4, room: 1, saved: 1, sent: ['archive_recording_saved', 'recording_limit_reached'] },
   ])(

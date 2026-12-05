@@ -67,7 +67,7 @@ struct RepeatBadge: View {
     }
 
     private func open() {
-        player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .dock)
+        player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .player)
     }
 
     private func stopRepeating() {

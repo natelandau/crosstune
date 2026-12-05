@@ -865,11 +865,11 @@ it("folds a tune's recordings into one line that opens to dimmed rows when none 
     .toBeVisible()
   expect(player.play).not.toHaveBeenCalled()
   await expect
-    .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
+    .poll(() => analytics.sends().filter((send) => send.name === 'premium_offer_shown'))
     .toEqual([
       {
-        name: 'premium_sheet_shown',
-        props: { reason: 'recordings', from: 'recordings_line', presentation: 'sheet' },
+        name: 'premium_offer_shown',
+        props: { reason: 'recordings', action: 'open_recording' },
       },
     ])
   await userEvent.keyboard('{Escape}')
@@ -882,7 +882,7 @@ it("folds a tune's recordings into one line that opens to dimmed rows when none 
   expect(vi.mocked(player.play).mock.calls[0]![0]).toEqual({ kind: 'link', id: 'l1' })
 })
 
-it('names the recordings line as where a refused retry of a folded row opens the sheet from', async () => {
+it('reports retry_recording when a refused retry opens the Plan sheet', async () => {
   const db = openTestDb()
   await db.entitlements.put(entitlementRow())
   await db.recordings.bulkPut(oldestRecordings())
@@ -906,8 +906,8 @@ it('names the recordings line as where a refused retry of a folded row opens the
   await section.getByRole('button', { name: countRecordings(1), exact: true }).click()
   await section.getByRole('button', { name: retryName('transcode', 'Second part') }).click()
   await expect
-    .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
-    .toMatchObject([{ props: { from: 'recordings_line' } }])
+    .poll(() => analytics.sends().filter((send) => send.name === 'premium_offer_shown'))
+    .toMatchObject([{ props: { action: 'retry_recording' } }])
 })
 
 it('keeps a tune on screen on wide until the next one has read', async () => {

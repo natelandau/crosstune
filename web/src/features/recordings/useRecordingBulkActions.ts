@@ -168,7 +168,7 @@ export function useRecordingBulkActions({
     link: ({ id, title }) => void bar.attempt(() => linkTo(id, title), onExit),
     linkNew: (title) =>
       void bar.attempt(async () => {
-        const created = await createTune({ title, source: 'recordings_list' })
+        const created = await createTune({ title, source: 'recordings' })
         await linkTo(created.tuneId, created.title)
       }, onExit),
     exporting: recordingExport.sheet,

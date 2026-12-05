@@ -97,7 +97,7 @@ public final class RecordSheetModel {
     #endif
 
     init(
-        recorder: Recorder, tuneID: String?, recentRecording: RecentRecording? = nil, source: ActionSource = .dock,
+        recorder: Recorder, tuneID: String?, recentRecording: RecentRecording? = nil, source: ActionSource = .anyScreen,
         analytics: AnalyticsClient = .noop, locationAccess: LocationAccess? = nil, places: RecordingPlaces? = nil
     ) {
         self.recorder = recorder

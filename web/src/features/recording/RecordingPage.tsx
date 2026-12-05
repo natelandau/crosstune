@@ -98,7 +98,7 @@ export function RecordingPage({
 }) {
   const location = useLocation()
   const [opening] = useState(() => entryOf(location.state))
-  const source: Source = opening.source ?? (parent === RECORDINGS.root ? 'recordings_list' : 'tune')
+  const source: Source = opening.source ?? (parent === RECORDINGS.root ? 'recordings' : 'tune')
   useShowsRecordingPage(recordingId)
   const state = useRecordingPageView(recordingId)
   const { view, shows } = state
@@ -260,7 +260,6 @@ export function RecordingPage({
             onAction={() => {
               if (view) recordingExport.downloadOne(view)
             }}
-            from="recording_page"
             className={bodyClass}
           >
             {(bodyError) =>

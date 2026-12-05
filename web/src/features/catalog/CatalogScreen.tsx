@@ -98,7 +98,7 @@ export function CatalogScreen() {
   const addNewTune = () => void navigate(NEW_TUNE_PATH, { state: newTuneState('catalog') })
   const addFromSearch = (title: string) =>
     run(async () => {
-      const id = await addTune({ title, source: 'search_offer' })
+      const id = await addTune({ title, source: 'search' })
       openTune(id)
     })
   const screen = useCatalogScreen({

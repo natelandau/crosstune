@@ -8,8 +8,6 @@ import SwiftUI
 struct RecordingPlanOverlay: View {
     /// The recording the page shows, as the page reads it, which the context names and exports.
     let subject: PremiumSubject
-    /// Where a purchase from the overlay reports it was made.
-    let entry: PremiumEntry
     /// The context's export action, which opens over the overlay.
     let onAction: (PlanContextAction) -> Void
 
@@ -30,7 +28,8 @@ struct RecordingPlanOverlay: View {
         // The page's recording is live while the page shows, so the context follows no subject.
         let context = PlanContext.make(
             reason: .recordings, hadPremium: plan?.plan.hadPremium == true, playing: plan.playing, subject: subject)
-        let panel = PlanPanel(context: context, purchase: purchase, entry: entry, onAction: onAction, host: .overlay)
+        let panel = PlanPanel(
+            context: context, purchase: purchase, action: .openRecording, onAction: onAction, host: .overlay)
         Group {
             #if os(macOS)
                 macFrame(panel, context: context)
@@ -47,21 +46,21 @@ struct RecordingPlanOverlay: View {
         .onAppear {
             guard !reported else { return }
             reported = true
-            Self.reportShowing(from: entry, analytics: analytics, purchase: purchase)
+            Self.reportShowing(analytics: analytics, purchase: purchase)
         }
     }
 
     /// Reports a showing and readies the purchase for it, as a showing of the Plan sheet does.
-    static func reportShowing(from entry: PremiumEntry, analytics: AnalyticsClient, purchase: PurchaseModel?) {
+    static func reportShowing(analytics: AnalyticsClient, purchase: PurchaseModel?) {
         purchase?.resetForShowing()
-        analytics.send(.premiumSheetShown(reason: .recordings, from: entry, presentation: .overlay))
+        analytics.send(.premiumOfferShown(reason: .recordings, action: .openRecording))
     }
 
     #if os(macOS)
         /// The closable sheet's Mac frame with no Close, and no Escape, which belongs to the page.
         private func macFrame(_ panel: PlanPanel, context: PlanContext) -> some View {
             let chrome = PlanPanel.macChrome(
-                plan: plan?.plan ?? .unknown, context: context, purchase: purchase, entry: entry, close: nil)
+                plan: plan?.plan ?? .unknown, context: context, purchase: purchase, action: .openRecording, close: nil)
             // No window to size and no opening focus, which would take focus from the page.
             return MacSheetChrome(
                 title: chrome.title, subtitle: chrome.subtitle, style: .notice, cancel: chrome.footer.cancel,

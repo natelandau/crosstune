@@ -36,7 +36,7 @@ it('counts a query after the pause and reports once when the search ends', () =>
   debouncer.typed('rev')
   advance(SEARCH_DEBOUNCE_MS - 1)
   debouncer.finish()
-  expect(reports).toEqual([{ resultCount: 4, addedTypedTitle: false }])
+  expect(reports).toEqual([{ resultCount: 4, createdTune: false }])
   debouncer.finish()
   expect(reports).toHaveLength(1)
 })
@@ -48,7 +48,7 @@ it('keeps the count the query showed when the pause ended', () => {
   advance(SEARCH_DEBOUNCE_MS)
   debouncer.setCount(9)
   debouncer.typed('')
-  expect(reports).toEqual([{ resultCount: 4, addedTypedTitle: false }])
+  expect(reports).toEqual([{ resultCount: 4, createdTune: false }])
 })
 
 it('reports a counted query when a different one counts', () => {
@@ -60,9 +60,9 @@ it('reports a counted query when a different one counts', () => {
   debouncer.typed('reeler')
   expect(reports).toEqual([])
   advance(SEARCH_DEBOUNCE_MS)
-  expect(reports).toEqual([{ resultCount: 4, addedTypedTitle: false }])
+  expect(reports).toEqual([{ resultCount: 4, createdTune: false }])
   debouncer.finish()
-  expect(reports[1]).toEqual({ resultCount: 1, addedTypedTitle: false })
+  expect(reports[1]).toEqual({ resultCount: 1, createdTune: false })
 })
 
 it('does not report the same query twice', () => {
@@ -75,12 +75,12 @@ it('does not report the same query twice', () => {
   expect(reports).toEqual([])
 })
 
-it('reports took_offer when the typed title was added as a tune', () => {
+it('reports created_tune when the typed title was added as a tune', () => {
   const { debouncer, reports } = setup()
   debouncer.setCount(0)
   debouncer.typed('kesh jig')
   debouncer.finish(true)
-  expect(reports).toEqual([{ resultCount: 0, addedTypedTitle: true }])
+  expect(reports).toEqual([{ resultCount: 0, createdTune: true }])
 })
 
 it('reports nothing for a search that never counted or has no results yet', () => {
@@ -102,5 +102,5 @@ it('counts a query whose pause ended while its results were loading once they lo
   debouncer.setCount(undefined)
   debouncer.setCount(3)
   debouncer.finish()
-  expect(reports).toEqual([{ resultCount: 3, addedTypedTitle: false }])
+  expect(reports).toEqual([{ resultCount: 3, createdTune: false }])
 })
