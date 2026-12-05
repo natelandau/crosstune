@@ -697,6 +697,27 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(!model.canSelectBusiestDay("2025-03-14"))
     }
 
+    @Test func busiestDayIsSelectableAgainOnceANewReadIsPrepared() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            for day in 1...7 {
+                let created = Timestamp(iso: String(format: "2024-03-%02dT12:00:00.000Z", day))!
+                try addTune(writer, "a\(day)", "Tune \(day)", created: created)
+            }
+        }
+        let model = try await loaded(store)
+        model.toggleAllTime()
+        await model.prepareBusiestDay("2024-03-01")
+        #expect(model.canSelectBusiestDay("2024-03-01"))
+        let read = try #require(model.view?.readID)
+        try await store.write { try addTune($0, "b1", "Sally Ann") }
+        try await eventually { model.view?.readID != read }
+        #expect(!model.canSelectBusiestDay("2024-03-01"))
+        await model.prepareBusiestDay("2024-03-01")
+        #expect(model.canSelectBusiestDay("2024-03-01"))
+    }
+
     @Test(arguments: [
         (learnedOn: String?.none, measures: [StatsMeasure.tunesAdded, .recordings, .timePlaying]),
         (learnedOn: "2026-03-01", measures: [StatsMeasure.tunesAdded, .tunesLearned, .recordings, .timePlaying]),

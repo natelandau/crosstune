@@ -29,7 +29,9 @@ struct HighlightsRow: View {
                 cardRow(contents, width: nil)
             }
         }
-        .task(id: busiestDayToPrepare) {
+        // Keyed on the read too: a new read forgets which years show Activity, so the same day
+        // is prepared again.
+        .task(id: BusiestDayPreparation(read: view.readID, date: busiestDayToPrepare)) {
             if let busiestDayToPrepare { await model.prepareBusiestDay(busiestDayToPrepare) }
         }
     }
@@ -55,6 +57,12 @@ struct HighlightsRow: View {
         }
         .fixedSize(horizontal: width != nil, vertical: true)
     }
+}
+
+/// The read of the rows and the Busiest day whose year is prepared from it.
+private struct BusiestDayPreparation: Hashable {
+    let read: UUID
+    let date: String?
 }
 
 /// What a highlight card shows and what a tap on it does.

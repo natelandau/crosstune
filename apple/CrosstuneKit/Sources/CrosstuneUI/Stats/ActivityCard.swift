@@ -14,11 +14,12 @@ struct ActivityCard: View {
     let compact: Bool
 
     @State private var hovered: String?
+    @State private var built = ActivityCalendarCache()
 
     private var isAllTime: Bool { model.period == .allTime }
 
     var body: some View {
-        let calendar = ActivityCalendar(activity)
+        let (calendar, dayCells) = built.value(activity, today: today)
         StatsCard(
             StatsCopy.activityHeader, systemImage: "calendar", color: .timePlaying,
             headline: Text(StatsCopy.daysWithMusic(activity.activeDays)).monospacedDigit(),
@@ -27,11 +28,12 @@ struct ActivityCard: View {
             Group {
                 if compact {
                     ActivityMonths(
-                        calendar: calendar, today: today, selected: model.selectedDate, hovered: hovered, tap: tap,
-                        hover: hover)
+                        calendar: calendar, dayCells: dayCells, selected: model.selectedDate, hovered: hovered,
+                        tap: tap, hover: hover)
                 } else {
                     ActivityYearGrid(
-                        calendar: calendar, today: today, selected: model.selectedDate, tap: tap, hover: hover)
+                        calendar: calendar, dayCells: dayCells, selected: model.selectedDate, tap: tap,
+                        hover: hover)
                 }
             }
             .heatmapKeyboard { move($0, in: calendar) }
@@ -96,5 +98,26 @@ struct ActivityCard: View {
                     level: day.activity?.level ?? 0, isDimmed: day.isAfterEnd,
                     label: day.activity.map { StatsCopy.activityDayDetail($0, today: today) })
             }
+    }
+}
+
+/// The calendar and its day cells, built once per activity and day rather than on every move of
+/// the pointer, which redraws the card for its detail line. Each cell's VoiceOver label formats a
+/// date, so rebuilding them all per move would be wasted work.
+@MainActor
+final class ActivityCalendarCache {
+    private var key: (activity: PeriodStats.Activity, today: String)?
+    private var built: (calendar: ActivityCalendar, dayCells: [HeatmapCell?])?
+
+    /// The calendar of `activity` and one cell per day of it, in the calendar's order.
+    func value(_ activity: PeriodStats.Activity, today: String) -> (ActivityCalendar, [HeatmapCell?]) {
+        if let key, let built, key.activity == activity, key.today == today {
+            return (built.calendar, built.dayCells)
+        }
+        let calendar = ActivityCalendar(activity)
+        let dayCells = ActivityCard.cells(calendar.days, leadingBlanks: 0, today: today)
+        key = (activity, today)
+        built = (calendar, dayCells)
+        return (calendar, dayCells)
     }
 }

@@ -6,7 +6,8 @@ import SwiftUI
 /// from Sunday.
 struct ActivityMonths: View {
     let calendar: ActivityCalendar
-    let today: String
+    /// One cell per day of `calendar`.
+    let dayCells: [HeatmapCell?]
     let selected: String?
     /// The day under the pointer, so leaving one month clears it only when it is that month's.
     let hovered: String?
@@ -36,7 +37,8 @@ struct ActivityMonths: View {
 
     private func grid(_ month: ActivityCalendar.Month) -> some View {
         let lead = month.leadingBlanks
-        let cells = ActivityCard.cells(month.days, leadingBlanks: lead, today: today)
+        let start = month.days.first.flatMap { calendar.index(of: $0.date) } ?? 0
+        let cells = [HeatmapCell?](repeating: nil, count: lead) + dayCells[start..<(start + month.days.count)]
         let selectedIndex = selected.flatMap { date in month.days.firstIndex { $0.date == date } }
         return HeatmapGrid(
             layout: HeatmapLayout(columns: 7, rows: (cells.count + 6) / 7, gap: 2, byColumns: false),

@@ -6,7 +6,8 @@ import SwiftUI
 /// over the week that holds its 1st.
 struct ActivityYearGrid: View {
     let calendar: ActivityCalendar
-    let today: String
+    /// One cell per day of `calendar`.
+    let dayCells: [HeatmapCell?]
     let selected: String?
     let tap: (String) -> Void
     let hover: (String?) -> Void
@@ -17,7 +18,7 @@ struct ActivityYearGrid: View {
 
     var body: some View {
         let lead = calendar.leadingBlanks
-        let cells = ActivityCard.cells(calendar.days, leadingBlanks: lead, today: today)
+        let cells = [HeatmapCell?](repeating: nil, count: lead) + dayCells
         let layout = HeatmapLayout(columns: (cells.count + 6) / 7, rows: 7, gap: Self.gap, byColumns: true)
         VStack(alignment: .leading, spacing: spacing(4)) {
             ActivityWeekLabels(calendar: calendar).equatable()
