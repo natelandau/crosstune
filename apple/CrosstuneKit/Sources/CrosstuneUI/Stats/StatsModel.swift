@@ -23,9 +23,9 @@ public struct StatsView: Equatable, Sendable {
     public var tuneTitles: [String: String]
     /// What a recording line calls a recording: its tune's title, else its label, else nil.
     public var recordingTitles: [String: String?]
-    /// Names this read, so a cache of what was computed from it knows when the rows changed. Left
-    /// out of equality: a read whose rows match the last one keeps the last one's caches.
-    let readID = UUID()
+    /// Names the read the stats were computed from, so a cache of what was computed from it knows
+    /// when the rows changed. Left out of equality.
+    let readID: UUID
 
     public static func == (lhs: StatsView, rhs: StatsView) -> Bool {
         lhs.today == rhs.today && lhs.input == rhs.input && lhs.stats == rhs.stats
@@ -40,10 +40,58 @@ public struct StatsView: Equatable, Sendable {
         }
     }
 
+    /// Computes the stats of `read`: the catalog's, and the current year's, so the page opens
+    /// without computing it. Slow over a long history, so it runs off the main actor.
+    nonisolated init(_ read: StatsRead) {
+        let prepared = prepareStatsInput(read.input)
+        self.init(
+            stats: computeStats(read.input), input: read.input, prepared: prepared,
+            openingPeriod: computePeriodStats(prepared, period: .year(calendarYear(read.today))), today: read.today,
+            tuneTitles: read.tuneTitles, recordingTitles: read.recordingTitles, readID: read.readID)
+    }
+
+    private nonisolated init(
+        stats: Stats, input: StatsInput, prepared: PreparedStatsInput, openingPeriod: PeriodStats, today: String,
+        tuneTitles: [String: String], recordingTitles: [String: String?], readID: UUID
+    ) {
+        self.stats = stats
+        self.input = input
+        self.prepared = prepared
+        self.openingPeriod = openingPeriod
+        self.today = today
+        self.tuneTitles = tuneTitles
+        self.recordingTitles = recordingTitles
+        self.readID = readID
+    }
+
     /// Reads every row stats needs and computes them.
     nonisolated static func fetch(
         _ db: Database, settingsRow: String, today: String, timeZone: TimeZone
     ) throws -> StatsView {
+        StatsView(try StatsRead.fetch(db, settingsRow: settingsRow, today: today, timeZone: timeZone))
+    }
+}
+
+/// The rows stats read, with the names the lines need, before anything is computed from them.
+struct StatsRead: Equatable, Sendable {
+    var input: StatsInput
+    /// The local date the rows were read for, `YYYY-MM-DD`.
+    var today: String
+    var tuneTitles: [String: String]
+    var recordingTitles: [String: String?]
+    /// Names this read. Left out of equality: a read whose rows match the last one keeps what was
+    /// computed from the last one.
+    let readID = UUID()
+
+    static func == (lhs: StatsRead, rhs: StatsRead) -> Bool {
+        lhs.today == rhs.today && lhs.input == rhs.input && lhs.tuneTitles == rhs.tuneTitles
+            && lhs.recordingTitles == rhs.recordingTitles
+    }
+
+    /// Reads every row stats needs.
+    nonisolated static func fetch(
+        _ db: Database, settingsRow: String, today: String, timeZone: TimeZone
+    ) throws -> StatsRead {
         let tunes = try StatsRows.Tune.fetchAll(db)
         let userTunes = try StatsRows.UserTune.fetchAll(db)
         let recordings = try StatsRows.Recording.fetchAll(db)
@@ -109,11 +157,7 @@ public struct StatsView: Equatable, Sendable {
                 (recording.id, recording.tuneID.flatMap { tuneTitles[$0] } ?? recording.label)
             },
             uniquingKeysWith: { first, _ in first })
-        let prepared = prepareStatsInput(input)
-        return StatsView(
-            stats: computeStats(input), input: input, prepared: prepared,
-            openingPeriod: computePeriodStats(prepared, period: .year(calendarYear(today))), today: today,
-            tuneTitles: tuneTitles, recordingTitles: recordingTitles)
+        return StatsRead(input: input, today: today, tuneTitles: tuneTitles, recordingTitles: recordingTitles)
     }
 }
 
@@ -378,8 +422,12 @@ nonisolated func calendarYear(_ date: String) -> Int {
 @Observable
 public final class StatsModel {
     private let engine: SyncEngine?
-    private let live: LiveQuery<StatsView?>
+    private let live: LiveQuery<StatsRead?>
     @ObservationIgnored private var pulled = false
+    /// Whether the history pull is landing pages. Each page changes the rows, so the stats
+    /// computed from them wait for the pull to end rather than computing once per page.
+    private var isPullingEvents = false
+    @ObservationIgnored private var readTask: Task<Void, Never>?
     @ObservationIgnored private var periodTask: Task<Void, Never>?
     /// The year shown, kept while All time is on so leaving it returns there.
     private var shownYear: Int
@@ -390,6 +438,8 @@ public final class StatsModel {
     /// not compute it again.
     @ObservationIgnored private var periodCache = PeriodCache()
 
+    /// The stats of the rows on the device. Nil until the rows have been read and computed.
+    public private(set) var view: StatsView?
     /// The shown period's stats. Nil until the rows have been read. While a period computes it
     /// keeps the last one shown, so the page never empties between periods.
     public private(set) var periodStats: PeriodStats?
@@ -403,10 +453,19 @@ public final class StatsModel {
     public init(store: CrosstuneStore, engine: SyncEngine?, now: Date = Date(), timeZone: TimeZone = .current) {
         self.engine = engine
         let settingsRow = settingsID(clerkUserID: store.userID)
-        let today = localDate(Timestamp(now).iso, in: timeZone) ?? ""
+        let today = localDate(Timestamp(now), in: timeZone) ?? ""
         shownYear = calendarYear(today)
         live = LiveQuery(store, initial: nil) { db in
-            try StatsView.fetch(db, settingsRow: settingsRow, today: today, timeZone: timeZone)
+            try StatsRead.fetch(db, settingsRow: settingsRow, today: today, timeZone: timeZone)
+        }
+        let reads = Observations { [weak self] in
+            self.map { ReadKey(read: $0.live.value?.readID, isHeld: $0.isPullingEvents && $0.view != nil) }
+        }
+        readTask = Task { [weak self] in
+            for await key in reads {
+                guard let key, let self else { return }
+                await self.showRead(key)
+            }
         }
         let changes = Observations { [weak self] in
             self.map { PeriodKey(read: $0.view?.readID, period: $0.period) }
@@ -420,11 +479,9 @@ public final class StatsModel {
     }
 
     isolated deinit {
+        readTask?.cancel()
         periodTask?.cancel()
     }
-
-    /// Nil until the rows have been read.
-    public var view: StatsView? { live.value }
 
     public var stats: Stats? { view?.stats }
 
@@ -488,6 +545,22 @@ public final class StatsModel {
         return years.indices.contains(index + delta) ? years[index + delta] : nil
     }
 
+    /// Publishes the stats computed off the main actor from the latest read, unless a pull holds
+    /// them. A result for a read no longer the latest is dropped once the page shows stats, since a
+    /// newer key follows it.
+    private func showRead(_ key: ReadKey) async {
+        guard !key.isHeld, let read = live.value, read.readID == key.read, read.readID != view?.readID else {
+            return
+        }
+        let computed = await Self.computeView(read)
+        guard view == nil || computed.readID == live.value?.readID else { return }
+        view = computed
+    }
+
+    @concurrent private nonisolated static func computeView(_ read: StatsRead) async -> StatsView {
+        StatsView(read)
+    }
+
     /// Publishes the stats of `key`'s period, from the cache or computed off the main actor. A
     /// result for rows or a period no longer shown is dropped, since a newer key follows it.
     private func showPeriod(_ key: PeriodKey) async {
@@ -510,14 +583,24 @@ public final class StatsModel {
     }
 
     /// Starts the history pull, once per model. The screen keeps drawing from what is stored and
-    /// redraws as pages land; a failure leaves the screen as it was.
+    /// redraws once the pull ends; a failure leaves the screen as it was.
     /// Returns the pull, or nil when there is none to start.
     @discardableResult
     public func appeared() -> Task<Void, Never>? {
         guard !pulled, let engine else { return nil }
         pulled = true
-        return Task { await engine.pullEvents() }
+        isPullingEvents = true
+        return Task { [weak self] in
+            await engine.pullEvents()
+            self?.isPullingEvents = false
+        }
     }
+}
+
+/// The latest read of the rows, and whether a pull holds the stats computed from it.
+private struct ReadKey: Equatable, Sendable {
+    var read: UUID?
+    var isHeld: Bool
 }
 
 /// The rows read and the period shown, which together decide the period stats on screen.

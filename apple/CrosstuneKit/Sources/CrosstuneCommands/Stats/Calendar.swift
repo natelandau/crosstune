@@ -94,6 +94,11 @@ public func localDate(_ instant: String, in zone: TimeZone) -> String? {
     localDate(instant, in: zonedCalendar(zone))
 }
 
+/// The local date of `timestamp` in `zone`, `YYYY-MM-DD`, for a one-off reading.
+public func localDate(_ timestamp: Timestamp, in zone: TimeZone) -> String? {
+    localPlainDate(timestamp, in: zonedCalendar(zone))?.text
+}
+
 /// The `YYYY-MM` that is `count` months after `month`; negative counts go back.
 func addMonths(_ month: String, _ count: Int) -> String {
     let parts = month.split(separator: "-")
