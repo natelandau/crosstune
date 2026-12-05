@@ -1,5 +1,11 @@
 import { Users } from 'lucide-react'
-import { countRecordings, PLAYED_WITH_HEADER, PLAYED_WITH_LINE, playedWithHeadline } from '../copy'
+import {
+  countRecordings,
+  PLAYED_WITH_HEADER,
+  PLAYED_WITH_LINE,
+  playedWithHeadline,
+  rankedRowLabel,
+} from '../copy'
 import { STATS_COLOR_VALUES, STATS_TINT_VALUES } from '../measures'
 import type { PlayerCount } from '../types'
 import { RankedRow } from './RankedRow'
@@ -43,6 +49,7 @@ export function PlayedWith({ players }: { players: readonly PlayerCount[] }) {
             value={countRecordings(count)}
             fraction={count / top}
             barColor={PEOPLE}
+            label={rankedRowLabel(name, countRecordings(count))}
           />
         ))}
       </ul>

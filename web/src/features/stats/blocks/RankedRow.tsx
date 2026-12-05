@@ -1,12 +1,10 @@
 import { useRef, type ReactNode } from 'react'
-import { Link } from 'react-router'
-// eslint-disable-next-line no-restricted-imports -- Chart blocks
-import { Button as AriaButton } from 'react-aria-components'
+import { clamp } from '../../../math'
+import { PressableRow } from '../../../ui/PressableRow'
 import { useCardDrawIn, useFadeOnChange, useTweenedNumber } from '../useDrawIn'
-import { PRESS } from './press'
 
 /** What pressing a ranked row does: run a handler, or open a path in the app. */
-export type RankedRowAction = { label: string; onPress: () => void } | { label: string; to: string }
+export type RankedRowAction = { onPress: () => void } | { to: string }
 
 export interface RankedRowProps {
   /** The leading mark: a key chip, an initial circle, or a pin. None for a plain value. */
@@ -18,19 +16,21 @@ export interface RankedRowProps {
   fraction: number
   /** The bar's color as a CSS value, such as a `--stats-*` or key color variable. */
   barColor: string
-  /** Makes the row a button or a link, named by `label`. Leave unset for a row that opens nothing. */
+  /** Makes the row a button or a link. Leave unset for a row that opens nothing. */
   action?: RankedRowAction
   /**
-   * What assistive technology reads for a row with no action, in place of its visible text,
-   * such as `Irish, 3 tunes` for a row whose value is a bare number.
+   * What assistive technology reads in place of the row's visible text, such as
+   * `Irish, 3 tunes` for a row whose value is a bare number.
    */
-  label?: string
+  label: string
 }
 
 /** The bar's share of the track: 0 to 1, and 0 for a ratio that is not a number, as 0 / 0. */
 function barShare(fraction: number): number {
-  return Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0
+  return Number.isFinite(fraction) ? clamp(fraction, 0, 1) : 0
 }
+
+const LAYOUT = 'flex min-h-(--size-row) w-full items-center gap-3 px-2 text-start'
 
 /**
  * One row of a ranked section: the leading mark, the name over a bar scaled to the top row, and
@@ -67,11 +67,9 @@ export function RankedRow({
       <span className="t-secondary text-secondary t-num shrink-0">{value}</span>
     </>
   )
-  const layout = 'flex min-h-(--size-row) w-full items-center gap-3 px-2 text-start'
-  if (!action && label === undefined) return <li className={layout}>{body}</li>
   if (!action) {
     return (
-      <li className={layout}>
+      <li className={LAYOUT}>
         <span className="sr-only">{label}</span>
         <span aria-hidden className="contents">
           {body}
@@ -82,17 +80,18 @@ export function RankedRow({
   return (
     <li>
       {'to' in action ? (
-        <Link to={action.to} aria-label={action.label} className={`${layout} ${PRESS}`}>
+        <PressableRow variant="plain" to={action.to} aria-label={label} className={LAYOUT}>
           {body}
-        </Link>
+        </PressableRow>
       ) : (
-        <AriaButton
-          aria-label={action.label}
+        <PressableRow
+          variant="plain"
           onPress={action.onPress}
-          className={`${layout} ${PRESS}`}
+          aria-label={label}
+          className={LAYOUT}
         >
           {body}
-        </AriaButton>
+        </PressableRow>
       )}
     </li>
   )

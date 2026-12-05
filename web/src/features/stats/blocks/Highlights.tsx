@@ -1,8 +1,5 @@
 import { AudioLines, CalendarDays, History, Mic, Music, Star, type LucideIcon } from 'lucide-react'
 import { useId } from 'react'
-// eslint-disable-next-line no-restricted-imports -- Chart blocks
-import { Button as AriaButton } from 'react-aria-components'
-import { Link } from 'react-router'
 import { useOpenRecordingPage, type OpenRecordingPage } from '../../player/recordingPageOpener'
 import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
@@ -25,7 +22,7 @@ import {
 import { equivalenceText } from '../equivalences'
 import { STATS_TINT_VALUES } from '../measures'
 import type { Highlight, OnThisDay, StatsInput } from '../types'
-import { PRESS } from '../../../ui/press'
+import { PressableRow } from '../../../ui/PressableRow'
 import { IconSquare } from './IconSquare'
 
 const RECORDING_KINDS: readonly OnThisDay['kind'][] = ['first_recording', 'recording']
@@ -170,9 +167,7 @@ function HighlightCard({ card }: { card: Card }) {
   const labelledBy = [`${id}-label`, card.value && `${id}-value`, card.detail && `${id}-detail`]
     .filter(Boolean)
     .join(' ')
-  // The press squeezes without a hover tint: a tint over the card's own would take its glyph
-  // under 3:1.
-  const className = `flex h-full min-h-36 w-full flex-col justify-between gap-3 rounded-(--radius) p-3.5 text-left ${card.action ? PRESS : ''}`
+  const className = 'flex h-full min-h-36 w-full flex-col justify-between gap-3 p-3.5 text-left'
   const body = (
     <>
       {/* Text on the tint is primary: secondary text falls under 4.5:1 there. */}
@@ -198,27 +193,31 @@ function HighlightCard({ card }: { card: Card }) {
   )
   if (card.action === undefined) {
     return (
-      <div className={className} style={tint}>
+      <div className={`${className} rounded-(--radius)`} style={tint}>
         {body}
       </div>
     )
   }
-  if ('to' in card.action) {
-    return (
-      <Link to={card.action.to} aria-labelledby={labelledBy} className={className} style={tint}>
-        {body}
-      </Link>
-    )
-  }
-  return (
-    <AriaButton
+  return 'to' in card.action ? (
+    <PressableRow
+      variant="card"
+      to={card.action.to}
+      aria-labelledby={labelledBy}
+      className={className}
+      style={tint}
+    >
+      {body}
+    </PressableRow>
+  ) : (
+    <PressableRow
+      variant="card"
       onPress={card.action.onPress}
       aria-labelledby={labelledBy}
       className={className}
       style={tint}
     >
       {body}
-    </AriaButton>
+    </PressableRow>
   )
 }
 

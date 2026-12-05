@@ -13,11 +13,11 @@ import {
 import { emptyActivityDay } from '../periodStats'
 import type { Activity as ActivityData, ActivityDay, Level } from '../types'
 import {
-  useHeatmapCursor,
-  useHeatmapGrid,
+  useGridCursor,
+  useGridPointer,
   WEEK_COLUMN_STEPS,
   WEEK_ROW_STEPS,
-} from '../useHeatmapCursor'
+} from '../../../ui/useGridCursor'
 import { StatsCard } from './StatsCard'
 import { HEAT_FILLS, heatEdge } from './heat'
 
@@ -80,7 +80,7 @@ export function Activity({
   const dayCount = daysSinceEpoch(end) - daysSinceEpoch(start) + 1
   const indexOf = (date: string) => daysSinceEpoch(date) - daysSinceEpoch(start)
   const selectedIndex = selectedDate === null ? null : indexOf(selectedDate)
-  const cursor = useHeatmapCursor(dayCount, {
+  const cursor = useGridCursor(dayCount, {
     steps: calendars ? WEEK_ROW_STEPS : WEEK_COLUMN_STEPS,
     chosen:
       selectedIndex !== null && selectedIndex >= 0 && selectedIndex < dayCount
@@ -92,7 +92,7 @@ export function Activity({
   const detailOf = (date: string) =>
     activityDayDetail(span.byDate.get(date) ?? emptyActivityDay(date), today)
   // A day after the period's last answers neither a press nor a hover.
-  const { hovered, gridProps } = useHeatmapGrid(
+  const { hovered, gridProps } = useGridPointer(
     cursor,
     (date) => (date <= end ? date : null),
     indexOf,

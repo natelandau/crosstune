@@ -41,7 +41,8 @@ export function MostPlayed({
               value={time}
               fraction={ms / top}
               barColor={STATS_COLOR_VALUES.time_playing}
-              action={{ label: rankedRowLabel(title, time), to: statsTunePath(tune_id) }}
+              action={{ to: statsTunePath(tune_id) }}
+              label={rankedRowLabel(title, time)}
             />
           )
         })}

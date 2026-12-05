@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { pitchClass } from './keyColor'
+import { keyColor, pitchClass } from './keyColor'
 
 const BASE =
   'inline-flex shrink-0 items-center rounded-full bg-(--pill-bg) text-(--pill-text) tabular-nums'
@@ -12,13 +12,13 @@ function pillColors(pitch: number | null, chosen: boolean, flood: boolean): CSSP
   const rest =
     pitch === null
       ? { background: 'var(--field)', text: 'var(--text-primary)' }
-      : { background: `var(--key-${pitch}-background)`, text: `var(--key-${pitch}-text)` }
+      : { background: keyColor(pitch, 'background'), text: keyColor(pitch, 'text') }
   const on =
     pitch === null
       ? { background: 'var(--accent-fill)', text: 'var(--on-accent-fill)' }
       : {
-          background: `var(--key-${pitch}-selected-background)`,
-          text: `var(--key-${pitch}-selected-text)`,
+          background: keyColor(pitch, 'selected-background'),
+          text: keyColor(pitch, 'selected-text'),
         }
   // A flooding pill keeps its resting background; its bubbles carry the chosen color over it.
   return {

@@ -21,6 +21,12 @@ const RECORDINGS_TUNE_PAGE: (typeof TUNE_PAGES)[number] = [
   (p) => `${RECORDINGS.root}/${p.tuneId}`,
 ]
 
+// The tabs that hold a recording's page under its own tune, from anywhere in the tab.
+const TUNE_TABS: [pattern: string, path: (params: Params, tuneId: string) => string][] = [
+  [`${destination('lists').root}/:listId/*`, (p, tuneId) => listTunePath(p.listId ?? '', tuneId)],
+  [`${SETTINGS_STATS_PATH}/*`, (_, tuneId) => statsTunePath(tuneId)],
+]
+
 function tunePageIn(
   pages: typeof TUNE_PAGES,
   pathname: string,
@@ -47,8 +53,9 @@ export function recordingPageParent(pathname: string, tuneId: string | null): st
   if (tuneId === null) return RECORDINGS.root
   const shown = tunePageIn(TUNE_PAGES, pathname, tuneId)
   if (shown) return shown
-  const list = matchPath(`${destination('lists').root}/:listId/*`, pathname)?.params.listId
-  if (list) return listTunePath(list, tuneId)
-  if (matchPath(`${SETTINGS_STATS_PATH}/*`, pathname)) return statsTunePath(tuneId)
+  for (const [pattern, path] of TUNE_TABS) {
+    const match = matchPath(pattern, pathname)
+    if (match) return path(match.params, tuneId)
+  }
   return destinationOf(pathname) === 'catalog' ? tuneHomePath(tuneId) : RECORDINGS.root
 }

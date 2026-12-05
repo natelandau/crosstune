@@ -11,7 +11,7 @@ import { Link, type LinkProps } from 'react-router'
 import { FIELD_ROW_PRESSABLE } from './form/FieldRow'
 import { PRESS, ROW_PRESS } from './press'
 
-export type PressableRowVariant = 'field' | 'list' | 'line' | 'tile'
+export type PressableRowVariant = 'field' | 'list' | 'line' | 'tile' | 'plain' | 'card'
 
 const SHAPE: Record<PressableRowVariant, string> = {
   // A row in a group's card.
@@ -22,6 +22,11 @@ const SHAPE: Record<PressableRowVariant, string> = {
   line: 't-secondary inline-flex max-w-full items-center gap-1 min-h-(--target) text-start',
   // A picture in a grid, which rises under the pointer.
   tile: `block overflow-hidden rounded-(--radius) ${PRESS}`,
+  // A control whose caller lays out its content, such as a chart's ranked row: a tint under the
+  // pointer.
+  plain: `rounded-(--radius) ${PRESS} hover:bg-tint-subtle`,
+  // A card on its own tint, with no hover tint: a second tint would take its glyph under 3:1.
+  card: `rounded-(--radius) ${PRESS}`,
 }
 
 const CHEVRON: Record<PressableRowVariant, string> = {
@@ -29,6 +34,8 @@ const CHEVRON: Record<PressableRowVariant, string> = {
   list: 'text-secondary size-4 shrink-0',
   line: 'size-4 shrink-0',
   tile: 'size-4 shrink-0',
+  plain: 'size-4 shrink-0',
+  card: 'size-4 shrink-0',
 }
 
 interface PressableRowBase {

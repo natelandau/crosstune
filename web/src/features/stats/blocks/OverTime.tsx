@@ -29,7 +29,7 @@ import { periodKey } from '../period'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
 import { Capsule } from '../../../ui/Capsule'
 import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
-import { rowSteps, useHeatmapCursor, useHeatmapGrid } from '../useHeatmapCursor'
+import { rowSteps, useGridCursor, useGridPointer } from '../../../ui/useGridCursor'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
 
@@ -95,7 +95,7 @@ export function OverTime({
   // The cursor is the bar that holds the tab stop; an arrow moves it, and the focus with it.
   const [cursorIndex, setCursorIndex] = useState(0)
   const tabStop = Math.min(cursorIndex, slots.length - 1)
-  const cursor = useHeatmapCursor(slots.length, {
+  const cursor = useGridCursor(slots.length, {
     steps: BAR_STEPS,
     chosen: tabStop,
     onChoose: (index) => {
@@ -103,7 +103,7 @@ export function OverTime({
       barsRef.current?.querySelectorAll<HTMLElement>('[data-cell]')[index]?.focus()
     },
   })
-  const grid = useHeatmapGrid(
+  const grid = useGridPointer(
     cursor,
     (label) => label,
     (label) => slots.findIndex((slot) => slot.point.label === label),

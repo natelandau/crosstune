@@ -5,6 +5,7 @@ import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { CAPSULE_HIT } from '../Capsule'
 import { PRESS } from '../press'
 import { StatusGlyph } from '../StatusGlyph'
+import { STATUS_COLORS } from '../statusColors'
 import { TraceRing } from '../TraceRing'
 
 // The chosen word takes its status's own color, as its glyph does.
@@ -15,11 +16,6 @@ const CHOSEN: Record<TuneStatus, string> = {
     'data-[selected]:bg-status-learning-subtle hover:data-[selected]:bg-status-learning-subtle-hover',
   want_to_learn:
     'data-[selected]:bg-status-unknown-subtle hover:data-[selected]:bg-status-unknown-subtle-hover',
-}
-const RING: Record<TuneStatus, string> = {
-  known: 'var(--status-known)',
-  learning: 'var(--status-learning)',
-  want_to_learn: 'var(--status-unknown)',
 }
 
 /**
@@ -65,7 +61,7 @@ export function StatusSegmentedControl({
           className={`${CAPSULE_HIT} bg-field text-primary hover:bg-field-hover inline-flex h-[min(2rem,var(--target-filter))] items-center rounded-(--radius-capsule) px-3 ${PRESS} data-[selected]:font-medium ${CHOSEN[status]}`}
         >
           <StatusGlyph status={status} labelled />
-          {status === chosen && <TraceRing color={RING[status]} run={picked === status} />}
+          {status === chosen && <TraceRing color={STATUS_COLORS[status]} run={picked === status} />}
         </ToggleButton>
       ))}
     </ToggleButtonGroup>

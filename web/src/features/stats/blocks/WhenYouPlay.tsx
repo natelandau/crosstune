@@ -8,7 +8,7 @@ import {
   weekdayShortName,
 } from '../copy'
 import type { BusiestTime, Level } from '../types'
-import { rowSteps, useHeatmapCursor, useHeatmapGrid } from '../useHeatmapCursor'
+import { rowSteps, useGridCursor, useGridPointer } from '../../../ui/useGridCursor'
 import { HEAT_FILLS, heatEdge } from './heat'
 import { StatsCard } from './StatsCard'
 
@@ -36,7 +36,7 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
   const cells = hours.flat()
   const max = Math.max(0, ...cells)
   const [selected, setSelected] = useState<number | null>(null)
-  const cursor = useHeatmapCursor(cells.length, {
+  const cursor = useGridCursor(cells.length, {
     steps: rowSteps(HOURS),
     // The first arrow lands on the busiest hour, the cell the headline names.
     first: cells.indexOf(max),
@@ -45,7 +45,7 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
   })
   const detailOf = (index: number) =>
     hourCellDetail(Math.floor(index / HOURS), index % HOURS, cells[index] ?? 0)
-  const { hovered, gridProps } = useHeatmapGrid(cursor, Number, (index) => index)
+  const { hovered, gridProps } = useGridPointer(cursor, Number, (index) => index)
   const shown = hovered ?? selected
 
   return (

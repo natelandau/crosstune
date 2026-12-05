@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { isPrecise } from '../domain/placeDistances'
 import type { MapKit, MapKitMap } from '../platform/mapkit'
 import { useMapKitState } from '../platform/useMapKit'
@@ -7,6 +7,7 @@ import { PALETTE, type Scheme } from '../theme/tokens'
 import { useScheme } from '../theme/useScheme'
 import { mapOptions, MINIMUM_SPAN_M, regionAround } from './mapRegion'
 import { useLatest } from './useLatest'
+import { useResetOnChange } from './useResetOnChange'
 
 /** Centers `map` on the spot and marks it, returning a call that takes the mark away. */
 function markSpot(
@@ -55,6 +56,72 @@ export function useMapMessage(
   return status === 'unavailable' || (status === 'ready' && failed) ? MAP_UNAVAILABLE : null
 }
 
+/** A still map's parts: what draws it, where, and whether it failed. */
+export interface StillMap {
+  mapkit: MapKit | null
+  scheme: Scheme
+  /** The element the map draws into. */
+  element: RefObject<HTMLDivElement | null>
+  /** The map once drawn, else null. */
+  map: RefObject<MapKitMap | null>
+  failed: boolean
+  /** Marks the map failed, from an effect that drew on it and threw. */
+  fail(): void
+  /** What the map's space says in place of the map, or null while it shows. */
+  message: string | null
+}
+
+/**
+ * A still MapKit map with no scroll, zoom, or zoom control: one map per scheme, made in
+ * `element` and torn down when it unmounts. A throw from MapKit marks it failed and shows the
+ * unavailable message. `subject` names what the map shows; a new one clears a failure, so the
+ * map tries again.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useStillMap(subject: string): StillMap {
+  const { mapkit, status } = useMapKitState()
+  const scheme = useScheme()
+  const element = useRef<HTMLDivElement>(null)
+  const map = useRef<MapKitMap | null>(null)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  useResetOnChange(subject, () => setFailedFor(null))
+  const failed = failedFor === subject
+  const subjectRef = useLatest(subject)
+  const fail = useCallback(() => {
+    const failedSubject = subjectRef.current
+    // Deferred so the effect makes no synchronous state write.
+    queueMicrotask(() => setFailedFor(failedSubject))
+  }, [subjectRef])
+
+  useEffect(() => {
+    if (!mapkit || !element.current || failed) return
+    let made: MapKitMap
+    try {
+      made = new mapkit.Map(element.current, {
+        ...mapOptions(scheme),
+        isScrollEnabled: false,
+        isZoomEnabled: false,
+        showsZoomControl: false,
+      })
+    } catch {
+      fail()
+      return
+    }
+    map.current = made
+    return () => {
+      map.current = null
+      try {
+        made.destroy()
+      } catch {
+        // A map that cannot be torn down has nothing left to lose.
+      }
+    }
+  }, [mapkit, scheme, failed, fail])
+
+  const message = useMapMessage(status, failed)
+  return { mapkit, scheme, element, map, failed, fail, message }
+}
+
 /** The message in the muted style of an empty state, filling the map's own space. */
 export function MapMessage({ message, height }: { message: string; height: string | number }) {
   return (
@@ -86,41 +153,10 @@ export function LocationMap({
   /** In CSS pixels. */
   height?: number
 }) {
-  const { mapkit, status } = useMapKitState()
-  const scheme = useScheme()
-  const element = useRef<HTMLDivElement>(null)
-  const map = useRef<MapKitMap | null>(null)
-  const [failedFor, setFailedFor] = useState<string | null>(null)
-  const key = `${lat},${lon},${accuracyM},${scheme}`
-  const failed = failedFor === key
-  const keyRef = useLatest(key)
-
-  // One map per scheme; a new spot moves it and its mark rather than drawing a new one.
-  useEffect(() => {
-    if (!mapkit || !element.current || failed) return
-    let made: MapKitMap
-    try {
-      made = new mapkit.Map(element.current, {
-        ...mapOptions(scheme),
-        isScrollEnabled: false,
-        isZoomEnabled: false,
-        showsZoomControl: false,
-      })
-    } catch {
-      // Deferred so the effect makes no synchronous state write.
-      queueMicrotask(() => setFailedFor(keyRef.current))
-      return
-    }
-    map.current = made
-    return () => {
-      map.current = null
-      try {
-        made.destroy()
-      } catch {
-        // A map that cannot be torn down has nothing left to lose.
-      }
-    }
-  }, [mapkit, scheme, failed, keyRef])
+  // A new spot or scheme tries a failed map again.
+  const { mapkit, scheme, element, map, failed, fail, message } = useStillMap(
+    `${lat},${lon},${accuracyM},${useScheme()}`,
+  )
 
   useEffect(() => {
     const shown = map.current
@@ -135,11 +171,10 @@ export function LocationMap({
         }
       }
     } catch {
-      queueMicrotask(() => setFailedFor(key))
+      fail()
     }
-  }, [mapkit, scheme, failed, lat, lon, accuracyM, key])
+  }, [mapkit, scheme, failed, lat, lon, accuracyM, map, fail])
 
-  const message = useMapMessage(status, failed)
   if (message) return <MapMessage message={message} height={height} />
   if (!mapkit || failed) return null
   return (

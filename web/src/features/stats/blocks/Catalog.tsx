@@ -1,16 +1,14 @@
 import { useRef } from 'react'
 import { Library } from 'lucide-react'
-// eslint-disable-next-line no-restricted-imports -- Chart blocks
-import { Button as AriaButton } from 'react-aria-components'
 import { STATUSES, type TuneStatus } from '../../../api/vocabulary'
 import { STATUS_LABELS } from '../../../constants'
 import { ErrorLine } from '../../../ui/ErrorLine'
+import { PressableRow } from '../../../ui/PressableRow'
 import { StatusGlyph } from '../../../ui/StatusGlyph'
 import { CATALOG_HEADER, catalogCountsLine, TODAY, TUNES_LABEL, valueLabel } from '../copy'
 import type { Counts } from '../types'
 import { useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
 import { AnimatedNumber } from './AnimatedNumber'
-import { PRESS } from './press'
 import { StatsCard } from './StatsCard'
 
 const RING_COLORS: Record<TuneStatus, string> = {
@@ -127,14 +125,15 @@ export function Catalog({
         <ul className="flex min-w-0 flex-1 flex-col">
           {STATUSES.map((status) => (
             <li key={status}>
-              <AriaButton
+              <PressableRow
+                variant="plain"
                 aria-label={valueLabel(STATUS_LABELS[status], byStatus[status])}
                 onPress={() => onStatus(status)}
-                className={`flex min-h-(--size-row) w-full items-center justify-between gap-2 px-2 ${PRESS}`}
+                className="flex min-h-(--size-row) w-full items-center justify-between gap-2 px-2"
               >
                 <StatusGlyph status={status} labelled />
                 <span className="t-body t-num">{byStatus[status].toLocaleString('en-US')}</span>
-              </AriaButton>
+              </PressableRow>
             </li>
           ))}
         </ul>

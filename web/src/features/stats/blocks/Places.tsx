@@ -2,10 +2,7 @@ import { MapPin } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { animate, useReducedMotionConfig, type AnimationPlaybackControls } from 'motion/react'
 import type { MapKit, MapKitMap } from '../../../platform/mapkit'
-import { useMapKitState } from '../../../platform/useMapKit'
-import { useScheme } from '../../../theme/useScheme'
-import { MapMessage, useMapMessage } from '../../../ui/LocationMap'
-import { mapOptions } from '../../../ui/mapRegion'
+import { MapMessage, useStillMap } from '../../../ui/LocationMap'
 import {
   countRecordings,
   PLACES_HEADER,
@@ -19,6 +16,7 @@ import { periodKey } from '../period'
 import type { Period, RecordingPlace } from '../types'
 import { DRAW_TRANSITION, useCardDrawIn } from '../useDrawIn'
 import { useLatest } from '../../../ui/useLatest'
+import { useResetOnChange } from '../../../ui/useResetOnChange'
 import { DURATION, EASE_CSS } from '../../../theme/motion'
 import { StatsCard } from './StatsCard'
 
@@ -152,11 +150,7 @@ function markSelectedPin(pins: ReadonlyMap<string, Pin>, selectedKey: string | n
  */
 export function Places({ period, places }: { period: Period; places: readonly RecordingPlace[] }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const [selectionPeriod, setSelectionPeriod] = useState(periodKey(period))
-  if (selectionPeriod !== periodKey(period)) {
-    setSelectionPeriod(periodKey(period))
-    setSelectedKey(null)
-  }
+  useResetOnChange(periodKey(period), () => setSelectedKey(null))
   const selected = places.find((place) => place.key === selectedKey) ?? null
   // "Fries · 2 recordings": the selected pin's name and count.
   const readout = selected
@@ -198,49 +192,14 @@ function PlacesMap({
   selectedKey: string | null
   onToggle: (key: string) => void
 }) {
-  const { mapkit, status } = useMapKitState()
-  const scheme = useScheme()
-  const element = useRef<HTMLDivElement>(null)
-  const map = useRef<MapKitMap | null>(null)
+  const { mapkit, scheme, element, map, failed, fail, message } = useStillMap(periodKey(period))
   const pins = useRef(new Map<string, Pin>())
-  const [failed, setFailed] = useState(false)
-  const [failedPeriod, setFailedPeriod] = useState(periodKey(period))
-  if (failedPeriod !== periodKey(period)) {
-    setFailedPeriod(periodKey(period))
-    setFailed(false)
-  }
   const drawIn = useCardDrawIn()
   const reduceMotion = useReducedMotionConfig() ?? false
   const pinMotionRef = useLatest({ drawIn, reduceMotion })
   const onToggleRef = useLatest(onToggle)
 
-  // One map per scheme; new places move the pins rather than drawing a new map.
-  useEffect(() => {
-    if (!mapkit || !element.current || failed) return
-    let made: MapKitMap
-    try {
-      made = new mapkit.Map(element.current, {
-        ...mapOptions(scheme),
-        isScrollEnabled: false,
-        isZoomEnabled: false,
-        showsZoomControl: false,
-      })
-    } catch {
-      // Deferred so the effect makes no synchronous state write.
-      queueMicrotask(() => setFailed(true))
-      return
-    }
-    map.current = made
-    return () => {
-      map.current = null
-      try {
-        made.destroy()
-      } catch {
-        // A map that cannot be torn down has nothing left to lose.
-      }
-    }
-  }, [mapkit, scheme, failed])
-
+  // New places move the pins rather than drawing a new map.
   useEffect(() => {
     const shown = map.current
     if (!mapkit || !shown || places.length === 0) return
@@ -259,9 +218,9 @@ function PlacesMap({
         }
       }
     } catch {
-      queueMicrotask(() => setFailed(true))
+      fail()
     }
-  }, [mapkit, scheme, failed, places, pinMotionRef, onToggleRef])
+  }, [mapkit, scheme, failed, places, map, fail, pinMotionRef, onToggleRef])
 
   useEffect(() => {
     for (const { face } of pins.current.values()) {
@@ -271,7 +230,6 @@ function PlacesMap({
 
   useEffect(() => markSelectedPin(pins.current, selectedKey), [selectedKey, places, mapkit, scheme])
 
-  const message = useMapMessage(status, failed)
   if (message) return <MapMessage message={message} height={MAP_HEIGHT} />
   if (!mapkit || failed) return null
   return (

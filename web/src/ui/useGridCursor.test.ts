@@ -1,22 +1,27 @@
 import { act, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import {
   rowSteps,
-  useHeatmapCursor,
+  useGridCursor,
   WEEK_COLUMN_STEPS,
   WEEK_ROW_STEPS,
-  type HeatmapCursorOptions,
-} from './useHeatmapCursor'
+  type GridCursorOptions,
+} from './useGridCursor'
 
 // Three weeks of cells; only the count matters, so no clock is involved.
 const COUNT = 21
 const LAST = COUNT - 1
 
-function setup(options: HeatmapCursorOptions = {}) {
-  return renderHook(() => useHeatmapCursor(COUNT, options)).result
+/** The cursor under a caller that keeps the chosen index in its own state. */
+function setup({ steps = WEEK_COLUMN_STEPS, first }: Partial<GridCursorOptions> = {}) {
+  return renderHook(() => {
+    const [chosen, setChosen] = useState<number | null>(null)
+    return useGridCursor(COUNT, { steps, first, chosen, onChoose: setChosen })
+  }).result
 }
 
-describe('useHeatmapCursor', () => {
+describe('useGridCursor', () => {
   it('lands on the last cell on the first arrow key, or on the cell asked for', () => {
     const result = setup()
     expect(result.current.chosen).toBeNull()
@@ -79,7 +84,9 @@ describe('useHeatmapCursor', () => {
 
   it('moves from the index the caller keeps and reports each choice', () => {
     const onChoose = vi.fn()
-    const result = setup({ steps: WEEK_ROW_STEPS, chosen: 10, onChoose })
+    const result = renderHook(() =>
+      useGridCursor(COUNT, { steps: WEEK_ROW_STEPS, chosen: 10, onChoose }),
+    ).result
     expect(result.current.chosen).toBe(10)
     act(() => void result.current.move('ArrowDown'))
     expect(onChoose).toHaveBeenCalledWith(17)

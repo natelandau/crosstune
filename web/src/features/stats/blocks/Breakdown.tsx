@@ -1,17 +1,15 @@
 import { Piano, Tags, type LucideIcon } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-// eslint-disable-next-line no-restricted-imports -- Chart blocks
-import { Button as AriaButton } from 'react-aria-components'
 import { FACET_LABELS, isFilterValue, type CatalogFilters, type Facet } from '../../catalog/filters'
 import { ErrorLine } from '../../../ui/ErrorLine'
 import { KeyPill } from '../../../ui/KeyPill'
-import { pitchClass } from '../../../ui/keyColor'
+import { PressableRow } from '../../../ui/PressableRow'
+import { keyColor, pitchClass } from '../../../ui/keyColor'
 import { breakdownGroups, valueFilter } from '../breakdowns'
 import { KEYS_HEADER, keysHeadline, SHOW_ALL, SHOW_LESS, TODAY, valueLabel } from '../copy'
 import { keyRanking } from '../keyRanking'
 import type { Breakdowns as BreakdownsData, KeyRow } from '../types'
 import { keyModeLabel } from '../../tune/keyMode'
-import { PRESS } from './press'
 import { RankedRow } from './RankedRow'
 import { StatsCard } from './StatsCard'
 
@@ -42,7 +40,7 @@ interface BreakdownRow {
 /** A key's bar in its key color, or neutral for text that is not a key. */
 function keyBarColor(key: string): string {
   const pitch = pitchClass(key)
-  return pitch === null ? NEUTRAL_BAR : `var(--key-${pitch}-selected-background)`
+  return pitch === null ? NEUTRAL_BAR : keyColor(pitch, 'selected-background')
 }
 
 /**
@@ -154,20 +152,21 @@ function Breakdown({
             value={count.toLocaleString('en-US')}
             fraction={count / top}
             barColor={barColor}
-            action={onOpen && { label: valueLabel(name, count), onPress: onOpen }}
+            action={onOpen && { onPress: onOpen }}
             label={valueLabel(name, count)}
           />
         ))}
       </ul>
       {rows.length > VISIBLE && (
-        <AriaButton
+        <PressableRow
+          variant="plain"
           aria-expanded={expanded}
           aria-controls={listId}
           onPress={() => setExpanded((open) => !open)}
-          className={`t-body text-primary flex min-h-(--target) items-center self-start px-2 ${PRESS}`}
+          className="t-body text-primary flex min-h-(--target) items-center self-start px-2"
         >
           {expanded ? SHOW_LESS : SHOW_ALL}
-        </AriaButton>
+        </PressableRow>
       )}
       <ErrorLine error={error} place="inline" />
     </StatsCard>

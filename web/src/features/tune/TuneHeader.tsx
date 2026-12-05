@@ -8,7 +8,7 @@ import { useFrame } from '../../platform/frame'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { IconButton } from '../../ui/IconButton'
-import { pitchClass } from '../../ui/keyColor'
+import { keyColor, pitchClass } from '../../ui/keyColor'
 import { KEY, spokenKey } from '../../ui/keyName'
 import { PRESS } from '../../ui/press'
 import { useLatest } from '../../ui/useLatest'
@@ -123,7 +123,7 @@ function KeyTile({
   const colors: CSSProperties | undefined = keyName
     ? pitch === null
       ? { background: 'var(--field)', color: 'var(--text-primary)' }
-      : { background: `var(--key-${pitch}-background)`, color: `var(--key-${pitch}-text)` }
+      : { background: keyColor(pitch, 'background'), color: keyColor(pitch, 'text') }
     : undefined
   const name = keyName ? `${KEY}, ${spokenKey(keyName)}${mode ? ` ${mode}` : ''}` : KEY_TILE_EMPTY
   return (
