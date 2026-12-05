@@ -88,9 +88,12 @@ two audiences.
 1. Edit `analytics/tracking-plan.json`. Give the event a description, the
    clients that send it, its properties, and its `answers`: the keys of
    the questions it answers, from the `questions` section.
-2. Run `just analytics::check`. It rejects a name that is not
-   snake_case, an unknown enum, bucket, or question, and a string
-   property without an enum, bucket, or format.
+2. Run `just analytics::check`. It rejects, among other problems, a
+   name that is not snake_case or holds a UI element word, an unknown
+   enum, bucket, or question, a string property without an enum,
+   bucket, or format, and a retired name sent again. A renamed or
+   removed name: also run `just analytics::test`, which compares the
+   plan with `main`.
 3. Add the code to each client that sends the event. On Apple, a model
    receives the `AnalyticsClient` as an init parameter, and a view reads
    it from the environment. On the web, a component reads the client
@@ -106,4 +109,5 @@ two audiences.
 `just analytics::audit`: compare PostHog with the plan.
 
 `sync` and `audit` read a PostHog key from `analytics/.env`, which Git
-ignores. Run `just analytics::test` to test the checker.
+ignores. `just analytics::test`: test the checker, and compare the plan with
+`main` for names dropped without a `retired` entry.
