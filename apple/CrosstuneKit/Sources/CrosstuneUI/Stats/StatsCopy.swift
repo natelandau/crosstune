@@ -7,11 +7,10 @@ public enum StatsCopy {
     nonisolated public static let title = "Stats"
 
     nonisolated public static let countsHeader = "Catalog"
-    nonisolated public static let recordedHeader = "Recorded"
     nonisolated public static let monthsHeader = "Over time"
+    nonisolated public static let highlightsHeader = "Highlights"
     nonisolated public static let activityHeader = "Activity"
-    nonisolated public static let onThisDayHeader = "On this day"
-    nonisolated public static let raritiesHeader = "Rarities"
+    nonisolated public static let whenYouPlayHeader = "When you play"
 
     nonisolated public static let tunesLabel = "Tunes"
     nonisolated public static let listsLabel = "Lists"
@@ -21,7 +20,6 @@ public enum StatsCopy {
     nonisolated public static let tunesAddedLabel = "Tunes added"
     /// The period that covers every year with data.
     nonisolated public static let allTime = "All time"
-    nonisolated public static let activityHint = "Tap a day to see what happened."
     /// Names the key grid for assistive technology.
     nonisolated public static let keyGridCaption = "Tunes by key and mode"
 
@@ -35,7 +33,7 @@ public enum StatsCopy {
     }
 
     nonisolated private static func countTunes(_ n: Int) -> String { count(n, "tune", "tunes") }
-    nonisolated private static func countRecordings(_ n: Int) -> String { count(n, "recording", "recordings") }
+    nonisolated static func countRecordings(_ n: Int) -> String { count(n, "recording", "recordings") }
     nonisolated private static func countScans(_ n: Int) -> String { count(n, "scan", "scans") }
 
     /// The Settings row that opens the stats screen. Scans appear only when there are any.
@@ -51,11 +49,6 @@ public enum StatsCopy {
     /// The button that opens a breakdown past its first rows: `Show all 12`.
     nonisolated public static func showAll(_ count: Int) -> String {
         "Show all \(groupedThousands(count))"
-    }
-
-    /// The recorded total: `37 recordings · 9 h 12 min`.
-    nonisolated public static func recordedLine(recordings: Int, ms: Int) -> String {
-        "\(countRecordings(recordings)) · \(formatRecorded(ms))"
     }
 
     /// The quiet line under the counts, shown only when some tunes are archived.
@@ -87,24 +80,29 @@ public enum StatsCopy {
         return formatter
     }
 
-    // Made once: the heatmap formats a day per active cell on every redraw.
+    // Made once: the Activity card formats a day per active cell.
     nonisolated private static let plainDate = formatter("yyyy-MM-dd")
     nonisolated private static let shortMonth = formatter("MMM")
     nonisolated private static let monthYear = formatter("MMM yyyy")
     nonisolated private static let longMonthYear = formatter("MMMM yyyy")
     nonisolated private static let dayThisYear = formatter("MMM d")
     nonisolated private static let dayOtherYear = formatter("MMM d, yyyy")
+    nonisolated private static let weekdayDayThisYear = formatter("EEE, MMM d")
+    nonisolated private static let weekdayDayOtherYear = formatter("EEE, MMM d, yyyy")
 
     nonisolated private static func utcDate(_ text: String) -> Date? {
         plainDate.date(from: String(text.prefix(10)))
     }
 
-    /// The month label over each heatmap column: the short month at the week holding its 1st, or
-    /// nil. Two 1sts are at least four weeks apart, so no two labels crowd each other.
-    nonisolated public static func weekMonthLabels(_ days: [Stats.Day]) -> [String?] {
-        stride(from: 0, to: days.count, by: 7).map { start in
-            let week = days[start..<min(start + 7, days.count)]
-            guard let first = week.first(where: { $0.date.hasSuffix("-01") }), let date = utcDate(first.date)
+    /// The month label over each column of the Activity year grid: the short month at the week
+    /// holding its 1st, or nil. Two 1sts are at least four weeks apart, so no two labels crowd
+    /// each other.
+    nonisolated public static func weekMonthLabels(_ calendar: ActivityCalendar) -> [String?] {
+        let cells = calendar.leadingBlanks + calendar.days.count
+        return stride(from: 0, to: cells, by: 7).map { start in
+            let first = max(start - calendar.leadingBlanks, 0)
+            let week = calendar.days[first..<min(start + 7 - calendar.leadingBlanks, calendar.days.count)]
+            guard let day = week.first(where: { $0.date.hasSuffix("-01") }), let date = utcDate(day.date)
             else { return nil }
             return shortMonth.string(from: date)
         }
@@ -113,27 +111,6 @@ public enum StatsCopy {
     /// `YYYY-MM` as `Oct 2026`.
     nonisolated public static func monthLabel(_ month: String) -> String {
         utcDate("\(month)-01").map(monthYear.string) ?? month
-    }
-
-    /// One month's bar, as assistive technology reads it.
-    nonisolated public static func monthBarLabel(_ month: String, _ n: Int) -> String {
-        "\(monthLabel(month)): \(groupedThousands(n))"
-    }
-
-    /// A heatmap day's detail, with only the nonzero parts and the year only when it is not
-    /// `today`'s: "Mar 14 · 12 plays · 2 practice sessions · 3 scans viewed · 3 tunes added".
-    nonisolated public static func dayDetail(_ day: Stats.Day, today: String) -> String {
-        let format = day.date.prefix(4) == today.prefix(4) ? dayThisYear : dayOtherYear
-        let date = utcDate(day.date).map(format.string) ?? day.date
-        let parts: [String?] = [
-            day.plays > 0 ? count(day.plays, "play", "plays") : nil,
-            day.practiceSessions > 0 ? count(day.practiceSessions, "practice session", "practice sessions") : nil,
-            day.scanViews > 0 ? count(day.scanViews, "scan viewed", "scans viewed") : nil,
-            day.recordings > 0 ? countRecordings(day.recordings) : nil,
-            day.tunesAdded > 0 ? count(day.tunesAdded, "tune added", "tunes added") : nil,
-            day.statusChanges > 0 ? count(day.statusChanges, "status change", "status changes") : nil,
-        ]
-        return ([date] + parts.compactMap { $0 }).joined(separator: " · ")
     }
 
     nonisolated private static func yearsAgo(_ years: Int) -> String {
@@ -336,5 +313,126 @@ public enum StatsCopy {
         let madePart = "made \(countRecordings(recordings))"
         guard let learned else { return "\(lead) you \(addedPart) and \(madePart)." }
         return "\(lead) you \(addedPart), learned \(groupedThousands(learned)), and \(madePart)."
+    }
+
+    // MARK: - Highlights, Activity, and When you play
+
+    nonisolated public static let busiestDayLabel = "Busiest day"
+    nonisolated public static let longestRecordingLabel = "Longest recording"
+    nonisolated public static let mostRecordedLabel = "Most recorded"
+    nonisolated public static let recordedLabel = "Recorded"
+    nonisolated public static let onThisDayLabel = "On this day"
+    /// The Activity card's scope in All time.
+    nonisolated public static let lastTwelveMonths = "Last 12 months"
+
+    nonisolated private static let weekdays = [
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    ]
+
+    /// A day as a highlight shows it: `Mar 14`, with the year only when it is not `today`'s.
+    nonisolated public static func dayLabel(_ date: String, today: String) -> String {
+        let format = date.prefix(4) == today.prefix(4) ? dayThisYear : dayOtherYear
+        return utcDate(date).map(format.string) ?? date
+    }
+
+    /// The time-playing part of a day: `42 min playing recordings`.
+    nonisolated public static func playingRecordingsPart(_ ms: Int) -> String {
+        "\(formatTimePlaying(ms)) playing recordings"
+    }
+
+    /// An Activity day's nonzero parts: `42 min playing recordings`, `1 recording made`, and so on.
+    nonisolated public static func activityDayParts(_ day: PeriodStats.ActivityDay) -> [String] {
+        dayParts(
+            playingMs: day.playingMs, scanViews: day.scanViews, recordings: day.recordings,
+            tunesAdded: day.tunesAdded, statusChanges: day.statusChanges)
+    }
+
+    /// A day's nonzero parts, in the order the Activity day detail lists them.
+    nonisolated private static func dayParts(
+        playingMs: Int, scanViews: Int = 0, recordings: Int, tunesAdded: Int, statusChanges: Int = 0
+    ) -> [String] {
+        [
+            playingMs > 0 ? playingRecordingsPart(playingMs) : nil,
+            scanViews > 0 ? count(scanViews, "scan viewed", "scans viewed") : nil,
+            recordings > 0 ? count(recordings, "recording made", "recordings made") : nil,
+            tunesAdded > 0 ? count(tunesAdded, "tune added", "tunes added") : nil,
+            statusChanges > 0 ? count(statusChanges, "status change", "status changes") : nil,
+        ]
+        .compactMap { $0 }
+    }
+
+    /// The Busiest day highlight's detail: its time playing, or with none, what else the day
+    /// held in the Activity day detail's words, `1 recording made`. Nil for a day with none of them.
+    nonisolated public static func busiestDayDetail(playingMs: Int, recordings: Int, tunesAdded: Int) -> String? {
+        if playingMs > 0 { return playingRecordingsPart(playingMs) }
+        let parts = dayParts(playingMs: 0, recordings: recordings, tunesAdded: tunesAdded)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// An Activity day's detail, with the year only when it is not `today`'s: `Sun, Mar 14 · 42 min
+    /// playing recordings · 1 recording made · 2 tunes added`.
+    nonisolated public static func activityDayDetail(_ day: PeriodStats.ActivityDay, today: String) -> String {
+        let format = day.date.prefix(4) == today.prefix(4) ? weekdayDayThisYear : weekdayDayOtherYear
+        let date = utcDate(day.date).map(format.string) ?? day.date
+        return ([date] + activityDayParts(day)).joined(separator: " · ")
+    }
+
+    /// The Activity headline: `212 days with music`.
+    nonisolated public static func daysWithMusic(_ n: Int) -> String {
+        count(n, "day with music", "days with music")
+    }
+
+    /// A recording's length as `m:ss`, or `h:mm:ss` from an hour.
+    nonisolated public static func formatRecordingLength(_ ms: Int) -> String {
+        let total = Int((Double(ms) / 1000).rounded())
+        let seconds = String(format: "%02d", total % 60)
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        return hours > 0 ? "\(hours):\(String(format: "%02d", minutes)):\(seconds)" : "\(minutes):\(seconds)"
+    }
+
+    /// The Recorded highlight's value: `9 h 12 m recorded`.
+    nonisolated public static func recordedTotal(_ ms: Int) -> String {
+        "\(formatTimePlaying(ms)) recorded"
+    }
+
+    /// A rarity card's detail, from the local date its tune was added: `Added Mar 2025`.
+    nonisolated public static func addedMonthLine(_ date: String) -> String {
+        "Added \(monthLabel(String(date.prefix(7))))"
+    }
+
+    /// The When you play headline: `Sunday afternoons`.
+    nonisolated public static func busiestTimeHeadline(_ time: PeriodStats.BusiestTime) -> String {
+        let part =
+            switch time.part {
+            case .morning: "mornings"
+            case .afternoon: "afternoons"
+            case .evening: "evenings"
+            case .night: "nights"
+            }
+        return "\(weekdayName(time.weekday)) \(part)"
+    }
+
+    /// An hour of the day on a 12-hour clock: `12 am`, `3 pm`.
+    nonisolated public static func hourLabel(_ hour: Int) -> String {
+        "\(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "am" : "pm")"
+    }
+
+    /// A When you play row's short weekday name, `weekday` 0 for Monday: `Mon`.
+    nonisolated public static func weekdayShortName(_ weekday: Int) -> String {
+        String(weekdayName(weekday).prefix(3))
+    }
+
+    /// One When you play cell, `weekday` 0 for Monday: `Sundays, 3 pm · 2 h 40 m`.
+    nonisolated public static func hourCellDetail(weekday: Int, hour: Int, ms: Int) -> String {
+        "\(weekdayName(weekday))s, \(hourLabel(hour)) · \(formatTimePlaying(ms))"
+    }
+
+    nonisolated private static func weekdayName(_ weekday: Int) -> String {
+        guard weekdays.indices.contains(weekday) else {
+            assertionFailure("weekday must be 0 for Monday through 6 for Sunday")
+            return ""
+        }
+        return weekdays[weekday]
     }
 }

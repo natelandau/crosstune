@@ -4,36 +4,52 @@ import CrosstuneCommands
 import CrosstuneDesign
 import SwiftUI
 
-/// Which Over time bar shows as selected, from the bar a tap or click chose and the bar under the
-/// pointer.
-struct OverTimeSelection: Equatable {
-    /// The bar a tap or click selected.
-    private(set) var tapped: String?
-    /// The bar under the pointer, on a Mac or an iPad with a pointer.
-    private(set) var hovered: String?
+/// Which mark of a chart shows as selected, from the mark a tap or click chose and the mark under
+/// the pointer.
+struct ChartSelection<Value: Equatable> {
+    /// The mark a tap, a click, or an arrow key selected.
+    private(set) var tapped: Value?
+    /// The mark under the pointer, on a Mac or an iPad with a pointer.
+    private(set) var hovered: Value?
 
-    /// The bar shown as selected: the one under the pointer while it hovers, else the one tapped.
-    var shown: String? { hovered ?? tapped }
+    init(tapped: Value? = nil, hovered: Value? = nil) {
+        self.tapped = tapped
+        self.hovered = hovered
+    }
 
-    /// A tap or click on `bar`, nil off the bars, which keeps the selection. A tap on the selected
-    /// bar clears it, and the hover too, since the pointer resting there would show it again; the
+    /// The mark shown as selected: the one under the pointer while it hovers, else the one tapped.
+    var shown: Value? { hovered ?? tapped }
+
+    /// A tap or click on `mark`, nil off the marks, which keeps the selection. A tap on the selected
+    /// mark clears it, and the hover too, since the pointer resting there would show it again; the
     /// pointer's next move brings hover back.
-    mutating func tap(_ bar: String?) {
-        guard let bar else { return }
-        if bar == tapped {
+    mutating func tap(_ mark: Value?) {
+        guard let mark else { return }
+        if mark == tapped {
             tapped = nil
             hovered = nil
         } else {
-            tapped = bar
+            tapped = mark
         }
     }
 
-    /// The pointer moved over `bar`, or off the bars or the chart with nil.
-    mutating func hover(_ bar: String?) { hovered = bar }
+    /// Selects `mark` from the keyboard, which takes over from the pointer.
+    mutating func select(_ mark: Value) {
+        tapped = mark
+        hovered = nil
+    }
 
-    /// Clears the tapped bar, as when the period or the measure changes.
+    /// The pointer moved over `mark`, or off the marks or the chart with nil.
+    mutating func hover(_ mark: Value?) { hovered = mark }
+
+    /// Clears the tapped mark, as when the period or the measure changes.
     mutating func clear() { tapped = nil }
 }
+
+extension ChartSelection: Equatable {}
+
+/// Which Over time bar shows as selected, by its label.
+typealias OverTimeSelection = ChartSelection<String>
 
 /// One bar of Over time and the same month of the year before, when the period compares with one.
 struct OverTimePoint: Identifiable {

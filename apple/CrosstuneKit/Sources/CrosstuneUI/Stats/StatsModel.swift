@@ -439,6 +439,16 @@ public final class StatsModel {
         selectedDate = nil
     }
 
+    /// Selects the Busiest day highlight's day in Activity. All time covers only the last 12
+    /// months there, so it first switches to the day's year.
+    public func selectBusiestDay(_ date: String) {
+        if showsAllTime {
+            showsAllTime = false
+            shownYear = calendarYear(date)
+        }
+        selectedDate = date
+    }
+
     /// Shows `measure` in Over time. A measure the page does not offer is ignored.
     public func select(measure: StatsMeasure) {
         guard measures.contains(measure) else { return }

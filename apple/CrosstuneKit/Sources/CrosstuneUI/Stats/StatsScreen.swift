@@ -7,8 +7,8 @@ import CrosstuneVocabulary
 import SwiftUI
 
 /// A look back over a period, pushed from the Settings summary row. The period header, the stat
-/// tiles, Over time, counts, and the recorded total always show; every other block shows only when
-/// the catalog holds something for it.
+/// tiles, Over time, and counts always show; every other card or block shows only when the period
+/// or the catalog holds something for it.
 public struct StatsScreen: View {
     @Environment(\.store) private var store
     @Environment(SyncEngine.self) private var engine: SyncEngine?
@@ -49,28 +49,36 @@ public struct StatsScreen: View {
 /// The stats screen pushed over Settings.
 struct StatsRoute: Hashable {}
 
+/// One card of the stats screen that follows the period, in the order the screen shows them.
+enum PeriodCard: CaseIterable {
+    case highlights, activity, whenYouPlay
+
+    /// The cards `stats` holds something for. A card whose data is empty is absent.
+    static func shown(_ stats: PeriodStats) -> [PeriodCard] {
+        allCases.filter { card in
+            switch card {
+            case .highlights: !stats.highlights.isEmpty
+            case .activity: stats.activity.visible
+            case .whenYouPlay: stats.hours != nil && stats.busiestTime != nil
+            }
+        }
+    }
+}
+
 /// One block of the stats screen, in the order the screen shows them.
 enum StatsBlock: Identifiable {
     case counts
-    case recorded
-    case activity
-    case onThisDay
     case keys
     /// A breakdown of one attribute, headed by the label of the catalog filter its values set.
     case values([Stats.Value], facet: CatalogFacet)
-    case rarities
 
     var id: String { header }
 
     var header: String {
         switch self {
         case .counts: StatsCopy.countsHeader
-        case .recorded: StatsCopy.recordedHeader
-        case .activity: StatsCopy.activityHeader
-        case .onThisDay: StatsCopy.onThisDayHeader
         case .keys: CatalogFacet.key.label
         case .values(_, let facet): facet.label
-        case .rarities: StatsCopy.raritiesHeader
         }
     }
 
@@ -91,14 +99,11 @@ enum StatsBlock: Identifiable {
                 .values(breakdowns.composer, facet: .composer),
                 .values(breakdowns.learnedFrom, facet: .learnedFrom),
             ]
-        var blocks: [StatsBlock] = [.counts, .recorded]
-        if stats.heatmap.visible { blocks.append(.activity) }
-        if !stats.onThisDay.isEmpty { blocks.append(.onThisDay) }
+        var blocks: [StatsBlock] = [.counts]
         if !breakdowns.key.isEmpty { blocks.append(.keys) }
         blocks += values.filter {
             if case .values(let values, _) = $0 { !values.isEmpty } else { true }
         }
-        if !stats.rarities.isEmpty { blocks.append(.rarities) }
         return blocks
     }
 }
@@ -169,8 +174,9 @@ struct StatsDocument: View {
 
     @Environment(CatalogModel.self) private var catalog: CatalogModel?
     @Environment(\.openCatalogRoot) private var openCatalogRoot
-    @Environment(\.detailTune) private var detailTune
-    @Environment(\.commands) private var commands
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     /// The breakdown blocks, by id, opened past their first rows.
     @State private var expanded: Set<String> = []
 
@@ -178,6 +184,15 @@ struct StatsDocument: View {
     private var tapThrough: CatalogTapThrough? {
         guard let catalog, let openCatalogRoot else { return nil }
         return CatalogTapThrough(catalog: catalog, showRoot: openCatalogRoot)
+    }
+
+    /// An iPhone or a compact iPad window, where Highlights scroll and Activity shows months.
+    private var compact: Bool {
+        #if os(iOS)
+            sizeClass == .compact
+        #else
+            false
+        #endif
     }
 
     var body: some View {
@@ -192,6 +207,9 @@ struct StatsDocument: View {
                 PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
+                ForEach(PeriodCard.shown(periodStats), id: \.self) { card in
+                    periodCard(card, stats: periodStats)
+                }
             }
             ForEach(StatsBlock.blocks(view.stats)) { block in
                 section(block)
@@ -200,54 +218,32 @@ struct StatsDocument: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    @ViewBuilder private func periodCard(_ card: PeriodCard, stats: PeriodStats) -> some View {
+        switch card {
+        case .highlights:
+            HighlightsRow(model: model, view: view, stats: stats, compact: compact)
+        case .activity:
+            ActivityCard(model: model, activity: stats.activity, today: view.today, compact: compact)
+        case .whenYouPlay:
+            if let hours = stats.hours, let busiest = stats.busiestTime {
+                WhenYouPlayCard(hours: hours, busiest: busiest)
+                    // A new period starts with no hour selected.
+                    .id(stats.period)
+            }
+        }
+    }
+
     @ViewBuilder private func section(_ block: StatsBlock) -> some View {
         let stats = view.stats
         switch block {
         case .counts:
             PageSection(block.header) { countsBlock(stats.counts) }
-        case .recorded:
-            PageSection(block.header) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(StatsCopy.recordedLine(recordings: stats.recorded.count, ms: stats.recorded.totalMs))
-                        .font(PageStyle.body)
-                        .monospacedDigit()
-                    if let equivalence = stats.equivalence {
-                        Text(
-                            equivalenceText(equivalence, tuneTitle: equivalence.tuneID.flatMap { view.tuneTitles[$0] })
-                        )
-                        .font(PageStyle.secondary)
-                        .foregroundStyle(.textSecondary)
-                    }
-                }
-            }
-        case .activity:
-            PageSection(block.header) {
-                HeatmapView(heatmap: stats.heatmap, today: view.today)
-            }
-        case .onThisDay:
-            PageSection(block.header) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(stats.onThisDay.enumerated(), id: \.offset) { _, line in
-                        Text(StatsCopy.onThisDayLine(line, title: view.title(for: line)))
-                            .contentMask()
-                            .font(PageStyle.body)
-                    }
-                }
-            }
         case .keys:
             PageSection(block.header) {
                 KeyGridView(rows: stats.breakdowns.key, open: tapThrough)
             }
         case .values(let values, let facet):
             PageSection(block.header) { breakdown(id: block.id, values, facet: facet) }
-        case .rarities:
-            PageSection(block.header) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(stats.rarities.enumerated(), id: \.offset) { _, rarity in
-                        rarityRow(rarity)
-                    }
-                }
-            }
         }
     }
 
@@ -329,49 +325,6 @@ struct StatsDocument: View {
         } else {
             ShareBarRow(value: value, max: max, link: false)
         }
-    }
-
-    @ViewBuilder private func rarityRow(_ rarity: Stats.Rarity) -> some View {
-        let label = VStack(alignment: .leading) {
-            Text(StatsCopy.rarityLine(rarity))
-                .font(PageStyle.body)
-            if let title = view.tuneTitles[rarity.tuneID] {
-                Text(title).font(.platform(.footnote)).foregroundStyle(.textSecondary)
-                    .contentMask()
-            }
-        }
-        if let detailTune {
-            // The split view shows the tune in its detail column rather than pushing it.
-            Button {
-                detailTune.value = rarity.tuneID
-            } label: {
-                chevronRow(label)
-            }
-            .buttonStyle(.labelOnly)
-        } else if commands != nil {
-            // A destination link, not a value, as in OpensList: the stacks Stats opens in hold
-            // no path for a tune, and the Lists tab's path holds at most one list.
-            NavigationLink {
-                TuneScreen(tuneID: rarity.tuneID)
-                    .environment(\.stackPath, nil)
-            } label: {
-                chevronRow(label)
-            }
-            .buttonStyle(.labelOnly)
-        } else {
-            // The Mac Settings window has no shell to show a tune in.
-            label.accessibilityElement(children: .combine)
-        }
-    }
-
-    private func chevronRow(_ label: some View) -> some View {
-        HStack {
-            label.foregroundStyle(.textPrimary)
-            Spacer()
-            RowChevron()
-        }
-        .frame(minHeight: PageStyle.minTarget)
-        .contentShape(.rect)
     }
 }
 

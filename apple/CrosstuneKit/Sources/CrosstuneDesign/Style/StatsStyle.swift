@@ -12,6 +12,12 @@ package enum StatsStyle {
     /// The chosen measure chip's fill, under its ring and a label in the normal text color.
     package static func chosenChip(_ color: Color) -> Color { color.opacity(0.16) }
 
+    /// A highlight card's fill: its color thinned over the page.
+    package static func highlightCard(_ color: Color) -> Color { color.opacity(0.15) }
+
+    /// A heatmap day after the period's end, shown for the calendar's shape and never chosen.
+    package static let afterEndOpacity: Double = 0.4
+
     /// A bar that is not the selected one, while one is.
     package static func unselectedBar(_ color: Color) -> Color { color.opacity(0.3) }
 }

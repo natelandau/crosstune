@@ -10,6 +10,7 @@ struct StatsCard<Controls: View, Content: View>: View {
     private let color: Palette.StatsColor?
     private let headline: Text?
     private let line: String?
+    private let reservesLine: Bool
     private let controls: Controls
     private let content: Content
 
@@ -18,15 +19,19 @@ struct StatsCard<Controls: View, Content: View>: View {
     /// - Parameters:
     ///   - color: The section's measure color, or nil for a neutral icon square.
     ///   - controls: Sits between the name and the headline, such as a measure picker.
+    ///   - reservesLine: Keeps the line's height while it is nil, for a line that comes and goes
+    ///     with a selection, so the chart under it stays put.
     init(
         _ title: String, systemImage: String, color: Palette.StatsColor?, headline: Text? = nil,
-        line: String? = nil, @ViewBuilder controls: () -> Controls, @ViewBuilder content: () -> Content
+        line: String? = nil, reservesLine: Bool = false, @ViewBuilder controls: () -> Controls,
+        @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.systemImage = systemImage
         self.color = color
         self.headline = headline
         self.line = line
+        self.reservesLine = reservesLine
         self.controls = controls()
         self.content = content()
     }
@@ -41,7 +46,7 @@ struct StatsCard<Controls: View, Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             controls
-            if headline != nil || line != nil {
+            if headline != nil || line != nil || reservesLine {
                 VStack(alignment: .leading, spacing: spacing(2)) {
                     if let headline {
                         headline.font(.platform(.title2, mac: .readout).weight(.semibold))
@@ -49,7 +54,10 @@ struct StatsCard<Controls: View, Content: View>: View {
                     if let line {
                         Text(line)
                             .font(PageStyle.secondary)
+                            .monospacedDigit()
                             .foregroundStyle(.textSecondary)
+                    } else if reservesLine {
+                        Text(verbatim: " ").font(PageStyle.secondary).hidden()
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -65,11 +73,11 @@ struct StatsCard<Controls: View, Content: View>: View {
 extension StatsCard where Controls == EmptyView {
     init(
         _ title: String, systemImage: String, color: Palette.StatsColor?, headline: Text? = nil,
-        line: String? = nil, @ViewBuilder content: () -> Content
+        line: String? = nil, reservesLine: Bool = false, @ViewBuilder content: () -> Content
     ) {
         self.init(
-            title, systemImage: systemImage, color: color, headline: headline, line: line, controls: { EmptyView() },
-            content: content)
+            title, systemImage: systemImage, color: color, headline: headline, line: line,
+            reservesLine: reservesLine, controls: { EmptyView() }, content: content)
     }
 }
 

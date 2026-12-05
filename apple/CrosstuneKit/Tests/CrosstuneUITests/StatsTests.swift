@@ -185,17 +185,17 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.record(ScanView(tuneID: "t1", context: "tune", startedAt: noon, viewedMs: 4_000))
         }
         let model = try await loaded(store)
-        let day = try #require(model.stats?.heatmap.days.first { $0.date == "2026-09-25" })
+        let day = try #require(model.periodStats?.activity.days.first { $0.date == "2026-09-25" })
         #expect(day.scanViews == 1)
-        #expect(StatsCopy.dayDetail(day, today: "2026-10-04").contains("1 scan viewed"))
+        #expect(StatsCopy.activityDayDetail(day, today: "2026-10-04").contains("1 scan viewed"))
     }
 
-    @Test func emptyCatalogShowsCountsAndRecordedOnly() async throws {
+    @Test func emptyCatalogShowsCountsAndNoPeriodCards() async throws {
         let root = TemporaryRoot()
         let model = try await loaded(try root.open())
         let view = try #require(model.view)
-        #expect(StatsBlock.blocks(view.stats).map(\.header) == [StatsCopy.countsHeader, StatsCopy.recordedHeader])
-        #expect(StatsCopy.recordedLine(recordings: view.stats.recorded.count, ms: 0) == "0 recordings · 0 min")
+        #expect(StatsBlock.blocks(view.stats).map(\.header) == [StatsCopy.countsHeader])
+        #expect(PeriodCard.shown(try #require(model.periodStats)).isEmpty)
     }
 
     @Test func unusedAttributeHasNoSection() async throws {
@@ -206,7 +206,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let headers = StatsBlock.blocks(try #require(model.view).stats).map(\.header)
         #expect(
             headers == [
-                StatsCopy.countsHeader, StatsCopy.recordedHeader, CatalogFacet.key.label,
+                StatsCopy.countsHeader, CatalogFacet.key.label,
             ])
         #expect(headers.contains(CatalogFacet.tuneType.label) == false)
         #expect(headers.contains(CatalogFacet.genre.label) == false)
@@ -320,17 +320,19 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsCopy.showAll(12) == "Show all 12")
     }
 
-    @Test func dayDetailNamesOnlyNonzeroParts() {
-        let day = Stats.Day(
-            date: "2026-03-14", musicMs: 1, plays: 12, practiceSessions: 2, scanViews: 0, tunesAdded: 3,
-            recordings: 0, statusChanges: 0, level: 2)
+    @Test func activityDayDetailNamesOnlyNonzeroParts() {
+        let day = PeriodStats.ActivityDay(
+            date: "2026-03-14", playingMs: 2_520_000, recordings: 1, tunesAdded: 2, statusChanges: 0, scanViews: 0,
+            weightMs: 1, level: 2)
         #expect(
-            StatsCopy.dayDetail(day, today: "2026-10-04") == "Mar 14 · 12 plays · 2 practice sessions · 3 tunes added")
-        let single = Stats.Day(
-            date: "2025-03-14", musicMs: 0, plays: 1, practiceSessions: 0, scanViews: 0, tunesAdded: 0,
-            recordings: 1, statusChanges: 1, level: 1)
+            StatsCopy.activityDayDetail(day, today: "2026-10-04")
+                == "Sat, Mar 14 · 42 min playing recordings · 1 recording made · 2 tunes added")
+        let single = PeriodStats.ActivityDay(
+            date: "2025-03-14", playingMs: 0, recordings: 0, tunesAdded: 0, statusChanges: 1, scanViews: 1,
+            weightMs: 0, level: 1)
         #expect(
-            StatsCopy.dayDetail(single, today: "2026-10-04") == "Mar 14, 2025 · 1 play · 1 recording · 1 status change")
+            StatsCopy.activityDayDetail(single, today: "2026-10-04")
+                == "Fri, Mar 14, 2025 · 1 scan viewed · 1 status change")
     }
 
     // Literal on purpose: these pin the words to web/src/features/stats/copy.ts.
@@ -343,18 +345,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(
             StatsCopy.summaryLine(tunes: 1, lists: 1, recordings: 1, scans: 1, ms: 0)
                 == "1 tune · 1 list · 1 recording · 1 scan · 0 min")
-        let day = Stats.Day(
-            date: "2026-03-14", musicMs: 0, plays: 12, practiceSessions: 2, scanViews: 3, tunesAdded: 3,
-            recordings: 0, statusChanges: 0, level: 2)
-        #expect(
-            StatsCopy.dayDetail(day, today: "2026-10-04")
-                == "Mar 14 · 12 plays · 2 practice sessions · 3 scans viewed · 3 tunes added")
-        var one = day
-        one.plays = 0
-        one.practiceSessions = 0
-        one.scanViews = 1
-        one.tunesAdded = 0
-        #expect(StatsCopy.dayDetail(one, today: "2026-10-04") == "Mar 14 · 1 scan viewed")
     }
 
     @Test func linesReadAsTheWebsDo() {
@@ -383,22 +373,39 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             StatsCopy.rarityLine(.init(attribute: .tuning, value: "AEAE", instrument: "violin", tuneID: "t"))
                 == "Your only violin tune in AEAE")
         #expect(StatsCopy.rarityLine(.init(attribute: .tuneType, value: "reel", tuneID: "t")) == "Your only reel")
-        #expect(StatsCopy.monthBarLabel("2026-10", 1_200) == "Oct 2026: 1,200")
         #expect(StatsCopy.archivedLine(1) == "1 archived tune, not counted above")
     }
 
     @Test func labelsTheWeekHoldingEachFirst() {
-        func days(from start: String, count: Int) -> [Stats.Day] {
-            let first = Timestamp(iso: "\(start)T12:00:00.000Z")!.date
-            return (0..<count).map { offset in
-                let date = first.addingTimeInterval(Double(offset) * 86_400)
-                return Stats.Day(
-                    date: localDate(Timestamp(date).iso, in: utc)!, musicMs: 0, plays: 0, practiceSessions: 0,
-                    scanViews: 0, tunesAdded: 0, recordings: 0, statusChanges: 0, level: 0)
-            }
-        }
-        #expect(StatsCopy.weekMonthLabels(days(from: "2026-08-30", count: 35)) == ["Sep", nil, nil, nil, "Oct"])
-        #expect(StatsCopy.weekMonthLabels(days(from: "2026-09-06", count: 26)) == [nil, nil, nil, "Oct"])
+        // 2026-08-30 is a Sunday, so September's 1st falls in the first week.
+        let calendar = ActivityCalendar(
+            .init(visible: true, start: "2026-08-01", end: "2026-10-04", activeDays: 0, days: []))
+        let labels = StatsCopy.weekMonthLabels(calendar)
+        #expect(labels.prefix(10) == ["Aug", nil, nil, nil, nil, "Sep", nil, nil, nil, "Oct"])
+    }
+
+    // Literal on purpose: these pin the words to web/src/features/stats/copy.ts.
+    @Test func periodCardWordsReadAsTheWebsDo() {
+        #expect(StatsCopy.formatRecordingLength(754_000) == "12:34")
+        #expect(StatsCopy.formatRecordingLength(3_723_000) == "1:02:03")
+        #expect(StatsCopy.hourLabel(0) == "12 am")
+        #expect(StatsCopy.hourLabel(12) == "12 pm")
+        #expect(StatsCopy.hourLabel(15) == "3 pm")
+        #expect(StatsCopy.hourCellDetail(weekday: 6, hour: 15, ms: 9_600_000) == "Sundays, 3 pm · 2 h 40 m")
+        #expect(StatsCopy.busiestTimeHeadline(.init(weekday: 6, part: .afternoon)) == "Sunday afternoons")
+        #expect(StatsCopy.daysWithMusic(1) == "1 day with music")
+        #expect((0..<7).map(StatsCopy.weekdayShortName) == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+        #expect(StatsCopy.dayLabel("2026-03-14", today: "2026-10-04") == "Mar 14")
+        #expect(StatsCopy.dayLabel("2025-03-14", today: "2026-10-04") == "Mar 14, 2025")
+        #expect(StatsCopy.recordedTotal(33_120_000) == "9 h 12 m recorded")
+        #expect(StatsCopy.addedMonthLine("2025-03-14") == "Added Mar 2025")
+        #expect(
+            StatsCopy.busiestDayDetail(playingMs: 11_520_000, recordings: 1, tunesAdded: 0)
+                == "3 h 12 m playing recordings")
+        #expect(
+            StatsCopy.busiestDayDetail(playingMs: 0, recordings: 1, tunesAdded: 2) == "1 recording made · 2 tunes added"
+        )
+        #expect(StatsCopy.busiestDayDetail(playingMs: 0, recordings: 0, tunesAdded: 0) == nil)
     }
 
     // Grouped rows and pages on iOS and macOS, with a margin past each.
@@ -652,6 +659,23 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(model.period == .year(2025))
     }
 
+    @Test func busiestDayInAllTimeOpensItsYearWithTheDaySelected() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.toggleAllTime()
+        model.selectBusiestDay("2025-03-14")
+        #expect(model.period == .year(2025))
+        #expect(model.selectedDate == "2025-03-14")
+        model.selectBusiestDay("2025-03-20")
+        #expect(model.period == .year(2025))
+        #expect(model.selectedDate == "2025-03-20")
+    }
+
     @Test(arguments: [
         (learnedOn: String?.none, measures: [StatsMeasure.tunesAdded, .recordings, .timePlaying]),
         (learnedOn: "2026-03-01", measures: [StatsMeasure.tunesAdded, .tunesLearned, .recordings, .timePlaying]),
@@ -786,6 +810,52 @@ struct StatsChartTests {
             }
         }
         #expect(selection.shown == shown)
+    }
+
+    @Test func activityCalendarFillsTwelveMonthsAroundTheActiveDays() {
+        let active = PeriodStats.ActivityDay(
+            date: "2026-03-14", playingMs: 1, recordings: 0, tunesAdded: 0, statusChanges: 0, scanViews: 0,
+            weightMs: 1, level: 2)
+        let calendar = ActivityCalendar(
+            .init(visible: true, start: "2026-01-01", end: "2026-10-04", activeDays: 1, days: [active]))
+        #expect(calendar.months.map(\.month) == (1...12).map { String(format: "2026-%02d", $0) })
+        #expect(calendar.days.count == 365)
+        // 2026-01-01 is a Thursday and 2026-03-01 a Sunday.
+        #expect(calendar.leadingBlanks == 4)
+        #expect(calendar.months[2].leadingBlanks == 0)
+        #expect(calendar.days.filter { $0.activity != nil }.map(\.date) == ["2026-03-14"])
+        #expect(calendar.days.first(where: \.isAfterEnd)?.date == "2026-10-05")
+    }
+
+    @Test(arguments: [
+        (from: String?.none, delta: 1, to: "2026-10-04"),
+        (from: "2026-10-01", delta: 7, to: "2026-10-04"),
+        (from: "2026-01-03", delta: -7, to: "2026-01-01"),
+        (from: "2026-03-14", delta: -1, to: "2026-03-13"),
+    ])
+    func keyboardMovesStayWithinThePeriod(from: String?, delta: Int, to: String) {
+        let calendar = ActivityCalendar(
+            .init(visible: true, start: "2026-01-01", end: "2026-10-04", activeDays: 0, days: []))
+        #expect(calendar.date(from: from, movedBy: delta) == to)
+    }
+
+    @Test(arguments: [
+        (point: CGPoint(x: 1, y: 1), byColumns: true, cell: Int?(0)),
+        (point: CGPoint(x: 1, y: 25), byColumns: true, cell: 2),
+        (point: CGPoint(x: 25, y: 1), byColumns: true, cell: 14),
+        (point: CGPoint(x: 25, y: 1), byColumns: false, cell: 2),
+        (point: CGPoint(x: 1, y: 25), byColumns: false, cell: 20),
+        (point: CGPoint(x: -4, y: 1), byColumns: false, cell: nil),
+    ])
+    func aPointFindsTheCellUnderIt(point: CGPoint, byColumns: Bool, cell: Int?) {
+        // 10 columns and 7 rows of 10-point cells, 2 points apart.
+        let layout = HeatmapLayout(columns: 10, rows: 7, gap: 2, byColumns: byColumns)
+        #expect(layout.cell(at: point, in: CGSize(width: 118, height: 82)) == cell)
+    }
+
+    @Test(arguments: [(0, 0), (1, 1), (25, 1), (26, 2), (50, 2), (75, 3), (76, 4), (100, 4)])
+    func anHourStepsByItsShareOfTheBusiestHour(ms: Int, level: Int) {
+        #expect(WhenYouPlayCard.level(ms, busiest: 100) == level)
     }
 
     @Test(arguments: [
