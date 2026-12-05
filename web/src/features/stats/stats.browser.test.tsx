@@ -11,6 +11,9 @@ import {
   ACTIVITY_HEADER,
   activityDayDetail,
   HIGHLIGHT_LABELS,
+  recordingsMadePart,
+  SUMMARY_SEPARATOR,
+  tunesAddedPart,
   HIGHLIGHTS_HEADER,
   hourCellDetail,
   monthLabel,
@@ -490,6 +493,20 @@ it('selects the busiest day in Activity from its highlight', async () => {
   await expect
     .element(activity().getByRole('status'))
     .toHaveTextContent(activityDayDetail(BUSIEST, NOW_DATE))
+})
+
+it('reads a busiest day with no time playing as what else happened on it', async () => {
+  // In All time, a day older than the last 12 months is outside Activity's range.
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await db.recordings.put(
+      recordingRow('rec-1', { added_at: '2024-03-14T18:00:00.000Z', duration_ms: MINUTE }),
+    )
+    await addTuneOn(db, 'a', '2024-03-14T12:00:00.000Z')
+    await addTuneOn(db, 'b', '2024-03-14T12:00:00.000Z')
+  })
+  await page.getByRole('button', { name: ALL_TIME, exact: true }).click()
+  const detail = [recordingsMadePart(1), tunesAddedPart(2)].join(SUMMARY_SEPARATOR)
+  await expect.element(highlights().getByText(detail, { exact: true })).toBeVisible()
 })
 
 it('shows the time in a When you play cell', async () => {

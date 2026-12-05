@@ -523,9 +523,9 @@ export function hourLabel(hour: number): string {
   return `${hour % 12 === 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}`
 }
 
-/** A When you play row's initial, `weekday` 0 for Monday: `M`. */
-export function weekdayInitial(weekday: number): string {
-  return WEEKDAYS[weekday]!.charAt(0)
+/** A When you play row's label, `weekday` 0 for Monday: `Mon`. */
+export function weekdayShortName(weekday: number): string {
+  return WEEKDAYS[weekday]!.slice(0, 3)
 }
 
 /** One When you play cell, `weekday` 0 for Monday: `Sundays, 3 pm · 2 h 40 m`. */
@@ -544,16 +544,25 @@ export function playingRecordingsPart(ms: number): string {
   return `${formatTimePlaying(ms)} playing recordings`
 }
 
+/** The recordings part of a day: `1 recording made`. */
+export function recordingsMadePart(n: number): string {
+  return count(n, 'recording made', 'recordings made')
+}
+
+/** The tunes part of a day: `2 tunes added`. */
+export function tunesAddedPart(n: number): string {
+  return count(n, 'tune added', 'tunes added')
+}
+
 /**
  * An Activity day's nonzero parts: `42 min playing recordings`, `1 recording made`, and so on.
- * The Busiest day highlight uses them as its detail when the day holds no time playing.
  */
 export function activityDayParts(day: ActivityDay): string[] {
   return [
     day.playing_ms > 0 ? playingRecordingsPart(day.playing_ms) : null,
     day.scan_views > 0 ? count(day.scan_views, 'scan viewed', 'scans viewed') : null,
-    day.recordings > 0 ? count(day.recordings, 'recording made', 'recordings made') : null,
-    day.tunes_added > 0 ? count(day.tunes_added, 'tune added', 'tunes added') : null,
+    day.recordings > 0 ? recordingsMadePart(day.recordings) : null,
+    day.tunes_added > 0 ? tunesAddedPart(day.tunes_added) : null,
     day.status_changes > 0 ? count(day.status_changes, 'status change', 'status changes') : null,
   ].filter((part) => part !== null)
 }

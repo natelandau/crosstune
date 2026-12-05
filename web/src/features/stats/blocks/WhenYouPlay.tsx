@@ -5,7 +5,7 @@ import {
   hourCellDetail,
   hourLabel,
   WHEN_YOU_PLAY_HEADER,
-  weekdayInitial,
+  weekdayShortName,
 } from '../copy'
 import type { BusiestTime, Level } from '../types'
 import { rowSteps, useHeatmapCursor } from '../useHeatmapCursor'
@@ -88,8 +88,8 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
       >
         {hours.map((row, weekday) => (
           <div key={weekday} className="flex items-center gap-0.5">
-            <span aria-hidden className="t-caption text-secondary w-4 shrink-0">
-              {weekdayInitial(weekday)}
+            <span aria-hidden className="t-caption text-secondary w-8 shrink-0">
+              {weekdayShortName(weekday)}
             </span>
             {row.map((ms, hour) => {
               const index = weekday * HOURS + hour
@@ -107,7 +107,7 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
             })}
           </div>
         ))}
-        <div aria-hidden className="t-caption text-secondary t-num flex justify-between pl-4.5">
+        <div aria-hidden className="t-caption text-secondary t-num flex justify-between pl-8.5">
           {LABELED_HOURS.map((hour) => (
             <span key={hour}>{hourLabel(hour)}</span>
           ))}

@@ -99,7 +99,6 @@ export function StatsPage({ now }: { now?: Date }) {
                   today: view.today,
                   tuneTitles: view.tuneTitles,
                   recordingTitles: view.recordingTitles,
-                  activityDays: periodStats.activity.days,
                 }}
                 busiestDaySelectable={
                   busiestDay !== undefined && isBusiestDaySelectable(busiestDay.date)

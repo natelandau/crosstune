@@ -9,7 +9,6 @@ import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
 import { localDate } from '../calendar'
 import {
-  activityDayParts,
   addedMonthLine,
   countRecordings,
   dayLabel,
@@ -20,25 +19,25 @@ import {
   playingRecordingsPart,
   rarityLine,
   recordedTotal,
+  recordingsMadePart,
   SUMMARY_SEPARATOR,
+  tunesAddedPart,
 } from '../copy'
 import { equivalenceText } from '../equivalences'
 import { STATS_COLOR_VALUES } from '../measures'
-import type { ActivityDay, Highlight, OnThisDay, StatsInput } from '../types'
+import type { Highlight, OnThisDay, StatsInput } from '../types'
 import { PRESS } from './press'
 import { TintFill } from './TintFill'
 
 const RECORDING_KINDS: readonly OnThisDay['kind'][] = ['first_recording', 'recording']
 
-/** The names a card's value and detail need, and the days a busiest day falls back on. */
+/** The names a card's value and detail need. */
 export interface HighlightSources {
   input: StatsInput
   today: string
   tuneTitles: ReadonlyMap<string, string>
   /** What a recording is called: its tune's title, else its label, else null. */
   recordingTitles: ReadonlyMap<string, string | null>
-  /** The period's Activity days, for a busiest day with no time playing. */
-  activityDays: readonly ActivityDay[]
 }
 
 /** What pressing a card does: open a path, or run a handler. None for a card that opens nothing. */
@@ -77,9 +76,11 @@ function cardOf(
   const { input, tuneTitles, recordingTitles } = sources
   switch (highlight.kind) {
     case 'busiest_day': {
-      const day = sources.activityDays.find((candidate) => candidate.date === highlight.date)
       // A day with no time playing reads as what else happened on it.
-      const parts = day ? activityDayParts(day) : []
+      const parts = [
+        highlight.recordings > 0 ? recordingsMadePart(highlight.recordings) : null,
+        highlight.tunes_added > 0 ? tunesAddedPart(highlight.tunes_added) : null,
+      ].filter((part) => part !== null)
       return {
         icon: CalendarDays,
         color: 'time_playing',
