@@ -89,6 +89,7 @@ struct OverTimeChart: View {
     @State private var selection = OverTimeSelection()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.spacing) private var spacing
+    @Environment(\.statsDrawn) private var drawn
     @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 160
 
     private var measure: StatsMeasure { model.measure }
@@ -99,7 +100,9 @@ struct OverTimeChart: View {
 
     var body: some View {
         StatsCard(
-            StatsCopy.monthsHeader, systemImage: "chart.bar.fill", color: measure.color, headline: headline, line: line
+            StatsCopy.monthsHeader, systemImage: "chart.bar.fill", color: measure.color, headline: headline,
+            // The period's total counts; a selected bar's value shows at once.
+            headlineCount: selectedPoint == nil ? Double(headlineValue ?? 0) : nil, line: line
         ) {
             chips
         } content: {
@@ -112,12 +115,18 @@ struct OverTimeChart: View {
         .onChange(of: measure) { selection.clear() }
     }
 
+    /// The period's value, counting up from 0 as the card draws in. Nil for time playing before
+    /// tracking began.
+    private var headlineValue: Int? {
+        measure.value(stats.totals).map { drawn ? $0 : 0 }
+    }
+
     private var headline: Text {
         let value: String =
             if let selectedPoint {
                 StatsCopy.measureValue(measure, selectedPoint.value)
             } else {
-                StatsCopy.totalValue(measure, measure.value(stats.totals))
+                StatsCopy.totalValue(measure, headlineValue)
             }
         return Text(value).foregroundStyle(color).monospacedDigit()
     }
@@ -164,12 +173,14 @@ struct OverTimeChart: View {
         let points = points
         let average = OverTimePoint.average(points)
         let highest = points.flatMap { [$0.value, $0.previous ?? 0] }.max() ?? 0
+        // The bars and the average grow from the baseline as the card draws in.
+        let height: Double = drawn ? 1 : 0
         return Chart {
             ForEach(points) { point in
                 if let previous = point.previous {
                     BarMark(
                         x: .value(StatsCopy.monthsHeader, point.label), yStart: .value(measureName, 0),
-                        yEnd: .value(measureName, previous), width: .ratio(0.8)
+                        yEnd: .value(measureName, Double(previous) * height), width: .ratio(0.8)
                     )
                     .foregroundStyle(Palette.textTertiary)
                     .cornerRadius(2)
@@ -177,7 +188,7 @@ struct OverTimeChart: View {
                 }
                 BarMark(
                     x: .value(StatsCopy.monthsHeader, point.label), yStart: .value(measureName, 0),
-                    yEnd: .value(measureName, point.value), width: .ratio(0.5)
+                    yEnd: .value(measureName, Double(point.value) * height), width: .ratio(0.5)
                 )
                 .foregroundStyle(
                     selected == nil || selected == point.label ? color : StatsStyle.unselectedBar(color)
@@ -187,7 +198,7 @@ struct OverTimeChart: View {
                 .accessibilityValue(StatsCopy.measureValue(measure, point.value))
             }
             if !points.isEmpty {
-                RuleMark(y: .value(measureName, average))
+                RuleMark(y: .value(measureName, average * height))
                     .foregroundStyle(color)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
@@ -233,7 +244,11 @@ struct OverTimeChart: View {
         }
         .accessibilityChartDescriptor(OverTimeAudioGraph(measure: measure, points: points))
         .frame(height: chartHeight)
-        .phoneAnimation(value: measure)
+        // A new measure changes the bars' heights and color together.
+        .statsAnimation(reduced: nil, value: measure)
+        .statsAnimation(reduced: nil, value: stats.period)
+        .statsAnimation(reduced: nil, value: drawn)
+        .statsChangeFade(ChartFadeKey(period: stats.period, measure: measure))
     }
 
     private var measureName: String { StatsCopy.measureLabel(measure) }
@@ -297,4 +312,10 @@ private struct OverTimeAudioGraph: AXChartDescriptorRepresentable {
             title: StatsCopy.monthsHeader, summary: nil, xAxis: xAxis, yAxis: yAxis, additionalAxes: [],
             series: [series])
     }
+}
+
+/// What Over time shows, which fades from one to the next under Reduce Motion.
+private struct ChartFadeKey: Hashable {
+    let period: Period
+    let measure: StatsMeasure
 }

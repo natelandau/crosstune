@@ -13,6 +13,7 @@ struct RankedRow<Mark: View>: View {
     private let mark: Mark
 
     @Environment(\.spacing) private var spacing
+    @Environment(\.statsDrawn) private var drawn
 
     /// - Parameters:
     ///   - value: The value as the row shows it, such as `14 recordings` or `3 h 12 m`.
@@ -49,10 +50,14 @@ struct RankedRow<Mark: View>: View {
                         .monospacedDigit()
                         .foregroundStyle(.textSecondary)
                 }
+                // The bar grows from its start as the card draws in, and to a new length.
                 GeometryReader { proxy in
                     Capsule()
                         .fill(barColor)
-                        .frame(width: proxy.size.width * fraction)
+                        .frame(width: proxy.size.width * fraction * (drawn ? 1 : 0))
+                        .statsAnimation(reduced: nil, value: drawn)
+                        .statsAnimation(reduced: nil, value: fraction)
+                        .statsChangeFade(fraction)
                 }
                 .frame(height: 4)
             }

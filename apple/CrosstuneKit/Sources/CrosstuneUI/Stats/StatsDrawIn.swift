@@ -1,0 +1,91 @@
+import CrosstuneDesign
+import SwiftUI
+
+/// The cards of the stats page that have drawn in on this visit. A card draws in the first time it
+/// enters the view and stays drawn: scrolling back, a new period, or a move to the other column
+/// layout never draws it again. Under Reduce Motion every card shows drawn from the start.
+struct StatsDrawIn: Equatable {
+    enum Card: Hashable {
+        case tiles, overTime
+        case section(StatsSection)
+    }
+
+    /// How much of a card shows before it draws in. Low, so a card taller than the window still
+    /// draws in once it is well in view.
+    static let visibleShare = 0.2
+
+    private var drawn: Set<Card> = []
+
+    /// Records that `card` entered or left the view.
+    mutating func visibilityChanged(_ card: Card, isVisible: Bool) {
+        if isVisible { drawn.insert(card) }
+    }
+
+    /// Whether `card` shows its full values and charts, rather than the zeros it grows from.
+    func isDrawn(_ card: Card, reduceMotion: Bool) -> Bool {
+        reduceMotion || drawn.contains(card)
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the stats card around a view has drawn in. True outside a card, so a chart drawn on
+    /// its own shows its values.
+    @Entry var statsDrawn = true
+}
+
+extension View {
+    /// Animates changes of `value` with the charts' one ease: through `phoneAnimation` on the
+    /// iPhone and iPad and `macAnimation` on the Mac. Pass `reduced: nil` for a change that moves
+    /// something, which Reduce Motion then shows at once.
+    func statsAnimation<Value: Equatable>(reduced: Animation? = Motion.reducedFade, value: Value) -> some View {
+        #if os(macOS)
+            macAnimation(MacMotion.chartDraw, value: value)
+        #else
+            phoneAnimation(Motion.chartDraw, reduced: reduced, value: value)
+        #endif
+    }
+
+    /// A number whose text shows `value`: its digits roll from the old value to the new one, and
+    /// fade under Reduce Motion.
+    func statsCount(_ value: Double) -> some View {
+        modifier(StatsCount(value: value))
+    }
+
+    /// Under Reduce Motion, fades a chart from its old values to its new ones when `key` changes,
+    /// in place of the move the chart makes otherwise.
+    func statsChangeFade<Key: Hashable>(_ key: Key) -> some View {
+        modifier(StatsChangeFade(key: key))
+    }
+}
+
+private struct StatsCount: ViewModifier {
+    let value: Double
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(reduceMotion ? .opacity : .numericText(value: value))
+            .statsAnimation(value: value)
+    }
+}
+
+private struct StatsChangeFade<Key: Hashable>: ViewModifier {
+    let key: Key
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            // The old chart fades out over the new one in the same place.
+            ZStack {
+                content
+                    .id(key)
+                    .phoneTransition(.opacity)
+            }
+            .phoneAnimation(Motion.reducedFade, value: key)
+        } else {
+            content
+        }
+    }
+}

@@ -9,9 +9,11 @@ import SwiftUI
 /// Shown only when a recording in the period has a place.
 struct PlacesCard: View {
     let places: [PeriodStats.Place]
+    let period: Period
 
     @State private var selectedKey: String?
     @Environment(\.spacing) private var spacing
+    @Environment(\.statsDrawn) private var drawn
     @ScaledMetric(relativeTo: .body) private var mapHeight: CGFloat = 240
 
     var body: some View {
@@ -21,7 +23,7 @@ struct PlacesCard: View {
             headline: Text(StatsCopy.placesHeadline(places.count)), line: StatsCopy.placesLine
         ) {
             VStack(alignment: .leading, spacing: spacing(8)) {
-                PlacesMap(places: places, selectedKey: $selectedKey)
+                PlacesMap(places: places, drawn: drawn, selectedKey: $selectedKey)
                     .frame(height: mapHeight)
                     .clipShape(.rect(cornerRadius: PageStyle.surfaceRadius / 2))
                 Group {
@@ -38,6 +40,8 @@ struct PlacesCard: View {
                 .foregroundStyle(.textSecondary)
             }
         }
+        // A new period starts with no pin selected.
+        .onChange(of: period) { selectedKey = nil }
     }
 }
 
@@ -45,6 +49,8 @@ struct PlacesCard: View {
 /// tapped, clicked, or activated with VoiceOver.
 private struct PlacesMap: View {
     let places: [PeriodStats.Place]
+    /// Whether the card has drawn in; until then each pin waits at no size.
+    let drawn: Bool
     @Binding var selectedKey: String?
 
     /// The pin diameters of the place with the fewest and the most recordings.
@@ -60,7 +66,8 @@ private struct PlacesMap: View {
                     coordinate: CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon), anchor: .center
                 ) {
                     PlacePin(
-                        place: place, size: pinSize(place.count, most: most), isSelected: place.key == selectedKey)
+                        place: place, size: pinSize(place.count, most: most), drawn: drawn,
+                        isSelected: place.key == selectedKey)
                 }
                 .annotationTitles(.hidden)
                 .tag(place.key)
@@ -99,6 +106,7 @@ private struct PlacesMap: View {
 private struct PlacePin: View {
     let place: PeriodStats.Place
     let size: CGFloat
+    let drawn: Bool
     let isSelected: Bool
 
     @Environment(\.colorScheme) private var scheme
@@ -118,6 +126,10 @@ private struct PlacePin: View {
                     Circle().strokeBorder(Palette.textPrimary, lineWidth: 2)
                 }
             }
+            // The map hosts each pin apart from the card, so the pin animates its own changes.
+            .scaleEffect(drawn ? 1 : 0)
+            .statsAnimation(reduced: nil, value: drawn)
+            .statsAnimation(reduced: nil, value: size)
             .accessibilityElement(children: .ignore)
             // The annotation's own title is hidden, so the pin names its place.
             .accessibilityLabel(StatsCopy.placeDetail(name: place.name, count: place.count))

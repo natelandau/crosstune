@@ -4,17 +4,24 @@ import SwiftUI
 /// A measure's values over a period as a smooth line with a light fill under it, baseline at 0.
 /// The curve is Fritsch-Carlson monotone cubic interpolation, as on the web, so it never dips below
 /// zero or rises above the highest value. The tile around it says the values, so VoiceOver skips it.
+/// It grows from the baseline as its card draws in, and moves to new values.
 struct Sparkline: View {
     let values: [Double]
     let color: Color
 
+    @Environment(\.statsDrawn) private var drawn
+
     var body: some View {
+        let series = StatsSeries(values: values)
+        let height: CGFloat = drawn ? 1 : 0
         ZStack {
-            SparklineShape(values: values, closed: true)
+            SparklineShape(series: series, height: height, closed: true)
                 .fill(StatsStyle.sparklineFill(color))
-            SparklineShape(values: values, closed: false)
+            SparklineShape(series: series, height: height, closed: false)
                 .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
+        .statsAnimation(reduced: nil, value: drawn)
+        .statsAnimation(reduced: nil, value: series)
         .accessibilityHidden(true)
     }
 
@@ -75,13 +82,24 @@ struct Sparkline: View {
 /// The sparkline's curve scaled into a rect: the line alone, or closed down to the baseline for
 /// its fill. All zeros draw a flat line on the baseline.
 private struct SparklineShape: Shape {
-    let values: [Double]
+    var series: StatsSeries
+    /// The share of the rect's height the curve rises to, 0 on the baseline.
+    var height: CGFloat
     let closed: Bool
 
+    var animatableData: AnimatablePair<CGFloat, StatsSeries> {
+        get { AnimatablePair(height, series) }
+        set {
+            height = newValue.first
+            series = newValue.second
+        }
+    }
+
     func path(in rect: CGRect) -> Path {
+        let values = series.values
         guard let first = values.first else { return Path() }
         let highest = values.max() ?? 0
-        let yScale = highest > 0 ? rect.height / highest : 0
+        let yScale = highest > 0 ? rect.height * height / highest : 0
         let xScale = values.count > 1 ? rect.width / Double(values.count - 1) : 0
         func place(_ point: CGPoint) -> CGPoint {
             CGPoint(x: rect.minX + point.x * xScale, y: rect.maxY - point.y * yScale)
@@ -101,5 +119,31 @@ private struct SparklineShape: Shape {
             path.closeSubpath()
         }
         return path
+    }
+}
+
+/// A series of values that animates value by value, so a chart moves from one period's values to
+/// the next. A series longer than the other moves its extra values from or to 0.
+nonisolated struct StatsSeries: VectorArithmetic {
+    var values: [Double]
+
+    static var zero: Self { Self(values: []) }
+
+    static func + (lhs: Self, rhs: Self) -> Self { combine(lhs, rhs, +) }
+
+    static func - (lhs: Self, rhs: Self) -> Self { combine(lhs, rhs, -) }
+
+    mutating func scale(by rhs: Double) {
+        values = values.map { $0 * rhs }
+    }
+
+    var magnitudeSquared: Double { values.reduce(0) { $0 + $1 * $1 } }
+
+    private static func combine(_ lhs: Self, _ rhs: Self, _ operation: (Double, Double) -> Double) -> Self {
+        let count = max(lhs.values.count, rhs.values.count)
+        func value(_ series: Self, _ index: Int) -> Double {
+            series.values.indices.contains(index) ? series.values[index] : 0
+        }
+        return Self(values: (0..<count).map { operation(value(lhs, $0), value(rhs, $0)) })
     }
 }

@@ -39,7 +39,7 @@ struct StatTiles: View {
     private func tile(_ measure: StatsMeasure) -> some View {
         StatTile(
             measure: measure,
-            value: StatsCopy.totalValue(measure, measure.value(stats.totals)),
+            total: measure.value(stats.totals),
             series: stats.series.map { Double(measure.value($0.values) ?? 0) },
             note: Self.note(measure, stats: stats, overview: overview, today: today),
             isSelected: model.measure == measure
@@ -70,7 +70,8 @@ struct StatTiles: View {
 /// of the period, and the change from the year before. The selected tile carries a ring.
 private struct StatTile: View {
     let measure: StatsMeasure
-    let value: String
+    /// The period's value, or nil for time playing before tracking began.
+    let total: Int?
     let series: [Double]
     let note: String?
     let isSelected: Bool
@@ -78,9 +79,13 @@ private struct StatTile: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.spacing) private var spacing
+    @Environment(\.statsDrawn) private var drawn
     @ScaledMetric(relativeTo: .body) private var sparklineHeight: CGFloat = 32
 
     var body: some View {
+        let value = StatsCopy.totalValue(measure, total)
+        // Counts up from 0 as the tile draws in.
+        let shown = total.map { drawn ? $0 : 0 }
         let color = Palette.stats(measure.color, scheme: scheme)
         let shape = RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
         Button(action: select) {
@@ -93,14 +98,16 @@ private struct StatTile: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(value)
+                Text(StatsCopy.totalValue(measure, shown))
                     .font(.platform(.title, mac: .readout).weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .statsCount(Double(shown ?? 0))
                 Sparkline(values: series, color: color)
                     .frame(height: sparklineHeight)
+                    .statsChangeFade(series)
                 if let note {
                     Text(note)
                         .font(.platform(.footnote))

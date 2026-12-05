@@ -66,30 +66,38 @@ struct CatalogCard: View {
 }
 
 /// The ring of the three statuses, one arc per status clockwise from the top, each as long as its
-/// share of the catalog, with the total in its center.
+/// share of the catalog, with the total in its center. The arcs sweep around from the top and the
+/// total counts up as the card draws in.
 private struct CatalogRing: View {
     let byStatus: [String: Int]
     let total: Int
 
+    @Environment(\.statsDrawn) private var drawn
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 112
     @ScaledMetric(relativeTo: .body) private var stroke: CGFloat = 12
 
     var body: some View {
+        let sweep = drawn ? 1.0 : 0
+        let shownTotal = drawn ? total : 0
         ZStack {
             Circle()
                 .stroke(Palette.field, lineWidth: stroke)
             ForEach(Self.arcs(byStatus), id: \.status) { arc in
                 Circle()
-                    .trim(from: arc.start, to: arc.end)
+                    .trim(from: arc.start * sweep, to: arc.end * sweep)
                     .stroke(StatusBar.color(arc.status), style: StrokeStyle(lineWidth: stroke))
                     .rotationEffect(.degrees(-90))
             }
+            .statsAnimation(reduced: nil, value: sweep)
+            .statsAnimation(reduced: nil, value: byStatus)
+            .statsChangeFade(byStatus)
             VStack(spacing: 0) {
-                Text(groupedThousands(total))
+                Text(groupedThousands(shownTotal))
                     .font(.platform(.title2, mac: .readout).weight(.semibold))
                     .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
+                    .statsCount(Double(shownTotal))
                 Text(StatsCopy.tunesLabel)
                     .font(PageStyle.secondary)
                     .foregroundStyle(.textSecondary)

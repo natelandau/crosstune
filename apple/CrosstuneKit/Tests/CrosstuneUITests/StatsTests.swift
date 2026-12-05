@@ -883,6 +883,27 @@ struct StatsChartTests {
         #expect(Sparkline.segments(values).count == max(values.count - 1, 0))
     }
 
+    @Test func aSeriesMovesItsExtraValuesFromAndToZero() {
+        let longer = StatsSeries(values: [4, 6, 8])
+        let shorter = StatsSeries(values: [2])
+        #expect((longer - shorter).values == [2, 6, 8])
+        #expect((shorter + longer).values == [6, 6, 8])
+    }
+
+    @Test func aCardDrawsInOnceWhenItFirstEntersTheView() {
+        var drawIn = StatsDrawIn()
+        #expect(!drawIn.isDrawn(.tiles, reduceMotion: false))
+        drawIn.visibilityChanged(.tiles, isVisible: false)
+        #expect(!drawIn.isDrawn(.tiles, reduceMotion: false))
+        drawIn.visibilityChanged(.tiles, isVisible: true)
+        drawIn.visibilityChanged(.tiles, isVisible: false)
+        // Scrolled away and back, it stays drawn rather than growing again.
+        #expect(drawIn.isDrawn(.tiles, reduceMotion: false))
+        #expect(!drawIn.isDrawn(.section(.places), reduceMotion: false))
+        // Reduce Motion shows every card drawn, with nothing to grow.
+        #expect(drawIn.isDrawn(.section(.places), reduceMotion: true))
+    }
+
     /// A step of pointer or touch input over the chart.
     enum SelectionStep: Sendable, CustomTestStringConvertible {
         case tap(String?)

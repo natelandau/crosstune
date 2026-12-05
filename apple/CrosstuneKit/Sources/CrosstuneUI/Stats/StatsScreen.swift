@@ -184,6 +184,10 @@ struct StatsDocument: View {
     /// The breakdowns opened past their first rows. Kept here so a card that moves to another
     /// row of the columns stays open.
     @State private var expanded: Set<StatsSection> = []
+    /// The cards that have drawn in. Kept here so a card that moves to another row of the
+    /// columns does not draw in again.
+    @State private var drawIn = StatsDrawIn()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The width the page lays its cards out in, which picks one or two columns.
     @State private var width: CGFloat = 0
     /// The narrowest a card's column may be before the cards stack in one column.
@@ -215,7 +219,9 @@ struct StatsDocument: View {
             if let periodStats = model.periodStats {
                 PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
+                    .drawsIn(.tiles, state: $drawIn, reduceMotion: reduceMotion)
                 OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
+                    .drawsIn(.overTime, state: $drawIn, reduceMotion: reduceMotion)
                 sections(StatsSection.shown(periodStats, catalog: view.stats), stats: periodStats)
             }
         }
@@ -237,21 +243,28 @@ struct StatsDocument: View {
     @ViewBuilder private func sections(_ shown: [StatsSection], stats: PeriodStats) -> some View {
         let columnSpacing = spacing(16)
         if Self.columnCount(width: width, minimumColumnWidth: minimumColumnWidth, spacing: columnSpacing) == 1 {
-            ForEach(shown, id: \.self) { section($0, stats: stats) }
+            ForEach(shown, id: \.self) { drawnSection($0, stats: stats) }
         } else {
             let spanning = shown.filter(\.spansColumns)
             let paired = shown.filter { !$0.spansColumns }
-            ForEach(spanning, id: \.self) { section($0, stats: stats) }
+            ForEach(spanning, id: \.self) { drawnSection($0, stats: stats) }
             Grid(alignment: .topLeading, horizontalSpacing: columnSpacing, verticalSpacing: PageStyle.sectionGap) {
                 ForEach(Array(stride(from: 0, to: paired.count, by: 2)), id: \.self) { start in
                     GridRow {
-                        ForEach(paired[start..<min(start + 2, paired.count)], id: \.self) { section($0, stats: stats) }
+                        ForEach(paired[start..<min(start + 2, paired.count)], id: \.self) {
+                            drawnSection($0, stats: stats)
+                        }
                     }
                 }
             }
             // Each card fills its row's height, so the two cards of a row line up.
             .environment(\.statsCardFillsRow, true)
         }
+    }
+
+    private func drawnSection(_ section: StatsSection, stats: PeriodStats) -> some View {
+        self.section(section, stats: stats)
+            .drawsIn(.section(section), state: $drawIn, reduceMotion: reduceMotion)
     }
 
     @ViewBuilder private func section(_ section: StatsSection, stats: PeriodStats) -> some View {
@@ -285,9 +298,7 @@ struct StatsDocument: View {
         case .playedWith:
             PlayedWithCard(players: stats.players)
         case .places:
-            PlacesCard(places: stats.places)
-                // A new period starts with no pin selected.
-                .id(stats.period)
+            PlacesCard(places: stats.places, period: stats.period)
         }
     }
 
@@ -297,5 +308,20 @@ struct StatsDocument: View {
             set: { isOpen in
                 if isOpen { expanded.insert(section) } else { expanded.remove(section) }
             })
+    }
+}
+
+extension View {
+    /// Draws the card in the first time it enters the scroll view.
+    fileprivate func drawsIn(
+        _ card: StatsDrawIn.Card, state: Binding<StatsDrawIn>, reduceMotion: Bool
+    ) -> some View {
+        environment(\.statsDrawn, state.wrappedValue.isDrawn(card, reduceMotion: reduceMotion))
+            .onScrollVisibilityChange(threshold: StatsDrawIn.visibleShare) { isVisible in
+                var next = state.wrappedValue
+                next.visibilityChanged(card, isVisible: isVisible)
+                // Writes only a change, so a card scrolling past redraws nothing.
+                if next != state.wrappedValue { state.wrappedValue = next }
+            }
     }
 }

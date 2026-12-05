@@ -9,6 +9,7 @@ struct StatsCard<Controls: View, Content: View>: View {
     private let systemImage: String
     private let color: Palette.StatsColor?
     private let headline: Text?
+    private let headlineCount: Double?
     private let line: String?
     private let reservesLine: Bool
     private let controls: Controls
@@ -19,18 +20,22 @@ struct StatsCard<Controls: View, Content: View>: View {
 
     /// - Parameters:
     ///   - color: The section's measure color, or nil for a neutral icon square.
+    ///   - headlineCount: The number the headline shows, so its digits roll when it changes; nil
+    ///     for a headline of words.
     ///   - controls: Sits between the name and the headline, such as a measure picker.
     ///   - reservesLine: Keeps the line's height while it is nil, for a line that comes and goes
     ///     with a selection, so the chart under it stays put.
     init(
         _ title: String, systemImage: String, color: Palette.StatsColor?, headline: Text? = nil,
-        line: String? = nil, reservesLine: Bool = false, @ViewBuilder controls: () -> Controls,
+        headlineCount: Double? = nil, line: String? = nil, reservesLine: Bool = false,
+        @ViewBuilder controls: () -> Controls,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.systemImage = systemImage
         self.color = color
         self.headline = headline
+        self.headlineCount = headlineCount
         self.line = line
         self.reservesLine = reservesLine
         self.controls = controls()
@@ -50,7 +55,12 @@ struct StatsCard<Controls: View, Content: View>: View {
             if headline != nil || line != nil || reservesLine {
                 VStack(alignment: .leading, spacing: spacing(2)) {
                     if let headline {
-                        headline.font(.platform(.title2, mac: .readout).weight(.semibold))
+                        let styled = headline.font(.platform(.title2, mac: .readout).weight(.semibold))
+                        if let headlineCount {
+                            styled.statsCount(headlineCount)
+                        } else {
+                            styled
+                        }
                     }
                     if let line {
                         Text(line)
