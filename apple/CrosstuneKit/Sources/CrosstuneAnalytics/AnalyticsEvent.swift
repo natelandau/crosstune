@@ -22,8 +22,6 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case accountDeletionCancelled
     /// This device's request created the account.
     case accountCreated
-    /// Start was chosen on the welcome screens, so the app opens without an account.
-    case startChosen
     /// The offer to create an account appeared at `place`.
     case accountOfferShown(place: AccountOfferPlace)
     /// The offer to create an account was answered at `place`. `dismissed` is a swipe or close
@@ -41,7 +39,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     /// `fieldsChanged` is nil for an action that writes no fields.
     case bulkEditApplied(action: BulkAction, count: Int, fieldsChanged: [TuneField]?)
 
-    case searchPerformed(resultCount: Int, tookOffer: Bool)
+    case searchPerformed(resultCount: Int, createdTune: Bool)
     case catalogFiltered(filter: CatalogFilterKind)
     case catalogSorted(sort: CatalogSort)
 
@@ -72,9 +70,9 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case recordingUnfiled(origin: RecordingOrigin, recordingID: String)
     /// Never the name.
     case recordingRenamed(origin: RecordingOrigin, recordingID: String)
-    /// Never the place itself.
-    case recordingPlaceSet(recordingID: String, method: PlaceMethod, replaced: Bool)
-    case recordingPlaceCleared(recordingID: String)
+    /// Never the location itself.
+    case recordingLocationSet(recordingID: String, method: LocationMethod, replaced: Bool)
+    case recordingLocationCleared(recordingID: String)
     /// Never the name or the point.
     case savedLocationCreated(method: SavedLocationMethod)
     case savedLocationRenamed
@@ -110,8 +108,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case storageLimitReached(bytesUsed: Int64)
     /// A saved recording filled the last place of the free plan.
     case recordingLimitReached
-    case premiumSheetShown(reason: PremiumReason, from: PremiumEntry, presentation: PremiumPresentation)
-    case purchaseStarted(period: PurchasePeriod, from: PremiumEntry)
+    case premiumOfferShown(reason: PremiumReason, action: PremiumAction)
+    case purchaseStarted(period: PurchasePeriod, action: PremiumAction)
     case purchaseCompleted(period: PurchasePeriod, hasAccount: Bool)
     case purchaseFailed(period: PurchasePeriod, reason: PurchaseFailure)
     case purchaseRestored(outcome: RestoreOutcome)
@@ -130,7 +128,6 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .accountDeletionStarted: "account_deletion_started"
         case .accountDeletionCancelled: "account_deletion_cancelled"
         case .accountCreated: "account_created"
-        case .startChosen: "start_chosen"
         case .accountOfferShown: "account_offer_shown"
         case .accountOfferAnswered: "account_offer_answered"
         case .tuneCreated: "tune_created"
@@ -163,8 +160,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .recordingFiled: "recording_filed"
         case .recordingUnfiled: "recording_unfiled"
         case .recordingRenamed: "recording_renamed"
-        case .recordingPlaceSet: "recording_place_set"
-        case .recordingPlaceCleared: "recording_place_cleared"
+        case .recordingLocationSet: "recording_location_set"
+        case .recordingLocationCleared: "recording_location_cleared"
         case .savedLocationCreated: "saved_location_created"
         case .savedLocationRenamed: "saved_location_renamed"
         case .savedLocationDeleted: "saved_location_deleted"
@@ -192,7 +189,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .usageSharingDisabled: "usage_sharing_disabled"
         case .storageLimitReached: "storage_limit_reached"
         case .recordingLimitReached: "recording_limit_reached"
-        case .premiumSheetShown: "premium_sheet_shown"
+        case .premiumOfferShown: "premium_offer_shown"
         case .purchaseStarted: "purchase_started"
         case .purchaseCompleted: "purchase_completed"
         case .purchaseFailed: "purchase_failed"
@@ -209,7 +206,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
         switch self {
         case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled,
             .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
-            .locationOpenedInMaps, .recordingLimitReached, .accountCreated, .startChosen:
+            .locationOpenedInMaps, .recordingLimitReached, .accountCreated:
             [:]
         case .accountOfferShown(let place):
             ["place": .string(place.rawValue)]
@@ -232,8 +229,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .bulkEditApplied(let action, let count, let fields):
             ["action": .string(action.rawValue), "count_bucket": .count(count)]
                 .adding("fields_changed", fields.map(AnalyticsValue.fields))
-        case .searchPerformed(let resultCount, let tookOffer):
-            ["result_count_bucket": .count(resultCount), "took_offer": .bool(tookOffer)]
+        case .searchPerformed(let resultCount, let createdTune):
+            ["result_count_bucket": .count(resultCount), "created_tune": .bool(createdTune)]
         case .catalogFiltered(let filter):
             ["filter": .string(filter.rawValue)]
         case .catalogSorted(let sort):
@@ -288,11 +285,11 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .recordingUnfiled(let origin, let recordingID), .recordingRenamed(let origin, let recordingID),
             .recordingDeleted(let origin, let recordingID):
             ["origin": .string(origin.rawValue), "recording_id": .string(recordingID)]
-        case .recordingPlaceSet(let recordingID, let method, let replaced):
+        case .recordingLocationSet(let recordingID, let method, let replaced):
             ["recording_id": .string(recordingID), "method": .string(method.rawValue), "replaced": .bool(replaced)]
         case .savedLocationCreated(let method):
             ["method": .string(method.rawValue)]
-        case .recordingTrimmed(let recordingID), .recordingPlaceCleared(let recordingID), .loopSet(let recordingID):
+        case .recordingTrimmed(let recordingID), .recordingLocationCleared(let recordingID), .loopSet(let recordingID):
             ["recording_id": .string(recordingID)]
         case .recordingSplit(let recordingID, let pieceCount, let overLimit):
             ["recording_id": .string(recordingID), "piece_count": .count(pieceCount), "over_limit": .bool(overLimit)]
@@ -333,13 +330,10 @@ public enum AnalyticsEvent: Sendable, Equatable {
             ["setting": .string(change.name), "value": change.value]
         case .storageLimitReached(let bytesUsed):
             ["storage_used": .string(Bucket.bytes(bytesUsed))]
-        case .premiumSheetShown(let reason, let from, let presentation):
-            [
-                "reason": .string(reason.rawValue), "from": .string(from.rawValue),
-                "presentation": .string(presentation.rawValue),
-            ]
-        case .purchaseStarted(let period, let from):
-            ["period": .string(period.rawValue), "from": .string(from.rawValue)]
+        case .premiumOfferShown(let reason, let action):
+            ["reason": .string(reason.rawValue), "action": .string(action.rawValue)]
+        case .purchaseStarted(let period, let action):
+            ["period": .string(period.rawValue), "action": .string(action.rawValue)]
         case .purchaseCompleted(let period, let hasAccount):
             ["period": .string(period.rawValue), "has_account": .bool(hasAccount)]
         case .purchaseFailed(let period, let reason):

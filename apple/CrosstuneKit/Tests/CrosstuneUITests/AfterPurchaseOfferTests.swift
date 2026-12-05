@@ -23,20 +23,20 @@ import Testing
         client.devicePremium = DevicePremium(active: true, expiresAt: nil, checkedAt: Date())
         let model = model(deviceStore: store)
 
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.accountOfferDue)
         model.accountOfferPresented()
         #expect(model.accountOfferDue == false)
 
         // A later purchase on the same device, as after a lapse, never offers again.
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.accountOfferDue == false)
         #expect(try await store.meta(.afterPurchaseOfferShown, as: Bool.self) == true)
     }
 
     @Test func aPurchaseOnAnAccountOffersNothing() async throws {
         let model = model(deviceStore: nil)
-        await model.buy(from: .planGroup)
+        await model.buy(for: .viewPlan)
         #expect(model.line == .subscribed)
         #expect(model.accountOfferDue == false)
     }

@@ -378,7 +378,7 @@ function withAnalytics() {
   }
 }
 
-it('reports recording_started with the dock as the source from the round Record button', async () => {
+it('reports recording_started with any_screen as the source from the round Record button', async () => {
   fakeMediaForTest()
   const { analytics, wrap } = withAnalytics()
   await renderApp({ path: '/catalog', db: openTestDb(), frame: PHONE, density: 'touch', wrap })
@@ -386,7 +386,7 @@ it('reports recording_started with the dock as the source from the round Record 
 
   await expect
     .poll(() => analytics.sends())
-    .toEqual([{ name: 'recording_started', props: { source: 'dock' } }])
+    .toEqual([{ name: 'recording_started', props: { source: 'any_screen' } }])
 })
 
 it('reports recording_started with the tune as the source from a tune page', async () => {

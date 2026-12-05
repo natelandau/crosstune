@@ -332,7 +332,7 @@ public final class RecordingsModel {
         if !problems.isEmpty { failure = problems.joined(separator: " ") }
         for format in AudioFormat.allCases {
             if let count = added[format] {
-                analytics.send(.audioImported(fileCount: count, format: format, via: .picker))
+                analytics.send(.audioImported(fileCount: count, format: format, via: .files))
             }
         }
         await places?.saved(addedIDs)

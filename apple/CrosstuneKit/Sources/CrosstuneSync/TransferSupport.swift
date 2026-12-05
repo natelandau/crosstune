@@ -163,7 +163,7 @@ extension RecordingOrigin {
     public init(_ recording: Recording) {
         self =
             if recording.origin == "slippery_hill" {
-                .slipperyHill
+                .archive
             } else if recording.source == "microphone" {
                 .recorded
             } else {

@@ -95,7 +95,7 @@ it('adds the files that fit, in the order chosen, and says how many it did not a
   expect(added.map((recording) => recording.label).sort()).toEqual(['file-1', 'file-2', 'file-3'])
   await expect.element(lastPlaceMessage()).toBeVisible()
   expect(sent('recording_limit_reached')).toHaveLength(1)
-  expect(sent('premium_sheet_shown')).toEqual([])
+  expect(sent('premium_offer_shown')).toEqual([])
 })
 
 it('plays and exports a recording too long to upload, and never offers Split', async () => {
@@ -170,10 +170,10 @@ it('says that a saved recording took the last place, once for each time it is fi
 
   await page.getByRole('button', { name: BUY_PREMIUM }).click()
   await expect.element(planSheet()).toBeVisible()
-  expect(sent('premium_sheet_shown')).toEqual([
+  expect(sent('premium_offer_shown')).toEqual([
     {
-      name: 'premium_sheet_shown',
-      props: { reason: 'recordings', from: 'recording_saved', presentation: 'sheet' },
+      name: 'premium_offer_shown',
+      props: { reason: 'recordings', action: 'view_plan' },
     },
   ])
   await planSheet().getByRole('button', { name: CLOSE }).click()
@@ -228,7 +228,7 @@ it.each([
 
     if (retries) {
       await expect.poll(() => retry.mock.calls).toEqual([['failed']])
-      expect(sent('premium_sheet_shown')).toEqual([])
+      expect(sent('premium_offer_shown')).toEqual([])
     } else {
       await expect.element(planSheet()).toBeVisible()
       expect(retry).not.toHaveBeenCalled()

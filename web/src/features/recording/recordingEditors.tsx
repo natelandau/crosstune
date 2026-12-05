@@ -214,7 +214,7 @@ function RecordingTuneSheet({
   onClosed: () => void
   onFile: (tuneId: string | null) => void
 }) {
-  const file = useFileRecording(view.recording.id, 'recording_screen')
+  const file = useFileRecording(view.recording.id, 'recording')
   return (
     <TunePickerSheet
       title={LINKED_TUNE_LABEL}

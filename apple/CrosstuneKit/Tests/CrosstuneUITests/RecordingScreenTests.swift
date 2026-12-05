@@ -459,14 +459,14 @@ private final class Writes {
     @Test func aPageRequestGoesToTheWindowThatAsked() {
         let asking = ShellPlace()
         let other = ShellPlace()
-        RecordingPageOpener.shell(asking, player: player)("r1", source: .recordingsList)
+        RecordingPageOpener.shell(asking, player: player)("r1", source: .recordings)
         #expect(other.takeUnreportedOpen(of: "r1") == nil)
         #expect(asking.takeUnreportedOpen(of: "r1")?.tab == nil)
-        #expect(player.pageSource == .recordingsList)
+        #expect(player.pageSource == .recordings)
     }
 
     @Test func aLinkPlayedWhileAPageIsOpenShowsInEveryWindow() throws {
-        RecordingPageOpener.shell(ShellPlace(), player: player)("r1", source: .recordingsList)
+        RecordingPageOpener.shell(ShellPlace(), player: player)("r1", source: .recordings)
         var link = RecordingLink(id: "l1", tuneID: "t1", url: "https://example.com/x", provider: "youtube")
         link.providerRef = "dQw4w9WgXcQ"
         player.play(try #require(PlayerItem.link(link)))
@@ -630,7 +630,7 @@ private final class Writes {
     @Test func theBadgeOpensTheLoadedRecordingsPracticeTab() async throws {
         let place = ShellPlace()
         try await load()
-        player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .dock)
+        player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .player)
         #expect(place.takeUnreportedOpen(of: "r1")?.tab == .practice)
         #expect(player.isLoaded)
     }

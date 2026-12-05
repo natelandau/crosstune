@@ -90,13 +90,13 @@ public final class PurchaseModel {
         lineFrom = nil
     }
 
-    public func buy(from entry: PremiumEntry) async {
+    public func buy(for action: PremiumAction) async {
         guard begin() else { return }
         defer { end() }
         line = nil
         lineFrom = .purchase
         let period = period
-        analytics.send(.purchaseStarted(period: period, from: entry))
+        analytics.send(.purchaseStarted(period: period, action: action))
         switch await client.purchase(period) {
         case .completed:
             analytics.send(.purchaseCompleted(period: period, hasAccount: hasAccount))

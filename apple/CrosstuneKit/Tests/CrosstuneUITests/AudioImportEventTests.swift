@@ -34,12 +34,12 @@ import Testing
                 .init(
                     name: "audio_imported",
                     properties: [
-                        "count_bucket": .string("1-9"), "format": .string("m4a"), "via": .string("picker"),
+                        "count_bucket": .string("1-9"), "format": .string("m4a"), "via": .string("files"),
                     ]),
                 .init(
                     name: "audio_imported",
                     properties: [
-                        "count_bucket": .string("1-9"), "format": .string("wav"), "via": .string("picker"),
+                        "count_bucket": .string("1-9"), "format": .string("wav"), "via": .string("files"),
                     ]),
             ])
     }

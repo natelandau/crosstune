@@ -44,7 +44,7 @@ struct AfterPurchaseOffer: View {
         content
             .task {
                 let made = AccountOfferModel(
-                    place: .afterPurchase, analytics: analytics, store: store, diagnostics: diagnostics)
+                    place: .purchase, analytics: analytics, store: store, diagnostics: diagnostics)
                 model = made
                 flow.started = { [made] _ in made.answered(.create) }
                 await made.shown()

@@ -34,8 +34,8 @@ import Testing
     }
 
     @Test func originReadsSlipperyHillBeforeTheSource() {
-        #expect(RecordingOrigin(recording("r", source: "import", origin: "slippery_hill")) == .slipperyHill)
-        #expect(RecordingOrigin(recording("r", source: "microphone", origin: "slippery_hill")) == .slipperyHill)
+        #expect(RecordingOrigin(recording("r", source: "import", origin: "slippery_hill")) == .archive)
+        #expect(RecordingOrigin(recording("r", source: "microphone", origin: "slippery_hill")) == .archive)
         #expect(RecordingOrigin(recording("r", source: "microphone")) == .recorded)
         #expect(RecordingOrigin(recording("r", source: "upload")) == .imported)
         #expect(RecordingOrigin(recording("r", source: "import")) == .imported)
@@ -100,7 +100,7 @@ import Testing
         let filed = try await store.read { db in try Recording.fetchOne(db, key: "r1")?.tuneID }
         #expect(filed != nil)
         #expect(sink.captures.map(\.name) == ["tune_created", "recording_filed"])
-        #expect(sink.captures.first?.properties["source"] == .string("recording_screen"))
+        #expect(sink.captures.first?.properties["source"] == .string("recording"))
         #expect(sink.captures.last?.properties["from"] == .string("unfiled"))
         #expect(model.failure == nil)
     }
@@ -167,12 +167,12 @@ import Testing
         #expect(
             sink.captures == [
                 .init(
-                    name: "recording_place_set",
+                    name: "recording_location_set",
                     properties: [
                         "method": .string("search"), "recording_id": .string("r1"), "replaced": .bool(false),
                     ]),
                 .init(
-                    name: "recording_place_set",
+                    name: "recording_location_set",
                     properties: [
                         "method": .string("suggestion"), "recording_id": .string("r2"), "replaced": .bool(true),
                     ]),
@@ -199,7 +199,8 @@ import Testing
         cleared.clearPlace()
         #expect(await cleared.save())
 
-        #expect(sink.captures == [.init(name: "recording_place_cleared", properties: ["recording_id": .string("r1")])])
+        #expect(
+            sink.captures == [.init(name: "recording_location_cleared", properties: ["recording_id": .string("r1")])])
     }
 
     @Test func aRefusedSaveReportsNoPlace() async throws {

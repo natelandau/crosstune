@@ -351,7 +351,7 @@
         }
 
         @Test func purchaseScanCatchesAClosureThatBuys() {
-            #expect(Self.purchaseViolations("primary: .init(\"Go\") { Task { await purchase.buy(from: entry) } }") == 1)
+            #expect(Self.purchaseViolations("primary: .init(\"Go\") { Task { await purchase.buy(for: entry) } }") == 1)
             #expect(Self.purchaseViolations("MacSheetAction(PlanText.go, action: onSubscribe)") == 1)
             #expect(Self.purchaseViolations("primary: .init(\"Go\", isDefault: false) {\n    macSubscribe()\n}") == 1)
             #expect(Self.purchaseViolations(".subscribe(title: PlanText.subscribe, action: subscribe)") == 0)

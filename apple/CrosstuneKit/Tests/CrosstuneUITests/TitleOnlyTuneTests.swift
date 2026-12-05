@@ -52,7 +52,7 @@ import Testing
         let store = try await seeded(genre: " Old-time ", status: "learning")
 
         let created = try await Commands(store: store).createTitleOnly(
-            title: "Angeline", source: .searchOffer, analytics: sink.client)
+            title: "Angeline", source: .search, analytics: sink.client)
 
         let (tune, userTune) = try #require(try await stored(store, created.tuneID))
         #expect(tune.title == "Angeline")
@@ -65,7 +65,7 @@ import Testing
                 .init(
                     name: "tune_created",
                     properties: [
-                        "source": .string("search_offer"), "fields_set": .strings(["title", "status", "genre"]),
+                        "source": .string("search"), "fields_set": .strings(["title", "status", "genre"]),
                         "tune_id": .string(created.tuneID),
                     ])
             ])
@@ -102,7 +102,7 @@ import Testing
         let typed = "  " + String(repeating: "a", count: limit - 1) + " tail"
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
 
-        let tuneID = try #require(await added.add(title: typed, source: .searchOffer))
+        let tuneID = try #require(await added.add(title: typed, source: .search))
 
         let (tune, _) = try #require(try await stored(store, tuneID))
         #expect(tune.title == String(repeating: "a", count: limit - 1))
@@ -117,7 +117,7 @@ import Testing
             try await Commands(store: store).createTitleOnly(title: "   ", source: .list, analytics: sink.client)
         }
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        #expect(await added.add(title: " \n ", source: .searchOffer) == nil)
+        #expect(await added.add(title: " \n ", source: .search) == nil)
 
         #expect(try await liveTuneCount(store) == 0)
         #expect(added.undoBannerItem?.undo == nil)
@@ -128,7 +128,7 @@ import Testing
         let store = try await seeded()
 
         let created = try await Commands(store: store).createTitleOnly(
-            title: "Angeline", source: .recordingsList, listID: "set", recordingID: "recording", analytics: sink.client)
+            title: "Angeline", source: .recordings, listID: "set", recordingID: "recording", analytics: sink.client)
 
         #expect(created.filingError == nil)
         let (listed, filedUnder) = try await store.read { db in
@@ -149,7 +149,7 @@ import Testing
         let toList = try await Commands(store: store).createTitleOnly(
             title: "Angeline", source: .list, listID: "missing", analytics: sink.client)
         let underRecording = try await Commands(store: store).createTitleOnly(
-            title: "Cluck Old Hen", source: .recordingsList, recordingID: "missing", analytics: sink.client)
+            title: "Cluck Old Hen", source: .recordings, recordingID: "missing", analytics: sink.client)
 
         #expect(toList.filingError as? CommandError == .listNotFound)
         #expect(underRecording.filingError as? CommandError == .recordingNotFound)
@@ -193,7 +193,7 @@ import Testing
     @Test func undoDeletesATuneWithNothingAddedAndReportsTheDelete() async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         let undo = try #require(added.undoBannerItem?.undo)
 
         undo()
@@ -212,7 +212,7 @@ import Testing
     func undoIsWithdrawnOnceWorkAttaches(_ work: Work) async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         let created = try #require(try await stored(store, tuneID))
 
         try await work.attach(
@@ -232,7 +232,7 @@ import Testing
     func undoAfterWorkArrivesFromElsewhereKeepsTheTune(_ work: Work) async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         // The banner holds the offer it drew, Undo and all, whatever the model does after.
         let undo = try #require(added.undoBannerItem?.undo)
         let created = try #require(try await stored(store, tuneID))
@@ -256,7 +256,7 @@ import Testing
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
         let undoManager = UndoManager()
         added.undoManager = undoManager
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         #expect(undoManager.canUndo)
         #expect(undoManager.undoActionName == AddedTuneUndo.undoActionName)
 
@@ -272,7 +272,7 @@ import Testing
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
         let undoManager = UndoManager()
         added.undoManager = undoManager
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         let created = try #require(try await stored(store, tuneID))
 
         try await Work.notes.attach(
@@ -289,7 +289,7 @@ import Testing
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
         let undoManager = UndoManager()
         added.undoManager = undoManager
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         // A press is a later event than the add, whose undo group has closed by then.
         try await eventually { undoManager.groupingLevel == 0 }
 
@@ -302,7 +302,7 @@ import Testing
     @Test func anUndoOnATuneAlreadyDeletedReportsNothingMore() async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
 
         await added.undo(tuneID: tuneID, title: "Angeline", pressedAt: added.shownCount)
         await added.undo(tuneID: tuneID, title: "Angeline", pressedAt: added.shownCount)
@@ -316,7 +316,7 @@ import Testing
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
         let undoManager = UndoManager()
         added.undoManager = undoManager
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
 
         try await Commands(store: store).deleteTune(tuneID, deleteRecordings: false)
 
@@ -334,7 +334,7 @@ import Testing
         let added = AddedTuneUndo(store: store, analytics: sink.client, waitOut: { _ in await deadline.wait() })
         let undoManager = UndoManager()
         added.undoManager = undoManager
-        let tuneID = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let tuneID = try #require(await added.add(title: "Angeline", source: .search))
         #expect(undoManager.canUndo)
         // The time runs out in a later event than the add, whose undo group has closed by then.
         try await eventually { undoManager.groupingLevel == 0 && deadline.started == 1 }
@@ -349,7 +349,7 @@ import Testing
     @Test func aKeptUndoLeavesANewerBannerAndItsUndo() async throws {
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
-        let first = try #require(await added.add(title: "Angeline", source: .searchOffer))
+        let first = try #require(await added.add(title: "Angeline", source: .search))
         let created = try #require(try await stored(store, first))
         try await Work.notes.attach(
             to: CreatedTune(
@@ -357,7 +357,7 @@ import Testing
             in: store)
         // Pressed on the first banner, landing once the second is up.
         let pressedAt = added.shownCount
-        _ = try #require(await added.add(title: "Cluck Old Hen", source: .searchOffer))
+        _ = try #require(await added.add(title: "Cluck Old Hen", source: .search))
 
         await added.undo(tuneID: first, title: "Angeline", pressedAt: pressedAt)
 
@@ -370,8 +370,8 @@ import Testing
         let store = try await seeded()
         let added = AddedTuneUndo.held(store: store, analytics: sink.client)
 
-        async let first = added.add(title: "Angeline", source: .searchOffer)
-        async let second = added.add(title: "Angeline", source: .searchOffer)
+        async let first = added.add(title: "Angeline", source: .search)
+        async let second = added.add(title: "Angeline", source: .search)
         let ids = await [first, second].compactMap(\.self)
 
         #expect(ids.count == 1)

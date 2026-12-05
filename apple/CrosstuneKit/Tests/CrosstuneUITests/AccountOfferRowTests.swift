@@ -79,14 +79,14 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         #expect(AccountOfferRows.live(store) == nil)
     }
 
-    @Test func recordingsCountSaysOnlyOnThisDevice() throws {
+    @Test func recordingsOnDeviceNoteSaysOnlyOnThisDevice() throws {
         var opened: AccountOffer?
         let note = try #require(RecordingsScreen.countNote(isDevice: true, device: .phone) { opened = $0 })
         #expect(note.label == "Only on this iPhone")
 
         note.action()
         #expect(opened?.title == AccountOffer.recordingsTitle)
-        #expect(opened?.place == .recordingsCount)
+        #expect(opened?.place == .recordingsOnDevice)
         #expect(
             opened?.paragraphs == [
                 AccountOffer.syncBody,
@@ -144,13 +144,13 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
         let store = try root.open(CrosstuneStore.deviceStoreID)
         let sink = RecordingAnalyticsSink()
         for _ in 1...2 {
-            await AccountOfferModel(place: .catalogRow, analytics: sink.client, store: store).shown()
+            await AccountOfferModel(place: .catalog, analytics: sink.client, store: store).shown()
         }
         await AccountOfferModel(place: .settings, analytics: sink.client, store: store).shown()
 
         #expect(
             sink.captures == [
-                .init(name: "account_offer_shown", properties: ["place": .string("catalog_row")]),
+                .init(name: "account_offer_shown", properties: ["place": .string("catalog")]),
                 .init(name: "account_offer_shown", properties: ["place": .string("settings")]),
             ])
     }

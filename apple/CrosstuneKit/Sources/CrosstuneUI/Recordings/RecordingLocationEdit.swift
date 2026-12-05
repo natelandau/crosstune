@@ -70,7 +70,7 @@ public final class RecordingLocationEdit {
     /// The location picked or cleared here, nil while the recording's own is kept.
     private var stagedPick: StagedPlace?
     /// How the location was picked, nil until one is or once it is cleared.
-    public private(set) var placeMethod: PlaceMethod?
+    public private(set) var locationMethod: LocationMethod?
     /// The recording as stored, followed so a name or a link that syncs in while the edit is
     /// open shows.
     private let stored: LiveQuery<Recording?>
@@ -295,7 +295,7 @@ public final class RecordingLocationEdit {
     }
 
     /// Sets a place used before, or one given by hand, and how it was picked.
-    public func setPlace(_ place: RecordingPlace, method: PlaceMethod) {
+    public func setPlace(_ place: RecordingPlace, method: LocationMethod) {
         stage(.place(place), method: method)
     }
 
@@ -379,7 +379,7 @@ public final class RecordingLocationEdit {
             applePlaceID: nil)
         stage(
             linking(.create(draft, made: .custom)) { .create(draft, made: .custom, over: $0) },
-            method: placeMethod ?? .saved)
+            method: locationMethod ?? .saved)
     }
 
     /// The street address line of where the recording will be, nil when it is not known: a name the
@@ -392,7 +392,7 @@ public final class RecordingLocationEdit {
             let origin = current.placeOrigin.flatMap(PlaceOrigin.init(rawValue:))
             if origin == .device || origin == .file, let own = current.placeName { return own }
             return linkedPlace(staged)?.address
-        case .search(let place, _) where placeMethod == .pin:
+        case .search(let place, _) where locationMethod == .pin:
             // A pin is named by its street address.
             return place.name
         case .search(let place, let saving):
@@ -409,13 +409,13 @@ public final class RecordingLocationEdit {
 
     public func clearPlace() {
         stagedPick = .cleared
-        placeMethod = nil
+        locationMethod = nil
         failure = nil
     }
 
-    private func stage(_ place: StagedPlace, method: PlaceMethod) {
+    private func stage(_ place: StagedPlace, method: LocationMethod) {
         stagedPick = place
-        placeMethod = method
+        locationMethod = method
         failure = nil
     }
 
@@ -432,10 +432,10 @@ public final class RecordingLocationEdit {
         let recordingID = recordingID
         let staged = self.staged
         // A link fallen back writes the search pick under it, so the event names that.
-        let method: PlaceMethod? =
+        let method: LocationMethod? =
             switch (fellBack, staged) {
             case (true, .search): .search
-            default: placeMethod
+            default: locationMethod
             }
         let replaced = current.place != nil || current.placeID != nil
         // A place set by hand, or none, is written as the recording's own; every other pick links.
@@ -460,9 +460,9 @@ public final class RecordingLocationEdit {
             guard let created else { return true }
             if let staged {
                 if case .cleared = staged {
-                    analytics.recordingPlaceCleared(recording)
+                    analytics.recordingLocationCleared(recording)
                 } else if let method {
-                    analytics.recordingPlaceSet(recording, method: method, replaced: replaced)
+                    analytics.recordingLocationSet(recording, method: method, replaced: replaced)
                 }
                 if created, let made = staged.made { analytics.savedLocationCreated(made) }
             }
@@ -479,7 +479,7 @@ public final class RecordingLocationEdit {
     /// linked rather than saved twice, checked here since the saved locations may have changed, or
     /// not been read, since the pick.
     nonisolated private static func link(
-        _ recordingID: String, to staged: StagedPlace?, method: PlaceMethod?, in writer: StoreWriter,
+        _ recordingID: String, to staged: StagedPlace?, method: LocationMethod?, in writer: StoreWriter,
         at time: Timestamp
     ) throws -> Bool {
         func linked(_ place: SavedPlace, over: RecordingPlace?) -> PlacePick {

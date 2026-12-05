@@ -22,20 +22,20 @@ export interface PlayOrigin {
 
 /** A one-off play started by a tap on `source`. */
 export function tappedFrom(source: Source): PlayAttribution {
-  return { source, queue: 'single', trigger: 'tap' }
+  return { source, queue: 'single', trigger: 'chosen' }
 }
 
 /** A play started on a recording's own page, its Play or practice's. */
 export const RECORDING_SCREEN_ORIGIN: PlayOrigin = {
   context: 'recording_screen',
-  report: tappedFrom('recording_screen'),
+  report: tappedFrom('recording'),
 }
 /** A play from a recording or link row on a tune's page. */
 export const TUNE_ROW_ORIGIN: PlayOrigin = { context: 'row', report: tappedFrom('tune') }
 /** A play from a row of the Recordings list. */
 export const RECORDINGS_ROW_ORIGIN: PlayOrigin = {
   context: 'row',
-  report: tappedFrom('recordings_list'),
+  report: tappedFrom('recordings'),
 }
 
 /** A play that closed after sounding, as it is reported. */

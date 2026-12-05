@@ -32,7 +32,7 @@
             player.play(.recording(loggedRecording("r1"), tuneTitle: nil))
             try await eventually { player.recordingAudio == .loaded }
             let place = ShellPlace()
-            place.openRecordingPage("r2", source: .recordingsList)
+            place.openRecordingPage("r2", source: .recordings)
             #expect(place.detailPath.detail == .recording("r2"))
             #expect(player.item?.id == "r1")
         }
@@ -40,7 +40,7 @@
         @Test func openingARecordingPageFromTheTunerShowsTheRecordings() {
             let place = ShellPlace()
             place.sidebar = .tuner
-            place.openRecordingPage("r1", source: .recordingsList)
+            place.openRecordingPage("r1", source: .recordings)
             #expect(place.sidebar == .recordings)
             #expect(place.detailPath.detail == .recording("r1"))
         }
@@ -48,7 +48,7 @@
         @Test func openingAnyTuneClosesTheRecordingPage() {
             let place = ShellPlace()
             place.detailPath.tune = "t1"
-            place.openRecordingPage("r1", source: .recordingsList)
+            place.openRecordingPage("r1", source: .recordings)
             let detailTune = place.listedTuneValue()
             #expect(detailTune.value == nil)
 
@@ -61,7 +61,7 @@
         @Test func anUnhighlightWhileARecordingShowsKeepsTheTuneUnderneath() {
             let place = ShellPlace()
             place.detailPath.tune = "t1"
-            place.openRecordingPage("r1", source: .recordingsList)
+            place.openRecordingPage("r1", source: .recordings)
             let detailTune = place.listedTuneValue()
 
             detailTune.value = nil

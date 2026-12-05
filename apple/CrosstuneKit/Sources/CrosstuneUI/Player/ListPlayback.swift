@@ -82,7 +82,7 @@ public final class ListPlayback: PlayerQueue {
     /// Tunes skipped in a row since one last played through or the musician moved.
     @ObservationIgnored private var skips = 0
     /// What started the turn under way. A tune that cannot play passes it on to the next.
-    @ObservationIgnored private var trigger = PlaybackTrigger.tap
+    @ObservationIgnored private var trigger = PlaybackTrigger.chosen
     /// The playlist's start, reported once its first tune loads, so a playlist that never plays
     /// is never counted.
     @ObservationIgnored private var unreportedStart: AnalyticsEvent?
@@ -128,7 +128,7 @@ public final class ListPlayback: PlayerQueue {
         commands.enable(next: { [weak self] in self?.next() }, previous: { [weak self] in self?.previous() })
         unreportedStart = .playlistStarted(
             shuffle: shuffled, repeat: CrosstuneAnalytics.RepeatMode(repeatMode), count: unique.count, listID: listID)
-        playCurrent(.tap)
+        playCurrent(.chosen)
     }
 
     /// Plays `tuneID` now. False when the tune is not in the playlist or has nothing to play;
@@ -148,7 +148,7 @@ public final class ListPlayback: PlayerQueue {
         // Something else took over while the tune resolved, and that wins.
         guard turn == generation, isActive, order?.jump(to: tuneID) == true else { return true }
         skips = 0
-        trigger = .tap
+        trigger = .chosen
         showCurrent()
         load(resolved, turn: turn)
         return true

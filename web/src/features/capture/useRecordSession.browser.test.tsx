@@ -29,7 +29,7 @@ function setup(
     tuneId = null,
     answer = true,
     ask = async () => answer,
-    source = 'dock',
+    source = 'any_screen',
   }: {
     tuneId?: string | null
     source?: Source
@@ -230,12 +230,12 @@ describe('useRecordSession', () => {
       media.getUserMedia.mockRejectedValueOnce(
         Object.assign(new Error('denied'), { name: 'NotAllowedError' }),
       )
-      const { result, analytics } = setup(openTestDb(), { source: 'menu' })
+      const { result, analytics } = setup(openTestDb(), { source: 'command' })
       await expect.poll(() => result.current.phase).toBe('denied')
 
       await expect
         .poll(() => analytics.sends())
-        .toEqual([{ name: 'microphone_denied', props: { source: 'menu' } }])
+        .toEqual([{ name: 'microphone_denied', props: { source: 'command' } }])
     })
 
     it('sends nothing when the microphone fails for another reason', async () => {
@@ -263,7 +263,7 @@ describe('useRecordSession', () => {
       await expect
         .poll(() => analytics.sends())
         .toEqual([
-          { name: 'recording_started', props: { source: 'dock' } },
+          { name: 'recording_started', props: { source: 'any_screen' } },
           {
             name: 'recording_saved',
             props: {
@@ -306,7 +306,7 @@ describe('useRecordSession', () => {
       await expect
         .poll(() => analytics.sends())
         .toEqual([
-          { name: 'recording_started', props: { source: 'dock' } },
+          { name: 'recording_started', props: { source: 'any_screen' } },
           { name: 'recording_discarded', props: { duration_bucket: '<30s' } },
         ])
     })
@@ -367,7 +367,7 @@ describe('useRecordSession', () => {
       await expect
         .poll(() => analytics.sends())
         .toEqual([
-          { name: 'recording_started', props: { source: 'dock' } },
+          { name: 'recording_started', props: { source: 'any_screen' } },
           {
             name: 'recording_saved',
             props: { duration_bucket: '<30s', filed: false, recording_id: saved!.id },

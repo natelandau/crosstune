@@ -80,7 +80,7 @@ export function useAudioImport(
         analytics.send('audio_imported', {
           count_bucket: countBucket(count),
           format,
-          via: 'picker',
+          via: 'files',
         })
       }
     },

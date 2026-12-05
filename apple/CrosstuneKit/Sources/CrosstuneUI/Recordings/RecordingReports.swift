@@ -33,12 +33,12 @@ extension AnalyticsClient {
         send(.recordingRenamed(origin: RecordingOrigin(recording), recordingID: recording.id))
     }
 
-    func recordingPlaceSet(_ recording: Recording, method: PlaceMethod, replaced: Bool) {
-        send(.recordingPlaceSet(recordingID: recording.id, method: method, replaced: replaced))
+    func recordingLocationSet(_ recording: Recording, method: LocationMethod, replaced: Bool) {
+        send(.recordingLocationSet(recordingID: recording.id, method: method, replaced: replaced))
     }
 
-    func recordingPlaceCleared(_ recording: Recording) {
-        send(.recordingPlaceCleared(recordingID: recording.id))
+    func recordingLocationCleared(_ recording: Recording) {
+        send(.recordingLocationCleared(recordingID: recording.id))
     }
 
     /// Never the location's name or point.

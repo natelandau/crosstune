@@ -18,7 +18,6 @@ import { applySelection } from '../selection/applySelection'
 import { SELECT } from '../selection/selectionCopy'
 import type { SelectionMode } from '../selection/useSelectionMode'
 import type { PlayOrigin } from '../player/playLog'
-import type { PremiumEntry } from '../plan/PremiumSheetProvider'
 import type { LinkMediaRow, RecordingMediaRow } from './useTuneMedia'
 import type { StorageUsage } from '../../db/meta'
 import { PinnedMark } from './PinnedMark'
@@ -182,7 +181,6 @@ export function RecordingRow({
   onOpenTune,
   playOrigin,
   pageSource = 'tune',
-  premiumFrom,
   storage,
   localOnlyRows,
   selecting = false,
@@ -200,9 +198,6 @@ export function RecordingRow({
   playOrigin?: PlayOrigin
   /** Where the recording's page counts as opened from; a tune's page by default. */
   pageSource?: Source
-  /** Where a press on a row the plan does not play, or on its play, counts as opening the Plan
-   * sheet from. */
-  premiumFrom?: PremiumEntry
   /** The server's storage report, read once by the list rather than by each row. */
   storage: StorageUsage | null
   /** `useLocalOnlyRows`, read once by the list. */
@@ -217,7 +212,6 @@ export function RecordingRow({
     sort,
     error,
     origin: playOrigin,
-    premiumFrom,
     pageSource,
     storage,
     localOnlyRows,

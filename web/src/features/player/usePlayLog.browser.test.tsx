@@ -427,12 +427,12 @@ function fakeMediaSession() {
 
 const TUNE_ROW: PlayOrigin = {
   context: 'row',
-  report: { source: 'tune', queue: 'single', trigger: 'tap' },
+  report: { source: 'tune', queue: 'single', trigger: 'chosen' },
 }
 const LIST_ROW: PlayOrigin = {
   context: 'list',
   listId: 'list-1',
-  report: { source: 'list', queue: 'single', trigger: 'tap' },
+  report: { source: 'list', queue: 'single', trigger: 'chosen' },
 }
 
 /** Each playback report's recording or link, how it ended, and whether the system drove it. */
@@ -512,7 +512,7 @@ describe('usePlayLog reports', () => {
           props: {
             source: 'tune',
             queue: 'single',
-            trigger: 'tap',
+            trigger: 'chosen',
             kind: 'imported',
             listened_bucket: '<10s',
             completed: false,
@@ -599,7 +599,7 @@ describe('usePlayLog reports', () => {
     const report = {
       source: 'list',
       queue: 'single',
-      trigger: 'tap',
+      trigger: 'chosen',
       kind: 'link',
       service: 'youtube',
       system_controlled: false,
@@ -637,7 +637,7 @@ describe('usePlayLog reports', () => {
         {
           name: 'playback_ended',
           props: expect.objectContaining({
-            source: 'recording_screen',
+            source: 'recording',
             ended_by: 'closed',
             recording_id: 'rec-1',
           }),
@@ -672,7 +672,7 @@ describe('usePlayLog reports', () => {
         {
           name: 'practice_ended',
           props: {
-            source: 'dock',
+            source: 'player',
             duration_bucket: '30s-2m',
             used_loops: true,
             used_speed: false,
@@ -749,8 +749,8 @@ describe('usePlayLog reports', () => {
         .map((send) => send.props as { source?: string; listened_bucket?: string })
         .map((props) => [props.source, props.listened_bucket])
     await expect.poll(visits).toEqual([
-      ['recording_screen', '10-30s'],
-      ['recording_screen', '10-30s'],
+      ['recording', '10-30s'],
+      ['recording', '10-30s'],
     ])
   })
 
@@ -789,8 +789,8 @@ describe('usePlayLog reports', () => {
           .map((props) => [props.source, props.listened_bucket]),
       )
       .toEqual([
-        ['recording_screen', '10-30s'],
-        ['recording_screen', '<10s'],
+        ['recording', '10-30s'],
+        ['recording', '<10s'],
       ])
   })
 })

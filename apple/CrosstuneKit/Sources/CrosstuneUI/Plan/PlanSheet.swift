@@ -12,8 +12,8 @@ import SwiftUI
 struct PlanSheet: View {
 
     let reason: PremiumReason
-    /// Where the sheet was opened from, which a purchase reports.
-    let entry: PremiumEntry
+    /// The action that opened the sheet, which a purchase reports.
+    let action: PremiumAction
     /// The recording the sheet was opened from, if one was.
     let subject: PremiumSubject?
     /// Nil in a build that offers no purchase.
@@ -28,11 +28,11 @@ struct PlanSheet: View {
     @State private var storefront: StorefrontRead = .unread
 
     init(
-        reason: PremiumReason, entry: PremiumEntry, subject: PremiumSubject? = nil, purchase: PurchaseModel?,
+        reason: PremiumReason, action: PremiumAction, subject: PremiumSubject? = nil, purchase: PurchaseModel?,
         onAction: @escaping (PlanContextAction) -> Void
     ) {
         self.reason = reason
-        self.entry = entry
+        self.action = action
         self.subject = subject
         self.purchase = purchase
         self.onAction = onAction
@@ -213,11 +213,11 @@ struct PlanSheet: View {
     }
 
     /// Buys the chosen period, or the one the store sells when it sells only one.
-    static func subscribe(_ purchase: PurchaseModel, from entry: PremiumEntry) async {
+    static func subscribe(_ purchase: PurchaseModel, for action: PremiumAction) async {
         if case .ready(let offers) = purchase.offers {
             purchase.period = chosen(purchase.period, in: offers)
         }
-        await purchase.buy(from: entry)
+        await purchase.buy(for: action)
     }
 
     /// Full height, since the comparison and the choice below it fill a phone.
@@ -234,7 +234,7 @@ struct PlanSheet: View {
                         // A plan not read yet is never taken for a member's.
                         if currentPlan.kind != .premium {
                             PlanPanel(
-                                context: context, purchase: purchase, entry: entry, onAction: onAction,
+                                context: context, purchase: purchase, action: action, onAction: onAction,
                                 host: .sheet(onClose: { dismiss() }))
                         } else {
                             ScrollView {
@@ -320,7 +320,7 @@ struct PlanSheet: View {
         func macSheet(_ plan: Plan, context: PlanContext) -> some View {
             if plan.kind != .premium {
                 let chrome = PlanPanel.macChrome(
-                    plan: plan, context: context, purchase: purchase, entry: entry, close: { dismiss() })
+                    plan: plan, context: context, purchase: purchase, action: action, close: { dismiss() })
                 MacSheet(
                     title: chrome.title, subtitle: chrome.subtitle, style: .notice, size: .fitted(.tall),
                     cancel: chrome.footer.cancel, primary: chrome.footer.primary, escape: chrome.footer.escape
@@ -330,7 +330,7 @@ struct PlanSheet: View {
                     }
                 } content: {
                     PlanPanel(
-                        context: context, purchase: purchase, entry: entry, onAction: onAction,
+                        context: context, purchase: purchase, action: action, onAction: onAction,
                         host: .sheet(onClose: nil))
                 }
             } else {
@@ -452,7 +452,7 @@ struct PlanSheets: ViewModifier {
         content
             .sheet(item: host.shown(presenter, place: place), onDismiss: sheetClosed) { showing in
                 PlanSheet(
-                    reason: showing.reason, entry: showing.entry, subject: showing.subject, purchase: purchase
+                    reason: showing.reason, action: showing.action, subject: showing.subject, purchase: purchase
                 ) { action in
                     pending = action
                     presenter?.presentation = nil

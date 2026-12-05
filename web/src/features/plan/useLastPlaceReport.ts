@@ -44,7 +44,7 @@ export function useLastPlaceReport(): (
       toast.showWithAction(notice ? `${notice} ${message}` : message, {
         label: BUY_PREMIUM,
         prominent: true,
-        onPress: () => premium.open('recordings', 'recording_saved'),
+        onPress: () => premium.open('recordings', 'view_plan'),
       })
     },
     [db, analytics, toast, premium, limitRef],

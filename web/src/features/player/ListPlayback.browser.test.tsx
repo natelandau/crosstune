@@ -248,7 +248,7 @@ describe('ListPlayback', () => {
       origin: {
         context: 'list',
         listId: 'l1',
-        report: { source: 'list', queue: 'playlist', trigger: 'tap' },
+        report: { source: 'list', queue: 'playlist', trigger: 'chosen' },
       },
     })
     await expect
@@ -728,10 +728,10 @@ describe('ListPlayback', () => {
     await expect
       .poll(() => analytics.sends().filter((send) => send.name === 'playback_ended'))
       .toEqual([
-        played('r-t1', 'tap', 'finished'),
+        played('r-t1', 'chosen', 'finished'),
         played('r-t2', 'auto_advance', 'skipped'),
         played('r-t3', 'skip', 'skipped'),
-        played('r-t1', 'tap', 'closed'),
+        played('r-t1', 'chosen', 'closed'),
       ])
   })
 
@@ -757,7 +757,7 @@ describe('ListPlayback', () => {
           .filter((send) => send.name === 'playback_ended')
           .map((send) => (send.props as { trigger: string }).trigger),
       )
-      .toEqual(['tap', 'auto_advance'])
+      .toEqual(['chosen', 'auto_advance'])
   })
 
   it('a one-tune list replaying under repeat list reports as a playlist auto advance', async () => {
@@ -786,7 +786,7 @@ describe('ListPlayback', () => {
           }),
       )
       .toEqual([
-        { source: 'list', queue: 'playlist', trigger: 'tap' },
+        { source: 'list', queue: 'playlist', trigger: 'chosen' },
         { source: 'list', queue: 'playlist', trigger: 'auto_advance' },
       ])
   })
@@ -856,7 +856,7 @@ describe('ListPlayback', () => {
     ])
   })
 
-  it('a dock Play after the list ends on its last tune reports from the dock', async () => {
+  it('a dock Play after the list ends on its last tune reports from the player', async () => {
     mount()
     await api().start('l1', { shuffle: false })
     await playing('r-t1')
@@ -879,16 +879,16 @@ describe('ListPlayback', () => {
       expect.objectContaining({
         source: 'list',
         queue: 'playlist',
-        trigger: 'tap',
+        trigger: 'chosen',
         ended_by: 'finished',
         list_id: 'l1',
       }),
       expect.not.objectContaining({ list_id: expect.anything() }),
     ])
     expect(reports()[1]).toMatchObject({
-      source: 'dock',
+      source: 'player',
       queue: 'single',
-      trigger: 'tap',
+      trigger: 'chosen',
       ended_by: 'closed',
     })
   })

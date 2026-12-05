@@ -13,7 +13,7 @@ import {
   NEARBY_LIMIT,
   NEARBY_RADIUS_M,
 } from '../../domain/placeDistances'
-import type { PlaceMethod, SavedLocationMethod } from '../../usage/events'
+import type { LocationMethod, SavedLocationMethod } from '../../usage/events'
 import { recordingPlace, samePlace, shownPlaceName, type PlaceChoice } from './place'
 import type { NearbyPlace } from './useNearbyPlaces'
 
@@ -157,7 +157,7 @@ export class LocationState {
   }
 
   /** How the location a save writes was chosen: a fallen-back link writes the search pick under it. */
-  method(picked: PlaceMethod | null): PlaceMethod | null {
+  method(picked: LocationMethod | null): LocationMethod | null {
     return this.fellBack && this.staged?.kind === 'search' ? 'search' : picked
   }
 
@@ -391,7 +391,7 @@ export class LocationState {
   }
 
   /** The link a save writes for the pick, null for none. */
-  link(method: PlaceMethod | null): PlaceLink | null {
+  link(method: LocationMethod | null): PlaceLink | null {
     const staged = this.changed ? this.staged : null
     const how = method === 'nearby' ? 'nearby' : 'saved'
     const picked = (place: PlaceChoice | null): PickedPoint | null =>

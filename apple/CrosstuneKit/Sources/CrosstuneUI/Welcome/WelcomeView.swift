@@ -38,18 +38,20 @@ final class WelcomeModel {
     /// Clerk's flow, while it is open over the screen.
     var authMode: AuthMode?
 
-    private let analytics: AnalyticsClient
+    /// The screen's account offer. No store is open before someone signs in or starts, so it
+    /// reports its showing once for this screen rather than once for the device.
+    let offer: AccountOfferModel
     private let startWithoutAccount: () -> Void
 
     /// - Parameter start: Opens the app with no account.
     init(analytics: AnalyticsClient, start: @escaping () -> Void) {
-        self.analytics = analytics
+        self.offer = AccountOfferModel(place: .welcome, analytics: analytics, store: nil)
         self.startWithoutAccount = start
     }
 
     /// Opens the app with no account. The session's change of phase replaces this screen.
     func start() {
-        analytics.send(.startChosen)
+        offer.answered(.notNow)
         startWithoutAccount()
     }
 
@@ -86,6 +88,7 @@ private struct WelcomeContent: View {
 
     var body: some View {
         layout
+            .task { await model.offer.shown() }
             .sheet(item: $model.authMode) { mode in
                 SignInSheet(mode: mode)
             }

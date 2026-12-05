@@ -22,7 +22,7 @@ public struct RecordingsScreen: View {
         isDevice: Bool, device: DeviceFamily, open: @escaping (AccountOffer) -> Void
     ) -> ListHeaderNote? {
         guard isDevice else { return nil }
-        return ListHeaderNote(label: AccountOffer.onlyOnThisDevice(device)) { open(.recordingsCount(for: device)) }
+        return ListHeaderNote(label: AccountOffer.onlyOnThisDevice(device)) { open(.recordingsOnDevice(for: device)) }
     }
 
     @Environment(RecordingsModel.self) private var model: RecordingsModel?
@@ -50,7 +50,7 @@ extension RecordingsScreen {
     /// is. Every listed recording opens, whether or not it can play.
     static func openSelected(_ id: String?, isListed: (String) -> Bool, open: RecordingPageOpener?) {
         guard let id, isListed(id) else { return }
-        open?(id, source: .recordingsList)
+        open?(id, source: .recordings)
     }
 
     #if os(macOS)
@@ -354,7 +354,9 @@ private struct RecordingsContent: View {
             .dropDestination(for: URL.self) { urls, _ in
                 // A link dragged from a browser arrives as a URL too, and has no file to add.
                 let files = urls.filter(\.isFileURL)
-                guard !files.isEmpty, premium?.gateAddition(files.count, from: .upload) != true else { return false }
+                guard !files.isEmpty, premium?.gateAddition(files.count, for: .importAudio) != true else {
+                    return false
+                }
                 Task { await model.importAudio(from: files) }
                 return true
             } isTargeted: {
@@ -599,7 +601,7 @@ private struct RecordingsContent: View {
 
     /// Opens the file picker, or the Plan sheet when the plan has no room for one.
     private func upload() {
-        importing = premium?.gateAddition(from: .upload) != true
+        importing = premium?.gateAddition(for: .importAudio) != true
     }
 
     /// The recording whose page the detail column shows, as the list's selection, so its row reads
@@ -679,7 +681,7 @@ private struct RecordingsContent: View {
     private func item(_ view: RecordingView, opensTune: Bool) -> RecordingItem {
         let open = view.tuneID.map { tuneID in { openTune(tuneID) } }
         return RecordingItem(
-            view: view, source: .recordingsList, tuneNamedAbove: view.tuneID != nil, storage: model.storage(plan: plan),
+            view: view, source: .recordings, tuneNamedAbove: view.tuneID != nil, storage: model.storage(plan: plan),
             uploadLimits: model.uploadLimits, sort: sort.sort, onOpenTune: opensTune ? open : nil,
             isSelecting: selection.isActive
         ) { kind in

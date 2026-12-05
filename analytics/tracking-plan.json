@@ -74,23 +74,24 @@
       "catalog",
       "tune",
       "list",
-      "recordings_list",
-      "recording_screen",
-      "dock",
-      "search_offer",
-      "menu",
+      "recordings",
+      "recording",
+      "player",
+      "any_screen",
+      "search",
+      "command",
       "share",
       "widget"
     ],
     "origin": [
       "recorded",
       "imported",
-      "slippery_hill"
+      "archive"
     ],
     "kind": [
       "recorded",
       "imported",
-      "slippery_hill",
+      "archive",
       "link"
     ],
     "queue": [
@@ -98,7 +99,7 @@
       "playlist"
     ],
     "trigger": [
-      "tap",
+      "chosen",
       "auto_advance",
       "skip"
     ],
@@ -157,7 +158,7 @@
       "share"
     ],
     "audio_import_via": [
-      "picker",
+      "files",
       "share"
     ],
     "scan_via": [
@@ -276,7 +277,7 @@
       "bouzouki",
       "mountain_dulcimer"
     ],
-    "place_method": [
+    "location_method": [
       "search",
       "suggestion",
       "nearby",
@@ -322,23 +323,13 @@
       "scans",
       "plan"
     ],
-    "premium_entry": [
+    "premium_action": [
       "record",
-      "upload",
-      "add_to_recordings",
-      "recording_row",
-      "recording_page",
-      "recordings_line",
-      "scan",
-      "add_scan",
-      "plan_group",
-      "link_recordings",
-      "share",
-      "recording_saved"
-    ],
-    "premium_presentation": [
-      "sheet",
-      "overlay"
+      "import_audio",
+      "save_archive_recording",
+      "open_recording",
+      "retry_recording",
+      "view_plan"
     ],
     "purchase_period": [
       "annual",
@@ -356,11 +347,12 @@
       "error"
     ],
     "account_offer_place": [
-      "catalog_row",
-      "recordings_count",
-      "after_purchase",
-      "recordings_reminder",
-      "save_audio",
+      "welcome",
+      "catalog",
+      "recordings",
+      "recordings_on_device",
+      "save_archive_recording",
+      "purchase",
       "settings"
     ],
     "account_offer_answer": [
@@ -368,6 +360,28 @@
       "not_now",
       "dismissed"
     ]
+  },
+  "retired": {
+    "premium_sheet_shown": "premium_offer_shown",
+    "start_chosen": "account_offer_answered with place welcome and answer not_now",
+    "recording_place_set": "recording_location_set",
+    "recording_place_cleared": "recording_location_cleared",
+    "purchase_started.from": "purchase_started.action",
+    "search_performed.took_offer": "search_performed.created_tune",
+    "source=dock": "player, or any_screen for the Record control on every screen",
+    "source=menu": "command",
+    "source=recording_screen": "recording",
+    "source=recordings_list": "recordings",
+    "source=search_offer": "search",
+    "origin=slippery_hill": "archive",
+    "kind=slippery_hill": "archive",
+    "place=after_purchase": "purchase",
+    "place=catalog_row": "catalog",
+    "place=recordings_count": "recordings_on_device",
+    "place=recordings_reminder": "recordings",
+    "place=save_audio": "save_archive_recording",
+    "via=picker": "files",
+    "trigger=tap": "chosen"
   },
   "super_properties": {
     "product": {
@@ -653,19 +667,8 @@
       ],
       "properties": {}
     },
-    "start_chosen": {
-      "description": "A person chose Start on the welcome screens and began using the app without an account.",
-      "clients": [
-        "apple"
-      ],
-      "answers": [
-        "activation",
-        "account_offer"
-      ],
-      "properties": {}
-    },
     "account_offer_shown": {
-      "description": "The offer to create an account appeared, at the place named.",
+      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account. Each place counts once per device, except `welcome`, which shows before the app has a store and counts once per showing.",
       "clients": [
         "apple"
       ],
@@ -681,11 +684,12 @@
       }
     },
     "account_offer_answered": {
-      "description": "A person answered the offer to create an account.",
+      "description": "A person answered the offer to create an account. Start on the welcome screens is `not_now` at `welcome`.",
       "clients": [
         "apple"
       ],
       "answers": [
+        "activation",
         "account_offer"
       ],
       "properties": {
@@ -962,9 +966,10 @@
           "bucket": "count",
           "required": true
         },
-        "took_offer": {
+        "created_tune": {
           "type": "bool",
-          "required": true
+          "required": true,
+          "description": "True when the person chose to create a tune by the typed title, whether or not the create succeeded."
         }
       }
     },
@@ -1354,8 +1359,8 @@
         }
       }
     },
-    "recording_place_set": {
-      "description": "The user set a recording's place.",
+    "recording_location_set": {
+      "description": "The user set a recording's location.",
       "clients": [
         "apple",
         "web"
@@ -1370,7 +1375,7 @@
         },
         "method": {
           "type": "string",
-          "enum": "place_method",
+          "enum": "location_method",
           "required": true
         },
         "replaced": {
@@ -1379,8 +1384,8 @@
         }
       }
     },
-    "recording_place_cleared": {
-      "description": "The user cleared a recording's place.",
+    "recording_location_cleared": {
+      "description": "The user cleared a recording's location.",
       "clients": [
         "apple",
         "web"
@@ -2003,8 +2008,8 @@
       ],
       "properties": {}
     },
-    "premium_sheet_shown": {
-      "description": "The Plan sheet opened: for a press the plan holds back, from the plan row in Settings, from the message after a saved recording fills the last free place, or over the page of a recording the plan holds back",
+    "premium_offer_shown": {
+      "description": "The Plan sheet or the Plan overlay on a held-back recording's page appeared. `action` is what the plan held back or the press that opened it.",
       "clients": [
         "apple",
         "web"
@@ -2019,14 +2024,9 @@
           "enum": "premium_reason",
           "required": true
         },
-        "from": {
+        "action": {
           "type": "string",
-          "enum": "premium_entry",
-          "required": true
-        },
-        "presentation": {
-          "type": "string",
-          "enum": "premium_presentation",
+          "enum": "premium_action",
           "required": true
         }
       }
@@ -2046,9 +2046,9 @@
           "enum": "purchase_period",
           "required": true
         },
-        "from": {
+        "action": {
           "type": "string",
-          "enum": "premium_entry",
+          "enum": "premium_action",
           "required": true
         }
       }

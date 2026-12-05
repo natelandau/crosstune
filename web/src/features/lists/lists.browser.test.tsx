@@ -480,7 +480,7 @@ it("plays a row's recording in the list's context", async () => {
         origin: {
           context: 'list',
           listId: 'l1',
-          report: { source: 'list', queue: 'single', trigger: 'tap' },
+          report: { source: 'list', queue: 'single', trigger: 'chosen' },
         },
       },
     )

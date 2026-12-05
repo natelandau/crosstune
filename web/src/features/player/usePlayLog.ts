@@ -79,7 +79,7 @@ function afterNaturalEnd(
   again: PlayAttribution | null,
 ): PlayOrigin | undefined {
   if (origin.report?.queue !== 'playlist') return undefined
-  return { ...origin, report: again ?? tappedFrom('dock') }
+  return { ...origin, report: again ?? tappedFrom('player') }
 }
 
 /** Why a play open as the page goes away ends: hidden is a pause, unloaded is a close. */

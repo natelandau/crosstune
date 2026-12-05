@@ -56,7 +56,7 @@ public final class PlayerModel {
     /// Takes the pages with nothing on screen off show, on the main actor's next turn.
     @ObservationIgnored var pageLeaving: Task<Void, Never>?
     /// Where a recording page was last asked for, which its practice visit reports.
-    @ObservationIgnored var pageSource = ActionSource.dock
+    @ObservationIgnored var pageSource = ActionSource.player
     /// The loaded recording's loops, the selected one, and Repeat.
     public let loops: LoopPlayback
     /// The state of the loaded recording's audio; nil unless a recording is loaded.
@@ -353,8 +353,8 @@ public final class PlayerModel {
     /// passes the page, which then owns the playback.
     @discardableResult
     public func play(
-        _ item: PlayerItem, at position: TimeInterval? = nil, origin: PlayOrigin = .dock, source: ActionSource = .dock,
-        page: UUID? = nil
+        _ item: PlayerItem, at position: TimeInterval? = nil, origin: PlayOrigin = .dock,
+        source: ActionSource = .player, page: UUID? = nil
     ) -> Bool {
         load(item, at: position, origin: origin, playing: true, source: source, page: page)
     }
@@ -363,7 +363,7 @@ public final class PlayerModel {
     /// split editors need its audio. Refused, returning false, as ``play(_:at:origin:source:page:)``
     /// is.
     @discardableResult
-    public func loadPaused(_ item: PlayerItem, source: ActionSource = .recordingScreen, page: UUID? = nil) -> Bool {
+    public func loadPaused(_ item: PlayerItem, source: ActionSource = .recording, page: UUID? = nil) -> Bool {
         guard item.kind == .recording, load(item, at: nil, origin: .dock, playing: false, source: source, page: page)
         else {
             return false
@@ -389,7 +389,7 @@ public final class PlayerModel {
         let same = holds(item.kind, id: item.id)
         activity.begin(
             PlaySubject(kind: item.kind, id: item.id), origin: origin,
-            attribution: PlayAttribution(item, source: source, queue: .single, trigger: .tap), keepsSame: same)
+            attribution: PlayAttribution(item, source: source, queue: .single, trigger: .chosen), keepsSame: same)
         // A queued song sits in a guard queue that reports to the queue; resuming it after the
         // queue is let go would pause on a guard copy, so it loads again unguarded.
         let queued = queue != nil || audio.holdsSession

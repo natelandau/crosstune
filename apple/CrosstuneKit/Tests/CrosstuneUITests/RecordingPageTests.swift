@@ -60,7 +60,7 @@ private let noLoopWrites = LoopWriter(
         try await playA()
         let calls = audio.calls.count
         let place = ShellPlace()
-        RecordingPageOpener.shell(place, player: player)("b", source: .recordingsList)
+        RecordingPageOpener.shell(place, player: player)("b", source: .recordings)
         #expect(player.item?.id == "a")
         #expect(audio.calls.count == calls)
         #expect(place.takeUnreportedOpen(of: "b")?.tab == nil)
@@ -299,7 +299,7 @@ private let noLoopWrites = LoopWriter(
         let place = ShellPlace()
         var tunes: [String] = []
         player.openLoaded(
-            recordingPage: .shell(place, player: player), tune: IDOpener(id: 0) { tunes.append($0) }, source: .dock)
+            recordingPage: .shell(place, player: player), tune: IDOpener(id: 0) { tunes.append($0) }, source: .player)
         #expect(tunes == ["t1"])
         #expect(place.unreportedOpen == nil)
     }
@@ -307,7 +307,7 @@ private let noLoopWrites = LoopWriter(
     @Test func expandWhileARecordingPlaysOpensItsPracticeTab() async throws {
         try await playA()
         let place = ShellPlace()
-        player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .dock)
+        player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .player)
         #expect(place.takeUnreportedOpen(of: "a")?.tab == .practice)
     }
 
@@ -708,10 +708,10 @@ private let noLoopWrites = LoopWriter(
         let opened = RecordingAnalyticsSink.Capture(
             name: "recording_page_opened",
             properties: [
-                "recording_id": .string("b"), "layout": .string("details"), "source": .string("recordings_list"),
+                "recording_id": .string("b"), "layout": .string("details"), "source": .string("recordings"),
             ])
 
-        place.openRecordingPage("b", source: .recordingsList)
+        place.openRecordingPage("b", source: .recordings)
         let page = mount()
         report(page, layout: .details)
         report(page, layout: .wide)
@@ -727,7 +727,7 @@ private let noLoopWrites = LoopWriter(
         #expect(sink.captures == [opened])
 
         // A fresh request for the page on show is a fresh open.
-        place.openRecordingPage("b", source: .recordingsList)
+        place.openRecordingPage("b", source: .recordings)
         report(page, layout: .details)
         #expect(sink.captures == [opened, opened])
     }
@@ -780,7 +780,7 @@ enum PushOrder: CaseIterable {
             let drawn: DrawnPlans
 
             var overlayShowings: Int {
-                sink.captures.count { $0.properties["presentation"] == .string("overlay") }
+                sink.captures.count { $0.name == "premium_offer_shown" }
             }
 
             func show(_ recordingID: String) {

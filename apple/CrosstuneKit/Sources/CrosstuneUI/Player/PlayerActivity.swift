@@ -124,7 +124,7 @@ final class PlayerActivity {
     /// What the open screen's recording is, its tune, and where the screen was asked for.
     private var screenKind = PlaybackKind.recorded
     private var screenTune = ReportedTune.lookUp
-    private var screenSource = ActionSource.dock
+    private var screenSource = ActionSource.player
     /// Set as the app quits, when a report cannot wait on the store for its tune.
     private var quitting = false
     #if DEBUG
@@ -291,7 +291,7 @@ final class PlayerActivity {
     /// How a play on the recording screen reports.
     private var screenAttribution: PlayAttribution {
         PlayAttribution(
-            source: .recordingScreen, queue: .single, trigger: .tap, kind: screenKind, service: nil, tune: screenTune)
+            source: .recording, queue: .single, trigger: .chosen, kind: screenKind, service: nil, tune: screenTune)
     }
 
     private func report(_ ended: EndedPlay) {

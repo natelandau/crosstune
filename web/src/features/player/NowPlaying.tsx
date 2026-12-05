@@ -255,7 +255,7 @@ function RecordingBar({
           ? () =>
               openPage(recording.id, {
                 tab: 'practice',
-                source: 'dock',
+                source: 'player',
                 tuneId: recording.tune_id ?? null,
               })
           : null

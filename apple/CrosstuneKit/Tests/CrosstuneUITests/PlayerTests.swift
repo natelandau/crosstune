@@ -355,7 +355,7 @@ struct PlayerItemLinkTests {
         #expect(player.play(sixth) == false)
         #expect(player.loadPaused(sixth) == false)
         #expect(
-            player.playQueued(sixth, nowPlaying: NowPlaying(title: "Kitchen Girl", tuneTitle: nil), trigger: .tap)
+            player.playQueued(sixth, nowPlaying: NowPlaying(title: "Kitchen Girl", tuneTitle: nil), trigger: .chosen)
                 == false)
         #expect(player.isLoaded == false)
         #expect(player.play(PlayerItem(kind: .recording, id: "r5", title: "Kitchen Girl")))

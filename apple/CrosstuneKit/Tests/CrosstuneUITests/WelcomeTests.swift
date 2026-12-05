@@ -95,7 +95,12 @@ struct WelcomeTests {
         model.start()
 
         #expect(starts.count == 1)
-        #expect(sink.captures == [.init(name: "start_chosen", properties: [:])])
+        #expect(
+            sink.captures == [
+                .init(
+                    name: "account_offer_answered",
+                    properties: ["place": .string("welcome"), "answer": .string("not_now")])
+            ])
         #expect(model.authMode == nil)
     }
 

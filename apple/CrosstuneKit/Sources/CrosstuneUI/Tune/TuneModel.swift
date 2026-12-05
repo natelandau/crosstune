@@ -194,7 +194,7 @@ public final class TuneModel {
     /// cannot download it, so the account offer opens instead.
     func addRecordingFromLink(_ linkID: String, places: RecordingPlaces? = nil) async {
         guard !store.isDevice else {
-            accountOffer = .saveAudio
+            accountOffer = .saveArchiveRecording
             return
         }
         let source = shown?.links.first { $0.id == linkID }.flatMap { ArchiveSource(rawValue: $0.provider) }
