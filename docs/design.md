@@ -40,8 +40,6 @@ Decide any case the rules below do not name.
 - An item is a document, not a form. Read on a page, edit one attribute
   in place, edit many in a sheet.
 - Layout follows the width of the column it sits in, never the device.
-- Shows past practice. Never prompts more use: no streaks, points, or
-  badges.
 
 ## Words
 
@@ -70,7 +68,7 @@ Decide any case the rules below do not name.
 - Relative date carries its verb: "Edited today", "Edited Mar 4". Year only
   when not the current one.
 - Same field, same label on every screen and platform.
-- File sizes truncate, never round. Durations `m:ss`.
+- File sizes truncate, never round.
 - Signed number: true minus (`U+2212`), with the sign in a fixed-width
   slot so the digits do not shift.
 - Row title: the most specific name. Drop what the heading above already
@@ -148,7 +146,7 @@ A role only one platform has is on that platform's page.
   words. A glyph keeps its own color on a selected row, because the
   color is its meaning.
 - Status, key, loop, and heatmap colors are identical on every
-  platform. A range handle takes the color of the range it bounds.
+  platform.
 
 ### Changing the system
 
@@ -184,18 +182,15 @@ A role only one platform has is on that platform's page.
 
 ## Shell and placement
 
-| Zone            | Holds                                                                                                                | Never holds            |
-| --------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Title           | What the screen shows                                                                                                | Actions, filters       |
-| Toolbar         | Main action first (Add), then one More menu                                                                          | Sort, view options     |
-| Under the title | Action button row, or search field then filter row                                                                   | Add, More menu         |
-| List header     | Count leading, sort trailing, directly above the rows. Beside the count, at most one note on where the rows are kept | Anything else          |
-| App-wide        | Tabs, Record, now playing, selection bar                                                                             | A screen's own actions |
+| Zone            | Holds                                                 | Never holds            |
+| --------------- | ----------------------------------------------------- | ---------------------- |
+| Title           | What the screen shows                                 | Actions, filters       |
+| Toolbar         | Main action first (Add), then one More menu           | Sort, view options     |
+| Under the title | Action button row, or search field then filter row    | Add, More menu         |
+| List header     | Count leading, sort trailing, directly above the rows | Anything else          |
+| App-wide        | Tabs, Record, now playing, selection bar              | A screen's own actions |
 
-- At most two toolbar buttons. Select is never one.
 - A section's button sits trailing on that section's heading.
-- Screen-wide actions (Edit, Delete) go in the More menu, never on the
-  page.
 - A control sits over the pane it acts on.
 - A column's title is the first line of its content, below any pinned
   bar, and scrolls with it.
@@ -206,7 +201,7 @@ A role only one platform has is on that platform's page.
 - App-wide controls (Record, sheet-opening commands) are disabled behind
   every sheet, dialog, and file picker, and while a screen is selecting.
 - One action reached from several places opens one component, over the
-  current screen. Finishing returns the musician where they were.
+  current screen. Finishing returns the user where they were.
 
 ## Errors and states
 
@@ -225,15 +220,10 @@ A role only one platform has is on that platform's page.
 ## Lists
 
 - At most three visible actions on a row. The rest in its menu.
-- An action that leaves the app is menu-only, never a swipe action.
 - A row shown outside its parent's group adds a line naming the parent,
   which opens it.
-- A field that holds a value always shows, even where a setting would hide
-  it, so data never becomes unreachable.
 - A search field is named for what it searches, and its placeholder
   repeats it.
-- Search matches stored names, never text composed for display. Ignores
-  case and accents.
 - Every place that chooses a tune from the catalog draws the one shared
   tune picker. Only single or multiple selection, and actions on the
   current choice, differ.
@@ -251,23 +241,18 @@ A role only one platform has is on that platform's page.
 
 ## Selection
 
-- Enter from Select in the More menu or a row's menu. Exit by the exit
-  control, Escape, leaving the screen, or finishing an action.
+- Enter from Select in the More menu or a row's menu or a long press. Exit
+  by the exit control, Escape, leaving the screen, or finishing an action.
 - Holds only visible items. An item hidden by search or a filter leaves
   the selection.
 - A click or tap anywhere on a row toggles it, as its checkbox does.
   Shift-click selects every row from the last one clicked.
 - Every bulk action applies at once, ends the mode, and toasts with Undo.
-  No confirmation, because it gets clicked through. Exceptions: a delete
-  that cannot come back confirms instead, and an export runs in its own
-  sheet and ends the mode when the platform takes the file.
 - Bulk edit is the item's form over many items. Each field shows the
   shared value or `Mixed`, and only touched fields write.
 
 ## Forms
 
-- Every form is a sheet over the current screen. No form route, no save
-  bar.
 - An in-place editor saves on every dismissal. Only Escape cancels.
 - Every control has a visible label. An accessibility-only name is not a
   label.
@@ -297,9 +282,8 @@ A role only one platform has is on that platform's page.
   deleting the extra items is opt-in, never the default action or the
   default button. The action that deletes them names them and their
   count.
-- Toast: only for Undo, for an outcome that arrives after the musician
-  left the screen, or for an action that filled the last place on the
-  plan, with a button to the Plan sheet. One at a time, above the bottom
+- Toast: only for Undo, or for an outcome that arrives after the
+  musician left the screen. One at a time, above the bottom
   chrome. A platform page can replace it with system undo or a banner.
 - A gated control stays in place and answers a tap with the Plan sheet.
   A menu item the plan blocks is hidden.
@@ -319,5 +303,7 @@ A role only one platform has is on that platform's page.
 
 ## Motion
 
-- Shows where a thing came from and went. Never decoration.
+- Motion wherever a well-made native app uses it: feedback on an action,
+  transitions between screens and states, and content appearing, such as
+  a chart drawing in.
 - Reduced motion: cross-fade or instant.

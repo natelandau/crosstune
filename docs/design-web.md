@@ -14,8 +14,6 @@ Web only. Read `design.md` first.
   No text character as an icon, no second icon set. A hand-drawn glyph
   only for the brand mark, or for a control's shape that animates between
   states, which a static icon cannot.
-- Favicon and PWA icons: run `just web::icons`, which builds them from
-  `brand/`. Never hand-edit them.
 - A screen that chooses tunes from the catalog uses `TunePickerSheet`.
 
 ## Principles
