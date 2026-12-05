@@ -33,7 +33,8 @@
     "status_changes": [
       {"id": "c1", "user_tune_id": "u1", "from_status": null, "to_status": "known", "changed_at": "2026-09-10T16:00:00Z"},
       {"id": "c2", "user_tune_id": "u1", "from_status": "known", "to_status": "learning", "changed_at": "2026-09-11T16:00:00Z"}
-    ]
+    ],
+    "places": []
   },
   "expected": {
     "counts": {"known": 0, "learning": 1, "want_to_learn": 0, "tunes": 1, "archived": 0, "lists": 0, "recordings": 1, "links": 0, "scans": 0, "scan_tunes": 0},

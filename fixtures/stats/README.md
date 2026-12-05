@@ -5,7 +5,7 @@ Each file is one case for the stats module on every client
 `StatsInput`: `today` as a local `YYYY-MM-DD`, the device `time_zone`, the
 musician's `instruments`, and the local rows of `tunes`, `user_tunes`,
 `recordings`, `recording_links`, `lists`, `scans`, `scan_views`,
-`play_events`, `practice_sessions`, and `status_changes`. Every list is
+`play_events`, `practice_sessions`, `status_changes`, and saved `places`. Every list is
 present in every case, as `[]` when empty. Rows use the wire field names.
 A row may carry a field stats never reads, and a null field may be
 written as `null` or left out; a client reads both spellings the same.

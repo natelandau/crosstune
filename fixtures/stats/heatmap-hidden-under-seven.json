@@ -22,7 +22,8 @@
       {"id": "p5", "started_at": "2026-09-05T16:00:00Z", "listened_ms": 50000}
     ],
     "practice_sessions": [],
-    "status_changes": []
+    "status_changes": [],
+    "places": []
   },
   "expected": {
     "counts": {"known": 1, "learning": 0, "want_to_learn": 0, "tunes": 1, "archived": 0, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0},

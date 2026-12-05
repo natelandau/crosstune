@@ -1,0 +1,42 @@
+{
+  "description": "A new account with no rows: every total and series value is 0 and every previous value is null.",
+  "input": {"today": "2026-03-10", "time_zone": "America/New_York", "instruments": [], "tunes": [], "user_tunes": [], "recordings": [], "recording_links": [], "lists": [], "scans": [], "scan_views": [], "play_events": [], "practice_sessions": [], "status_changes": [], "places": []},
+  "overview": {
+    "years": [2026],
+    "first_month": null,
+    "tracking_start": null,
+    "uses_learning": false
+  },
+  "periods": [
+    {
+      "period": {"kind": "year", "year": 2026},
+      "expected": {
+        "period": {"kind": "year", "year": 2026},
+        "start": "2026-01-01",
+        "end": "2026-03-10",
+        "totals": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0},
+        "previous": {"tunes_added": null, "tunes_learned": null, "recordings": null, "time_playing_ms": null},
+        "series": [
+          {"label": "2026-01", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
+          {"label": "2026-02", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
+          {"label": "2026-03", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
+        ],
+        "previous_series": []
+      }
+    },
+    {
+      "period": {"kind": "all_time"},
+      "expected": {
+        "period": {"kind": "all_time"},
+        "start": "2026-03-10",
+        "end": "2026-03-10",
+        "totals": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0},
+        "previous": null,
+        "series": [
+          {"label": "2026-03", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}}
+        ],
+        "previous_series": []
+      }
+    }
+  ]
+}

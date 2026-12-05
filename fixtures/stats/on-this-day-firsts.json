@@ -25,7 +25,8 @@
     "scan_views": [],
     "play_events": [],
     "practice_sessions": [],
-    "status_changes": []
+    "status_changes": [],
+    "places": []
   },
   "expected": {
     "counts": {"known": 3, "learning": 0, "want_to_learn": 0, "tunes": 3, "archived": 0, "lists": 0, "recordings": 2, "links": 0, "scans": 0, "scan_tunes": 0},

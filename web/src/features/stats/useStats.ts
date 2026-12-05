@@ -41,15 +41,18 @@ export function useStats(
   })
 
   const rows = useLiveQuery(async () => {
-    const [tunes, userTunes, recordings, links, lists, scans, settings] = await Promise.all([
-      db.tunes.toArray(),
-      db.user_tunes.toArray(),
-      db.recordings.toArray(),
-      db.recording_links.toArray(),
-      db.lists.toArray(),
-      db.scans.toArray(),
-      db.user_settings.get(settingsId(userId)),
-    ])
+    const [tunes, userTunes, recordings, links, lists, scans, places, settings] = await Promise.all(
+      [
+        db.tunes.toArray(),
+        db.user_tunes.toArray(),
+        db.recordings.toArray(),
+        db.recording_links.toArray(),
+        db.lists.toArray(),
+        db.scans.toArray(),
+        db.places.toArray(),
+        db.user_settings.get(settingsId(userId)),
+      ],
+    )
     const [plays, sessions, views, changes] = history
       ? await Promise.all([
           db.play_events.toArray(),
@@ -65,6 +68,7 @@ export function useStats(
       links,
       lists,
       scans,
+      places,
       settings,
       plays,
       sessions,
@@ -102,6 +106,7 @@ export function useStats(
       play_events: rows.plays,
       practice_sessions: rows.sessions,
       status_changes: rows.changes,
+      places: rows.places,
     })
     const tuneTitles = new Map(rows.tunes.map((tune) => [tune.id, tune.title]))
     const recordingTitles = new Map(

@@ -1,0 +1,56 @@
+{
+  "description": "All time across 40 months has one point per year.",
+  "input": {
+    "today": "2026-12-05",
+    "time_zone": "America/New_York",
+    "instruments": [],
+    "tunes": [
+      {"id": "t1", "title": "Tune 1", "modes": []},
+      {"id": "t2", "title": "Tune 2", "modes": []}
+    ],
+    "user_tunes": [
+      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2023-09-12T16:00:00.000Z"},
+      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2025-07-07T16:00:00.000Z", "learned_on": "2026-01-20"}
+    ],
+    "recordings": [
+      {"id": "r1", "recorded_at": "2024-05-05T16:00:00.000Z", "trim_start_ms": 0}
+    ],
+    "recording_links": [],
+    "lists": [],
+    "scans": [],
+    "scan_views": [],
+    "play_events": [
+      {"id": "p1", "started_at": "2026-03-03T16:00:00.000Z", "listened_ms": 1000, "recording_id": "r1"}
+    ],
+    "practice_sessions": [
+      {"id": "s1", "started_at": "2025-11-11T16:00:00.000Z", "duration_ms": 2000}
+    ],
+    "status_changes": [],
+    "places": []
+  },
+  "overview": {
+    "years": [2023, 2024, 2025, 2026],
+    "first_month": "2023-09",
+    "tracking_start": "2025-11-11",
+    "uses_learning": true
+  },
+  "periods": [
+    {
+      "period": {"kind": "all_time"},
+      "expected": {
+        "period": {"kind": "all_time"},
+        "start": "2023-09-01",
+        "end": "2026-12-05",
+        "totals": {"tunes_added": 2, "tunes_learned": 1, "recordings": 1, "time_playing_ms": 3000},
+        "previous": null,
+        "series": [
+          {"label": "2023", "values": {"tunes_added": 1, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2024", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 1, "time_playing_ms": null}},
+          {"label": "2025", "values": {"tunes_added": 1, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 2000}},
+          {"label": "2026", "values": {"tunes_added": 0, "tunes_learned": 1, "recordings": 0, "time_playing_ms": 1000}}
+        ],
+        "previous_series": []
+      }
+    }
+  ]
+}

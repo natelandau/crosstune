@@ -60,3 +60,8 @@ export function monthsBetween(first: string, last: string): string[] {
   for (let month = first; month <= last; month = addMonths(month, 1)) months.push(month)
   return months
 }
+
+/** The last `YYYY-MM-DD` of a `YYYY-MM`. */
+export function monthEnd(month: string): string {
+  return addDays(`${addMonths(month, 1)}-01`, -1)
+}

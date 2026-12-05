@@ -47,7 +47,8 @@
       {"id": "c1", "user_tune_id": "u1", "from_status": null, "to_status": "want_to_learn", "changed_at": "2026-09-01T19:00:00Z"},
       {"id": "c2", "user_tune_id": "u1", "from_status": "want_to_learn", "to_status": "learning", "changed_at": "2026-09-05T19:00:00Z"},
       {"id": "c3", "user_tune_id": "u1", "from_status": "learning", "to_status": "known", "changed_at": "2026-09-06T19:00:00Z"}
-    ]
+    ],
+    "places": []
   },
   "expected": {
     "counts": {"known": 1, "learning": 1, "want_to_learn": 0, "tunes": 2, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 3, "scan_tunes": 2},

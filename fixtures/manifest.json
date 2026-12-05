@@ -70,6 +70,18 @@
         "CrosstuneCommandsTests/ComputeStatsTests"
       ]
     },
+    "stats-period": {
+      "sources": [
+        "web/src/features/stats/periodStats.ts",
+        "web/src/features/stats/period.ts",
+        "web/src/features/stats/learned.ts",
+        "web/src/features/stats/calendar.ts"
+      ],
+      "readers": [
+        "web/src/features/stats/periodStats.test.ts"
+      ],
+      "apple_suites": []
+    },
     "text": {
       "sources": [
         "web/src/text/fold.ts",

@@ -36,7 +36,7 @@ function trimmedLength(recording: StatsRecording): number {
 }
 
 /** Every user-tune not deleted, with its tune when that is not deleted either. */
-function catalogEntries(input: StatsInput): Entry[] {
+export function catalogEntries(input: StatsInput): Entry[] {
   const tuneById = new Map(input.tunes.filter((t) => !t.deleted_at).map((t) => [t.id, t]))
   const entries: Entry[] = []
   for (const userTune of input.user_tunes) {
