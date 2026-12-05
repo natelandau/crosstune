@@ -1,35 +1,30 @@
 import type { KeyRow } from './types'
 
-/** One Keys row: a key with one mode, or a key alone for its tunes with no mode. */
+/** One Keys row: a key alone, or a key with one mode. */
 export interface KeyRankRow {
   key: string
-  /** Null for the key's tunes with no mode. */
+  /** Null for the row of the key alone. */
   mode: string | null
   /** `D` for a key alone, `D major` or `A dorian` for a key and mode. */
   name: string
   count: number
 }
 
+/** The mode that names no mode of its own, so its tunes count only in their key's row. */
+const OTHER_MODE = 'other'
+
 /**
- * The Keys rows, most tunes first: a row per key and mode, and a row named by the key alone for
- * the key's tunes with no mode, so every tune with a key shows. The key-alone count is the key's
- * total less its mode counts.
+ * The Keys rows, most tunes first. A row named by the key alone counts every tune in that key,
+ * matching the catalog list it opens. A row per key and mode counts that mode's tunes, which
+ * also count in the key's row, so the rows overlap and need not add up to the total.
  */
 export function keyRanking(rows: readonly KeyRow[]): KeyRankRow[] {
   return rows
-    .flatMap(({ key, count, modes }) => {
-      const withMode = modes.reduce((sum, mode) => sum + mode.count, 0)
-      // A tune with a mode in two parts counts under both modes, so the difference can go below 0.
-      const withoutMode = Math.max(0, count - withMode)
-      return [
-        ...(withoutMode > 0 ? [{ key, mode: null, name: key, count: withoutMode }] : []),
-        ...modes.map(({ value, count: n }) => ({
-          key,
-          mode: value,
-          name: `${key} ${value}`,
-          count: n,
-        })),
-      ]
-    })
+    .flatMap(({ key, count, modes }) => [
+      { key, mode: null, name: key, count },
+      ...modes
+        .filter(({ value }) => value !== OTHER_MODE)
+        .map(({ value, count: n }) => ({ key, mode: value, name: `${key} ${value}`, count: n })),
+    ])
     .sort((a, b) => b.count - a.count)
 }
