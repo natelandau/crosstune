@@ -1,10 +1,9 @@
 import { Users } from 'lucide-react'
 import { countRecordings, PLAYED_WITH_HEADER, PLAYED_WITH_LINE, playedWithHeadline } from '../copy'
-import { STATS_COLOR_VALUES } from '../measures'
+import { STATS_COLOR_VALUES, STATS_TINT_VALUES } from '../measures'
 import type { PlayerCount } from '../types'
 import { RankedRow } from './RankedRow'
 import { StatsCard } from './StatsCard'
-import { TintFill } from './TintFill'
 
 const PEOPLE = STATS_COLOR_VALUES.people
 
@@ -13,10 +12,10 @@ function Initial({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="t-caption text-primary relative flex size-8 items-center justify-center rounded-full font-semibold"
+      className="t-caption text-primary flex size-8 items-center justify-center rounded-full font-semibold"
+      style={{ background: STATS_TINT_VALUES.people }}
     >
-      <TintFill color={PEOPLE} />
-      <span className="relative">{name.charAt(0).toLocaleUpperCase()}</span>
+      {name.charAt(0).toLocaleUpperCase()}
     </span>
   )
 }

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import type { ReactNode, Ref } from 'react'
+import type { CSSProperties, ReactNode, Ref } from 'react'
 import { useHref, useNavigate } from 'react-router'
 import {
   Button as AriaButton,
@@ -32,6 +32,11 @@ export interface CapsuleProps extends Omit<
   /** Makes a toggle: a selected capsule takes the set tone in semibold. */
   isSelected?: boolean
   onChange?: (isSelected: boolean) => void
+  /**
+   * Draws a toggle as a chart's chip in a data color, such as a measure picker: unfilled at
+   * rest, and while selected, a ring in `ring` over `tint`.
+   */
+  chartColor?: { ring: string; tint: string }
 }
 
 // The visual capsule can be shorter than the target; ::after extends the hit area to it.
@@ -43,6 +48,9 @@ const SHAPE =
 const UNSET_TONE = 'bg-field text-primary hover:bg-field-hover'
 const SET_TONE = 'bg-tint font-medium text-on-tint hover:bg-tint-strong'
 const PRESSABLE = `${SHAPE} ${CAPSULE_HIT} ${PRESS} gap-1.5`
+// The ring is an inset shadow, so the outline stays free for the focus ring. The tint is an image
+// over the hover's fill, so a hovered chip keeps both.
+const CHART_CHIP = `t-caption text-primary hover:bg-tint-subtle inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${CAPSULE_HIT} ${PRESS} data-[selected]:bg-[image:linear-gradient(var(--chip-tint),var(--chip-tint))] data-[selected]:shadow-[inset_0_0_0_var(--selection-ring-width)_var(--chip-ring)]`
 
 export function Capsule({
   label,
@@ -53,6 +61,7 @@ export function Capsule({
   to,
   isSelected,
   onChange,
+  chartColor,
   ref,
   ...rest
 }: CapsuleProps) {
@@ -81,7 +90,17 @@ export function Capsule({
         isSelected={isSelected}
         onChange={onChange}
         aria-label={name}
-        className={`${PRESSABLE} ${UNSET_TONE} data-[selected]:bg-tint data-[selected]:text-on-tint data-[selected]:hover:bg-tint-strongest disabled:opacity-40 data-[selected]:font-semibold`}
+        className={
+          chartColor
+            ? CHART_CHIP
+            : `${PRESSABLE} ${UNSET_TONE} data-[selected]:bg-tint data-[selected]:text-on-tint data-[selected]:hover:bg-tint-strongest disabled:opacity-40 data-[selected]:font-semibold`
+        }
+        {...(chartColor && {
+          style: {
+            '--chip-ring': chartColor.ring,
+            '--chip-tint': chartColor.tint,
+          } as CSSProperties,
+        })}
       >
         {children ?? label}
       </AriaToggleButton>

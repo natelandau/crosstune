@@ -81,40 +81,37 @@ export function compositeOver(tint: string, background: string): string {
   return `rgb(${mix(r!, br!)}, ${mix(g!, bg!)}, ${mix(b!, bb!)})`
 }
 
-/** Lays a translucent rgb() or rgba() color, at `opacity`, over an opaque one. */
-function layerOver(color: string, opacity: number, under: string): string {
-  const [r, g, b, alpha] = parts(color)
-  const [ur, ug, ub] = parts(under)
-  const top = alpha * opacity
-  const mix = (over: number, base: number) => over * top + base * (1 - top)
-  return `rgb(${mix(r, ur)}, ${mix(g, ug)}, ${mix(b, ub)})`
+/** The channels, 0 to 255, and alpha of an rgb(), rgba(), or color(srgb ...) background. */
+function backgroundParts(color: string): [number, number, number, number] {
+  const srgb = /^color\(srgb ([^)]*)\)$/.exec(color.trim())?.[1]
+  if (srgb === undefined) return parts(color)
+  const [r, g, b, alpha = 1] = srgb
+    .split(/[\s/]+/)
+    .filter(Boolean)
+    .map(Number)
+  return [r! * 255, g! * 255, b! * 255, alpha]
 }
 
 /**
  * The color an element is drawn over: the first opaque surface under it, with every translucent
- * layer between laid on top. A layer is an ancestor's own background, or an absolutely placed
- * element before the element's branch, such as a tint under an icon. Use it for a glyph on a
+ * background between laid on top, such as the tint of an icon's square. Use it for a glyph on a
  * tint, which `paintedBackground` reads straight through.
  */
 export function backgroundUnder(element: Element): string {
-  // Innermost first: an ancestor's placed layers sit on its own background.
-  const layers: { color: string; opacity: number }[] = []
-  let base = getComputedStyle(document.body).backgroundColor
-  let branch = element
-  for (let node = element.parentElement; node; branch = node, node = node.parentElement) {
-    const placed = [...node.children].slice(0, [...node.children].indexOf(branch))
-    for (const layer of placed.reverse()) {
-      const style = getComputedStyle(layer)
-      if (style.position === 'absolute') {
-        layers.push({ color: style.backgroundColor, opacity: Number(style.opacity) })
-      }
-    }
-    const own = getComputedStyle(node).backgroundColor
-    if (parts(own)[3] === 1) {
+  // Innermost first: each layer sits on the backgrounds of the elements around it.
+  const layers: [number, number, number, number][] = []
+  let base = parts(getComputedStyle(document.body).backgroundColor)
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const own = backgroundParts(getComputedStyle(node).backgroundColor)
+    if (own[3] === 1) {
       base = own
       break
     }
-    layers.push({ color: own, opacity: 1 })
+    layers.push(own)
   }
-  return layers.reduceRight((under, layer) => layerOver(layer.color, layer.opacity, under), base)
+  const [r, g, b] = layers.reduceRight(([ur, ug, ub], [lr, lg, lb, alpha]) => {
+    const mix = (over: number, under: number) => over * alpha + under * (1 - alpha)
+    return [mix(lr, ur), mix(lg, ug), mix(lb, ub), 1]
+  }, base)
+  return `rgb(${r}, ${g}, ${b})`
 }

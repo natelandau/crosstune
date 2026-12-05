@@ -286,6 +286,19 @@
   --stats-time-playing: #5856d6;
   --stats-people: #0e7c86;
   --stats-places: #8e44ad;
+
+  /* Each stats color thinned under a glyph or a label, such as an icon square or a selected
+     chip. Thin enough that every data color's glyph on it holds 3:1 on a surface. */
+  --stats-tunes-added-tint: color-mix(in srgb, var(--stats-tunes-added) 12%, transparent);
+  --stats-tunes-learned-tint: color-mix(in srgb, var(--stats-tunes-learned) 12%, transparent);
+  --stats-recordings-tint: color-mix(in srgb, var(--stats-recordings) 12%, transparent);
+  --stats-time-playing-tint: color-mix(in srgb, var(--stats-time-playing) 12%, transparent);
+  --stats-people-tint: color-mix(in srgb, var(--stats-people) 12%, transparent);
+  --stats-places-tint: color-mix(in srgb, var(--stats-places) 12%, transparent);
+  /* A sparkline's area under its line. */
+  --stats-area-opacity: 0.15;
+  /* An Over time bar while another bar is shown. */
+  --stats-bar-dimmed-opacity: 0.35;
 }
 
 :root[data-scheme='dark'] {

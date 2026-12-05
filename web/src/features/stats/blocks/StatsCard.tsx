@@ -3,7 +3,7 @@ import { useId, useRef, type ReactNode } from 'react'
 import type { StatsColor } from '../../../theme/tokens'
 import { STATS_COLOR_VALUES } from '../measures'
 import { DrawInContext, useDrawIn } from '../useDrawIn'
-import { TintFill } from './TintFill'
+import { IconSquare } from './IconSquare'
 
 export interface StatsCardProps {
   icon: LucideIcon
@@ -38,7 +38,7 @@ export interface StatsCardProps {
  * with `useCardDrawIn`.
  */
 export function StatsCard({
-  icon: Icon,
+  icon,
   color,
   title,
   controls,
@@ -62,14 +62,7 @@ export function StatsCard({
         className={`bg-surface flex min-w-0 flex-col gap-3 rounded-(--radius) p-4 ${wide ? 'col-span-full' : ''}`}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span
-            aria-hidden
-            className={`relative flex size-(--size-compact) shrink-0 items-center justify-center rounded-(--radius) ${color === 'neutral' ? 'bg-surface-raised text-secondary' : ''}`}
-            style={{ color: colorValue }}
-          >
-            {colorValue && <TintFill color={colorValue} />}
-            <Icon className="relative size-4" aria-hidden />
-          </span>
+          <IconSquare icon={icon} color={color} size="card" />
           <h2 id={titleId} className="t-heading text-secondary flex-1">
             {title}
           </h2>

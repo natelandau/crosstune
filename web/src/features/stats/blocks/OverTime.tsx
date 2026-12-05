@@ -18,15 +18,20 @@ import {
   seriesScope,
   untrackedBarLabel,
 } from '../copy'
-import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
+import {
+  MEASURE_ICONS,
+  measureTotal,
+  shownMeasures,
+  STATS_COLOR_VALUES,
+  STATS_TINT_VALUES,
+} from '../measures'
 import { periodKey } from '../period'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
-import { PRESS } from '../../../ui/press'
+import { Capsule } from '../../../ui/Capsule'
 import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
 import { rowSteps, useHeatmapCursor, useHeatmapGrid } from '../useHeatmapCursor'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
-import { TintFill } from './TintFill'
 
 /** The chart's drawing box; the SVG stretches it to the card's width. */
 const SLOT_WIDTH = 10
@@ -175,21 +180,14 @@ export function OverTime({
       controls={
         <div className="flex flex-wrap gap-1">
           {shownMeasures(overview.uses_learning).map((chip) => (
-            <AriaToggleButton
+            <Capsule
               key={chip}
+              label={MEASURE_LABELS[chip]}
               isSelected={chip === measure}
               // The shown measure stays selected: pressing its chip again keeps it.
               onChange={() => onSelectMeasure(chip)}
-              className={`t-caption text-primary hover:bg-tint-subtle relative inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${PRESS}`}
-              // The selection ring is an inset shadow, so the outline stays free for the focus ring.
-              style={{
-                boxShadow:
-                  chip === measure ? `inset 0 0 0 2px ${STATS_COLOR_VALUES[chip]}` : undefined,
-              }}
-            >
-              {chip === measure && <TintFill color={STATS_COLOR_VALUES[chip]} />}
-              <span className="relative">{MEASURE_LABELS[chip]}</span>
-            </AriaToggleButton>
+              chartColor={{ ring: STATS_COLOR_VALUES[chip], tint: STATS_TINT_VALUES[chip] }}
+            />
           ))}
         </div>
       }
@@ -331,8 +329,11 @@ function Bars({
                 width={SLOT_WIDTH * BAR_SHARE}
                 y={CHART_HEIGHT - height}
                 height={height}
-                style={{ fill: color, transition: `fill ${DRAW_TRANSITION_CSS}` }}
-                opacity={dimmed ? 0.35 : 1}
+                style={{
+                  fill: color,
+                  opacity: dimmed ? 'var(--stats-bar-dimmed-opacity)' : undefined,
+                  transition: `fill ${DRAW_TRANSITION_CSS}`,
+                }}
               />
             )}
           </g>

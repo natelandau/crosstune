@@ -20,6 +20,8 @@
   --size-regular: 2.25rem;
   --size-row: 3rem;
   --size-large: 3rem;
+  /* A selected chip's or tile's ring in its data color. */
+  --selection-ring-width: 2px;
 
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-instant: 100ms;

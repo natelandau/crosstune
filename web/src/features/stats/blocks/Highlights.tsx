@@ -23,10 +23,10 @@ import {
   tunesAddedPart,
 } from '../copy'
 import { equivalenceText } from '../equivalences'
-import { STATS_COLOR_VALUES } from '../measures'
+import { STATS_TINT_VALUES } from '../measures'
 import type { Highlight, OnThisDay, StatsInput } from '../types'
 import { PRESS } from '../../../ui/press'
-import { TintFill } from './TintFill'
+import { IconSquare } from './IconSquare'
 
 const RECORDING_KINDS: readonly OnThisDay['kind'][] = ['first_recording', 'recording']
 
@@ -166,31 +166,23 @@ function cardOf(
 
 function HighlightCard({ card }: { card: Card }) {
   const id = useId()
-  const color = STATS_COLOR_VALUES[card.color]
-  const Glyph = card.icon
+  const tint = { background: STATS_TINT_VALUES[card.color] }
   const labelledBy = [`${id}-label`, card.value && `${id}-value`, card.detail && `${id}-detail`]
     .filter(Boolean)
     .join(' ')
   // The press squeezes without a hover tint: a tint over the card's own would take its glyph
   // under 3:1.
-  const className = `relative flex h-full min-h-36 w-full flex-col justify-between gap-3 rounded-(--radius) p-3.5 text-left ${card.action ? PRESS : ''}`
+  const className = `flex h-full min-h-36 w-full flex-col justify-between gap-3 rounded-(--radius) p-3.5 text-left ${card.action ? PRESS : ''}`
   const body = (
     <>
-      <TintFill color={color} />
       {/* Text on the tint is primary: secondary text falls under 4.5:1 there. */}
-      <span className="relative flex items-center gap-2">
-        <span
-          aria-hidden
-          className="relative flex size-6 shrink-0 items-center justify-center rounded-(--radius-item)"
-          style={{ color }}
-        >
-          <Glyph className="relative size-3.5" aria-hidden />
-        </span>
+      <span className="flex items-center gap-2">
+        <IconSquare icon={card.icon} color={card.color} size="small" tinted={false} />
         <span id={`${id}-label`} className="t-caption text-primary">
           {card.label}
         </span>
       </span>
-      <span className="relative flex flex-col gap-0.5">
+      <span className="flex flex-col gap-0.5">
         {card.value && (
           <span id={`${id}-value`} className="t-screen-title t-num">
             {card.value}
@@ -204,16 +196,27 @@ function HighlightCard({ card }: { card: Card }) {
       </span>
     </>
   )
-  if (card.action === undefined) return <div className={className}>{body}</div>
+  if (card.action === undefined) {
+    return (
+      <div className={className} style={tint}>
+        {body}
+      </div>
+    )
+  }
   if ('to' in card.action) {
     return (
-      <Link to={card.action.to} aria-labelledby={labelledBy} className={className}>
+      <Link to={card.action.to} aria-labelledby={labelledBy} className={className} style={tint}>
         {body}
       </Link>
     )
   }
   return (
-    <AriaButton onPress={card.action.onPress} aria-labelledby={labelledBy} className={className}>
+    <AriaButton
+      onPress={card.action.onPress}
+      aria-labelledby={labelledBy}
+      className={className}
+      style={tint}
+    >
       {body}
     </AriaButton>
   )

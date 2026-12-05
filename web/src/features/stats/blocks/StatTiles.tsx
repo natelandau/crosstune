@@ -16,7 +16,7 @@ import type { Measure, PeriodStats, StatsOverview } from '../types'
 import { PRESS } from '../../../ui/press'
 import { useDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
 import { AnimatedNumber } from './AnimatedNumber'
-import { TintFill } from './TintFill'
+import { IconSquare } from './IconSquare'
 
 const SPARK_WIDTH = 120
 const SPARK_HEIGHT = 36
@@ -113,7 +113,6 @@ function Tile({
   const labelId = useId()
   const valueId = useId()
   const noteId = useId()
-  const Icon = MEASURE_ICONS[measure]
   const color = STATS_COLOR_VALUES[measure]
   const { line, area } = monotonePath(useTweenedValues(series), SPARK_WIDTH, SPARK_HEIGHT)
   const sparkRef = useRef<SVGSVGElement>(null)
@@ -126,17 +125,12 @@ function Tile({
       aria-labelledby={[labelId, valueId, text.note ? noteId : null].filter(Boolean).join(' ')}
       className={`bg-surface flex h-full w-full flex-col gap-1.5 rounded-(--radius) p-3 text-start ${PRESS}`}
       // The selection ring is an inset shadow, so the outline stays free for the focus ring.
-      style={{ boxShadow: selected ? `inset 0 0 0 2px ${color}` : undefined }}
+      style={{
+        boxShadow: selected ? `inset 0 0 0 var(--selection-ring-width) ${color}` : undefined,
+      }}
     >
       <span className="flex min-w-0 items-center gap-2">
-        <span
-          aria-hidden
-          className="relative flex size-6 shrink-0 items-center justify-center rounded-(--radius-inner)"
-          style={{ color }}
-        >
-          <TintFill color={color} />
-          <Icon className="relative size-3.5" aria-hidden />
-        </span>
+        <IconSquare icon={MEASURE_ICONS[measure]} color={measure} size="small" />
         <span id={labelId} className="t-caption text-secondary truncate">
           {MEASURE_LABELS[measure]}
         </span>
@@ -161,7 +155,7 @@ function Tile({
       >
         {/* Grows from the bottom edge as the tiles draw in. */}
         <g transform={`translate(0 ${SPARK_HEIGHT * (1 - drawIn)}) scale(1 ${drawIn})`}>
-          <path d={area} fillOpacity={0.15} style={{ fill: color }} />
+          <path d={area} style={{ fill: color, fillOpacity: 'var(--stats-area-opacity)' }} />
           <path
             d={line}
             fill="none"
