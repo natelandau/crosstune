@@ -10,6 +10,7 @@ import {
   summarySentence,
 } from '../copy'
 import type { MeasureValues, Period, StatsOverview } from '../types'
+import { adjacentYear } from '../useStatsScreen'
 
 /**
  * The period switcher: the range label, the year between its arrows, the All time toggle, and
@@ -33,9 +34,8 @@ export function PeriodHeader({
   onToggleAllTime: () => void
 }) {
   const allTime = period.kind === 'all_time'
-  const index = allTime ? -1 : overview.years.indexOf(period.year)
-  const hasPrevious = index > 0
-  const hasNext = index !== -1 && index < overview.years.length - 1
+  const hasPrevious = !allTime && adjacentYear(overview.years, period.year, -1) !== undefined
+  const hasNext = !allTime && adjacentYear(overview.years, period.year, 1) !== undefined
   const sentence = summarySentence({
     lead: summaryLead(period, overview.first_month, today),
     added: totals.tunes_added,

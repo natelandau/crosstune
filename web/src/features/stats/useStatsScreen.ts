@@ -4,6 +4,7 @@ import { DEFAULT_FILTERS, type CatalogFilters } from '../catalog/filters'
 import { writeSearchQuery } from '../../ui/searchSession'
 import { useCatalogFilters } from '../catalog/useCatalogFilters'
 import { computePeriodStats, computeStatsOverview } from './periodStats'
+import { shownMeasures } from './measures'
 import type { Measure, Period, PeriodStats, StatsInput, StatsOverview } from './types'
 import { statsDayOf, useStats, type StatsView } from './useStats'
 
@@ -74,6 +75,19 @@ function periodStatsFor(
   return computed
 }
 
+/**
+ * The nearest year with data before (`delta` -1) or after (`delta` 1) `year`, or undefined at
+ * that end. `year` need not have data itself, such as a shown year whose rows were deleted, so
+ * the arrows still lead back to a year that has. `years` is ascending.
+ */
+export function adjacentYear(
+  years: readonly number[],
+  year: number,
+  delta: -1 | 1,
+): number | undefined {
+  return delta === 1 ? years.find((each) => each > year) : years.findLast((each) => each < year)
+}
+
 function yearOfDate(date: string): number {
   return Number(date.slice(0, 4))
 }
@@ -92,7 +106,7 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     year: yearOfDate(day.today),
     allTime: false,
   }))
-  const [measure, setMeasure] = useState<Measure>('tunes_added')
+  const [chosenMeasure, setMeasure] = useState<Measure>('tunes_added')
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
 
   const input = view?.input
@@ -105,13 +119,18 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     ? { kind: 'all_time' }
     : { kind: 'year', year: periodState.year }
   const periodStats = input && periodCache && periodStatsFor(periodCache, input, period)
+  // A measure the page no longer shows, such as Tunes learned once no tune is learned, falls back
+  // to the first, so Over time never shows a measure with no chip.
+  const measure =
+    overview && !shownMeasures(overview.uses_learning).includes(chosenMeasure)
+      ? 'tunes_added'
+      : chosenMeasure
 
   const showYear = (year: number) => setPeriodState({ year, allTime: false })
 
   const stepYear = (delta: -1 | 1) => {
     if (!overview || periodState.allTime) return
-    const index = overview.years.indexOf(periodState.year)
-    const next = index === -1 ? undefined : overview.years[index + delta]
+    const next = adjacentYear(overview.years, periodState.year, delta)
     if (next === undefined) return
     showYear(next)
     setSelectedDate(null)

@@ -169,4 +169,35 @@ describe('useStatsScreen period', () => {
     act(() => result.current.stepYear(1))
     await expect.poll(() => result.current.periodStats?.recorded.count).toBe(1)
   })
+
+  it.each([
+    { delta: -1 as const, nearest: 2022 },
+    { delta: 1 as const, nearest: 2026 },
+  ])(
+    'steps $delta from a shown year that lost its data to the nearest year with data',
+    async ({ delta, nearest }) => {
+      await seedYears()
+      await addTuneCreatedAt('t0', '2022-05-10T12:00:00.000Z')
+      const { result } = setup()
+      await expect.poll(() => result.current.overview?.years).toEqual([2022, 2024, 2026])
+      act(() => result.current.stepYear(-1))
+      await expect.poll(() => yearOf(result.current.period)).toBe(2024)
+      await db.user_tunes.delete('u-t1')
+      await expect.poll(() => result.current.overview?.years).toEqual([2022, 2026])
+      act(() => result.current.stepYear(delta))
+      await expect.poll(() => yearOf(result.current.period)).toBe(nearest)
+    },
+  )
+
+  it('shows Tunes added once Tunes learned is selected and no tune is learned any more', async () => {
+    await db.tunes.put(tuneRow('t1', 'Tune t1'))
+    await db.user_tunes.put(userTuneRow('u-t1', 't1', { learned_on: '2026-04-01' }))
+    const { result } = setup()
+    await expect.poll(() => result.current.overview?.uses_learning).toBe(true)
+    act(() => result.current.selectMeasure('tunes_learned'))
+    await expect.poll(() => result.current.measure).toBe('tunes_learned')
+    await db.user_tunes.put(userTuneRow('u-t1', 't1', { learned_on: null }))
+    await expect.poll(() => result.current.overview?.uses_learning).toBe(false)
+    await expect.poll(() => result.current.measure).toBe('tunes_added')
+  })
 })
