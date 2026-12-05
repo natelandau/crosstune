@@ -3,8 +3,7 @@ import { useId } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { Button as AriaButton } from 'react-aria-components'
 import { Link } from 'react-router'
-import { destination } from '../../../layout/destinations'
-import { recordingPath } from '../../../layout/tuneHome'
+import { useOpenRecordingPage, type OpenRecordingPage } from '../../player/recordingPageOpener'
 import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
 import { localDate } from '../calendar'
@@ -52,12 +51,15 @@ interface Card {
   action: CardAction
 }
 
-/** A recording's page from the stats: under its tune, or under Recordings when it has none. */
-function recordingHref(input: StatsInput, recordingId: string): string {
+/** Opens a recording's page from the stats, so its open reports the stats as its source. */
+function recordingOpen(
+  input: StatsInput,
+  recordingId: string,
+  openRecording: OpenRecordingPage | null,
+): CardAction {
+  if (!openRecording) return undefined
   const tuneId = input.recordings.find((recording) => recording.id === recordingId)?.tune_id
-  return tuneId
-    ? recordingPath(statsTunePath(tuneId), recordingId)
-    : recordingPath(destination('recordings').root, recordingId)
+  return { onPress: () => openRecording(recordingId, { source: 'stats', tuneId: tuneId ?? null }) }
 }
 
 /** The local date the musician added a tune, or null for a tune not in the catalog. */
@@ -72,6 +74,7 @@ function cardOf(
   highlight: Highlight,
   sources: HighlightSources,
   onSelectBusiestDay: ((date: string) => void) | undefined,
+  openRecording: OpenRecordingPage | null,
 ): Card {
   const { input, tuneTitles, recordingTitles } = sources
   switch (highlight.kind) {
@@ -100,7 +103,7 @@ function cardOf(
         label: HIGHLIGHT_LABELS.longest_recording,
         value: formatRecordingLength(highlight.length_ms),
         detail: recordingTitles.get(highlight.recording_id) ?? null,
-        action: { to: recordingHref(input, highlight.recording_id) },
+        action: recordingOpen(input, highlight.recording_id, openRecording),
       }
     case 'most_recorded':
       return {
@@ -151,7 +154,9 @@ function cardOf(
         label: HIGHLIGHT_LABELS.on_this_day,
         value: title,
         detail: onThisDayLine(line, title),
-        action: { to: isRecording ? recordingHref(input, line.id) : statsTunePath(line.id) },
+        action: isRecording
+          ? recordingOpen(input, line.id, openRecording)
+          : { to: statsTunePath(line.id) },
       }
     }
   }
@@ -228,6 +233,7 @@ export function Highlights({
   onSelectBusiestDay: (date: string) => void
 }) {
   const titleId = useId()
+  const openRecording = useOpenRecordingPage()
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2.5">
       <h2 id={titleId} className="t-heading">
@@ -241,6 +247,7 @@ export function Highlights({
                 highlight,
                 sources,
                 busiestDaySelectable ? onSelectBusiestDay : undefined,
+                openRecording,
               )}
             />
           </li>

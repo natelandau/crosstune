@@ -40,8 +40,8 @@ export function tunePageFor(pathname: string, tuneId: string): string {
 
 /**
  * Where a recording's page opens from `pathname`: under the tune page showing the recording's
- * own tune, else under its tune in the open list or the catalog, else in Recordings. Each keeps
- * the page in the tab it opened from where that tab can hold it.
+ * own tune, else under its tune in the open list, the stats page, or the catalog, else in
+ * Recordings. Each keeps the page in the tab it opened from where that tab can hold it.
  */
 export function recordingPageParent(pathname: string, tuneId: string | null): string {
   if (tuneId === null) return RECORDINGS.root
@@ -49,5 +49,6 @@ export function recordingPageParent(pathname: string, tuneId: string | null): st
   if (shown) return shown
   const list = matchPath(`${destination('lists').root}/:listId/*`, pathname)?.params.listId
   if (list) return listTunePath(list, tuneId)
+  if (matchPath(`${SETTINGS_STATS_PATH}/*`, pathname)) return statsTunePath(tuneId)
   return destinationOf(pathname) === 'catalog' ? tuneHomePath(tuneId) : RECORDINGS.root
 }
