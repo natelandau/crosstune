@@ -35,6 +35,11 @@ export interface MapKitMap {
   addOverlay(overlay: unknown): unknown
   removeAnnotation(annotation: unknown): void
   removeOverlay(overlay: unknown): void
+  /** Moves the map so every item shows, inside `padding`. */
+  showItems(
+    items: unknown[],
+    options?: { animate?: boolean; padding?: unknown; minimumSpan?: unknown },
+  ): unknown
   destroy(): void
 }
 
@@ -52,6 +57,13 @@ export interface MapKit {
   CoordinateRegion: new (center: MapKitCoordinate, span: unknown) => unknown
   Style: new (options: Record<string, unknown>) => unknown
   MarkerAnnotation: new (coordinate: MapKitCoordinate, options?: Record<string, unknown>) => unknown
+  /** A pin drawn by the element `factory` returns. */
+  Annotation: new (
+    coordinate: MapKitCoordinate,
+    factory: () => HTMLElement,
+    options?: Record<string, unknown>,
+  ) => unknown
+  Padding: new (top: number, right: number, bottom: number, left: number) => unknown
   CircleOverlay: new (
     center: MapKitCoordinate,
     radius: number,
@@ -81,7 +93,7 @@ export interface PointsOfInterestRequest {
  */
 export const MAPKIT_SCRIPT_URL = 'https://cdn.apple-mapkit.com/mk/5.81.60/mapkit.core.js'
 
-/** The map, its pin and circle, and the points-of-interest search. */
+/** The map, its pins and circle, and the points-of-interest search. */
 export const MAPKIT_LIBRARIES = ['map', 'annotations', 'overlays', 'services'] as const
 
 /** What loading MapKit touches, so a test can fake the script, the global, and the clock. */

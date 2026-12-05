@@ -10,13 +10,29 @@ import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import {
   ACTIVITY_HEADER,
   activityDayDetail,
+  catalogCountsLine,
+  countRecordings,
+  formatTimePlaying,
   HIGHLIGHT_LABELS,
+  keysHeadline,
+  KEYS_HEADER,
+  MOST_PLAYED_HEADER,
+  MOST_PLAYED_LINE,
+  PLACES_HEADER,
+  placesHeadline,
+  PLAYED_WITH_HEADER,
+  playedWithHeadline,
+  rankedRowLabel,
   recordingsMadePart,
+  SHOW_ALL,
+  SHOW_LESS,
   SUMMARY_SEPARATOR,
+  TODAY,
   tunesAddedPart,
   HIGHLIGHTS_HEADER,
   hourCellDetail,
   monthLabel,
+  UNNAMED_PLACE,
   WHEN_YOU_PLAY_HEADER,
   ALL_TIME,
   CATALOG_HEADER,
@@ -37,27 +53,23 @@ import {
   summaryLead,
   summarySentence,
   untrackedBarLabel,
-  dayDetail,
-  keyCellLabel,
-  keyModeCellLabel,
   LEARNING_LABEL,
   rarityLine,
-  showAllLabel,
   STATS_TITLE,
   summaryLine,
-  countsLine,
   TUNES_LABEL,
   valueLabel,
 } from './copy'
-import type { ActivityDay, Day, Heatmap as HeatmapData } from './types'
+import type { ActivityDay } from './types'
 import { openTestDb } from '../../test/db'
-import { playEventRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import { playEventRow, scanRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { destination } from '../../layout/destinations'
 import { SIDEBAR } from '../../app/Sidebar'
 import { TUNE } from '../tune/tunePageCopy'
-import { renderWithProviders } from '../../test/render'
 import { renderApp } from '../../test/renderApp'
-import { Heatmap } from './blocks/Heatmap'
+import { fakeMapKit } from '../../test/fakeMapKit'
+import type { MapKit } from '../../platform/mapkit'
+import { MapKitContext } from '../../platform/useMapKit'
 import { SETTINGS_CATEGORIES } from '../settings/settingsCopy'
 import { FixedNow } from '../../ui/useNow'
 
@@ -82,14 +94,23 @@ async function addTune(
   await db.user_tunes.put(userTuneRow(`u-${id}`, id, { status }))
 }
 
-async function mount(path: string, frame = PHONE, seed?: (db: CrosstuneDb) => Promise<unknown>) {
+async function mount(
+  path: string,
+  frame = PHONE,
+  seed?: (db: CrosstuneDb) => Promise<unknown>,
+  mapkit?: MapKit,
+) {
   const db = openTestDb()
   await seed?.(db)
   const app = await renderApp({
     path,
     db,
     frame,
-    wrap: (app) => <FixedNow value={NOW.getTime()}>{app}</FixedNow>,
+    wrap: (app) => (
+      <MapKitContext.Provider value={async () => mapkit ?? null}>
+        <FixedNow value={NOW.getTime()}>{app}</FixedNow>
+      </MapKitContext.Provider>
+    ),
   })
   return { ...app, db }
 }
@@ -106,45 +127,65 @@ async function addTuneOn(db: CrosstuneDb, id: string, createdAt: string, learned
   )
 }
 
-const counts = () => page.getByRole('region', { name: CATALOG_HEADER })
+const catalog = () => page.getByRole('region', { name: CATALOG_HEADER })
 
-it('shows the tune total and the status split with each count', async () => {
+it('shows the tune total and a legend row per status with its count', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
     await addTune(db, 't1', 'Sally Ann', {}, 'known')
     await addTune(db, 't2', 'Cluck Old Hen', {}, 'known')
     await addTune(db, 't3', 'Angeline the Baker', {}, 'learning')
     await addTune(db, 't4', 'Bonaparte’s Retreat', {}, 'want_to_learn')
+    await db.scans.put(scanRow('s1', 't1'))
   })
   await expect.element(page.getByRole('heading', { level: 1, name: STATS_TITLE })).toBeVisible()
-  await expect.poll(() => counts().query()?.textContent).toMatch(new RegExp(`4\\s*${TUNES_LABEL}`))
+  await expect.element(catalog().getByText(TODAY, { exact: true })).toBeVisible()
+  await expect.poll(() => catalog().query()?.textContent).toMatch(new RegExp(`4\\s*${TUNES_LABEL}`))
+  for (const [status, n] of [
+    ['known', 2],
+    ['learning', 1],
+    ['want_to_learn', 1],
+  ] as const) {
+    await expect
+      .element(catalog().getByRole('button', { name: valueLabel(STATUS_LABELS[status], n) }))
+      .toBeVisible()
+  }
+  const counts = { lists: 0, links: 0, scans: 1, scan_tunes: 1, archived: 0 }
   await expect
-    .element(counts().getByRole('button', { name: valueLabel(STATUS_LABELS.known, 2) }))
-    .toBeVisible()
-  await expect
-    .element(counts().getByRole('button', { name: valueLabel(STATUS_LABELS.learning, 1) }))
-    .toBeVisible()
-  await expect
-    .element(counts().getByRole('button', { name: valueLabel(STATUS_LABELS.want_to_learn, 1) }))
-    .toBeVisible()
-  await expect
-    .element(counts().getByText(countsLine({ lists: 0, links: 0, scans: 0, scan_tunes: 0 })))
+    .element(catalog().getByText(catalogCountsLine(counts), { exact: true }))
     .toBeVisible()
 })
 
-it('shows a long breakdown’s top 8 and expands it in place to every value', async () => {
-  const genres = Array.from({ length: 12 }, (_, i) => `Genre ${String.fromCharCode(65 + i)}`)
+it('shows a breakdown’s top 6, expands it in place with Show all, and collapses it with Show less', async () => {
+  const genres = Array.from({ length: 8 }, (_, i) => `Genre ${String.fromCharCode(65 + i)}`)
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
     for (const [i, genre] of genres.entries()) await addTune(db, `t${i}`, `Tune ${i}`, { genre })
   })
   const block = page.getByRole('region', { name: FACET_LABELS.genre })
   const rows = () => block.getByRole('button', { name: /^Genre / }).elements().length
+  await expect.poll(rows).toBe(6)
+  await block.getByRole('button', { name: SHOW_ALL, exact: true }).click()
   await expect.poll(rows).toBe(8)
-  const showAll = block.getByRole('button', { name: showAllLabel(12) })
-  await showAll.click()
-  await expect.poll(rows).toBe(12)
-  await expect.element(showAll).not.toBeInTheDocument()
-  // The first value it revealed takes focus, so the keyboard carries on where the button was.
-  await expect.element(block.getByRole('button', { name: valueLabel(genres[8]!, 1) })).toHaveFocus()
+  const showLess = block.getByRole('button', { name: SHOW_LESS, exact: true })
+  await expect.element(showLess).toHaveFocus()
+  await showLess.click()
+  await expect.poll(rows).toBe(6)
+})
+
+it('shows each breakdown the catalog uses, the composer included', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann', { composer: 'Tommy Jarrell', key: 'D' })
+    await addTune(db, 't2', 'Cluck Old Hen', { composer: 'Tommy Jarrell', key: 'A' })
+    await addTune(db, 't3', 'Angeline the Baker', { key: 'D' })
+  })
+  const composer = page.getByRole('region', { name: FACET_LABELS.composer })
+  await expect
+    .element(composer.getByRole('button', { name: valueLabel('Tommy Jarrell', 2) }))
+    .toBeVisible()
+  const keys = page.getByRole('region', { name: KEYS_HEADER })
+  await expect.element(keys.getByText(keysHeadline('D'), { exact: true })).toBeVisible()
+  await expect
+    .element(page.getByRole('region', { name: FACET_LABELS.genre }))
+    .not.toBeInTheDocument()
 })
 
 it('opens the catalog with only the status chosen, the query cleared, and the sidebar agreeing', async () => {
@@ -159,7 +200,7 @@ it('opens the catalog with only the status chosen, the query cleared, and the si
     await addTune(db, 't1', 'Sally Ann', { genre: 'Irish' }, 'known')
     await addTune(db, 't2', 'Angeline the Baker', {}, 'learning')
   })
-  await counts()
+  await catalog()
     .getByRole('button', { name: valueLabel(LEARNING_LABEL, 1) })
     .click()
   await expect.poll(at(router)).toBe(CATALOG.root)
@@ -177,23 +218,98 @@ it('opens the catalog with only the status chosen, the query cleared, and the si
   expect(readSearchQuery('catalog')).toBe('')
 })
 
-it('filters the catalog by a key alone from its key cell, and by key and mode from a mode cell', async () => {
+it('filters the catalog by a key from its row in Keys', async () => {
   const { router, db } = await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
     await setMeta(db, META_CATALOG_FILTERS, { ...DEFAULT_FILTERS, mode: 'minor' })
     await addTune(db, 't1', 'Sally Ann', { key: 'D', modes: ['major'] })
     await addTune(db, 't2', 'Red Haired Boy', { key: 'D', modes: ['mixolydian'] })
   })
-  await page.getByRole('button', { name: keyCellLabel('D', 2) }).click()
+  await page
+    .getByRole('region', { name: KEYS_HEADER })
+    .getByRole('button', { name: valueLabel('D', 2) })
+    .click()
   await expect.poll(at(router)).toBe(CATALOG.root)
   await expect
     .poll(() => getMeta(db, META_CATALOG_FILTERS, null))
     .toEqual({ ...DEFAULT_FILTERS, key: 'D' })
+})
 
-  await router.navigate(SETTINGS_STATS_PATH)
-  await page.getByRole('button', { name: keyModeCellLabel('D', 'mixolydian', 1) }).click()
+it('opens a most played tune from its row', async () => {
+  const { router } = await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann', { key: 'D' })
+    await db.play_events.put(
+      playEventRow('p1', {
+        started_at: '2026-03-14T12:00:00.000Z',
+        listened_ms: 12 * 60_000,
+        tune_id: 't1',
+      }),
+    )
+  })
+  const mostPlayed = page.getByRole('region', { name: MOST_PLAYED_HEADER })
+  await expect.element(mostPlayed.getByText(MOST_PLAYED_LINE, { exact: true })).toBeVisible()
+  await mostPlayed
+    .getByRole('link', { name: rankedRowLabel('Sally Ann', formatTimePlaying(12 * 60_000)) })
+    .click()
+  await expect.poll(at(router)).toBe(statsTunePath('t1'))
+})
+
+/** Recordings added in the current year, two at a named place and one known only by its spot. */
+async function seedPlaces(db: CrosstuneDb) {
+  const at = { place_lat: 36.66, place_lon: -80.92 }
+  await db.recordings.put(
+    recordingRow('r1', { added_at: '2026-03-14T18:00:00.000Z', place_name: 'Fries', ...at }),
+  )
+  await db.recordings.put(
+    recordingRow('r2', { added_at: '2026-04-14T18:00:00.000Z', place_name: 'Fries', ...at }),
+  )
+  await db.recordings.put(
+    recordingRow('r3', { added_at: '2026-05-14T18:00:00.000Z', place_lat: 37.1, place_lon: -81.2 }),
+  )
+}
+
+it('shows a selected pin’s name and count under the map', async () => {
+  const { mapkit, seen } = fakeMapKit()
+  await mount(SETTINGS_STATS_PATH, PHONE, seedPlaces, mapkit)
+  const places = page.getByRole('region', { name: PLACES_HEADER })
+  await expect.element(places.getByText(placesHeadline(2), { exact: true })).toBeVisible()
+  const pin = places.getByRole('button', { name: rankedRowLabel('Fries', countRecordings(2)) })
+  await pin.click()
+  await expect.element(places.getByRole('status')).toHaveTextContent(`Fries${countRecordings(2)}`)
+  await places
+    .getByRole('button', { name: rankedRowLabel(UNNAMED_PLACE, countRecordings(1)) })
+    .click()
   await expect
-    .poll(() => getMeta(db, META_CATALOG_FILTERS, null))
-    .toEqual({ ...DEFAULT_FILTERS, key: 'D', mode: 'mixolydian' })
+    .element(places.getByRole('status'))
+    .toHaveTextContent(`${UNNAMED_PLACE}${countRecordings(1)}`)
+  // The map fits every pin.
+  expect(seen.shownItems.at(-1)).toHaveLength(2)
+})
+
+it('shows Played with from the names on the period’s recordings', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await db.recordings.put(
+      recordingRow('r1', { added_at: '2026-03-14T18:00:00.000Z', players: 'Ruth Adams, Ben' }),
+    )
+    await db.recordings.put(
+      recordingRow('r2', { added_at: '2026-04-14T18:00:00.000Z', players: 'Ruth Adams' }),
+    )
+  })
+  const playedWith = page.getByRole('region', { name: PLAYED_WITH_HEADER })
+  await expect
+    .element(playedWith.getByText(playedWithHeadline('Ruth Adams'), { exact: true }))
+    .toBeVisible()
+  await expect.element(playedWith.getByText(countRecordings(2), { exact: true })).toBeVisible()
+})
+
+it('leaves out Played with and Places with no players or places', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, (db) =>
+    db.recordings.put(recordingRow('r1', { added_at: '2026-03-14T18:00:00.000Z' })),
+  )
+  await expect.element(catalog()).toBeVisible()
+  await expect
+    .element(page.getByRole('region', { name: PLAYED_WITH_HEADER }))
+    .not.toBeInTheDocument()
+  await expect.element(page.getByRole('region', { name: PLACES_HEADER })).not.toBeInTheDocument()
 })
 
 it('sits in the detail beside the settings on wide, and the stats block leaves a tune as Back', async () => {
@@ -238,41 +354,6 @@ it('shows by itself on the phone with Back to Settings', async () => {
   await expect.element(page.getByRole('heading', { level: 1, name: STATS_TITLE })).toBeVisible()
   await back.click()
   await expect.poll(at(router)).toBe(SETTINGS.root)
-})
-
-const blankDay = (date: string, level: Day['level'], recordings: number): Day => ({
-  date,
-  music_ms: 0,
-  plays: 0,
-  practice_sessions: 0,
-  scan_views: 0,
-  tunes_added: 0,
-  recordings,
-  status_changes: 0,
-  level,
-})
-
-it('moves the heatmap’s detail line with the arrow keys, a week across and a day down', async () => {
-  // Two weeks from a Sunday; every day recorded something, so each one has a detail.
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const date = new Date(Date.UTC(2026, 8, 20 + i)).toISOString().slice(0, 10)
-    return blankDay(date, ((i % 4) + 1) as Day['level'], i + 1)
-  })
-  const heatmap: HeatmapData = { visible: true, start: '2026-09-20', days }
-  const today = '2026-10-03'
-  renderWithProviders(<Heatmap heatmap={heatmap} today={today} />)
-  const grid = page.getByRole('group', { name: ACTIVITY_HEADER })
-  grid.element().focus()
-  const detail = (day: Day) => page.getByText(dayDetail(day, today), { exact: true })
-  await userEvent.keyboard('{End}')
-  await expect.element(detail(days[13]!)).toBeVisible()
-  await userEvent.keyboard('{ArrowLeft}')
-  await expect.element(detail(days[6]!)).toBeVisible()
-  await userEvent.keyboard('{ArrowUp}')
-  await expect.element(detail(days[5]!)).toBeVisible()
-  await userEvent.keyboard('{ArrowRight}')
-  await expect.element(detail(days[12]!)).toBeVisible()
-  await expect.element(grid).toHaveFocus()
 })
 
 const overTime = () => page.getByRole('region', { name: MONTHS_HEADER })

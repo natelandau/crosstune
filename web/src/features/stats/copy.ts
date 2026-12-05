@@ -1,11 +1,9 @@
-import type { Mode } from '../../api/vocabulary'
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
 import { isInstrument } from '../../db/types'
 import { formatRecorded } from './formatRecorded'
 import type {
   ActivityDay,
   BusiestTime,
-  Day,
   Highlight,
   Measure,
   OnThisDay,
@@ -23,7 +21,6 @@ export const RECORDED_HEADER = 'Recorded'
 export const MONTHS_HEADER = 'Over time'
 export const ACTIVITY_HEADER = 'Activity'
 export const ON_THIS_DAY_HEADER = 'On this day'
-export const RARITIES_HEADER = 'Rarities'
 
 export const TUNES_LABEL = 'Tunes'
 const LISTS_LABEL = 'Lists'
@@ -34,9 +31,6 @@ export const LEARNING_LABEL = STATUS_LABELS.learning
 export const TUNES_ADDED_LABEL = 'Tunes added'
 /** The period that covers every year with data. */
 export const ALL_TIME = 'All time'
-export const ACTIVITY_HINT = 'Tap a day to see what happened.'
-/** Names the key grid's table for assistive technology. */
-export const KEY_GRID_CAPTION = 'Tunes by key and mode'
 
 function count(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
@@ -81,11 +75,6 @@ export function summaryLine(counts: Parameters<typeof summaryParts>[0]): string 
   return summaryParts(counts).join(SUMMARY_SEPARATOR)
 }
 
-/** The recorded total: `37 recordings · 9 h 12 min`. */
-export function recordedLine(recordings: number, ms: number): string {
-  return `${countRecordings(recordings)} · ${formatRecorded(ms)}`
-}
-
 /** The quiet line under the counts, shown only when some tunes are archived. */
 export function archivedLine(n: number): string {
   return `${count(n, 'archived tune', 'archived tunes')}, not counted above`
@@ -96,55 +85,41 @@ export function scansLine(scans: number, tunes: number): string {
   return `${countScans(scans)} across ${countTunes(tunes)}`
 }
 
-/** The counts block's counts line of lists and links, then scans once there are any. */
-export function countsLine({
+/**
+ * The Catalog card's line under its legend: lists, links, scans across tunes, and archived
+ * tunes, each only when nonzero. Empty when every count is zero.
+ */
+export function catalogCountsLine({
   lists,
   links,
   scans,
   scan_tunes,
+  archived,
 }: {
   lists: number
   links: number
   scans: number
   scan_tunes: number
+  archived: number
 }): string {
   return [
-    `${LISTS_LABEL} ${lists.toLocaleString('en-US')}`,
-    `${LINKS_LABEL} ${links.toLocaleString('en-US')}`,
+    lists > 0 ? `${LISTS_LABEL} ${lists.toLocaleString('en-US')}` : null,
+    links > 0 ? `${LINKS_LABEL} ${links.toLocaleString('en-US')}` : null,
     scans > 0 ? scansLine(scans, scan_tunes) : null,
+    archived > 0 ? archivedLine(archived) : null,
   ]
     .filter((part) => part !== null)
-    .join(' · ')
+    .join(SUMMARY_SEPARATOR)
+}
+
+/** A ranked row or a map pin as assistive technology names it: `Sally Ann, 2 h 40 m`. */
+export function rankedRowLabel(name: string, value: string): string {
+  return `${name}, ${value}`
 }
 
 /** A counted value, as assistive technology reads its row: `Irish, 3 tunes`. */
 export function valueLabel(value: string, n: number): string {
   return `${value}, ${countTunes(n)}`
-}
-
-/** The row that opens a breakdown past its first values: `Show all 12`. */
-export function showAllLabel(n: number): string {
-  return `Show all ${n.toLocaleString('en-US')}`
-}
-
-/** Column headings for the key grid, short enough to sit side by side at phone width. */
-export const MODE_COLUMNS: Record<Mode, string> = {
-  major: 'Maj',
-  minor: 'Min',
-  dorian: 'Dor',
-  mixolydian: 'Mix',
-  modal: 'Modal',
-  other: 'Other',
-}
-
-/** A key's total in the key grid, as assistive technology reads its control. */
-export function keyCellLabel(key: string, n: number): string {
-  return `${key}, ${countTunes(n)}`
-}
-
-/** One key and mode cell of the key grid. */
-export function keyModeCellLabel(key: string, mode: string, n: number): string {
-  return `${key} ${mode}, ${countTunes(n)}`
 }
 
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -178,26 +153,6 @@ export function weekMonthLabels(days: readonly { date: string }[]): (string | nu
 /** `YYYY-MM` as `Oct 2026`. */
 export function monthLabel(month: string): string {
   return MONTH.format(new Date(`${month}-01T00:00:00Z`))
-}
-
-/**
- * A heatmap day's detail, with only the nonzero parts and the year only when it is not
- * `today`'s: "Mar 14 · 12 plays · 2 practice sessions · 3 scans viewed · 3 tunes added".
- */
-export function dayDetail(day: Day, today: string): string {
-  const date = new Date(`${day.date}T00:00:00Z`)
-  const format = day.date.slice(0, 4) === today.slice(0, 4) ? DAY_THIS_YEAR : DAY_OTHER_YEAR
-  const parts = [
-    day.plays > 0 ? count(day.plays, 'play', 'plays') : null,
-    day.practice_sessions > 0
-      ? count(day.practice_sessions, 'practice session', 'practice sessions')
-      : null,
-    day.scan_views > 0 ? count(day.scan_views, 'scan viewed', 'scans viewed') : null,
-    day.recordings > 0 ? countRecordings(day.recordings) : null,
-    day.tunes_added > 0 ? count(day.tunes_added, 'tune added', 'tunes added') : null,
-    day.status_changes > 0 ? count(day.status_changes, 'status change', 'status changes') : null,
-  ].filter((part) => part !== null)
-  return [format.format(date), ...parts].join(' · ')
 }
 
 function yearsAgo(years: number): string {

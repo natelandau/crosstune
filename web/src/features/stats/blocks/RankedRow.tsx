@@ -8,9 +8,10 @@ import { PRESS } from './press'
 export type RankedRowAction = { label: string; onPress: () => void } | { label: string; to: string }
 
 export interface RankedRowProps {
-  /** The leading mark: a key chip, an initial circle, a pin, or an icon square. */
-  mark: ReactNode
-  name: string
+  /** The leading mark: a key chip, an initial circle, or a pin. None for a plain value. */
+  mark?: ReactNode
+  /** Leave unset when the mark already says the name, as a key chip does. */
+  name?: string
   /** The value as shown: `14 recordings`, `2 h 40 m`. */
   value: string
   /** The bar's length against the top row's, from 0 to 1. */
@@ -34,9 +35,9 @@ function barShare(fraction: number): number {
 export function RankedRow({ mark, name, value, fraction, barColor, action }: RankedRowProps) {
   const body = (
     <>
-      <span className="flex shrink-0 items-center">{mark}</span>
+      {mark && <span className="flex shrink-0 items-center">{mark}</span>}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="t-body truncate">{name}</span>
+        {name !== undefined && <span className="t-body truncate">{name}</span>}
         <span aria-hidden className="block h-1.5 rounded-(--radius-item)">
           <span
             className="block h-full rounded-(--radius-item)"

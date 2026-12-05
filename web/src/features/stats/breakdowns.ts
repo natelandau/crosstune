@@ -4,7 +4,6 @@ import { foldText, sameText } from '../../text/fold'
 import { compareText, groupByFold, heldSpelling } from '../../text/spelling'
 import { isFilterValue, type CatalogFilters, type Facet } from '../catalog/filters'
 import { tuningKey, tuningsMap } from '../../domain/instruments'
-import { isMode } from '../tune/keyMode'
 import type {
   Breakdowns,
   KeyRow,
@@ -185,13 +184,6 @@ export function rarities(entries: readonly Entry[], instruments: readonly string
     .map((candidate) => candidate.rarity)
 }
 
-/** The modes some tune in a key holds, in vocabulary order, then any the client does not know. */
-export function usedModes(rows: readonly KeyRow[]): string[] {
-  const used = new Set(rows.flatMap((row) => row.modes.map((mode) => mode.value)))
-  const unknown = [...used].filter((mode) => !isMode(mode)).sort(compareText)
-  return [...MODES.filter((mode) => used.has(mode)), ...unknown]
-}
-
 /** One value breakdown as the stats page shows it. */
 export interface BreakdownGroup {
   values: readonly Value[]
@@ -200,7 +192,7 @@ export interface BreakdownGroup {
 }
 
 /**
- * The value breakdowns in the order the page shows them, after the key grid: tune type, a
+ * The value breakdowns in the order the page shows them, after Keys: tune type, a
  * tuning per instrument played, genre, time signature, composer, learned from.
  */
 export function breakdownGroups(breakdowns: Breakdowns): BreakdownGroup[] {

@@ -25,6 +25,8 @@ interface Recorded {
   annotations: unknown[]
   overlays: { center: unknown; radius: number }[]
   searches: { center: unknown; radius: number; filter: unknown }[]
+  /** The items of each `showItems` call, oldest first. */
+  shownItems: unknown[][]
   inits: number
 }
 
@@ -46,7 +48,14 @@ export function fakeMapKit(options: FakeMapKitOptions = {}): {
   const dispatch = (type: string, event: MapKitEvent = {}) =>
     [...(listeners.get(type) ?? [])].forEach((listener) => listener(event))
   const fails = options
-  const seen: Recorded = { maps: [], annotations: [], overlays: [], searches: [], inits: 0 }
+  const seen: Recorded = {
+    maps: [],
+    annotations: [],
+    overlays: [],
+    searches: [],
+    shownItems: [],
+    inits: 0,
+  }
   const mapkit = {
     addEventListener: (type: string, listener: (event: MapKitEvent) => void) => {
       listeners.set(type, (listeners.get(type) ?? new Set()).add(listener))
@@ -87,6 +96,25 @@ export function fakeMapKit(options: FakeMapKitOptions = {}): {
     MarkerAnnotation: class {
       constructor(readonly coordinate: unknown) {}
     },
+    // A custom annotation draws the element its factory makes, as MapKit puts it on the map.
+    Annotation: class {
+      readonly element: HTMLElement
+      constructor(
+        readonly coordinate: unknown,
+        factory: (coordinate: unknown, options: unknown) => HTMLElement,
+        readonly options: Record<string, unknown> = {},
+      ) {
+        this.element = factory(coordinate, options)
+      }
+    },
+    Padding: class {
+      constructor(
+        readonly top: number,
+        readonly right: number,
+        readonly bottom: number,
+        readonly left: number,
+      ) {}
+    },
     CircleOverlay: class {
       constructor(
         readonly center: unknown,
@@ -108,6 +136,8 @@ export function fakeMapKit(options: FakeMapKitOptions = {}): {
       addAnnotation(annotation: unknown) {
         if (fails.decorationFails) throw new Error('annotation failed')
         seen.annotations.push(annotation)
+        const element = (annotation as { element?: unknown }).element
+        if (element instanceof HTMLElement) this.element.append(element)
         return annotation
       }
       addOverlay(overlay: { center: unknown; radius: number }) {
@@ -117,6 +147,12 @@ export function fakeMapKit(options: FakeMapKitOptions = {}): {
       }
       removeAnnotation(annotation: unknown) {
         seen.annotations = seen.annotations.filter((shown) => shown !== annotation)
+        const element = (annotation as { element?: unknown }).element
+        if (element instanceof HTMLElement) element.remove()
+      }
+      showItems(items: unknown[]) {
+        seen.shownItems.push(items)
+        return items
       }
       removeOverlay(overlay: unknown) {
         seen.overlays = seen.overlays.filter((shown) => shown !== overlay)

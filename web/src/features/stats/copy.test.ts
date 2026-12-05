@@ -4,7 +4,6 @@ import {
   activityDayDetail,
   averageLine,
   changeLine,
-  dayDetail,
   formatRecordingLength,
   formatTimePlaying,
   hourCellDetail,
@@ -15,12 +14,11 @@ import {
   summarySentence,
   onThisDayLine,
   scansLine,
-  showAllLabel,
-  countsLine,
+  catalogCountsLine,
   valueLabel,
   weekMonthLabels,
 } from './copy'
-import type { ActivityDay, Day } from './types'
+import type { ActivityDay } from './types'
 
 describe('weekMonthLabels', () => {
   it('labels the week holding each 1st and leaves the rest blank', () => {
@@ -41,53 +39,23 @@ describe('scansLine', () => {
   })
 })
 
-describe('countsLine', () => {
-  it('names lists and links, and adds scans only once there are any', () => {
-    expect(countsLine({ lists: 3, links: 1200, scans: 0, scan_tunes: 0 })).toBe(
-      'Lists 3 · Links 1,200',
-    )
-    expect(countsLine({ lists: 0, links: 4, scans: 86, scan_tunes: 41 })).toBe(
-      'Lists 0 · Links 4 · 86 scans across 41 tunes',
-    )
+describe('catalogCountsLine', () => {
+  it.each([
+    [{ lists: 3, links: 1200, scans: 0, scan_tunes: 0, archived: 0 }, 'Lists 3 · Links 1,200'],
+    [
+      { lists: 0, links: 4, scans: 86, scan_tunes: 41, archived: 2 },
+      'Links 4 · 86 scans across 41 tunes · 2 archived tunes, not counted above',
+    ],
+    [{ lists: 0, links: 0, scans: 0, scan_tunes: 0, archived: 0 }, ''],
+  ])('lists only the nonzero counts: %o', (counts, line) => {
+    expect(catalogCountsLine(counts)).toBe(line)
   })
 })
 
-describe('valueLabel and showAllLabel', () => {
-  it('count in tunes and group thousands', () => {
+describe('valueLabel', () => {
+  it('counts in tunes and groups thousands', () => {
     expect(valueLabel('Irish', 1)).toBe('Irish, 1 tune')
     expect(valueLabel('Reel', 1200)).toBe('Reel, 1,200 tunes')
-    expect(showAllLabel(12)).toBe('Show all 12')
-    expect(showAllLabel(1200)).toBe('Show all 1,200')
-  })
-})
-
-describe('dayDetail', () => {
-  const day: Day = {
-    date: '2026-03-14',
-    music_ms: 0,
-    plays: 12,
-    practice_sessions: 2,
-    scan_views: 3,
-    tunes_added: 3,
-    recordings: 0,
-    status_changes: 0,
-    level: 2,
-  }
-
-  it('puts scans viewed after practice sessions and before tunes added', () => {
-    expect(dayDetail(day, '2026-10-04')).toBe(
-      'Mar 14 · 12 plays · 2 practice sessions · 3 scans viewed · 3 tunes added',
-    )
-  })
-
-  it('reads one scan viewed in the singular and leaves out a day without any', () => {
-    expect(
-      dayDetail(
-        { ...day, plays: 0, practice_sessions: 0, scan_views: 1, tunes_added: 0 },
-        '2026-10-04',
-      ),
-    ).toBe('Mar 14 · 1 scan viewed')
-    expect(dayDetail({ ...day, scan_views: 0 }, '2026-10-04')).not.toContain('scan')
   })
 })
 

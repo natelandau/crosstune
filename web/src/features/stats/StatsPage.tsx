@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { CATALOG_HEADER, STATS_TITLE } from './copy'
 import type { Highlight } from './types'
 import { useStatsScreen } from './useStatsScreen'
@@ -8,21 +8,24 @@ import { usePaneTitleLine } from '../../layout/ColumnTitle'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { useFixedNow } from '../../ui/useNow'
 import { Breakdowns } from './blocks/Breakdown'
-import { Counts } from './blocks/Counts'
+import { Catalog } from './blocks/Catalog'
 import { OverTime } from './blocks/OverTime'
 import { PeriodHeader } from './blocks/PeriodHeader'
 import { StatTiles } from './blocks/StatTiles'
 import { Activity } from './blocks/Activity'
 import { Highlights } from './blocks/Highlights'
 import { WhenYouPlay } from './blocks/WhenYouPlay'
+import { MostPlayed } from './blocks/MostPlayed'
+import { PlayedWith } from './blocks/PlayedWith'
+import { Places } from './blocks/Places'
 
 const SETTINGS = destination('settings')
 
 /**
- * A look back over the catalog, as a document page. The period header, the stat tiles, Over
- * time, Highlights, Activity, and When you play follow the chosen year or All time; a card
- * shows only when the period holds something for it. Counts always show. A value that is a
- * catalog filter opens the catalog's root with only that filter set.
+ * A look back over the catalog, as a document page. Every section follows the chosen year or
+ * All time, except Catalog and the breakdowns, which describe today's catalog. A card shows only
+ * when the period holds something for it; Catalog always shows. A value that is a catalog filter
+ * opens the catalog's root with only that filter set.
  */
 export function StatsPage({ now }: { now?: Date }) {
   const { root } = useDestination()
@@ -49,6 +52,10 @@ export function StatsPage({ now }: { now?: Date }) {
   const busiestDay = periodStats?.highlights.find(
     (highlight): highlight is Extract<Highlight, { kind: 'busiest_day' }> =>
       highlight.kind === 'busiest_day',
+  )
+  const tunesById = useMemo(
+    () => new Map((view?.input.tunes ?? []).map((tune) => [tune.id, tune])),
+    [view?.input.tunes],
   )
   const titleRef = useRef<HTMLHeadingElement>(null)
   usePaneTitleLine(titleRef)
@@ -123,22 +130,28 @@ export function StatsPage({ now }: { now?: Date }) {
                   busiest={periodStats.busiest_time}
                 />
               )}
+              {periodStats.most_played.length > 0 && (
+                <MostPlayed tunes={periodStats.most_played} tunesById={tunesById} />
+              )}
+              <Catalog
+                counts={view.stats.counts}
+                onStatus={(status) => filter({ status }, CATALOG_HEADER)}
+                error={filterError(CATALOG_HEADER)}
+              />
+              <Breakdowns
+                breakdowns={view.stats.breakdowns}
+                onFilter={filter}
+                filterError={filterError}
+              />
+              {periodStats.players.length > 0 && <PlayedWith players={periodStats.players} />}
+              {periodStats.places.length > 0 && (
+                <Places
+                  key={period.kind === 'all_time' ? period.kind : period.year}
+                  places={periodStats.places}
+                />
+              )}
             </div>
           </div>
-        )}
-        {view && (
-          <>
-            <Counts
-              counts={view.stats.counts}
-              onStatus={(status) => filter({ status }, CATALOG_HEADER)}
-              error={filterError(CATALOG_HEADER)}
-            />
-            <Breakdowns
-              breakdowns={view.stats.breakdowns}
-              onFilter={filter}
-              filterError={filterError}
-            />
-          </>
         )}
       </article>
     </>
