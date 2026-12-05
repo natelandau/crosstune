@@ -33,3 +33,11 @@ export function pitchClass(value: string): number | null {
   if (note === undefined || accidental === undefined) return null
   return (note + accidental + 12) % 12
 }
+
+/** The parts of a key's colors, as the token files name them. */
+export type KeyColorPart = 'background' | 'text' | 'selected-background' | 'selected-text'
+
+/** A pitch class's color for `part` as a CSS value, so a key paints alike everywhere. */
+export function keyColor(pitch: number, part: KeyColorPart): string {
+  return `var(--key-${pitch}-${part})`
+}

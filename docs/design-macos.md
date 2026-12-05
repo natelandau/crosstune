@@ -86,8 +86,6 @@ differ. iPhone and iPad never take a rule from here.
 
 ## Settings
 
-- A Settings tab that merges or renames others maps their stored names
-  to itself.
 - Nothing pushes inside a tab, since a push puts Back among the tabs.
   Deeper screens open as a sheet.
 - Rows: `MacFormSection` cards of `MacSettingsRow`. A row that opens more

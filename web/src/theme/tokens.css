@@ -270,13 +270,42 @@
   --loop-5-dark: #7d56d8;
   --loop-5-tint-dark: rgba(125, 86, 216, 0.3);
 
-  /* The stats heatmap's four steps, from the lightest active day to the busiest: one hue, a cool
-     grey-blue, so the steps read as amounts and never as categories. Even the lightest clears
-     3:1 against the page, so a day with any activity never reads as empty. */
-  --heatmap-1: #707c93;
-  --heatmap-2: #56627a;
-  --heatmap-3: #3b465b;
-  --heatmap-4: #1f2634;
+  /* The stats heatmap's four steps, from the lightest active day to the busiest: the time-playing
+     indigo at four depths, so the steps read as amounts and never as categories. Even the lightest
+     clears 3:1 against the page, so a day with any activity never reads as empty. */
+  --heatmap-1: #7a78dc;
+  --heatmap-2: #5856d6;
+  --heatmap-3: #3f3db0;
+  --heatmap-4: #2a2980;
+
+  /* Each stats measure's mark color, 3:1 or better on a surface. Tunes learned is the known
+     status color. */
+  --stats-tunes-added: #c95a29;
+  --stats-tunes-learned: var(--status-known);
+  --stats-recordings: #c43d6e;
+  --stats-time-playing: #5856d6;
+  --stats-people: #0e7c86;
+  --stats-places: #8e44ad;
+
+  /* Each stats color thinned under a glyph or a label, such as an icon square or a selected
+     chip. Thin enough that every data color's glyph on it holds 3:1 on a surface. */
+  --stats-tunes-added-tint: color-mix(in srgb, var(--stats-tunes-added) 16%, transparent);
+  --stats-tunes-learned-tint: color-mix(in srgb, var(--stats-tunes-learned) 16%, transparent);
+  --stats-recordings-tint: color-mix(in srgb, var(--stats-recordings) 16%, transparent);
+  --stats-time-playing-tint: color-mix(in srgb, var(--stats-time-playing) 16%, transparent);
+  --stats-people-tint: color-mix(in srgb, var(--stats-people) 16%, transparent);
+  --stats-places-tint: color-mix(in srgb, var(--stats-places) 16%, transparent);
+  /* Each stats color thinned under a highlight card. */
+  --stats-tunes-added-card-tint: color-mix(in srgb, var(--stats-tunes-added) 15%, transparent);
+  --stats-tunes-learned-card-tint: color-mix(in srgb, var(--stats-tunes-learned) 15%, transparent);
+  --stats-recordings-card-tint: color-mix(in srgb, var(--stats-recordings) 15%, transparent);
+  --stats-time-playing-card-tint: color-mix(in srgb, var(--stats-time-playing) 15%, transparent);
+  --stats-people-card-tint: color-mix(in srgb, var(--stats-people) 15%, transparent);
+  --stats-places-card-tint: color-mix(in srgb, var(--stats-places) 15%, transparent);
+  /* A sparkline's area under its line. */
+  --stats-area-opacity: 0.18;
+  /* An Over time bar while another bar is shown. */
+  --stats-bar-dimmed-opacity: 0.3;
 }
 
 :root[data-scheme='dark'] {
@@ -380,10 +409,16 @@
   --loop-5-tint: var(--loop-5-tint-dark);
 
   /* Brighter with activity on a dark page, the reverse of the light steps. */
-  --heatmap-1: #7f8ba2;
-  --heatmap-2: #a0abbf;
-  --heatmap-3: #c2c9d7;
-  --heatmap-4: #e4e8ef;
+  --heatmap-1: #7f7de0;
+  --heatmap-2: #9593f0;
+  --heatmap-3: #adabf7;
+  --heatmap-4: #cfcefb;
+
+  --stats-tunes-added: #f08a5d;
+  --stats-recordings: #f07aa0;
+  --stats-time-playing: #a09ef7;
+  --stats-people: #4cc9d3;
+  --stats-places: #c995e6;
 }
 
 @theme inline {

@@ -36,13 +36,10 @@ Decide any case the rules below do not name.
   zones, and words everywhere.
 - Each kind of control has one place, set by the zone table under Shell
   and placement.
-- Chrome uses neutral roles. Color comes only from music data (keys,
-  status, loops) and the one accent.
+- Chrome uses neutral roles.
 - An item is a document, not a form. Read on a page, edit one attribute
   in place, edit many in a sheet.
 - Layout follows the width of the column it sits in, never the device.
-- Shows past practice. Never prompts more use: no streaks, points, or
-  badges.
 
 ## Words
 
@@ -71,7 +68,7 @@ Decide any case the rules below do not name.
 - Relative date carries its verb: "Edited today", "Edited Mar 4". Year only
   when not the current one.
 - Same field, same label on every screen and platform.
-- File sizes truncate, never round. Durations `m:ss`.
+- File sizes truncate, never round.
 - Signed number: true minus (`U+2212`), with the sign in a fixed-width
   slot so the digits do not shift.
 - Row title: the most specific name. Drop what the heading above already
@@ -84,11 +81,11 @@ files, never here.
 
 ### The system
 
-| Tier       | Holds                                          | Named by                                           |
-| ---------- | ---------------------------------------------- | -------------------------------------------------- |
-| Primitive  | Raw values                                     | Hue and step: `blue-700`, `warm-gray-50`           |
-| Role       | What a component paints with                   | Job: `page-background`, `text-secondary`, `accent` |
-| Data color | Keys, loops, the heatmap, the tuner, waveforms | What it draws, defined from a role or primitive    |
+| Tier       | Holds                                                          | Named by                                           |
+| ---------- | -------------------------------------------------------------- | -------------------------------------------------- |
+| Primitive  | Raw values                                                     | Hue and step: `blue-700`, `warm-gray-50`           |
+| Role       | What a component paints with                                   | Job: `page-background`, `text-secondary`, `accent` |
+| Data color | Keys, loops, the heatmap, stats measures, the tuner, waveforms | What it draws, defined from a role or primitive    |
 
 - No hue in a role name, so a role can point at any hue without a
   rename.
@@ -105,39 +102,39 @@ files, never here.
 
 ### Roles
 
-| Role                                                                          | Job                                                                                                                                    | Never                                                       |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `page-background`                                                             | Under content, pages, lists, sheets                                                                                                    |                                                             |
-| `page-background-translucent`                                                 | A see-through page backing under a label or handle drawn over a waveform                                                               |                                                             |
-| `surface`                                                                     | The sidebar, cards, footers                                                                                                            |                                                             |
-| `surface-raised`                                                              | A control on a `surface`                                                                                                               |                                                             |
-| `field`, `field-hover`                                                        | A control on the page: inputs, chips, secondary controls; its hover                                                                    | On a `surface`, where it reads gray on gray                 |
-| `border`                                                                      | Every rule and edge                                                                                                                    |                                                             |
-| `border-strong`                                                               | Dashed outlines, slider tracks                                                                                                         |                                                             |
-| `hover-overlay`                                                               | A hover over a fill that has no hover role                                                                                             |                                                             |
-| `text-primary`                                                                | Body text and glyphs; menu items, row glyphs                                                                                           |                                                             |
-| `text-secondary`                                                              | Secondary text and glyphs, 4.5:1                                                                                                       | A system's translucent secondary                            |
-| `text-tertiary`                                                               | A glyph that cannot act, a mark for absence, an off switch's track, 3:1                                                                | Text                                                        |
-| `disabled-border`, `on-disabled`                                              | A disabled filled control: no fill, a ring, a faint label                                                                              | A fill, which reads as another filled control               |
-| `accent`                                                                      | A plain button's words, selection and chosen states, focus, switches, set filters                                                      | Charts, glyphs at rest, decoration, a fill under white text |
-| `accent-fill`, `on-accent-fill`                                               | A primary action's fill and its label                                                                                                  |                                                             |
-| `accent-track`                                                                | An on switch's track, 3:1 on every background a switch sits on and under its white thumb                                               |                                                             |
-| `tint-subtle`                                                                 | A hover on a row or plain control; the playing row                                                                                     |                                                             |
-| `tint`                                                                        | Selection, the current item, a set filter, a tinted control                                                                            |                                                             |
-| `tint-strong`                                                                 | A hover on a tint; a card that stands out, such as an offer; the strongest step an accent label can sit on                             |                                                             |
-| `tint-strongest`                                                              | A tinted control's hover                                                                                                               | An accent label                                             |
-| `on-tint`                                                                     | A label on `tint-subtle`, `tint`, or `tint-strong`                                                                                     |                                                             |
-| `inverse-surface`, `on-inverse-surface`, `inverse-accent`                     | Tooltips and a banner on the inverse surface: the other appearance's page, its text, its action                                        |                                                             |
-| `brand`, `on-brand`                                                           | The mark's T, the selected sidebar row's glyph, what marks Premium, a suggested choice's ring, the light warning fill; the label on it | Text in `brand`                                             |
-| `playhead`                                                                    | The playhead line and the dock scrubber's thumb; brand falls under 3:1 there in light                                                  | A loop or range handle                                      |
-| `brand-secondary`                                                             | The mark's C                                                                                                                           | The accent                                                  |
-| `danger`, `on-status`                                                         | Destructive actions only; the label on a danger or known fill                                                                          | A recording control                                         |
-| `warning`, `warning-fill`, `on-warning-fill`                                  | Cautionary actions only: text, a fill, its label                                                                                       |                                                             |
-| `warning-fill-strong`, `danger-fill-strong`, `on-status-strong`               | A fill under a white label the platform draws, such as an Apple swipe action                                                           |                                                             |
-| `status-known`, `status-learning`, `status-unknown`, `status-unknown-on-fill` | A tune's status, the same glyph and color everywhere it shows                                                                          |                                                             |
-| `record`, `on-record`                                                         | Recording only; its label, dark, since white falls under 4.5:1                                                                         | A destructive action                                        |
-| `tuner-background`, `on-tuner`, `on-tuner-secondary`                          | The tuner, in every appearance                                                                                                         | Any other screen                                            |
-| `tuner-close`, `tuner-in-tune`, `tuner-in-tune-background`                    | The tuner's close step, its in-tune color, and its background while in tune                                                            | Any other screen                                            |
+| Role                                                                          | Job                                                                                                                                    | Never                                               |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `page-background`                                                             | Under content, pages, lists, sheets                                                                                                    |                                                     |
+| `page-background-translucent`                                                 | A see-through page backing under a label or handle drawn over a waveform                                                               |                                                     |
+| `surface`                                                                     | The sidebar, cards, footers                                                                                                            |                                                     |
+| `surface-raised`                                                              | A control on a `surface`                                                                                                               |                                                     |
+| `field`, `field-hover`                                                        | A control on the page: inputs, chips, secondary controls; its hover                                                                    | On a `surface`, where it reads gray on gray         |
+| `border`                                                                      | Every rule and edge                                                                                                                    |                                                     |
+| `border-strong`                                                               | Dashed outlines, slider tracks                                                                                                         |                                                     |
+| `hover-overlay`                                                               | A hover over a fill that has no hover role                                                                                             |                                                     |
+| `text-primary`                                                                | Body text and glyphs; menu items, row glyphs                                                                                           |                                                     |
+| `text-secondary`                                                              | Secondary text and glyphs, 4.5:1                                                                                                       | A system's translucent secondary                    |
+| `text-tertiary`                                                               | A glyph that cannot act, a mark for absence, an off switch's track, a chart's comparison mark, 3:1                                     | Text                                                |
+| `disabled-border`, `on-disabled`                                              | A disabled filled control: no fill, a ring, a faint label                                                                              | A fill, which reads as another filled control       |
+| `accent`                                                                      | A plain button's words, selection and chosen states, focus, switches, set filters                                                      | Glyphs at rest, decoration, a fill under white text |
+| `accent-fill`, `on-accent-fill`                                               | A primary action's fill and its label                                                                                                  |                                                     |
+| `accent-track`                                                                | An on switch's track, 3:1 on every background a switch sits on and under its white thumb                                               |                                                     |
+| `tint-subtle`                                                                 | A hover on a row or plain control; the playing row                                                                                     |                                                     |
+| `tint`                                                                        | Selection, the current item, a set filter, a tinted control                                                                            |                                                     |
+| `tint-strong`                                                                 | A hover on a tint; a card that stands out, such as an offer; the strongest step an accent label can sit on                             |                                                     |
+| `tint-strongest`                                                              | A tinted control's hover                                                                                                               | An accent label                                     |
+| `on-tint`                                                                     | A label on `tint-subtle`, `tint`, or `tint-strong`                                                                                     |                                                     |
+| `inverse-surface`, `on-inverse-surface`, `inverse-accent`                     | Tooltips and a banner on the inverse surface: the other appearance's page, its text, its action                                        |                                                     |
+| `brand`, `on-brand`                                                           | The mark's T, the selected sidebar row's glyph, what marks Premium, a suggested choice's ring, the light warning fill; the label on it | Text in `brand`                                     |
+| `playhead`                                                                    | The playhead line and the dock scrubber's thumb; brand falls under 3:1 there in light                                                  | A loop or range handle                              |
+| `brand-secondary`                                                             | The mark's C                                                                                                                           | The accent                                          |
+| `danger`, `on-status`                                                         | Destructive actions only; the label on a danger or known fill                                                                          | A recording control                                 |
+| `warning`, `warning-fill`, `on-warning-fill`                                  | Cautionary actions only: text, a fill, its label                                                                                       |                                                     |
+| `warning-fill-strong`, `danger-fill-strong`, `on-status-strong`               | A fill under a white label the platform draws, such as an Apple swipe action                                                           |                                                     |
+| `status-known`, `status-learning`, `status-unknown`, `status-unknown-on-fill` | A tune's status, the same glyph and color everywhere it shows                                                                          |                                                     |
+| `record`, `on-record`                                                         | Recording only; its label, dark, since white falls under 4.5:1                                                                         | A destructive action                                |
+| `tuner-background`, `on-tuner`, `on-tuner-secondary`                          | The tuner, in every appearance                                                                                                         | Any other screen                                    |
+| `tuner-close`, `tuner-in-tune`, `tuner-in-tune-background`                    | The tuner's close step, its in-tune color, and its background while in tune                                                            | Any other screen                                    |
 
 A role only one platform has is on that platform's page.
 
@@ -148,9 +145,8 @@ A role only one platform has is on that platform's page.
 - Never color alone: a state shown in color also shows in shape or
   words. A glyph keeps its own color on a selected row, because the
   color is its meaning.
-- Status, key, loop, and heatmap colors are identical on every
-  platform. A range handle takes the color of the range it bounds.
-  Charts draw in text tones.
+- Status, key, loop, heatmap, and stats measure colors are identical on
+  every platform.
 
 ### Changing the system
 
@@ -186,18 +182,15 @@ A role only one platform has is on that platform's page.
 
 ## Shell and placement
 
-| Zone            | Holds                                                                                                                | Never holds            |
-| --------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Title           | What the screen shows                                                                                                | Actions, filters       |
-| Toolbar         | Main action first (Add), then one More menu                                                                          | Sort, view options     |
-| Under the title | Action button row, or search field then filter row                                                                   | Add, More menu         |
-| List header     | Count leading, sort trailing, directly above the rows. Beside the count, at most one note on where the rows are kept | Anything else          |
-| App-wide        | Tabs, Record, now playing, selection bar                                                                             | A screen's own actions |
+| Zone            | Holds                                                 | Never holds            |
+| --------------- | ----------------------------------------------------- | ---------------------- |
+| Title           | What the screen shows                                 | Actions, filters       |
+| Toolbar         | Main action first (Add), then one More menu           | Sort, view options     |
+| Under the title | Action button row, or search field then filter row    | Add, More menu         |
+| List header     | Count leading, sort trailing, directly above the rows | Anything else          |
+| App-wide        | Tabs, Record, now playing, selection bar              | A screen's own actions |
 
-- At most two toolbar buttons. Select is never one.
 - A section's button sits trailing on that section's heading.
-- Screen-wide actions (Edit, Delete) go in the More menu, never on the
-  page.
 - A control sits over the pane it acts on.
 - A column's title is the first line of its content, below any pinned
   bar, and scrolls with it.
@@ -208,7 +201,7 @@ A role only one platform has is on that platform's page.
 - App-wide controls (Record, sheet-opening commands) are disabled behind
   every sheet, dialog, and file picker, and while a screen is selecting.
 - One action reached from several places opens one component, over the
-  current screen. Finishing returns the musician where they were.
+  current screen. Finishing returns the user where they were.
 
 ## Errors and states
 
@@ -227,15 +220,10 @@ A role only one platform has is on that platform's page.
 ## Lists
 
 - At most three visible actions on a row. The rest in its menu.
-- An action that leaves the app is menu-only, never a swipe action.
 - A row shown outside its parent's group adds a line naming the parent,
   which opens it.
-- A field that holds a value always shows, even where a setting would hide
-  it, so data never becomes unreachable.
 - A search field is named for what it searches, and its placeholder
   repeats it.
-- Search matches stored names, never text composed for display. Ignores
-  case and accents.
 - Every place that chooses a tune from the catalog draws the one shared
   tune picker. Only single or multiple selection, and actions on the
   current choice, differ.
@@ -253,23 +241,18 @@ A role only one platform has is on that platform's page.
 
 ## Selection
 
-- Enter from Select in the More menu or a row's menu. Exit by the exit
-  control, Escape, leaving the screen, or finishing an action.
+- Enter from Select in the More menu or a row's menu or a long press. Exit
+  by the exit control, Escape, leaving the screen, or finishing an action.
 - Holds only visible items. An item hidden by search or a filter leaves
   the selection.
 - A click or tap anywhere on a row toggles it, as its checkbox does.
   Shift-click selects every row from the last one clicked.
 - Every bulk action applies at once, ends the mode, and toasts with Undo.
-  No confirmation, because it gets clicked through. Exceptions: a delete
-  that cannot come back confirms instead, and an export runs in its own
-  sheet and ends the mode when the platform takes the file.
 - Bulk edit is the item's form over many items. Each field shows the
   shared value or `Mixed`, and only touched fields write.
 
 ## Forms
 
-- Every form is a sheet over the current screen. No form route, no save
-  bar.
 - An in-place editor saves on every dismissal. Only Escape cancels.
 - Every control has a visible label. An accessibility-only name is not a
   label.
@@ -299,9 +282,8 @@ A role only one platform has is on that platform's page.
   deleting the extra items is opt-in, never the default action or the
   default button. The action that deletes them names them and their
   count.
-- Toast: only for Undo, for an outcome that arrives after the musician
-  left the screen, or for an action that filled the last place on the
-  plan, with a button to the Plan sheet. One at a time, above the bottom
+- Toast: only for Undo, or for an outcome that arrives after the
+  musician left the screen. One at a time, above the bottom
   chrome. A platform page can replace it with system undo or a banner.
 - A gated control stays in place and answers a tap with the Plan sheet.
   A menu item the plan blocks is hidden.
@@ -318,12 +300,10 @@ A role only one platform has is on that platform's page.
   A button shows only when it can act now, and is never disabled.
 - Attributes: the same attributes in the same order on every item, so
   nothing moves between items.
-- Charts: the simplest one that shows the point. Every mark carries its
-  value as text.
 
 ## Motion
 
-- Shows where a thing came from and went. Never decoration.
-- Nothing moves on its own except to show something live: recording,
-  playback, or a transfer in progress.
+- Motion wherever a well-made native app uses it: feedback on an action,
+  transitions between screens and states, and content appearing, such as
+  a chart drawing in.
 - Reduced motion: cross-fade or instant.

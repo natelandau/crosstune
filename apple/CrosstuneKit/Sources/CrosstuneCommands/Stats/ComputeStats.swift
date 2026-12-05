@@ -5,38 +5,22 @@ import Foundation
 // A port of web/src/features/stats. Both clients must return the same `Stats` for every case in
 // fixtures/stats, so each rule and tie-break here mirrors the web module.
 
-private let minVisibleDays = 7
 private let maxOnThisDay = 3
-private let heatmapWeeks = 52
 // Under a minute recorded, no comparison reads as more than a joke.
 private let minEquivalenceMs = 60_000
 
-/// Everything the stats page shows, from the rows on the device.
+/// The catalog stats every period shares, from the rows on the device.
 public func computeStats(_ input: StatsInput) -> Stats {
-    let zone = TimeZone(identifier: input.timeZone) ?? .gmt
     let entries = catalogEntries(input)
     let current = entries.filter { !isSet($0.userTune.archivedAt) }
-    let recordings = input.recordings.filter { !isSet($0.deletedAt) }
-    let totalMs = recordings.reduce(0) { $0 + trimmedLength($1) }
     return Stats(
         counts: counts(input, entries: entries, current: current),
-        recorded: Stats.Recorded(count: recordings.count, totalMs: totalMs),
-        equivalence: totalMs < minEquivalenceMs
-            ? nil : equivalence(totalMs: totalMs, today: input.today, current: current, recordings: recordings),
-        months: months(
-            today: input.today,
-            tunesAdded: entries.compactMap { localDate($0.userTune.createdAt, in: zone) },
-            recorded: recordings.compactMap { localDate($0.recordedAt, in: zone) }
-        ),
-        heatmap: heatmap(input, zone: zone, entries: entries, recordings: recordings),
-        onThisDay: onThisDay(input, zone: zone, entries: entries, recordings: recordings),
-        breakdowns: breakdowns(current, instruments: input.instruments),
-        rarities: rarities(current, instruments: input.instruments)
+        breakdowns: breakdowns(current, instruments: input.instruments)
     )
 }
 
 /// A recording's length between its trim points, or zero before its duration is known.
-private func trimmedLength(_ recording: StatsInput.Recording) -> Int {
+func trimmedLength(_ recording: StatsInput.Recording) -> Int {
     let end = recording.trimEndMs ?? recording.durationMs ?? 0
     return max(0, end - recording.trimStartMs)
 }
@@ -44,7 +28,7 @@ private func trimmedLength(_ recording: StatsInput.Recording) -> Int {
 // MARK: - Catalog
 
 /// Every user-tune not deleted, with its tune when that is not deleted either.
-private func catalogEntries(_ input: StatsInput) -> [StatsEntry] {
+func catalogEntries(_ input: StatsInput) -> [StatsEntry] {
     var tuneByID: [TextKey: StatsInput.Tune] = [:]
     for tune in input.tunes where !isSet(tune.deletedAt) { tuneByID[TextKey(tune.id)] = tune }
     return input.userTunes.compactMap { userTune in
@@ -57,6 +41,7 @@ private func counts(_ input: StatsInput, entries: [StatsEntry], current: [StatsE
     func withStatus(_ status: String) -> Int { current.count { $0.userTune.status == status } }
     let currentTunes = Set(current.map { TextKey($0.tune.id) })
     let scans = input.scans.filter { !isSet($0.deletedAt) && currentTunes.contains(TextKey($0.tuneID)) }
+    let recordings = input.recordings.filter { !isSet($0.deletedAt) }
     return Stats.Counts(
         known: withStatus("known"),
         learning: withStatus("learning"),
@@ -64,10 +49,11 @@ private func counts(_ input: StatsInput, entries: [StatsEntry], current: [StatsE
         tunes: current.count,
         archived: entries.count - current.count,
         lists: input.lists.count { !isSet($0.deletedAt) },
-        recordings: input.recordings.count { !isSet($0.deletedAt) },
+        recordings: recordings.count,
         links: input.recordingLinks.count { !isSet($0.deletedAt) },
         scans: scans.count,
-        scanTunes: Set(scans.map { TextKey($0.tuneID) }).count
+        scanTunes: Set(scans.map { TextKey($0.tuneID) }).count,
+        recordedMs: recordings.reduce(0) { $0 + trimmedLength($1) }
     )
 }
 
@@ -101,10 +87,12 @@ private func mostRecordedTune(
     return (top.tune.id, median(lengths[TextKey(top.tune.id)]!.sorted()))
 }
 
-/// One comparison per day: the date picks among the entries the total fits.
-private func equivalence(
+/// The comparison under a recorded total, one per day: the date picks among the entries the total
+/// fits. `current` is today's non-archived catalog, which names the `tune` entry's tune.
+func equivalence(
     totalMs: Int, today: String, current: [StatsEntry], recordings: [StatsInput.Recording]
 ) -> Stats.Equivalence? {
+    guard totalMs >= minEquivalenceMs else { return nil }
     let tune = mostRecordedTune(current: current, recordings: recordings)
     let candidates = equivalences.filter {
         totalMs >= $0.minMs && totalMs <= $0.maxMs && ($0.id != .tune || tune != nil)
@@ -116,121 +104,18 @@ private func equivalence(
     return Stats.Equivalence(id: pick.id, n: n, tuneID: pick.id == .tune ? tune!.tuneID : nil)
 }
 
-// MARK: - Months
+// MARK: - Activity levels
 
-private func months(today: String, tunesAdded: [String], recorded: [String]) -> Stats.Months {
-    let thisMonth = String(today.prefix(7))
-    func tally(_ dates: [String]) -> [String: Int] {
-        var byMonth: [String: Int] = [:]
-        for date in dates { byMonth[String(date.prefix(7)), default: 0] += 1 }
-        return byMonth
+/// Four steps by quartile of the musician's own weighted days: `q(p)` is the nearest-rank value,
+/// `v[ceil(p * n) - 1]` of the ascending weights above 0. Returns the level of a weight; a weight
+/// of 0 is level 0, and a caller lifts an active day with no weight to level 1.
+func quartileLevels(_ weights: [Int]) -> (Int) -> Int {
+    let sorted = weights.filter { $0 > 0 }.sorted()
+    func q(_ p: Double) -> Int { sorted[Int((p * Double(sorted.count)).rounded(.up)) - 1] }
+    return { weight in
+        guard weight > 0 else { return 0 }
+        return weight <= q(0.25) ? 1 : weight <= q(0.5) ? 2 : weight <= q(0.75) ? 3 : 4
     }
-    let tunes = tally(tunesAdded)
-    let recordings = tally(recorded)
-    func row(_ month: String) -> Stats.Month {
-        Stats.Month(month: month, tunesAdded: tunes[month] ?? 0, recordings: recordings[month] ?? 0)
-    }
-    let last12 = monthsBetween(addMonths(thisMonth, -11), thisMonth).map(row)
-    let first = (Array(tunes.keys) + Array(recordings.keys))
-        .filter { !precedes(thisMonth, $0) }
-        .min(by: precedes)
-    return Stats.Months(
-        last12: last12,
-        allTime: first.map { monthsBetween($0, thisMonth).map(row) } ?? [],
-        hasAllTime: first.map { precedes($0, last12[0].month) } ?? false
-    )
-}
-
-// MARK: - Heatmap
-
-private func emptyDay(_ date: String) -> Stats.Day {
-    Stats.Day(
-        date: date, musicMs: 0, plays: 0, practiceSessions: 0, scanViews: 0, tunesAdded: 0, recordings: 0,
-        statusChanges: 0, level: 0)
-}
-
-/// Four steps by quartile of the musician's own days with music: `q(p)` is the nearest-rank
-/// value, `v[ceil(p * n) - 1]` of the ascending lengths. A day active with no music is level 1.
-private func assignLevels(_ days: inout [Stats.Day]) {
-    let lengths = days.map(\.musicMs).filter { $0 > 0 }.sorted()
-    func q(_ p: Double) -> Int { lengths[Int((p * Double(lengths.count)).rounded(.up)) - 1] }
-    for index in days.indices {
-        let day = days[index]
-        let active =
-            day.plays > 0 || day.practiceSessions > 0 || day.scanViews > 0 || day.tunesAdded > 0
-            || day.recordings > 0 || day.statusChanges > 0
-        days[index].level =
-            if day.musicMs > 0 {
-                day.musicMs <= q(0.25) ? 1 : day.musicMs <= q(0.5) ? 2 : day.musicMs <= q(0.75) ? 3 : 4
-            } else {
-                active ? 1 : 0
-            }
-    }
-}
-
-/// The first day the heatmap shows: the Sunday `heatmapWeeks` weeks before the week of `today`.
-private func heatmapStartDay(_ today: PlainDate) -> Int {
-    today.daysSinceEpoch - today.weekday - heatmapWeeks * 7
-}
-
-/// The instants whose local date can fall on the heatmap for `today`, as `YYYY-MM-DD` bounds
-/// from `from` up to but not including `to`. Each bound is padded by two days, more than any
-/// zone's offset, so a reader can drop the history rows outside them before the stats run.
-public func heatmapInstantBounds(today: String) -> (from: String, to: String)? {
-    guard let today = PlainDate(today) else { return nil }
-    return (
-        PlainDate(daysSinceEpoch: heatmapStartDay(today) - 2).text,
-        PlainDate(daysSinceEpoch: today.daysSinceEpoch + 2).text
-    )
-}
-
-private func heatmap(
-    _ input: StatsInput, zone: TimeZone, entries: [StatsEntry], recordings: [StatsInput.Recording]
-) -> Stats.Heatmap {
-    guard let today = PlainDate(input.today) else {
-        return Stats.Heatmap(visible: false, start: input.today, days: [])
-    }
-    let startDay = heatmapStartDay(today)
-    var days = (startDay...today.daysSinceEpoch).map { emptyDay(PlainDate(daysSinceEpoch: $0).text) }
-    func index(_ instant: String) -> Int? {
-        guard let date = localPlainDate(instant, in: zone) else { return nil }
-        let offset = date.daysSinceEpoch - startDay
-        return days.indices.contains(offset) ? offset : nil
-    }
-    for play in input.playEvents {
-        guard let i = index(play.startedAt) else { continue }
-        days[i].plays += 1
-        days[i].musicMs += play.listenedMs
-    }
-    for session in input.practiceSessions {
-        guard let i = index(session.startedAt) else { continue }
-        days[i].practiceSessions += 1
-        days[i].musicMs += session.durationMs
-    }
-    for view in input.scanViews {
-        guard let i = index(view.startedAt) else { continue }
-        days[i].scanViews += 1
-    }
-    for recording in recordings {
-        guard let i = index(recording.recordedAt) else { continue }
-        days[i].recordings += 1
-        days[i].musicMs += trimmedLength(recording)
-    }
-    for entry in entries {
-        guard let i = index(entry.userTune.createdAt) else { continue }
-        days[i].tunesAdded += 1
-    }
-    // A user-tune's first row records its creation, already counted as a tune added.
-    for change in input.statusChanges where isSet(change.fromStatus) {
-        guard let i = index(change.changedAt) else { continue }
-        days[i].statusChanges += 1
-    }
-    assignLevels(&days)
-    return Stats.Heatmap(
-        visible: days.count { $0.level > 0 } >= minVisibleDays,
-        start: PlainDate(daysSinceEpoch: startDay).text,
-        days: days
-    )
 }
 
 // MARK: - On this day
@@ -246,8 +131,9 @@ private func earliest<Row>(
     }
 }
 
-private func onThisDay(
-    _ input: StatsInput, zone: TimeZone, entries: [StatsEntry], recordings: [StatsInput.Recording]
+/// The anniversaries of today, from every catalog entry, archived ones included, and live recordings.
+func onThisDay(
+    _ input: StatsInput, calendar: Calendar, entries: [StatsEntry], recordings: [StatsInput.Recording]
 ) -> [Stats.OnThisDay] {
     guard let today = PlainDate(input.today) else { return [] }
     func yearsAgo(_ date: String) -> Int? {
@@ -268,7 +154,7 @@ private func onThisDay(
         add(
             index == firstTune ? .firstTune : .tuneAdded,
             entry.tune.id,
-            localDate(entry.userTune.createdAt, in: zone)
+            localDate(entry.userTune.createdAt, in: calendar)
         )
         if let learnedOn = present(entry.userTune.learnedOn) { add(.learned, entry.tune.id, learnedOn) }
     }
@@ -276,7 +162,7 @@ private func onThisDay(
         add(
             index == firstRecording ? .firstRecording : .recording,
             recording.id,
-            localDate(recording.recordedAt, in: zone)
+            localDate(recording.recordedAt, in: calendar)
         )
     }
     func isFirst(_ line: Stats.OnThisDay) -> Int { line.kind == .firstTune || line.kind == .firstRecording ? 0 : 1 }

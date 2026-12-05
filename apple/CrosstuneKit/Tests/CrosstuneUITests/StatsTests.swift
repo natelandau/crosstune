@@ -118,7 +118,7 @@ private func loaded(
     _ store: CrosstuneStore, engine: SyncEngine? = nil, sourceLocation: SourceLocation = #_sourceLocation
 ) async throws -> StatsModel {
     let model = StatsModel(store: store, engine: engine, now: opened, timeZone: utc)
-    try await eventually(sourceLocation: sourceLocation) { model.view != nil }
+    try await eventually(sourceLocation: sourceLocation) { model.view != nil && model.periodStats != nil }
     return model
 }
 
@@ -185,17 +185,16 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.record(ScanView(tuneID: "t1", context: "tune", startedAt: noon, viewedMs: 4_000))
         }
         let model = try await loaded(store)
-        let day = try #require(model.stats?.heatmap.days.first { $0.date == "2026-09-25" })
+        let day = try #require(model.periodStats?.activity.days.first { $0.date == "2026-09-25" })
         #expect(day.scanViews == 1)
-        #expect(StatsCopy.dayDetail(day, today: "2026-10-04").contains("1 scan viewed"))
+        #expect(StatsCopy.activityDayDetail(day, today: "2026-10-04").contains("1 scan viewed"))
     }
 
-    @Test func emptyCatalogShowsCountsAndRecordedOnly() async throws {
+    @Test func anEmptyCatalogShowsOnlyTheCatalogCard() async throws {
         let root = TemporaryRoot()
         let model = try await loaded(try root.open())
         let view = try #require(model.view)
-        #expect(StatsBlock.blocks(view.stats).map(\.header) == [StatsCopy.countsHeader, StatsCopy.recordedHeader])
-        #expect(StatsCopy.recordedLine(recordings: view.stats.recorded.count, ms: 0) == "0 recordings · 0 min")
+        #expect(StatsSection.shown(try #require(model.periodStats), catalog: view.stats) == [.catalog])
     }
 
     @Test func unusedAttributeHasNoSection() async throws {
@@ -203,13 +202,8 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let store = try root.open()
         try await store.write { try addTune($0, "t1", "Sally Ann", key: "D", modes: ["major"]) }
         let model = try await loaded(store)
-        let headers = StatsBlock.blocks(try #require(model.view).stats).map(\.header)
-        #expect(
-            headers == [
-                StatsCopy.countsHeader, StatsCopy.recordedHeader, StatsCopy.monthsHeader, CatalogFacet.key.label,
-            ])
-        #expect(headers.contains(CatalogFacet.tuneType.label) == false)
-        #expect(headers.contains(CatalogFacet.genre.label) == false)
+        let sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        #expect(sections == [.catalog, .keys])
     }
 
     @Test func valueRowsCarryTheirFacets() async throws {
@@ -219,11 +213,12 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try addTune($0, "t1", "Sally Ann", composer: "Ed Haley", timeSignature: "3/4", learnedFrom: "Kevin")
         }
         let model = try await loaded(store)
-        let facets = StatsBlock.blocks(try #require(model.view).stats).compactMap { block -> CatalogFacet? in
-            if case .values(_, let facet) = block { facet } else { nil }
+        let sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        let facets = sections.compactMap { section -> CatalogFacet? in
+            if case .breakdown(let facet) = section { facet } else { nil }
         }
         #expect(facets == [.timeSignature, .composer, .learnedFrom])
-        #expect(StatsLink.value("3/4", facet: .timeSignature) == [.timeSignature: "3/4"])
+        #expect(StatsLink.value("Ed Haley", facet: .composer) == [.composer: "Ed Haley"])
     }
 
     @Test func statsRenderOfflineFromLocalRows() async throws {
@@ -271,6 +266,11 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         try await eventually { !catalog.isSavingFilters }
         stored = CatalogFilters(stored: try await store.meta(.catalogFilters, as: JSONValue.self))
         #expect(stored == CatalogFilters(facets: [.key: "E", .mode: "dorian"]))
+
+        open(status: "learning")
+        try await eventually { !catalog.isSavingFilters }
+        stored = CatalogFilters(stored: try await store.meta(.catalogFilters, as: JSONValue.self))
+        #expect(stored == CatalogFilters(status: "learning"))
     }
 
     @Test func splitViewOpensTheCatalogRow() {
@@ -280,57 +280,107 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(place.sidebar == .catalog)
     }
 
-    @Test func breakdownShowsTopEightThenShowAll() {
-        func values(_ n: Int) -> [Stats.Value] { (0..<n).map { Stats.Value(value: "v\($0)", count: n - $0) } }
+    @Test func showAllRevealsEveryRowAndShowLessCollapses() {
+        let twelve = Array(0..<12)
 
-        let twelve = StatsBreakdown.visible(values(12), expanded: false)
-        #expect(twelve.shown.count == 8)
-        #expect(twelve.hidden == 4)
-        #expect(twelve.shown.map(\.value) == values(8).map(\.value))
+        let collapsed = StatsBreakdown.visible(twelve, expanded: false)
+        #expect(collapsed.shown == Array(0..<6))
+        #expect(collapsed.expands)
 
-        let opened = StatsBreakdown.visible(values(12), expanded: true)
-        #expect(opened.shown.count == 12)
-        #expect(opened.hidden == 0)
+        let opened = StatsBreakdown.visible(twelve, expanded: true)
+        #expect(opened.shown == twelve)
+        #expect(opened.expands)
 
-        let eight = StatsBreakdown.visible(values(8), expanded: false)
-        #expect(eight.shown.count == 8)
-        #expect(eight.hidden == 0)
+        let six = StatsBreakdown.visible(Array(0..<6), expanded: false)
+        #expect(six.shown == Array(0..<6))
+        #expect(six.expands == false)
+    }
+
+    @Test(arguments: [(CGFloat(0), 1), (488, 1), (655, 1), (656, 2), (1_000, 2)])
+    func cardsSitInTwoColumnsOnlyWhereBothFit(width: CGFloat, columns: Int) {
+        #expect(StatsDocument.columnCount(width: width, minimumColumnWidth: 320, spacing: 16) == columns)
     }
 
     @Test func shareBarIsCountOverMaxWithinZeroToOne() {
-        #expect(ShareBarRow.share(count: 5, max: 10) == 0.5)
-        #expect(ShareBarRow.share(count: 12, max: 10) == 1)
-        #expect(ShareBarRow.share(count: -1, max: 10) == 0)
-        #expect(ShareBarRow.share(count: 3, max: 0) == 0)
+        #expect(RankedRow<EmptyView>.share(count: 5, max: 10) == 0.5)
+        #expect(RankedRow<EmptyView>.share(count: 12, max: 10) == 1)
+        #expect(RankedRow<EmptyView>.share(count: -1, max: 10) == 0)
+        #expect(RankedRow<EmptyView>.share(count: 3, max: 0) == 0)
     }
 
-    @Test func countsLineJoinsListsRecordingsLinksAndScans() {
-        func counts(scans: Int) -> Stats.Counts {
+    @Test func catalogLineListsOnlyNonzeroCounts() {
+        func counts(lists: Int, links: Int, scans: Int, archived: Int) -> Stats.Counts {
             Stats.Counts(
-                known: 0, learning: 0, wantToLearn: 0, tunes: 0, archived: 0, lists: 2, recordings: 6, links: 3,
-                scans: scans, scanTunes: 1)
+                known: 0, learning: 0, wantToLearn: 0, tunes: 0, archived: archived, lists: lists, recordings: 6,
+                links: links, scans: scans, scanTunes: 1, recordedMs: 0)
         }
-        #expect(StatsDocument.countsLine(counts(scans: 0)) == "Lists 2 · Recordings 6 · Links 3")
+        #expect(StatsCopy.catalogCountsLine(counts(lists: 0, links: 0, scans: 0, archived: 0)) == nil)
+        #expect(StatsCopy.catalogCountsLine(counts(lists: 2, links: 0, scans: 0, archived: 0)) == "Lists 2")
         #expect(
-            StatsDocument.countsLine(counts(scans: 4))
-                == "Lists 2 · Recordings 6 · Links 3 · \(StatsCopy.scansLine(scans: 4, tunes: 1))")
+            StatsCopy.catalogCountsLine(counts(lists: 2, links: 3, scans: 4, archived: 1))
+                == "Lists 2 · Links 3 · \(StatsCopy.scansLine(scans: 4, tunes: 1)) · \(StatsCopy.archivedLine(1))")
     }
 
-    @Test func showAllNamesTheTotal() {
-        #expect(StatsCopy.showAll(12) == "Show all 12")
+    @Test func aKeyRowCountsEveryTuneInTheKey() {
+        let rows = KeyRanking.rows([
+            Stats.KeyRow(
+                key: "D", count: 5, modes: [.init(value: "major", count: 3), .init(value: "dorian", count: 1)])
+        ])
+        #expect(rows.first { $0.mode == nil }?.count == 5)
     }
 
-    @Test func dayDetailNamesOnlyNonzeroParts() {
-        let day = Stats.Day(
-            date: "2026-03-14", musicMs: 1, plays: 12, practiceSessions: 2, scanViews: 0, tunesAdded: 3,
-            recordings: 0, statusChanges: 0, level: 2)
+    @Test func aModeRowCountsItsTunesWhichAlsoCountInTheKey() {
+        let rows = KeyRanking.rows([
+            Stats.KeyRow(key: "D", count: 3, modes: [.init(value: "major", count: 3)]),
+            Stats.KeyRow(key: "A", count: 2, modes: [.init(value: "dorian", count: 2)]),
+        ])
+        #expect(rows.map(\.name) == ["D", "D major", "A", "A dorian"])
+        #expect(rows.map(\.count) == [3, 3, 2, 2])
+    }
+
+    @Test func modeOtherGetsNoRow() {
+        let rows = KeyRanking.rows([Stats.KeyRow(key: "G", count: 2, modes: [.init(value: "other", count: 2)])])
+        #expect(rows.map(\.name) == ["G"])
+        #expect(rows.map(\.count) == [2])
+    }
+
+    @Test func playedWithAndPlacesAreAbsentWhenEmpty() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann")
+            try writer.put(Recording(id: "r1", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000))
+        }
+        let model = try await loaded(store)
+        var sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        #expect(sections.contains(.playedWith) == false)
+        #expect(sections.contains(.places) == false)
+
+        try await store.write { writer in
+            try writer.put(
+                Recording(
+                    id: "r2", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000,
+                    players: "Ruth Adams", placeLat: 45.5, placeLon: -122.6))
+        }
+        try await eventually { model.periodStats?.places.isEmpty == false }
+        sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        #expect(sections.contains(.playedWith))
+        #expect(sections.contains(.places))
+    }
+
+    @Test func activityDayDetailNamesOnlyNonzeroParts() {
+        let day = PeriodStats.ActivityDay(
+            date: "2026-03-14", playingMs: 2_520_000, recordings: 1, tunesAdded: 2, statusChanges: 0, scanViews: 0,
+            weightMs: 1, level: 2)
         #expect(
-            StatsCopy.dayDetail(day, today: "2026-10-04") == "Mar 14 · 12 plays · 2 practice sessions · 3 tunes added")
-        let single = Stats.Day(
-            date: "2025-03-14", musicMs: 0, plays: 1, practiceSessions: 0, scanViews: 0, tunesAdded: 0,
-            recordings: 1, statusChanges: 1, level: 1)
+            StatsCopy.activityDayDetail(day, today: "2026-10-04")
+                == "Sat, Mar 14 · 42 min playing recordings · 1 recording made · 2 tunes added")
+        let single = PeriodStats.ActivityDay(
+            date: "2025-03-14", playingMs: 0, recordings: 0, tunesAdded: 0, statusChanges: 1, scanViews: 1,
+            weightMs: 0, level: 1)
         #expect(
-            StatsCopy.dayDetail(single, today: "2026-10-04") == "Mar 14, 2025 · 1 play · 1 recording · 1 status change")
+            StatsCopy.activityDayDetail(single, today: "2026-10-04")
+                == "Fri, Mar 14, 2025 · 1 scan viewed · 1 status change")
     }
 
     // Literal on purpose: these pin the words to web/src/features/stats/copy.ts.
@@ -343,18 +393,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(
             StatsCopy.summaryLine(tunes: 1, lists: 1, recordings: 1, scans: 1, ms: 0)
                 == "1 tune · 1 list · 1 recording · 1 scan · 0 min")
-        let day = Stats.Day(
-            date: "2026-03-14", musicMs: 0, plays: 12, practiceSessions: 2, scanViews: 3, tunesAdded: 3,
-            recordings: 0, statusChanges: 0, level: 2)
-        #expect(
-            StatsCopy.dayDetail(day, today: "2026-10-04")
-                == "Mar 14 · 12 plays · 2 practice sessions · 3 scans viewed · 3 tunes added")
-        var one = day
-        one.plays = 0
-        one.practiceSessions = 0
-        one.scanViews = 1
-        one.tunesAdded = 0
-        #expect(StatsCopy.dayDetail(one, today: "2026-10-04") == "Mar 14 · 1 scan viewed")
     }
 
     @Test func linesReadAsTheWebsDo() {
@@ -383,25 +421,46 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             StatsCopy.rarityLine(.init(attribute: .tuning, value: "AEAE", instrument: "violin", tuneID: "t"))
                 == "Your only violin tune in AEAE")
         #expect(StatsCopy.rarityLine(.init(attribute: .tuneType, value: "reel", tuneID: "t")) == "Your only reel")
-        #expect(StatsCopy.monthBarLabel("2026-10", 1_200) == "Oct 2026: 1,200")
         #expect(StatsCopy.archivedLine(1) == "1 archived tune, not counted above")
     }
 
     @Test func labelsTheWeekHoldingEachFirst() {
-        func days(from start: String, count: Int) -> [Stats.Day] {
-            let first = Timestamp(iso: "\(start)T12:00:00.000Z")!.date
-            return (0..<count).map { offset in
-                let date = first.addingTimeInterval(Double(offset) * 86_400)
-                return Stats.Day(
-                    date: localDate(Timestamp(date).iso, in: utc)!, musicMs: 0, plays: 0, practiceSessions: 0,
-                    scanViews: 0, tunesAdded: 0, recordings: 0, statusChanges: 0, level: 0)
-            }
-        }
-        #expect(StatsCopy.weekMonthLabels(days(from: "2026-08-30", count: 35)) == ["Sep", nil, nil, nil, "Oct"])
-        #expect(StatsCopy.weekMonthLabels(days(from: "2026-09-06", count: 26)) == [nil, nil, nil, "Oct"])
+        // 2026-08-30 is a Sunday, so September's 1st falls in the first week.
+        let calendar = ActivityCalendar(
+            .init(visible: true, start: "2026-08-01", end: "2026-10-04", activeDays: 0, days: []))
+        let labels = StatsCopy.weekMonthLabels(calendar)
+        #expect(labels.prefix(10) == ["Aug", nil, nil, nil, nil, "Sep", nil, nil, nil, "Oct"])
     }
 
-    @Test func everyHeatStepContrastsWithEverySurface() {
+    // Literal on purpose: these pin the words to web/src/features/stats/copy.ts.
+    @Test func periodCardWordsReadAsTheWebsDo() {
+        #expect(StatsCopy.hourLabel(0) == "12 am")
+        #expect(StatsCopy.hourLabel(12) == "12 pm")
+        #expect(StatsCopy.hourLabel(15) == "3 pm")
+        #expect(StatsCopy.hourCellDetail(weekday: 6, hour: 15, ms: 9_600_000) == "Sundays, 3 pm · 2 h 40 m")
+        #expect(StatsCopy.busiestTimeHeadline(.init(weekday: 6, part: .afternoon)) == "Sunday afternoons")
+        #expect(StatsCopy.daysWithMusic(1) == "1 day with music")
+        #expect((0..<7).map(StatsCopy.weekdayShortName) == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+        #expect(StatsCopy.dayLabel("2026-03-14", today: "2026-10-04") == "Mar 14")
+        #expect(StatsCopy.dayLabel("2025-03-14", today: "2026-10-04") == "Mar 14, 2025")
+        #expect(StatsCopy.recordedTotal(33_120_000) == "9 h 12 m recorded")
+        #expect(StatsCopy.addedMonthLine("2025-03-14") == "Added Mar 2025")
+        #expect(
+            StatsCopy.busiestDayDetail(playingMs: 11_520_000, recordings: 1, tunesAdded: 0)
+                == "3 h 12 m playing recordings")
+        #expect(
+            StatsCopy.busiestDayDetail(playingMs: 0, recordings: 1, tunesAdded: 2) == "1 recording made · 2 tunes added"
+        )
+        #expect(StatsCopy.busiestDayDetail(playingMs: 0, recordings: 0, tunesAdded: 0) == nil)
+    }
+
+    // Grouped rows and pages on iOS and macOS, with a margin past each.
+    private static let lightSurfaces: [UInt32] = [0xffffff, 0xf5f5f5, 0xf2f2f7, 0xececec, 0xe5e5ea]
+    private static let darkSurfaces: [UInt32] = [0x000000, 0x1c1c1e, 0x1e1e1e, 0x2c2c2e, 0x323232, 0x3a3a3c]
+
+    private static func packed(_ hex: String) -> UInt32 { UInt32(hex.dropFirst(), radix: 16)! }
+
+    private static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
         func luminance(_ rgb: UInt32) -> Double {
             func channel(_ shift: UInt32) -> Double {
                 let c = Double(rgb >> shift & 0xff) / 255
@@ -409,18 +468,49 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             }
             return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
         }
-        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-            let (x, y) = (luminance(a), luminance(b))
-            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-        }
-        // Grouped rows and pages on iOS and macOS, with a margin past each.
-        let lightSurfaces: [UInt32] = [0xffffff, 0xf5f5f5, 0xf2f2f7, 0xececec, 0xe5e5ea]
-        let darkSurfaces: [UInt32] = [0x000000, 0x1c1c1e, 0x1e1e1e, 0x2c2c2e, 0x323232, 0x3a3a3c]
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    @Test func everyHeatStepContrastsWithEverySurface() {
         for step in Primitive.heatmapLight {
-            for surface in lightSurfaces { #expect(contrast(step, surface) >= 3) }
+            for surface in Self.lightSurfaces { #expect(Self.contrast(step, surface) >= 3) }
         }
         for step in Primitive.heatmapDark {
-            for surface in darkSurfaces { #expect(contrast(step, surface) >= 3) }
+            for surface in Self.darkSurfaces { #expect(Self.contrast(step, surface) >= 3) }
+        }
+    }
+
+    @Test func heatmapStepsMatchTheWeb() {
+        let web: [(light: String, dark: String)] = [
+            ("#7a78dc", "#7f7de0"), ("#5856d6", "#9593f0"), ("#3f3db0", "#adabf7"), ("#2a2980", "#cfcefb"),
+        ]
+        for (index, expected) in web.enumerated() {
+            #expect(Palette.heatmapHex(index + 1, dark: false) == expected.light)
+            #expect(Palette.heatmapHex(index + 1, dark: true) == expected.dark)
+        }
+    }
+
+    @Test func statsColorsMatchTheWebAndContrastWithEverySurface() {
+        let web: [Palette.StatsColor: (light: String, dark: String)] = [
+            .tunesAdded: ("#c95a29", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
+            .recordings: ("#c43d6e", "#f07aa0"), .timePlaying: ("#5856d6", "#a09ef7"),
+            .people: ("#0e7c86", "#4cc9d3"), .places: ("#8e44ad", "#c995e6"),
+        ]
+        #expect(Set(Palette.StatsColor.allCases) == Set(web.keys))
+        let surfaces = (
+            light: Self.lightSurfaces + [Self.packed(Palette.hex(.surface, .light))],
+            dark: Self.darkSurfaces + [Self.packed(Palette.hex(.surface, .dark))]
+        )
+        for (color, expected) in web {
+            #expect(Palette.statsHex(color, dark: false) == expected.light)
+            #expect(Palette.statsHex(color, dark: true) == expected.dark)
+            for surface in surfaces.light {
+                #expect(Self.contrast(Self.packed(expected.light), surface) >= 3)
+            }
+            for surface in surfaces.dark {
+                #expect(Self.contrast(Self.packed(expected.dark), surface) >= 3)
+            }
         }
     }
 
@@ -478,22 +568,21 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             summary
                 == StatsSummary(
                     tunes: stats.counts.tunes, lists: stats.counts.lists, recordings: stats.counts.recordings,
-                    scans: stats.counts.scans, recordedMs: stats.recorded.totalMs,
+                    scans: stats.counts.scans, recordedMs: stats.counts.recordedMs,
                     byStatus: StatusBar.byStatus(stats.counts)))
+        #expect(summary.recordedMs == 85_000)
         #expect(summary.tunes == 4)
         #expect(summary.scans == 3)
-        #expect(summary.recordedMs == 85_000)
     }
 
     @Test(arguments: ["UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago", "America/New_York", "Australia/Lord_Howe"])
     func narrowReadsMatchEveryRow(_ zoneID: String) async throws {
         let zone = try #require(TimeZone(identifier: zoneID))
         let today = "2026-10-04"
-        let start = "2025-10-05"
         let root = TemporaryRoot()
         let store = try root.open()
-        // Instants on and around the heatmap's first and last days, where a zone moves a row
-        // across the edge, plus rows long before it and after today.
+        // Instants on and around today and its date a year earlier, where a zone moves a row onto
+        // or off an anniversary, plus rows long before and after today.
         let instants = [
             "2024-01-01T12:00:00.000Z", "2025-10-03T23:30:00.000Z", "2025-10-04T10:00:00.000Z",
             "2025-10-04T13:30:00.000Z", "2025-10-05T00:30:00.000Z", "2025-10-05T11:00:00.000Z",
@@ -534,8 +623,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
                 try statsFromEveryRow(db, settingsRow: settingsRow, today: today, zone: zone)
             )
         }
-        #expect(narrow.heatmap.start == start)
-        #expect(narrow.heatmap.days.contains { $0.plays > 0 })
         #expect(narrow == whole)
     }
 
@@ -543,9 +630,27 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsLink.value("Irish", facet: .genre) == [.genre: "Irish"])
         #expect(StatsLink.value("All", facet: .genre) == nil)
         #expect(StatsLink.value("None", facet: .genre) == [.genre: "None"])
+        // Time signature and learned from only read on the stats page.
+        #expect(StatsLink.value("3/4", facet: .timeSignature) == nil)
+        #expect(StatsLink.value("Kevin", facet: .learnedFrom) == nil)
         #expect(StatsLink.key("None") == nil)
         #expect(StatsLink.keyMode(key: "D", mode: "ALL") == nil)
         #expect(StatsLink.keyMode(key: "D", mode: "major") == [.key: "D", .mode: "major"])
+    }
+
+    @Test func aRecordingOpenedFromStatsReportsTheStatsSource() throws {
+        let place = ShellPlace()
+        let player = PlayerModel(audio: FakeAudio())
+        let opener = RecordingPageOpener.shell(place, player: player)
+
+        let open = try #require(StatsTarget.recording("r1").recordingOpen(with: opener))
+        open()
+
+        #expect(place.takeUnreportedOpen(of: "r1")?.source == .stats)
+        #expect(player.pageSource == .stats)
+        // A tune opens another way, and outside the shell, as in the Mac Settings window, nothing opens.
+        #expect(StatsTarget.tune("t1").recordingOpen(with: opener) == nil)
+        #expect(StatsTarget.recording("r1").recordingOpen(with: nil) == nil)
     }
 
     @Test func aCatalogTapLandsBeforeTheCatalogLoads() async throws {
@@ -562,16 +667,327 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         }
         try await eventually { catalog.results?.filters == CatalogFilters(facets: [.key: "D"]) }
     }
+
+    @Test func opensOnTheCurrentYear() async throws {
+        let root = TemporaryRoot()
+        let model = try await loaded(try root.open())
+        #expect(model.period == .year(2026))
+        #expect(model.periodStats?.period == .year(2026))
+    }
+
+    @Test func stepsThroughTheYearsWithDataAndStopsAtTheEnds() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.stepYear(1)
+        #expect(model.period == .year(2026))
+        model.stepYear(-1)
+        #expect(model.period == .year(2025))
+        try await eventually { model.periodStats?.period == .year(2025) }
+        #expect(model.periodStats?.totals.tunesAdded == 1)
+        model.stepYear(-1)
+        #expect(model.period == .year(2025))
+        #expect(!model.canStepYear(-1))
+        #expect(model.canStepYear(1))
+    }
+
+    @Test func stepsOnFromAShownYearThatLostItsData() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2024-03-14T12:00:00.000Z")!)
+            try addTune(writer, "t2", "Cluck Old Hen", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2024, 2025, 2026] }
+        model.stepYear(-1)
+        #expect(model.period == .year(2025))
+        let created = Timestamp(iso: "2025-03-14T12:00:00.000Z")!
+        try await store.write { writer in
+            try writer.put(
+                UserTune(id: "u-t2", createdAt: created, deletedAt: noon, tuneID: "t2", status: "known"))
+        }
+        try await eventually { model.overview?.years == [2024, 2026] }
+        #expect(model.canStepYear(-1))
+        #expect(model.canStepYear(1))
+        model.stepYear(-1)
+        #expect(model.period == .year(2024))
+    }
+
+    @Test(arguments: [
+        (recorded: [Int?.none, 60_000, 120_000], average: Double?.some(90_000)),
+        (recorded: [Int?.none, .none], average: Double?.none),
+    ])
+    func overTimeAverageLeavesOutPointsBeforeTracking(recorded: [Int?], average: Double?) {
+        let points = recorded.enumerated().map { index, value in
+            OverTimePoint(label: "2026-0\(index + 1)", recorded: value, previousLabel: nil, previous: nil)
+        }
+        #expect(OverTimePoint.average(points) == average)
+    }
+
+    @Test func leavingAllTimeReturnsToTheYearShownBefore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.stepYear(-1)
+        model.toggleAllTime()
+        #expect(model.period == .allTime)
+        try await eventually { model.periodStats?.period == .allTime }
+        model.stepYear(1)
+        #expect(model.period == .allTime)
+        model.toggleAllTime()
+        #expect(model.period == .year(2025))
+    }
+
+    @Test func busiestDayInAllTimeOpensItsYearWithTheDaySelected() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.toggleAllTime()
+        model.selectBusiestDay("2025-03-14")
+        #expect(model.period == .year(2025))
+        #expect(model.selectedDate == "2025-03-14")
+        model.selectBusiestDay("2025-03-20")
+        #expect(model.period == .year(2025))
+        #expect(model.selectedDate == "2025-03-20")
+    }
+
+    @Test(arguments: [
+        (learnedOn: String?.none, measures: [StatsMeasure.tunesAdded, .recordings, .timePlaying]),
+        (learnedOn: "2026-03-01", measures: [StatsMeasure.tunesAdded, .tunesLearned, .recordings, .timePlaying]),
+    ])
+    func measuresLeaveOutTunesLearnedWithoutLearning(learnedOn: String?, measures: [StatsMeasure]) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try writer.put(Tune(id: "t1", createdAt: noon, title: "Sally Ann"))
+            try writer.put(
+                UserTune(id: "u-t1", createdAt: noon, tuneID: "t1", status: "known", learnedOn: learnedOn))
+        }
+        let model = try await loaded(store)
+        #expect(model.measures == measures)
+        model.select(measure: .tunesLearned)
+        #expect(model.measure == (measures.contains(.tunesLearned) ? .tunesLearned : .tunesAdded))
+    }
+
+    @Test func periodStatsReadPlayersPlacesAndTimePlayingFromTheStore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann")
+            try writer.put(SavedPlace(id: "p1", name: "The Hall", lat: 45.5, lon: -122.6))
+            try writer.put(
+                Recording(
+                    id: "r1", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000,
+                    players: "Ruth Adams, Ben Lee", placeLat: 45.5, placeLon: -122.6, placeID: "p1"))
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 120_000, recordingID: "r1", tuneID: "t1"))
+            // A link's play counts nowhere.
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 600_000, linkID: "l1", tuneID: "t1"))
+            try writer.record(
+                PracticeSession(
+                    recordingID: "r1", tuneID: "t1", startedAt: noon, durationMs: 180_000, speedPercent: 100,
+                    pitchCents: 0))
+        }
+        let stats = try #require(try await loaded(store).periodStats)
+        #expect(stats.totals.timePlayingMs == 300_000)
+        #expect(stats.mostPlayed.map(\.tuneID) == ["t1"])
+        #expect(stats.players.map(\.name) == ["Ben Lee", "Ruth Adams"])
+        #expect(stats.places.map(\.name) == ["The Hall"])
+    }
+
+    @Test func aComputedPeriodFollowsAWriteAfterItWasComputed() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let model = try await loaded(store)
+        model.toggleAllTime()
+        try await eventually { model.periodStats?.period == .allTime }
+        #expect(model.periodStats?.totals.recordings == 0)
+        try await store.write { writer in
+            try writer.put(Recording(tuneID: nil, source: "recorded", addedAt: noon, durationMs: 60_000))
+        }
+        try await eventually { model.periodStats?.totals.recordings == 1 }
+        #expect(model.periodStats?.period == .allTime)
+    }
+
+    @Test func tunesLearnedFallsBackToTunesAddedWhenLearningStops() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try writer.put(Tune(id: "t1", createdAt: noon, title: "Sally Ann"))
+            try writer.put(
+                UserTune(id: "u-t1", createdAt: noon, tuneID: "t1", status: "known", learnedOn: "2026-03-01"))
+        }
+        let model = try await loaded(store)
+        model.select(measure: .tunesLearned)
+        #expect(model.measure == .tunesLearned)
+        try await store.write { writer in
+            try writer.put(UserTune(id: "u-t1", createdAt: noon, tuneID: "t1", status: "known"))
+        }
+        try await eventually { model.overview?.usesLearning == false }
+        #expect(model.measure == .tunesAdded)
+        #expect(model.measures.contains(model.measure))
+    }
 }
 
-@Suite("Key grid spreading")
-struct KeyGridSpreadTests {
-    @Test func spreadsInASplitDetailColumnOnly() {
-        #if os(iOS)
-            #expect(KeyGridView.spreads(inPadSplit: true))
-            #expect(KeyGridView.spreads(inPadSplit: false) == false)
-        #else
-            #expect(KeyGridView.spreads(inPadSplit: false))
-        #endif
+@Suite("Stats charts")
+struct StatsChartTests {
+    @Test(arguments: [
+        [0.0, 0, 0, 0],
+        [0.0, 12, 0, 0, 3, 30, 2],
+        [5.0],
+        [1.0, 1, 40, 1, 1],
+        [0.0, 0.001, 900, 899, 0],
+    ])
+    func sparklineControlPointsStayBetweenZeroAndTheHighest(_ values: [Double]) {
+        let highest = values.max() ?? 0
+        for segment in Sparkline.segments(values) {
+            for point in [segment.start, segment.control1, segment.control2, segment.end] {
+                #expect(!point.y.isNaN && !point.x.isNaN)
+                #expect(point.y >= 0 && point.y <= highest)
+            }
+        }
+        #expect(Sparkline.segments(values).count == max(values.count - 1, 0))
+    }
+
+    @Test func aSeriesMovesItsExtraValuesFromAndToZero() {
+        let longer = StatsSeries(values: [4, 6, 8])
+        let shorter = StatsSeries(values: [2])
+        #expect((longer - shorter).values == [2, 6, 8])
+        #expect((shorter + longer).values == [6, 6, 8])
+    }
+
+    @Test func aCardDrawsInOnceWhenItFirstEntersTheView() {
+        var drawIn = StatsDrawIn()
+        #expect(!drawIn.isDrawn(.tiles, reduceMotion: false))
+        drawIn.visibilityChanged(.tiles, isVisible: false)
+        #expect(!drawIn.isDrawn(.tiles, reduceMotion: false))
+        drawIn.visibilityChanged(.tiles, isVisible: true)
+        drawIn.visibilityChanged(.tiles, isVisible: false)
+        // Scrolled away and back, it stays drawn rather than growing again.
+        #expect(drawIn.isDrawn(.tiles, reduceMotion: false))
+        #expect(!drawIn.isDrawn(.section(.places), reduceMotion: false))
+        // Reduce Motion shows every card drawn, with nothing to grow.
+        #expect(drawIn.isDrawn(.section(.places), reduceMotion: true))
+    }
+
+    /// A step of pointer or touch input over the chart.
+    enum SelectionStep: Sendable, CustomTestStringConvertible {
+        case tap(String?)
+        case hover(String?)
+
+        var testDescription: String {
+            switch self {
+            case .tap(let bar): "tap \(bar ?? "off the bars")"
+            case .hover(let bar): "hover \(bar ?? "off the chart")"
+            }
+        }
+    }
+
+    @Test(arguments: [
+        (steps: [SelectionStep.tap("2026-03")], shown: String?("2026-03")),
+        (steps: [.tap("2026-03"), .tap("2026-03")], shown: nil),
+        (steps: [.tap("2026-03"), .tap("2026-04")], shown: "2026-04"),
+        (steps: [.tap("2026-03"), .tap(nil)], shown: "2026-03"),
+        (steps: [.tap("2026-03"), .hover("2026-05")], shown: "2026-05"),
+        (steps: [.tap("2026-03"), .hover("2026-05"), .hover(nil)], shown: "2026-03"),
+        // A click ends with the pointer still on the bar, which keeps it selected.
+        (steps: [.hover("2026-03"), .tap("2026-03")], shown: "2026-03"),
+        // A second click on the hovered, selected bar clears it although the pointer stays there.
+        (steps: [.hover("2026-03"), .tap("2026-03"), .tap("2026-03")], shown: nil),
+        (steps: [.hover("2026-03"), .tap("2026-03"), .tap("2026-03"), .hover("2026-03")], shown: "2026-03"),
+    ])
+    func selectionFollowsTapsAndThePointer(steps: [SelectionStep], shown: String?) {
+        var selection = OverTimeSelection()
+        for step in steps {
+            switch step {
+            case .tap(let bar): selection.tap(bar)
+            case .hover(let bar): selection.hover(bar)
+            }
+        }
+        #expect(selection.shown == shown)
+    }
+
+    @Test func activityCalendarFillsTwelveMonthsAroundTheActiveDays() {
+        let active = PeriodStats.ActivityDay(
+            date: "2026-03-14", playingMs: 1, recordings: 0, tunesAdded: 0, statusChanges: 0, scanViews: 0,
+            weightMs: 1, level: 2)
+        let calendar = ActivityCalendar(
+            .init(visible: true, start: "2026-01-01", end: "2026-10-04", activeDays: 1, days: [active]))
+        #expect(calendar.months.map(\.month) == (1...12).map { String(format: "2026-%02d", $0) })
+        #expect(calendar.days.count == 365)
+        // 2026-01-01 is a Thursday and 2026-03-01 a Sunday.
+        #expect(calendar.leadingBlanks == 4)
+        #expect(calendar.months[2].leadingBlanks == 0)
+        #expect(calendar.days.filter { $0.activity != nil }.map(\.date) == ["2026-03-14"])
+        #expect(calendar.days.first(where: \.isAfterEnd)?.date == "2026-10-05")
+    }
+
+    @Test func aDaysCellChangesWithItsPartsAtTheSameLevel() {
+        func calendar(playingMs: Int) -> ActivityCalendar {
+            let day = PeriodStats.ActivityDay(
+                date: "2026-03-14", playingMs: playingMs, recordings: 0, tunesAdded: 0, statusChanges: 0,
+                scanViews: 0, weightMs: playingMs, level: 4)
+            return ActivityCalendar(
+                .init(visible: true, start: "2026-01-01", end: "2026-10-04", activeDays: 1, days: [day]))
+        }
+        let before = ActivityCard.cells(calendar(playingMs: 60_000).days, leadingBlanks: 0, today: "2026-10-04")
+        let after = ActivityCard.cells(calendar(playingMs: 120_000).days, leadingBlanks: 0, today: "2026-10-04")
+        #expect(before != after)
+    }
+
+    @Test(arguments: [
+        (from: String?.none, delta: 1, to: "2026-10-04"),
+        (from: "2026-10-01", delta: 7, to: "2026-10-04"),
+        (from: "2026-01-03", delta: -7, to: "2026-01-01"),
+        (from: "2026-03-14", delta: -1, to: "2026-03-13"),
+    ])
+    func keyboardMovesStayWithinThePeriod(from: String?, delta: Int, to: String) {
+        let calendar = ActivityCalendar(
+            .init(visible: true, start: "2026-01-01", end: "2026-10-04", activeDays: 0, days: []))
+        #expect(calendar.date(from: from, movedBy: delta) == to)
+    }
+
+    @Test(arguments: [
+        (point: CGPoint(x: 1, y: 1), byColumns: true, cell: Int?(0)),
+        (point: CGPoint(x: 1, y: 25), byColumns: true, cell: 2),
+        (point: CGPoint(x: 25, y: 1), byColumns: true, cell: 14),
+        (point: CGPoint(x: 25, y: 1), byColumns: false, cell: 2),
+        (point: CGPoint(x: 1, y: 25), byColumns: false, cell: 20),
+        (point: CGPoint(x: -4, y: 1), byColumns: false, cell: nil),
+    ])
+    func aPointFindsTheCellUnderIt(point: CGPoint, byColumns: Bool, cell: Int?) {
+        // 10 columns and 7 rows of 10-point cells, 2 points apart.
+        let layout = HeatmapLayout(columns: 10, rows: 7, gap: 2, byColumns: byColumns)
+        #expect(layout.cell(at: point, in: CGSize(width: 118, height: 82)) == cell)
+    }
+
+    @Test(arguments: [(0, 0), (1, 1), (25, 1), (26, 2), (50, 2), (75, 3), (76, 4), (100, 4)])
+    func anHourStepsByItsShareOfTheBusiestHour(ms: Int, level: Int) {
+        #expect(WhenYouPlayCard.level(ms, busiest: 100) == level)
+    }
+
+    @Test(arguments: [
+        (measure: StatsMeasure.tunesAdded, value: 7, previous: 4, line: "▲ 3 vs 2025"),
+        (measure: .recordings, value: 2, previous: 5, line: "▼ 3 vs 2025"),
+        (measure: .recordings, value: 5, previous: 5, line: "0 vs 2025"),
+        (measure: .timePlaying, value: 11_400_000, previous: 0, line: "▲ 3 h 10 m vs 2025"),
+        (measure: .timePlaying, value: 30_000, previous: 0, line: "0 vs 2025"),
+    ])
+    func aChangeUnderTheShownUnitReadsAsNoChange(measure: StatsMeasure, value: Int, previous: Int, line: String) {
+        #expect(StatsCopy.changeLine(measure, value: value, previous: previous, previousYear: 2025) == line)
     }
 }

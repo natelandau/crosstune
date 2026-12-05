@@ -8,9 +8,6 @@ from here.
 ## Principles
 
 - iPhone's rows, zones, and tokens.
-- Two jobs, one tap apart: the library and a recording's page (practice
-  beside the recording's attributes).
-- Practice gets the boldest design. Everything else stays quiet.
 
 ## Tokens
 

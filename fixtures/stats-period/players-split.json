@@ -1,0 +1,63 @@
+{
+  "description": "Player names split at a joiner right after a comma, at CRLF, at a capitalized AND, and at two joiners in a row, with no empty names.",
+  "input": {
+    "today": "2026-02-10",
+    "time_zone": "UTC",
+    "instruments": [],
+    "tunes": [],
+    "user_tunes": [],
+    "recordings": [
+      {"id": "r1", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Gus,& Hal\r\nIvy AND Jo / & Kit"}
+    ],
+    "recording_links": [],
+    "lists": [],
+    "scans": [],
+    "scan_views": [],
+    "play_events": [],
+    "practice_sessions": [],
+    "status_changes": [],
+    "places": []
+  },
+  "overview": {
+    "years": [2026],
+    "first_month": "2026-02",
+    "tracking_start": null,
+    "uses_learning": false
+  },
+  "periods": [
+    {
+      "period": {"kind": "year", "year": 2026},
+      "expected": {
+        "period": {"kind": "year", "year": 2026},
+        "totals": {"tunes_added": 0, "tunes_learned": 0, "recordings": 1, "time_playing_ms": 0},
+        "previous": {"tunes_added": null, "tunes_learned": null, "recordings": null, "time_playing_ms": null},
+        "series": [
+          {"label": "2026-01", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0}},
+          {"label": "2026-02", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 1, "time_playing_ms": 0}}
+        ],
+        "previous_series": [],
+        "activity": {
+          "visible": false,
+          "start": "2026-01-01",
+          "end": "2026-02-10",
+          "active_days": 1,
+          "days": [
+            {"date": "2026-02-01", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1}
+          ]
+        },
+        "hours": null,
+        "busiest_time": null,
+        "most_played": [],
+        "players": [
+          {"name": "Gus", "count": 1},
+          {"name": "Hal", "count": 1},
+          {"name": "Ivy", "count": 1},
+          {"name": "Jo", "count": 1},
+          {"name": "Kit", "count": 1}
+        ],
+        "places": [],
+        "highlights": []
+      }
+    }
+  ]
+}

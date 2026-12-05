@@ -4,7 +4,6 @@ import { foldText, sameText } from '../../text/fold'
 import { compareText, groupByFold, heldSpelling } from '../../text/spelling'
 import { isFilterValue, type CatalogFilters, type Facet } from '../catalog/filters'
 import { tuningKey, tuningsMap } from '../../domain/instruments'
-import { isMode } from '../tune/keyMode'
 import type {
   Breakdowns,
   KeyRow,
@@ -52,7 +51,7 @@ export function appendTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 }
 
 /**
- * Each mode a tune holds in any part, once, so a key and mode cell counts the tunes the catalog's
+ * Each mode a tune holds in any part, once, so a Keys row counts the tunes the catalog's key and
  * mode filter shows for it.
  */
 function heldModes(tune: StatsTune): string[] {
@@ -66,8 +65,9 @@ function heldModes(tune: StatsTune): string[] {
 }
 
 function keyRows(tunes: readonly StatsTune[]): KeyRow[] {
-  // One spelling per mode across every key, so each mode is one column of the grid, and a known
-  // mode keeps the vocabulary's spelling so it sorts and abbreviates with the others.
+  // One spelling per mode across every key, so a mode names its Keys rows the same way under
+  // every key, and a known mode keeps the vocabulary's spelling so it sorts and abbreviates
+  // with the others.
   const modeNames = new Map(
     groupByFold(tunes.flatMap(heldModes), (mode) => mode).map(({ shown }) => [
       foldText(shown),
@@ -185,13 +185,6 @@ export function rarities(entries: readonly Entry[], instruments: readonly string
     .map((candidate) => candidate.rarity)
 }
 
-/** The modes some tune in a key holds, in vocabulary order, then any the client does not know. */
-export function usedModes(rows: readonly KeyRow[]): string[] {
-  const used = new Set(rows.flatMap((row) => row.modes.map((mode) => mode.value)))
-  const unknown = [...used].filter((mode) => !isMode(mode)).sort(compareText)
-  return [...MODES.filter((mode) => used.has(mode)), ...unknown]
-}
-
 /** One value breakdown as the stats page shows it. */
 export interface BreakdownGroup {
   values: readonly Value[]
@@ -200,7 +193,7 @@ export interface BreakdownGroup {
 }
 
 /**
- * The value breakdowns in the order the page shows them, after the key grid: tune type, a
+ * The value breakdowns in the order the page shows them, after Keys: tune type, a
  * tuning per instrument played, genre, time signature, composer, learned from.
  */
 export function breakdownGroups(breakdowns: Breakdowns): BreakdownGroup[] {

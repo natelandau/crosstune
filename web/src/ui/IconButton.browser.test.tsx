@@ -40,25 +40,19 @@ function Toggle(props: Partial<IconButtonProps>) {
   )
 }
 
-const iconAnimations = () =>
-  page
-    .getByRole('button', { name: 'Shuffle' })
-    .element()
-    .querySelector('svg')!
-    .getAnimations()
-    .filter((a) => !(a instanceof CSSTransition))
-
 it('pops the icon when a toggle turns on and not when it turns off', async () => {
   renderWithProviders(<Toggle />)
   const toggle = page.getByRole('button', { name: 'Shuffle' })
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'false')
+  // Counts the pops started rather than the ones still running, which a slow runner can miss
+  // once the short animation ends.
+  const pops = vi.spyOn(toggle.element().querySelector('svg')!, 'animate')
   await toggle.click()
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'true')
-  await expect.poll(() => iconAnimations().length).toBe(1)
-  await expect.poll(() => iconAnimations().length).toBe(0)
+  await expect.poll(() => pops.mock.calls.length).toBe(1)
   await toggle.click()
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'false')
-  expect(iconAnimations()).toHaveLength(0)
+  expect(pops).toHaveBeenCalledTimes(1)
 })
 
 it('keeps an aria-disabled toggle as it is when pressed', async () => {

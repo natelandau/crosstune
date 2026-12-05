@@ -80,3 +80,38 @@ export function compositeOver(tint: string, background: string): string {
   const mix = (top: number, under: number) => Math.round(top * 255 * alpha + under * (1 - alpha))
   return `rgb(${mix(r!, br!)}, ${mix(g!, bg!)}, ${mix(b!, bb!)})`
 }
+
+/** The channels, 0 to 255, and alpha of an rgb(), rgba(), or color(srgb ...) background. */
+function backgroundParts(color: string): [number, number, number, number] {
+  const srgb = /^color\(srgb ([^)]*)\)$/.exec(color.trim())?.[1]
+  if (srgb === undefined) return parts(color)
+  const [r, g, b, alpha = 1] = srgb
+    .split(/[\s/]+/)
+    .filter(Boolean)
+    .map(Number)
+  return [r! * 255, g! * 255, b! * 255, alpha]
+}
+
+/**
+ * The color an element is drawn over: the first opaque surface under it, with every translucent
+ * background between laid on top, such as the tint of an icon's square. Use it for a glyph on a
+ * tint, which `paintedBackground` reads straight through.
+ */
+export function backgroundUnder(element: Element): string {
+  // Innermost first: each layer sits on the backgrounds of the elements around it.
+  const layers: [number, number, number, number][] = []
+  let base = parts(getComputedStyle(document.body).backgroundColor)
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const own = backgroundParts(getComputedStyle(node).backgroundColor)
+    if (own[3] === 1) {
+      base = own
+      break
+    }
+    layers.push(own)
+  }
+  const [r, g, b] = layers.reduceRight(([ur, ug, ub], [lr, lg, lb, alpha]) => {
+    const mix = (over: number, under: number) => over * alpha + under * (1 - alpha)
+    return [mix(lr, ur), mix(lg, ug), mix(lb, ub), 1]
+  }, base)
+  return `rgb(${r}, ${g}, ${b})`
+}

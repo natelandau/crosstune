@@ -85,6 +85,15 @@ it('applies the engine the mono flag, reading an unknown one as stereo', async (
   const unknownSet = vi.spyOn(unknown.engine, 'setIsolate')
   act(() => unknown.hook.result.current.changeIsolate(MUTE_MID))
   expect(unknownSet).toHaveBeenCalledWith(MUTE_MID, false)
+
+  // Leaving writes both changes; they land before the databases are deleted.
+  mono.hook.unmount()
+  unknown.hook.unmount()
+  for (const { db } of [mono, unknown]) {
+    await expect
+      .poll(async () => isolateFromRow((await db.recordings.get('rec-1'))!))
+      .toEqual(MUTE_MID)
+  }
 })
 
 it('isolate_changed carries buckets only, never range values', async () => {

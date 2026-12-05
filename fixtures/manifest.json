@@ -70,6 +70,27 @@
         "CrosstuneCommandsTests/ComputeStatsTests"
       ]
     },
+    "stats-period": {
+      "sources": [
+        "web/src/features/stats/periodStats.ts",
+        "web/src/features/stats/period.ts",
+        "web/src/features/stats/learned.ts",
+        "web/src/features/stats/calendar.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/PeriodStats.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Calendar.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Learned.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Hours.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Places.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/Stats/Players.swift"
+      ],
+      "readers": [
+        "web/src/features/stats/periodStats.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/ComputeStatsTests.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/PeriodStatsTests"
+      ]
+    },
     "text": {
       "sources": [
         "web/src/text/fold.ts",

@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
@@ -844,6 +845,58 @@ struct ShellPlaceTests {
         #expect(place.settingsPath.count == 1)
         #expect(place.settingsPage == .account)
         #expect(place.tab == .recordings)
+    }
+
+    /// A way of moving the tabs while the compact window's Settings sheet is up.
+    enum TabNavigation: CaseIterable {
+        case tabRoot, recordingPage, tune, newTune, tabChange, list, pathWrite
+
+        @MainActor func run(on place: ShellPlace) {
+            switch self {
+            case .tabRoot: place.showTabRoot(.catalog)
+            case .recordingPage: place.openRecordingPageInTabs("r1")
+            case .tune: place.openTuneInTabs("t1")
+            case .newTune: place.openNewTune(source: .command)
+            case .tabChange: place.tab = .recordings
+            case .list:
+                place.tabList = "l1"
+                place.tab = .lists
+            case .pathWrite: place.tabPaths[.catalog, default: PagePath()].tune = "t1"
+            }
+        }
+
+        /// The Mac opens a new tune in its detail column, not in the tabs.
+        static var inTabs: [Self] {
+            #if os(macOS)
+                allCases.filter { $0 != .newTune }
+            #else
+                allCases
+            #endif
+        }
+    }
+
+    /// Anything opened in the tabs would sit under the sheet, which reopens where it was left.
+    @Test(arguments: TabNavigation.inTabs)
+    func everyTabNavigationClosesTheCompactSettingsSheet(_ navigation: TabNavigation) {
+        let place = ShellPlace()
+        place.isCompact = true
+        place.tab = .tuner
+        place.showSettingsPage(.stats)
+
+        navigation.run(on: place)
+
+        #expect(place.settingsSheetShown == false)
+        #expect(place.settingsPath == NavigationPath([SettingsPage.stats]))
+    }
+
+    /// With no sheet up, a page open keeps the restored Settings tab for a later wider window.
+    @Test func openingWithTheSheetDownKeepsARestoredSettingsTab() {
+        let place = ShellPlace()
+        place.restore(tab: .settings, compact: true)
+
+        place.openRecordingPageInTabs("r1")
+
+        #expect(place.tabToSave(saved: .settings) == .settings)
     }
 
     @Test func showSettingsPresentsTheRoot() {

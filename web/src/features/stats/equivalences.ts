@@ -1,3 +1,4 @@
+import { formatCount } from './copy'
 import type { Equivalence } from './types'
 
 export interface EquivalenceEntry {
@@ -29,5 +30,5 @@ const TEMPLATES: Record<string, (n: string, one: boolean, title: string) => stri
 export function equivalenceText(eq: Equivalence, tuneTitle?: string): string {
   const template = TEMPLATES[eq.id]
   if (!template) throw new Error(`No text for equivalence ${eq.id}`)
-  return template(eq.n.toLocaleString('en-US'), eq.n === 1, tuneTitle ?? '')
+  return template(formatCount(eq.n), eq.n === 1, tuneTitle ?? '')
 }

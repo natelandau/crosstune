@@ -1,11 +1,6 @@
 import { STATUSES, type TuneStatus } from '../api/vocabulary'
 import { STATUS_LABELS } from '../constants'
-
-const FILL: Record<TuneStatus, string> = {
-  known: 'bg-status-known',
-  learning: 'bg-status-learning',
-  want_to_learn: 'bg-status-unknown',
-}
+import { STATUS_COLORS } from './statusColors'
 
 /**
  * One bar split by status in the status colors, each part as long as its count. With `named`
@@ -31,7 +26,10 @@ export function StatusSplitBar({
       className={`flex gap-px overflow-hidden rounded-full ${className}`}
     >
       {shown.map((status) => (
-        <span key={status} className={FILL[status]} style={{ flexGrow: byStatus[status] }} />
+        <span
+          key={status}
+          style={{ background: STATUS_COLORS[status], flexGrow: byStatus[status] }}
+        />
       ))}
     </span>
   )

@@ -603,7 +603,7 @@ struct SettingsRootTests {
     @Test func statusBarCountsComeFromTheStats() {
         let counts = Stats.Counts(
             known: 4, learning: 2, wantToLearn: 9, tunes: 15, archived: 3, lists: 0, recordings: 0, links: 0,
-            scans: 0, scanTunes: 0)
+            scans: 0, scanTunes: 0, recordedMs: 0)
         #expect(StatusBar.byStatus(counts) == ["known": 4, "learning": 2, "want_to_learn": 9])
     }
 

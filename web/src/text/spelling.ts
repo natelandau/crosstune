@@ -1,6 +1,6 @@
 import { foldText } from './fold'
 
-/** Code point order, never a locale collator, so the Swift client orders the same. */
+/** UTF-16 code unit order, never a locale collator, so the Swift client orders the same. */
 export function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
@@ -12,7 +12,7 @@ export function heldSpelling(value: string | null | undefined): string | null {
 }
 
 export interface FoldGroup<T> {
-  /** The spelling most members hold, ties to the first in code point order. */
+  /** The spelling most members hold, ties to the first in UTF-16 code unit order. */
   shown: string
   members: T[]
 }

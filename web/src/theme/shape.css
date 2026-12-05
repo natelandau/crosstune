@@ -20,6 +20,10 @@
   --size-regular: 2.25rem;
   --size-row: 3rem;
   --size-large: 3rem;
+  /* A selected tile's ring in its data color. */
+  --selection-ring-width: 2px;
+  /* A selected chart chip's ring in its data color. */
+  --chip-ring-width: 1.5px;
 
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-instant: 100ms;
@@ -34,16 +38,26 @@
   --dur-fade: 250ms;
   /* A stroke or a flood that reads as drawn, slower than a move. */
   --dur-draw: 700ms;
+  /* A stats chart drawing in, and moving to new values. */
+  --dur-chart-draw: 700ms;
   /* A button's done check drawing its stroke. */
   --dur-check: 300ms;
   /* One turn of a working spinner, which reduced motion keeps. */
   --dur-spin: 700ms;
 }
 
-/* A document page's readable width, as `max-w-page`. In px, so the text size setting scales
-   the type and not the column. */
+/* A document page's readable width, as `max-w-page`, and a page of cards in columns, such as
+   the stats, as `max-w-page-wide`. In px, so the text size setting scales the type and not the
+   column. */
 @theme {
   --container-page: 680px;
+  --container-page-wide: 1080px;
+}
+
+/* The width of the stats page at which its cards and tiles move into columns, as
+   `@stats-columns:`. */
+@theme {
+  --container-stats-columns: 36rem;
 }
 
 /* The tune page's attributes column, its hairline included: narrowest, widest, and the width
@@ -99,6 +113,7 @@ html[data-density='pointer'] {
     --dur-base: 0.01ms;
     --dur-long: 0.01ms;
     --dur-draw: 0.01ms;
+    --dur-chart-draw: 0.01ms;
     --dur-check: 0.01ms;
   }
 

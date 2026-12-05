@@ -70,8 +70,10 @@
     package struct MacChipStyle: PrimitiveButtonStyle {
         private let look: MacMenuChipStyle
 
-        package init(state: MacChipState, hue: Color? = nil, hueText: Color? = nil, size: MacChip.Size) {
-            look = MacMenuChipStyle(state: state, hue: hue, hueText: hueText, size: size)
+        package init(
+            state: MacChipState, hue: Color? = nil, hueText: Color? = nil, ring: Color? = nil, size: MacChip.Size
+        ) {
+            look = MacMenuChipStyle(state: state, hue: hue, hueText: hueText, ring: ring, size: size)
         }
 
         package func makeBody(configuration: Configuration) -> some View {
@@ -84,12 +86,17 @@
         package var state: MacChipState
         package var hue: Color?
         package var hueText: Color?
+        /// A ring in its own color, in place of the chosen key's accent ring.
+        package var ring: Color?
         package var size: MacChip.Size
 
-        package init(state: MacChipState, hue: Color? = nil, hueText: Color? = nil, size: MacChip.Size) {
+        package init(
+            state: MacChipState, hue: Color? = nil, hueText: Color? = nil, ring: Color? = nil, size: MacChip.Size
+        ) {
             self.state = state
             self.hue = hue
             self.hueText = hueText
+            self.ring = ring
             self.size = size
         }
 
@@ -108,7 +115,10 @@
 
         var body: some View {
             configuration.label
-                .macChip(state: style.state, hue: style.hue, hueText: style.hueText, size: style.size, press: press)
+                .macChip(
+                    state: style.state, hue: style.hue, hueText: style.hueText, ring: style.ring, size: style.size,
+                    press: press
+                )
                 .opacity(isEnabled ? 1 : MacControl.disabledOpacity)
                 .macFocusRing(isFocused, shape: Capsule())
                 .macPointer(pointer, state: press)
@@ -123,13 +133,13 @@
         /// Draws this view as a chip: chip font, the size's height and padding, the state's fill
         /// and text color. `press` lays the hover or pressed look over the fill.
         package func macChip(
-            state: MacChipState, hue: Color? = nil, hueText: Color? = nil, size: MacChip.Size,
+            state: MacChipState, hue: Color? = nil, hueText: Color? = nil, ring: Color? = nil, size: MacChip.Size,
             press: MacPressState = .rest, minWidth: CGFloat? = nil, onSelectedRow: Bool = false
         ) -> some View {
             modifier(
                 MacChipLabel(
-                    state: state, hue: hue, hueText: hueText, size: size, press: press, minWidth: minWidth,
-                    onSelectedRow: onSelectedRow))
+                    state: state, hue: hue, hueText: hueText, ringColor: ring, size: size, press: press,
+                    minWidth: minWidth, onSelectedRow: onSelectedRow))
         }
     }
 
@@ -137,6 +147,7 @@
         let state: MacChipState
         let hue: Color?
         let hueText: Color?
+        let ringColor: Color?
         let size: MacChip.Size
         let press: MacPressState
         let minWidth: CGFloat?
@@ -181,7 +192,9 @@
         /// The chosen key's accent ring, or the light outline that keeps a pill legible on a
         /// selected row.
         @ViewBuilder private var ring: some View {
-            if state == .chosen, hue != nil {
+            if let ringColor {
+                Capsule().strokeBorder(ringColor, lineWidth: MacChip.ringWidth)
+            } else if state == .chosen, hue != nil {
                 ZStack {
                     Capsule().strokeBorder(
                         Palette.color(MacChip.ringGapToken), lineWidth: MacChip.ringWidth + MacChip.ringGapWidth)

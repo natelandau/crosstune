@@ -17,6 +17,8 @@ package enum ControlMetrics {
     package static let inlinePlayDiameter: CGFloat = 32
     package static let recordDiameter: CGFloat = 80
     package static let containerRadius: CGFloat = 12
+    /// A chip's ring in its own color, around its capsule.
+    package static let chipRingWidth: CGFloat = 1.5
     /// How far a text button draws its words in from its sides at the default text size.
     package static let textButtonInset: CGFloat = 12
     /// How far a touch moves before it drags a handle or a span rather than tapping.

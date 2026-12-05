@@ -92,6 +92,76 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
     }
 }
 
+/// A clock that moves only when a test moves it, so a deadline passes when the test says, not after
+/// real time that a loaded machine stretches.
+final class ManualClock: Clock {
+    struct Instant: InstantProtocol {
+        var offset: Duration
+
+        func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Duration { other.offset - offset }
+        static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+    }
+
+    private struct Sleeper {
+        let deadline: Instant
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private struct State {
+        var now = Instant(offset: .zero)
+        var sleepers: [UUID: Sleeper] = [:]
+        var cancelled: Set<UUID> = []
+    }
+
+    private let state = Mutex(State())
+    /// The deadline of each sleep, as it starts, so a test can wait for the sleep instead of for time.
+    let deadlines: AsyncStream<Instant>
+    private let deadlinesSink: AsyncStream<Instant>.Continuation
+
+    init() {
+        (deadlines, deadlinesSink) = AsyncStream.makeStream()
+    }
+
+    var now: Instant { state.withLock { $0.now } }
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let outcome: Result<Void, any Error>? = state.withLock { state in
+                    if state.cancelled.remove(id) != nil { return .failure(CancellationError()) }
+                    if deadline <= state.now { return .success(()) }
+                    state.sleepers[id] = Sleeper(deadline: deadline, continuation: continuation)
+                    return nil
+                }
+                deadlinesSink.yield(deadline)
+                if let outcome { continuation.resume(with: outcome) }
+            }
+        } onCancel: {
+            let sleeper = state.withLock { state in
+                let sleeper = state.sleepers.removeValue(forKey: id)
+                if sleeper == nil { state.cancelled.insert(id) }
+                return sleeper
+            }
+            sleeper?.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Moves the clock forward and wakes every sleep whose deadline it reaches.
+    func advance(by duration: Duration) {
+        let due = state.withLock { state in
+            state.now = state.now.advanced(by: duration)
+            let now = state.now
+            let due = state.sleepers.filter { $0.value.deadline <= now }
+            for id in due.keys { state.sleepers.removeValue(forKey: id) }
+            return Array(due.values)
+        }
+        for sleeper in due { sleeper.continuation.resume() }
+    }
+}
+
 struct LinkLookupTests {
     @Test func unreachableSiteGivesUntitledLink() async {
         let raw = "https://unreachable.example/a?utm_source=x&b=1#top"
@@ -103,28 +173,21 @@ struct LinkLookupTests {
         #expect(link.url == "https://unreachable.example/a?b=1")
     }
 
-    @Test func stalledSiteGivesUpAtTheDeadline() async {
+    @Test(arguments: [
+        ("stalled.example", StubLinkSite.Answer.stall), ("trickling.example", StubLinkSite.Answer.trickle),
+    ])
+    func siteThatNeverFinishesGivesUpAtTheDeadline(host: String, answer: StubLinkSite.Answer) async {
+        let clock = ManualClock()
         let lookup = LinkLookup(
-            session: StubLinkSite.session(host: "stalled.example", answer: .stall), timeout: .milliseconds(50))
-        let clock = ContinuousClock()
-        let start = clock.now
+            session: StubLinkSite.session(host: host, answer: answer), timeout: .milliseconds(50), clock: clock)
+        var deadlines = clock.deadlines.makeAsyncIterator()
 
-        let link = await lookup.resolve("https://stalled.example/page")
+        async let link = lookup.resolve("https://\(host)/page")
+        let deadline = await deadlines.next()
+        clock.advance(by: .milliseconds(150))
 
-        #expect(link == unresolvedLink("https://stalled.example/page"))
-        #expect(clock.now - start < .milliseconds(150) + .seconds(1))
-    }
-
-    @Test func tricklingSiteGivesUpAtTheDeadline() async {
-        let lookup = LinkLookup(
-            session: StubLinkSite.session(host: "trickling.example", answer: .trickle), timeout: .milliseconds(50))
-        let clock = ContinuousClock()
-        let start = clock.now
-
-        let link = await lookup.resolve("https://trickling.example/page")
-
-        #expect(link == unresolvedLink("https://trickling.example/page"))
-        #expect(clock.now - start < .milliseconds(150) + .seconds(1))
+        #expect(deadline == clock.now)
+        #expect(await link == unresolvedLink("https://\(host)/page"))
     }
 
     @Test func readsAtMostThePageCap() async {

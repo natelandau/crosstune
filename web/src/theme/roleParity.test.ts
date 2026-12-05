@@ -42,7 +42,7 @@ const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 const rootBlock = css.slice(css.indexOf(':root {'), css.indexOf('\n}', css.indexOf(':root {')))
 const PRIMITIVE =
   /^(?:white|black|(?:warm-)?gray-\d+|slate-\d+|blue-\d+|coral-\d+|red-\d+|green-\d+|orange-\d+)$/
-const DATA = /^(?:key|loop|heatmap)-/
+const DATA = /^(?:key|loop|heatmap|stats)-/
 const webRoles = [...rootBlock.matchAll(/\n {2}--([\w-]+):/g)]
   .map((match) => match[1]!)
   .filter((name) => !PRIMITIVE.test(name) && !DATA.test(name))

@@ -898,9 +898,11 @@ it.each(LAYOUTS)(
     await expect.element(overlayHeading()).toBeVisible()
     await more().click()
     await menuItem(DOWNLOAD).click()
-    await expect.element(page.getByRole('dialog', { name: DOWNLOAD })).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: DOWNLOAD })
+    // The sheet refuses Escape while its fetch runs, so wait for the fetch to fail first.
+    await expect.element(sheet.getByRole('alert')).toBeVisible()
     await userEvent.keyboard('{Escape}')
-    await expect.element(page.getByRole('dialog', { name: DOWNLOAD })).not.toBeInTheDocument()
+    await expect.element(sheet).not.toBeInTheDocument()
     await expect.element(more()).toHaveFocus()
     await expect.element(overlayHeading()).toBeVisible()
   },

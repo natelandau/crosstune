@@ -17,6 +17,11 @@ package enum Motion {
     package static let drawDuration: Duration = .milliseconds(350)
     /// A status ring drawing itself closed, at an even pace.
     package static let draw: Animation = .linear(duration: drawDuration.seconds)
+    /// How long a chart takes to draw in or move to new values, the same length as the web's charts.
+    package static let chartDrawDuration: Duration = .milliseconds(700)
+    /// A chart drawing in from its baseline or moving to new values, the same curve as the web's
+    /// charts.
+    package static let chartDraw: Animation = .timingCurve(0.32, 0.72, 0, 1, duration: chartDrawDuration.seconds)
 
     /// A failed button's sideways shake: the offsets it visits in turn, ending at rest, spread
     /// evenly over `shakeDuration`.

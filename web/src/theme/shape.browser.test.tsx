@@ -54,7 +54,8 @@ it('times script motion with the same tokens as CSS', async () => {
   await expect.poll(() => token('--ease')).toBe(EASE_CSS)
   expect(token('--ease-pop')).toBe(EASE_POP_CSS)
   for (const [name, seconds] of Object.entries(DURATION)) {
-    expect(token(`--dur-${name}`)).toBe(`${seconds * 1000}ms`)
+    const kebab = name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+    expect(token(`--dur-${kebab}`)).toBe(`${seconds * 1000}ms`)
   }
 })
 

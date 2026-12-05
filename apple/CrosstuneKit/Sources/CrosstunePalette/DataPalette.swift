@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The colors of data drawings: loops, the heatmap, and the tuner. Each differs from every role
-/// on purpose, and each derived step is defined here rather than where it is drawn.
+/// The colors of data drawings: loops, the heatmap, the stats measures, and the tuner. Each
+/// differs from every role on purpose, and each derived step is defined here rather than where it
+/// is drawn.
 extension Palette {
     // MARK: Loops
 
@@ -44,7 +45,7 @@ extension Palette {
     /// `#rrggbb` for an active day at `level`, 1 through 4. Each step darkens in light mode and
     /// lightens in dark mode, and holds at least 3:1 against every surface the grid can sit on:
     /// the grouped row and page in light (#FFFFFF down to #E5E5EA) and dark (#000000 up to
-    /// #3A3A3C) on iOS and macOS. The web's `--heat-1` to `--heat-4` match.
+    /// #3A3A3C) on iOS and macOS. The web's `--heatmap-1` to `--heatmap-4` match.
     package static func heatmapHex(_ level: Int, dark: Bool) -> String {
         hex(of: heatmapValue(level, dark: dark))
     }
@@ -57,6 +58,32 @@ extension Palette {
     private static func heatmapValue(_ level: Int, dark isDark: Bool) -> UInt32 {
         let index = min(max(level, 1), Primitive.heatmapLight.count) - 1
         return isDark ? Primitive.heatmapDark[index] : Primitive.heatmapLight[index]
+    }
+
+    // MARK: Stats
+
+    /// A stats measure, each drawn in its own color.
+    package enum StatsColor: CaseIterable, Sendable {
+        case tunesAdded, tunesLearned, recordings, timePlaying, people, places
+    }
+
+    /// `#rrggbb` for a stats measure. Each holds at least 3:1 against a surface. The web's
+    /// `--stats-tunes-added` and its siblings match.
+    package static func statsHex(_ measure: StatsColor, dark isDark: Bool) -> String {
+        switch measure {
+        // Tunes learned counts tunes that reached the known status, so it draws in that status's color.
+        case .tunesLearned: hex(.statusKnown, isDark ? .dark : .light).lowercased()
+        case .tunesAdded: hex(of: isDark ? Primitive.statsTunesAddedDark : Primitive.statsTunesAddedLight)
+        case .recordings: hex(of: isDark ? Primitive.statsRecordingsDark : Primitive.statsRecordingsLight)
+        case .timePlaying: hex(of: isDark ? Primitive.statsTimePlayingDark : Primitive.statsTimePlayingLight)
+        case .people: hex(of: isDark ? Primitive.statsPeopleDark : Primitive.statsPeopleLight)
+        case .places: hex(of: isDark ? Primitive.statsPlacesDark : Primitive.statsPlacesLight)
+        }
+    }
+
+    /// The color a stats measure draws its marks in.
+    package static func stats(_ measure: StatsColor, scheme: ColorScheme) -> Color {
+        color(hex: statsHex(measure, dark: scheme == .dark))
     }
 
     // MARK: Tuner

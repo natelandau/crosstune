@@ -6,13 +6,14 @@ import { describe, expect, it } from 'vitest'
 import { controlAllowlist } from '../../eslint/controlAllowlist.js'
 
 const webRoot = fileURLToPath(new URL('../..', import.meta.url))
-const eslint = new ESLint({ cwd: webRoot })
+const GATE_RULES = new Set(['no-restricted-imports', 'no-restricted-syntax'])
+// Only the gate's rules run, so each lint skips the React Compiler and TypeScript rules that the
+// full config turns on.
+const eslint = new ESLint({ cwd: webRoot, ruleFilter: ({ ruleId }) => GATE_RULES.has(ruleId) })
 
 const lint = async (source: string, filePath: string) => {
   const results = await eslint.lintText(source, { filePath: `${webRoot}${filePath}` })
-  return (results[0]?.messages ?? []).filter(
-    (m) => m.ruleId === 'no-restricted-imports' || m.ruleId === 'no-restricted-syntax',
-  )
+  return results[0]?.messages ?? []
 }
 
 const button = `import { Button } from 'react-aria-components'\nexport const X = () => <Button />\n`
@@ -29,14 +30,18 @@ const matches = (file: string, pattern: string) =>
     file,
   )
 
+let screens: { file: string; source: string }[] | undefined
+
 /** Each screen file's path and source: everything under src outside src/ui and the tests. */
 function screenSources() {
+  if (screens) return screens
   const found: { file: string; source: string }[] = []
   for (const entry of readdirSync(`${webRoot}src`, { recursive: true, encoding: 'utf8' })) {
     const file = `src/${entry}`
     if (!/\.tsx?$/.test(file) || file.startsWith('src/ui/') || /\.test\.tsx?$/.test(file)) continue
     found.push({ file, source: readFileSync(`${webRoot}${file}`, 'utf8') })
   }
+  screens = found
   return found
 }
 

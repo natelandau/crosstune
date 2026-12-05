@@ -20,7 +20,7 @@ import { App } from '../app/App'
 import { drag } from '../test/gestures'
 import { stampAxes } from '../test/render'
 import { renderApp } from '../test/renderApp'
-import { viewTransitionsDone } from '../test/viewTransitions'
+import { trackViewTransitions } from '../test/viewTransitions'
 import { COLUMN_DEFAULT, COLUMN_MIN, COLUMN_WIDTH, Columns, useDetailPage } from './Columns'
 import { usePane } from './pane'
 import { CHOOSE_OR_PRESS_N, CHOOSE_OR_TAP_PLUS, NO_TUNE_SELECTED } from './DetailEmpty'
@@ -129,11 +129,12 @@ it('keeps the tune open and the list in place when a wide window narrows to spli
   expect(top).toBeGreaterThan(0)
   const row = rowInView()
   row.focus()
+  const transitions = trackViewTransitions()
   row.click()
   await expect.element(tuneTitle()).toBeVisible()
   await expect.element(catalog()).toBeVisible()
   const list = catalog().element()
-  await expect.poll(viewTransitionsDone).toBe(true)
+  await transitions.finished()
 
   await page.viewport(SPLIT.width, SPLIT.height)
   await expect.element(catalog()).not.toBeInTheDocument()
@@ -181,11 +182,12 @@ it('keeps the open tune, the list, and its scroll across a tablet rotation', asy
   // to the range it has there, so the scroll stays within it.
   const top = await scrollList(200)
   expect(top).toBe(200)
+  const transitions = trackViewTransitions()
   rowInView().click()
   await expect.element(tuneTitle()).toBeVisible()
   const list = catalog().element()
   const opened = tune().element()
-  await expect.poll(viewTransitionsDone).toBe(true)
+  await transitions.finished()
 
   await page.viewport(TABLET_PORTRAIT.width, TABLET_PORTRAIT.height)
   await expect.element(catalog()).not.toBeInTheDocument()

@@ -15,6 +15,8 @@ import { openTestDb } from '../test/db'
 import { dataProviders } from '../test/providers'
 import { tuneRow, userTuneRow } from '../test/rows'
 import { renderApp } from '../test/renderApp'
+import { TunerMicContext } from '../features/tuner/useTuner'
+import { fakeTunerMic } from '../test/fakeTunerMic'
 import { ConfirmProvider } from '../ui/Confirm'
 import { ToastProvider } from '../ui/Toast'
 import { NOT_FOUND_TITLE, OPEN_CATALOG } from './NotFoundPage'
@@ -264,7 +266,13 @@ it('the account button reopens Settings where it was left, and Back still reache
 })
 
 it('Back from Settings opened on the tuner returns to the tuner', async () => {
-  const { router } = await renderApp({ path: '/tuner', db: await seededDb() })
+  const { router } = await renderApp({
+    path: '/tuner',
+    db: await seededDb(),
+    wrap: (app) => (
+      <TunerMicContext.Provider value={fakeTunerMic().deps}>{app}</TunerMicContext.Provider>
+    ),
+  })
   const TUNER = destination('tuner')
   await page
     .getByRole('main', { name: TUNER.label, exact: true })

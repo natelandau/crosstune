@@ -5,7 +5,7 @@ import Foundation
 private let maxRarities = 3
 private let minDistinctForRarity = 3
 
-struct StatsEntry {
+struct StatsEntry: Sendable {
     let tune: StatsInput.Tune
     let userTune: StatsInput.UserTune
 }
@@ -28,7 +28,7 @@ func present(_ value: String?) -> String? {
 
 // MARK: - Breakdowns
 
-/// Count descending, then value in code point order.
+/// Count descending, then value in UTF-16 code unit order.
 private func byCountThenValue(_ a: Stats.Value, _ b: Stats.Value) -> Bool {
     a.count != b.count ? a.count > b.count : precedes(a.value, b.value)
 }
@@ -45,7 +45,7 @@ func tuning(of tune: StatsInput.Tune, instrument: String) -> String? {
     return present(tuning)
 }
 
-/// Each mode a tune holds in any part, once, so a key and mode cell counts the tunes the
+/// Each mode a tune holds in any part, once, so a key and mode row counts the tunes the
 /// catalog's mode filter shows for it.
 private func heldModes(_ tune: StatsInput.Tune) -> [String] {
     var seen: Set<TextKey> = []
@@ -56,8 +56,8 @@ private func heldModes(_ tune: StatsInput.Tune) -> [String] {
 }
 
 private func keyRows(_ tunes: [StatsInput.Tune]) -> [Stats.KeyRow] {
-    // One spelling per mode across every key, so each mode is one column of the grid, and a known
-    // mode keeps the vocabulary's spelling so it sorts and abbreviates with the others.
+    // One spelling per mode across every key, so a mode reads the same in every key's rows, and a
+    // known mode keeps the vocabulary's spelling, which the catalog's mode filter matches.
     let modeNames = Dictionary(
         uniqueKeysWithValues: groupByFold(tunes.flatMap(heldModes)) { $0 }.map { group in
             (TextKey(foldText(group.shown)), Vocabulary.modes.first { sameText($0, group.shown) } ?? group.shown)

@@ -43,11 +43,16 @@ const awaitTestFrame: BrowserCommand<[url: string]> = async ({ page }, url) => {
 const commands = { stubRequests, stubbedRequests, unstubRequests, awaitTestFrame }
 
 // Each browser project runs headless at the phone viewport, in Chromium unless it names
-// another. A fresh object each, because Vitest names each project's instances in place.
+// another, which also replaces the Chromium-only provider. A fresh object each, because Vitest
+// names each project's instances in place.
 const browserBase = () => ({
   enabled: true,
   headless: true,
-  provider: playwright(),
+  // A test that reaches the real getUserMedia makes Chromium open the computer's microphone,
+  // which can block its audio service for the rest of the run. Every later AudioContext then
+  // waits out the renderer's 10 s audio device timeout. Fake capture devices keep the run off
+  // the hardware.
+  provider: playwright({ launchOptions: { args: ['--use-fake-device-for-media-stream'] } }),
   commands,
   instances: [{ browser: 'chromium' as const }],
   viewport: { width: 390, height: 844 },
@@ -164,7 +169,11 @@ export default defineConfig((env) =>
               include: ['src/layout/columns.browser.test.tsx'],
               setupFiles: ['./src/test/setupBrowser.ts'],
               retry: browserRetry,
-              browser: { ...browserBase(), instances: [{ browser: 'webkit' as const }] },
+              browser: {
+                ...browserBase(),
+                provider: playwright(),
+                instances: [{ browser: 'webkit' as const }],
+              },
             },
             // This project runs one file and rarely, so its optimizer cache falls behind the
             // app's imports; a dependency first met mid-run reloads the page and leaves the file

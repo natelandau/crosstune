@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { INSTRUMENTS } from '../../api/vocabulary'
 import { useAuthSession } from '../../auth/AuthContext'
 import { settingsId } from '../../commands/settings'
@@ -9,16 +9,34 @@ import { useSyncEngine } from '../../sync/SyncProvider'
 import { localTimeZone } from '../../text/localDate'
 import { localDate } from './calendar'
 import { computeStats } from './computeStats'
-import type { Stats } from './types'
+import type { Stats, StatsInput, StatsTune } from './types'
 
 export interface StatsView {
   stats: Stats
+  /** The rows the stats were computed from, for computing one period of the page at a time. */
+  input: StatsInput
   /** The local date the stats were computed for, `YYYY-MM-DD`. */
   today: string
-  /** Every tune's title, deleted ones included, for the lines that name a tune. */
-  tuneTitles: ReadonlyMap<string, string>
+  /** Every tune by id, deleted ones included, for the lines that name a tune. */
+  tunesById: ReadonlyMap<string, StatsTune>
   /** What a recording line calls a recording: its tune's title, else its label, else null. */
   recordingTitles: ReadonlyMap<string, string | null>
+}
+
+/** The local date the stats are for, and the zone every instant is read in. */
+export interface StatsDay {
+  /** `YYYY-MM-DD`. */
+  today: string
+  timeZone: string
+}
+
+/**
+ * The local day of `now` in the device's zone. A caller keeps the result in state, so a page
+ * left open past midnight keeps its date until reopened.
+ */
+export function statsDayOf(now: Date): StatsDay {
+  const timeZone = localTimeZone()
+  return { today: localDate(now.toISOString(), timeZone), timeZone }
 }
 
 /**
@@ -29,27 +47,25 @@ export interface StatsView {
  */
 export function useStats(
   db: CrosstuneDb,
-  now: Date,
+  { today, timeZone }: StatsDay,
   { history = true }: { history?: boolean } = {},
 ): StatsView | undefined {
   const { userId } = useAuthSession()
   const engine = useSyncEngine()
-  // The day the page opened on: a page left open past midnight keeps its date until reopened.
-  const [{ today, timeZone }] = useState(() => {
-    const zone = localTimeZone()
-    return { today: localDate(now.toISOString(), zone), timeZone: zone }
-  })
 
   const rows = useLiveQuery(async () => {
-    const [tunes, userTunes, recordings, links, lists, scans, settings] = await Promise.all([
-      db.tunes.toArray(),
-      db.user_tunes.toArray(),
-      db.recordings.toArray(),
-      db.recording_links.toArray(),
-      db.lists.toArray(),
-      db.scans.toArray(),
-      db.user_settings.get(settingsId(userId)),
-    ])
+    const [tunes, userTunes, recordings, links, lists, scans, places, settings] = await Promise.all(
+      [
+        db.tunes.toArray(),
+        db.user_tunes.toArray(),
+        db.recordings.toArray(),
+        db.recording_links.toArray(),
+        db.lists.toArray(),
+        db.scans.toArray(),
+        db.places.toArray(),
+        db.user_settings.get(settingsId(userId)),
+      ],
+    )
     const [plays, sessions, views, changes] = history
       ? await Promise.all([
           db.play_events.toArray(),
@@ -65,6 +81,7 @@ export function useStats(
       links,
       lists,
       scans,
+      places,
       settings,
       plays,
       sessions,
@@ -84,7 +101,7 @@ export function useStats(
   return useMemo(() => {
     if (!rows) return undefined
     const played = new Set(storedInstruments(rows.settings) ?? [])
-    const stats = computeStats({
+    const input: StatsInput = {
       today,
       time_zone: timeZone,
       instruments: INSTRUMENTS.filter((instrument) => played.has(instrument)),
@@ -102,16 +119,18 @@ export function useStats(
       play_events: rows.plays,
       practice_sessions: rows.sessions,
       status_changes: rows.changes,
-    })
-    const tuneTitles = new Map(rows.tunes.map((tune) => [tune.id, tune.title]))
+      places: rows.places,
+    }
+    const stats = computeStats(input)
+    const tunesById = new Map(rows.tunes.map((tune) => [tune.id, tune]))
     const recordingTitles = new Map(
       rows.recordings.map((recording) => [
         recording.id,
-        (recording.tune_id ? tuneTitles.get(recording.tune_id) : undefined) ??
+        (recording.tune_id ? tunesById.get(recording.tune_id)?.title : undefined) ??
           recording.label ??
           null,
       ]),
     )
-    return { stats, today, tuneTitles, recordingTitles }
+    return { stats, input, today, tunesById, recordingTitles }
   }, [rows, today, timeZone])
 }

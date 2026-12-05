@@ -3,7 +3,13 @@ import { MotionConfig } from 'motion/react'
 
 export const SPRING = { type: 'spring', stiffness: 400, damping: 36 } as const
 export const EASE = [0.32, 0.72, 0, 1] as const
-export const DURATION = { instant: 0.1, short: 0.15, base: 0.25, long: 0.35 } as const
+export const DURATION = {
+  instant: 0.1,
+  short: 0.15,
+  base: 0.25,
+  long: 0.35,
+  chartDraw: 0.7,
+} as const
 
 /** `EASE` as a CSS easing, for the Web Animations API. */
 export const EASE_CSS = `cubic-bezier(${EASE.join(', ')})`

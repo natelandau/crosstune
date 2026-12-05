@@ -276,6 +276,8 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   from the root, or `uv run --project ..` from a module.
 - `api/pyproject.toml` holds only what the API and its tests need, so the
   API image and its lockfile carry no tooling.
+- Favicon and PWA icons are built from `brand/` by `just web::icons`.
+  Never hand-edit them.
 
 ## Commit
 

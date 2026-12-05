@@ -291,6 +291,29 @@ export const LOOP_COLORS: Record<Scheme, readonly string[]> = {
 
 /** The stats heatmap's four steps, from the lightest active day to the busiest. */
 export const HEAT_STEPS: Record<Scheme, readonly string[]> = {
-  light: ['#707C93', '#56627A', '#3B465B', '#1F2634'],
-  dark: ['#7F8BA2', '#A0ABBF', '#C2C9D7', '#E4E8EF'],
+  light: ['#7A78DC', '#5856D6', '#3F3DB0', '#2A2980'],
+  dark: ['#7F7DE0', '#9593F0', '#ADABF7', '#CFCEFB'],
+}
+
+export type StatsColor =
+  'tunes_added' | 'tunes_learned' | 'recordings' | 'time_playing' | 'people' | 'places'
+
+/** The color each stats measure draws its marks in, on a surface. */
+export const STATS_COLORS: Record<Scheme, Record<StatsColor, string>> = {
+  light: {
+    tunes_added: '#C95A29',
+    tunes_learned: PALETTE.light.statusKnown,
+    recordings: '#C43D6E',
+    time_playing: '#5856D6',
+    people: '#0E7C86',
+    places: '#8E44AD',
+  },
+  dark: {
+    tunes_added: '#F08A5D',
+    tunes_learned: PALETTE.dark.statusKnown,
+    recordings: '#F07AA0',
+    time_playing: '#A09EF7',
+    people: '#4CC9D3',
+    places: '#C995E6',
+  },
 }

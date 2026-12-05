@@ -1,5 +1,6 @@
 import { useRef } from 'react'
-import { COUNTS_HEADER, STATS_TITLE } from './copy'
+import { CATALOG_HEADER, STATS_TITLE } from './copy'
+import { periodKey } from './period'
 import { useStatsScreen } from './useStatsScreen'
 import { destination } from '../../layout/destinations'
 import { useDestination } from '../../layout/useDestination'
@@ -7,24 +8,43 @@ import { usePaneTitleLine } from '../../layout/ColumnTitle'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { useFixedNow } from '../../ui/useNow'
 import { Breakdowns } from './blocks/Breakdown'
-import { Counts } from './blocks/Counts'
-import { Heatmap } from './blocks/Heatmap'
-import { Months } from './blocks/Months'
-import { OnThisDay } from './blocks/OnThisDay'
-import { Rarities } from './blocks/Rarities'
-import { Recorded } from './blocks/Recorded'
+import { Catalog } from './blocks/Catalog'
+import { OverTime } from './blocks/OverTime'
+import { PeriodHeader } from './blocks/PeriodHeader'
+import { StatTiles } from './blocks/StatTiles'
+import { Activity } from './blocks/Activity'
+import { Highlights } from './blocks/Highlights'
+import { WhenYouPlay } from './blocks/WhenYouPlay'
+import { MostPlayed } from './blocks/MostPlayed'
+import { PlayedWith } from './blocks/PlayedWith'
+import { Places } from './blocks/Places'
 
 const SETTINGS = destination('settings')
 
 /**
- * A look back over the catalog, as a document page. Counts and the recorded total always show;
- * every other block shows only when the catalog holds something for it. A value that is a
- * catalog filter opens the catalog's root with only that filter set.
+ * A look back over the catalog, as a document page. Every section follows the chosen year or
+ * All time, except Catalog and the breakdowns, which describe today's catalog. A card shows only
+ * when the period holds something for it; Catalog always shows. A value that is a catalog filter
+ * opens the catalog's root with only that filter set.
  */
 export function StatsPage({ now }: { now?: Date }) {
   const { root } = useDestination()
   const fixedNow = useFixedNow()
-  const { view, filterCatalog, filterError } = useStatsScreen({
+  const {
+    view,
+    overview,
+    period,
+    periodStats,
+    stepYear,
+    toggleAllTime,
+    measure,
+    selectMeasure,
+    selectedDate,
+    selectDate,
+    selectBusiestDay,
+    filterCatalog,
+    filterError,
+  } = useStatsScreen({
     openCatalog: () => root('catalog'),
     now: now ?? fixedNow,
   })
@@ -40,42 +60,82 @@ export function StatsPage({ now }: { now?: Date }) {
         title={STATS_TITLE}
         leading={<BackLink to={SETTINGS.root} label={SETTINGS.label} />}
       />
-      <article className="max-w-page mx-auto w-full px-4 pt-2 pb-12">
+      <article className="max-w-page-wide @container mx-auto w-full px-4 pt-2 pb-12">
         <h1 ref={titleRef} className="t-page-title pb-6 select-text">
           {STATS_TITLE}
         </h1>
-        {view && (
-          <>
-            <Counts
-              counts={view.stats.counts}
-              onStatus={(status) => filter({ status }, COUNTS_HEADER)}
-              error={filterError(COUNTS_HEADER)}
+        {view && overview && periodStats && (
+          <div className="flex flex-col gap-4 pb-8">
+            <PeriodHeader
+              period={period}
+              overview={overview}
+              totals={periodStats.totals}
+              today={view.today}
+              onStepYear={stepYear}
+              onToggleAllTime={toggleAllTime}
             />
-            <Recorded
-              recorded={view.stats.recorded}
-              equivalence={view.stats.equivalence}
-              tuneTitles={view.tuneTitles}
+            <StatTiles
+              stats={periodStats}
+              overview={overview}
+              today={view.today}
+              measure={measure}
+              onSelectMeasure={selectMeasure}
             />
-            {view.stats.months.all_time.length > 0 && <Months months={view.stats.months} />}
-            {view.stats.heatmap.visible && (
-              <Heatmap heatmap={view.stats.heatmap} today={view.today} />
-            )}
-            {view.stats.on_this_day.length > 0 && (
-              <OnThisDay
-                lines={view.stats.on_this_day}
-                tuneTitles={view.tuneTitles}
-                recordingTitles={view.recordingTitles}
+            <OverTime
+              stats={periodStats}
+              overview={overview}
+              today={view.today}
+              measure={measure}
+              onSelectMeasure={selectMeasure}
+            />
+            {periodStats.highlights.length > 0 && (
+              <Highlights
+                highlights={periodStats.highlights}
+                sources={{
+                  input: view.input,
+                  today: view.today,
+                  tunesById: view.tunesById,
+                  recordingTitles: view.recordingTitles,
+                }}
+                onSelectBusiestDay={selectBusiestDay}
               />
             )}
-            <Breakdowns
-              breakdowns={view.stats.breakdowns}
-              onFilter={filter}
-              filterError={filterError}
-            />
-            {view.stats.rarities.length > 0 && (
-              <Rarities rarities={view.stats.rarities} tuneTitles={view.tuneTitles} />
-            )}
-          </>
+            <div className="@stats-columns:grid-cols-2 grid gap-4">
+              {periodStats.activity.visible && (
+                <Activity
+                  activity={periodStats.activity}
+                  allTime={period.kind === 'all_time'}
+                  today={view.today}
+                  selectedDate={selectedDate}
+                  onSelectDate={selectDate}
+                />
+              )}
+              {periodStats.hours && periodStats.busiest_time && (
+                <WhenYouPlay
+                  key={periodKey(period)}
+                  hours={periodStats.hours}
+                  busiest={periodStats.busiest_time}
+                />
+              )}
+              {periodStats.most_played.length > 0 && (
+                <MostPlayed tunes={periodStats.most_played} tunesById={view.tunesById} />
+              )}
+              <Catalog
+                counts={view.stats.counts}
+                onStatus={(status) => filter({ status }, CATALOG_HEADER)}
+                error={filterError(CATALOG_HEADER)}
+              />
+              <Breakdowns
+                breakdowns={view.stats.breakdowns}
+                onFilter={filter}
+                filterError={filterError}
+              />
+              {periodStats.players.length > 0 && <PlayedWith players={periodStats.players} />}
+              {periodStats.places.length > 0 && (
+                <Places period={period} places={periodStats.places} />
+              )}
+            </div>
+          </div>
         )}
       </article>
     </>
