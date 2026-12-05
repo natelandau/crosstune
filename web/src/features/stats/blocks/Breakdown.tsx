@@ -28,7 +28,9 @@ type OnFilter = (patch: Partial<CatalogFilters>, header: string) => void
 interface BreakdownRow {
   /** Unique within the breakdown. */
   id: string
-  /** The value as assistive technology reads it: `Irish`, `A dorian`. */
+  /** The value as the row names it: `Irish`, `D`, `A dorian`. */
+  name: string
+  /** The value as assistive technology reads it: `Irish`, `D major`, `A dorian`. */
   spoken: string
   count: number
   /** A key chip; none for a plain value, whose name shows instead. */
@@ -45,21 +47,22 @@ function keyBarColor(key: string): string {
 }
 
 /**
- * One Keys row per key and mode a tune holds, most tunes first, each named as the catalog names
- * a key and mode ("D", "A dor", read as "A dorian"). A row opens the catalog filtered to its key
- * and mode when both are catalog filter values.
+ * One Keys row per key and mode a tune holds, most tunes first: the chip abbreviated as the
+ * catalog shows it ("A dor"), the name in full ("D", "A dorian"). A row opens the catalog
+ * filtered to its key and mode when both are catalog filter values.
  */
 function keyModeRows(
   rows: readonly KeyRow[],
   onFilter: (patch: Partial<CatalogFilters>) => void,
-): (BreakdownRow & { shown: string })[] {
+): BreakdownRow[] {
   return rows
     .flatMap(({ key, modes }) =>
       modes.map(({ value: mode, count }) => {
         const { suffix, spoken } = keyModeLabel(key, mode)
         return {
           id: `${key}\u0000${mode}`,
-          shown: `${key}${suffix}`,
+          // A mode the chip leaves unabbreviated, as major, is left out of the name too: "D".
+          name: suffix === '' ? key : spoken,
           spoken,
           count,
           mark: <KeyPill value={key} suffix={suffix} compact />,
@@ -96,7 +99,7 @@ export function Breakdowns({
         <Breakdown
           icon={Piano}
           title={KEYS_HEADER}
-          headline={keysHeadline(topKey.shown)}
+          headline={keysHeadline(topKey.name)}
           rows={keys}
           error={filterError(KEYS_HEADER)}
         />
@@ -114,6 +117,7 @@ export function Breakdowns({
               const patch = opens ? valueFilter(facet, value) : null
               return {
                 id: value,
+                name: value,
                 spoken: value,
                 count,
                 barColor: NEUTRAL_BAR,
@@ -152,11 +156,11 @@ function Breakdown({
   return (
     <StatsCard icon={icon} color="neutral" title={title} headline={headline} secondary={TODAY}>
       <ul id={listId} className="-mx-2 flex flex-col">
-        {shown.map(({ id, spoken, count, mark, barColor, onOpen }) => (
+        {shown.map(({ id, name, spoken, count, mark, barColor, onOpen }) => (
           <RankedRow
             key={id}
             mark={mark}
-            name={mark ? undefined : spoken}
+            name={name}
             value={count.toLocaleString('en-US')}
             fraction={count / top}
             barColor={barColor}

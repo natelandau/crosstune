@@ -51,7 +51,7 @@ export function appendTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 }
 
 /**
- * Each mode a tune holds in any part, once, so a key and mode cell counts the tunes the catalog's
+ * Each mode a tune holds in any part, once, so a Keys row counts the tunes the catalog's key and
  * mode filter shows for it.
  */
 function heldModes(tune: StatsTune): string[] {
@@ -65,8 +65,9 @@ function heldModes(tune: StatsTune): string[] {
 }
 
 function keyRows(tunes: readonly StatsTune[]): KeyRow[] {
-  // One spelling per mode across every key, so each mode is one column of the grid, and a known
-  // mode keeps the vocabulary's spelling so it sorts and abbreviates with the others.
+  // One spelling per mode across every key, so a mode names its Keys rows the same way under
+  // every key, and a known mode keeps the vocabulary's spelling so it sorts and abbreviates
+  // with the others.
   const modeNames = new Map(
     groupByFold(tunes.flatMap(heldModes), (mode) => mode).map(({ shown }) => [
       foldText(shown),
