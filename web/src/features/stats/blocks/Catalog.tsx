@@ -23,13 +23,18 @@ const SIZE = 128
 const STROKE = 14
 const RADIUS = (SIZE - STROKE) / 2
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+/** The space between two arcs, along the ring, so each status reads as its own shape. */
+const ARC_GAP = 3
 
-/** One arc per status, clockwise from the top, each as long as its share of `lengths`. */
-function ringArcs(lengths: readonly number[]) {
+/**
+ * One arc per status, clockwise from the top, each as long as its share of `lengths`. With more
+ * than one arc, each gives up `gap` at its ends; a lone arc closes the ring.
+ */
+function ringArcs(lengths: readonly number[], gap: number) {
   let start = 0
   return STATUSES.map((status, index) => {
     const length = lengths[index] ?? 0
-    const arc = { status, length, start }
+    const arc = { status, length: Math.max(0, length - gap), start: start + gap / 2 }
     start += length
     return arc
   })
@@ -68,7 +73,7 @@ function StatusRing({ byStatus, total }: { byStatus: Record<TuneStatus, number>;
           stroke="var(--field)"
           strokeWidth={STROKE}
         />
-        {ringArcs(lengths).map(
+        {ringArcs(lengths, shares.filter((share) => share > 0).length > 1 ? ARC_GAP : 0).map(
           ({ status, length, start }) =>
             length > 0 && (
               <circle
