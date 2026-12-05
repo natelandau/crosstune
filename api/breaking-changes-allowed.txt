@@ -1,0 +1,7 @@
+# Breaking API changes that `just api::breaking` lets through, one per line.
+#
+# Add a line only in the pull request that removes an old shape on purpose, after
+# CROSSTUNE_APPLE_MIN_VERSION is past every build that uses it. Paste the whole
+# `error at ...` line the check prints. A line is needed only until its pull request
+# merges, because main's contract then has the change. A kept line still lets the
+# same break through later, so delete the earlier lines when you add one.

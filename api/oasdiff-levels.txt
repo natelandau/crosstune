@@ -1,0 +1,4 @@
+response-property-enum-value-added    warn
+response-mediatype-enum-value-added    warn
+response-property-became-not-enum    warn
+response-mediatype-became-not-enum    warn

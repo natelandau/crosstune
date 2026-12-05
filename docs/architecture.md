@@ -348,6 +348,9 @@
 - API changes are expand, then contract: add the new shape and keep the
   old one working. Remove the old shape only once
   `CROSSTUNE_APPLE_MIN_VERSION` is past every build that uses it.
+- `just api::breaking` fails a PR that breaks the base branch's contract.
+  A deliberate removal adds the check's `error at` line to
+  `api/breaking-changes-allowed.txt`.
 
 ## Entitlements
 
