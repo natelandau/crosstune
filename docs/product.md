@@ -56,6 +56,9 @@ that the musician is at a jam.
 - A native app for iPhone, iPad, and Mac, and an installable web app for
   Android and every browser.
 - Each catalog is private to its owner.
+- An account is for syncing. Premium is for unlimited recordings. Neither
+  needs the other. The Apple app works without an account, on that device
+  only. The web client needs an account.
 - The full catalog lives on the device. Reads and writes work offline and
   sync when a connection returns. Search of other services needs a
   connection.
@@ -70,13 +73,17 @@ that the musician is at a jam.
 
 ## Plans
 
-- Every account starts on the free plan. No trials.
-- Free: the catalog, lists, links, scans, sync, offline, the tuner,
-  import, export, and a few recordings at a time, each with playback,
-  practice, and Trim. Recordings and scans share one small storage quota.
-- Premium: unlimited recordings and a larger storage quota. One
-  subscription for every device, the same price on the web and in the App
-  Store.
+- Everyone starts on the free plan, with or without an account. No
+  trials.
+- Free: the catalog, lists, links, scans, offline, the tuner, import,
+  export, and a few recordings at a time, each with playback, practice,
+  and Trim. With an account, sync, and recordings and scans share one
+  small storage quota.
+- Premium: unlimited recordings, and with an account a larger storage
+  quota. One subscription for every device, the same price on the web and
+  in the App Store.
+- Without an account, every recording on the device counts toward the
+  free limit, since none is on a server.
 - Split needs a Premium account, is hidden without one, and is never
   marketed as part of Premium.
 - An account with more recordings than the free plan holds keeps them
@@ -107,6 +114,9 @@ Each has a place in the data model and no code:
 - Musical facets live on the tune (key, mode, tuning, part structure). The
   user's record holds only the relationship: status, learned from, when,
   notes.
+- No sign-up before a free feature or a purchase in the Apple app. App
+  Review rejects it (guideline 5.1.1(v)). An account offer says what an
+  account adds: the catalog on every device.
 - No invented proof. No testimonial, review, press quote, or user count in
   any copy until a real one exists.
 

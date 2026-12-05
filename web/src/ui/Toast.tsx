@@ -32,6 +32,8 @@ interface ToastState {
 export interface ToastAction {
   label: string
   onPress: () => void
+  /** A full-width filled button under the message, for a notice whose button is the next step. */
+  prominent?: boolean
 }
 
 interface ToastApi {
@@ -258,7 +260,11 @@ export function ToastProvider({
               onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) hold('focus', false)
               }}
-              className={`bg-page text-primary t-body pointer-events-auto flex max-w-full items-center gap-3 rounded-(--radius) py-2 ps-4 pe-2 shadow-(--shadow-float) ${
+              className={`bg-page text-primary t-body pointer-events-auto flex max-w-full rounded-(--radius) shadow-(--shadow-float) ${
+                toast.action?.prominent
+                  ? 'w-120 flex-col items-stretch gap-3 p-4'
+                  : 'items-center gap-3 py-2 ps-4 pe-2'
+              } ${
                 reduceMotion
                   ? ''
                   : 'transition-[opacity,translate] duration-(--dur-base) ease-(--ease) data-[leaving]:opacity-0 starting:translate-y-4 starting:opacity-0'
@@ -266,7 +272,14 @@ export function ToastProvider({
             >
               <span>{toast.message}</span>
               {toast.undo && <Button variant="text" label={UNDO} onPress={undo} />}
-              {toast.action && <Button variant="text" label={toast.action.label} onPress={act} />}
+              {toast.action && (
+                <Button
+                  variant={toast.action.prominent ? 'primary' : 'text'}
+                  fullWidth={toast.action.prominent}
+                  label={toast.action.label}
+                  onPress={act}
+                />
+              )}
             </div>
           )}
         </div>,

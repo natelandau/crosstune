@@ -27,6 +27,8 @@ public enum PlanText {
     nonisolated public static let nothingToRestore = "This Apple Account has no Crosstune subscription to restore."
     nonisolated public static let otherAccount =
         "This App Store subscription belongs to another Crosstune account. Sign out, then sign in with the account that subscribed."
+    nonisolated public static let subscriptionHeldByAccount =
+        "This subscription belongs to a Crosstune account. Sign in to use Premium."
     nonisolated public static let restoreFailedTitle = "Restoring didn't finish"
     nonisolated public static let restoreFailedMessage = "Try again in a moment."
     nonisolated public static let manageAppStore = "Manage in App Store settings"
@@ -37,18 +39,21 @@ public enum PlanText {
     nonisolated public static let termsURL = "https://crosstune.app/terms"
     nonisolated public static let privacyURL = "https://crosstune.app/privacy"
     nonisolated public static let premiumPitch =
-        "Unlimited recordings, with 3 GB synced across all your devices. That's about 800 three-minute recordings."
+        "Unlimited recordings, with 3\u{00A0}GB synced across all your devices. That's about 800 three-minute recordings."
     nonisolated public static let compareFree = "Free"
     nonisolated public static let comparePremium = "Premium"
     nonisolated public static let featureCatalog = "Tunes, lists, links, lyrics"
-    nonisolated public static let featurePractice = "Practice"
+    nonisolated public static let featureSpeedAndPitch = "Speed and pitch control"
+    nonisolated public static let featureLoops = "Repeating loops"
+    nonisolated public static let featureIsolation = "Instrument isolation"
+    nonisolated public static let featureTuner = "Tuner"
     nonisolated public static let featureScans = "Scans"
-    nonisolated public static let storagePremium = "3 GB"
-    nonisolated public static let storageFree = "100 MB"
+    nonisolated public static let storagePremium = "3\u{00A0}GB"
+    nonisolated public static let storageFree = "100\u{00A0}MB"
     nonisolated public static let featureRecordings = "Recordings"
     nonisolated public static let featureSyncedStorage = "Synced storage"
     nonisolated public static let recordingsUnlimited = "Unlimited"
-    nonisolated public static let seePremium = "See Premium"
+    nonisolated public static let buyPremium = "Buy Premium"
     nonisolated public static let onPremium = "You're on Premium"
     nonisolated public static let thanks = "Thanks for keeping Crosstune going."
     nonisolated public static let renews = "Renews"
@@ -58,14 +63,30 @@ public enum PlanText {
     nonisolated public static let includedRecord = "Unlimited recordings"
     nonisolated public static let includedRecordDetail = "From any device, saved to your tunes"
     nonisolated public static let includedEveryDevice = "Recordings on every device"
-    nonisolated public static let includedEveryDeviceDetail = "Stored on our servers, 3 GB"
+    nonisolated public static let includedEveryDeviceDetail = "Stored on our servers, 3\u{00A0}GB"
     nonisolated public static let lapsedPremiumTitle = "Your Premium has ended"
     nonisolated public static let exportThisRecording = "Export this recording"
     nonisolated public static let exportEverything = "Export everything"
 
+    /// The line above Subscribe on a device with no account, naming the device.
+    nonisolated public static func noAccountNeeded(device: String) -> String {
+        "No account needed. Without one, recordings stay only on this \(device)."
+    }
+
     /// The Plan group's help line on a free account, which names its recording limit.
     nonisolated public static func freeHelp(_ limit: Int) -> String {
         "Free includes your tunes, scans, and \(limit) recordings, with \(storageFree) synced. Premium adds unlimited recordings."
+    }
+
+    /// The Plan group's help line with no account, where nothing syncs.
+    nonisolated public static func deviceFreeHelp(_ limit: Int) -> String {
+        "Free includes your tunes, scans, and \(limit) recordings. Premium adds unlimited recordings."
+    }
+
+    /// The Plan group's help line: an account's names its synced storage, which a device without
+    /// one has none of.
+    nonisolated static func freeHelp(_ limit: Int, isDevice: Bool) -> String {
+        isDevice ? deviceFreeHelp(limit) : freeHelp(limit)
     }
 
     /// The Plan sheet's line for a free account that holds as many recordings as its plan allows.
@@ -112,11 +133,12 @@ public enum PlanText {
         "Free recording \(place) of \(limit)"
     }
 
-    /// What a recording says when it takes the last place of the free plan. Five reads as a word.
+    /// About how many three-minute recordings Premium's storage holds.
+    nonisolated public static let premiumRecordingEstimate = 800
+
+    /// What a recording says when it takes the last place of the free plan.
     nonisolated public static func lastPlaceFilled(_ limit: Int) -> String {
-        let all = limit == 5 ? "five" : String(limit)
-        return
-            "That's \(limit) of \(limit) free recordings. All \(all) keep playing. Delete one to make room, or get Premium to record more."
+        "You have \(limit) of \(limit) free recordings. Delete one to make room, or get Premium for \(storagePremium), about \(premiumRecordingEstimate) recordings."
     }
 
     /// The message for picked recording files a free plan had no room for.
@@ -146,6 +168,7 @@ public enum PlanText {
         case .restored: restored
         case .nothingToRestore: nothingToRestore
         case .otherAccount: otherAccount
+        case .subscriptionHeldByAccount: subscriptionHeldByAccount
         case .failed, .restoreFailed: nil
         }
     }
@@ -170,13 +193,14 @@ public enum PlanText {
         }
     }
 
-    /// The plan row's detail. A free plan counts its recordings. A Premium one is worded as the Plan
+    /// The plan row's detail. A free account counts its recordings; with no account the row has no
+    /// detail, since the help line already names the limit. A Premium one is worded as the Plan
     /// sheet's membership row: when the grant renews or ends.
     nonisolated static func detail(
-        _ plan: Plan, playing: PlayingRecordings = .unknown, now: Date, calendar: Calendar = .current,
-        locale: Locale = .current
+        _ plan: Plan, playing: PlayingRecordings = .unknown, isDevice: Bool = false, now: Date,
+        calendar: Calendar = .current, locale: Locale = .current
     ) -> String? {
-        if plan.kind == .free { return limitCount(playing, within: planCount) }
+        if plan.kind == .free { return isDevice ? nil : limitCount(playing, within: planCount) }
         guard plan.kind == .premium else { return nil }
         guard let row = PlanSheet.membership(plan, now: now, calendar: calendar, locale: locale), !row.value.isEmpty
         else {

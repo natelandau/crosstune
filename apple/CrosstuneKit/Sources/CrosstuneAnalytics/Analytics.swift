@@ -1,8 +1,5 @@
+import CrosstuneVocabulary
 import Foundation
-
-#if os(iOS)
-    import UIKit
-#endif
 
 /// Where analytics calls go. PostHog in the app; a recording double in tests. Behind SPI so
 /// features reach PostHog through `AnalyticsClient`'s typed events alone.
@@ -132,25 +129,11 @@ public enum Analytics {
         return AnalyticsClient(
             sink: PostHogSink(
                 backend: LivePostHog(token: token, host: host),
-                superProperties: superProperties(device: .current, appVersion: version)))
-    }
-
-    enum Device {
-        case phone
-        case pad
-        case mac
-
-        @MainActor static var current: Device {
-            #if os(macOS)
-                .mac
-            #else
-                UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone
-            #endif
-        }
+                superProperties: superProperties(device: DeviceFamily.current, appVersion: version)))
     }
 
     /// The properties every event carries, as the tracking plan names them.
-    static func superProperties(device: Device, appVersion: String?) -> [String: String] {
+    static func superProperties(device: DeviceFamily, appVersion: String?) -> [String: String] {
         var properties =
             switch device {
             case .phone: ["platform": "ios", "form_factor": "phone"]

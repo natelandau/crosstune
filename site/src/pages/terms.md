@@ -7,7 +7,7 @@ path: /terms
 
 # Terms of use
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 These terms are an agreement between you and Nathaniel Landau, an individual in New York in the United States, who runs Crosstune. In these terms, "we" and "us" mean Nathaniel Landau, and "Crosstune" means this site, the web app, and the Crosstune apps for iPhone, iPad, and Mac.
 
@@ -28,6 +28,12 @@ Crosstune is a tool for keeping a catalog of tunes, lists, notes, links, recordi
 ## Your account
 
 Keep your sign-in details private, and tell us if someone else uses your account. You are responsible for what happens in your account. You can delete your account at any time from Settings in the app. See the [privacy policy](/privacy) for what deletion removes.
+
+## Using Crosstune without an account
+
+You can use the iPhone, iPad, and Mac apps without an account. Your tunes, lists, notes, recordings, and scans are then kept only on that device. We do not have a copy, so we cannot restore them. If you delete the app, or lose or reset the device without a backup, they are gone. Your catalog does not sync to your other devices, and a purchase of Premium applies to that device until you sign in.
+
+To keep a copy, export your data, or create an account. When you sign in, the app copies what is on the device into your account.
 
 ## Your content
 
@@ -88,7 +94,7 @@ Crosstune links to and plays from other services, such as YouTube, Spotify, Appl
 
 ## Crosstune Premium
 
-Crosstune is free to use. A Free account holds 5 recordings at a time and 100 MB of synced storage for recordings and scans together. Crosstune Premium is a paid subscription with unlimited recordings, within 3 GB of synced storage for recordings and scans together. The [pricing section](/#pricing) shows the features and the prices for each plan.
+Crosstune is free to use. A Free account holds 5 recordings at a time and 100 MB of synced storage for recordings and scans together. Without an account, the free plan holds 5 recordings on the device. Crosstune Premium is a paid subscription with unlimited recordings, within 3 GB of synced storage for recordings and scans together. The [pricing section](/#pricing) shows the features and the prices for each plan.
 
 ### Where you buy
 
@@ -133,7 +139,7 @@ To withdraw, use Withdraw for a full refund on the Plan page of the web app, or 
 
 ### When Premium ends
 
-When a subscription ends, or Premium that we gave you for free ends, your account becomes a Free account. You keep everything that you made, and an export always includes every recording and scan. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. Lists still open and play their links. You cannot add more than the Free limits allow until there is room or you subscribe again.
+When a subscription ends, or Premium that we gave you for free ends, your account becomes a Free account. Without an account, the device returns to the free plan. You keep everything that you made, and an export always includes every recording and scan. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. Lists still open and play their links. You cannot add more than the Free limits allow until there is room or you subscribe again.
 
 If an account is not on Premium and no device syncs it for 12 months, we delete its recordings and scans. We send two emails before we delete them, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
 

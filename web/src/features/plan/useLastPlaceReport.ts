@@ -5,7 +5,7 @@ import { useDb } from '../../db/DbProvider'
 import { useToast } from '../../ui/Toast'
 import { useLatest } from '../../ui/useLatest'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { lastPlaceFilled, SEE_PREMIUM } from './planCopy'
+import { BUY_PREMIUM, lastPlaceFilled } from './planCopy'
 import { usePremiumSheet } from './PremiumSheetProvider'
 
 /**
@@ -42,7 +42,8 @@ export function useLastPlaceReport(): (
       analytics.send('recording_limit_reached', {})
       const message = lastPlaceFilled(limit)
       toast.showWithAction(notice ? `${notice} ${message}` : message, {
-        label: SEE_PREMIUM,
+        label: BUY_PREMIUM,
+        prominent: true,
         onPress: () => premium.open('recordings', 'recording_saved'),
       })
     },

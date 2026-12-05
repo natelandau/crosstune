@@ -93,13 +93,11 @@ private final class RefusingTransport: ClientTransport {
 
     init() {
         remembered = RememberedUser(defaults: suite.defaults)
-        session = AccountSession(
+        session = AccountSession.forTesting(
             services: SessionServices(
                 account: account, tokens: tokens, transport: transport, watchesNetwork: false, removeExports: {}),
-            apiOrigin: URL(string: "https://api.example.com")!, clientVersion: "0.7.0", storageOrigin: nil,
-            remembered: remembered, storeRoot: root.url, analytics: analytics.client, diagnostics: diagnostics.client,
-            deviceSettings: { [] }, assistiveTech: { nil }, uploads: uploads,
-            holdBackgroundTime: NoBackgroundTimeHold.holder, storeOpened: { _ in })
+            remembered: remembered, root: root.url, analytics: analytics.client, diagnostics: diagnostics.client,
+            uploads: uploads)
     }
 
     func change(to userID: String?) {

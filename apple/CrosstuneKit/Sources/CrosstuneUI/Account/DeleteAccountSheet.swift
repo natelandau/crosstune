@@ -113,7 +113,7 @@ public struct DeleteAccountSheet: View {
 
     private static func countLine(_ count: Int, _ singular: String, _ plural: String) -> String? {
         guard count > 0 else { return nil }
-        return "\(count) \(count == 1 ? singular : plural)"
+        return StatsCopy.count(count, singular, plural)
     }
 
     /// The delete button's label: the action, then Apple's confirmation while its sheet is up,

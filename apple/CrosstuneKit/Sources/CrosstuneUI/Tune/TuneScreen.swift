@@ -291,6 +291,9 @@ private struct TuneContent: View {
             .sheet(item: $form) { target in
                 TuneFormSheet(target: target) { _ in }
             }
+            .modifier(
+                AccountOfferSheets(offer: Bindable(model).accountOffer)
+            )
             #if DEBUG
                 .modifier(
                     OpensTuneSurfaces(detail: detail, actions: actions, edit: { edit(detail) }) {
@@ -509,7 +512,9 @@ struct TuneMediaAddMenu: View {
         let entry = FindRecordingsEntry(providers: detail.searchProviders)
         return Button {
             model.findRecordings(
-                entry, for: detail, offline: offline, engine: engine, openSheet: actions.findRecordings,
+                entry, for: detail, offline: offline,
+                search: FindRecordingsModel.search(engine: engine, session: session),
+                openSheet: actions.findRecordings,
                 open: { openURL($0) })
         } label: {
             Label {

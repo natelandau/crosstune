@@ -75,7 +75,7 @@ let package = Package(
         .target(
             name: "CrosstuneBilling",
             dependencies: [
-                "CrosstuneAnalytics", "CrosstuneDiagnostics",
+                "CrosstuneAnalytics", "CrosstuneDiagnostics", "CrosstuneStore",
                 .product(name: "RevenueCat", package: "purchases-ios-spm"),
             ]
         ),
@@ -173,8 +173,8 @@ let package = Package(
         .testTarget(
             name: "CrosstuneBillingTests",
             dependencies: [
-                "CrosstuneAnalytics", "CrosstuneBilling", "CrosstuneDiagnostics", "CrosstuneTestSupport",
-                .product(name: "RevenueCat", package: "purchases-ios-spm"),
+                "CrosstuneAnalytics", "CrosstuneBilling", "CrosstuneDiagnostics", "CrosstuneStore",
+                "CrosstuneTestSupport", .product(name: "RevenueCat", package: "purchases-ios-spm"),
             ]
         ),
         .testTarget(
@@ -202,8 +202,8 @@ let package = Package(
         .testTarget(
             name: "CrosstuneAuthTests",
             dependencies: [
-                "CrosstuneAnalytics", "CrosstuneAPI", "CrosstuneAuth", "CrosstuneDiagnostics", "CrosstuneStore",
-                "CrosstuneTestSupport",
+                "CrosstuneAnalytics", "CrosstuneAPI", "CrosstuneAuth", "CrosstuneDiagnostics", "CrosstuneRecording",
+                "CrosstuneStore", "CrosstuneTestSupport",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),

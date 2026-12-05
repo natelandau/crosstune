@@ -1,4 +1,3 @@
-import CrosstuneAnalytics
 import CrosstuneAudio
 import CrosstuneDesign
 import SwiftUI
@@ -25,30 +24,16 @@ enum WelcomeSlide: CaseIterable, Identifiable, Comparable {
         }
     }
 
-    var name: WelcomeSlideName {
-        switch self {
-        case .intro: .intro
-        case .catalog: .catalog
-        case .record: .record
-        case .practice: .practice
-        case .listen: .listen
-        case .tuner: .tuner
-        }
-    }
-
     /// The slide's place counting from one, as the dots name it.
     var number: Int { Self.allCases.firstIndex(of: self)! + 1 }
 }
 
-/// Which slide shows, and the furthest one the player has reached. Moves only when the player
-/// moves it.
+/// Which slide shows. Moves only when the player moves it.
 struct WelcomeCarousel: Equatable {
     private(set) var current: WelcomeSlide = .intro
-    private(set) var furthest: WelcomeSlide = .intro
 
     mutating func show(_ slide: WelcomeSlide) {
         current = slide
-        furthest = max(furthest, slide)
     }
 
     /// Stays on the last slide rather than wrap to the first.

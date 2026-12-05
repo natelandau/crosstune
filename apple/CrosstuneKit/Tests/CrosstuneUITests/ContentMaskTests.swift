@@ -47,6 +47,8 @@ struct ContentMaskTests {
         "membership.value",
         // The location editor's list names: Nearby, Saved locations, Recent locations.
         "list.title",
+        // The account offer's own words.
+        "accountOffer.title",
     ]
 
     /// Views that show their argument. One whose argument reads a content property is masked.

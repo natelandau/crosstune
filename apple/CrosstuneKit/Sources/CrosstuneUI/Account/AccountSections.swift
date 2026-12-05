@@ -1,6 +1,9 @@
+import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneDesign
+import CrosstuneDiagnostics
 import CrosstuneStore
+import CrosstuneVocabulary
 import OSLog
 import SwiftUI
 
@@ -45,7 +48,8 @@ public struct AccountView: View {
     }
 }
 
-/// The account's section of a form: who is signed in, sign-out, and account deletion.
+/// The account's section of a form: who is signed in, sign-out, and account deletion, or with no
+/// account, the ways to one.
 ///
 /// Not Clerk's `UserProfileView`, which always offers its own sign-out and so would skip the
 /// guard that keeps unsent changes from being deleted with the catalog.
@@ -56,6 +60,14 @@ public struct AccountSections: View {
     public static let updateRequiredFooter =
         "Signing out and deleting your account need the latest version of Crosstune."
     public static let signedInOffline = "Signed in (offline)"
+    /// Sign-out refused because the device's own tunes cannot be read.
+    public static let deviceCatalogUnreadableTitle = "Can't sign out yet"
+
+    /// Under ``deviceCatalogUnreadableTitle``. `device` is the device's own name, such as iPhone.
+    nonisolated public static func deviceCatalogUnreadableBody(device: String) -> String {
+        "Crosstune can't read the tunes on this \(device), so it can't tell whether they are all in your account. "
+            + "Update Crosstune, then try again."
+    }
 
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "account")
 
@@ -69,6 +81,7 @@ public struct AccountSections: View {
     @State private var signOutFailure: String?
     @State private var countsState: DeleteAccountSheet.CountsState = .loading
     @State private var showsDeleteSheet = false
+    @State private var leftoversAsk = PlanLeftoversAsk()
     #if DEBUG
         /// The sample's store, which the counts read in place of a session's.
         @Environment(\.store) private var sampleStore
@@ -109,9 +122,10 @@ public struct AccountSections: View {
         public var body: some View {
             ForEach(Self.macGroups, id: \.self) { group in
                 switch group {
-                case .identity: macIdentity
+                // With no account there is nothing to sign out of or delete.
+                case .identity: if session.isDevice { DeviceAccountSection() } else { macIdentity }
                 case .extraCards: extraCards
-                case .deleteAccount: macDelete
+                case .deleteAccount: if !session.isDevice { macDelete }
                 }
             }
         }
@@ -125,12 +139,11 @@ public struct AccountSections: View {
                     help: Self.footer(
                         isOffline: session.isOffline, updateRequired: session.updateRequired, failure: nil)
                 ) {
-                    MacSettingsButton(Self.signOut, role: Self.macSignOutRole) {
-                        run(failure: $signOutFailure) { try await session.signOut() }
-                    }
-                    .disabled(pending || session.isOffline)
-                    // The Settings window stays open from one user to the next.
-                    .onChange(of: session.clerkUserID) { signOutFailure = nil }
+                    MacSettingsButton(Self.signOut, role: Self.macSignOutRole) { signOut() }
+                        .disabled(pending || session.isOffline)
+                        .modifier(PlanLeftoversDialog(ask: leftoversAsk, session: session) { signOut(deleting: $0) })
+                        // The Settings window stays open from one user to the next.
+                        .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 }
             }
         }
@@ -151,13 +164,21 @@ public struct AccountSections: View {
         }
     #else
         public var body: some View {
+            // With no account there is nothing to sign out of or delete.
+            if session.isDevice {
+                DeviceAccountSection()
+            } else {
+                accountSection
+            }
+        }
+
+        private var accountSection: some View {
             Section {
                 Text(Self.identity(session))
-                Button(Self.signOut, role: .destructive) {
-                    run(failure: $signOutFailure) { try await session.signOut() }
-                }
-                .disabled(pending || session.isOffline)
-                .onChange(of: session.clerkUserID) { signOutFailure = nil }
+                Button(Self.signOut, role: .destructive) { signOut() }
+                    .disabled(pending || session.isOffline)
+                    .modifier(PlanLeftoversDialog(ask: leftoversAsk, session: session) { signOut(deleting: $0) })
+                    .onChange(of: session.clerkUserID) { signOutFailure = nil }
                 Button(DeleteAccountSheet.title, role: .destructive) { openDeleteSheet() }
                     .disabled(pending || session.isOffline)
                     .sheet(isPresented: $showsDeleteSheet) {
@@ -193,6 +214,12 @@ public struct AccountSections: View {
         return isOffline ? offlineFooter : failure
     }
 
+    /// What the failure line says after a sign-out failed.
+    static func signOutFailureMessage(_ error: any Error) -> String {
+        guard case AccountSession.LeaveError.deviceCatalogUnreadable = error else { return failureMessage(error) }
+        return deviceCatalogUnreadableTitle + "\n" + deviceCatalogUnreadableBody(device: DeviceFamily.current.name)
+    }
+
     /// Clerk has no user until it loads, so offline the row says so instead of an email.
     static func identity(_ session: AccountSession) -> String {
         identity(email: session.email, phase: session.phase, hasNetwork: session.hasNetwork)
@@ -226,6 +253,12 @@ public struct AccountSections: View {
         }
     }
 
+    /// Signs out, or asks first when the only unsent work is recordings and scans the plan has no
+    /// room for. `leftovers` are those the person agreed to delete.
+    private func signOut(deleting leftovers: PlanLeftovers? = nil) {
+        run(failure: $signOutFailure) { try await session.signOut(deleting: leftovers) }
+    }
+
     private func run(failure: Binding<String?>, _ action: @escaping @MainActor () async throws -> Void) {
         pending = true
         failure.wrappedValue = nil
@@ -240,8 +273,87 @@ public struct AccountSections: View {
                     Self.logger.error("Sign-out failed after the user changed: \(error, privacy: .private)")
                     return
                 }
-                failure.wrappedValue = failureMessage(error)
+                if leftoversAsk.signOutRefused(error) { return }
+                failure.wrappedValue = Self.signOutFailureMessage(error)
             }
         }
+    }
+}
+
+/// The Account group with no account: where the tunes are kept, and the two ways to an account.
+struct DeviceAccountSection: View {
+    nonisolated static let notSignedIn = "Not signed in"
+    nonisolated static let createAccount = "Create a free account"
+    nonisolated static let alreadyHaveAccount = WelcomeCopy.alreadyHaveAccount
+
+    /// Under "Not signed in", naming `device`.
+    nonisolated static func onlyOnThisDevice(_ device: DeviceFamily) -> String {
+        "Your tunes are only on this \(device.name). A free account keeps them safe if you lose or replace it, "
+            + "and opens them on your other devices and the web."
+    }
+
+    @Environment(\.analytics) private var analytics
+    @Environment(\.store) private var store
+    @Environment(\.diagnostics) private var diagnostics
+    @State private var model: AccountOfferModel?
+    @State private var authMode: AuthMode?
+
+    var body: some View {
+        content
+    }
+
+    /// Records the offer as shown once, however many views carry the task.
+    private func showOffer() async {
+        let made = AccountOfferModel(
+            place: .settings, analytics: analytics, store: store, diagnostics: diagnostics)
+        model = made
+        await made.shown()
+    }
+
+    private func createAccount() {
+        model?.answered(.create)
+        authMode = .signUp
+    }
+
+    @ViewBuilder private var content: some View {
+        #if os(macOS)
+            MacFormSection(AccountSections.title) {
+                // The text runs the card's width, with the ways to an account under it.
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Self.notSignedIn)
+                            .font(MacStyle.body)
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(Self.onlyOnThisDevice(.current))
+                            .font(MacStyle.secondary)
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 8) {
+                        MacSettingsButton(Self.createAccount, role: .primary) { createAccount() }
+                        MacSettingsButton(Self.alreadyHaveAccount) { authMode = .signIn }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+            }
+            .task { await showOffer() }
+            .sheet(item: $authMode) { SignInSheet(mode: $0) }
+        #else
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.notSignedIn)
+                    Text(Self.onlyOnThisDevice(.current))
+                        .font(.footnote)
+                        .foregroundStyle(.textSecondary)
+                }
+                .task { await showOffer() }
+                Button(Self.createAccount) { createAccount() }
+                    .sheet(item: $authMode) { SignInSheet(mode: $0) }
+                Button(Self.alreadyHaveAccount) { authMode = .signIn }
+            } header: {
+                Text(AccountSections.title)
+            }
+        #endif
     }
 }

@@ -16,7 +16,8 @@ struct StoreAlert: Equatable {
         switch line {
         case .failed: .subscribeFailed
         case .restoreFailed: .restoreFailed
-        case .subscribed, .pending, .restored, .nothingToRestore, .otherAccount, nil: nil
+        case .subscribed, .pending, .restored, .nothingToRestore, .otherAccount, .subscriptionHeldByAccount, nil:
+            nil
         }
     }
 }

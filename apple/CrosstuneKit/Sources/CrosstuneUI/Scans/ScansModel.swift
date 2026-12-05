@@ -146,6 +146,7 @@ public final class ScansModel {
         var room = maxScansPerTune - scans.count
         var skipped = 0
         var unreadable: [String] = []
+        var tooLarge: [String] = []
         var stopped: String?
         let commands = Commands(store: store)
         for pick in picks {
@@ -168,6 +169,8 @@ public final class ScansModel {
                 let scanIDs = try await commands.addScans(tuneID: tuneID, scans: [prepared])
                 room -= 1
                 for scanID in scanIDs { analytics.send(.scanAdded(via: via, scanID: scanID, tuneID: tuneID)) }
+            } catch CommandError.scanTooLarge {
+                tooLarge.append(pick.name)
             } catch CommandError.scanLimit {
                 // Another device filled the tune while this pick was running.
                 skipped += 1
@@ -180,6 +183,7 @@ public final class ScansModel {
         }
         let said = [
             unreadable.isEmpty ? nil : ScanCopy.unreadable(unreadable),
+            tooLarge.isEmpty ? nil : ScanCopy.tooLarge(tooLarge),
             skipped > 0 ? ScanCopy.scansNotAdded(skipped) : nil,
             stopped,
         ].compactMap { $0 }

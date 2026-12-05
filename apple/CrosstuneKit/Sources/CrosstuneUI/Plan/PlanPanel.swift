@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneBilling
 import CrosstuneDesign
 import CrosstuneStore
+import CrosstuneVocabulary
 import SwiftUI
 
 /// What a free account can buy: the context area with its export action, the comparison, and the
@@ -198,6 +199,16 @@ private struct PlanPeriodTiles: View {
     }
 }
 
+/// The line above Subscribe on a device with no account, saying what staying without one means.
+private struct NoAccountNeededLine: View {
+    var body: some View {
+        Text(PlanText.noAccountNeeded(device: DeviceFamily.current.name))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Palette.textSecondary)
+    }
+}
+
 #if os(macOS)
     /// The period choice and its terms, then the outcome of a try or why nothing is purchasable.
     private struct PlanMacSale: View {
@@ -221,6 +232,7 @@ private struct PlanPeriodTiles: View {
                 let offer = PlanSheet.chosenOffer(purchase.period, in: offers)
             {
                 RenewalTerms(price: offer.price, period: offer.period)
+                if !purchase.hasAccount { NoAccountNeededLine() }
             }
         }
     }
@@ -268,6 +280,7 @@ private struct PlanPeriodTiles: View {
                 case (.choice(let offers), let purchase?):
                     PlanPeriodTiles(offers: offers, purchase: purchase)
                     PlanSaleTerms(sale: sale, purchase: purchase)
+                    if !purchase.hasAccount { NoAccountNeededLine().font(.footnote) }
                 case (.loading, let purchase?):
                     PlanSaleTerms(sale: sale, purchase: purchase)
                 case (.loading, nil), (.subscribed, _), (.choice, nil):

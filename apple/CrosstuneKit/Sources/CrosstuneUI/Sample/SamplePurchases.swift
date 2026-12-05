@@ -1,6 +1,7 @@
 #if DEBUG
     import CrosstuneAnalytics
     import CrosstuneBilling
+    import CrosstuneStore
     import Foundation
 
     /// A store that sells both periods at fixed prices and never charges, so a capture shows the
@@ -12,6 +13,10 @@
         }
 
         func identify(userID: String) async {}
+        func useAnonymousCustomer() async {}
+        func signedOut() async {}
+        func premiumOnDevice() async -> DevicePremium? { nil }
+        func customerChanges() -> AsyncStream<DevicePremium> { AsyncStream { $0.finish() } }
 
         func offers() async throws -> [PurchaseOffer] {
             [

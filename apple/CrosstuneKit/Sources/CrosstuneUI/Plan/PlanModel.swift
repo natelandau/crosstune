@@ -13,7 +13,7 @@ public final class PlanModel {
     public private(set) var playing: PlayingRecordings = .unknown
     /// How many recordings the free plan plays, as the account's row says, whatever its plan is now.
     public var freeRecordingLimit: Int {
-        Int(inputs.value?.entitlement?.freeRecordingLimit ?? Entitlement.defaultFreeRecordingLimit)
+        Int(inputs.value?.stored.entitlement?.freeRecordingLimit ?? Entitlement.defaultFreeRecordingLimit)
     }
     /// Whether the first read of the store has been judged, so unknown is not claimed before it has.
     public private(set) var isLoaded = false
@@ -23,8 +23,7 @@ public final class PlanModel {
     /// What the plan is judged from, read in one transaction so a limit never meets recordings from
     /// another moment.
     private struct Inputs: Equatable, Sendable {
-        /// The stored row, nil until the first pull that carries it.
-        let entitlement: Entitlement?
+        let stored: StoredPlan
         let recordings: [RecordingLimitRow]
     }
 
@@ -36,6 +35,9 @@ public final class PlanModel {
     @ObservationIgnored private var timer: Task<Void, Never>?
     private let notifications: NotificationCenter
     @ObservationIgnored private var clockObserver: (any NSObjectProtocol)?
+    /// Keeps the device store's Premium as the store reports it, ending with this plan, so a
+    /// later store's plan never receives it.
+    @ObservationIgnored var devicePurchases: Task<Void, Never>?
 
     /// - Parameter notifications: Where the system says its clock was set.
     public init(
@@ -44,11 +46,15 @@ public final class PlanModel {
         sleep: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         notifications: NotificationCenter = .default
     ) {
+        // A device offers no Split, even before its first read is judged.
+        if store.isDevice { playing = .unknownOnDevice }
         self.now = now
         self.sleep = sleep
         self.notifications = notifications
         let inputs = LiveQuery<Inputs?>(store, initial: nil) { db in
-            Inputs(entitlement: try Entitlement.current(db), recordings: try RecordingLimitRow.fetchAllRecordings(db))
+            Inputs(
+                stored: try StoredPlan.read(db),
+                recordings: try RecordingLimitRow.fetchAllRecordings(db))
         }
         self.inputs = inputs
         holds = LiveQuery<Set<String>>(store, initial: []) { db in try StoreWriter.localOnlyRows(in: db) }
@@ -68,6 +74,7 @@ public final class PlanModel {
     isolated deinit {
         following?.cancel()
         timer?.cancel()
+        devicePurchases?.cancel()
         if let clockObserver { notifications.removeObserver(clockObserver) }
     }
 
@@ -84,11 +91,12 @@ public final class PlanModel {
         timer = nil
         guard let inputs = inputs.value else { return }
         let instant = now()
-        let judged = Plan.from(inputs.entitlement, now: instant)
+        let judged = inputs.stored.plan(now: instant)
         plan = judged
-        playing = PlayingRecordings.from(rows: inputs.recordings, limit: judged.recordingLimit)
+        playing = PlayingRecordings.from(
+            rows: inputs.recordings, limit: judged.recordingLimit, countsUnaccepted: inputs.stored.isDevice)
         isLoaded = true
-        guard let next = PlanRules.nextChange(inputs.entitlement, now: instant) else { return }
+        guard let next = inputs.stored.nextChange(now: instant) else { return }
         timer = Task { [weak self, sleep] in
             do {
                 try await sleep(next.timeIntervalSince(instant))

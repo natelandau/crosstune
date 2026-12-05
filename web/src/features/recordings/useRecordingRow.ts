@@ -13,6 +13,7 @@ import { isPlaying, usePlayer } from '../player/usePlayer'
 import { DOWNLOAD_FAILED, formatDuration } from '../../text/format'
 import type { Source } from '../../usage/events'
 import type { RecordingSort } from './arrangeRecordings'
+import { OVER_FREE_LIMIT } from './recordingCopy'
 import {
   originLink,
   recordingMeta,
@@ -114,13 +115,16 @@ export function useRecordingRow(
   // ordinary meta parts (tries, storage) never apply here; Offline takes the status word's place, the
   // way every other state does, rather than riding along as a suffix on the control's name.
   const meta = offlineDownload
-    ? [formatDuration(recording.duration_ms ?? file?.local_duration_ms), OFFLINE].filter(
-        (part): part is string => Boolean(part),
-      )
+    ? [
+        formatDuration(recording.duration_ms ?? file?.local_duration_ms),
+        plays ? null : OVER_FREE_LIMIT,
+        OFFLINE,
+      ].filter((part): part is string => Boolean(part))
     : recordingMeta(view, storage, {
         dateInTitle: titleIsDate(view, { tuneNamedAbove }),
         sort,
         localOnly,
+        heldBack: !plays,
         splits: canSplit(plan),
       })
 

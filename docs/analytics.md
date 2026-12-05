@@ -17,8 +17,8 @@ the app. No other environment has a token.
 Filter every chart by `product`. A chart with no `product` filter mixes
 two audiences.
 
-- The site is anonymous. The app identifies a person by Clerk user ID,
-  never by email or name.
+- The site is anonymous. The app identifies a person by Clerk user ID
+  once signed in, never by email or name.
 - Events leave through PostHog's managed reverse proxy on a product
   subdomain, so a blocker that lists PostHog's host does not drop them.
   Never a proxy of our own.

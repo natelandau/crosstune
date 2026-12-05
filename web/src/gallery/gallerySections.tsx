@@ -969,6 +969,17 @@ export function SheetSection() {
             })
           }
         />
+        <Button
+          variant="secondary"
+          label="Show toast with a filled action"
+          onPress={() =>
+            showWithAction('Every place is taken. Remove an item to make room.', {
+              label: 'See items',
+              onPress: () => setShown('part'),
+              prominent: true,
+            })
+          }
+        />
       </div>
       <Sheet isOpen={shown === 'part'} onOpenChange={onOpenChange} title="Sort items">
         <p className="t-body py-2">A part-height sheet drags up to full height.</p>

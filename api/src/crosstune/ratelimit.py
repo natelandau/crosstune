@@ -57,20 +57,44 @@ class RateLimiter:
             float | None: None when the hits are allowed and counted, otherwise the seconds
             until enough counted hits leave the window for this cost to fit.
         """
-        cost = min(cost, self._limit)
         now = self._clock()
+        wait = self._wait(key, cost=cost, now=now)
+        if wait is None:
+            self._hits.setdefault(key, deque()).extend([now] * min(cost, self._limit))
+        return wait
+
+    def wait(self, key: Hashable, cost: int = 1) -> float | None:
+        """Check whether `cost` hits for `key` fit under the limit, without counting them.
+
+        Call it before spending another limit, so a request that limit refuses never
+        spends this one.
+
+        Args:
+            key: Who is hitting, such as a user id.
+            cost: How many hits the request counts as. A cost above the limit counts as the
+                whole limit.
+
+        Returns:
+            float | None: None when the hits fit, otherwise the seconds until enough counted
+            hits leave the window for this cost to fit.
+        """
+        return self._wait(key, cost=cost, now=self._clock())
+
+    def _wait(self, key: Hashable, *, cost: int, now: float) -> float | None:
+        cost = min(cost, self._limit)
         cutoff = now - self._window
         # Sweeping once per window rather than per hit keeps a hit's cost independent of
         # how many keys are active, while memory stays bounded by two windows of callers.
         if now - self._last_sweep >= self._window:
             self._sweep(cutoff)
             self._last_sweep = now
-        hits = self._hits.setdefault(key, deque())
+        hits = self._hits.get(key)
+        if hits is None:
+            return None
         _prune(hits, cutoff)
         over = len(hits) + cost - self._limit
         if over > 0:
             return hits[over - 1] + self._window - now
-        hits.extend([now] * cost)
         return None
 
     def _sweep(self, cutoff: float) -> None:

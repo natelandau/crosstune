@@ -75,10 +75,10 @@ extension CrosstuneStore {
 }
 
 extension ScanFile {
-    /// How many scans exist only on this device: captured here and not yet on the server, while
+    /// The scans that exist only on this device: captured here and not yet on the server, while
     /// live or while this device's delete of them waits for the server to confirm it. Any other
     /// scan that is deleted, or whose tune is, never counts, since its file goes with it.
-    static func notUploadedCount(_ db: Database) throws -> Int {
+    static func notUploadedIDs(_ db: Database) throws -> Set<String> {
         let live = try String.fetchSet(
             db,
             sql: """
@@ -92,6 +92,6 @@ extension ScanFile {
             db,
             ScanFile.filter(waiting.contains(CodingKeys.scanID) && CodingKeys.origin == ScanOrigin.captured)
                 .select(CodingKeys.scanID))
-        return live.union(keptForDelete).count
+        return live.union(keptForDelete)
     }
 }

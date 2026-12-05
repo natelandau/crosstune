@@ -1,6 +1,7 @@
 import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneBilling
+import CrosstuneDiagnostics
 import CrosstuneSync
 import Foundation
 import SwiftUI
@@ -19,17 +20,21 @@ extension EnvironmentValues {
 
 extension PurchaseModel {
     /// A model over `client` whose purchases reach the plan through `engine`: the server is asked
-    /// to look again, then a sync brings the entitlement here. It sells only while `session` is
+    /// to look again, then a sync brings the entitlement here. On the device store, with no
+    /// account, they reach the plan through that store instead. It sells only while `session` is
     /// online, or always without one.
     static func syncing(
-        client: any PurchaseClient, engine: SyncEngine?, session: AccountSession?, analytics: AnalyticsClient
+        client: any PurchaseClient, engine: SyncEngine?, session: AccountSession?, analytics: AnalyticsClient,
+        diagnostics: DiagnosticsClient
     ) -> PurchaseModel {
         PurchaseModel(
             client: client,
             refresh: { try await engine?.refreshBilling() },
             sync: { if let engine { Task { await engine.sync() } } },
             isOffline: { [weak session] in session?.isOffline ?? false },
-            analytics: analytics)
+            analytics: analytics,
+            deviceStore: session?.store.flatMap { $0.isDevice ? $0 : nil },
+            diagnostics: diagnostics)
     }
 }
 
@@ -38,11 +43,12 @@ extension PremiumPresenter {
     /// a build that offers no purchase.
     static func forPlan(
         _ plan: PlanModel?, purchases: (any PurchaseClient)?, engine: SyncEngine?, session: AccountSession?,
-        analytics: AnalyticsClient
+        analytics: AnalyticsClient, diagnostics: DiagnosticsClient
     ) -> (PremiumPresenter?, PurchaseModel?) {
         guard let plan else { return (nil, nil) }
         let model = purchases.map {
-            PurchaseModel.syncing(client: $0, engine: engine, session: session, analytics: analytics)
+            PurchaseModel.syncing(
+                client: $0, engine: engine, session: session, analytics: analytics, diagnostics: diagnostics)
         }
         return (PremiumPresenter(plan: plan, analytics: analytics, purchase: model), model)
     }
@@ -56,6 +62,7 @@ struct PlanPurchases: ViewModifier {
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(\.analytics) private var analytics
+    @Environment(\.diagnostics) private var diagnostics
     @State private var premium: PremiumPresenter?
     @State private var purchase: PurchaseModel?
 
@@ -66,7 +73,8 @@ struct PlanPurchases: ViewModifier {
             .environment(\.purchase, purchase)
             .onChange(of: plan.map(ObjectIdentifier.init), initial: true) {
                 (premium, purchase) = PremiumPresenter.forPlan(
-                    plan, purchases: purchases, engine: engine, session: session, analytics: analytics)
+                    plan, purchases: purchases, engine: engine, session: session, analytics: analytics,
+                    diagnostics: diagnostics)
             }
     }
 }

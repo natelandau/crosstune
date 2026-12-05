@@ -107,10 +107,41 @@ public final class ShareHost {
 
     /// Removes what is held for every user but `userID`, whose sign-in is confirmed. Only one
     /// user is signed in at a time, so any other folder was left by a leave that did not finish
-    /// or that happened while the app was not running.
+    /// or that happened while the app was not running. The device catalog's folder stays: what was
+    /// shared for it moves into an account with its tunes, and goes only with the device catalog.
     public func signInConfirmed(_ userID: String) {
         remove { container, signedIn in
-            try container.removeUsers(except: Set([userID, signedIn].compactMap(\.self)))
+            try container.removeUsers(
+                except: Set([userID, signedIn, CrosstuneStore.deviceStoreID].compactMap(\.self)))
+        }
+    }
+
+    /// Moves what was shared for the device catalog, and not yet added, into `userID`'s inbox, then
+    /// adds it to the open store. Call once the device catalog's tunes are copied into that
+    /// account, so a shared item that names one of them finds it.
+    ///
+    /// - Returns: Whether the device catalog's inbox is empty now, so its folder can go. Items
+    ///   that failed to move stay there for the next call.
+    public func moveDeviceItems(into userID: String) async -> Bool {
+        guard let container else { return true }
+        let moved = Task { [tail] in
+            await tail?.value
+            return await Self.moveDeviceItems(to: userID, in: container)
+        }
+        enqueue { _ = await moved.value }
+        Task { await becameActive() }
+        return await moved.value
+    }
+
+    /// Off the main actor, since an item can hold a long recording.
+    @concurrent
+    private static func moveDeviceItems(to userID: String, in container: ShareContainer) async -> Bool {
+        do {
+            try ShareInbox.moveItems(from: CrosstuneStore.deviceStoreID, to: userID, in: container)
+            return true
+        } catch {
+            logger.warning("Items shared on this device were not moved into the account: \(error)")
+            return false
         }
     }
 
@@ -211,14 +242,14 @@ public final class ShareHost {
         }
     }
 
-    /// The account's file limit, written on each change once the server has sent it.
+    /// The file limit in force, written on each change: the server's once it has sent it, the
+    /// built-in one before.
     nonisolated private static func publishAccount(of store: CrosstuneStore, to container: ShareContainer) -> Task<
         Void, Never
     > {
         publish(store) { db in
-            try MetaKey.storage.value(in: db, as: StorageUsage.self)?.maxFileBytes
+            effectiveUploadLimits(try MetaKey.storage.value(in: db, as: StorageUsage.self)).maxFileBytes
         } write: { limit, userID in
-            guard let limit else { return }
             try ShareAccount.write(ShareAccount(maxFileBytes: limit), userID: userID, in: container)
         }
     }

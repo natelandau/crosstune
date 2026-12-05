@@ -29,11 +29,11 @@ import Testing
         await host.settled()
     }
 
-    private func shareAudio(_ fileName: String, userID: String, bytes: Int = 1_000) throws {
+    private func shareAudio(_ fileName: String, userID: String, decodable: Bool = true, bytes: Int = 1_000) throws {
         let folder = root.url.appending(path: "picked-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: fileName)
-        try Data(repeating: 7, count: bytes).write(to: file)
+        try writeTestAudio(to: file, decodable: decodable, bytes: bytes)
         try ShareInbox.add(
             .audio(
                 fileName: fileName, sharedName: fileName, label: fileName,
@@ -117,6 +117,22 @@ import Testing
         await finish(host)
     }
 
+    /// Without an account, the extension saves for the device catalog and the app adds it there.
+    @Test func shareExtensionAddsToTheDeviceStore() async throws {
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        let host = host()
+        host.storeChanged(store)
+        let sheet = ShareSheetModel(container: container)
+        let userID = try #require(sheet.userID)
+        try shareAudio("memo.m4a", userID: userID)
+
+        await host.becameActive()
+
+        #expect(try await recordings(store).count == 1)
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
+        await finish(host)
+    }
+
     /// A store that closes without a leave, as when the session expires, keeps the user's items.
     @Test func keepsTheFolderWhenTheStoreClosesWithoutALeave() async throws {
         let host = host()
@@ -152,9 +168,11 @@ import Testing
         await finish(host)
     }
 
-    @Test func removesOtherUsersFoldersOnAConfirmedSignIn() async throws {
+    /// The device catalog's folder stays, since its items move into the account with its tunes.
+    @Test func removesOtherUsersFoldersButTheDeviceCatalogsOnAConfirmedSignIn() async throws {
         try shareAudio("memo.m4a", userID: "user_a")
         try shareAudio("memo.m4a", userID: "user_b")
+        try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
         let host = host()
 
         host.signInConfirmed("user_b")
@@ -162,6 +180,40 @@ import Testing
 
         #expect(!folderExists("user_a"))
         #expect(folderExists("user_b"))
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).count == 1)
+        await finish(host)
+    }
+
+    @Test func addsWhatWasSharedOnTheDeviceToTheAccountItsTunesMovedInto() async throws {
+        try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
+        let host = host()
+        let store = try await openPublished("user_a", on: host)
+
+        #expect(await host.moveDeviceItems(into: "user_a"))
+
+        try await eventually { try await recordings(store).count == 1 }
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
+        #expect(ShareInbox.pending(userID: "user_a", in: container).isEmpty)
+        await finish(host)
+    }
+
+    /// The device catalog's folder goes only once its items are out, so a failed move loses none.
+    @Test func keepsWhatWasSharedOnTheDeviceWhenMovingItFails() async throws {
+        try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
+        let host = host()
+        // A file where the account's inbox goes, so the move cannot make it.
+        let accountFolder = container.userFolder("user_a")
+        try FileManager.default.createDirectory(at: accountFolder, withIntermediateDirectories: true)
+        let blocker = accountFolder.appending(path: "inbox")
+        try Data().write(to: blocker)
+
+        #expect(await !host.moveDeviceItems(into: "user_a"))
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).count == 1)
+
+        try FileManager.default.removeItem(at: blocker)
+        #expect(await host.moveDeviceItems(into: "user_a"))
+        #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).isEmpty)
+        #expect(ShareInbox.pending(userID: "user_a", in: container).count == 1)
         await finish(host)
     }
 
@@ -212,7 +264,7 @@ import Testing
         try await storeEntitlement(store, source: nil)
         try await storeAcceptedRecordings(store, count: 5)
         try shareAudio("long.m4a", userID: store.userID)
-        try shareAudio("memo.m4a", userID: store.userID, bytes: 100)
+        try shareAudio("memo.m4a", userID: store.userID, decodable: false, bytes: 100)
         let host = host()
         host.storeChanged(store)
         await host.becameActive()

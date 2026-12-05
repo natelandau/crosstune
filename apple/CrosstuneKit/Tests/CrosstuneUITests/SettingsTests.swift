@@ -1,3 +1,4 @@
+import CrosstuneAPI
 import CrosstuneAudio
 import CrosstuneAuth
 import CrosstuneCommands
@@ -6,6 +7,8 @@ import CrosstuneTestSupport
 import CrosstuneVocabulary
 import Foundation
 import GRDB
+import HTTPTypes
+import OpenAPIRuntime
 import SwiftUI
 import Testing
 
@@ -139,15 +142,15 @@ struct SettingsTextTests {
 
     @Test func readsStorageAsUsedOfQuotaAndCapsTheBar() {
         let usage = StorageUsage(usedBytes: 48_200_000, quotaBytes: 1_000_000_000, maxFileBytes: 1)
-        #expect(RecordingText.storageUsed(usage) == "48.2 MB of 1 GB used")
+        #expect(RecordingText.storageUsed(usage) == "48.2\u{00A0}MB of 1\u{00A0}GB used")
         #expect(SettingsModel.storageFraction(usage) == 0.0482)
         let over = StorageUsage(usedBytes: 2_000, quotaBytes: 1_000, maxFileBytes: 1)
         #expect(SettingsModel.storageFraction(over) == 1)
     }
 
     @Test func namesTheAudioOnThisDevice() {
-        #expect(SettingsModel.localAudioText(0) == "0 B of audio on this device")
-        #expect(SettingsModel.localAudioText(12_400_000) == "12.4 MB of audio on this device")
+        #expect(SettingsModel.localAudioText(0) == "0\u{00A0}B of audio on this device")
+        #expect(SettingsModel.localAudioText(12_400_000) == "12.4\u{00A0}MB of audio on this device")
     }
 
     @Test func namesTheAppAndItsVersionUnderAbout() {
@@ -220,7 +223,7 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
         try await store.setMeta(.storage, to: usage)
         let model = try await loadedModel(store)
         #expect(model.storage == usage)
-        #expect(RecordingText.storageUsed(usage) == "10 B used")
+        #expect(RecordingText.storageUsed(usage) == "10\u{00A0}B used")
     }
 
     @Test func togglesAnInstrumentAtOnceAndStoresIt() async throws {
@@ -805,5 +808,35 @@ struct ImportExportSectionsTests {
         for name in ["ImportSheet", "ImportCopy", "ExportDataSheet"] {
             #expect(text.contains(name) == false, "AccountSections names \(name)")
         }
+    }
+}
+
+@MainActor
+@Suite struct FindRecordingsSearchChoiceTests {
+    @Test func findRecordingsUsesThePublicRouteOnlyWhenOneIsGiven() async throws {
+        let engine = SyncEngine(
+            store: try TemporaryRoot().open(), api: SilentSyncAPI(), uploads: UploadsDisabled(), isOffline: { true },
+            batchSize: 10, sleep: { _ in })
+        let publicSearch = PublicSearch(
+            client: .crosstunePublic(
+                origin: URL(string: "https://api.example.test")!, clientVersion: "1", transport: EmptySearchTransport()),
+            installID: { "6F1D3C52-9B0A-4E55-8E8B-1A2B3C4D5E6F" }, hasNetwork: { true })
+
+        let onDevice = try #require(FindRecordingsModel.search(engine: nil, publicSearch: publicSearch))
+        let onAccount = try #require(FindRecordingsModel.search(engine: engine, publicSearch: nil))
+
+        #expect(await onDevice("x", ["tidal"], "US") == .ok([]))
+        #expect(await onAccount("x", ["tidal"], "US") == .offline)
+        #expect(FindRecordingsModel.search(engine: nil, publicSearch: nil) == nil)
+    }
+}
+
+private struct EmptySearchTransport: ClientTransport {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var fields = HTTPFields()
+        fields[.contentType] = "application/json"
+        return (HTTPResponse(status: .ok, headerFields: fields), HTTPBody(#"{"groups": []}"#))
     }
 }

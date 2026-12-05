@@ -20,7 +20,7 @@ func uuidV5(name: String, namespace: UUID) -> UUID {
 }
 
 /// ``uuidV5(name:namespace:)`` as a lowercase ID string.
-func derivedID(name: String, namespace: UUID) -> String {
+package func derivedID(name: String, namespace: UUID) -> String {
     uuidV5(name: name, namespace: namespace).uuidString.lowercased()
 }
 

@@ -101,7 +101,9 @@ struct FirstRecordingCard: View {
             Button(Self.findARecording) {
                 find.press()
                 model.findRecordings(
-                    entry, for: detail, offline: offline, engine: engine, openSheet: actions.findRecordings,
+                    entry, for: detail, offline: offline,
+                    search: FindRecordingsModel.search(engine: engine, session: session),
+                    openSheet: actions.findRecordings,
                     open: { openURL($0) })
             }
             .buttonStyle(.tinted)

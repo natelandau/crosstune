@@ -2,24 +2,7 @@ import CrosstuneStore
 import Foundation
 import GRDB
 
-/// A recording whose location this device set, waiting for the device to name it.
-public struct PlaceToName: Codable, Equatable, Sendable {
-    public let recordingID: String
-    /// The location to name, with the fix's accuracy, which decides how precise the name is.
-    public let place: Coordinate
-
-    public init(recordingID: String, place: Coordinate) {
-        self.recordingID = recordingID
-        self.place = place
-    }
-}
-
 extension StoreWriter {
-    /// The recordings waiting for a name, oldest first.
-    public static func placesToName(in db: Database) throws -> [PlaceToName] {
-        try MetaKey.placesToName.value(in: db, as: [PlaceToName].self) ?? []
-    }
-
     /// Queues `recordingID`'s location to be named, replacing any location queued before.
     func queuePlaceToName(_ recordingID: String, place: Coordinate) throws {
         var queue = try Self.placesToName(in: db).filter { $0.recordingID != recordingID }

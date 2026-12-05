@@ -29,7 +29,9 @@ extension PlayingRecordings {
     public static let none = from([], limit: 0)
 
     /// Judges `recordings`, every one the account holds in any order, against `limit`.
-    public static func from(_ recordings: [Recording], limit: Int?) -> PlayingRecordings {
-        from(rows: recordings.map { RecordingLimitRow($0) }, limit: limit)
+    public static func from(
+        _ recordings: [Recording], limit: Int?, countsUnaccepted: Bool = false
+    ) -> PlayingRecordings {
+        from(rows: recordings.map { RecordingLimitRow($0) }, limit: limit, countsUnaccepted: countsUnaccepted)
     }
 }

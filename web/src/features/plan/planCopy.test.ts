@@ -123,8 +123,10 @@ describe('renewalTerms', () => {
 
 describe('the free plan recording limit copy', () => {
   it.each([
-    [lastPlaceFilled(5), 'All five keep playing.'],
-    [lastPlaceFilled(8), 'All 8 keep playing.'],
+    [
+      lastPlaceFilled(5),
+      'You have 5 of 5 free recordings. Delete one to make room, or get Premium for 3\u00A0GB, about 800 recordings.',
+    ],
     [notAdded(1, 5), '1 file was not added. Your free plan holds 5 recordings.'],
     [notAdded(3, 5), '3 files were not added. Your free plan holds 5 recordings.'],
   ])('words %s', (actual, expected) => {

@@ -33,6 +33,7 @@ from crosstune.geo import load_reader
 from crosstune.http import public_only_client
 from crosstune.jobs.media import hide_from_media_tools
 from crosstune.jobs.runner import JobRunner
+from crosstune.links.router import public_router as public_links_router
 from crosstune.links.router import router as links_router
 from crosstune.links.search.backoff import Backoff
 from crosstune.links.search.budget import OutboundBudget
@@ -164,6 +165,21 @@ def _install_search(app: FastAPI, settings: Settings) -> None:
     app.state.search_budget = OutboundBudget.from_settings(settings)
     app.state.search_adapters = search_adapters(
         settings, app.state.search_tokens, app.state.search_backoff, app.state.search_budget
+    )
+    # The same credentials and holds, since the services limit the app's credential, but a
+    # budget of its own for searches from the app with no account.
+    app.state.public_search_install_limiter = RateLimiter(
+        limit=settings.public_searches_per_minute_per_install, window_seconds=60.0
+    )
+    app.state.public_search_limiter = RateLimiter(
+        limit=settings.public_searches_per_minute, window_seconds=60.0
+    )
+    app.state.search_budget_public = OutboundBudget.from_public_settings(settings)
+    app.state.search_adapters_public = search_adapters(
+        settings,
+        app.state.search_tokens,
+        app.state.search_backoff,
+        app.state.search_budget_public,
     )
 
 
@@ -456,14 +472,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
     _add_middleware(app)
-    app.include_router(users_router)
-    app.include_router(billing_router)
-    app.include_router(sync_router)
-    app.include_router(links_router)
-    app.include_router(places_router)
-    app.include_router(recordings_router)
-    app.include_router(scans_router)
-    app.include_router(region_router)
+    for router in (
+        users_router,
+        billing_router,
+        sync_router,
+        links_router,
+        public_links_router,
+        places_router,
+        recordings_router,
+        scans_router,
+        region_router,
+    ):
+        app.include_router(router)
     _publish_push_data_schemas(app)
     _publish_constants(app)
 

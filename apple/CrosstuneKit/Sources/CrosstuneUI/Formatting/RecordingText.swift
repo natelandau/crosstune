@@ -24,6 +24,8 @@ public enum RecordingText {
     public static let splitFailed = "The piece could not be split."
     /// A recording the server refused for the free plan, which waits here until there is room or the account subscribes.
     public static let waitsForRoom = "On this device only. Syncs when there is room or you subscribe."
+    /// A recording the free plan holds back, which does not play.
+    public static let overFreeLimit = "Over the free limit"
 
     /// Whether a tune page's recordings line shows the rows below it, spoken as its value.
     nonisolated public static let recordingsLineExpanded = "Expanded"
@@ -143,17 +145,21 @@ public enum RecordingText {
     /// under every other sort, or none, it is when it was played. `offline` marks a download that
     /// cannot start, and replaces the status. An `isLocalOnly` recording, which waits for room or for
     /// Premium, says so in place of its status, unless it is too long to upload on any plan. The
-    /// file's own length is shown until the server reports the recording's.
+    /// file's own length is shown until the server reports the recording's. An `isHeldBack`
+    /// recording says so after its length. With no account (`isDevice`) a recording has nowhere to
+    /// upload to, so one waiting to upload shows its length alone.
     public static func meta(
         _ recording: Recording, file: RecordingFile?, splits: Bool, storage: StorageUsage? = nil,
         uploadLimits: StorageUsage? = nil, offline: Bool = false,
         dateInTitle: Bool = false, sort: RecordingSort? = nil, isLocalOnly: Bool = false,
+        isHeldBack: Bool = false, isDevice: Bool = false,
         locale: Locale = .current, timeZone: TimeZone = .current
     ) -> [String] {
         let length = duration(milliseconds: recording.durationMs ?? file?.localDurationMs)
-        if offline { return [length, SyncStatus.offlineLabel].compactMap { $0 } }
+        let held = isHeldBack ? overFreeLimit : nil
+        if offline { return [length, held, SyncStatus.offlineLabel].compactMap { $0 } }
         let mustSplit = RecordingLimits.mustSplitToUpload(recording, file: file, uploadLimits: uploadLimits)
-        if isLocalOnly, !mustSplit { return [length, Self.waitsForRoom].compactMap { $0 } }
+        if isLocalOnly, !mustSplit { return [length, held, Self.waitsForRoom].compactMap { $0 } }
         // The title's date is the recorded one when known, so under Date added it differs and stays.
         let titleShowsSameDate = dateInTitle && (sort != .added || recording.knownRecordedDate == nil)
         let date: String? =
@@ -165,11 +171,12 @@ public enum RecordingText {
                 Self.date(recording, locale: locale, timeZone: timeZone)
             }
         let status = fileState(recording, file: file, splits: splits, uploadLimits: uploadLimits) ?? date
+        if isDevice, status == waitingToUpload { return [length, held].compactMap { $0 } }
         let waiting = file?.localState == .captured || file?.localState == .uploading
         let attempts = file?.uploadAttempts ?? 0
         let tries = waiting && attempts > 0 ? failedTries(attempts) : nil
         let used = file?.localState == .blockedQuota ? storage.map(storageUsed) : nil
-        return [length, status, tries, used].compactMap { $0 }
+        return [length, held, status, tries, used].compactMap { $0 }
     }
 
     /// The account's storage usage as `48.2 MB of 1 GB used`, or `48.2 MB used` with no quota.

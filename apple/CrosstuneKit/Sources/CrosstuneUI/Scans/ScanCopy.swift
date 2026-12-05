@@ -75,9 +75,19 @@ public enum ScanCopy {
         return "\(scans) not added. \(limitNote)"
     }
 
+    /// Names every picked image that stayed over the size a scan can be after it was prepared.
+    public static func tooLarge(_ names: [String]) -> String {
+        "\(quotedList(names)) \(names.count == 1 ? "was" : "were") not added. \(CommandError.scanTooLargeMessage)"
+    }
+
+    /// The names in quotes, joined as a sentence list.
+    private static func quotedList(_ names: [String]) -> String {
+        names.map { "\"\($0)\"" }.formatted(.list(type: .and).locale(Locale(identifier: "en")))
+    }
+
     /// Names every picked image that could not be read, so the musician knows which to convert.
     public static func unreadable(_ names: [String]) -> String {
-        let quoted = names.map { "\"\($0)\"" }.formatted(.list(type: .and).locale(Locale(identifier: "en")))
+        let quoted = quotedList(names)
         return names.count == 1
             ? "\(quoted) is not an image Crosstune can read."
             : "\(quoted) are not images Crosstune can read."

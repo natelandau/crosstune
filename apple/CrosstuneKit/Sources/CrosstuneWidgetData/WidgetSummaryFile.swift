@@ -16,8 +16,8 @@ public enum WidgetSummaryFile {
         ShareFile.readJSON(WidgetSummary.self, named: fileName, userID: userID, in: container)
     }
 
-    /// The signed-in user's summary, told apart from no one signed in, so a widget never asks a
-    /// signed-in musician to sign in.
+    /// The open catalog's summary, an account's or the device catalog's, told apart from no
+    /// catalog open, so a widget never asks a person already using the app to open it.
     public static func readCurrent(in container: ShareContainer) -> CurrentWidgetSummary {
         guard let userID = container.currentUserID() else { return .signedOut }
         return read(userID: userID, in: container).map(CurrentWidgetSummary.available) ?? .unavailable

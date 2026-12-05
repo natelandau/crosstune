@@ -14,7 +14,7 @@ import {
 import { mustSplitToUpload } from '../../domain/recordingLimits'
 import { providerLabel } from '../links/display'
 import type { RecordingSort } from './arrangeRecordings'
-import { WAITS_FOR_ROOM } from './recordingCopy'
+import { OVER_FREE_LIMIT, WAITS_FOR_ROOM } from './recordingCopy'
 import { recordingLabel } from './recordingMatch'
 import {
   ALL_RECORDINGS,
@@ -131,7 +131,8 @@ export function sortOrigins(origins: readonly string[]): string[] {
  * The meta parts in order, already worded; the row joins them with " · ". Under Date added the
  * date is when the recording was added; under every other sort it is when it was played. A
  * `localOnly` recording, held on this device until there is room or the account is Premium, says
- * so in place of its status.
+ * so in place of its status. A `heldBack` recording, which the plan does not play, says so after
+ * its length.
  */
 export function recordingMeta(
   view: RecordingView,
@@ -140,20 +141,24 @@ export function recordingMeta(
     dateInTitle = false,
     sort,
     localOnly = false,
+    heldBack = false,
     splits,
   }: {
     dateInTitle?: boolean
     sort?: RecordingSort
     localOnly?: boolean
+    heldBack?: boolean
     /** Whether the plan splits recordings. */
     splits: boolean
   },
 ): string[] {
   const { recording, file } = view
   const status = fileStateLabel(recording, file, storage, splits)
+  const held = heldBack ? OVER_FREE_LIMIT : null
   if (localOnly) {
     return [
       formatDuration(recording.duration_ms ?? file?.local_duration_ms),
+      held,
       // Room never sends a recording too long to upload.
       mustSplitToUpload(recording, file, storage) ? status : WAITS_FOR_ROOM,
     ].filter((part): part is string => Boolean(part))
@@ -177,7 +182,7 @@ export function recordingMeta(
     : sort === 'added'
       ? addedDateLabel(recording.added_at)
       : recordingDateLabel(recording)
-  return [duration, status || date, tries, storageLabel].filter((part): part is string =>
+  return [duration, held, status || date, tries, storageLabel].filter((part): part is string =>
     Boolean(part),
   )
 }

@@ -1,4 +1,5 @@
 import CrosstuneShare
+import CrosstuneVocabulary
 import Testing
 import UniformTypeIdentifiers
 
@@ -17,6 +18,21 @@ struct AudioFileCheckTests {
     func refusesWhatTheServerRefuses(type: UTType?, bytes: Int64, maxFileBytes: Int?, expected: AudioFileCheck.Reason?)
     {
         #expect(AudioFileCheck.reason(type: type, bytes: bytes, maxFileBytes: maxFileBytes) == expected)
+    }
+
+    @Test func unplayableFileIsRefused() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notAudio = folder.appending(path: "memo.m4a")
+        try Data("This is text, not audio.".utf8).write(to: notAudio)
+
+        #expect(await AudioFileCheck.isPlayable(notAudio) == false)
+        #expect(
+            AudioFileCheck.unplayable(device: DeviceFamily.phone.name)
+                == "This file can't be played on this iPhone, so it was not added.")
+        #expect(
+            AudioFileCheck.Reason.unplayable.message == AudioFileCheck.unplayable(device: DeviceFamily.current.name))
     }
 
     /// A name with no audio extension takes the sharing app's declared type, so the app's check,

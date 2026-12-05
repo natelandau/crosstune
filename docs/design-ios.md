@@ -68,6 +68,8 @@ this page, then `design-ipad.md`. Mac: never this page.
 ## Sheets
 
 - A sheet's actions pin to its bottom edge through `sheetActions`.
+- A sheet with no navigation bar lays out its title and body in
+  `SheetPage`, never its own scroll view and padding.
 - A compact width or a compact height takes a sheet where a regular window
   takes a popover, so an iPhone in landscape does too.
 

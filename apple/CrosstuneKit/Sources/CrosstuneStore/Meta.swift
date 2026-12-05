@@ -40,6 +40,32 @@ public enum MetaKey: String, Sendable {
     /// location to name. Stored, so a name the device could not look up offline is looked up
     /// after a restart.
     case placesToName = "places_to_name"
+    /// The device catalog's format, ``DeviceCatalog/formatVersion`` of the build that last
+    /// opened it.
+    case deviceCatalogFormat = "device_catalog_format"
+    /// The account a copy of the device catalog belongs to, nil until a copy starts.
+    case deviceCatalogBoundUser = "device_catalog_bound_user"
+    /// The account whose copy of the device catalog settled, so the catalog only waits to be
+    /// deleted. Counts only while it matches ``deviceCatalogBoundUser``.
+    case deviceCatalogSettledInto = "device_catalog_settled_into"
+    /// The device's Premium purchase, ``DevicePremium``, in the device store only.
+    case devicePremium = "device_premium"
+    /// Whether this device bought or restored Premium with no account, in the device store only.
+    case boughtWithoutAccount = "bought_without_account"
+    /// Whether the person chose Not now on the catalog's account offer, which then never shows
+    /// again, in the device store only.
+    case catalogOfferAnswered = "catalog_offer_answered"
+    /// Whether the account offer after a purchase has shown, in the device store only.
+    case afterPurchaseOfferShown = "after_purchase_offer_shown"
+    /// How many recordings the device held when the person chose Not now on the account offer
+    /// after a purchase, which the Recordings reminder counts on from, in the device store only.
+    case afterPurchaseOfferDeclinedAt = "after_purchase_offer_declined_at"
+    /// Whether the person answered the Recordings reminder to create an account, which then never
+    /// shows again, in the device store only.
+    case recordingsReminderAnswered = "recordings_reminder_answered"
+    /// The places, as `account_offer_place` values, whose account offer has already been reported
+    /// as shown, so each place counts once per device, in the device store only.
+    case accountOffersShown = "account_offers_shown"
     /// The value stored under this key, read inside a transaction or a `LiveQuery` fetch.
     public func value<Value: Decodable>(in db: Database, as _: Value.Type = Value.self) throws -> Value? {
         try Meta.value(db, self)
@@ -70,6 +96,18 @@ enum Meta {
             throw MetaValueUnreadable(
                 key: key.rawValue, storedText: text, expectedType: "\(Value.self)", underlying: error)
         }
+    }
+
+    /// The stored JSON text, for copying a value between stores without decoding it.
+    static func text(_ db: Database, _ key: MetaKey) throws -> String? {
+        try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key.rawValue])
+    }
+
+    /// Stores JSON text under `key` unless the key already holds a value.
+    static func setTextIfAbsent(_ db: Database, _ key: MetaKey, to text: String) throws {
+        try db.execute(
+            sql: "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
+            arguments: [key.rawValue, text])
     }
 
     static func set(_ db: Database, _ key: MetaKey, to value: some Encodable) throws {

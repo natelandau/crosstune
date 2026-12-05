@@ -1,10 +1,23 @@
-import { Cloud, FileText, ListMusic, Mic, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import {
+  AudioLines,
+  Cloud,
+  FileText,
+  Gauge,
+  ListMusic,
+  Mic,
+  Repeat,
+  SlidersHorizontal,
+  type LucideIcon,
+} from 'lucide-react'
 import {
   FEATURE_CATALOG,
-  FEATURE_PRACTICE,
+  FEATURE_ISOLATION,
+  FEATURE_LOOPS,
   FEATURE_RECORDINGS,
   FEATURE_SCANS,
+  FEATURE_SPEED_AND_PITCH,
   FEATURE_SYNCED_STORAGE,
+  FEATURE_TUNER,
   RECORDINGS_UNLIMITED,
   STORAGE_FREE,
   STORAGE_PREMIUM,
@@ -30,7 +43,10 @@ export function comparison(recordingLimit: number): readonly Feature[] {
   return [
     { title: FEATURE_CATALOG, icon: ListMusic, free: INCLUDED, premium: INCLUDED },
     { title: FEATURE_SCANS, icon: FileText, free: INCLUDED, premium: INCLUDED },
-    { title: FEATURE_PRACTICE, icon: SlidersHorizontal, free: INCLUDED, premium: INCLUDED },
+    { title: FEATURE_SPEED_AND_PITCH, icon: Gauge, free: INCLUDED, premium: INCLUDED },
+    { title: FEATURE_LOOPS, icon: Repeat, free: INCLUDED, premium: INCLUDED },
+    { title: FEATURE_ISOLATION, icon: SlidersHorizontal, free: INCLUDED, premium: INCLUDED },
+    { title: FEATURE_TUNER, icon: AudioLines, free: INCLUDED, premium: INCLUDED },
     {
       title: FEATURE_RECORDINGS,
       icon: Mic,

@@ -1,5 +1,4 @@
 import CoreGraphics
-import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
@@ -8,6 +7,7 @@ import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
+@testable import CrosstuneCommands
 @testable import CrosstuneUI
 
 private func makeTune(_ store: CrosstuneStore, _ title: String = "Soldier's Joy") async throws -> String {
@@ -335,6 +335,23 @@ private func jpeg(width: Int, height: Int) -> Data {
 
         try await eventually { model.scans.scans.count == maxScansPerTune }
         #expect(model.scans.failure == ScanCopy.scansNotAdded(3))
+        #expect(model.scans.isAdding == false)
+    }
+
+    @MainActor
+    @Test func refusesAnImageOverTheSizeLimitAndNamesIt() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let tuneID = try await makeTune(store)
+        let model = TuneModel(store: store, tuneID: tuneID)
+        try await eventually { model.shown != nil }
+        let oversized = PreparedScan(
+            jpeg: Data(count: Int(BuiltInLimits.scanFileBytes) + 1), width: 1700, height: 2200)
+
+        await model.scans.add([ScanPick(name: "page") { oversized }], via: .file)
+
+        #expect(model.scans.failure == ScanCopy.tooLarge(["page"]))
+        #expect(try await store.read { db in try ScanRecord.fetchCount(db) } == 0)
         #expect(model.scans.isAdding == false)
     }
 

@@ -328,19 +328,19 @@ public enum RestoreOutcome: String, CaseIterable, Sendable {
     case error
 }
 
-/// How a person chose to sign up on the welcome screens.
-public enum SignUpMethod: String, CaseIterable, Sendable {
-    case apple
-    case google
-    case email
+/// Where the offer to create an account appeared.
+public enum AccountOfferPlace: String, CaseIterable, Sendable {
+    case catalogRow = "catalog_row"
+    case recordingsCount = "recordings_count"
+    case afterPurchase = "after_purchase"
+    case recordingsReminder = "recordings_reminder"
+    case saveAudio = "save_audio"
+    case settings
 }
 
-/// A slide of the welcome carousel.
-public enum WelcomeSlideName: String, CaseIterable, Sendable {
-    case intro
-    case catalog
-    case record
-    case practice
-    case listen
-    case tuner
+/// How a person answered the offer to create an account.
+public enum AccountOfferAnswer: String, CaseIterable, Sendable {
+    case create
+    case notNow = "not_now"
+    case dismissed
 }

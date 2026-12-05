@@ -83,6 +83,20 @@ public enum ShareInbox {
         return items.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map { ($0.2, $0.3) }
     }
 
+    /// Moves every complete item queued for `fromUserID` into `toUserID`'s inbox, keeping each
+    /// item's name and so its place in the order. Call when one user's catalog moves into
+    /// another's, so what was shared for the first is added to the second.
+    ///
+    /// - Throws: The first move that fails. Items moved before it stay moved.
+    public static func moveItems(from fromUserID: String, to toUserID: String, in container: ShareContainer) throws {
+        let destination = folder(userID: toUserID, in: container)
+        let manager = FileManager.default
+        for (source, _) in items(userID: fromUserID, in: container) {
+            try manager.createDirectory(at: destination, withIntermediateDirectories: true)
+            try manager.moveItem(at: source, to: destination.appending(path: source.lastPathComponent))
+        }
+    }
+
     /// Removes an item once the app has added it.
     public static func remove(_ item: PendingItem) throws {
         try FileManager.default.removeItem(at: item.folder)

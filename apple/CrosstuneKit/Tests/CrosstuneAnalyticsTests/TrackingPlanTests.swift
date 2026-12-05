@@ -103,8 +103,9 @@ private let samples: [AnalyticsEvent] = [
     .accountDeletionStarted,
     .accountDeletionCancelled,
     .accountCreated,
-    .accountReasonOpened,
-    .signUpStarted(method: .google, furthestSlide: .practice),
+    .startChosen,
+    .accountOfferShown(place: .settings),
+    .accountOfferAnswered(place: .catalogRow, answer: .notNow),
     .tuneCreated(source: .catalog, fieldsSet: [.title, .key], tuneID: tuneID),
     .tuneEdited(fieldsChanged: [.title, .key], tuneID: tuneID),
     .tuneStatusChanged(from: TuneStatus("learning")!, to: TuneStatus("known")!, tuneID: tuneID),
@@ -175,7 +176,7 @@ private let samples: [AnalyticsEvent] = [
     .recordingLimitReached,
     .premiumSheetShown(reason: .recordings, from: .addToRecordings, presentation: .sheet),
     .purchaseStarted(period: .annual, from: .planGroup),
-    .purchaseCompleted(period: .monthly),
+    .purchaseCompleted(period: .monthly, hasAccount: true),
     .purchaseFailed(period: .annual, reason: .pending),
     .purchaseRestored(outcome: .otherAccount),
     .uploadFailed(reason: .storageFull, origin: .recorded),
@@ -190,7 +191,7 @@ private let samples: [AnalyticsEvent] = [
 private func hasASample(_ event: AnalyticsEvent) {
     switch event {
     case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled, .accountCreated,
-        .accountReasonOpened, .signUpStarted,
+        .startChosen, .accountOfferShown, .accountOfferAnswered,
         .tuneCreated,
         .tuneEdited, .tuneStatusChanged, .tuneArchived, .tuneUnarchived, .tuneDeleted, .bulkEditApplied,
         .searchPerformed, .catalogFiltered, .catalogSorted, .lyricsOpened, .listCreated,
@@ -316,8 +317,8 @@ private let pairedEnums: [(name: String, rawValues: [String])] = [
     ("purchase_period", PurchasePeriod.allCases.map(\.rawValue)),
     ("purchase_failure", PurchaseFailure.allCases.map(\.rawValue)),
     ("restore_outcome", RestoreOutcome.allCases.map(\.rawValue)),
-    ("sign_up_method", SignUpMethod.allCases.map(\.rawValue)),
-    ("welcome_slide", WelcomeSlideName.allCases.map(\.rawValue)),
+    ("account_offer_place", AccountOfferPlace.allCases.map(\.rawValue)),
+    ("account_offer_answer", AccountOfferAnswer.allCases.map(\.rawValue)),
 ]
 
 @Test(arguments: pairedEnums)
@@ -342,8 +343,8 @@ func swiftEnumsMatchThePlansEnums(name: String, rawValues: [String]) throws {
     }
 }
 
-@Test(arguments: [Analytics.Device.phone, .pad, .mac])
-func superPropertiesAreThePlans(device: Analytics.Device) throws {
+@Test(arguments: [DeviceFamily.phone, .pad, .mac])
+func superPropertiesAreThePlans(device: DeviceFamily) throws {
     let sent = Analytics.superProperties(device: device, appVersion: "1.4.0")
     let planned = plan.superProperties.filter { $0.value.clients.contains("apple") }
     #expect(Set(sent.keys) == Set(planned.keys))

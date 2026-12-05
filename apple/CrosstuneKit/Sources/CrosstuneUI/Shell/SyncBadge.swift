@@ -16,8 +16,10 @@ public struct SyncBadge: View {
     /// cannot reach the servers. A session the API refused needs a new sign-in whatever the
     /// last run said.
     nonisolated public static func attention(
-        status: SyncStatus?, isOffline: Bool, needsSignIn: Bool, updateRequired: Bool
+        status: SyncStatus?, isOffline: Bool, needsSignIn: Bool, updateRequired: Bool, hasSync: Bool = true
     ) -> SyncStatus? {
+        // The device catalog has no sync, so there is nothing to report.
+        guard hasSync else { return nil }
         if updateRequired { return .updateRequired }
         if isOffline { return .offline }
         if needsSignIn { return .unauthorized }
@@ -101,7 +103,7 @@ struct SyncBadgeItem: View {
     var body: some View {
         let shown = SyncBadge.attention(
             status: engine?.status, isOffline: session?.isOffline ?? false, needsSignIn: session?.needsSignIn ?? false,
-            updateRequired: session?.updateRequired ?? false)
+            updateRequired: session?.updateRequired ?? false, hasSync: session?.hasSync ?? true)
         if let shown, !(hidesWhileSelecting && selecting?.isCovered == true) {
             if shown == .updateRequired, let session {
                 SyncBadge(status: shown) {

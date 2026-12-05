@@ -9,6 +9,8 @@ struct PlanSection: View {
     let plan: Plan
     let playing: PlayingRecordings
     let storage: StorageUsage?
+    /// Whether the plan belongs to a device with no account, whose row names no count.
+    var isDevice = false
 
     @Environment(\.premium) private var premium
 
@@ -56,7 +58,7 @@ struct PlanSection: View {
                     }
                 } header: {
                     SettingsHelp(
-                        plan.recordingLimit.map(PlanText.freeHelp), title: PlanText.group)
+                        plan.recordingLimit.map { PlanText.freeHelp($0, isDevice: isDevice) }, title: PlanText.group)
                 }
             }
         }
@@ -67,7 +69,7 @@ struct PlanSection: View {
     }
 
     private func planRow(_ name: String) -> some View {
-        let detail = PlanText.detail(plan, playing: playing, now: .now)
+        let detail = PlanText.detail(plan, playing: playing, isDevice: isDevice, now: .now)
         #if os(macOS)
             return MacSettingsLinkRow(value: detail, hint: Self.hint, action: openPlan) {
                 if plan.kind == .premium {
@@ -76,7 +78,7 @@ struct PlanSection: View {
                     Text(name)
                 }
                 if let limit = plan.recordingLimit {
-                    let help = PlanText.freeHelp(limit)
+                    let help = PlanText.freeHelp(limit, isDevice: isDevice)
                     Text(Self.sentencePerLine(help))
                         .accessibilityLabel(help)
                 }

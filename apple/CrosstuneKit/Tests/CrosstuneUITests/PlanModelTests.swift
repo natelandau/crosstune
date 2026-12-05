@@ -216,4 +216,27 @@ private func pull(_ row: Entitlement, into store: CrosstuneStore) async throws {
         #expect(secondModel.plan.kind == .unknown)
         #expect(try await second.read { db in try Entitlement.fetchCount(db) } == 0)
     }
+
+    @Test func deviceStoreNeverSplitsAndLapsesWithItsPurchase() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open(CrosstuneStore.deviceStoreID)
+        let clock = PlanClock()
+        let end = clock.now.addingTimeInterval(10)
+        let model = PlanModel(store: store, now: { clock.now }, sleep: { try await clock.sleep($0) })
+        #expect(model.playing.canSplit == false)
+
+        try await eventually { model.isLoaded }
+        #expect(model.plan.kind == .free)
+        #expect(model.playing.canSplit == false)
+
+        let premium = DevicePremium(active: true, expiresAt: end, checkedAt: clock.now)
+        try await store.write { writer in try DevicePremium.save(premium, writer.db) }
+        try await eventually { model.plan.kind == .premium && clock.sleeps == [10] }
+        #expect(model.plan.recordingLimit == nil)
+        #expect(model.playing.canSplit == false)
+
+        clock.now = end
+        try await eventually { model.plan.kind == .free }
+        #expect(model.plan.recordingLimit == BuiltInLimits.freeRecordings)
+    }
 }

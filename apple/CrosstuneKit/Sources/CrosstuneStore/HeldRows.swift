@@ -11,7 +11,7 @@ public struct HeldRows: Sendable {
 
     /// Reads the plan and the held rows in one transaction, and judges them at `now`.
     public static func fetch(_ db: Database, now: Date) throws -> HeldRows {
-        try read(db, recordingLimit: Plan.from(try Entitlement.current(db), now: now).recordingLimit)
+        try read(db, recordingLimit: Plan.read(db, now: now).recordingLimit)
     }
 
     /// Reads the held rows and judges them against the plan's `recordingLimit`, nil without one. Call

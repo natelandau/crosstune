@@ -32,6 +32,13 @@ public final class Recorder {
     /// A recording stops at this share of the server's largest accepted file, leaving room for the
     /// encoder's last packets and the `.m4a` container so the finished file can still upload.
     static let sizeLimitFraction = 0.95
+
+    /// The file size a capture stops at under `limits`. A capture over the plain cap is held on
+    /// this device until it is split, and uploads as a split parent, so only the split parent's cap
+    /// stops it when there is one.
+    static func sizeCap(_ limits: UploadLimits) -> Int64 {
+        Int64(Double(limits.splitParentMaxFileBytes ?? limits.maxFileBytes) * sizeLimitFraction)
+    }
     /// How long after Stop a fix still pending is saved to the recording. A fix takes seconds to
     /// settle, so a short recording often stops first.
     static let lateFixWindow: Duration = .seconds(10)
@@ -82,8 +89,8 @@ public final class Recorder {
     /// Set by a stop or discard that arrives while a start is still under way: the start
     /// backs out at its next step instead of recording.
     private var abandoned = false
-    /// The file size at which the recording stops, from the server's per-file cap.
-    private var sizeCap: Int64?
+    /// The file size at which the recording stops, from the per-file cap in force.
+    private(set) var sizeCap: Int64?
     /// The length at which the capture stops, short of the longest source a split parent may have.
     private let captureStopMs: Int64
     /// Why the recording ended early, told once it is saved.
@@ -163,11 +170,8 @@ public final class Recorder {
         Self.active.insert(recordingID)
         do {
             let bitrate = try await commands.captureBitrate()
-            // Without usage from the server yet, the recording has no cap, as on the web. A capture
-            // over the plain cap is held on this device until it is split, and uploads as a split
-            // parent, so only the split parent's cap stops it.
             let usage = (try? await store.meta(.storage, as: StorageUsage.self)) ?? nil
-            let cap = usage.map { $0.splitParentMaxFileBytes ?? $0.maxFileBytes }
+            let cap = Self.sizeCap(effectiveUploadLimits(usage))
             try await commands.beginCapture(
                 recordingID, fileName: CaptureFiles.captureName(recordingID), tuneID: tuneID, recordedAt: .now)
             if abandoned { return await backOut(recordingID) }
@@ -195,7 +199,7 @@ public final class Recorder {
             }
             // A stop or discard can arrive while the microphone starts.
             if abandoned { return await backOut(recordingID) }
-            sizeCap = cap.map { Int64(Double($0) * Self.sizeLimitFraction) }
+            sizeCap = cap
             endedEarly = nil
             elapsed = 0
             resumeAvailable = false

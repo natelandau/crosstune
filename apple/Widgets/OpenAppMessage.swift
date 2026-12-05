@@ -7,7 +7,8 @@ import WidgetKit
 /// The widgets' own words. The Recordings and List widgets show the rest.
 enum WidgetText {
     static let appName = "Crosstune"
-    static let signIn = "Sign in to Crosstune"
+    /// No catalog is open: the person has not chosen Start or signed in.
+    static let openApp = "Open Crosstune"
     static let noRecordings = "No recordings yet"
     static let noRecordingsHint = "Recordings you make show here"
     static let recentRecordings = "Recent recordings"
@@ -33,7 +34,7 @@ struct SummaryContent<Content: View>: View {
 
     var body: some View {
         switch current {
-        case .signedOut: OpenAppMessage(text: WidgetText.signIn)
+        case .signedOut: OpenAppMessage(text: WidgetText.openApp)
         // Signed in, but the summary is not written yet or cannot be read. The app writes it
         // again once it opens.
         case .unavailable: OpenAppMessage(text: WidgetText.appName)

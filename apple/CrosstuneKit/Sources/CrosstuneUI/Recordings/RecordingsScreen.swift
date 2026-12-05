@@ -1,7 +1,9 @@
 import CrosstuneAnalytics
 import CrosstuneDesign
+import CrosstuneDiagnostics
 import CrosstuneStore
 import CrosstuneSync
+import CrosstuneVocabulary
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -13,6 +15,15 @@ public struct RecordingsScreen: View {
     public static let emptyHint = "Use the record button to make one, or upload an audio file."
     /// The heading over captures that were never saved as recordings.
     public static let unfinishedHeader = "Not saved"
+
+    /// The note beside the count with no account, saying the recordings are only on `device`,
+    /// which hands `open` the offer to create one. Nil with an account.
+    static func countNote(
+        isDevice: Bool, device: DeviceFamily, open: @escaping (AccountOffer) -> Void
+    ) -> ListHeaderNote? {
+        guard isDevice else { return nil }
+        return ListHeaderNote(label: AccountOffer.onlyOnThisDevice(device)) { open(.recordingsCount(for: device)) }
+    }
 
     @Environment(RecordingsModel.self) private var model: RecordingsModel?
 
@@ -117,10 +128,66 @@ private struct RecordingsContent: View {
     #endif
     @AccessibilityFocusState private var focusedRow: String?
     @Namespace private var zoom
+    @Environment(\.store) private var store
+    @Environment(\.diagnostics) private var diagnostics
+    /// With no account, whether the reminder to create one shows.
+    @State private var offerRows: LiveQuery<AccountOfferRows?>?
+    /// Hides the reminder at once when answered, so it leaves with an animation instead of
+    /// vanishing when the saved answer reaches the live query.
+    @State private var reminderDismissed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The offer opened from the note beside the count.
+    @State private var accountOffer: AccountOffer?
+
+    private var countNote: ListHeaderNote? {
+        RecordingsScreen.countNote(isDevice: store?.isDevice == true, device: .current) { accountOffer = $0 }
+    }
+
+    /// The reminder to create an account, as the list's first row, while it shows.
+    @ViewBuilder private var reminderRow: some View {
+        if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !reminderDismissed,
+            !selection.isActive
+        {
+            AccountOfferRow(accountOffer: .recordingsReminder) { _ in
+                withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) { reminderDismissed = true }
+                AccountOfferRows.save(.recordingsReminderAnswered, in: store, diagnostics: diagnostics)
+            }
+            .transition(.opacity)
+            #if os(macOS)
+                .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
+            #else
+                .listRowInsets(EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+            #endif
+            .plainListRow()
+            .selectionDisabled()
+        }
+    }
 
     /// Whether the empty state for an account with no recordings shows over the list.
     private var hasNoRecordingsAtAll: Bool {
         model.hasNoRecordings && model.unfinished.isEmpty
+    }
+
+    /// The empty state as a row under the header rows, so a count and its note above never sit
+    /// under it at large text sizes.
+    @ViewBuilder private func emptyStateRow(_ arrangement: RecordingArrangement?) -> some View {
+        if hasNoRecordingsAtAll || model.showsNothingMatches(arrangement) {
+            VStack {
+                if hasNoRecordingsAtAll {
+                    ContentUnavailableView {
+                        Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)
+                    } description: {
+                        Text(RecordingsScreen.emptyHint)
+                    }
+                } else {
+                    ContentUnavailableView(RecordingsListText.nothingMatches, systemImage: "magnifyingglass")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, spacing(48))
+            .plainListRow()
+            .selectionDisabled()
+        }
     }
 
     /// With no recordings only a limited account has a count to show: the places it has.
@@ -154,15 +221,17 @@ private struct RecordingsContent: View {
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
                     .plainListRow()
                 }
+                reminderRow
                 if let arrangement, showsCount {
                     ListHeader(
                         count: model.countLabel(arrangement, playing: planModel.playing),
-                        choice: arrangement.isEmpty ? nil : sortChoice
+                        choice: arrangement.isEmpty ? nil : sortChoice, note: countNote
                     )
                     .listRowInsets(MacStyle.columnRowInsets())
                     .plainListRow()
                 }
             #else
+                reminderRow
                 if model.filterCount > 0 {
                     RecordingsFilterRow(choice: model.choice) { Task { await model.resetSource() } }
                         .listRowInsets(
@@ -204,27 +273,13 @@ private struct RecordingsContent: View {
                     }
                 }
             #endif
+            emptyStateRow(arrangement)
         }
         #if os(iOS)
             .listStyle(.plain)
             .pageBackground()
             .accentSelectionTint()
         #endif
-        .overlay {
-            Group {
-                if hasNoRecordingsAtAll {
-                    ContentUnavailableView {
-                        Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)
-                    } description: {
-                        Text(RecordingsScreen.emptyHint)
-                    }
-                } else if model.showsNothingMatches(arrangement) {
-                    ContentUnavailableView(RecordingsListText.nothingMatches, systemImage: "magnifyingglass")
-                }
-            }
-            // A set source's capsule above stays pressable.
-            .allowsHitTesting(false)
-        }
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.
             .overlay {
@@ -311,6 +366,8 @@ private struct RecordingsContent: View {
         .sheet(isPresented: $showsFilters) {
             RecordingsFilterSheet(model: model)
         }
+        .modifier(AccountOfferSheets(offer: $accountOffer))
+        .task(id: store.map(ObjectIdentifier.init)) { offerRows = store.flatMap(AccountOfferRows.live) }
         #if DEBUG
             .opensForSample(.recordingsFilters) { showsFilters = true }
             .opensForSample(.recordingsSetFilters) { Task { await model.setChoice(RecordingText.ownOrigin) } }
@@ -412,9 +469,11 @@ private struct RecordingsContent: View {
         private func countSection(_ arrangement: RecordingArrangement) -> some View {
             Section {
             } header: {
-                ListHeader<RecordingSort>(count: model.countLabel(arrangement, playing: planModel.playing), choice: nil)
-                    .textCase(nil)
-                    .headerInsets()
+                ListHeader<RecordingSort>(
+                    count: model.countLabel(arrangement, playing: planModel.playing), choice: nil, note: countNote
+                )
+                .textCase(nil)
+                .headerInsets()
             }
         }
     #endif
@@ -471,8 +530,11 @@ private struct RecordingsContent: View {
     ) -> some View {
         if let arrangement {
             VStack(alignment: .leading, spacing: 0) {
-                ListHeader(count: model.countLabel(arrangement, playing: planModel.playing), choice: sortChoice)
-                    .textCase(nil)
+                ListHeader(
+                    count: model.countLabel(arrangement, playing: planModel.playing), choice: sortChoice,
+                    note: countNote
+                )
+                .textCase(nil)
                 RecordingsGroupHeading(title: title)
             }
             .headerInsets()

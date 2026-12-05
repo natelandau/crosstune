@@ -1,3 +1,4 @@
+import CrosstuneStore
 import Foundation
 
 private let sharedItemNamespace = UUID(uuidString: "6f1d2c3e-8a47-4b5e-9c1a-2d7e4f9b0c35")!

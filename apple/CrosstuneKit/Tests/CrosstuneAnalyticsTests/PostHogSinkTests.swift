@@ -329,7 +329,7 @@ struct PostHogSinkTests {
     func forgettingAnAnonymousPersonKeepsItForTheNextIdentify(anonymize: Bool) {
         let (sink, backend) = make()
         sink.setEnabled(true, rememberedUserID: nil)
-        sink.capture("account_reason_opened", [:], set: [:])
+        sink.capture("start_chosen", [:], set: [:])
 
         if anonymize { sink.anonymize() } else { sink.reset() }
         sink.identify("user_b", set: [:], setOnce: [:])
@@ -337,7 +337,7 @@ struct PostHogSinkTests {
         #expect(
             backend.calls == [
                 .setup, .register, .optIn, .capture(update, as: "anon-0"),
-                .capture("account_reason_opened", as: "anon-0"),
+                .capture("start_chosen", as: "anon-0"),
                 .identify("user_b", set: none, setOnce: none),
             ])
     }
@@ -345,12 +345,12 @@ struct PostHogSinkTests {
     @Test func anonymizeWhileTheDefaultLoadsKeepsTheHeldCalls() {
         let (sink, backend) = make()
         sink.deferDecision()
-        sink.capture("account_reason_opened", [:], set: [:])
+        sink.capture("start_chosen", [:], set: [:])
 
         sink.anonymize()
         sink.setEnabled(true, rememberedUserID: nil)
 
-        #expect(backend.captures.map(\.name).contains("account_reason_opened"))
+        #expect(backend.captures.map(\.name).contains("start_chosen"))
     }
 
     // Calls made while the regional default is still loading.

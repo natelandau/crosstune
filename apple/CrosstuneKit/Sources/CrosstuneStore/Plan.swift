@@ -74,6 +74,59 @@ public struct Plan: Sendable, Equatable {
             // The server keeps premium_source after a grant lapses, so a free row that names one lost it.
             hadPremium: source != nil)
     }
+
+    /// The plan of a device with no account, judged from its stored purchase and the device clock. Never
+    /// ``PlanKind/unknown``: without a purchase it is free, so the limit applies from the first recording.
+    public static func forDevice(_ premium: DevicePremium?, now: Date) -> Plan {
+        guard let premium, PlanRules.isPremium(premium, now: now) else {
+            // The store reports a lapsed subscription as inactive with its past end date, and a
+            // customer who never subscribed with neither.
+            let hadPremium = premium.map { $0.active || $0.expiresAt != nil } ?? false
+            return Plan(kind: .free, recordingLimit: BuiltInLimits.freeRecordings, hadPremium: hadPremium)
+        }
+        return Plan(kind: .premium, source: .apple, premiumEndsAt: premium.expiresAt)
+    }
+}
+
+/// Reads and judges the plan, from an account's entitlements row or a device's purchase, so no caller
+/// chooses between the two. Read it in the transaction that reads the recordings, then judge it at any
+/// instant.
+public struct StoredPlan: Sendable, Equatable {
+    /// The account's stored row, nil until the first pull that carries it, and always nil on a device.
+    public let entitlement: Entitlement?
+    /// The device's purchase, always nil for an account.
+    public let devicePremium: DevicePremium?
+    /// Whether the inputs are a device's, which callers check to keep account-only features off.
+    public let isDevice: Bool
+
+    /// Read the plan's inputs from the store `db` belongs to: the device catalog's purchase, or the
+    /// account's entitlements row.
+    public static func read(_ db: Database) throws -> StoredPlan {
+        let isDevice = try DeviceCatalog.isDeviceCatalog(db)
+        return StoredPlan(
+            entitlement: isDevice ? nil : try Entitlement.current(db),
+            devicePremium: isDevice ? try DevicePremium.current(db) : nil, isDevice: isDevice)
+    }
+
+    /// Judge the plan at `now`, so a caller with an old read still turns free on time offline.
+    public func plan(now: Date) -> Plan {
+        isDevice ? Plan.forDevice(devicePremium, now: now) : Plan.from(entitlement, now: now)
+    }
+
+    /// Return the next instant ``plan(now:)`` would answer differently, or nil when none is ahead, so a
+    /// caller sets one timer.
+    public func nextChange(now: Date) -> Date? {
+        isDevice
+            ? PlanRules.nextChange(devicePremium: devicePremium, now: now) : PlanRules.nextChange(entitlement, now: now)
+    }
+}
+
+extension Plan {
+    /// Read the plan at `now` from the store's own inputs. Call it instead of choosing between
+    /// ``from(_:now:)`` and ``forDevice(_:now:)`` at each call site.
+    public static func read(_ db: Database, now: Date) throws -> Plan {
+        try StoredPlan.read(db).plan(now: now)
+    }
 }
 
 public enum PlanRules {
@@ -101,6 +154,16 @@ public enum PlanRules {
         guard row.premiumSource != nil else { return false }
         guard let end = grantEnd(row) else { return true }
         return end > now
+    }
+
+    static func isPremium(_ premium: DevicePremium, now: Date) -> Bool {
+        premium.active && (premium.expiresAt.map { $0 > now } ?? true)
+    }
+
+    /// The instant a device's Premium stops counting, or nil when none is ahead.
+    public static func nextChange(devicePremium premium: DevicePremium?, now: Date) -> Date? {
+        guard let premium, premium.active, let end = premium.expiresAt, end > now else { return nil }
+        return end
     }
 
     /// The next instant ``Plan/from(_:now:)`` would answer differently for this row, or nil when none is

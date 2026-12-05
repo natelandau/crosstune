@@ -1416,11 +1416,11 @@ struct RecordingsScreenPartsTests {
 
 @MainActor
 @Suite struct RecordingImportTests {
-    private func write(_ name: String, bytes: Int, in root: TemporaryRoot) throws -> URL {
+    private func write(_ name: String, bytes: Int = 0, decodable: Bool = false, in root: TemporaryRoot) throws -> URL {
         let folder = root.url.appending(path: "picked", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        try Data(repeating: 7, count: bytes).write(to: url)
+        try writeTestAudio(to: url, decodable: decodable, bytes: bytes)
         return url
     }
 
@@ -1445,7 +1445,7 @@ struct RecordingsScreenPartsTests {
     @Test func copiesAnAudioFileInAsAnUnfiledRecordingNamedForIt() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        let picked = try write("Jam at Tom's.m4a", bytes: 1_000, in: root)
+        let picked = try write("Jam at Tom's.m4a", decodable: true, in: root)
         let id = try await RecordingImport.add(picked, to: store, tuneID: nil, at: noon)
 
         let (recording, file) = try await store.read { db in
@@ -1455,7 +1455,7 @@ struct RecordingsScreenPartsTests {
         #expect(recording?.source == "upload")
         #expect(recording?.tuneID == nil)
         #expect(file?.localState == .captured)
-        #expect(file?.bytes == 1_000)
+        #expect(file?.bytes == Int64(try #require(picked.resourceValues(forKeys: [.fileSizeKey]).fileSize)))
         #expect(file?.contentType?.hasPrefix("audio/") == true)
         let name = try #require(file?.fileName)
         #expect(
@@ -1503,7 +1503,7 @@ struct RecordingsScreenPartsTests {
     @Test func anImportedAACFileSurvivesRecoveryAndTheSweep() async throws {
         let root = TemporaryRoot()
         let first = try root.open()
-        let id = try await RecordingImport.add(try write("Jam.aac", bytes: 1_000, in: root), to: first, tuneID: nil)
+        let id = try await RecordingImport.add(try write("Jam.aac", decodable: true, in: root), to: first, tuneID: nil)
         try first.close()
 
         let store = try root.open()
@@ -1522,9 +1522,9 @@ struct RecordingsScreenPartsTests {
         let store = try root.open()
         let model = RecordingsModel(store: store)
         let urls = [
-            try write("Jam.m4a", bytes: 1_000, in: root),
+            try write("Jam.m4a", decodable: true, in: root),
             try write("notes.txt", bytes: 10, in: root),
-            try write("Reel.wav", bytes: 1_000, in: root),
+            try write("Reel.wav", decodable: true, in: root),
         ]
 
         await model.importAudio(from: urls)
@@ -2057,7 +2057,10 @@ struct RecordingRowPremiumTests {
             return MediaRow(recording: row, open: {}, perform: { _ in }, onRetry: { _ in }).controlNames
         }
         let plays = names(false, .unknown)
-        #expect(names(false, .none) == ["\(plays[0]), \(RecordingLabels.locked)"] + plays.dropFirst())
+        let locked = names(false, .none)
+        #expect(locked[0].hasSuffix(", \(RecordingLabels.locked)"))
+        #expect(locked[0].contains(RecordingText.overFreeLimit))
+        #expect(Array(locked.dropFirst()) == Array(plays.dropFirst()))
         #expect(names(true, .none.keeping(loaded: recording.id)) == names(true, .unknown))
     }
 

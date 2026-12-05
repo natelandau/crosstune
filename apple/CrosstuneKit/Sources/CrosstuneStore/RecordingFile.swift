@@ -114,12 +114,14 @@ extension RecordingFile {
 }
 
 extension RecordingFile {
-    /// How many recordings exist only on this device: every file whose audio the server does not
+    /// The recordings that exist only on this device: every file whose audio the server does not
     /// have, but one whose delete the server has confirmed: the transfer pass drops that one.
-    static func notUploadedCount(_ db: Database) throws -> Int {
+    static func notUploadedIDs(_ db: Database) throws -> Set<String> {
         let confirmed = try StoreWriter.fileDeleteStates(.recordings, in: db).confirmed
-        return try filter(LocalFileState.notUploaded.contains(CodingKeys.localState))
-            .filter(!confirmed.contains(CodingKeys.id)).fetchCount(db)
+        return try String.fetchSet(
+            db,
+            filter(LocalFileState.notUploaded.contains(CodingKeys.localState))
+                .filter(!confirmed.contains(CodingKeys.id)).select(CodingKeys.id))
     }
 }
 

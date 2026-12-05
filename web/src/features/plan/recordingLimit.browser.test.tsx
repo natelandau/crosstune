@@ -25,12 +25,12 @@ import { TRIM } from '../practice/trimCopy'
 import { DOWNLOAD, playName, retryName } from '../recordings/recordingNames'
 import { STORAGE_USED } from '../recordings/recordingsCopy'
 import {
+  BUY_PREMIUM,
   freeCount,
   lastPlaceFilled,
   notAdded,
   overLimitCount,
   recordingPlace,
-  SEE_PREMIUM,
 } from './planCopy'
 
 const WIDE = { width: 1280, height: 800 }
@@ -168,7 +168,7 @@ it('says that a saved recording took the last place, once for each time it is fi
   // One, so the save that left a place reported nothing.
   expect(sent('recording_limit_reached')).toHaveLength(1)
 
-  await page.getByRole('button', { name: SEE_PREMIUM }).click()
+  await page.getByRole('button', { name: BUY_PREMIUM }).click()
   await expect.element(planSheet()).toBeVisible()
   expect(sent('premium_sheet_shown')).toEqual([
     {

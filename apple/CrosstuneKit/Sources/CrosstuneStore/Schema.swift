@@ -542,6 +542,15 @@ enum Schema {
                 try db.execute(sql: "UPDATE entitlements SET extra = json_remove(extra, '$.\(column)')")
             }
         }
+        migrator.registerMigration("v29") { db in
+            // Local only: which device catalog row each copied row came from.
+            try db.create(table: "copied_rows") { t in
+                t.primaryKey("device_id", .text)
+                t.column("table_name", .text).notNull()
+                t.column("account_id", .text).notNull().unique()
+                t.column("refused_reason", .text)
+            }
+        }
         return migrator
     }()
 

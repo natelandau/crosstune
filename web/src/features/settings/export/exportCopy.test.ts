@@ -19,10 +19,10 @@ test('progress reads correctly for any total', () => {
 })
 
 test.each([
-  [2_100_000_000, 'about 2.1 GB'],
-  [2_000_000_001, 'about 2.1 GB'],
-  [1_000_000_000, 'about 1 GB'],
-  [350_400_000, 'about 350.4 MB'],
+  [2_100_000_000, 'about 2.1\u00A0GB'],
+  [2_000_000_001, 'about 2.1\u00A0GB'],
+  [1_000_000_000, 'about 1\u00A0GB'],
+  [350_400_000, 'about 350.4\u00A0MB'],
 ])('the out-of-room note asks for %i bytes as %s', (bytes, amount) => {
   expect(exportNeedsSpace(bytes)).toBe(
     `Not enough free space on this device to export. Free up ${amount} and try again.`,

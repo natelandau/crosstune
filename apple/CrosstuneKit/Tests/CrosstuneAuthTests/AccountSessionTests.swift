@@ -2,7 +2,6 @@ import AuthenticationServices
 import CrosstuneAPI
 import CrosstuneAnalytics
 import CrosstuneDiagnostics
-import CrosstuneStore
 import CrosstuneSync
 @_spi(Testing) import CrosstuneTestSupport
 import Foundation
@@ -13,6 +12,7 @@ import Synchronization
 import Testing
 
 @testable import CrosstuneAuth
+@testable import CrosstuneStore
 
 @Test func waitsForClerkDuringTheGracePeriod() {
     let phase = AccountSession.phase(
@@ -40,6 +40,12 @@ import Testing
     let signedOut = AccountSession.phase(
         clerkLoaded: true, clerkUserID: nil, rememberedUserID: "user_a", graceElapsed: true)
     #expect(signedOut == .signedOut)
+}
+
+@Test func deviceIsOfflineOnlyWithoutANetworkOrWhileAnUpdateIsRequired() {
+    #expect(AccountSession.isOffline(phase: .device, hasNetwork: true, updateRequired: false) == false)
+    #expect(AccountSession.isOffline(phase: .device, hasNetwork: false, updateRequired: false))
+    #expect(AccountSession.isOffline(phase: .device, hasNetwork: true, updateRequired: true))
 }
 
 @Test func isOfflineWithoutANetworkEvenWhenClerkRestoredTheUser() {
@@ -359,10 +365,14 @@ struct ClerkFailed: Error {}
 
     var folderExists: Bool { FileManager.default.fileExists(atPath: store.folder.path()) }
 
-    func leave(endSession: () async throws -> Void = {}, settle: () async -> Void = {}) async throws {
+    func leave(
+        deleting leftovers: PlanLeftovers? = nil, endSession: () async throws -> Void = {},
+        settle: () async -> Void = {}, refuseUnsettledCopy: () async throws -> Void = {}
+    ) async throws {
         let log = log
         try await AccountSession.leave(
-            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client, settle: settle,
+            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client, leftovers: leftovers,
+            settle: settle, refuseUnsettledCopy: refuseUnsettledCopy,
             removeExports: { log.removedExports = true },
             userLeft: { log.leftUserID = $0 },
             endSession: {
@@ -457,8 +467,10 @@ struct ClerkFailed: Error {}
         #expect(folderExists == false)
     }
 
+    /// One blocked for the storage quota is a plan leftover, which sign-out asks about instead.
     @Test func signOutRefusesWhileARecordingIsNotUploaded() async throws {
-        for state in LocalFileState.notUploaded {
+        let states = LocalFileState.notUploaded.subtracting([.blockedQuota])
+        for state in states {
             try await putRecordingFile(state)
 
             await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) {
@@ -467,7 +479,7 @@ struct ClerkFailed: Error {}
 
             try await store.write { writer in try RecordingFile.deleteAll(writer.db) }
         }
-        #expect(log.steps == Array(repeating: "sync", count: LocalFileState.notUploaded.count))
+        #expect(log.steps == Array(repeating: "sync", count: states.count))
         #expect(folderExists)
     }
 
@@ -512,17 +524,91 @@ struct ClerkFailed: Error {}
         }
     }
 
-    @Test(arguments: [
-        (hasOtherEdit: false, error: AccountSession.LeaveError.unuploadedRecordings),
-        (hasOtherEdit: true, error: .unsyncedChanges),
-    ])
-    func signOutNamesRecordingsWhenEveryEditWaitsForAHeldOne(
-        hasOtherEdit: Bool, error: AccountSession.LeaveError
-    ) async throws {
-        try await holdRecording(withEditBeside: hasOtherEdit)
+    /// A recording or scan the plan has no room for: held for the free limit, or refused for the
+    /// storage quota.
+    enum PlanLeftover: CaseIterable {
+        case heldRecording, recordingOverQuota, heldScan, scanOverQuota
 
-        await #expect(throws: error) { try await leave() }
+        var leftovers: PlanLeftovers {
+            switch self {
+            case .heldRecording, .recordingOverQuota: PlanLeftovers(recordingIDs: ["r1"])
+            case .heldScan, .scanOverQuota: PlanLeftovers(scanIDs: ["p1"])
+            }
+        }
+    }
 
+    func put(_ leftover: PlanLeftover) async throws {
+        switch leftover {
+        case .heldRecording:
+            try await holdRecording()
+        case .recordingOverQuota:
+            try await putRecordingFile(.blockedQuota)
+        case .heldScan:
+            try await putScan(origin: .captured)
+            try await store.write { writer in
+                try writer.put(ScanRecord(id: "p1", tuneID: "t1", width: 600, height: 800))
+                try writer.addLocalOnlyRows(["p1"])
+            }
+        case .scanOverQuota:
+            try await putScan(origin: .captured)
+            try await store.write { writer in
+                try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .captured, error: ScanFile.storageFullError)
+                    .update(writer.db)
+            }
+        }
+    }
+
+    @Test(arguments: PlanLeftover.allCases)
+    func signOutWithOnlyPlanLeftoversAsks(_ leftover: PlanLeftover) async throws {
+        try await put(leftover)
+
+        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(leftover.leftovers)) {
+            try await leave()
+        }
+        #expect(folderExists)
+
+        try await leave(deleting: leftover.leftovers)
+
+        #expect(log.steps.suffix(3) == ["stopped", "end session", "cancel uploads"])
+        #expect(folderExists == false)
+    }
+
+    @Test func otherUnsentWorkStillBlocksSignOut() async throws {
+        try await holdRecording(withEditBeside: true)
+        let agreed = PlanLeftovers(recordingIDs: ["r1"])
+
+        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await leave(deleting: agreed) }
+
+        #expect(folderExists)
+    }
+
+    /// Consent covers the rows the ask named: another held recording, even one of the same count,
+    /// is one the person was not told about.
+    @Test func signOutAsksAgainWhenTheLeftoversChanged() async throws {
+        try await store.write { writer in
+            try writer.put(Recording(id: "r2", tuneID: nil, source: "link", state: "processing"))
+            try writer.addLocalOnlyRows(["r2"])
+        }
+
+        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(PlanLeftovers(recordingIDs: ["r2"]))) {
+            try await leave(deleting: PlanLeftovers(recordingIDs: ["r1"]))
+        }
+
+        #expect(folderExists)
+    }
+
+    @Test func anUnsettledDeviceCopyBlocksSignOut() async throws {
+        try await holdRecording()
+
+        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
+            try await leave(deleting: PlanLeftovers(recordingIDs: ["r1"])) {
+            } refuseUnsettledCopy: {
+                throw AccountSession.LeaveError.unsyncedChanges
+            }
+        }
+
+        // Checked once, after the sync stops, so a refusal reports once; the sync then resumes.
+        #expect(log.steps == ["sync", "stop", "stopped", "resume"])
         #expect(folderExists)
     }
 
@@ -1389,10 +1475,6 @@ private struct FreeCreatedTransport: ClientTransport {
     }
 }
 
-private struct FixedToken: TokenProvider {
-    func token(refresh: Bool) async throws -> String? { sessionToken("user_a") }
-}
-
 @MainActor
 @Test(.timeLimit(.minutes(1))) func reportsACreatedFreeAccountToAnalytics() async throws {
     let sink = RecordingAnalyticsSink()
@@ -1523,5 +1605,107 @@ private final class RegionTransport: ClientTransport {
     let transport = RegionTransport(status: .internalServerError, body: "{}")
     await #expect(throws: APIStatusError.self) {
         try await Region.fetch(origin: URL(string: "https://api.example.com")!, transport: transport)
+    }
+}
+
+/// The app opened with no account, on the catalog that belongs to this device.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct DeviceStoreTests {
+    let root = TemporaryRoot()
+    let suite = TemporaryDefaults("device-store")
+    private let account = SettableClerk()
+
+    func launch() -> AccountSession {
+        AccountSession.forTesting(
+            services: SessionServices(
+                account: account, tokens: FixedToken(), transport: UnavailableTransport(), watchesNetwork: false,
+                removeExports: {}),
+            remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: HookedUploads())
+    }
+
+    func deviceFolder() throws -> URL {
+        try CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root.url)
+    }
+
+    @Test func startOpensTheDeviceStore() async throws {
+        let session = launch()
+        session.phaseChanged()
+        #expect(session.phase == .signedOut)
+
+        session.start()
+
+        #expect(session.phase == .device)
+        #expect(session.isDevice)
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        #expect(session.deviceCatalogExists)
+    }
+
+    @Test func deviceStoreNeverSyncs() async throws {
+        let session = launch()
+        session.start()
+        try await eventually { session.store != nil }
+        session.sceneActivityChanged(isActive: true)
+
+        #expect(session.syncEngine == nil)
+        // No account has no session to confirm, so a network is all it needs, as the Plan sheet
+        // loads its offers only while this is false.
+        #expect(session.isOffline == false)
+    }
+
+    @Test func confirmedSignInKeepsTheDeviceFolder() async throws {
+        let session = launch()
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+        let stale = root.url.appending(path: "user_z", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast)
+        session.clerkUserChanged()
+        session.phaseChanged()
+
+        #expect(session.phase == .signedIn(userID: "user_a", confirmed: true))
+        try await eventually { session.store?.userID == "user_a" }
+        // Both folders go in one pass, so once the stale one is gone the device's had its chance.
+        try await eventually { !folderExists(stale) }
+        #expect(folderExists(try deviceFolder()))
+    }
+
+    @Test func newerDeviceCatalogAsksForAnUpdate() async throws {
+        let written = try root.open(CrosstuneStore.deviceStoreID)
+        try await written.write { writer in try writer.put(Tune(title: "Cluck Old Hen")) }
+        try await written.setMeta(.deviceCatalogFormat, to: DeviceCatalog.formatVersion + 1)
+        try written.close()
+        let session = launch()
+
+        session.start()
+
+        try await eventually { session.storeFailure == .updateRequired }
+        #expect(session.store == nil)
+        #expect(folderExists(try deviceFolder()))
+    }
+
+    @Test func launchWithoutAccountReturnsToTheDeviceStore() async throws {
+        let first = launch()
+        first.start()
+        try await eventually { first.store?.userID == CrosstuneStore.deviceStoreID }
+        try #require(first.store).close()
+        account.isLoaded = false
+
+        let relaunched = launch()
+        relaunched.phaseChanged()
+
+        #expect(relaunched.phase == .device)
+        try await eventually { relaunched.store?.userID == CrosstuneStore.deviceStoreID }
+    }
+
+    @Test func aClerkUserWinsOverStartingWithoutAnAccount() {
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast)
+        let session = launch()
+
+        session.start()
+
+        #expect(session.phase == .signedIn(userID: "user_a", confirmed: true))
+        #expect(!session.isDevice)
+        #expect(!RememberedUser(defaults: suite.defaults).startedWithoutAccount)
     }
 }

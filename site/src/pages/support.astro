@@ -1,6 +1,7 @@
 ---
 // Astro rather than Markdown so the app links follow APP_URL, as the rest of the site does.
 import { APP_URL, SIGN_UP_URL, SUPPORT_EMAIL } from '../components/actions'
+import { ACCOUNT_ANSWER, ACCOUNT_QUESTION } from '../components/faq'
 import Legal from '../layouts/Legal.astro'
 
 const shown = (url: string) => url.replace(/^https?:\/\//, '')
@@ -13,11 +14,14 @@ const frontmatter = {
 
 <Legal frontmatter={frontmatter}>
   <h1>Support</h1>
-  <p>Last updated: 2026-12-03</p>
+  <p>Last updated: 2026-12-04</p>
   <p>
     For help, write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. The answers below
     cover the most common questions.
   </p>
+
+  <h2>{ACCOUNT_QUESTION}</h2>
+  <p>{ACCOUNT_ANSWER}</p>
 
   <h2>How do I create an account?</h2>
   <p>

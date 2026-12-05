@@ -4,26 +4,23 @@ import CrosstuneDesign
 import Observation
 import SwiftUI
 
-/// The signed-out screen: a carousel of what Crosstune does over the account it asks for, with
-/// the reason for it, three equal ways to sign up, a way in for anyone with an account, and why
-/// an account is needed. A narrow or short window takes one column, the account at the bottom;
-/// a wide one splits, carousel left and account right, as the Mac window does under
-/// a window bar with no title.
+/// The first screen with no one signed in: a carousel of what Crosstune does over Start, which
+/// opens the app with no account, and a way in for anyone who has one. A narrow or short window
+/// takes one column, Start at the bottom; a wide one splits, carousel left and Start right, as
+/// the Mac window does under a window bar with no title.
 public struct WelcomeView: View {
     private let notice: String?
-    private let signUp: NativeSignUp
 
     @Environment(\.analytics) private var analytics
+    @Environment(AccountSession.self) private var session: AccountSession?
 
-    /// `notice` shows above the sign-up buttons and is announced to VoiceOver. `signUp` runs the
-    /// Apple and Google flows, replaced in previews.
-    public init(notice: String?, signUp: NativeSignUp = .live) {
+    /// `notice` shows above Start and is announced to VoiceOver.
+    public init(notice: String?) {
         self.notice = notice
-        self.signUp = signUp
     }
 
     public var body: some View {
-        WelcomeContent(analytics: analytics, signUp: signUp, notice: notice)
+        WelcomeContent(analytics: analytics, notice: notice) { [session] in session?.start() }
             .screenView(.welcome)
     }
 }
@@ -33,75 +30,32 @@ public struct WelcomeView: View {
 @Observable
 final class WelcomeModel {
     var carousel = WelcomeCarousel()
-    /// The shown slide, writable so a swipe moves the carousel and records the furthest.
+    /// The shown slide, writable so a swipe moves the carousel.
     var currentSlide: WelcomeSlide {
         get { carousel.current }
         set { carousel.show(newValue) }
     }
     /// Clerk's flow, while it is open over the screen.
     var authMode: AuthMode?
-    var showsReason = false
-    /// Why the last sign-up failed, cleared by the next.
-    private(set) var failure: String?
 
     private let analytics: AnalyticsClient
-    private let nativeSignUp: NativeSignUp
-    /// The button whose native flow is running, which holds every sign-up button until it ends.
-    private(set) var signingUp: SignUpButton?
+    private let startWithoutAccount: () -> Void
 
-    init(analytics: AnalyticsClient, signUp: NativeSignUp) {
+    /// - Parameter start: Opens the app with no account.
+    init(analytics: AnalyticsClient, start: @escaping () -> Void) {
         self.analytics = analytics
-        self.nativeSignUp = signUp
+        self.startWithoutAccount = start
     }
 
-    /// Starts `button`'s sign-up. Email opens Clerk's form; Apple and Google run natively and
-    /// fall back to the form when Clerk needs more than the provider gave.
-    func signUp(with button: SignUpButton) async {
-        // A second tap while Apple's sheet or Google's page is up would start a second flow.
-        guard signingUp == nil else { return }
-        analytics.send(.signUpStarted(method: button.method, furthestSlide: carousel.furthest.name))
-        failure = nil
-        guard let provider = button.provider else {
-            authMode = .signUp
-            return
-        }
-        signingUp = button
-        defer { signingUp = nil }
-        do {
-            switch try await nativeSignUp.run(provider) {
-            // The session's arrival replaces this screen.
-            case .signedIn: break
-            case .cancelled: break
-            // Clerk's sign-in-or-up form, since the account behind it may be new or existing.
-            case .needsForm: authMode = .signIn
-            }
-        } catch {
-            failure = failureMessage(error)
-        }
-    }
-
-    /// The notice the screen shows: the last sign-up's failure over the one the app handed in.
-    func shownNotice(handedIn: String?) -> WelcomeNotice? {
-        if let failure { return .failure(failure) }
-        return handedIn.map(WelcomeNotice.info)
+    /// Opens the app with no account. The session's change of phase replaces this screen.
+    func start() {
+        analytics.send(.startChosen)
+        startWithoutAccount()
     }
 
     func signIn() {
         authMode = .signIn
     }
-
-    func openReason() {
-        analytics.send(.accountReasonOpened)
-        showsReason = true
-    }
-}
-
-/// A line the welcome screen shows over its sign-up buttons.
-enum WelcomeNotice: Equatable {
-    /// News from the app, such as an account just deleted, in the screen's own text color.
-    case info(String)
-    /// A failed sign-up, as every failure shows beside its control.
-    case failure(String)
 }
 
 private struct WelcomeContent: View {
@@ -110,8 +64,8 @@ private struct WelcomeContent: View {
     let notice: String?
 
     /// Builds the model here rather than on appear, so the first frame draws the screen.
-    init(analytics: AnalyticsClient, signUp: NativeSignUp, notice: String?) {
-        _model = State(initialValue: WelcomeModel(analytics: analytics, signUp: signUp))
+    init(analytics: AnalyticsClient, notice: String?, start: @escaping () -> Void) {
+        _model = State(initialValue: WelcomeModel(analytics: analytics, start: start))
         self.notice = notice
     }
 
@@ -135,30 +89,12 @@ private struct WelcomeContent: View {
             .sheet(item: $model.authMode) { mode in
                 SignInSheet(mode: mode)
             }
-            .sheet(isPresented: $model.showsReason) {
-                AccountReasonSheet()
-            }
             #if DEBUG
                 .opensForSample(.signIn) { model.signIn() }
             #endif
     }
 
-    private var shownNotice: WelcomeNotice? { model.shownNotice(handedIn: notice) }
-
-    /// The failure, if any, set right above the buttons it concerns.
-    private var failure: String? {
-        if case .failure(let text) = shownNotice { text } else { nil }
-    }
-
-    private var info: String? {
-        if case .info(let text) = shownNotice { text } else { nil }
-    }
-
     private var showsPicture: Bool { WelcomeLayout.showsPicture(dynamicTypeSize) }
-
-    private func start(_ button: SignUpButton) {
-        Task { await model.signUp(with: button) }
-    }
 
     @ViewBuilder private var layout: some View {
         #if os(macOS)
@@ -180,7 +116,6 @@ private struct WelcomeContent: View {
                         .padding(.bottom, Self.macMargin)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                // Room for the sign-up buttons' titles on one line.
                 .frame(minWidth: 320, maxWidth: .infinity)
                 .background { Palette.pageBackground.ignoresSafeArea() }
             }
@@ -235,7 +170,6 @@ private struct WelcomeContent: View {
             .onAppear { carouselFocused = true }
             // Focus goes back to the carousel when a sheet closes, so the arrow keys still page it.
             .onChange(of: model.authMode) { if model.authMode == nil { carouselFocused = true } }
-            .onChange(of: model.showsReason) { if !model.showsReason { carouselFocused = true } }
         }
 
         private func macSlides(unit: CGFloat) -> some View {
@@ -291,47 +225,30 @@ private struct WelcomeContent: View {
             .accessibilityHidden(!shows)
         }
 
-        /// The lockup, the reason, the three sign-up buttons at one width, then the two links.
+        /// The lockup, any notice, Start, why no account is needed, then the way in for
+        /// anyone with an account.
         private var macAccount: some View {
             VStack(alignment: .leading, spacing: 0) {
                 Lockup()
-                Text(WelcomeCopy.reason(for: .mac))
-                    .font(MacStyle.lead)
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 24)
-                if let info {
-                    noticeText(info)
+                if let notice {
+                    noticeText(notice)
                         .font(MacStyle.body.weight(.semibold))
                         .foregroundStyle(Palette.textPrimary)
-                        .padding(.top, 16)
+                        .padding(.top, 24)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    if let failure { failureText(failure) }
-                    VStack(spacing: 10) {
-                        ForEach(SignUpButton.allCases) { button in
-                            Button {
-                                start(button)
-                            } label: {
-                                SignUpButtonLabel(button: button, isRunning: model.signingUp == button)
-                            }
-                            .buttonStyle(SignUpButtonStyle(isRunning: model.signingUp == button))
-                            .disabled(model.signingUp != nil)
-                        }
-                    }
-                }
-                .padding(.top, 24)
-                VStack(spacing: 4) {
-                    Button(WelcomeCopy.alreadyHaveAccount) { model.signIn() }
-                        .buttonStyle(.mac(.plain))
-                    // The accent as on iPhone and iPad, a size down from the sign-in link.
-                    Button(WelcomeCopy.whyLink) { model.openReason() }
-                        .buttonStyle(.mac(.plain, size: .small))
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 16)
+                Button(WelcomeCopy.start) { model.start() }
+                    .buttonStyle(.filled)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.top, 24)
+                Text(WelcomeCopy.noAccountNeeded)
+                    .font(MacStyle.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+                Button(WelcomeCopy.alreadyHaveAccount) { model.signIn() }
+                    .buttonStyle(.mac(.plain))
+                    .padding(.top, 16)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -473,65 +390,37 @@ private struct WelcomeContent: View {
             }
         }
 
-        /// The reason, the sign-up buttons, and the two links, on the lockup's leading edge.
+        /// Any notice, Start, why no account is needed, and the way in for anyone with an
+        /// account, on the lockup's leading edge.
         private var account: some View {
             VStack(alignment: .leading, spacing: spacing.stackGap) {
-                Text(WelcomeCopy.reason(for: WelcomeDevice.current))
-                    .font(.body)
-                    .foregroundStyle(Palette.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let info {
-                    noticeText(info)
+                if let notice {
+                    noticeText(notice)
                         .font(.subheadline.weight(.semibold))
                 }
-                VStack(alignment: .leading, spacing: spacing(8)) {
-                    if let failure { failureText(failure) }
-                    // Every title breaks after "Sign up" once the longest no longer fits on one
-                    // line, so the three rows wrap alike and stay equal.
-                    ViewThatFits(in: .horizontal) {
-                        signUpButtons(stacked: false)
-                        signUpButtons(stacked: true)
-                    }
-                }
-                // Each link keeps a full target's height, which the slides above are sized and
+                Button(WelcomeCopy.start) { model.start() }
+                    .buttonStyle(.filled)
+                    .controlSize(.large)
+                Text(WelcomeCopy.noAccountNeeded)
+                    .font(.subheadline)
+                    .foregroundStyle(.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                // The link keeps a full target's height, which the slides above are sized and
                 // placed around.
-                VStack(spacing: spacing.stackGap) {
-                    Button(WelcomeCopy.alreadyHaveAccount) { model.signIn() }
-                        .frame(minHeight: minimumTapTarget)
-                    Button(WelcomeCopy.whyLink) { model.openReason() }
-                        .controlSize(.small)
-                        .frame(minHeight: minimumTapTarget)
-                }
-                .buttonStyle(.text)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
+                Button(WelcomeCopy.alreadyHaveAccount) { model.signIn() }
+                    .buttonStyle(.text)
+                    .multilineTextAlignment(.center)
+                    .frame(minHeight: minimumTapTarget)
+                    .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-
-        private func signUpButtons(stacked: Bool) -> some View {
-            VStack(spacing: spacing.stackGap) {
-                ForEach(SignUpButton.allCases) { button in
-                    Button {
-                        start(button)
-                    } label: {
-                        SignUpButtonLabel(button: button, isRunning: model.signingUp == button, stacked: stacked)
-                    }
-                    .buttonStyle(SignUpButtonStyle(isRunning: model.signingUp == button, padding: spacing(12)))
-                    .disabled(model.signingUp != nil)
-                }
-            }
         }
     #endif
 
     private func noticeText(_ text: String) -> some View {
         Text(text)
-            .fixedSize(horizontal: false, vertical: true)
-            .announced(text)
-    }
-
-    private func failureText(_ text: String) -> some View {
-        FailureText(text)
             .fixedSize(horizontal: false, vertical: true)
             .announced(text)
     }
@@ -627,140 +516,6 @@ private struct CarouselDots: View {
     }
 }
 
-/// A sign-up button's title, behind the provider's mark where it has one, with a spinner
-/// after it while that button's flow runs.
-private struct SignUpButtonLabel: View {
-    let button: SignUpButton
-    let isRunning: Bool
-    /// Whether the title breaks after "Sign up", as every row's does when the longest does not
-    /// fit on one line.
-    var stacked = false
-
-    /// Google's "G" at the size its sign-in buttons draw it beside default-size text, scaled with
-    /// the title as the Apple symbol is, so the rows stay matched.
-    @ScaledMetric(relativeTo: .body) private var assetMarkSize: CGFloat = 20
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            // Every row keeps a mark's slot, email's empty, so the three titles start and wrap
-            // alike; each mark sits on its title's first line. The title fills the row, so an
-            // overlay past its end would leave the row.
-            HStack(alignment: .top, spacing: 8) {
-                markSlot
-                Text(stacked ? WelcomeLayout.stackedLabel(button.label) : button.label)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if isRunning { spinner }
-            }
-        } else {
-            title
-                // Past the title's end and out of its layout, so the centered title holds still.
-                .overlay(alignment: .trailing) {
-                    if isRunning {
-                        spinner
-                            .frame(width: 0, alignment: .leading)
-                            .offset(x: 8)
-                    }
-                }
-        }
-    }
-
-    private var spinner: some View {
-        ProgressView()
-            .controlSize(.small)
-            // The row is white in both appearances, so the spinner draws for light.
-            .environment(\.colorScheme, .light)
-            .fixedSize()
-    }
-
-    /// One line of the title tall and a mark wide, the mark centered in it.
-    private var markSlot: some View {
-        Text(verbatim: " ")
-            .hidden()
-            .frame(width: assetMarkSize)
-            .overlay {
-                switch button.mark {
-                case .symbol(let symbol):
-                    Image(systemName: symbol)
-                case .asset(let resource):
-                    Image(resource)
-                        .resizable()
-                        .frame(width: assetMarkSize, height: assetMarkSize)
-                case nil:
-                    EmptyView()
-                }
-            }
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var title: some View {
-        switch button.mark {
-        case .symbol(let symbol):
-            Label(button.label, systemImage: symbol)
-        case .asset(let resource):
-            Label {
-                Text(button.label)
-            } icon: {
-                Image(resource)
-                    .resizable()
-                    .frame(width: assetMarkSize, height: assetMarkSize)
-                    .accessibilityHidden(true)
-            }
-        case nil:
-            Text(button.label)
-        }
-    }
-}
-
-/// One of the three sign-up buttons, all alike so no provider leads. Apple allows a Sign in with
-/// Apple button only in black, white, or white with an outline, so every row draws white with a
-/// black title, outlined in black where the background is light, in pure colors no palette token
-/// carries.
-private struct SignUpButtonStyle: ButtonStyle {
-    /// Whether this row's flow runs, which keeps it at full strength so its spinner reads while
-    /// the other rows dim.
-    let isRunning: Bool
-    #if os(macOS)
-        private static let radius = MacButtonStyle.radius
-        private static let disabledOpacity = MacButtonStyle.disabledOpacity
-    #else
-        /// The vertical padding, which scales with the text.
-        var padding: CGFloat
-        private static let radius: CGFloat = 12
-        private static let disabledOpacity = 0.5
-    #endif
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            #if os(macOS)
-                .macButtonMetrics(.large)
-                .frame(maxWidth: .infinity)
-            #else
-                .font(.body.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .padding(.vertical, padding)
-                .padding(.horizontal)
-                .frame(maxWidth: .infinity, minHeight: PageStyle.minTarget)
-            #endif
-            .foregroundStyle(Color.black)
-            .background(Color.white, in: .rect(cornerRadius: Self.radius))
-            .overlay {
-                if colorScheme == .light {
-                    RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Color.black)
-                }
-            }
-            .contentShape(.rect(cornerRadius: Self.radius))
-            .opacity(
-                isEnabled || isRunning
-                    ? (configuration.isPressed ? ControlMetrics.pressedOpacity : 1) : Self.disabledOpacity)
-    }
-}
-
 /// Scrolls its content when it runs taller than the space, and otherwise stretches it to the
 /// full height, so a spacer inside can push the account to the bottom.
 private struct FillingScroll<Content: View>: View {
@@ -779,9 +534,9 @@ private struct FillingScroll<Content: View>: View {
 }
 
 #Preview("Welcome") {
-    WelcomeView(notice: nil, signUp: .preview)
+    WelcomeView(notice: nil)
 }
 
 #Preview("Welcome, account deleted") {
-    WelcomeView(notice: DeletedNotice.text, signUp: .preview)
+    WelcomeView(notice: DeletedNotice.text)
 }

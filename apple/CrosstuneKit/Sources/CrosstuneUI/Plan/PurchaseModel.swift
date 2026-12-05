@@ -1,9 +1,12 @@
 import CrosstuneAnalytics
 import CrosstuneBilling
+import CrosstuneDiagnostics
+import CrosstuneStore
 import Observation
 
-/// Buys and restores Premium through the App Store. The synced entitlement stays the only gate:
-/// a purchase here asks the server to look again, and the plan follows once it has.
+/// Buys and restores Premium through the App Store. With an account, the synced entitlement stays
+/// the only gate: a purchase here asks the server to look again, and the plan follows once it has.
+/// Without one, the device store keeps the purchase the store reports, and the plan follows that.
 @MainActor
 @Observable
 public final class PurchaseModel {
@@ -19,6 +22,8 @@ public final class PurchaseModel {
     /// The outcome the sheet or plan group shows beneath the buttons.
     public enum Line: Equatable {
         case subscribed, pending, failed, restored, nothingToRestore, otherAccount, restoreFailed
+        /// A subscription an account holds, found on a device with no account to use it.
+        case subscriptionHeldByAccount
     }
 
     /// The store's answer, which reads as offline while the device is: RevenueCat answers from its
@@ -28,11 +33,17 @@ public final class PurchaseModel {
     public var period: PurchasePeriod = .annual
     /// Whether a purchase or restore is under way on this model's client, from any model.
     public var isWorking: Bool { work.isWorking }
+    /// Whether purchases land on an account, rather than on the device with no account.
+    public var hasAccount: Bool { deviceStore == nil }
     public private(set) var line: Line?
     /// The kind of attempt `line` answers, so a view shows only the outcomes of its own button.
     public private(set) var lineFrom: Attempt?
 
     public enum Attempt: Equatable { case purchase, restore }
+
+    /// Whether the offer to create an account should show now: true once, after the first
+    /// purchase with no account, until ``accountOfferPresented()``.
+    private(set) var accountOfferDue = false
 
     private var loaded: Offers = .loading
     private let client: any PurchaseClient
@@ -41,12 +52,19 @@ public final class PurchaseModel {
     private let refresh: () async throws -> Void
     private let sync: () -> Void
     private let analytics: AnalyticsClient
+    private let deviceStore: CrosstuneStore?
+    private let diagnostics: DiagnosticsClient
 
+    /// - Parameter deviceStore: The device store when there is no account, which keeps what is
+    ///   bought; nil with an account, whose server decides.
     public init(
         client: any PurchaseClient, refresh: @escaping () async throws -> Void, sync: @escaping () -> Void,
-        isOffline: @escaping @MainActor () -> Bool = { false }, analytics: AnalyticsClient
+        isOffline: @escaping @MainActor () -> Bool = { false }, analytics: AnalyticsClient,
+        deviceStore: CrosstuneStore? = nil, diagnostics: DiagnosticsClient = .noop
     ) {
         self.client = client
+        self.deviceStore = deviceStore
+        self.diagnostics = diagnostics
         self.work = PurchaseWork.shared(for: client)
         self.offline = isOffline
         self.refresh = refresh
@@ -81,9 +99,10 @@ public final class PurchaseModel {
         analytics.send(.purchaseStarted(period: period, from: entry))
         switch await client.purchase(period) {
         case .completed:
-            analytics.send(.purchaseCompleted(period: period))
+            analytics.send(.purchaseCompleted(period: period, hasAccount: hasAccount))
             await grant()
             line = .subscribed
+            if let deviceStore { accountOfferDue = await takeAccountOffer(in: deviceStore) }
         case .cancelled:
             analytics.send(.purchaseFailed(period: period, reason: .cancelled))
         case .pending:
@@ -91,7 +110,7 @@ public final class PurchaseModel {
             line = .pending
         case .otherAccount:
             analytics.send(.purchaseFailed(period: period, reason: .error))
-            line = .otherAccount
+            line = otherAccountLine
         case .failed:
             analytics.send(.purchaseFailed(period: period, reason: .error))
             line = .failed
@@ -113,10 +132,30 @@ public final class PurchaseModel {
             line = .nothingToRestore
         case .otherAccount:
             analytics.send(.purchaseRestored(outcome: .otherAccount))
-            line = .otherAccount
+            line = otherAccountLine
         case .failed:
             analytics.send(.purchaseRestored(outcome: .error))
             line = .restoreFailed
+        }
+    }
+
+    /// Clears ``accountOfferDue``. Call when the offer shows.
+    func accountOfferPresented() {
+        accountOfferDue = false
+    }
+
+    /// Marks the offer after a purchase as shown, true only the first time, so it shows once
+    /// whatever is bought later.
+    private func takeAccountOffer(in store: CrosstuneStore) async -> Bool {
+        do {
+            return try await store.write { writer in
+                guard try writer.meta(.afterPurchaseOfferShown, as: Bool.self) != true else { return false }
+                try writer.setMeta(.afterPurchaseOfferShown, to: true)
+                return true
+            }
+        } catch {
+            diagnostics.report(error, area: .purchase)
+            return false
         }
     }
 
@@ -131,11 +170,35 @@ public final class PurchaseModel {
         work.isWorking = false
     }
 
+    /// Without an account, there is none to sign out of, so the line says to sign in instead.
+    private var otherAccountLine: Line {
+        hasAccount ? .otherAccount : .subscriptionHeldByAccount
+    }
+
     /// Asks the server to look again, then requests a sync. A failed refresh is not the buyer's
     /// to fix: the store's webhook grants Premium either way and the next sync brings it.
+    ///
+    /// Without an account, stores the store's answer on the device instead, and that the device
+    /// bought, so a later sign-in restores the purchase into the account.
     private func grant() async {
+        if let deviceStore {
+            await recordDevicePurchase(in: deviceStore)
+            return
+        }
         try? await refresh()
         sync()
+    }
+
+    private func recordDevicePurchase(in store: CrosstuneStore) async {
+        let premium = await client.premiumOnDevice()
+        do {
+            try await store.write { writer in
+                if let premium { try DevicePremium.save(premium, writer.db) }
+                try writer.setMeta(.boughtWithoutAccount, to: true)
+            }
+        } catch {
+            diagnostics.report(error, area: .purchase)
+        }
     }
 }
 

@@ -15,6 +15,9 @@ struct SyncBadgeTests {
         }
         #expect(shown == [nil, nil, .offline, .unauthorized, .error, .updateRequired])
         #expect(SyncBadge.attention(status: nil, isOffline: false, needsSignIn: false, updateRequired: false) == nil)
+        #expect(
+            SyncBadge.attention(
+                status: .error, isOffline: true, needsSignIn: true, updateRequired: true, hasSync: false) == nil)
     }
 
     @Test func offlineWinsOverTheLastRun() {

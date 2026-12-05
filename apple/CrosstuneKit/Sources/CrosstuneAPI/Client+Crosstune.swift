@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 
@@ -71,5 +72,41 @@ extension Client {
         Client(
             serverURL: origin, configuration: .crosstune, transport: transport,
             middlewares: [GatewayRetryMiddleware()])
+    }
+
+    /// The API client for the public routes, which need no account: the API's date format, the
+    /// client version and platform, and gateway retries while the API wakes from sleep. It
+    /// carries no session token, so nothing it sends can be tied to an account.
+    /// `onUpdateRequired` runs when the API refuses this build as too old.
+    /// `transport` replaces URLSession in tests.
+    public static func crosstunePublic(
+        origin: URL, clientVersion: String, onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        transport: any ClientTransport = URLSessionTransport.crosstune
+    ) -> Client {
+        Client(
+            serverURL: origin, configuration: .crosstune, transport: transport,
+            middlewares: [
+                PublicClientMiddleware(
+                    version: ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)),
+                GatewayRetryMiddleware(),
+            ])
+    }
+}
+
+/// Adds the client version and platform to every request, and reports a 426, which means the API
+/// no longer accepts this build.
+struct PublicClientMiddleware: ClientMiddleware {
+    let version: ClientVersionHeaders
+
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        let response = try await next(version.stamped(request), body, baseURL)
+        _ = await version.reportsUpdateRequired(response)
+        return response
     }
 }

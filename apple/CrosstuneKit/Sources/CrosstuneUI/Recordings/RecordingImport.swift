@@ -34,7 +34,7 @@ public enum RecordingImport {
         let bytes = Int64(values.fileSize ?? 0)
         // Read at the moment of the check, so a file picked right after launch is held to the
         // stored limit rather than slipping past one not yet read.
-        let maxFileBytes = try await store.meta(.storage, as: StorageUsage.self)?.maxFileBytes
+        let maxFileBytes = effectiveUploadLimits(try await store.meta(.storage, as: StorageUsage.self)).maxFileBytes
         // A QuickTime file is checked as the M4A type it is stored as, but at its original size, so
         // a file the limit refuses is never converted. The converted file's size is checked below.
         if let reason = AudioFileCheck.reason(
@@ -42,6 +42,8 @@ public enum RecordingImport {
         {
             throw reason
         }
+        // Before any file or row is written, so an undecodable file leaves nothing behind.
+        guard await AudioFileCheck.isPlayable(url) else { throw AudioFileCheck.Reason.unplayable }
         guard let mime = isQuickTime ? "audio/mp4" : type.preferredMIMEType else {
             throw AudioFileCheck.Reason.notAudio
         }

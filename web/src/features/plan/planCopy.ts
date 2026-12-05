@@ -38,18 +38,21 @@ export const PRIVACY_POLICY = 'Privacy Policy'
 export const TERMS_URL = 'https://crosstune.app/terms'
 export const PRIVACY_URL = 'https://crosstune.app/privacy'
 export const PREMIUM_PITCH =
-  "Unlimited recordings, with 3 GB synced across all your devices. That's about 800 three-minute recordings."
+  "Unlimited recordings, with 3\u00A0GB synced across all your devices. That's about 800 three-minute recordings."
 export const COMPARE_FREE = 'Free'
 export const COMPARE_PREMIUM = 'Premium'
 export const FEATURE_CATALOG = 'Tunes, lists, links, lyrics'
-export const FEATURE_PRACTICE = 'Practice'
+export const FEATURE_SPEED_AND_PITCH = 'Speed and pitch control'
+export const FEATURE_LOOPS = 'Repeating loops'
+export const FEATURE_ISOLATION = 'Instrument isolation'
+export const FEATURE_TUNER = 'Tuner'
 export const FEATURE_SCANS = 'Scans'
-export const STORAGE_PREMIUM = '3 GB'
-export const STORAGE_FREE = '100 MB'
+export const STORAGE_PREMIUM = '3\u00A0GB'
+export const STORAGE_FREE = '100\u00A0MB'
 export const FEATURE_RECORDINGS = 'Recordings'
 export const FEATURE_SYNCED_STORAGE = 'Synced storage'
 export const RECORDINGS_UNLIMITED = 'Unlimited'
-export const SEE_PREMIUM = 'See Premium'
+export const BUY_PREMIUM = 'Buy Premium'
 export const ON_PREMIUM = "You're on Premium"
 export const THANKS = 'Thanks for keeping Crosstune going.'
 export const RENEWS = 'Renews'
@@ -59,7 +62,7 @@ export const INCLUDED = "What's included"
 export const INCLUDED_RECORD = 'Unlimited recordings'
 export const INCLUDED_RECORD_DETAIL = 'From any device, saved to your tunes'
 export const INCLUDED_EVERY_DEVICE = 'Recordings on every device'
-export const INCLUDED_EVERY_DEVICE_DETAIL = 'Stored on our servers, 3 GB'
+export const INCLUDED_EVERY_DEVICE_DETAIL = 'Stored on our servers, 3\u00A0GB'
 
 /** The Plan group's help line on a free account, which names its recording limit. */
 export function freeHelp(limit: number): string {
@@ -108,10 +111,12 @@ export function recordingPlace(place: number, limit: number): string {
   return `Free recording ${place} of ${limit}`
 }
 
-/** What a recording says when it takes the last place of the free plan. Five reads as a word. */
+/** About how many three-minute recordings Premium's storage holds. */
+export const PREMIUM_RECORDING_ESTIMATE = 800
+
+/** What a recording says when it takes the last place of the free plan. */
 export function lastPlaceFilled(limit: number): string {
-  const all = limit === 5 ? 'five' : String(limit)
-  return `That's ${limit} of ${limit} free recordings. All ${all} keep playing. Delete one to make room, or get Premium to record more.`
+  return `You have ${limit} of ${limit} free recordings. Delete one to make room, or get Premium for ${STORAGE_PREMIUM}, about ${PREMIUM_RECORDING_ESTIMATE} recordings.`
 }
 
 /** The message for picked recording files a free plan had no room for. */

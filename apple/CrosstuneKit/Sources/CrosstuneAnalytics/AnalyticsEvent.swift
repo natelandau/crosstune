@@ -22,10 +22,13 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case accountDeletionCancelled
     /// This device's request created the account.
     case accountCreated
-    /// The explanation of why an account is needed opened from the welcome screens.
-    case accountReasonOpened
-    /// A sign-up method was chosen on the welcome screens, with the furthest carousel slide reached.
-    case signUpStarted(method: SignUpMethod, furthestSlide: WelcomeSlideName)
+    /// Start was chosen on the welcome screens, so the app opens without an account.
+    case startChosen
+    /// The offer to create an account appeared at `place`.
+    case accountOfferShown(place: AccountOfferPlace)
+    /// The offer to create an account was answered at `place`. `dismissed` is a swipe or close
+    /// without choosing, unlike `not_now`, a tap on Not now.
+    case accountOfferAnswered(place: AccountOfferPlace, answer: AccountOfferAnswer)
 
     case tuneCreated(source: ActionSource, fieldsSet: [TuneField], tuneID: String)
     case tuneEdited(fieldsChanged: [TuneField], tuneID: String)
@@ -109,7 +112,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case recordingLimitReached
     case premiumSheetShown(reason: PremiumReason, from: PremiumEntry, presentation: PremiumPresentation)
     case purchaseStarted(period: PurchasePeriod, from: PremiumEntry)
-    case purchaseCompleted(period: PurchasePeriod)
+    case purchaseCompleted(period: PurchasePeriod, hasAccount: Bool)
     case purchaseFailed(period: PurchasePeriod, reason: PurchaseFailure)
     case purchaseRestored(outcome: RestoreOutcome)
     case uploadFailed(reason: FailureReason, origin: RecordingOrigin)
@@ -127,8 +130,9 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .accountDeletionStarted: "account_deletion_started"
         case .accountDeletionCancelled: "account_deletion_cancelled"
         case .accountCreated: "account_created"
-        case .accountReasonOpened: "account_reason_opened"
-        case .signUpStarted: "sign_up_started"
+        case .startChosen: "start_chosen"
+        case .accountOfferShown: "account_offer_shown"
+        case .accountOfferAnswered: "account_offer_answered"
         case .tuneCreated: "tune_created"
         case .tuneEdited: "tune_edited"
         case .tuneStatusChanged: "tune_status_changed"
@@ -204,11 +208,13 @@ public enum AnalyticsEvent: Sendable, Equatable {
     public var properties: [String: AnalyticsValue] {
         switch self {
         case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled,
-            .accountReasonOpened, .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
-            .locationOpenedInMaps, .recordingLimitReached, .accountCreated:
+            .usageSharingDisabled, .savedLocationRenamed, .savedLocationDeleted,
+            .locationOpenedInMaps, .recordingLimitReached, .accountCreated, .startChosen:
             [:]
-        case .signUpStarted(let method, let furthestSlide):
-            ["method": .string(method.rawValue), "furthest_slide": .string(furthestSlide.rawValue)]
+        case .accountOfferShown(let place):
+            ["place": .string(place.rawValue)]
+        case .accountOfferAnswered(let place, let answer):
+            ["place": .string(place.rawValue), "answer": .string(answer.rawValue)]
         case .tuneCreated(let source, let fields, let tuneID):
             ["source": .string(source.rawValue), "fields_set": .fields(fields), "tune_id": .string(tuneID)]
         case .tuneEdited(let fields, let tuneID):
@@ -334,8 +340,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
             ]
         case .purchaseStarted(let period, let from):
             ["period": .string(period.rawValue), "from": .string(from.rawValue)]
-        case .purchaseCompleted(let period):
-            ["period": .string(period.rawValue)]
+        case .purchaseCompleted(let period, let hasAccount):
+            ["period": .string(period.rawValue), "has_account": .bool(hasAccount)]
         case .purchaseFailed(let period, let reason):
             ["period": .string(period.rawValue), "reason": .string(reason.rawValue)]
         case .purchaseRestored(let outcome):
