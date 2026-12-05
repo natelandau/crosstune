@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { CATALOG_HEADER, STATS_TITLE } from './copy'
+import type { Highlight } from './types'
 import { useStatsScreen } from './useStatsScreen'
 import { destination } from '../../layout/destinations'
 import { useDestination } from '../../layout/useDestination'
@@ -38,12 +39,17 @@ export function StatsPage({ now }: { now?: Date }) {
     selectedDate,
     selectDate,
     selectBusiestDay,
+    isBusiestDaySelectable,
     filterCatalog,
     filterError,
   } = useStatsScreen({
     openCatalog: () => root('catalog'),
     now: now ?? fixedNow,
   })
+  const busiestDay = periodStats?.highlights.find(
+    (highlight): highlight is Extract<Highlight, { kind: 'busiest_day' }> =>
+      highlight.kind === 'busiest_day',
+  )
   const titleRef = useRef<HTMLHeadingElement>(null)
   usePaneTitleLine(titleRef)
   const filter = (patch: Parameters<typeof filterCatalog>[0], header: string) => {
@@ -95,6 +101,9 @@ export function StatsPage({ now }: { now?: Date }) {
                   recordingTitles: view.recordingTitles,
                   activityDays: periodStats.activity.days,
                 }}
+                busiestDaySelectable={
+                  busiestDay !== undefined && isBusiestDaySelectable(busiestDay.date)
+                }
                 onSelectBusiestDay={selectBusiestDay}
               />
             )}

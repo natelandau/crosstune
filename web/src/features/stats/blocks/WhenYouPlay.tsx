@@ -9,7 +9,7 @@ import {
 } from '../copy'
 import type { BusiestTime, Level } from '../types'
 import { rowSteps, useHeatmapCursor } from '../useHeatmapCursor'
-import { HEAT_FILLS } from './heat'
+import { HEAT_FILLS, heatEdge } from './heat'
 import { StatsCard } from './StatsCard'
 
 const HOURS = 24
@@ -94,12 +94,6 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
             {row.map((ms, hour) => {
               const index = weekday * HOURS + hour
               const level = levelOf(ms, max)
-              const edge =
-                index === selected
-                  ? 'relative shadow-[0_0_0_2px_var(--text-primary)]'
-                  : level === 0
-                    ? 'shadow-[inset_0_0_0_1px_var(--border)]'
-                    : ''
               return (
                 <div
                   key={hour}
@@ -107,7 +101,7 @@ export function WhenYouPlay({ hours, busiest }: { hours: number[][]; busiest: Bu
                   role={ms > 0 ? 'img' : undefined}
                   aria-label={ms > 0 ? detailOf(index) : undefined}
                   aria-hidden={ms > 0 ? undefined : true}
-                  className={`aspect-square min-w-0 flex-1 rounded-[2px] ${HEAT_FILLS[level]} ${edge}`}
+                  className={`aspect-square min-w-0 flex-1 rounded-[2px] ${HEAT_FILLS[level]} ${heatEdge(level, index === selected)}`}
                 />
               )
             })}

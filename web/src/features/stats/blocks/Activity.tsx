@@ -21,7 +21,7 @@ import {
 import type { Activity as ActivityData, ActivityDay, Level } from '../types'
 import { useHeatmapCursor, WEEK_COLUMN_STEPS, WEEK_ROW_STEPS } from '../useHeatmapCursor'
 import { StatsCard } from './StatsCard'
-import { HEAT_FILLS } from './heat'
+import { HEAT_FILLS, heatEdge } from './heat'
 
 /** One day of the calendar span, with its activity, or none for a day with no music. */
 interface CalendarDay {
@@ -47,13 +47,7 @@ function emptyDay(date: string): ActivityDay {
 }
 
 function cellClass(level: Level, selected: boolean, after: boolean): string {
-  // The selection ring is a shadow, so the outline stays free for the focus ring.
-  const edge = selected
-    ? 'relative shadow-[0_0_0_2px_var(--text-primary)]'
-    : level === 0
-      ? 'shadow-[inset_0_0_0_1px_var(--border)]'
-      : ''
-  return `aspect-square rounded-[2px] ${HEAT_FILLS[level]} ${edge} ${after ? 'opacity-40' : ''}`
+  return `aspect-square rounded-[2px] ${HEAT_FILLS[level]} ${heatEdge(level, selected)} ${after ? 'opacity-40' : ''}`
 }
 
 /**
@@ -98,9 +92,9 @@ export function Activity({
     return { months, days, byDate }
   }, [activity.days, start, end, today])
 
-  // The cursor walks the period's days; the span's first day is the period's first.
-  const dayCount = daysSinceEpoch(end) - daysSinceEpoch(span.days[0]!.date) + 1
-  const indexOf = (date: string) => daysSinceEpoch(date) - daysSinceEpoch(span.days[0]!.date)
+  // The cursor walks the period's days, start through end, apart from the calendar's span.
+  const dayCount = daysSinceEpoch(end) - daysSinceEpoch(start) + 1
+  const indexOf = (date: string) => daysSinceEpoch(date) - daysSinceEpoch(start)
   const selectedIndex = selectedDate === null ? null : indexOf(selectedDate)
   const cursor = useHeatmapCursor(dayCount, {
     steps: calendars ? WEEK_ROW_STEPS : WEEK_COLUMN_STEPS,
@@ -108,7 +102,7 @@ export function Activity({
       selectedIndex !== null && selectedIndex >= 0 && selectedIndex < dayCount
         ? selectedIndex
         : null,
-    onChoose: (index) => onSelectDate(span.days[index]!.date),
+    onChoose: (index) => onSelectDate(addDays(start, index)),
   })
 
   const detailOf = (date: string) =>

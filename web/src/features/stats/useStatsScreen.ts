@@ -37,6 +37,11 @@ export interface StatsScreen {
   /** Selects the Busiest day highlight's date. In All time it always switches to that year first. */
   selectBusiestDay(date: string): void
   /**
+   * Whether Activity shows a card for `date` once `selectBusiestDay(date)` has run: the shown
+   * year's card, or in All time the card of the year it switches to.
+   */
+  isBusiestDaySelectable(date: string): boolean
+  /**
    * Opens the catalog showing exactly the tunes a value counted. When the filter cannot be
    * saved the catalog stays closed and `filterError(header)` reports it under `header`, the
    * group the value was tapped in. Never rejects.
@@ -130,6 +135,14 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     setSelectedDate(date)
   }
 
+  const isBusiestDaySelectable = (date: string) => {
+    if (!input || !periodCache || !periodStats) return false
+    const target = periodState.allTime
+      ? periodStatsFor(periodCache, input, { kind: 'year', year: yearOfDate(date) })
+      : periodStats
+    return target.activity.visible
+  }
+
   // Every other filter and the search are cleared, so the catalog shows exactly the tunes the
   // value counted.
   const filterCatalog = async (patch: Partial<CatalogFilters>, header: string) => {
@@ -155,6 +168,7 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     selectedDate,
     selectDate,
     selectBusiestDay,
+    isBusiestDaySelectable,
     filterCatalog,
     filterError: (header) => (failed === header ? error : null),
   }

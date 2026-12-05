@@ -463,6 +463,25 @@ it('shows a selected day’s date and parts in Activity', async () => {
   await expect.element(activity().getByRole('status')).toHaveTextContent(detail)
 })
 
+it.each([
+  { frame: PHONE, key: 'ArrowDown' },
+  { frame: WIDE, key: 'ArrowRight' },
+])('moves a week in Activity with $key in each layout', async ({ frame, key }) => {
+  await mount(SETTINGS_STATS_PATH, frame, seedWeek)
+  await activity()
+    .getByRole('img', { name: activityDayDetail(BUSIEST, NOW_DATE) })
+    .click()
+  const grid = activity().getByRole('group', { name: ACTIVITY_HEADER, exact: true })
+  grid.element().focus()
+  await expect.element(grid).toHaveFocus()
+  await userEvent.keyboard(`{${key}}`)
+  const weekLater = activityDayDetail(
+    { ...BUSIEST, date: '2026-03-21', playing_ms: 0, recordings: 0, tunes_added: 0, level: 0 },
+    NOW_DATE,
+  )
+  await expect.element(activity().getByRole('status')).toHaveTextContent(weekLater)
+})
+
 it('selects the busiest day in Activity from its highlight', async () => {
   await mount(SETTINGS_STATS_PATH, WIDE, seedWeek)
   await highlights()
@@ -489,6 +508,11 @@ it('leaves out Activity and When you play under seven days with music', async ()
   await expect.element(highlights()).toBeVisible()
   await expect.element(whenYouPlay()).not.toBeInTheDocument()
   await expect.element(activity()).not.toBeInTheDocument()
+  // With no Activity card to show the day, the Busiest day card selects nothing.
+  await expect
+    .element(highlights().getByText(HIGHLIGHT_LABELS.busiest_day, { exact: true }))
+    .toBeVisible()
+  await expect.element(highlights().getByRole('button')).not.toBeInTheDocument()
 })
 
 it('leaves out Highlights with nothing to highlight', async () => {

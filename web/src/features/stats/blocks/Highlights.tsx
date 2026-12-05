@@ -72,7 +72,7 @@ function addedDate(input: StatsInput, tuneId: string): string | null {
 function cardOf(
   highlight: Highlight,
   sources: HighlightSources,
-  onSelectBusiestDay: (date: string) => void,
+  onSelectBusiestDay: ((date: string) => void) | undefined,
 ): Card {
   const { input, tuneTitles, recordingTitles } = sources
   switch (highlight.kind) {
@@ -89,7 +89,7 @@ function cardOf(
           highlight.playing_ms > 0
             ? playingRecordingsPart(highlight.playing_ms)
             : parts.join(SUMMARY_SEPARATOR) || null,
-        action: { onPress: () => onSelectBusiestDay(highlight.date) },
+        action: onSelectBusiestDay && { onPress: () => onSelectBusiestDay(highlight.date) },
       }
     }
     case 'longest_recording':
@@ -167,16 +167,16 @@ function HighlightCard({ card }: { card: Card }) {
   const body = (
     <>
       <TintFill color={color} />
+      {/* Text on the tint is primary: secondary text falls under 4.5:1 there. */}
       <span className="relative flex items-center gap-2">
         <span
           aria-hidden
           className="relative flex size-6 shrink-0 items-center justify-center rounded-(--radius-item)"
           style={{ color }}
         >
-          <TintFill color={color} />
           <Glyph className="relative size-3.5" aria-hidden />
         </span>
-        <span id={`${id}-label`} className="t-caption text-secondary">
+        <span id={`${id}-label`} className="t-caption text-primary">
           {card.label}
         </span>
       </span>
@@ -187,7 +187,7 @@ function HighlightCard({ card }: { card: Card }) {
           </span>
         )}
         {card.detail && (
-          <span id={`${id}-detail`} className="t-secondary text-secondary">
+          <span id={`${id}-detail`} className="t-secondary text-primary">
             {card.detail}
           </span>
         )}
@@ -212,15 +212,18 @@ function HighlightCard({ card }: { card: Card }) {
 /**
  * The Highlights row: a tinted card per highlight the period holds, each with a label, a large
  * value, and one line of detail. The row scrolls sideways on a narrow page and fills one row on
- * a wide one. Busiest day selects its day in Activity; the other cards open what they name.
+ * a wide one. Busiest day selects its day in Activity, when Activity can show it; the other cards open what they name.
  */
 export function Highlights({
   highlights,
   sources,
+  busiestDaySelectable,
   onSelectBusiestDay,
 }: {
   highlights: readonly Highlight[]
   sources: HighlightSources
+  /** Whether Activity can show the busiest day; without it the card opens nothing. */
+  busiestDaySelectable: boolean
   onSelectBusiestDay: (date: string) => void
 }) {
   const titleId = useId()
@@ -232,7 +235,13 @@ export function Highlights({
       <ul className="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 @xl:mx-0 @xl:grid @xl:auto-cols-fr @xl:grid-flow-col @xl:overflow-visible @xl:px-0">
         {highlights.map((highlight, index) => (
           <li key={`${highlight.kind}:${index}`} className="w-56 shrink-0 snap-start @xl:w-auto">
-            <HighlightCard card={cardOf(highlight, sources, onSelectBusiestDay)} />
+            <HighlightCard
+              card={cardOf(
+                highlight,
+                sources,
+                busiestDaySelectable ? onSelectBusiestDay : undefined,
+              )}
+            />
           </li>
         ))}
       </ul>
