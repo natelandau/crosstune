@@ -196,7 +196,7 @@ describe('useCatalogScreen', () => {
       expect(analytics.sends()).toEqual([])
       act(() => result.current.setQuery(''))
       expect(analytics.sends()).toEqual([
-        { name: 'search_performed', props: { result_count_bucket: '1-9', took_offer: false } },
+        { name: 'search_performed', props: { result_count_bucket: '1-9', created_tune: false } },
       ])
     })
 
@@ -208,21 +208,21 @@ describe('useCatalogScreen', () => {
       act(() => result.current.setQuery('zzz'))
       act(() => pause())
       expect(analytics.sends()).toEqual([
-        { name: 'search_performed', props: { result_count_bucket: '1-9', took_offer: false } },
+        { name: 'search_performed', props: { result_count_bucket: '1-9', created_tune: false } },
       ])
       act(() => result.current.setQuery(''))
       expect(analytics.sends()).toHaveLength(2)
-      expect(analytics.sends()[1]!.props).toEqual({ result_count_bucket: '0', took_offer: false })
+      expect(analytics.sends()[1]!.props).toEqual({ result_count_bucket: '0', created_tune: false })
     })
 
-    it('reports took_offer when the typed title is taken to a new tune', async () => {
+    it('reports created_tune when the typed title is taken to a new tune', async () => {
       const { result, analytics, pause } = setup()
       await ready(result)
       act(() => result.current.setQuery('Kesh Jig'))
       act(() => pause())
       act(() => result.current.createFromSearch())
       expect(analytics.sends()).toEqual([
-        { name: 'search_performed', props: { result_count_bucket: '0', took_offer: true } },
+        { name: 'search_performed', props: { result_count_bucket: '0', created_tune: true } },
       ])
     })
 

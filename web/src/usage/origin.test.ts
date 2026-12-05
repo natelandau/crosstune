@@ -5,7 +5,7 @@ describe('originOf', () => {
   it('maps each recording source to its origin', () => {
     expect(originOf('microphone')).toBe('recorded')
     expect(originOf('upload')).toBe('imported')
-    expect(originOf('import')).toBe('slippery_hill')
+    expect(originOf('import')).toBe('archive')
   })
 
   it('reads a stored row, treating a source it does not know as imported', () => {

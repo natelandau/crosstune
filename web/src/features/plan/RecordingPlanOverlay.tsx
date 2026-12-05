@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import type { PremiumEntry } from '../../usage/events'
 import { Button } from '../../ui/Button'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { scrim, SHEET } from '../../ui/sheetGeometry'
@@ -23,22 +22,24 @@ export function RecordingPlanOverlay({
   view,
   onAction,
   error,
-  from,
 }: {
   /** The page's live recording. */
   view: RecordingView
   onAction: (action: PlanAction) => void
   error: string | null
-  from: PremiumEntry
 }) {
   const headlineId = useId()
   const bodyId = useId()
   const premium = usePremiumSheet()
   const settled = usePurchaseSettled()
   const { context } = usePlanContext('recordings', { recordingId: view.recording.id }, view)
-  const offer = usePlanOffer(true, settled, (period) => void premium.checkout(period, from))
+  const offer = usePlanOffer(
+    true,
+    settled,
+    (period) => void premium.checkout(period, 'open_recording'),
+  )
   const { chosen, price, primary } = offer
-  useShownReport(from)
+  useShownReport()
   return (
     <div
       className="absolute inset-0 z-10 flex justify-center overflow-y-auto px-4 pt-2 pb-4"
@@ -73,13 +74,13 @@ export function RecordingPlanOverlay({
   )
 }
 
-/** Sends `premium_sheet_shown` once per mount. */
-function useShownReport(from: PremiumEntry) {
+/** Sends `premium_offer_shown` once per mount. */
+function useShownReport() {
   const analytics = useAnalytics()
   const sent = useRef(false)
   useEffect(() => {
     if (sent.current) return
     sent.current = true
-    analytics.send('premium_sheet_shown', { reason: 'recordings', from, presentation: 'overlay' })
-  }, [analytics, from])
+    analytics.send('premium_offer_shown', { reason: 'recordings', action: 'open_recording' })
+  }, [analytics])
 }

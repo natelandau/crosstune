@@ -637,7 +637,7 @@ describe('usePlayLog reports', () => {
         {
           name: 'playback_ended',
           props: expect.objectContaining({
-            source: 'recording_screen',
+            source: 'recording',
             ended_by: 'closed',
             recording_id: 'rec-1',
           }),
@@ -672,7 +672,7 @@ describe('usePlayLog reports', () => {
         {
           name: 'practice_ended',
           props: {
-            source: 'dock',
+            source: 'player',
             duration_bucket: '30s-2m',
             used_loops: true,
             used_speed: false,
@@ -749,8 +749,8 @@ describe('usePlayLog reports', () => {
         .map((send) => send.props as { source?: string; listened_bucket?: string })
         .map((props) => [props.source, props.listened_bucket])
     await expect.poll(visits).toEqual([
-      ['recording_screen', '10-30s'],
-      ['recording_screen', '10-30s'],
+      ['recording', '10-30s'],
+      ['recording', '10-30s'],
     ])
   })
 
@@ -789,8 +789,8 @@ describe('usePlayLog reports', () => {
           .map((props) => [props.source, props.listened_bucket]),
       )
       .toEqual([
-        ['recording_screen', '10-30s'],
-        ['recording_screen', '<10s'],
+        ['recording', '10-30s'],
+        ['recording', '<10s'],
       ])
   })
 })

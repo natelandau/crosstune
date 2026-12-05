@@ -856,7 +856,7 @@ describe('ListPlayback', () => {
     ])
   })
 
-  it('a dock Play after the list ends on its last tune reports from the dock', async () => {
+  it('a dock Play after the list ends on its last tune reports from the player', async () => {
     mount()
     await api().start('l1', { shuffle: false })
     await playing('r-t1')
@@ -886,7 +886,7 @@ describe('ListPlayback', () => {
       expect.not.objectContaining({ list_id: expect.anything() }),
     ])
     expect(reports()[1]).toMatchObject({
-      source: 'dock',
+      source: 'player',
       queue: 'single',
       trigger: 'tap',
       ended_by: 'closed',

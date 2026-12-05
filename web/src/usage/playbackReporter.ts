@@ -45,8 +45,8 @@ export interface PlaybackReporter {
 }
 
 const REPEAT: Record<RepeatMode, Repeat> = { off: 'off', list: 'list', one: 'tune' }
-// Whatever loads without naming where it came from is the dock's.
-const UNNAMED = tappedFrom('dock')
+// Whatever loads without naming where it came from is the player's.
+const UNNAMED = tappedFrom('player')
 
 /** The list a play reports under: only one a list started, not one a dock Play resumed after. */
 function listOf(origin: PlayOrigin, report: PlayAttribution): { list_id?: string } {
@@ -125,7 +125,7 @@ export function createPlaybackReporter(
       if (!found) return
       const tuneId = found.row?.tune_id
       analytics.send('practice_ended', {
-        source: 'dock',
+        source: 'player',
         duration_bucket: durationBucket(visit.durationMs),
         used_loops: visit.usedLoops,
         used_speed: visit.usedSpeed,

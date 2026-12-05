@@ -5,7 +5,7 @@ import { useSyncEngine } from '../../sync/SyncProvider'
 import { useAlert } from '../../ui/Confirm'
 import { useToast } from '../../ui/Toast'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import type { PremiumEntry } from '../../usage/events'
+import type { PremiumAction } from '../../usage/events'
 import { SUBSCRIBE_FAILED_MESSAGE, SUBSCRIBE_FAILED_TITLE, SUBSCRIBED } from './planCopy'
 
 export interface Purchase {
@@ -14,7 +14,7 @@ export interface Purchase {
    * true as soon as the store says the purchase went through, before the plan is refreshed, and
    * false for a cancel or a failure.
    */
-  start(period: PurchasePeriod, from: PremiumEntry): Promise<boolean>
+  start(period: PurchasePeriod, action: PremiumAction): Promise<boolean>
 }
 
 /** Buys Premium through the web store, saying only whether it finished. */
@@ -26,9 +26,9 @@ export function usePurchase(): Purchase {
   const analytics = useAnalytics()
   return useMemo<Purchase>(
     () => ({
-      start(period, from) {
+      start(period, action) {
         if (!store) return Promise.resolve(false)
-        analytics.send('purchase_started', { period, from })
+        analytics.send('purchase_started', { period, action })
         return (async () => {
           let outcome
           try {

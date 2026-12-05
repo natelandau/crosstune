@@ -13,7 +13,7 @@ import type { LocalPlace } from '../../../db/types'
 import { useLocationPermission } from '../../../platform/locationPermission'
 import { untracked, WORK_SUPERSEDED, type TrackWork } from '../../../ui/useWorking'
 import { useAnalytics } from '../../../usage/AnalyticsProvider'
-import type { PlaceMethod } from '../../../usage/events'
+import type { LocationMethod } from '../../../usage/events'
 import { devicePosition } from '../../capture/devicePosition'
 import { useDevicePoint } from '../../capture/useDevicePoint'
 import { livePlacesByName, recentPlaces, type PlaceChoice } from '../../recordings/place'
@@ -127,7 +127,7 @@ export function useLocationEditor(view: RecordingView): LocationEditorState {
   const permission = useLocationPermission()
   // The location picked or cleared here, null while the recording's own is kept.
   const [picked, setPicked] = useState<StagedPlace | null>(null)
-  const [placeMethod, setPlaceMethod] = useState<PlaceMethod | null>(null)
+  const [locationMethod, setLocationMethod] = useState<LocationMethod | null>(null)
   const [noFix, setNoFix] = useState(false)
   // Counts picks, so a fix that arrives after a later pick never replaces it.
   const picks = useRef(0)
@@ -174,11 +174,11 @@ export function useLocationEditor(view: RecordingView): LocationEditorState {
   const countryCenter = useLiveQuery(() => getCountryCenter(db), [db]) ?? null
   const hint = searchHint({ stored: own, device: shownDevice, latestPlaced: latest })
 
-  const stage = (next: StagedPlace, method: PlaceMethod | null) => {
+  const stage = (next: StagedPlace, method: LocationMethod | null) => {
     picks.current += 1
     setNoFix(false)
     setPicked(next)
-    setPlaceMethod(method)
+    setLocationMethod(method)
   }
 
   const pendingPick = () => pendingPlace(location.staged)
@@ -266,7 +266,7 @@ export function useLocationEditor(view: RecordingView): LocationEditorState {
     const replaced = saving.hadPlace
     if (staged?.kind === 'device') {
       await setCurrentPlace(db, id, staged.point)
-      analytics.send('recording_place_set', {
+      analytics.send('recording_location_set', {
         method: 'current_location',
         recording_id: id,
         replaced,
@@ -274,14 +274,14 @@ export function useLocationEditor(view: RecordingView): LocationEditorState {
       return
     }
     const handPatch = saving.handPatch()
-    const method = saving.method(named ? 'saved' : placeMethod)
+    const method = saving.method(named ? 'saved' : locationMethod)
     const link = saving.link(method)
     const made = madeBy(staged)
     const created = await editRecording(db, id, { ...handPatch }, link)
     if (staged?.kind === 'cleared') {
-      analytics.send('recording_place_cleared', { recording_id: id })
+      analytics.send('recording_location_cleared', { recording_id: id })
     } else if (staged && method) {
-      analytics.send('recording_place_set', { method, recording_id: id, replaced })
+      analytics.send('recording_location_set', { method, recording_id: id, replaced })
     }
     if (created && made) analytics.send('saved_location_created', { method: made })
   }

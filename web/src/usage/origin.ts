@@ -4,7 +4,7 @@ import type { Origin } from './events'
 const ORIGIN: Record<RecordingSource, Origin> = {
   microphone: 'recorded',
   upload: 'imported',
-  import: 'slippery_hill',
+  import: 'archive',
 }
 
 /** The plan's origin for a recording, from how it came to exist. */

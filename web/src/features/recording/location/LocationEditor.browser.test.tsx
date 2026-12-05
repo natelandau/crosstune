@@ -300,7 +300,7 @@ it('Use current location sets a device place on dismissal', async () => {
   await expect
     .poll(() => analytics.sends())
     .toContainEqual({
-      name: 'recording_place_set',
+      name: 'recording_location_set',
       props: { method: 'current_location', recording_id: 'r1', replaced: false },
     })
 })
@@ -613,7 +613,7 @@ it('a search pick saves on dismissal, with the saved location it makes', async (
     .poll(() => analytics.sends())
     .toEqual([
       {
-        name: 'recording_place_set',
+        name: 'recording_location_set',
         props: { method: 'search', recording_id: 'r1', replaced: true },
       },
       { name: 'saved_location_created', props: { method: 'search' } },
@@ -704,7 +704,7 @@ it('clears the location, and writes it on dismissal', async () => {
   await expect.poll(async () => (await db.recordings.get('r1'))?.place_lat).toBeNull()
   await expect
     .poll(() => analytics.sends())
-    .toEqual([{ name: 'recording_place_cleared', props: { recording_id: 'r1' } }])
+    .toEqual([{ name: 'recording_location_cleared', props: { recording_id: 'r1' } }])
 })
 
 /** A recording linked to a saved location, with no point of its own. */

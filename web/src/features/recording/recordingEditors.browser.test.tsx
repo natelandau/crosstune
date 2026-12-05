@@ -190,7 +190,7 @@ it('files under a tune made from the typed title, staying on the page', async ()
   await expect.poll(async () => (await db.recordings.get('rA'))?.tune_id).toBe(tuneId)
   await expect
     .poll(() => sent(analytics, 'tune_created')[0]?.props)
-    .toMatchObject({ source: 'recording_screen' })
+    .toMatchObject({ source: 'recording' })
   await expect.poll(() => sent(analytics, 'recording_filed')).toHaveLength(1)
   await expect.element(title()).toBeVisible()
 })
@@ -329,8 +329,8 @@ it('opens the location editor from a press on the map, and saves a pick on Done'
   await expect.element(row(LOCATION_LABEL, NOT_SET)).toBeVisible()
   await expect.poll(async () => (await db.recordings.get('rA'))?.place_lat).toBeNull()
   await expect
-    .poll(() => sent(analytics, 'recording_place_cleared'))
-    .toEqual([{ name: 'recording_place_cleared', props: { recording_id: 'rA' } }])
+    .poll(() => sent(analytics, 'recording_location_cleared'))
+    .toEqual([{ name: 'recording_location_cleared', props: { recording_id: 'rA' } }])
 })
 
 it('heads only the details group, since the Location and Notes rows name their own', async () => {

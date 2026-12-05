@@ -105,7 +105,7 @@ export function useCatalogScreen({
       createSearchDebouncer(debounceClock, ({ resultCount, addedTypedTitle }) =>
         analytics.send('search_performed', {
           result_count_bucket: countBucket(resultCount),
-          took_offer: addedTypedTitle,
+          created_tune: addedTypedTitle,
         }),
       ),
     [debounceClock, analytics],

@@ -29,7 +29,7 @@ export function RecordControl({ shape }: { shape: 'circle' | 'capsule' }) {
         aria-label={RECORD_LABEL}
         aria-describedby={available ? undefined : reasonId}
         isDisabled={!available}
-        onPress={() => start({ source: 'dock' })}
+        onPress={() => start({ source: 'any_screen' })}
         data-lift
         className={`group ${
           circle

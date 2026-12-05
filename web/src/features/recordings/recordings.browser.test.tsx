@@ -512,11 +512,11 @@ it('dims the recordings past the fifth on a free plan and answers their play wit
     )
     .toBeVisible()
   await expect
-    .poll(() => analytics.sends().filter((send) => send.name === 'premium_sheet_shown'))
+    .poll(() => analytics.sends().filter((send) => send.name === 'premium_offer_shown'))
     .toEqual([
       {
-        name: 'premium_sheet_shown',
-        props: { reason: 'recordings', from: 'recording_row', presentation: 'sheet' },
+        name: 'premium_offer_shown',
+        props: { reason: 'recordings', action: 'open_recording' },
       },
     ])
 })

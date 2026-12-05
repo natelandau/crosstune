@@ -5,7 +5,7 @@ import { useDb } from '../../db/DbProvider'
 import { getLocalOnlyRows, type StorageUsage } from '../../db/meta'
 import { OFFLINE } from '../../sync/labels'
 import { useOnline } from '../../sync/SyncProvider'
-import { usePremiumSheet, type PremiumEntry } from '../plan/PremiumSheetProvider'
+import { usePremiumSheet } from '../plan/PremiumSheetProvider'
 import { TUNE_ROW_ORIGIN, type PlayOrigin } from '../player/playLog'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
@@ -70,7 +70,6 @@ export function useRecordingRow(
     sort,
     error,
     origin: playOrigin = TUNE_ROW_ORIGIN,
-    premiumFrom = 'recording_row',
     pageSource = 'tune',
     storage = null,
     localOnlyRows,
@@ -81,9 +80,6 @@ export function useRecordingRow(
     error?: string | null
     /** Where a play from this row counts as asked for. */
     origin?: PlayOrigin
-    /** Where a press on a row the plan does not play, or on its play, counts as opening the Plan
-     * sheet from. */
-    premiumFrom?: PremiumEntry
     /** Where the recording's page counts as opened from. */
     pageSource?: Source
     /** The server's storage report, which the meta line reads for a file not yet uploaded. */
@@ -131,7 +127,7 @@ export function useRecordingRow(
   const subject = { recordingId: recording.id }
   const open = plays
     ? () => openPage?.(recording.id, { tuneId: view.tuneId, source: pageSource })
-    : () => premium.open('recordings', premiumFrom, subject)
+    : () => premium.open('recordings', 'open_recording', subject)
 
   const slot =
     control === 'close'

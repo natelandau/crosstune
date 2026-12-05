@@ -12,7 +12,7 @@ import { usePlanOrUnknown } from '../../billing/usePlan'
 import { useDb } from '../../db/DbProvider'
 import { useOnline } from '../../sync/SyncProvider'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import type { PremiumEntry, PremiumReason, PurchasePeriod } from '../../usage/events'
+import type { PremiumAction, PremiumReason, PurchasePeriod } from '../../usage/events'
 import { useLatest } from '../../ui/useLatest'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { exportReadiness } from '../recordings/export/readiness'
@@ -26,24 +26,25 @@ import { PlanSheet } from './PlanSheet'
 import { usePlanContext } from './usePlanContext'
 import { usePurchase } from './usePurchase'
 
-export type { PremiumEntry, PremiumReason, PremiumSubject }
+export type { PremiumAction, PremiumReason, PremiumSubject }
 
 export interface PremiumSheetLauncher {
   /**
-   * Shows the Plan sheet for what a free account tapped, or for the plan itself, and from where.
+   * Shows the Plan sheet for what a free account tapped, or for the plan itself. `action` is what
+   * the musician did that opened it, which its reports carry.
    * `subject` is the one recording it opened from, which its export action then offers.
    */
-  open: (reason: PremiumReason, from: PremiumEntry, subject?: PremiumSubject) => void
+  open: (reason: PremiumReason, action: PremiumAction, subject?: PremiumSubject) => void
   /**
    * Opens the store's checkout at once, for a caller whose own sheet has already left. A purchase
    * that goes through settles the Plan sheet, as one bought from it does.
    */
-  checkout: (period: PurchasePeriod, from: PremiumEntry) => Promise<void>
+  checkout: (period: PurchasePeriod, action: PremiumAction) => Promise<void>
 }
 
 interface Checkout {
   period: PurchasePeriod
-  from: PremiumEntry
+  action: PremiumAction
 }
 
 /** What the sheet's choice asked for, run once the sheet has left. */
@@ -74,10 +75,10 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
   useResetOnChange(db, () => setSettled(false))
   const [shown, setShown] = useState<{
     reason: PremiumReason | null
-    from: PremiumEntry | null
+    action: PremiumAction | null
     subject: PremiumSubject | null
     open: boolean
-  }>({ reason: null, from: null, subject: null, open: false })
+  }>({ reason: null, action: null, subject: null, open: false })
   const afterClose = useRef<AfterClose | null>(null)
   const recordingExport = useRecordingExportSheet()
   const online = useOnline()
@@ -95,9 +96,9 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
   const [checkout, setCheckout] = useState<Checkout | null>(null)
   const purchaseRef = useLatest(purchase)
   const buy = useCallback(
-    async ({ period, from }: Checkout) => {
+    async ({ period, action }: Checkout) => {
       const buyer = dbRef.current
-      const completed = await purchaseRef.current.start(period, from)
+      const completed = await purchaseRef.current.start(period, action)
       if (completed && dbRef.current === buyer) setSettled(true)
     },
     [purchaseRef, dbRef],
@@ -108,12 +109,12 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
   const close = () => setShown((current) => ({ ...current, open: false }))
   const launcher = useMemo<PremiumSheetLauncher>(
     () => ({
-      open: (next, from, subject) => {
+      open: (next, action, subject) => {
         afterClose.current = null
-        setShown({ reason: next, from, subject: subject ?? null, open: true })
-        analytics.send('premium_sheet_shown', { reason: next, from, presentation: 'sheet' })
+        setShown({ reason: next, action, subject: subject ?? null, open: true })
+        analytics.send('premium_offer_shown', { reason: next, action })
       },
-      checkout: (period, from) => buy({ period, from }),
+      checkout: (period, action) => buy({ period, action }),
     }),
     [analytics, buy],
   )
@@ -155,8 +156,8 @@ export function PremiumSheetProvider({ children }: { children: ReactNode }) {
           }
         }}
         onSubscribe={(period) => {
-          if (shown.from)
-            afterClose.current = { kind: 'checkout', checkout: { period, from: shown.from } }
+          if (shown.action)
+            afterClose.current = { kind: 'checkout', checkout: { period, action: shown.action } }
           close()
         }}
         onAction={(action) => {

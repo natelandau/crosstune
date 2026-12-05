@@ -58,7 +58,7 @@ export function PlanGroup() {
       >
         <PressableRow
           aria-describedby={hintId}
-          onPress={() => premium.open('plan', 'plan_group')}
+          onPress={() => premium.open('plan', 'view_plan')}
           chevron
           className="py-2"
         >

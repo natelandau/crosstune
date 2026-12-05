@@ -75,7 +75,7 @@ it('does not report the same query twice', () => {
   expect(reports).toEqual([])
 })
 
-it('reports took_offer when the typed title was added as a tune', () => {
+it('reports created_tune when the typed title was added as a tune', () => {
   const { debouncer, reports } = setup()
   debouncer.setCount(0)
   debouncer.typed('kesh jig')

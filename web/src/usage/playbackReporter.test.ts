@@ -50,7 +50,7 @@ describe('createPlaybackReporter', () => {
     ])
   })
 
-  it('leaves out a missing tune and list, and treats a play with no attribution as the dock', async () => {
+  it('leaves out a missing tune and list, and treats a play with no attribution as the player', async () => {
     const analytics = recordingAnalytics()
     await createPlaybackReporter(analytics, rows).ended({
       recordingId: 'rec-2',
@@ -64,10 +64,10 @@ describe('createPlaybackReporter', () => {
       {
         name: 'playback_ended',
         props: {
-          source: 'dock',
+          source: 'player',
           queue: 'single',
           trigger: 'tap',
-          kind: 'slippery_hill',
+          kind: 'archive',
           listened_bucket: '<10s',
           completed: false,
           ended_by: 'skipped',
@@ -124,7 +124,7 @@ describe('createPlaybackReporter', () => {
     ])
   })
 
-  it('reports a practice visit from the dock', async () => {
+  it('reports a practice visit from the player', async () => {
     const analytics = recordingAnalytics()
     await createPlaybackReporter(analytics, rows).practiceEnded({
       recordingId: 'rec-1',
@@ -138,7 +138,7 @@ describe('createPlaybackReporter', () => {
       {
         name: 'practice_ended',
         props: {
-          source: 'dock',
+          source: 'player',
           duration_bucket: '2-5m',
           used_loops: true,
           used_speed: false,

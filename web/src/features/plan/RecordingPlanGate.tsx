@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { PremiumEntry } from '../../usage/events'
 import type { RecordingView } from '../recordings/useRecordings'
 import { RecordingPlanOverlay } from './RecordingPlanOverlay'
 import type { PlanAction } from './planCopy'
@@ -14,7 +13,6 @@ export function RecordingPlanGate({
   plays,
   error,
   onAction,
-  from,
   className,
   children,
 }: {
@@ -24,7 +22,6 @@ export function RecordingPlanGate({
   plays: boolean
   error: string | null
   onAction: (action: PlanAction) => void
-  from: PremiumEntry
   /** The body's own layout, which both wrappers pass through. */
   className: string
   children: (bodyError: string | null) => ReactNode
@@ -39,9 +36,7 @@ export function RecordingPlanGate({
       >
         {children(plays ? error : null)}
       </div>
-      {view && !plays && (
-        <RecordingPlanOverlay view={view} onAction={onAction} error={error} from={from} />
-      )}
+      {view && !plays && <RecordingPlanOverlay view={view} onAction={onAction} error={error} />}
     </div>
   )
 }
