@@ -57,7 +57,7 @@ async def search(
     words = _WORD.findall(query.lower())
     if not words:
         return AdapterAnswer([], country)
-    budget.spend(Provider.INTERNET_ARCHIVE)
+    await budget.spend(Provider.INTERNET_ARCHIVE)
     body = await get_json(
         client,
         SEARCH_URL,

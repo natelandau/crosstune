@@ -48,7 +48,7 @@ def adapter(token: AppleMusicToken, budget: OutboundBudget = UNLIMITED) -> Adapt
         client: httpx2.AsyncClient,
         timeout: float,  # noqa: ASYNC109 -- forwarded to httpx2's per-request timeout, not asyncio cancellation
     ) -> AdapterAnswer:
-        budget.spend(Provider.APPLE_MUSIC)
+        await budget.spend(Provider.APPLE_MUSIC)
         with auth_errors(token), region_errors(country):
             body = await get_json(
                 client,

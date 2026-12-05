@@ -127,8 +127,8 @@ async def search(  # noqa: PLR0913 -- every option after the country is keyword-
     raises or exceeds the timeout answers `unavailable`. A rejected credential is dropped
     by the adapter itself. A service that answers 429 is held for its Retry-After, and
     one that refuses the credentials is held for a minute; either answers `unavailable`
-    without being called until then. A service whose outbound budget is spent also
-    answers `unavailable` without being called.
+    without being called until then. A service whose outbound budget has no request due
+    within its short wait also answers `unavailable` without being called.
 
     Args:
         query: The search text.

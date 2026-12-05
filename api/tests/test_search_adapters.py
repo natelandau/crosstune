@@ -316,7 +316,7 @@ async def test_every_tidal_request_spends_a_token(
     assert len(_sent(mock_http, TIDAL_SEARCH)) == searches_sent
     assert len(_sent(mock_http, TIDAL_TRACKS)) == int(artists_found)
     with pytest.raises(OverBudgetError):
-        budget.spend(Provider.TIDAL)
+        await budget.spend(Provider.TIDAL)
 
 
 async def test_a_us_refusal_stays_an_http_error(

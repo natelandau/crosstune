@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import TYPE_CHECKING
 
 from crosstune.vocabulary import Provider
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Container
+    from collections.abc import Awaitable, Callable, Container
 
     from crosstune.config import Settings
 
 
 class OverBudgetError(Exception):
     """The service's outbound budget has no request left, so the service is not called."""
+
+
+# How long a request may wait for its service's next token before the service answers
+# unavailable. Short enough to stay well inside the search timeout, long enough to cover a
+# TIDAL refill, so a quick second search still gets TIDAL results.
+WAIT_SECONDS = 1.0
 
 
 class TokenBucket:
@@ -37,18 +44,43 @@ class TokenBucket:
         self._updated = clock()
 
     def take(self) -> bool:
-        """Spend one token if there is one.
+        """Spend one token if there is one now.
 
         Returns:
             bool: True when the request may be sent, False when the bucket is empty.
         """
+        return self.reserve(0.0) is not None
+
+    def reserve(self, max_wait: float) -> float | None:
+        """Claim the next token if it is due within `max_wait` seconds.
+
+        The claim is made at once, so concurrent callers queue behind each other instead of
+        all waking for the same token. A claimed request is sent only after the returned
+        wait, so the bucket's limit still holds.
+
+        Args:
+            max_wait: The longest the caller will wait for a token, in seconds.
+
+        Returns:
+            float | None: Seconds to wait before sending, or None when no token is due in time.
+        """
         now = self._clock()
         self._tokens = min(self._burst, self._tokens + (now - self._updated) * self._per_second)
         self._updated = now
-        if self._tokens < 1:
-            return False
+        if self._tokens >= 1:
+            self._tokens -= 1
+            return 0.0
+        if self._per_second <= 0:
+            return None
+        wait = (1 - self._tokens) / self._per_second
+        if wait > max_wait:
+            return None
         self._tokens -= 1
-        return True
+        return wait
+
+    def refund(self) -> None:
+        """Return a claimed token whose request was never sent, so a later caller can use it."""
+        self._tokens = min(self._burst, self._tokens + 1)
 
 
 class OutboundBudget:
@@ -56,28 +88,41 @@ class OutboundBudget:
 
     A service limits the app's credential, not a user, so only a process-wide count keeps
     the app under that limit. The API runs as one process, so this count is the whole budget.
-    Take and refuse run with no await between them, so concurrent searches on the event loop
-    cannot both spend the last token.
+    A request claims its token with no await before the claim, so concurrent searches on the
+    event loop cannot both spend the last token.
     """
 
-    def __init__(self, buckets: dict[Provider, TokenBucket]) -> None:
+    def __init__(
+        self,
+        buckets: dict[Provider, TokenBucket],
+        *,
+        max_wait: float = 0.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
         self._buckets = buckets
+        self._max_wait = max_wait
+        self._sleep = sleep
 
     @classmethod
     def from_settings(
-        cls, settings: Settings, *, clock: Callable[[], float] = time.monotonic
+        cls,
+        settings: Settings,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> OutboundBudget:
         """Build a bucket per searchable service from the configured sizes.
 
         Args:
             settings: The API settings.
             clock: A monotonic clock, injected by tests.
+            sleep: Waits for a token that is due soon, injected by tests.
 
         Returns:
             OutboundBudget: The budget for every service that searches in the app.
         """
         return cls(
-            {
+            buckets={
                 Provider.APPLE_MUSIC: TokenBucket(
                     burst=settings.apple_music_search_burst,
                     per_second=settings.apple_music_search_requests_per_second,
@@ -93,12 +138,18 @@ class OutboundBudget:
                     per_second=settings.internet_archive_search_requests_per_second,
                     clock=clock,
                 ),
-            }
+            },
+            max_wait=WAIT_SECONDS,
+            sleep=sleep,
         )
 
     @classmethod
     def from_public_settings(
-        cls, settings: Settings, *, clock: Callable[[], float] = time.monotonic
+        cls,
+        settings: Settings,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> OutboundBudget:
         """Build the smaller budget for searches from the app with no account.
 
@@ -108,12 +159,13 @@ class OutboundBudget:
         Args:
             settings: The API settings.
             clock: A monotonic clock, injected by tests.
+            sleep: Waits for a token that is due soon, injected by tests.
 
         Returns:
             OutboundBudget: A bucket per searchable service, sized by the public settings.
         """
         return cls(
-            {
+            buckets={
                 Provider.APPLE_MUSIC: TokenBucket(
                     burst=settings.public_search_apple_music_burst,
                     per_second=settings.public_search_apple_music_requests_per_second,
@@ -129,22 +181,37 @@ class OutboundBudget:
                     per_second=settings.public_search_internet_archive_requests_per_second,
                     clock=clock,
                 ),
-            }
+            },
+            max_wait=WAIT_SECONDS,
+            sleep=sleep,
         )
 
-    def spend(self, provider: Provider) -> None:
-        """Spend one request to the service, before it is sent.
+    async def spend(self, provider: Provider, *, max_wait: float | None = None) -> None:
+        """Spend one request to the service before it is sent, waiting briefly for a token.
 
         Args:
             provider: The service about to be called.
+            max_wait: A shorter wait limit, in seconds, for a caller with a nearer deadline.
+                Defaults to None, the budget's own limit.
 
         Raises:
-            OverBudgetError: If the service's bucket is empty.
+            OverBudgetError: If the service's next token is not due within the wait limit.
         """
         bucket = self._buckets.get(provider)
-        if bucket is not None and not bucket.take():
-            msg = f"no outbound budget left for {provider.value}"
+        if bucket is None:
+            return
+        limit = self._max_wait if max_wait is None else min(self._max_wait, max_wait)
+        wait = bucket.reserve(limit)
+        if wait is None:
+            msg = f"no outbound budget left for {provider.value} within {limit} s"
             raise OverBudgetError(msg)
+        if wait > 0:
+            try:
+                await self._sleep(wait)
+            except asyncio.CancelledError:
+                # The request will not be sent, so its claimed token goes back to the bucket.
+                bucket.refund()
+                raise
 
 
 # No bucket for any service, for an adapter called outside the app.
