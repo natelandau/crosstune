@@ -34,16 +34,16 @@ Web only. Read `design.md` first.
 
 ## Web-only roles
 
-| Role                                                                                                                                                                                                      | Job                                                                          | Never            |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
-| `surface-raised-hover`, `text-tertiary-hover`, `accent-fill-hover`, `accent-track-hover`, `danger-hover`, `warning-fill-hover`, `record-hover`, `status-known-subtle-hover`, `status-learning-subtle-hover`, `status-unknown-subtle-hover` | A pointer hover on the role it names                                         |                  |
-| `danger-subtle`, `warning-subtle`                                                                                                                                                                         | A faint danger or warning tint, such as a destructive text button's hover    |                  |
-| `status-known-subtle`, `status-learning-subtle`, `status-unknown-subtle`                                                                                                                                  | The status segmented control's fills                                         |                  |
-| `field-border`                                                                                                                                                                                            | A field's edge on a surface: a hairline in light, none in dark               |                  |
-| `waveform-played`, `waveform-unplayed`                                                                                                                                                                    | A recording's waveform: the part played, the part still to play              |                  |
-| `scrim`, `handle`                                                                                                                                                                                         | The layer behind a sheet, and a sheet's grabber                              |                  |
-| `tuner-fill`                                                                                                                                                                                              | A control on the tuner's background                                          | Any other screen |
-| `device-bezel`, `illustration-tuner-background`                                                                                                                                                           | The welcome illustrations: a drawn device's frame and the tuner they show    | Any other screen |
+| Role                                                                                                                                                                                                                                       | Job                                                                       | Never            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ---------------- |
+| `surface-raised-hover`, `text-tertiary-hover`, `accent-fill-hover`, `accent-track-hover`, `danger-hover`, `warning-fill-hover`, `record-hover`, `status-known-subtle-hover`, `status-learning-subtle-hover`, `status-unknown-subtle-hover` | A pointer hover on the role it names                                      |                  |
+| `danger-subtle`, `warning-subtle`                                                                                                                                                                                                          | A faint danger or warning tint, such as a destructive text button's hover |                  |
+| `status-known-subtle`, `status-learning-subtle`, `status-unknown-subtle`                                                                                                                                                                   | The status segmented control's fills                                      |                  |
+| `field-border`                                                                                                                                                                                                                             | A field's edge on a surface: a hairline in light, none in dark            |                  |
+| `waveform-played`, `waveform-unplayed`                                                                                                                                                                                                     | A recording's waveform: the part played, the part still to play           |                  |
+| `scrim`, `handle`                                                                                                                                                                                                                          | The layer behind a sheet, and a sheet's grabber                           |                  |
+| `tuner-fill`                                                                                                                                                                                                                               | A control on the tuner's background                                       | Any other screen |
+| `device-bezel`, `illustration-tuner-background`                                                                                                                                                                                            | The welcome illustrations: a drawn device's frame and the tuner they show | Any other screen |
 
 ## Frames
 
@@ -85,7 +85,6 @@ Web only. Read `design.md` first.
 ## Motion
 
 - One spring and one ease, from `web/src/theme/motion.ts` and `shape.css`.
-- No entrance animation on load.
 
 ## Keyboard
 
