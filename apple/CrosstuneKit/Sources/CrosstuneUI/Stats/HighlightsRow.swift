@@ -1,4 +1,3 @@
-import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneDesign
 import Foundation
@@ -27,30 +26,31 @@ struct HighlightsRow: View {
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             } else {
-                // A row too narrow for every card wraps rather than scrolls.
-                ViewThatFits(in: .horizontal) {
-                    cardRow(contents, width: nil)
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: cardWidth), spacing: spacing(10), alignment: .top)],
-                        alignment: .leading, spacing: spacing(10)
-                    ) {
-                        ForEach(contents.indices, id: \.self) { index in
-                            HighlightCard(content: contents[index], model: model)
-                        }
-                    }
-                }
+                cardRow(contents, width: nil)
             }
         }
+        .task(id: busiestDayToPrepare) {
+            if let busiestDayToPrepare { await model.prepareBusiestDay(busiestDayToPrepare) }
+        }
+    }
+
+    /// The Busiest day in All time, whose year must be computed before the card knows whether
+    /// that year shows a day to select.
+    private var busiestDayToPrepare: String? {
+        guard stats.period == .allTime else { return nil }
+        return stats.highlights.lazy.compactMap { highlight -> String? in
+            if case .busiestDay(let date, _) = highlight { date } else { nil }
+        }.first
     }
 
     /// The cards side by side, each `width` wide or, with nil, an equal share of the row. Every
     /// card takes the tallest card's height.
     private func cardRow(_ contents: [HighlightContent], width: CGFloat?) -> some View {
         HStack(alignment: .top, spacing: spacing(10)) {
-            ForEach(contents.indices, id: \.self) { index in
-                HighlightCard(content: contents[index], model: model)
+            ForEach(contents) { content in
+                HighlightCard(content: content, model: model)
                     .frame(width: width)
-                    .frame(minWidth: width == nil ? cardWidth * 0.75 : nil, maxWidth: width == nil ? .infinity : nil)
+                    .frame(maxWidth: width == nil ? .infinity : nil)
             }
         }
         .fixedSize(horizontal: width != nil, vertical: true)
@@ -58,13 +58,15 @@ struct HighlightsRow: View {
 }
 
 /// What a highlight card shows and what a tap on it does.
-struct HighlightContent {
+struct HighlightContent: Identifiable {
     enum Action {
         /// Selects the day in Activity.
         case selectDay(String)
         case open(StatsTarget)
     }
 
+    /// The highlight's kind and what it names, unique within a period.
+    let id: String
     let systemImage: String
     let color: Palette.StatsColor
     let label: String
@@ -78,23 +80,26 @@ struct HighlightContent {
             // The highlight carries only the time playing; the rest of the day comes from Activity.
             let day = stats.activity.days.first { $0.date == date }
             self.init(
-                systemImage: "calendar", color: .timePlaying, label: StatsCopy.busiestDayLabel,
+                id: "busiest_day:\(date)", systemImage: "calendar", color: .timePlaying,
+                label: StatsCopy.busiestDayLabel,
                 value: StatsCopy.dayLabel(date, today: view.today),
                 detail: StatsCopy.busiestDayDetail(
                     playingMs: playingMs, recordings: day?.recordings ?? 0, tunesAdded: day?.tunesAdded ?? 0),
                 action: .selectDay(date))
         case .longestRecording(let recordingID, let lengthMs):
             self.init(
-                systemImage: "mic.fill", color: .recordings, label: StatsCopy.longestRecordingLabel,
+                id: "longest_recording:\(recordingID)", systemImage: "mic.fill", color: .recordings,
+                label: StatsCopy.longestRecordingLabel,
                 value: StatsCopy.formatRecordingLength(lengthMs), detail: view.recordingTitles[recordingID] ?? nil,
                 action: .open(.recording(recordingID)))
         case .mostRecorded(let tuneID, let count):
             self.init(
-                systemImage: "music.note", color: .tunesAdded, label: StatsCopy.mostRecordedLabel,
+                id: "most_recorded:\(tuneID)", systemImage: "music.note", color: .tunesAdded,
+                label: StatsCopy.mostRecordedLabel,
                 value: view.tuneTitles[tuneID], detail: StatsCopy.countRecordings(count), action: .open(.tune(tuneID)))
         case .recorded(let totalMs, let equivalence):
             self.init(
-                systemImage: "waveform", color: .recordings, label: StatsCopy.recordedLabel,
+                id: "recorded", systemImage: "waveform", color: .recordings, label: StatsCopy.recordedLabel,
                 value: StatsCopy.recordedTotal(totalMs),
                 detail: equivalence.map {
                     equivalenceText($0, tuneTitle: $0.tuneID.flatMap { view.tuneTitles[$0] })
@@ -102,7 +107,8 @@ struct HighlightContent {
                 action: nil)
         case .rarity(let rarity):
             self.init(
-                systemImage: "star.fill", color: .tunesLearned, label: StatsCopy.rarityLine(rarity),
+                id: "rarity:\(rarity.tuneID):\(rarity.attribute):\(rarity.value)", systemImage: "star.fill",
+                color: .tunesLearned, label: StatsCopy.rarityLine(rarity),
                 value: view.tuneTitles[rarity.tuneID],
                 detail: Self.addedDate(rarity.tuneID, input: view.input).map(StatsCopy.addedMonthLine),
                 action: .open(.tune(rarity.tuneID)))
@@ -110,16 +116,18 @@ struct HighlightContent {
             let title = view.title(for: line)
             let isRecording = line.kind == .firstRecording || line.kind == .recording
             self.init(
-                systemImage: "clock.arrow.circlepath", color: .people, label: StatsCopy.onThisDayLabel, value: title,
+                id: "on_this_day:\(line.kind):\(line.id)", systemImage: "clock.arrow.circlepath",
+                color: .people, label: StatsCopy.onThisDayLabel, value: title,
                 detail: StatsCopy.onThisDayLine(line, title: title),
                 action: .open(isRecording ? .recording(line.id) : .tune(line.id)))
         }
     }
 
     private init(
-        systemImage: String, color: Palette.StatsColor, label: String, value: String?, detail: String?,
+        id: String, systemImage: String, color: Palette.StatsColor, label: String, value: String?, detail: String?,
         action: Action?
     ) {
+        self.id = id
         self.systemImage = systemImage
         self.color = color
         self.label = label
@@ -148,7 +156,7 @@ private struct HighlightCard: View {
     var body: some View {
         Group {
             switch content.action {
-            case .selectDay(let date):
+            case .selectDay(let date) where model.canSelectBusiestDay(date):
                 Button {
                     model.selectBusiestDay(date)
                 } label: {
@@ -157,7 +165,8 @@ private struct HighlightCard: View {
                 .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
             case .open(let target):
                 StatsOpenLink(target: target) { face }
-            case nil:
+            case .selectDay, nil:
+                // A Busiest day whose period shows no Activity has no day to select.
                 face
             }
         }

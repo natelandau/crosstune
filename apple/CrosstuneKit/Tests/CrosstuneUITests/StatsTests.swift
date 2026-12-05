@@ -676,6 +676,27 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(model.selectedDate == "2025-03-20")
     }
 
+    @Test func busiestDaySelectsOnlyWhereItsPeriodShowsActivity() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            for day in 1...7 {
+                let created = Timestamp(iso: String(format: "2024-03-%02dT12:00:00.000Z", day))!
+                try addTune(writer, "a\(day)", "Tune \(day)", created: created)
+            }
+            try addTune(writer, "b1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2024, 2025, 2026] }
+        #expect(!model.canSelectBusiestDay("2026-09-25"))
+        model.toggleAllTime()
+        #expect(!model.canSelectBusiestDay("2024-03-01"))
+        await model.prepareBusiestDay("2024-03-01")
+        await model.prepareBusiestDay("2025-03-14")
+        #expect(model.canSelectBusiestDay("2024-03-01"))
+        #expect(!model.canSelectBusiestDay("2025-03-14"))
+    }
+
     @Test(arguments: [
         (learnedOn: String?.none, measures: [StatsMeasure.tunesAdded, .recordings, .timePlaying]),
         (learnedOn: "2026-03-01", measures: [StatsMeasure.tunesAdded, .tunesLearned, .recordings, .timePlaying]),
@@ -825,6 +846,19 @@ struct StatsChartTests {
         #expect(calendar.months[2].leadingBlanks == 0)
         #expect(calendar.days.filter { $0.activity != nil }.map(\.date) == ["2026-03-14"])
         #expect(calendar.days.first(where: \.isAfterEnd)?.date == "2026-10-05")
+    }
+
+    @Test func aDaysCellChangesWithItsPartsAtTheSameLevel() {
+        func calendar(playingMs: Int) -> ActivityCalendar {
+            let day = PeriodStats.ActivityDay(
+                date: "2026-03-14", playingMs: playingMs, recordings: 0, tunesAdded: 0, statusChanges: 0,
+                scanViews: 0, weightMs: playingMs, level: 4)
+            return ActivityCalendar(
+                .init(visible: true, start: "2026-01-01", end: "2026-10-04", activeDays: 1, days: [day]))
+        }
+        let before = ActivityCard.cells(calendar(playingMs: 60_000).days, leadingBlanks: 0, today: "2026-10-04")
+        let after = ActivityCard.cells(calendar(playingMs: 120_000).days, leadingBlanks: 0, today: "2026-10-04")
+        #expect(before != after)
     }
 
     @Test(arguments: [

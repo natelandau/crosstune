@@ -375,6 +375,9 @@ public final class StatsModel {
     public private(set) var periodStats: PeriodStats?
     /// The day selected in Activity, `YYYY-MM-DD`, or nil.
     public var selectedDate: String?
+    /// Whether each year computed since the rows last changed shows its Activity card, so the
+    /// Busiest day highlight in All time knows whether its year has a day to select.
+    private var yearsShowingActivity: (read: UUID?, years: [Int: Bool]) = (nil, [:])
 
     /// - Parameters:
     ///   - engine: Pulls the history once the screen appears. Nil where there is no account.
@@ -449,6 +452,46 @@ public final class StatsModel {
         selectedDate = date
     }
 
+    /// Whether selecting `date` as the Busiest day lands on a day the page shows: the period it
+    /// selects in, the day's year in All time, shows its Activity card. False in All time until
+    /// ``prepareBusiestDay(_:)`` has computed that year.
+    public func canSelectBusiestDay(_ date: String) -> Bool {
+        guard showsAllTime else { return periodStats?.activity.visible == true }
+        guard yearsShowingActivity.read == view?.readID else { return false }
+        return yearsShowingActivity.years[calendarYear(date)] == true
+    }
+
+    /// Computes the year of the Busiest day `date` in All time, so ``canSelectBusiestDay(_:)``
+    /// can answer and the switch to it shows at once.
+    public func prepareBusiestDay(_ date: String) async {
+        guard showsAllTime, let view else { return }
+        let period = Period.year(calendarYear(date))
+        resetCacheIfStale(view)
+        let stats: PeriodStats
+        if let cached = periodCache.entries[period] {
+            stats = cached
+        } else {
+            stats = await Self.compute(view.input, period: period)
+            guard view.readID == self.view?.readID else { return }
+            periodCache.entries[period] = stats
+        }
+        record(stats, read: view.readID)
+    }
+
+    private func record(_ stats: PeriodStats, read: UUID) {
+        guard case .year(let year) = stats.period else { return }
+        if yearsShowingActivity.read != read { yearsShowingActivity = (read, [:]) }
+        if yearsShowingActivity.years[year] != stats.activity.visible {
+            yearsShowingActivity.years[year] = stats.activity.visible
+        }
+    }
+
+    private func resetCacheIfStale(_ view: StatsView) {
+        if periodCache.read != view.readID {
+            periodCache = PeriodCache(read: view.readID, entries: [view.openingPeriod.period: view.openingPeriod])
+        }
+    }
+
     /// Shows `measure` in Over time. A measure the page does not offer is ignored.
     public func select(measure: StatsMeasure) {
         guard measures.contains(measure) else { return }
@@ -466,9 +509,7 @@ public final class StatsModel {
     /// result for rows or a period no longer shown is dropped, since a newer key follows it.
     private func showPeriod(_ key: PeriodKey) async {
         guard let view, view.readID == key.read else { return }
-        if periodCache.read != view.readID {
-            periodCache = PeriodCache(read: view.readID, entries: [view.openingPeriod.period: view.openingPeriod])
-        }
+        resetCacheIfStale(view)
         if let cached = periodCache.entries[key.period] {
             periodStats = cached
             return

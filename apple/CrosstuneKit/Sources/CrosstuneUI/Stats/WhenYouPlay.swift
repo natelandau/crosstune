@@ -12,8 +12,9 @@ struct WhenYouPlayCard: View {
     let busiest: PeriodStats.BusiestTime
 
     @State private var selection = ChartSelection<Int>()
-    /// The grid's height, which sets each weekday name's row to its row of cells.
-    @State private var gridHeight: CGFloat = 0
+    /// The grid's size, which sets each weekday name's row to its row of cells and each hour
+    /// label over its column.
+    @State private var gridSize = CGSize.zero
     @Environment(\.spacing) private var spacing
     @ScaledMetric(relativeTo: .caption2) private var rowLabelWidth: CGFloat = 26
 
@@ -37,25 +38,27 @@ struct WhenYouPlayCard: View {
             headline: Text(StatsCopy.busiestTimeHeadline(busiest)),
             line: selection.shown.map { detail($0, values: values) }, reservesLine: true
         ) {
-            VStack(alignment: .leading, spacing: spacing(4)) {
-                HStack(alignment: .top, spacing: spacing(4)) {
-                    weekdayNames
+            HStack(alignment: .top, spacing: spacing(4)) {
+                weekdayNames
+                VStack(alignment: .leading, spacing: spacing(4)) {
                     HeatmapGrid(
-                        layout: HeatmapLayout(
-                            columns: Self.hoursPerDay, rows: hours.count, gap: Self.gap, byColumns: false),
-                        cells: values.map { HeatmapCell(level: Self.level($0, busiest: busiestMs)) },
+                        layout: layout,
+                        cells: values.indices.map { cell in
+                            HeatmapCell(
+                                level: Self.level(values[cell], busiest: busiestMs),
+                                label: values[cell] > 0 ? detail(cell, values: values) : nil)
+                        },
                         selected: selection.tapped,
-                        label: { [values] in values[$0] > 0 ? detail($0, values: values) : nil },
                         tap: { selection.tap($0) },
                         hover: { selection.hover($0) }
                     )
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
+                    .onGeometryChange(for: CGSize.self) {
+                        $0.size
                     } action: {
-                        gridHeight = $0
+                        gridSize = $0
                     }
+                    hourLabels
                 }
-                hourLabels
             }
             .heatmapKeyboard { move($0, values: values, busiestMs: busiestMs) }
             .accessibilityElement(children: .contain)
@@ -63,10 +66,14 @@ struct WhenYouPlayCard: View {
         }
     }
 
+    private var layout: HeatmapLayout {
+        HeatmapLayout(columns: Self.hoursPerDay, rows: hours.count, gap: Self.gap, byColumns: false)
+    }
+
     /// One short weekday name per row, each as tall as its row of cells.
     private var weekdayNames: some View {
         let rows = CGFloat(max(hours.count, 1))
-        let rowHeight = max((gridHeight - Self.gap * (rows - 1)) / rows, 0)
+        let rowHeight = max((gridSize.height - Self.gap * (rows - 1)) / rows, 0)
         return VStack(alignment: .leading, spacing: Self.gap) {
             ForEach(hours.indices, id: \.self) { weekday in
                 Text(StatsCopy.weekdayShortName(weekday))
@@ -82,17 +89,23 @@ struct WhenYouPlayCard: View {
         .accessibilityHidden(true)
     }
 
+    /// Each labeled hour centered under its column, kept inside the grid's edges.
     private var hourLabels: some View {
-        HStack {
+        let width = gridSize.width
+        return ZStack(alignment: .topLeading) {
             ForEach(Self.labeledHours, id: \.self) { hour in
+                let center = layout.frame(of: hour, in: gridSize).midX
                 Text(StatsCopy.hourLabel(hour))
-                if hour != Self.labeledHours.last { Spacer(minLength: 0) }
+                    .fixedSize()
+                    .alignmentGuide(.leading) { label in
+                        -min(max(center - label.width / 2, 0), max(width - label.width, 0))
+                    }
             }
         }
+        .frame(width: width, alignment: .leading)
         .font(.platform(.caption2))
         .monospacedDigit()
         .foregroundStyle(.textSecondary)
-        .padding(.leading, rowLabelWidth + spacing(4))
         .accessibilityHidden(true)
     }
 

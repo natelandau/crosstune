@@ -36,6 +36,8 @@ struct HeatmapCell: Equatable {
     let level: Int
     /// Shown for the calendar's shape and never chosen, such as a day after the period's end.
     var isDimmed = false
+    /// What VoiceOver reads for the cell; nil hides it.
+    var label: String?
 }
 
 /// A heatmap whose cells are too small to be tap targets: the grid takes the tap and the pointer
@@ -45,15 +47,13 @@ struct HeatmapGrid: View {
     let layout: HeatmapLayout
     let cells: [HeatmapCell?]
     let selected: Int?
-    /// What VoiceOver reads for a cell; nil hides it.
-    let label: (Int) -> String?
     let tap: (Int) -> Void
     let hover: (Int?) -> Void
 
     @State private var size = CGSize.zero
 
     var body: some View {
-        HeatmapCells(layout: layout, cells: cells, label: label)
+        HeatmapCells(layout: layout, cells: cells)
             .equatable()
             .onGeometryChange(for: CGSize.self) {
                 $0.size
@@ -95,12 +95,10 @@ struct HeatmapGrid: View {
     }
 }
 
-/// The cells, equal for equal cells, so their VoiceOver labels are made once per heatmap rather
-/// than on every move of the pointer.
+/// The cells, equal for equal cells, so a move of the pointer or the ring redraws none of them.
 private struct HeatmapCells: View, Equatable {
     let layout: HeatmapLayout
     let cells: [HeatmapCell?]
-    let label: (Int) -> String?
 
     @Environment(\.colorScheme) private var scheme
 
@@ -145,7 +143,7 @@ private struct HeatmapCells: View, Equatable {
             }
             .opacity(entry.isDimmed ? StatsStyle.afterEndOpacity : 1)
             .aspectRatio(1, contentMode: .fit)
-            .accessibilityHeatmapCell(label(index))
+            .accessibilityHeatmapCell(entry.label)
         } else {
             Color.clear.aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
         }

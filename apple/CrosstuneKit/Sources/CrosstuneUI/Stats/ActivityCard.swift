@@ -87,14 +87,14 @@ struct ActivityCard: View {
             today: today)
     }
 
-    /// `days` as heatmap cells after `leadingBlanks` blank slots.
-    static func cells(_ days: [ActivityCalendar.Day], leadingBlanks: Int) -> [HeatmapCell?] {
+    /// `days` as heatmap cells after `leadingBlanks` blank slots. A day with music carries its
+    /// detail for VoiceOver; a day with none is hidden.
+    nonisolated static func cells(_ days: [ActivityCalendar.Day], leadingBlanks: Int, today: String) -> [HeatmapCell?] {
         Array(repeating: nil, count: leadingBlanks)
-            + days.map { HeatmapCell(level: $0.activity?.level ?? 0, isDimmed: $0.isAfterEnd) }
-    }
-
-    /// What VoiceOver reads for a day with music; a day with none is hidden.
-    static func label(_ day: ActivityCalendar.Day, today: String) -> String? {
-        day.activity.map { StatsCopy.activityDayDetail($0, today: today) }
+            + days.map { day in
+                HeatmapCell(
+                    level: day.activity?.level ?? 0, isDimmed: day.isAfterEnd,
+                    label: day.activity.map { StatsCopy.activityDayDetail($0, today: today) })
+            }
     }
 }

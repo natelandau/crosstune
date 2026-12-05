@@ -17,16 +17,12 @@ struct ActivityYearGrid: View {
 
     var body: some View {
         let lead = calendar.leadingBlanks
-        let cells = ActivityCard.cells(calendar.days, leadingBlanks: lead)
+        let cells = ActivityCard.cells(calendar.days, leadingBlanks: lead, today: today)
         let layout = HeatmapLayout(columns: (cells.count + 6) / 7, rows: 7, gap: Self.gap, byColumns: true)
         VStack(alignment: .leading, spacing: spacing(4)) {
             ActivityWeekLabels(calendar: calendar).equatable()
             HeatmapGrid(
                 layout: layout, cells: cells, selected: selected.flatMap(calendar.index(of:)).map { $0 + lead },
-                label: { [calendar, today] in
-                    calendar.days.indices.contains($0 - lead)
-                        ? ActivityCard.label(calendar.days[$0 - lead], today: today) : nil
-                },
                 tap: { tap(calendar.days[$0 - lead].date) },
                 hover: { cell in hover(cell.map { calendar.days[$0 - lead].date }) })
         }
