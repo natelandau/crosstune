@@ -1,10 +1,20 @@
-import { isLeapYear, monthEnd, monthsBetween } from './calendar'
+import { isLeapYear, monthEnd, monthsBetween, yearLabel, yearOf } from './calendar'
 import type { Period, StatsOverview } from './types'
 
 /** Local dates, `YYYY-MM-DD`, both ends included. */
 export interface DateRange {
   start: string
   end: string
+}
+
+/** Whether `date`, `YYYY-MM-DD`, falls in `range`, both ends included. */
+export function rangeContains(range: DateRange, date: string): boolean {
+  return date >= range.start && date <= range.end
+}
+
+/** One text per period, to key what is shown or stored for that period. */
+export function periodKey(period: Period): string {
+  return period.kind === 'all_time' ? period.kind : String(period.year)
 }
 
 export interface SeriesSpan extends DateRange {
@@ -14,14 +24,6 @@ export interface SeriesSpan extends DateRange {
 
 // All time draws one point per month up to this many months, else one per year.
 const MAX_MONTHLY_POINTS = 36
-
-function yearLabel(year: number): string {
-  return String(year).padStart(4, '0')
-}
-
-function yearOf(date: string): number {
-  return Number(date.slice(0, 4))
-}
 
 /** The same month and day in `year`; February 29 becomes February 28 in a year without it. */
 function sameDateInYear(date: string, year: number): string {

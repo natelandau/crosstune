@@ -330,20 +330,11 @@ public struct StatsInput: Codable, Equatable, Sendable {
 /// The stats that read the same in every period.
 public struct Stats: Codable, Equatable, Sendable {
     public var counts: Counts
-    public var onThisDay: [OnThisDay]
     public var breakdowns: Breakdowns
-    public var rarities: [Rarity]
 
-    enum CodingKeys: String, CodingKey {
-        case counts, breakdowns, rarities
-        case onThisDay = "on_this_day"
-    }
-
-    public init(counts: Counts, onThisDay: [OnThisDay], breakdowns: Breakdowns, rarities: [Rarity]) {
+    public init(counts: Counts, breakdowns: Breakdowns) {
         self.counts = counts
-        self.onThisDay = onThisDay
         self.breakdowns = breakdowns
-        self.rarities = rarities
     }
 
     public struct Counts: Codable, Equatable, Sendable {
@@ -359,16 +350,19 @@ public struct Stats: Codable, Equatable, Sendable {
         public var scans: Int
         /// The distinct tunes holding the counted scans.
         public var scanTunes: Int
+        /// The trimmed length of every live recording.
+        public var recordedMs: Int
 
         enum CodingKeys: String, CodingKey {
             case known, learning, tunes, archived, lists, recordings, links, scans
             case wantToLearn = "want_to_learn"
             case scanTunes = "scan_tunes"
+            case recordedMs = "recorded_ms"
         }
 
         public init(
             known: Int, learning: Int, wantToLearn: Int, tunes: Int, archived: Int, lists: Int, recordings: Int,
-            links: Int, scans: Int, scanTunes: Int
+            links: Int, scans: Int, scanTunes: Int, recordedMs: Int
         ) {
             self.known = known
             self.learning = learning
@@ -380,21 +374,7 @@ public struct Stats: Codable, Equatable, Sendable {
             self.links = links
             self.scans = scans
             self.scanTunes = scanTunes
-        }
-    }
-
-    public struct Recorded: Codable, Equatable, Sendable {
-        public var count: Int
-        public var totalMs: Int
-
-        enum CodingKeys: String, CodingKey {
-            case count
-            case totalMs = "total_ms"
-        }
-
-        public init(count: Int, totalMs: Int) {
-            self.count = count
-            self.totalMs = totalMs
+            self.recordedMs = recordedMs
         }
     }
 
@@ -601,8 +581,9 @@ public struct StatsOverview: Codable, Equatable, Sendable {
 /// One card of the Highlights row.
 public enum Highlight: Codable, Equatable, Sendable {
     /// `recordings` and `tunesAdded` are counted as `ActivityDay` counts them, since the day can fall
-    /// outside the activity range.
-    case busiestDay(date: String, playingMs: Int, recordings: Int, tunesAdded: Int)
+    /// outside the activity range. `selectable` is whether the day's year shows Activity, so
+    /// selecting the day lands on a day shown.
+    case busiestDay(date: String, playingMs: Int, recordings: Int, tunesAdded: Int, selectable: Bool)
     case longestRecording(recordingID: String, lengthMs: Int)
     case mostRecorded(tuneID: String, count: Int)
     case recorded(totalMs: Int, equivalence: Stats.Equivalence?)
@@ -610,7 +591,7 @@ public enum Highlight: Codable, Equatable, Sendable {
     case onThisDay(Stats.OnThisDay)
 
     private enum CodingKeys: String, CodingKey {
-        case kind, date, count, equivalence, rarity, line, recordings
+        case kind, date, count, equivalence, rarity, line, recordings, selectable
         case playingMs = "playing_ms"
         case tunesAdded = "tunes_added"
         case recordingID = "recording_id"
@@ -636,7 +617,8 @@ public enum Highlight: Codable, Equatable, Sendable {
                 date: try container.decode(String.self, forKey: .date),
                 playingMs: try container.decode(Int.self, forKey: .playingMs),
                 recordings: try container.decode(Int.self, forKey: .recordings),
-                tunesAdded: try container.decode(Int.self, forKey: .tunesAdded))
+                tunesAdded: try container.decode(Int.self, forKey: .tunesAdded),
+                selectable: try container.decode(Bool.self, forKey: .selectable))
         case .longestRecording:
             self = .longestRecording(
                 recordingID: try container.decode(String.self, forKey: .recordingID),
@@ -659,12 +641,13 @@ public enum Highlight: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .busiestDay(let date, let playingMs, let recordings, let tunesAdded):
+        case .busiestDay(let date, let playingMs, let recordings, let tunesAdded, let selectable):
             try container.encode(Kind.busiestDay, forKey: .kind)
             try container.encode(date, forKey: .date)
             try container.encode(playingMs, forKey: .playingMs)
             try container.encode(recordings, forKey: .recordings)
             try container.encode(tunesAdded, forKey: .tunesAdded)
+            try container.encode(selectable, forKey: .selectable)
         case .longestRecording(let recordingID, let lengthMs):
             try container.encode(Kind.longestRecording, forKey: .kind)
             try container.encode(recordingID, forKey: .recordingID)
@@ -690,10 +673,6 @@ public enum Highlight: Codable, Equatable, Sendable {
 /// Everything the stats page shows for one period.
 public struct PeriodStats: Codable, Equatable, Sendable {
     public var period: Period
-    /// The first local date the period covers.
-    public var start: String
-    /// The last local date the period covers; a current year ends today.
-    public var end: String
     public var totals: MeasureValues
     /// Nil in All time.
     public var previous: PreviousValues?
@@ -708,9 +687,6 @@ public struct PeriodStats: Codable, Equatable, Sendable {
     public var busiestTime: BusiestTime?
     /// The top five tunes by time playing, empty before tracking started.
     public var mostPlayed: [TunePlayingTime]
-    /// Live recordings added in the period: count and trimmed total.
-    public var recorded: Stats.Recorded
-    public var equivalence: Stats.Equivalence?
     /// The top five names on the period's recordings.
     public var players: [PlayerCount]
     /// Every place of the period's recordings that has coordinates.
@@ -719,7 +695,7 @@ public struct PeriodStats: Codable, Equatable, Sendable {
     public var highlights: [Highlight]
 
     enum CodingKeys: String, CodingKey {
-        case period, start, end, totals, previous, series, activity, hours, recorded, equivalence, players, places
+        case period, totals, previous, series, activity, hours, players, places
         case highlights
         case previousSeries = "previous_series"
         case busiestTime = "busiest_time"
@@ -727,14 +703,11 @@ public struct PeriodStats: Codable, Equatable, Sendable {
     }
 
     public init(
-        period: Period, start: String, end: String, totals: MeasureValues, previous: PreviousValues?,
-        series: [SeriesPoint], previousSeries: [SeriesPoint], activity: Activity, hours: [[Int]]?,
-        busiestTime: BusiestTime?, mostPlayed: [TunePlayingTime], recorded: Stats.Recorded,
-        equivalence: Stats.Equivalence?, players: [PlayerCount], places: [Place], highlights: [Highlight]
+        period: Period, totals: MeasureValues, previous: PreviousValues?, series: [SeriesPoint],
+        previousSeries: [SeriesPoint], activity: Activity, hours: [[Int]]?, busiestTime: BusiestTime?,
+        mostPlayed: [TunePlayingTime], players: [PlayerCount], places: [Place], highlights: [Highlight]
     ) {
         self.period = period
-        self.start = start
-        self.end = end
         self.totals = totals
         self.previous = previous
         self.series = series
@@ -743,8 +716,6 @@ public struct PeriodStats: Codable, Equatable, Sendable {
         self.hours = hours
         self.busiestTime = busiestTime
         self.mostPlayed = mostPlayed
-        self.recorded = recorded
-        self.equivalence = equivalence
         self.players = players
         self.places = places
         self.highlights = highlights

@@ -75,7 +75,21 @@ export function localDateTime(instant: string, timeZone: string): LocalDateTime 
 }
 
 function toUtc(date: string): number {
-  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)))
+  return Date.UTC(yearOf(date), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)))
+}
+
+/**
+ * How far the zone's wall clock runs ahead of UTC at the instant `instantMs` read as `local`,
+ * to tell whether a stretch of time crosses a clock change.
+ */
+export function utcOffsetMs(local: LocalDateTime, instantMs: number): number {
+  const wallClockMs =
+    toUtc(local.date) +
+    local.hour * 3_600_000 +
+    local.minute * 60_000 +
+    local.second * 1000 +
+    local.millisecond
+  return wallClockMs - instantMs
 }
 
 function fromUtc(ms: number): string {
@@ -95,13 +109,23 @@ export function weekday(date: string): number {
   return new Date(toUtc(date)).getUTCDay()
 }
 
+/** The year a `YYYY-MM-DD` or `YYYY-MM` text starts with. */
+export function yearOf(date: string): number {
+  return Number(date.slice(0, 4))
+}
+
+/** A year as the four digits a `YYYY-MM-DD` date starts with. */
+export function yearLabel(year: number): string {
+  return String(year).padStart(4, '0')
+}
+
 export function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
 }
 
 /** The `YYYY-MM` that is `count` months after `month`; negative counts go back. */
 export function addMonths(month: string, count: number): string {
-  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + count
+  const index = yearOf(month) * 12 + Number(month.slice(5, 7)) - 1 + count
   const year = Math.floor(index / 12)
   return `${String(year).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`
 }

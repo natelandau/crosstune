@@ -9,10 +9,12 @@ import Observation
 /// The stats for the rows on the device, with the names the lines need.
 public struct StatsView: Equatable, Sendable {
     public var stats: Stats
-    /// The rows the stats were computed from, for computing one period of the page at a time.
+    /// The rows the stats were computed from, for the lines that look up a row.
     public var input: StatsInput
+    /// The rows read once in the musician's zone, which every period computes from.
+    public var prepared: PreparedStatsInput
     /// The years and boundaries every period shares.
-    public var overview: StatsOverview
+    public var overview: StatsOverview { prepared.overview }
     /// The current year's stats, computed with the rest so the page opens without computing it.
     public var openingPeriod: PeriodStats
     /// The local date the stats were computed for, `YYYY-MM-DD`.
@@ -107,9 +109,10 @@ public struct StatsView: Equatable, Sendable {
                 (recording.id, recording.tuneID.flatMap { tuneTitles[$0] } ?? recording.label)
             },
             uniquingKeysWith: { first, _ in first })
+        let prepared = prepareStatsInput(input)
         return StatsView(
-            stats: computeStats(input), input: input, overview: computeStatsOverview(input),
-            openingPeriod: computePeriodStats(input, period: .year(calendarYear(today))), today: today,
+            stats: computeStats(input), input: input, prepared: prepared,
+            openingPeriod: computePeriodStats(prepared, period: .year(calendarYear(today))), today: today,
             tuneTitles: tuneTitles, recordingTitles: recordingTitles)
     }
 }
@@ -375,9 +378,6 @@ public final class StatsModel {
     public private(set) var periodStats: PeriodStats?
     /// The day selected in Activity, `YYYY-MM-DD`, or nil.
     public var selectedDate: String?
-    /// Whether each year computed since the rows last changed shows its Activity card, so the
-    /// Busiest day highlight in All time knows whether its year has a day to select.
-    private var yearsShowingActivity: (read: UUID?, years: [Int: Bool]) = (nil, [:])
 
     /// - Parameters:
     ///   - engine: Pulls the history once the screen appears. Nil where there is no account.
@@ -452,40 +452,6 @@ public final class StatsModel {
         selectedDate = date
     }
 
-    /// Whether selecting `date` as the Busiest day lands on a day the page shows: the period it
-    /// selects in, the day's year in All time, shows its Activity card. False in All time until
-    /// ``prepareBusiestDay(_:)`` has computed that year.
-    public func canSelectBusiestDay(_ date: String) -> Bool {
-        guard showsAllTime else { return periodStats?.activity.visible == true }
-        guard yearsShowingActivity.read == view?.readID else { return false }
-        return yearsShowingActivity.years[calendarYear(date)] == true
-    }
-
-    /// Computes the year of the Busiest day `date` in All time, so ``canSelectBusiestDay(_:)``
-    /// can answer and the switch to it shows at once.
-    public func prepareBusiestDay(_ date: String) async {
-        guard showsAllTime, let view else { return }
-        let period = Period.year(calendarYear(date))
-        resetCacheIfStale(view)
-        let stats: PeriodStats
-        if let cached = periodCache.entries[period] {
-            stats = cached
-        } else {
-            stats = await Self.compute(view.input, period: period)
-            guard view.readID == self.view?.readID else { return }
-            periodCache.entries[period] = stats
-        }
-        record(stats, read: view.readID)
-    }
-
-    private func record(_ stats: PeriodStats, read: UUID) {
-        guard case .year(let year) = stats.period else { return }
-        if yearsShowingActivity.read != read { yearsShowingActivity = (read, [:]) }
-        if yearsShowingActivity.years[year] != stats.activity.visible {
-            yearsShowingActivity.years[year] = stats.activity.visible
-        }
-    }
-
     private func resetCacheIfStale(_ view: StatsView) {
         if periodCache.read != view.readID {
             periodCache = PeriodCache(read: view.readID, entries: [view.openingPeriod.period: view.openingPeriod])
@@ -514,14 +480,16 @@ public final class StatsModel {
             periodStats = cached
             return
         }
-        let computed = await Self.compute(view.input, period: key.period)
+        let computed = await Self.compute(view.prepared, period: key.period)
         guard view.readID == self.view?.readID else { return }
         periodCache.entries[key.period] = computed
         if period == key.period { periodStats = computed }
     }
 
-    @concurrent private nonisolated static func compute(_ input: StatsInput, period: Period) async -> PeriodStats {
-        computePeriodStats(input, period: period)
+    @concurrent private nonisolated static func compute(_ prepared: PreparedStatsInput, period: Period) async
+        -> PeriodStats
+    {
+        computePeriodStats(prepared, period: period)
     }
 
     /// Starts the history pull, once per model. The screen keeps drawing from what is stored and

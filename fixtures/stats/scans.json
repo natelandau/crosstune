@@ -51,9 +51,9 @@
     "places": []
   },
   "expected": {
-    "counts": {"known": 1, "learning": 1, "want_to_learn": 0, "tunes": 2, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 3, "scan_tunes": 2},
-    "on_this_day": [],
-    "breakdowns": {"key": [], "tune_type": [], "genre": [], "time_signature": [], "composer": [], "learned_from": [], "tunings": []},
-    "rarities": []
-  }
+    "counts": {"known": 1, "learning": 1, "want_to_learn": 0, "tunes": 2, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 3, "scan_tunes": 2, "recorded_ms": 0},
+    "breakdowns": {"key": [], "tune_type": [], "genre": [], "time_signature": [], "composer": [], "learned_from": [], "tunings": []}
+  },
+  "on_this_day": [],
+  "rarities": []
 }

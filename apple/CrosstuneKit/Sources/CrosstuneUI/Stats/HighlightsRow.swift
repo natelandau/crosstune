@@ -29,20 +29,6 @@ struct HighlightsRow: View {
                 cardRow(contents, width: nil)
             }
         }
-        // Keyed on the read too: a new read forgets which years show Activity, so the same day
-        // is prepared again.
-        .task(id: BusiestDayPreparation(read: view.readID, date: busiestDayToPrepare)) {
-            if let busiestDayToPrepare { await model.prepareBusiestDay(busiestDayToPrepare) }
-        }
-    }
-
-    /// The Busiest day in All time, whose year must be computed before the card knows whether
-    /// that year shows a day to select.
-    private var busiestDayToPrepare: String? {
-        guard stats.period == .allTime else { return nil }
-        return stats.highlights.lazy.compactMap { highlight -> String? in
-            if case .busiestDay(let date, _, _, _) = highlight { date } else { nil }
-        }.first
     }
 
     /// The cards side by side, each `width` wide or, with nil, an equal share of the row. Every
@@ -57,12 +43,6 @@ struct HighlightsRow: View {
         }
         .fixedSize(horizontal: width != nil, vertical: true)
     }
-}
-
-/// The read of the rows and the Busiest day whose year is prepared from it.
-private struct BusiestDayPreparation: Hashable {
-    let read: UUID
-    let date: String?
 }
 
 /// What a highlight card shows and what a tap on it does.
@@ -84,14 +64,15 @@ struct HighlightContent: Identifiable {
 
     init(_ highlight: Highlight, view: StatsView) {
         switch highlight {
-        case .busiestDay(let date, let playingMs, let recordings, let tunesAdded):
+        case .busiestDay(let date, let playingMs, let recordings, let tunesAdded, let selectable):
             self.init(
                 id: "busiest_day:\(date)", systemImage: "calendar", color: .timePlaying,
                 label: StatsCopy.busiestDayLabel,
                 value: StatsCopy.dayLabel(date, today: view.today),
                 detail: StatsCopy.busiestDayDetail(
                     playingMs: playingMs, recordings: recordings, tunesAdded: tunesAdded),
-                action: .selectDay(date))
+                // A Busiest day whose year shows no Activity has no day to select.
+                action: selectable ? .selectDay(date) : nil)
         case .longestRecording(let recordingID, let lengthMs):
             self.init(
                 id: "longest_recording:\(recordingID)", systemImage: "mic.fill", color: .recordings,
@@ -162,7 +143,7 @@ private struct HighlightCard: View {
     var body: some View {
         Group {
             switch content.action {
-            case .selectDay(let date) where model.canSelectBusiestDay(date):
+            case .selectDay(let date):
                 Button {
                     model.selectBusiestDay(date)
                 } label: {
@@ -171,8 +152,7 @@ private struct HighlightCard: View {
                 .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
             case .open(let target):
                 StatsOpenLink(target: target) { face }
-            case .selectDay, nil:
-                // A Busiest day whose period shows no Activity has no day to select.
+            case nil:
                 face
             }
         }

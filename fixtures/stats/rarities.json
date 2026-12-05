@@ -30,8 +30,7 @@
     "places": []
   },
   "expected": {
-    "counts": {"known": 4, "learning": 0, "want_to_learn": 0, "tunes": 4, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0},
-    "on_this_day": [],
+    "counts": {"known": 4, "learning": 0, "want_to_learn": 0, "tunes": 4, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0, "recorded_ms": 0},
     "breakdowns": {
       "key": [
         {
@@ -73,11 +72,12 @@
           ]
         }
       ]
-    },
-    "rarities": [
-      {"attribute": "key_mode", "value": "D mixolydian", "tune_id": "t2"},
-      {"attribute": "key_mode", "value": "A dorian", "tune_id": "t3"},
-      {"attribute": "tuning", "value": "DDAD", "instrument": "violin", "tune_id": "t2"}
-    ]
-  }
+    }
+  },
+  "on_this_day": [],
+  "rarities": [
+    {"attribute": "key_mode", "value": "D mixolydian", "tune_id": "t2"},
+    {"attribute": "key_mode", "value": "A dorian", "tune_id": "t3"},
+    {"attribute": "tuning", "value": "DDAD", "instrument": "violin", "tune_id": "t2"}
+  ]
 }

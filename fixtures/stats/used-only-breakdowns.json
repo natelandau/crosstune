@@ -32,8 +32,7 @@
     "places": []
   },
   "expected": {
-    "counts": {"known": 2, "learning": 1, "want_to_learn": 1, "tunes": 4, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0},
-    "on_this_day": [],
+    "counts": {"known": 2, "learning": 1, "want_to_learn": 1, "tunes": 4, "archived": 1, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0, "recorded_ms": 0},
     "breakdowns": {
       "key": [
         {
@@ -78,7 +77,8 @@
           ]
         }
       ]
-    },
-    "rarities": []
-  }
+    }
+  },
+  "on_this_day": [],
+  "rarities": []
 }

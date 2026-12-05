@@ -124,11 +124,8 @@ export interface Counts {
   scans: number
   /** The distinct tunes holding the counted scans. */
   scan_tunes: number
-}
-
-export interface Recorded {
-  count: number
-  total_ms: number
+  /** The trimmed length of every live recording. */
+  recorded_ms: number
 }
 
 export interface Equivalence {
@@ -182,9 +179,7 @@ export interface Rarity {
 /** The stats that read the same in every period. */
 export interface Stats {
   counts: Counts
-  on_this_day: OnThisDay[]
   breakdowns: Breakdowns
-  rarities: Rarity[]
 }
 
 export type Period = { kind: 'year'; year: number } | { kind: 'all_time' }
@@ -281,6 +276,8 @@ export type Highlight =
       /** Counted as `ActivityDay` counts them, since the day can fall outside the activity range. */
       recordings: number
       tunes_added: number
+      /** Whether the day's year shows Activity, so selecting the day lands on a day shown. */
+      selectable: boolean
     }
   | { kind: 'longest_recording'; recording_id: string; length_ms: number }
   | { kind: 'most_recorded'; tune_id: string; count: number }
@@ -290,10 +287,6 @@ export type Highlight =
 
 export interface PeriodStats {
   period: Period
-  /** The first local date the period covers. */
-  start: string
-  /** The last local date the period covers; a current year ends today. */
-  end: string
   totals: MeasureValues
   /** Null in All time. */
   previous: PreviousValues | null
@@ -310,10 +303,6 @@ export interface PeriodStats {
   busiest_time: BusiestTime | null
   /** The top five tunes by time playing, empty before tracking started. */
   most_played: TunePlayingTime[]
-  /** Live recordings added in the period: count and trimmed total. */
-  recorded: Recorded
-  /** The existing rule, on the period's recorded total. */
-  equivalence: Equivalence | null
   /** The top five names on the period's recordings. */
   players: PlayerCount[]
   /** Every place of the period's recordings that has coordinates. */

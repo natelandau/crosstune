@@ -11,15 +11,11 @@ private let minEquivalenceMs = 60_000
 
 /// The catalog stats every period shares, from the rows on the device.
 public func computeStats(_ input: StatsInput) -> Stats {
-    let zone = TimeZone(identifier: input.timeZone) ?? .gmt
     let entries = catalogEntries(input)
     let current = entries.filter { !isSet($0.userTune.archivedAt) }
-    let recordings = input.recordings.filter { !isSet($0.deletedAt) }
     return Stats(
         counts: counts(input, entries: entries, current: current),
-        onThisDay: onThisDay(input, zone: zone, entries: entries, recordings: recordings),
-        breakdowns: breakdowns(current, instruments: input.instruments),
-        rarities: rarities(current, instruments: input.instruments)
+        breakdowns: breakdowns(current, instruments: input.instruments)
     )
 }
 
@@ -45,6 +41,7 @@ private func counts(_ input: StatsInput, entries: [StatsEntry], current: [StatsE
     func withStatus(_ status: String) -> Int { current.count { $0.userTune.status == status } }
     let currentTunes = Set(current.map { TextKey($0.tune.id) })
     let scans = input.scans.filter { !isSet($0.deletedAt) && currentTunes.contains(TextKey($0.tuneID)) }
+    let recordings = input.recordings.filter { !isSet($0.deletedAt) }
     return Stats.Counts(
         known: withStatus("known"),
         learning: withStatus("learning"),
@@ -52,10 +49,11 @@ private func counts(_ input: StatsInput, entries: [StatsEntry], current: [StatsE
         tunes: current.count,
         archived: entries.count - current.count,
         lists: input.lists.count { !isSet($0.deletedAt) },
-        recordings: input.recordings.count { !isSet($0.deletedAt) },
+        recordings: recordings.count,
         links: input.recordingLinks.count { !isSet($0.deletedAt) },
         scans: scans.count,
-        scanTunes: Set(scans.map { TextKey($0.tuneID) }).count
+        scanTunes: Set(scans.map { TextKey($0.tuneID) }).count,
+        recordedMs: recordings.reduce(0) { $0 + trimmedLength($1) }
     )
 }
 
@@ -135,7 +133,7 @@ private func earliest<Row>(
 
 /// The anniversaries of today, from every catalog entry, archived ones included, and live recordings.
 func onThisDay(
-    _ input: StatsInput, zone: TimeZone, entries: [StatsEntry], recordings: [StatsInput.Recording]
+    _ input: StatsInput, calendar: Calendar, entries: [StatsEntry], recordings: [StatsInput.Recording]
 ) -> [Stats.OnThisDay] {
     guard let today = PlainDate(input.today) else { return [] }
     func yearsAgo(_ date: String) -> Int? {
@@ -156,7 +154,7 @@ func onThisDay(
         add(
             index == firstTune ? .firstTune : .tuneAdded,
             entry.tune.id,
-            localDate(entry.userTune.createdAt, in: zone)
+            localDate(entry.userTune.createdAt, in: calendar)
         )
         if let learnedOn = present(entry.userTune.learnedOn) { add(.learned, entry.tune.id, learnedOn) }
     }
@@ -164,7 +162,7 @@ func onThisDay(
         add(
             index == firstRecording ? .firstRecording : .recording,
             recording.id,
-            localDate(recording.recordedAt, in: zone)
+            localDate(recording.recordedAt, in: calendar)
         )
     }
     func isFirst(_ line: Stats.OnThisDay) -> Int { line.kind == .firstTune || line.kind == .firstRecording ? 0 : 1 }

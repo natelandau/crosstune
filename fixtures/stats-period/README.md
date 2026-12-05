@@ -124,9 +124,9 @@ Rules the cases pin where the spec leaves a choice:
   `trim_end_ms`, else to `duration_ms`, else to 0. It is never less
   than 0.
 - The period's recordings are the live recordings whose `recorded_at`
-  falls in the period range. `recorded` counts them and sums their
-  trimmed lengths.
-- `equivalence` reads the period's recorded total, with `today` and
+  falls in the period range. Their recorded total sums their trimmed
+  lengths.
+- The equivalence reads the period's recorded total, with `today` and
   today's non-archived catalog. Under one minute, it is null. Its tune
   comes from the period's recordings, counts only recordings with a
   trimmed length more than 0, and is absent when no tune has one. The
@@ -159,14 +159,16 @@ Rules the cases pin where the spec leaves a choice:
      `weight_ms` above 0, ties to the earlier day. It reports that day's
      `playing_ms`, `recordings`, and `tunes_added`, counted as an
      activity day counts them. In All time the range is the whole
-     period, not the activity range.
+     period, not the activity range. `selectable` is true when the
+     day's year, as a year period's range, holds at least 7 active
+     days.
   2. `longest_recording`: the period's recording with the longest
      trimmed length above 0, ties by recording ID.
   3. `most_recorded`: the tune with the most of the period's recordings,
      at least 2, ties by title and then tune ID. Its tune and user-tune
      are live; an archived tune counts.
-  4. `recorded`: when the period's `total_ms` is above 0, with the
-     period's `equivalence`.
+  4. `recorded`: when the period's recorded total is above 0, with the
+     period's equivalence.
   5. In the year of `today` and All time only: the first 2 rarities and
      then the first 2 on-this-day lines, by the rules in
      `fixtures/stats/README.md`, over today's catalog.

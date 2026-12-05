@@ -19,6 +19,7 @@ import {
   untrackedBarLabel,
 } from '../copy'
 import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
+import { periodKey } from '../period'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
 import { PRESS } from '../../../ui/press'
 import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
@@ -74,7 +75,7 @@ export function OverTime({
 }) {
   const [selected, setSelected] = useState<string | null>(null)
   // A new measure, from a tile or a chip, or a new period starts with no selection.
-  const measureAndPeriod = `${measure} ${stats.period.kind === 'year' ? stats.period.year : stats.period.kind}`
+  const measureAndPeriod = `${measure} ${periodKey(stats.period)}`
   const [shownMeasureAndPeriod, setShownMeasureAndPeriod] = useState(measureAndPeriod)
   if (shownMeasureAndPeriod !== measureAndPeriod) {
     setShownMeasureAndPeriod(measureAndPeriod)

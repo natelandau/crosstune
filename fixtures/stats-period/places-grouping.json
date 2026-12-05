@@ -43,8 +43,6 @@
       "period": {"kind": "year", "year": 2026},
       "expected": {
         "period": {"kind": "year", "year": 2026},
-        "start": "2026-01-01",
-        "end": "2026-02-10",
         "totals": {"tunes_added": 0, "tunes_learned": 0, "recordings": 10, "time_playing_ms": 0},
         "previous": {"tunes_added": null, "tunes_learned": null, "recordings": null, "time_playing_ms": null},
         "series": [
@@ -64,8 +62,6 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 10, "total_ms": 0},
-        "equivalence": null,
         "players": [],
         "places": [
           {"key": "id:pl1", "name": "Hall", "lat": 11, "lon": 21, "count": 2},

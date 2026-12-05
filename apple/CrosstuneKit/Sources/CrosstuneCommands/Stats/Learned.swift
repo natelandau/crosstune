@@ -6,7 +6,7 @@ import Foundation
 /// musician set one, whatever its status is today, else its first change into known from another
 /// status. A change with no `from_status` stamps a tune's status when it was created, so a tune
 /// created as known, as from an imported catalog, is never learned.
-func learnedDates(_ input: StatsInput, zone: TimeZone) -> [TextKey: String] {
+func learnedDates(_ input: StatsInput, calendar: Calendar) -> [TextKey: String] {
     var firstKnown: [TextKey: StatsInput.StatusChange] = [:]
     for change in input.statusChanges {
         guard change.toStatus == "known", isSet(change.fromStatus), let userTuneID = present(change.userTuneID)
@@ -32,7 +32,7 @@ func learnedDates(_ input: StatsInput, zone: TimeZone) -> [TextKey: String] {
         let key = TextKey(userTune.id)
         if let learnedOn = present(userTune.learnedOn) {
             dates[key] = learnedOn
-        } else if let change = firstKnown[key], let date = localDate(change.changedAt, in: zone) {
+        } else if let change = firstKnown[key], let date = localDate(change.changedAt, in: calendar) {
             dates[key] = date
         }
     }

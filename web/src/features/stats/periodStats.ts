@@ -1,20 +1,22 @@
 import { compareText } from '../../text/spelling'
-import { addMonths, localDate } from './calendar'
 import { rarities, type Entry } from './breakdowns'
+import { addMonths, localDate, monthEnd, monthsBetween, yearLabel, yearOf } from './calendar'
+import { catalogEntries, equivalence, onThisDay, quartileLevels } from './computeStats'
 import {
-  catalogEntries,
-  equivalence,
-  onThisDay,
-  quartileLevels,
-  trimmedLength,
-} from './computeStats'
-import { busiestTime, hourGrid, playingEvents } from './hours'
-import { learnedDates, usesLearning } from './learned'
+  busiestTime,
+  hourGrid,
+  localPlayingEvents,
+  localRecordings,
+  type LocalPlayingEvent,
+  type LocalRecording,
+} from './hours'
+import { learnedDates } from './learned'
 import { groupPlaces } from './places'
 import { playerCounts } from './players'
 import {
   periodRange,
   previousSpan,
+  rangeContains,
   seriesSpans,
   yearMonthSpans,
   type DateRange,
@@ -31,7 +33,6 @@ import type {
   PreviousValues,
   SeriesPoint,
   StatsInput,
-  StatsRecording,
   StatsOverview,
   TunePlayingTime,
 } from './types'
@@ -49,103 +50,274 @@ interface TimedEntry {
   ms: number
 }
 
-/** The local date of every item a measure counts, read once per computation. */
+/** The local date of every item a measure counts. */
 interface DatedItems {
   tunesAdded: string[]
   tunesLearned: string[]
   recordings: string[]
   timePlaying: TimedEntry[]
-  /** Every play event and practice session, link plays included: when tracking started. */
-  trackedEvents: string[]
 }
 
-function datedItems(input: StatsInput): DatedItems {
+/** The four measures summed over a month or a year, time playing counted in full. */
+interface MeasureSums {
+  tunes_added: number
+  tunes_learned: number
+  recordings: number
+  playing_ms: number
+}
+
+/** A month's items, for a span that cuts the month, and their sums, for one that holds it. */
+interface MonthBucket {
+  items: DatedItems
+  sums: MeasureSums
+}
+
+/**
+ * The rows read once in the musician's zone and counted by day, month, and year, so each period
+ * only sums or filters by its range. Build it once per read of the rows with `prepareStatsInput`.
+ */
+export interface PreparedStatsInput {
+  input: StatsInput
+  overview: StatsOverview
+  /** Every catalog entry, archived ones included. */
+  entries: Entry[]
+  /** Today's non-archived catalog. */
+  current: Entry[]
+  /** Each catalog entry's tune title, by tune ID. */
+  titles: Map<string, string>
+  events: LocalPlayingEvent[]
+  /** Every live recording. */
+  recordings: LocalRecording[]
+  /** What happened on each local date with any activity, by date. */
+  days: Map<string, ActivityDay>
+  /** By `YYYY-MM`. */
+  months: Map<string, MonthBucket>
+  years: Map<number, MeasureSums>
+  /** The first year of the catalog measures; a year with only time playing does not count. */
+  firstCatalogYear: number | null
+}
+
+/** A day with nothing on it, to fill a calendar between the active days. */
+export function emptyActivityDay(date: string): ActivityDay {
+  return {
+    date,
+    playing_ms: 0,
+    recordings: 0,
+    tunes_added: 0,
+    status_changes: 0,
+    scan_views: 0,
+    weight_ms: 0,
+    level: 0,
+  }
+}
+
+function emptySums(): MeasureSums {
+  return { tunes_added: 0, tunes_learned: 0, recordings: 0, playing_ms: 0 }
+}
+
+function addSums(total: MeasureSums, part: MeasureSums): void {
+  total.tunes_added += part.tunes_added
+  total.tunes_learned += part.tunes_learned
+  total.recordings += part.recordings
+  total.playing_ms += part.playing_ms
+}
+
+/** The items of each month and the sums of each month and year, from one pass over the items. */
+function bucketItems(items: DatedItems): {
+  months: Map<string, MonthBucket>
+  years: Map<number, MeasureSums>
+} {
+  const months = new Map<string, MonthBucket>()
+  const years = new Map<number, MeasureSums>()
+  const bucketsOf = (date: string): [MonthBucket, MeasureSums] => {
+    const month = date.slice(0, 7)
+    let bucket = months.get(month)
+    if (!bucket) {
+      bucket = {
+        items: { tunesAdded: [], tunesLearned: [], recordings: [], timePlaying: [] },
+        sums: emptySums(),
+      }
+      months.set(month, bucket)
+    }
+    const year = yearOf(date)
+    let yearSums = years.get(year)
+    if (!yearSums) {
+      yearSums = emptySums()
+      years.set(year, yearSums)
+    }
+    return [bucket, yearSums]
+  }
+  const countDates = (
+    dates: readonly string[],
+    list: (items: DatedItems) => string[],
+    measure: 'tunes_added' | 'tunes_learned' | 'recordings',
+  ) => {
+    for (const date of dates) {
+      const [bucket, yearSums] = bucketsOf(date)
+      list(bucket.items).push(date)
+      bucket.sums[measure]++
+      yearSums[measure]++
+    }
+  }
+  countDates(items.tunesAdded, (bucket) => bucket.tunesAdded, 'tunes_added')
+  countDates(items.tunesLearned, (bucket) => bucket.tunesLearned, 'tunes_learned')
+  countDates(items.recordings, (bucket) => bucket.recordings, 'recordings')
+  for (const entry of items.timePlaying) {
+    const [bucket, yearSums] = bucketsOf(entry.date)
+    bucket.items.timePlaying.push(entry)
+    bucket.sums.playing_ms += entry.ms
+    yearSums.playing_ms += entry.ms
+  }
+  return { months, years }
+}
+
+/** The items of a month that fall in `range`, for a span that cuts the month. */
+function sumsWithin(items: DatedItems, range: DateRange): MeasureSums {
+  const countWithin = (dates: readonly string[]) =>
+    dates.filter((date) => rangeContains(range, date)).length
+  return {
+    tunes_added: countWithin(items.tunesAdded),
+    tunes_learned: countWithin(items.tunesLearned),
+    recordings: countWithin(items.recordings),
+    playing_ms: items.timePlaying
+      .filter((entry) => rangeContains(range, entry.date))
+      .reduce((sum, entry) => sum + entry.ms, 0),
+  }
+}
+
+/** The measures summed over `range`: whole years and months from their sums, cut months by day. */
+function sumsOver(prepared: PreparedStatsInput, range: DateRange): MeasureSums {
+  const total = emptySums()
+  for (let year = yearOf(range.start); year <= yearOf(range.end); year++) {
+    const label = yearLabel(year)
+    const yearStart = `${label}-01-01`
+    const yearEnd = `${label}-12-31`
+    if (range.start <= yearStart && range.end >= yearEnd) {
+      const yearSums = prepared.years.get(year)
+      if (yearSums) addSums(total, yearSums)
+      continue
+    }
+    const first = (range.start > yearStart ? range.start : yearStart).slice(0, 7)
+    const last = (range.end < yearEnd ? range.end : yearEnd).slice(0, 7)
+    for (const month of monthsBetween(first, last)) {
+      const bucket = prepared.months.get(month)
+      if (!bucket) continue
+      const wholeMonth = range.start <= `${month}-01` && range.end >= monthEnd(month)
+      addSums(total, wholeMonth ? bucket.sums : sumsWithin(bucket.items, range))
+    }
+  }
+  return total
+}
+
+function measureValues(prepared: PreparedStatsInput, range: DateRange): MeasureValues {
+  const sums = sumsOver(prepared, range)
+  const trackingStart = prepared.overview.tracking_start
+  return {
+    tunes_added: sums.tunes_added,
+    tunes_learned: sums.tunes_learned,
+    recordings: sums.recordings,
+    // Play events exist only from the day tracking started, so a span before it has no value.
+    time_playing_ms: trackingStart !== null && range.end < trackingStart ? null : sums.playing_ms,
+  }
+}
+
+function earliestDate(dates: Iterable<string>): string | null {
+  let earliest: string | null = null
+  for (const date of dates) {
+    if (earliest === null || compareText(date, earliest) < 0) earliest = date
+  }
+  return earliest
+}
+
+/** What happened on each local date with any activity, by date; a play counts on its start date. */
+function dayCounts(
+  input: StatsInput,
+  events: readonly LocalPlayingEvent[],
+  recordings: readonly LocalRecording[],
+  tunesAdded: readonly string[],
+): Map<string, ActivityDay> {
+  const zone = input.time_zone
+  const byDate = new Map<string, ActivityDay>()
+  const on = (date: string): ActivityDay => {
+    let day = byDate.get(date)
+    if (!day) {
+      day = emptyActivityDay(date)
+      byDate.set(date, day)
+    }
+    return day
+  }
+  for (const event of events) {
+    const day = on(event.local.date)
+    day.playing_ms += event.ms
+    day.weight_ms += event.ms
+  }
+  for (const { local, lengthMs } of recordings) {
+    const day = on(local.date)
+    day.recordings++
+    day.weight_ms += lengthMs
+  }
+  for (const date of tunesAdded) on(date).tunes_added++
+  // A change with no `from_status` stamps the status a tune was created with: not a change.
+  for (const change of input.status_changes) {
+    if (change.from_status) on(localDate(change.changed_at, zone)).status_changes++
+  }
+  for (const view of input.scan_views) on(localDate(view.started_at, zone)).scan_views++
+  return byDate
+}
+
+/**
+ * Reads every row in the musician's zone once and counts it by day, month, and year. Every
+ * period of one read of the rows computes from the result.
+ */
+export function prepareStatsInput(input: StatsInput): PreparedStatsInput {
   const zone = input.time_zone
   const entries = catalogEntries(input)
   const learned = learnedDates(input)
-  return {
+  const events = localPlayingEvents(input)
+  const recordings = localRecordings(input)
+  const items: DatedItems = {
     tunesAdded: entries.map(({ userTune }) => localDate(userTune.created_at, zone)),
     tunesLearned: entries.flatMap(({ userTune }) => learned.get(userTune.id) ?? []),
-    recordings: input.recordings
-      .filter((recording) => !recording.deleted_at)
-      .map((recording) => localDate(recording.recorded_at, zone)),
-    timePlaying: playingEvents(input).map((event) => ({
-      date: localDate(event.started_at, zone),
-      ms: event.ms,
-    })),
-    trackedEvents: [...input.play_events, ...input.practice_sessions].map((event) =>
-      localDate(event.started_at, zone),
-    ),
+    recordings: recordings.map(({ local }) => local.date),
+    timePlaying: events.map((event) => ({ date: event.local.date, ms: event.ms })),
   }
-}
-
-function isWithin(date: string, range: DateRange): boolean {
-  return date >= range.start && date <= range.end
-}
-
-function countWithin(dates: readonly string[], range: DateRange): number {
-  return dates.filter((date) => isWithin(date, range)).length
-}
-
-function measureValues(
-  items: DatedItems,
-  range: DateRange,
-  trackingStart: string | null,
-): MeasureValues {
-  const playingMs = items.timePlaying
-    .filter((entry) => isWithin(entry.date, range))
-    .reduce((sum, entry) => sum + entry.ms, 0)
+  const catalogDates = [...items.tunesAdded, ...items.tunesLearned, ...items.recordings]
+  const dates = [...catalogDates, ...items.timePlaying.map((entry) => entry.date)]
+  const years = new Set(dates.map(yearOf))
+  years.add(yearOf(input.today))
+  // A link play counts no time but still marks when tracking started.
+  const linkPlayDates = input.play_events
+    .filter((play) => !play.recording_id)
+    .map((play) => localDate(play.started_at, zone))
+  const firstCatalogDate = earliestDate(catalogDates)
   return {
-    tunes_added: countWithin(items.tunesAdded, range),
-    tunes_learned: countWithin(items.tunesLearned, range),
-    recordings: countWithin(items.recordings, range),
-    // Play events exist only from the day tracking started, so a span before it has no value.
-    time_playing_ms: trackingStart !== null && range.end < trackingStart ? null : playingMs,
+    input,
+    overview: {
+      years: [...years].sort((a, b) => a - b),
+      first_month: earliestDate(dates)?.slice(0, 7) ?? null,
+      tracking_start: earliestDate([
+        ...items.timePlaying.map((entry) => entry.date),
+        ...linkPlayDates,
+      ]),
+      uses_learning: learned.size > 0,
+    },
+    entries,
+    current: entries.filter((entry) => !entry.userTune.archived_at),
+    titles: new Map(entries.map(({ tune }) => [tune.id, tune.title])),
+    events,
+    recordings,
+    days: dayCounts(input, events, recordings, items.tunesAdded),
+    ...bucketItems(items),
+    firstCatalogYear: firstCatalogDate === null ? null : yearOf(firstCatalogDate),
   }
 }
 
-function earliestDate(dates: readonly string[]): string | null {
-  return dates.toSorted(compareText)[0] ?? null
-}
-
-function catalogDates(items: DatedItems): string[] {
-  return [...items.tunesAdded, ...items.tunesLearned, ...items.recordings]
-}
-
-/** The first year of the catalog measures; a year with only time playing does not count. */
-function firstCatalogYear(items: DatedItems): number | null {
-  const first = earliestDate(catalogDates(items))
-  return first === null ? null : Number(first.slice(0, 4))
-}
-
-function overviewFrom(input: StatsInput, items: DatedItems): StatsOverview {
-  const dates = [...catalogDates(items), ...items.timePlaying.map((entry) => entry.date)]
-  const years = new Set(dates.map((date) => Number(date.slice(0, 4))))
-  years.add(Number(input.today.slice(0, 4)))
-  return {
-    years: [...years].sort((a, b) => a - b),
-    first_month: earliestDate(dates)?.slice(0, 7) ?? null,
-    tracking_start: earliestDate(items.trackedEvents),
-    uses_learning: usesLearning(input),
-  }
-}
-
-/** The years and boundaries every period of the stats page shares. */
-export function computeStatsOverview(input: StatsInput): StatsOverview {
-  return overviewFrom(input, datedItems(input))
-}
-
-function previousValues(
-  items: DatedItems,
-  year: number,
-  trackingStart: string | null,
-  today: string,
-): PreviousValues {
-  const values = measureValues(items, previousSpan(year, today), trackingStart)
-  const catalogYear = firstCatalogYear(items)
+function previousValues(prepared: PreparedStatsInput, year: number): PreviousValues {
+  const values = measureValues(prepared, previousSpan(year, prepared.input.today))
+  const catalogYear = prepared.firstCatalogYear
   const catalogKnown = catalogYear !== null && year - 1 >= catalogYear
   // With no events at all, the span's 0 is no comparison; before tracking it is already null.
-  const playingKnown = trackingStart !== null
+  const playingKnown = prepared.overview.tracking_start !== null
   return {
     tunes_added: catalogKnown ? values.tunes_added : null,
     tunes_learned: catalogKnown ? values.tunes_learned : null,
@@ -154,61 +326,11 @@ function previousValues(
   }
 }
 
-function seriesPoints(
-  items: DatedItems,
-  spans: readonly SeriesSpan[],
-  trackingStart: string | null,
-): SeriesPoint[] {
-  return spans.map((span) => ({
-    label: span.label,
-    values: measureValues(items, span, trackingStart),
-  }))
+function seriesPoints(prepared: PreparedStatsInput, spans: readonly SeriesSpan[]): SeriesPoint[] {
+  return spans.map((span) => ({ label: span.label, values: measureValues(prepared, span) }))
 }
 
-type DayCounts = Omit<ActivityDay, 'level'>
-
-/** What happened on each local date with any activity, by date; a play counts on its start date. */
-function dayCounts(input: StatsInput): Map<string, DayCounts> {
-  const zone = input.time_zone
-  const byDate = new Map<string, DayCounts>()
-  const at = (instant: string): DayCounts => {
-    const date = localDate(instant, zone)
-    let day = byDate.get(date)
-    if (!day) {
-      day = {
-        date,
-        playing_ms: 0,
-        recordings: 0,
-        tunes_added: 0,
-        status_changes: 0,
-        scan_views: 0,
-        weight_ms: 0,
-      }
-      byDate.set(date, day)
-    }
-    return day
-  }
-  for (const event of playingEvents(input)) {
-    const day = at(event.started_at)
-    day.playing_ms += event.ms
-    day.weight_ms += event.ms
-  }
-  for (const recording of input.recordings) {
-    if (recording.deleted_at) continue
-    const day = at(recording.recorded_at)
-    day.recordings++
-    day.weight_ms += trimmedLength(recording)
-  }
-  for (const { userTune } of catalogEntries(input)) at(userTune.created_at).tunes_added++
-  // A change with no `from_status` stamps the status a tune was created with: not a change.
-  for (const change of input.status_changes) {
-    if (change.from_status) at(change.changed_at).status_changes++
-  }
-  for (const view of input.scan_views) at(view.started_at).scan_views++
-  return byDate
-}
-
-function isActive(day: DayCounts): boolean {
+function isActive(day: ActivityDay): boolean {
   return (
     day.playing_ms > 0 ||
     day.recordings > 0 ||
@@ -218,9 +340,9 @@ function isActive(day: DayCounts): boolean {
   )
 }
 
-function activeDaysWithin(days: Map<string, DayCounts>, range: DateRange): DayCounts[] {
+function activeDaysWithin(days: Map<string, ActivityDay>, range: DateRange): ActivityDay[] {
   return [...days.values()]
-    .filter((day) => isWithin(day.date, range) && isActive(day))
+    .filter((day) => rangeContains(range, day.date) && isActive(day))
     .sort((a, b) => compareText(a.date, b.date))
 }
 
@@ -230,8 +352,7 @@ function activityRange(period: Period, range: DateRange, today: string): DateRan
   return { start: `${addMonths(today.slice(0, 7), -11)}-01`, end: today }
 }
 
-function activity(days: Map<string, DayCounts>, range: DateRange): Activity {
-  const active = activeDaysWithin(days, range)
+function activity(active: readonly ActivityDay[], range: DateRange): Activity {
   const levelOf = quartileLevels(active.map((day) => day.weight_ms))
   return {
     visible: active.length >= MIN_ACTIVE_DAYS,
@@ -242,50 +363,63 @@ function activity(days: Map<string, DayCounts>, range: DateRange): Activity {
   }
 }
 
+/** Tune totals, top first: by total, then title, then tune ID. */
+function rankByTune(
+  totals: ReadonlyMap<string, number>,
+  titles: ReadonlyMap<string, string>,
+): [string, number][] {
+  return [...totals].sort(
+    ([a, aTotal], [b, bTotal]) =>
+      bTotal - aTotal || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
+  )
+}
+
 /**
- * The tunes with the most time playing in the range, top first, ties by title and then ID.
- * Only a tune whose tune and user-tune are both live counts; an archived tune counts.
+ * The tunes with the most time playing in the range. Only a tune whose tune and user-tune are
+ * both live counts; an archived tune counts.
  */
-function mostPlayed(input: StatsInput, range: DateRange): TunePlayingTime[] {
-  const titles = new Map(catalogEntries(input).map(({ tune }) => [tune.id, tune.title]))
+function mostPlayed(prepared: PreparedStatsInput, range: DateRange): TunePlayingTime[] {
   const msByTune = new Map<string, number>()
-  for (const event of playingEvents(input)) {
+  for (const event of prepared.events) {
     const tuneId = event.tune_id
-    if (!tuneId || !titles.has(tuneId)) continue
-    if (!isWithin(localDate(event.started_at, input.time_zone), range)) continue
+    if (!tuneId || !prepared.titles.has(tuneId) || !rangeContains(range, event.local.date)) continue
     msByTune.set(tuneId, (msByTune.get(tuneId) ?? 0) + event.ms)
   }
-  return [...msByTune]
+  return rankByTune(msByTune, prepared.titles)
     .filter(([, ms]) => ms > 0)
-    .sort(
-      ([a, aMs], [b, bMs]) =>
-        bMs - aMs || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
-    )
     .slice(0, MOST_PLAYED_COUNT)
     .map(([tune_id, ms]) => ({ tune_id, ms }))
 }
 
-/** The day with the most weight in the range, ties to the earlier day. */
-function busiestDay(days: Map<string, DayCounts>, range: DateRange): Highlight | null {
-  let busiest: DayCounts | null = null
-  for (const day of activeDaysWithin(days, range)) {
+/**
+ * The day with the most weight among `active`, ties to the earlier day. It is selectable when
+ * its year shows Activity, so selecting it lands on a day the page shows.
+ */
+function busiestDay(
+  prepared: PreparedStatsInput,
+  active: readonly ActivityDay[],
+): Highlight | null {
+  let busiest: ActivityDay | null = null
+  for (const day of active) {
     if (day.weight_ms > (busiest?.weight_ms ?? 0)) busiest = day
   }
-  return (
-    busiest && {
-      kind: 'busiest_day',
-      date: busiest.date,
-      playing_ms: busiest.playing_ms,
-      recordings: busiest.recordings,
-      tunes_added: busiest.tunes_added,
-    }
-  )
+  if (!busiest) return null
+  const { overview, input, days } = prepared
+  const yearRange = periodRange({ kind: 'year', year: yearOf(busiest.date) }, overview, input.today)
+  return {
+    kind: 'busiest_day',
+    date: busiest.date,
+    playing_ms: busiest.playing_ms,
+    recordings: busiest.recordings,
+    tunes_added: busiest.tunes_added,
+    selectable: activeDaysWithin(days, yearRange).length >= MIN_ACTIVE_DAYS,
+  }
 }
 
 /** The recording with the longest trimmed length, ties by recording ID. */
-function longestRecording(recordings: readonly StatsRecording[]): Highlight | null {
+function longestRecording(recordings: readonly LocalRecording[]): Highlight | null {
   const longest = recordings
-    .map((recording) => ({ id: recording.id, ms: trimmedLength(recording) }))
+    .map(({ recording, lengthMs }) => ({ id: recording.id, ms: lengthMs }))
     .filter(({ ms }) => ms > 0)
     .sort((a, b) => b.ms - a.ms || compareText(a.id, b.id))[0]
   return longest
@@ -294,38 +428,29 @@ function longestRecording(recordings: readonly StatsRecording[]): Highlight | nu
 }
 
 /**
- * The tune with the most of the given recordings, at least two, ties by title and then ID. Only a tune
- * whose tune and user-tune are both live counts; an archived tune counts.
+ * The tune with the most of the given recordings, at least two. Only a tune whose tune and
+ * user-tune are both live counts; an archived tune counts.
  */
 function mostRecorded(
-  entries: readonly Entry[],
-  recordings: readonly StatsRecording[],
+  titles: ReadonlyMap<string, string>,
+  recordings: readonly LocalRecording[],
 ): Highlight | null {
-  const titles = new Map(entries.map(({ tune }) => [tune.id, tune.title]))
   const countByTune = new Map<string, number>()
-  for (const { tune_id: tuneId } of recordings) {
+  for (const { recording } of recordings) {
+    const tuneId = recording.tune_id
     if (tuneId && titles.has(tuneId)) countByTune.set(tuneId, (countByTune.get(tuneId) ?? 0) + 1)
   }
-  const top = [...countByTune]
-    .filter(([, count]) => count >= MIN_MOST_RECORDED)
-    .sort(
-      ([a, aCount], [b, bCount]) =>
-        bCount - aCount || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
-    )[0]
-  return top ? { kind: 'most_recorded', tune_id: top[0], count: top[1] } : null
+  const top = rankByTune(countByTune, titles)[0]
+  return top && top[1] >= MIN_MOST_RECORDED
+    ? { kind: 'most_recorded', tune_id: top[0], count: top[1] }
+    : null
 }
 
 interface HighlightSources {
-  days: Map<string, DayCounts>
-  /** Every catalog entry, archived ones included. */
-  entries: readonly Entry[]
-  /** Today's non-archived catalog. */
-  current: readonly Entry[]
-  range: DateRange
+  /** The active days in the period range. */
+  active: readonly ActivityDay[]
   /** The period's live recordings. */
-  recordings: readonly StatsRecording[]
-  /** Every live recording, in any period. */
-  liveRecordings: readonly StatsRecording[]
+  recordings: readonly LocalRecording[]
   totalMs: number
   equivalence: Equivalence | null
   /** The current year and All time show today's rarities and anniversaries. */
@@ -333,20 +458,22 @@ interface HighlightSources {
 }
 
 /** The Highlights row: each kind only when the period holds its value, in a fixed order. */
-function highlights(input: StatsInput, sources: HighlightSources): Highlight[] {
+function highlights(prepared: PreparedStatsInput, sources: HighlightSources): Highlight[] {
+  const { input } = prepared
   const list: Highlight[] = []
   const add = (highlight: Highlight | null) => {
     if (highlight) list.push(highlight)
   }
-  add(busiestDay(sources.days, sources.range))
+  add(busiestDay(prepared, sources.active))
   add(longestRecording(sources.recordings))
-  add(mostRecorded(sources.entries, sources.recordings))
+  add(mostRecorded(prepared.titles, sources.recordings))
   if (sources.totalMs > 0) {
     add({ kind: 'recorded', total_ms: sources.totalMs, equivalence: sources.equivalence })
   }
   if (sources.includesToday) {
-    const rarest = rarities(sources.current, input.instruments).slice(0, MAX_HIGHLIGHT_RARITIES)
-    const anniversaries = onThisDay(input, sources.entries, sources.liveRecordings).slice(
+    const rarest = rarities(prepared.current, input.instruments).slice(0, MAX_HIGHLIGHT_RARITIES)
+    const liveRecordings = prepared.recordings.map(({ recording }) => recording)
+    const anniversaries = onThisDay(input, prepared.entries, liveRecordings).slice(
       0,
       MAX_HIGHLIGHT_ANNIVERSARIES,
     )
@@ -362,59 +489,45 @@ function highlights(input: StatsInput, sources: HighlightSources): Highlight[] {
  * Played with, and Places cards.
  * Pure: the Swift module must return the same for every case in fixtures/stats-period.
  */
-export function computePeriodStats(input: StatsInput, period: Period): PeriodStats {
-  const items = datedItems(input)
-  const overview = overviewFrom(input, items)
-  const trackingStart = overview.tracking_start
+export function computePeriodStats(prepared: PreparedStatsInput, period: Period): PeriodStats {
+  const { input, overview } = prepared
   const range = periodRange(period, overview, input.today)
-  const comparesWithYearBefore = period.kind === 'year' && period.year - 1 >= overview.years[0]!
-  const days = dayCounts(input)
-  const beforeTracking = trackingStart !== null && range.end < trackingStart
+  const totals = measureValues(prepared, range)
+  const beforeTracking = totals.time_playing_ms === null
+  const active = activeDaysWithin(prepared.days, range)
   const grid =
-    beforeTracking || activeDaysWithin(days, range).length < MIN_ACTIVE_DAYS
+    beforeTracking || active.length < MIN_ACTIVE_DAYS
       ? null
-      : hourGrid(input, range.start, range.end)
+      : hourGrid(prepared.events, prepared.recordings, range, input.time_zone)
   // A grid of zeros has nothing to show, so the card is absent.
   const hours = grid?.some((row) => row.some((ms) => ms > 0)) ? grid : null
-  const liveRecordings = input.recordings.filter((recording) => !recording.deleted_at)
-  const recordings = liveRecordings.filter((recording) =>
-    isWithin(localDate(recording.recorded_at, input.time_zone), range),
-  )
-  const totalMs = recordings.reduce((sum, recording) => sum + trimmedLength(recording), 0)
-  const entries = catalogEntries(input)
-  const current = entries.filter((entry) => !entry.userTune.archived_at)
-  const periodEquivalence = equivalence(totalMs, input.today, current, recordings)
+  const recordings = prepared.recordings.filter(({ local }) => rangeContains(range, local.date))
+  const recordingRows = recordings.map(({ recording }) => recording)
+  const totalMs = recordings.reduce((sum, { lengthMs }) => sum + lengthMs, 0)
+  const activitySpan = activityRange(period, range, input.today)
+  const activityDays =
+    activitySpan === range ? active : activeDaysWithin(prepared.days, activitySpan)
   return {
     period,
-    start: range.start,
-    end: range.end,
-    totals: measureValues(items, range, trackingStart),
-    previous:
-      period.kind === 'year'
-        ? previousValues(items, period.year, trackingStart, input.today)
-        : null,
-    series: seriesPoints(items, seriesSpans(period, range), trackingStart),
-    previous_series: comparesWithYearBefore
-      ? seriesPoints(items, yearMonthSpans(period.year - 1), trackingStart)
-      : [],
-    activity: activity(days, activityRange(period, range, input.today)),
+    totals,
+    previous: period.kind === 'year' ? previousValues(prepared, period.year) : null,
+    series: seriesPoints(prepared, seriesSpans(period, range)),
+    previous_series:
+      period.kind === 'year' && period.year - 1 >= overview.years[0]!
+        ? seriesPoints(prepared, yearMonthSpans(period.year - 1))
+        : [],
+    activity: activity(activityDays, activitySpan),
     hours,
     busiest_time: busiestTime(hours),
-    most_played: beforeTracking ? [] : mostPlayed(input, range),
-    recorded: { count: recordings.length, total_ms: totalMs },
-    equivalence: periodEquivalence,
-    players: playerCounts(recordings),
-    places: groupPlaces(recordings, input.places),
-    highlights: highlights(input, {
-      days,
-      entries,
-      current,
-      range,
+    most_played: beforeTracking ? [] : mostPlayed(prepared, range),
+    players: playerCounts(recordingRows),
+    places: groupPlaces(recordingRows, input.places),
+    highlights: highlights(prepared, {
+      active,
       recordings,
-      liveRecordings,
       totalMs,
-      equivalence: periodEquivalence,
-      includesToday: period.kind === 'all_time' || period.year === Number(input.today.slice(0, 4)),
+      equivalence: equivalence(totalMs, input.today, prepared.current, recordingRows),
+      includesToday: period.kind === 'all_time' || period.year === yearOf(input.today),
     }),
   }
 }

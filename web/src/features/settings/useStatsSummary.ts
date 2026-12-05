@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { TuneStatus } from '../../api/vocabulary'
 import { useDb } from '../../db/DbProvider'
-import { trimmedLength } from '../stats/computeStats'
 import { SUMMARY_SEPARATOR, summaryParts } from '../stats/copy'
 import { statsDayOf, useStats } from '../stats/useStats'
 
@@ -24,15 +23,12 @@ export function useStatsSummary(): StatsSummary | null {
   const view = useStats(db, day, { history: false })
   if (!view) return null
   const { counts } = view.stats
-  const recordedMs = view.input.recordings
-    .filter((recording) => !recording.deleted_at)
-    .reduce((sum, recording) => sum + trimmedLength(recording), 0)
   const parts = summaryParts({
     tunes: counts.tunes,
     lists: counts.lists,
     recordings: counts.recordings,
     scans: counts.scans,
-    ms: recordedMs,
+    ms: counts.recorded_ms,
   })
   return {
     line: parts.join(SUMMARY_SEPARATOR),

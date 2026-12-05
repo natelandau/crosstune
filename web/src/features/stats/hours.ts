@@ -1,6 +1,7 @@
-import { localDateTime } from './calendar'
+import { localDateTime, utcOffsetMs, type LocalDateTime } from './calendar'
 import { trimmedLength } from './computeStats'
-import type { BusiestTime, PartOfDay, StatsInput } from './types'
+import { rangeContains, type DateRange } from './period'
+import type { BusiestTime, PartOfDay, StatsInput, StatsRecording } from './types'
 
 const HOUR_MS = 3_600_000
 const WEEKDAYS = 7
@@ -17,7 +18,7 @@ export interface PlayingEvent {
  * Every event that counts as time playing recordings. A play of a link, or one with no
  * recording, is not one and counts nowhere.
  */
-export function playingEvents(input: StatsInput): PlayingEvent[] {
+function playingEvents(input: StatsInput): PlayingEvent[] {
   return [
     ...input.play_events
       .filter((play) => play.recording_id)
@@ -34,34 +35,97 @@ export function playingEvents(input: StatsInput): PlayingEvent[] {
   ]
 }
 
+/** A playing event with its start read in the musician's zone, once per read of the rows. */
+export interface LocalPlayingEvent extends PlayingEvent {
+  local: LocalDateTime
+  startMs: number
+  /** How far the zone's wall clock runs ahead of UTC at the start. */
+  offsetMs: number
+}
+
+/** A live recording with its `recorded_at` read in the musician's zone. */
+export interface LocalRecording {
+  recording: StatsRecording
+  local: LocalDateTime
+  lengthMs: number
+}
+
+/** Reads each playing event's start in the input's zone. */
+export function localPlayingEvents(input: StatsInput): LocalPlayingEvent[] {
+  return playingEvents(input).map((event) => {
+    const local = localDateTime(event.started_at, input.time_zone)
+    const startMs = Date.parse(event.started_at)
+    return { ...event, local, startMs, offsetMs: utcOffsetMs(local, startMs) }
+  })
+}
+
+/** Reads each live recording's `recorded_at` in the input's zone. */
+export function localRecordings(input: StatsInput): LocalRecording[] {
+  return input.recordings
+    .filter((recording) => !recording.deleted_at)
+    .map((recording) => ({
+      recording,
+      local: localDateTime(recording.recorded_at, input.time_zone),
+      lengthMs: trimmedLength(recording),
+    }))
+}
+
 /**
- * Time playing and recorded length by local weekday (Monday first) and hour, for the items
- * that start from `start` through `end`. A play spreads over every local hour it spans, so
+ * Adds an event's time to every local hour it spans. Past its first hour the reading steps by
+ * whole hours, unless the zone's offset differs at the end: then each hour is read again, so
  * the hour a clock change skips gets nothing and the hour it repeats gets both stretches.
  */
-export function hourGrid(input: StatsInput, start: string, end: string): number[][] {
-  const zone = input.time_zone
-  const grid = Array.from({ length: WEEKDAYS }, () => Array<number>(HOURS_PER_DAY).fill(0))
-  const startsInRange = (date: string) => date >= start && date <= end
-
-  for (const event of playingEvents(input)) {
-    let local = localDateTime(event.started_at, zone)
-    if (!startsInRange(local.date)) continue
-    let at = Date.parse(event.started_at)
-    let remaining = event.ms
+function spreadOverHours(grid: number[][], event: LocalPlayingEvent, timeZone: string): void {
+  let local = event.local
+  let remaining = event.ms
+  const intoHour = local.minute * 60_000 + local.second * 1000 + local.millisecond
+  const first = Math.min(remaining, HOUR_MS - intoHour)
+  grid[local.weekday]![local.hour]! += first
+  remaining -= first
+  if (remaining <= 0) return
+  let at = event.startMs + first
+  const endMs = event.startMs + event.ms
+  const endOffset = utcOffsetMs(localDateTime(new Date(endMs).toISOString(), timeZone), endMs)
+  if (endOffset === event.offsetMs) {
+    let { weekday, hour } = local
     while (remaining > 0) {
-      const intoHour = local.minute * 60_000 + local.second * 1000 + local.millisecond
-      const stretch = Math.min(remaining, HOUR_MS - intoHour)
-      grid[local.weekday]![local.hour]! += stretch
+      hour++
+      if (hour === HOURS_PER_DAY) {
+        hour = 0
+        weekday = (weekday + 1) % WEEKDAYS
+      }
+      const stretch = Math.min(remaining, HOUR_MS)
+      grid[weekday]![hour]! += stretch
       remaining -= stretch
-      at += stretch
-      if (remaining > 0) local = localDateTime(new Date(at).toISOString(), zone)
     }
+    return
   }
-  for (const recording of input.recordings) {
-    if (recording.deleted_at) continue
-    const local = localDateTime(recording.recorded_at, zone)
-    if (startsInRange(local.date)) grid[local.weekday]![local.hour]! += trimmedLength(recording)
+  while (remaining > 0) {
+    local = localDateTime(new Date(at).toISOString(), timeZone)
+    const intoNextHour = local.minute * 60_000 + local.second * 1000 + local.millisecond
+    const stretch = Math.min(remaining, HOUR_MS - intoNextHour)
+    grid[local.weekday]![local.hour]! += stretch
+    remaining -= stretch
+    at += stretch
+  }
+}
+
+/**
+ * Time playing and recorded length by local weekday (Monday first) and hour, for the items
+ * that start in `range`. A play spreads over every local hour it spans.
+ */
+export function hourGrid(
+  events: readonly LocalPlayingEvent[],
+  recordings: readonly LocalRecording[],
+  range: DateRange,
+  timeZone: string,
+): number[][] {
+  const grid = Array.from({ length: WEEKDAYS }, () => Array<number>(HOURS_PER_DAY).fill(0))
+  for (const event of events) {
+    if (rangeContains(range, event.local.date)) spreadOverHours(grid, event, timeZone)
+  }
+  for (const { local, lengthMs } of recordings) {
+    if (rangeContains(range, local.date)) grid[local.weekday]![local.hour]! += lengthMs
   }
   return grid
 }

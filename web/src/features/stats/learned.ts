@@ -28,11 +28,3 @@ export function learnedDates(input: StatsInput): Map<string, string> {
   }
   return dates
 }
-
-/**
- * Whether the musician tracks learning: a live tune has a learned date. Without it the page
- * leaves out every Tunes learned figure.
- */
-export function usesLearning(input: StatsInput): boolean {
-  return learnedDates(input).size > 0
-}

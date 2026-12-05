@@ -312,7 +312,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         func counts(lists: Int, links: Int, scans: Int, archived: Int) -> Stats.Counts {
             Stats.Counts(
                 known: 0, learning: 0, wantToLearn: 0, tunes: 0, archived: archived, lists: lists, recordings: 6,
-                links: links, scans: scans, scanTunes: 1)
+                links: links, scans: scans, scanTunes: 1, recordedMs: 0)
         }
         #expect(StatsCopy.catalogCountsLine(counts(lists: 0, links: 0, scans: 0, archived: 0)) == nil)
         #expect(StatsCopy.catalogCountsLine(counts(lists: 2, links: 0, scans: 0, archived: 0)) == "Lists 2")
@@ -577,7 +577,9 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             summary
                 == StatsSummary(
                     tunes: stats.counts.tunes, lists: stats.counts.lists, recordings: stats.counts.recordings,
-                    scans: stats.counts.scans, recordedMs: 85_000, byStatus: StatusBar.byStatus(stats.counts)))
+                    scans: stats.counts.scans, recordedMs: stats.counts.recordedMs,
+                    byStatus: StatusBar.byStatus(stats.counts)))
+        #expect(summary.recordedMs == 85_000)
         #expect(summary.tunes == 4)
         #expect(summary.scans == 3)
     }
@@ -735,48 +737,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         model.selectBusiestDay("2025-03-20")
         #expect(model.period == .year(2025))
         #expect(model.selectedDate == "2025-03-20")
-    }
-
-    @Test func busiestDaySelectsOnlyWhereItsPeriodShowsActivity() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await store.write { writer in
-            for day in 1...7 {
-                let created = Timestamp(iso: String(format: "2024-03-%02dT12:00:00.000Z", day))!
-                try addTune(writer, "a\(day)", "Tune \(day)", created: created)
-            }
-            try addTune(writer, "b1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
-        }
-        let model = try await loaded(store)
-        try await eventually { model.overview?.years == [2024, 2025, 2026] }
-        #expect(!model.canSelectBusiestDay("2026-09-25"))
-        model.toggleAllTime()
-        #expect(!model.canSelectBusiestDay("2024-03-01"))
-        await model.prepareBusiestDay("2024-03-01")
-        await model.prepareBusiestDay("2025-03-14")
-        #expect(model.canSelectBusiestDay("2024-03-01"))
-        #expect(!model.canSelectBusiestDay("2025-03-14"))
-    }
-
-    @Test func busiestDayIsSelectableAgainOnceANewReadIsPrepared() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await store.write { writer in
-            for day in 1...7 {
-                let created = Timestamp(iso: String(format: "2024-03-%02dT12:00:00.000Z", day))!
-                try addTune(writer, "a\(day)", "Tune \(day)", created: created)
-            }
-        }
-        let model = try await loaded(store)
-        model.toggleAllTime()
-        await model.prepareBusiestDay("2024-03-01")
-        #expect(model.canSelectBusiestDay("2024-03-01"))
-        let read = try #require(model.view?.readID)
-        try await store.write { try addTune($0, "b1", "Sally Ann") }
-        try await eventually { model.view?.readID != read }
-        #expect(!model.canSelectBusiestDay("2024-03-01"))
-        await model.prepareBusiestDay("2024-03-01")
-        #expect(model.canSelectBusiestDay("2024-03-01"))
     }
 
     @Test(arguments: [

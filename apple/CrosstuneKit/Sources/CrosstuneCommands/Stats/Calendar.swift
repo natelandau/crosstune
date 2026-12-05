@@ -49,18 +49,25 @@ func floorMod(_ value: Int, _ divisor: Int) -> Int {
     ((value % divisor) + divisor) % divisor
 }
 
-/// The local date of an ISO 8601 instant in `zone`.
-func localPlainDate(_ text: String, in zone: TimeZone) -> PlainDate? {
-    Timestamp(iso: text).flatMap { localPlainDate($0, in: zone) }
-}
-
-/// The calendar reading of `timestamp` in `zone`, and its milliseconds into the second. Every
-/// local reading goes through here, so the date an instant counts on and its hour never drift.
-private func wallClock(
-    _ timestamp: Timestamp, in zone: TimeZone, _ components: Set<Calendar.Component>
-) -> (parts: DateComponents, millisecond: Int) {
+/// A Gregorian calendar in `zone`. A computation builds one and passes it down, since building a
+/// calendar costs far more than reading an instant with it.
+func zonedCalendar(_ zone: TimeZone) -> Calendar {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
+    return calendar
+}
+
+/// A Gregorian calendar in the input's zone, or in GMT for a zone the device does not know.
+func zonedCalendar(_ input: StatsInput) -> Calendar {
+    zonedCalendar(TimeZone(identifier: input.timeZone) ?? .gmt)
+}
+
+/// The calendar reading of `timestamp` in `calendar`'s zone, and its milliseconds into the
+/// second. Every local reading goes through here, so the date an instant counts on and its hour
+/// never drift.
+private func wallClock(
+    _ timestamp: Timestamp, in calendar: Calendar, _ components: Set<Calendar.Component>
+) -> (parts: DateComponents, millisecond: Int) {
     let millisecond = floorMod(Int(timestamp.milliseconds), 1000)
     let seconds = (Int(timestamp.milliseconds) - millisecond) / 1000
     // Whole seconds, so a floating-point fraction never tips the reading into the next second.
@@ -69,16 +76,22 @@ private func wallClock(
     return (parts, millisecond)
 }
 
-/// The local date of `timestamp` in `zone`.
-func localPlainDate(_ timestamp: Timestamp, in zone: TimeZone) -> PlainDate? {
-    let parts = wallClock(timestamp, in: zone, [.year, .month, .day]).parts
+/// The local date of `timestamp` in `calendar`'s zone.
+func localPlainDate(_ timestamp: Timestamp, in calendar: Calendar) -> PlainDate? {
+    let parts = wallClock(timestamp, in: calendar, [.year, .month, .day]).parts
     guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
     return PlainDate(year: year, month: month, day: day)
 }
 
-/// The local date of an ISO 8601 instant in `zone`, `YYYY-MM-DD`.
+/// The local date of an ISO 8601 instant in `calendar`'s zone, `YYYY-MM-DD`.
+func localDate(_ instant: String, in calendar: Calendar) -> String? {
+    Timestamp(iso: instant).flatMap { localPlainDate($0, in: calendar) }?.text
+}
+
+/// The local date of an ISO 8601 instant in `zone`, `YYYY-MM-DD`, for a one-off reading. A
+/// computation that reads many instants builds one calendar with ``zonedCalendar(_:)-(TimeZone)``.
 public func localDate(_ instant: String, in zone: TimeZone) -> String? {
-    localPlainDate(instant, in: zone)?.text
+    localDate(instant, in: zonedCalendar(zone))
 }
 
 /// The `YYYY-MM` that is `count` months after `month`; negative counts go back.
@@ -124,7 +137,7 @@ func yearOf(_ date: String) -> Int {
 }
 
 /// The local wall-clock reading of an instant, to place it in a day and hour.
-struct LocalDateTime {
+struct LocalDateTime: Sendable {
     /// `YYYY-MM-DD`.
     let date: String
     /// 0 for Monday through 6 for Sunday.
@@ -135,9 +148,9 @@ struct LocalDateTime {
     let millisecond: Int
 }
 
-/// The local wall-clock reading of `timestamp` in `zone`.
-func localDateTime(_ timestamp: Timestamp, in zone: TimeZone) -> LocalDateTime? {
-    let (parts, millisecond) = wallClock(timestamp, in: zone, [.year, .month, .day, .hour, .minute, .second])
+/// The local wall-clock reading of `timestamp` in `calendar`'s zone.
+func localDateTime(_ timestamp: Timestamp, in calendar: Calendar) -> LocalDateTime? {
+    let (parts, millisecond) = wallClock(timestamp, in: calendar, [.year, .month, .day, .hour, .minute, .second])
     guard let year = parts.year, let month = parts.month, let day = parts.day, let hour = parts.hour,
         let minute = parts.minute, let second = parts.second
     else { return nil }

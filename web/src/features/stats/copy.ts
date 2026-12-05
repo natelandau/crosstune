@@ -1,5 +1,6 @@
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
 import { isInstrument } from '../../db/types'
+import { yearOf } from './calendar'
 import { formatRecorded } from './formatRecorded'
 import type {
   ActivityDay,
@@ -290,7 +291,7 @@ export function periodHeaderLabel(
   firstMonth: string | null,
 ): string {
   if (period.kind === 'all_time') return sinceLabel(firstMonth ?? today.slice(0, 7))
-  return period.year === Number(today.slice(0, 4)) ? CURRENT_YEAR_RANGE : PAST_YEAR_RANGE
+  return period.year === yearOf(today) ? CURRENT_YEAR_RANGE : PAST_YEAR_RANGE
 }
 
 /** The scope a unit line ends with: `in 2026`, or `since August 2024` for All time. */

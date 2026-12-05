@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { CATALOG_HEADER, STATS_TITLE } from './copy'
-import type { Highlight } from './types'
+import { periodKey } from './period'
 import { useStatsScreen } from './useStatsScreen'
 import { destination } from '../../layout/destinations'
 import { useDestination } from '../../layout/useDestination'
@@ -42,17 +42,12 @@ export function StatsPage({ now }: { now?: Date }) {
     selectedDate,
     selectDate,
     selectBusiestDay,
-    isBusiestDaySelectable,
     filterCatalog,
     filterError,
   } = useStatsScreen({
     openCatalog: () => root('catalog'),
     now: now ?? fixedNow,
   })
-  const busiestDay = periodStats?.highlights.find(
-    (highlight): highlight is Extract<Highlight, { kind: 'busiest_day' }> =>
-      highlight.kind === 'busiest_day',
-  )
   const tunesById = useMemo(
     () => new Map((view?.input.tunes ?? []).map((tune) => [tune.id, tune])),
     [view?.input.tunes],
@@ -106,9 +101,6 @@ export function StatsPage({ now }: { now?: Date }) {
                   tuneTitles: view.tuneTitles,
                   recordingTitles: view.recordingTitles,
                 }}
-                busiestDaySelectable={
-                  busiestDay !== undefined && isBusiestDaySelectable(busiestDay.date)
-                }
                 onSelectBusiestDay={selectBusiestDay}
               />
             )}
@@ -124,7 +116,7 @@ export function StatsPage({ now }: { now?: Date }) {
               )}
               {periodStats.hours && periodStats.busiest_time && (
                 <WhenYouPlay
-                  key={period.kind === 'all_time' ? period.kind : period.year}
+                  key={periodKey(period)}
                   hours={periodStats.hours}
                   busiest={periodStats.busiest_time}
                 />

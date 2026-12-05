@@ -5,7 +5,7 @@ import Foundation
 private let maxRarities = 3
 private let minDistinctForRarity = 3
 
-struct StatsEntry {
+struct StatsEntry: Sendable {
     let tune: StatsInput.Tune
     let userTune: StatsInput.UserTune
 }

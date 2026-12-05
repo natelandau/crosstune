@@ -11,10 +11,12 @@ A row may carry a field stats never reads, and a null field may be
 written as `null` or left out; a client reads both spellings the same.
 `expected` is the whole `Stats` the module returns for that input, and a
 client passes a case only when its output equals it exactly.
+`on_this_day` and `rarities` are every anniversary and rarity of today,
+which the period stats' Highlights row draws from.
 
-`Stats` holds the values that are the same in every period: counts, on
-this day, breakdowns, and rarities. The period stats have their own cases
-and rules in `fixtures/stats-period/README.md`.
+`Stats` holds the values that are the same in every period: counts and
+breakdowns. The period stats have their own cases and rules in
+`fixtures/stats-period/README.md`.
 
 Rules the cases pin where the spec leaves a choice:
 
@@ -23,6 +25,8 @@ Rules the cases pin where the spec leaves a choice:
 - `counts.scans` counts live scans whose tune is a current tune: neither
   deleted nor archived, with a live user-tune. `counts.scan_tunes` counts
   the distinct tunes holding them.
+- `counts.recorded_ms` sums the trimmed length of every live recording,
+  by the rule in `fixtures/stats-period/README.md`.
 - A key row counts the tunes in that key. Its mode values count each tune
   under every mode it holds in any part, once per mode, skipping blank
   modes, so the modes can sum to more than the row. The

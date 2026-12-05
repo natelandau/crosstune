@@ -26,12 +26,12 @@
     "places": []
   },
   "expected": {
-    "counts": {"known": 4, "learning": 0, "want_to_learn": 0, "tunes": 4, "archived": 0, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0},
-    "on_this_day": [
-      {"kind": "learned", "id": "t3", "years": 8},
-      {"kind": "tune_added", "id": "t1", "years": 4}
-    ],
-    "breakdowns": {"key": [], "tune_type": [], "genre": [], "time_signature": [], "composer": [], "learned_from": [], "tunings": []},
-    "rarities": []
-  }
+    "counts": {"known": 4, "learning": 0, "want_to_learn": 0, "tunes": 4, "archived": 0, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0, "recorded_ms": 0},
+    "breakdowns": {"key": [], "tune_type": [], "genre": [], "time_signature": [], "composer": [], "learned_from": [], "tunings": []}
+  },
+  "on_this_day": [
+    {"kind": "learned", "id": "t3", "years": 8},
+    {"kind": "tune_added", "id": "t1", "years": 4}
+  ],
+  "rarities": []
 }

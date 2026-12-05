@@ -27,6 +27,15 @@ private let periodFixtureNames = jsonNames(in: periodFixtureDirectory)
 private struct Fixture: Decodable {
     let input: StatsInput
     let expected: Stats
+    /// Today's anniversaries, which the Highlights row shows in the year of today and All time.
+    let onThisDay: [Stats.OnThisDay]
+    /// Today's rarities, which the Highlights row shows in the year of today and All time.
+    let rarities: [Stats.Rarity]
+
+    enum CodingKeys: String, CodingKey {
+        case input, expected, rarities
+        case onThisDay = "on_this_day"
+    }
 }
 
 struct ComputeStatsTests {
@@ -45,6 +54,16 @@ struct ComputeStatsTests {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         #expect(try encoder.encode(stats) == encoder.encode(fixture.expected))
+        let input = fixture.input
+        let entries = catalogEntries(input)
+        let anniversaries = onThisDay(
+            input, calendar: zonedCalendar(input), entries: entries,
+            recordings: input.recordings.filter { !isSet($0.deletedAt) })
+        #expect(anniversaries == fixture.onThisDay)
+        let current = entries.filter { !isSet($0.userTune.archivedAt) }
+        let rarest = rarities(current, instruments: input.instruments)
+        #expect(rarest == fixture.rarities)
+        #expect(try encoder.encode(rarest) == encoder.encode(fixture.rarities))
     }
 }
 
@@ -71,12 +90,12 @@ struct PeriodStatsTests {
         let fixture = try JSONDecoder().decode(PeriodFixture.self, from: data)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let overview = computeStatsOverview(fixture.input)
-        #expect(overview == fixture.overview)
+        let prepared = prepareStatsInput(fixture.input)
+        #expect(prepared.overview == fixture.overview)
         let rawExpected = try rawExpectedCases(data)
         #expect(rawExpected.count == fixture.periods.count)
         for (periodCase, rawCase) in zip(fixture.periods, rawExpected) {
-            let stats = computePeriodStats(fixture.input, period: periodCase.period)
+            let stats = computePeriodStats(prepared, period: periodCase.period)
             #expect(stats == periodCase.expected, "\(periodCase.period)")
             #expect(try encoder.encode(stats) == encoder.encode(periodCase.expected), "\(periodCase.period)")
             // Decoding drops keys the Swift types lack, so only the fixture's own JSON shows a missing field.

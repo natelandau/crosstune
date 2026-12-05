@@ -46,8 +46,6 @@
       "period": {"kind": "year", "year": 2026},
       "expected": {
         "period": {"kind": "year", "year": 2026},
-        "start": "2026-01-01",
-        "end": "2026-02-10",
         "totals": {"tunes_added": 3, "tunes_learned": 0, "recordings": 4, "time_playing_ms": 600000},
         "previous": {"tunes_added": 2, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null},
         "series": [
@@ -84,12 +82,10 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 4, "total_ms": 1260000},
-        "equivalence": {"id": "tune", "n": 4, "tune_id": "t3"},
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0},
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0, "selectable": false},
           {"kind": "longest_recording", "recording_id": "r3", "length_ms": 600000},
           {"kind": "most_recorded", "tune_id": "t3", "count": 2},
           {"kind": "recorded", "total_ms": 1260000, "equivalence": {"id": "tune", "n": 4, "tune_id": "t3"}},
@@ -102,8 +98,6 @@
       "period": {"kind": "all_time"},
       "expected": {
         "period": {"kind": "all_time"},
-        "start": "2025-02-01",
-        "end": "2026-02-10",
         "totals": {"tunes_added": 5, "tunes_learned": 0, "recordings": 4, "time_playing_ms": 600000},
         "previous": null,
         "series": [
@@ -138,12 +132,10 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 4, "total_ms": 1260000},
-        "equivalence": {"id": "tune", "n": 4, "tune_id": "t3"},
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0},
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0, "selectable": false},
           {"kind": "longest_recording", "recording_id": "r3", "length_ms": 600000},
           {"kind": "most_recorded", "tune_id": "t3", "count": 2},
           {"kind": "recorded", "total_ms": 1260000, "equivalence": {"id": "tune", "n": 4, "tune_id": "t3"}},

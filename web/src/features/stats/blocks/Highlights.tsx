@@ -73,7 +73,7 @@ function addedDate(input: StatsInput, tuneId: string): string | null {
 function cardOf(
   highlight: Highlight,
   sources: HighlightSources,
-  onSelectBusiestDay: ((date: string) => void) | undefined,
+  onSelectBusiestDay: (date: string) => void,
   openRecording: OpenRecordingPage | null,
 ): Card {
   const { input, tuneTitles, recordingTitles } = sources
@@ -93,7 +93,9 @@ function cardOf(
           highlight.playing_ms > 0
             ? playingRecordingsPart(highlight.playing_ms)
             : parts.join(SUMMARY_SEPARATOR) || null,
-        action: onSelectBusiestDay && { onPress: () => onSelectBusiestDay(highlight.date) },
+        action: highlight.selectable
+          ? { onPress: () => onSelectBusiestDay(highlight.date) }
+          : undefined,
       }
     }
     case 'longest_recording':
@@ -225,13 +227,11 @@ function HighlightCard({ card }: { card: Card }) {
 export function Highlights({
   highlights,
   sources,
-  busiestDaySelectable,
   onSelectBusiestDay,
 }: {
   highlights: readonly Highlight[]
   sources: HighlightSources
-  /** Whether Activity can show the busiest day; without it the card opens nothing. */
-  busiestDaySelectable: boolean
+  /** Selects a Busiest day whose year shows Activity; any other Busiest day opens nothing. */
   onSelectBusiestDay: (date: string) => void
 }) {
   const titleId = useId()
@@ -245,14 +245,7 @@ export function Highlights({
       <ul className="-mx-4 -my-1 flex snap-x gap-2.5 overflow-x-auto px-4 py-1 @xl:mx-0 @xl:grid @xl:auto-cols-fr @xl:grid-flow-col @xl:overflow-visible @xl:px-0">
         {highlights.map((highlight, index) => (
           <li key={`${highlight.kind}:${index}`} className="w-56 shrink-0 snap-start @xl:w-auto">
-            <HighlightCard
-              card={cardOf(
-                highlight,
-                sources,
-                busiestDaySelectable ? onSelectBusiestDay : undefined,
-                openRecording,
-              )}
-            />
+            <HighlightCard card={cardOf(highlight, sources, onSelectBusiestDay, openRecording)} />
           </li>
         ))}
       </ul>

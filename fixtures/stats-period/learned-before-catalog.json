@@ -31,8 +31,6 @@
       "period": {"kind": "year", "year": 2019},
       "expected": {
         "period": {"kind": "year", "year": 2019},
-        "start": "2019-01-01",
-        "end": "2019-12-31",
         "totals": {"tunes_added": 0, "tunes_learned": 1, "recordings": 0, "time_playing_ms": 0},
         "previous": {"tunes_added": null, "tunes_learned": null, "recordings": null, "time_playing_ms": null},
         "series": [
@@ -60,8 +58,6 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 0, "total_ms": 0},
-        "equivalence": null,
         "players": [],
         "places": [],
         "highlights": []
@@ -71,8 +67,6 @@
       "period": {"kind": "year", "year": 2026},
       "expected": {
         "period": {"kind": "year", "year": 2026},
-        "start": "2026-01-01",
-        "end": "2026-06-15",
         "totals": {"tunes_added": 1, "tunes_learned": 0, "recordings": 0, "time_playing_ms": 0},
         "previous": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null},
         "series": [
@@ -109,8 +103,6 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 0, "total_ms": 0},
-        "equivalence": null,
         "players": [],
         "places": [],
         "highlights": []
@@ -120,8 +112,6 @@
       "period": {"kind": "all_time"},
       "expected": {
         "period": {"kind": "all_time"},
-        "start": "2019-05-01",
-        "end": "2026-06-15",
         "totals": {"tunes_added": 1, "tunes_learned": 1, "recordings": 0, "time_playing_ms": 0},
         "previous": null,
         "series": [
@@ -147,8 +137,6 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 0, "total_ms": 0},
-        "equivalence": null,
         "players": [],
         "places": [],
         "highlights": []

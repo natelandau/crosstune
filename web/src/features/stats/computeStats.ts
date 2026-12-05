@@ -1,6 +1,6 @@
 import { compareText } from '../../text/spelling'
-import { appendTo, breakdowns, rarities, type Entry } from './breakdowns'
-import { daysSinceEpoch, isLeapYear, localDate } from './calendar'
+import { appendTo, breakdowns, type Entry } from './breakdowns'
+import { daysSinceEpoch, isLeapYear, localDate, yearOf } from './calendar'
 import { EQUIVALENCES } from './equivalences'
 import type {
   Counts,
@@ -33,7 +33,12 @@ export function catalogEntries(input: StatsInput): Entry[] {
   return entries
 }
 
-function counts(input: StatsInput, entries: Entry[], current: Entry[]): Counts {
+function counts(
+  input: StatsInput,
+  entries: Entry[],
+  current: Entry[],
+  recordings: readonly StatsRecording[],
+): Counts {
   const currentTunes = new Set(current.map((entry) => entry.tune.id))
   const scans = input.scans.filter((scan) => !scan.deleted_at && currentTunes.has(scan.tune_id))
   const withStatus = (status: string) =>
@@ -45,10 +50,11 @@ function counts(input: StatsInput, entries: Entry[], current: Entry[]): Counts {
     tunes: current.length,
     archived: entries.length - current.length,
     lists: input.lists.filter((row) => !row.deleted_at).length,
-    recordings: input.recordings.filter((row) => !row.deleted_at).length,
+    recordings: recordings.length,
     links: input.recording_links.filter((row) => !row.deleted_at).length,
     scans: scans.length,
     scan_tunes: new Set(scans.map((scan) => scan.tune_id)).size,
+    recorded_ms: recordings.reduce((sum, recording) => sum + trimmedLength(recording), 0),
   }
 }
 
@@ -138,10 +144,10 @@ export function onThisDay(
   recordings: readonly StatsRecording[],
 ): OnThisDay[] {
   const { today, time_zone: zone } = input
-  const year = Number(today.slice(0, 4))
+  const year = yearOf(today)
   const monthDay = today.slice(5)
   const yearsAgo = (date: string): number | null => {
-    const anchorYear = Number(date.slice(0, 4))
+    const anchorYear = yearOf(date)
     const anchorMonthDay = date.slice(5, 10)
     const sameDay =
       anchorMonthDay === monthDay ||
@@ -189,9 +195,7 @@ export function computeStats(input: StatsInput): Stats {
   const current = entries.filter((entry) => !entry.userTune.archived_at)
   const recordings = input.recordings.filter((recording) => !recording.deleted_at)
   return {
-    counts: counts(input, entries, current),
-    on_this_day: onThisDay(input, entries, recordings),
+    counts: counts(input, entries, current, recordings),
     breakdowns: breakdowns(current, input.instruments),
-    rarities: rarities(current, input.instruments),
   }
 }

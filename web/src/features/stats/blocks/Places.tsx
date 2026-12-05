@@ -15,6 +15,7 @@ import {
   SUMMARY_SEPARATOR,
   UNNAMED_PLACE,
 } from '../copy'
+import { periodKey } from '../period'
 import type { Period, RecordingPlace } from '../types'
 import { DRAW_TRANSITION, useCardDrawIn } from '../useDrawIn'
 import { useLatest } from '../../../ui/useLatest'
@@ -143,8 +144,6 @@ function markSelectedPin(pins: ReadonlyMap<string, Pin>, selectedKey: string | n
   }
 }
 
-const periodName = (period: Period) => (period.kind === 'year' ? String(period.year) : period.kind)
-
 /**
  * Where the period's recordings were made: a map with a pin per place, sized by its recordings
  * and showing their count, fitted to every pin. Selecting a pin shows its name and count under
@@ -153,9 +152,9 @@ const periodName = (period: Period) => (period.kind === 'year' ? String(period.y
  */
 export function Places({ period, places }: { period: Period; places: readonly RecordingPlace[] }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const [selectionPeriod, setSelectionPeriod] = useState(periodName(period))
-  if (selectionPeriod !== periodName(period)) {
-    setSelectionPeriod(periodName(period))
+  const [selectionPeriod, setSelectionPeriod] = useState(periodKey(period))
+  if (selectionPeriod !== periodKey(period)) {
+    setSelectionPeriod(periodKey(period))
     setSelectedKey(null)
   }
   const selected = places.find((place) => place.key === selectedKey) ?? null
@@ -205,9 +204,9 @@ function PlacesMap({
   const map = useRef<MapKitMap | null>(null)
   const pins = useRef(new Map<string, Pin>())
   const [failed, setFailed] = useState(false)
-  const [failedPeriod, setFailedPeriod] = useState(periodName(period))
-  if (failedPeriod !== periodName(period)) {
-    setFailedPeriod(periodName(period))
+  const [failedPeriod, setFailedPeriod] = useState(periodKey(period))
+  if (failedPeriod !== periodKey(period)) {
+    setFailedPeriod(periodKey(period))
     setFailed(false)
   }
   const drawIn = useCardDrawIn()

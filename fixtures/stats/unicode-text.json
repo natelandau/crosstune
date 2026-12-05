@@ -34,8 +34,7 @@
     "places": []
   },
   "expected": {
-    "counts": {"known": 7, "learning": 0, "want_to_learn": 0, "tunes": 7, "archived": 0, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0},
-    "on_this_day": [],
+    "counts": {"known": 7, "learning": 0, "want_to_learn": 0, "tunes": 7, "archived": 0, "lists": 0, "recordings": 0, "links": 0, "scans": 0, "scan_tunes": 0, "recorded_ms": 0},
     "breakdowns": {
       "key": [],
       "tune_type": [],
@@ -52,7 +51,8 @@
         {"value": "Mentor\u0085", "count": 1}
       ],
       "tunings": []
-    },
-    "rarities": []
-  }
+    }
+  },
+  "on_this_day": [],
+  "rarities": []
 }

@@ -10,6 +10,7 @@ import {
   monthLabel,
   weekMonthLabels,
 } from '../copy'
+import { emptyActivityDay } from '../periodStats'
 import type { Activity as ActivityData, ActivityDay, Level } from '../types'
 import {
   useHeatmapCursor,
@@ -28,19 +29,6 @@ interface CalendarDay {
   after: boolean
   /** What the day's cell is called for assistive technology, for a day with activity. */
   label: string
-}
-
-function emptyDay(date: string): ActivityDay {
-  return {
-    date,
-    playing_ms: 0,
-    recordings: 0,
-    tunes_added: 0,
-    status_changes: 0,
-    scan_views: 0,
-    weight_ms: 0,
-    level: 0,
-  }
 }
 
 function cellClass(level: Level, selected: boolean, after: boolean): string {
@@ -102,7 +90,7 @@ export function Activity({
   })
 
   const detailOf = (date: string) =>
-    activityDayDetail(span.byDate.get(date) ?? emptyDay(date), today)
+    activityDayDetail(span.byDate.get(date) ?? emptyActivityDay(date), today)
   // A day after the period's last answers neither a press nor a hover.
   const { hovered, gridProps } = useHeatmapGrid(
     cursor,

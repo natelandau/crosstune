@@ -47,8 +47,6 @@
       "period": {"kind": "all_time"},
       "expected": {
         "period": {"kind": "all_time"},
-        "start": "2026-09-01",
-        "end": "2026-10-04",
         "totals": {"tunes_added": 3, "tunes_learned": 0, "recordings": 8, "time_playing_ms": 0},
         "previous": null,
         "series": [
@@ -68,12 +66,10 @@
         "hours": null,
         "busiest_time": null,
         "most_played": [],
-        "recorded": {"count": 8, "total_ms": 1870000},
-        "equivalence": {"id": "tune", "n": 9, "tune_id": "t2"},
         "players": [],
         "places": [],
         "highlights": [
-          {"kind": "busiest_day", "date": "2026-09-20", "playing_ms": 0, "recordings": 8, "tunes_added": 3},
+          {"kind": "busiest_day", "date": "2026-09-20", "playing_ms": 0, "recordings": 8, "tunes_added": 3, "selectable": false},
           {"kind": "longest_recording", "recording_id": "r11", "length_ms": 500000},
           {"kind": "most_recorded", "tune_id": "t2", "count": 3},
           {"kind": "recorded", "total_ms": 1870000, "equivalence": {"id": "tune", "n": 9, "tune_id": "t2"}}
