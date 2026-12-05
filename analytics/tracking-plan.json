@@ -385,12 +385,12 @@
     "source=search_offer": "search",
     "origin=slippery_hill": "archive",
     "kind=slippery_hill": "archive",
-    "account_offer_place=after_purchase": "purchase",
-    "account_offer_place=catalog_row": "catalog",
-    "account_offer_place=recordings_count": "recordings_on_device",
-    "account_offer_place=recordings_reminder": "recordings",
-    "account_offer_place=save_audio": "save_archive_recording",
-    "audio_import_via=picker": "files"
+    "place=after_purchase": "purchase",
+    "place=catalog_row": "catalog",
+    "place=recordings_count": "recordings_on_device",
+    "place=recordings_reminder": "recordings",
+    "place=save_audio": "save_archive_recording",
+    "via=picker": "files"
   },
   "super_properties": {
     "product": {
@@ -677,7 +677,7 @@
       "properties": {}
     },
     "account_offer_shown": {
-      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account.",
+      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account. Each place counts once per device, except `welcome`, which shows before the app has a store and counts once per showing.",
       "clients": [
         "apple"
       ],
@@ -978,7 +978,7 @@
         "created_tune": {
           "type": "bool",
           "required": true,
-          "description": "True when the person created a tune from the search."
+          "description": "True when the person chose to create a tune by the typed title, whether or not the create succeeded."
         }
       }
     },

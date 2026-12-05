@@ -68,7 +68,8 @@ UI_ELEMENT_WORDS = frozenset(
         "toolbar",
     }
 )
-# A retired key: an event, `event.property`, or `enum=value`.
+# A retired key: an event, `event.property`, or `property=value` for a value of that property
+# on any event.
 RETIRED_KEY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+|=[a-z0-9_]+)?$")
 SECTIONS = (
     "retired",
@@ -103,14 +104,14 @@ def _check_name(where: str, name: str, problems: list[str]) -> None:
     """Check a name PostHog stores: snake_case and free of UI element words."""
     if not SNAKE_CASE.match(name):
         problems.append(f"{where}: name is not snake_case")
-    _check_ui_words(where, name, problems)
+    _check_ui_words(where=where, name=name, problems=problems)
 
 
 def _check_values(
     kind: str, table: dict, problems: list[str], *, stored: frozenset[str] = frozenset()
 ) -> None:
     for name, values in table.items():
-        _check_name(f"{kind} {name!r}", name, problems)
+        _check_name(where=f"{kind} {name!r}", name=name, problems=problems)
         if not isinstance(values, list) or not values:
             problems.append(f"{kind} {name!r}: values must be a non-empty list")
         elif not all(_is_name(v) for v in values):
@@ -120,7 +121,7 @@ def _check_values(
                 problems.append(f"{kind} {name!r}: duplicate values")
             if name not in stored:
                 for value in values:
-                    _check_ui_words(f"{kind} {name!r} value", value, problems)
+                    _check_ui_words(where=f"{kind} {name!r} value", name=value, problems=problems)
 
 
 def _check_answers(where: str, answers: list, plan: dict, problems: list[str]) -> None:
@@ -167,7 +168,7 @@ def _check_property(where: str, key: str, spec: object, plan: dict, problems: li
         problems.append(f"{where}: must be an object")
         return False
     if not FREE_KEYS.match(key):
-        _check_name(where, key, problems)
+        _check_name(where=where, name=key, problems=problems)
     kind = spec.get("type")
     if not _is_name(kind) or kind not in TYPES:
         problems.append(f"{where}: unknown type {kind!r}")
@@ -203,7 +204,7 @@ def _check_event(name: str, event: object, plan: dict, problems: list[str]) -> N
         return
     builtin = event.get("builtin") is True
     if not builtin and not name.startswith("$"):
-        _check_name(where, name, problems)
+        _check_name(where=where, name=name, problems=problems)
     if not event.get("description"):
         problems.append(f"{where}: missing description")
     _check_clients(where, event.get("clients"), problems)
@@ -350,48 +351,36 @@ def unretired_removals(base: dict, current: dict) -> list[str]:
         current: The plan as changed.
 
     Returns:
-        list[str]: Each dropped name no entry in `current["retired"]` covers, sorted.
+        list[str]: Each dropped name no entry in `current["retired"]` covers, and each
+        `retired` entry of `base` that `current` drops, sorted.
     """
     retired = current.get("retired", {})
-    base_events = base.get("events", {})
-
-    def enum_of(owner: str, key: str) -> str | None:
-        if owner == "super":
-            properties = base.get("super_properties", {})
-        elif owner == "person":
-            properties = base.get("person_properties", {})
-        else:
-            properties = (base_events.get(owner) or {}).get("properties") or {}
-        spec = properties.get(key)
-        return spec.get("enum") if isinstance(spec, dict) else None
 
     def covered(name: str) -> bool:
         owned, _, value = name.partition("=")
         owner, _, key = owned.partition(".")
-        if owner in retired or owned in retired:
-            return True
-        return bool(value) and f"{enum_of(owner, key)}={value}" in retired
+        return owner in retired or owned in retired or (bool(value) and f"{key}={value}" in retired)
 
     removed = sent_names(base) - sent_names(current)
-    return sorted(name for name in removed if not covered(name))
+    # A dropped retired entry would let `check` accept the old name again.
+    dropped_retirements = {
+        f"retired {key}" for key in base.get("retired", {}) if key not in retired
+    }
+    return sorted({name for name in removed if not covered(name)} | dropped_retirements)
 
 
 def _check_retired(plan: dict, problems: list[str]) -> None:
     """Check that each retired name is well formed and is not sent again."""
     current = sent_names(plan)
-    enum_values = {
-        f"{name}={value}"
-        for name, values in plan["enums"].items()
-        if isinstance(values, list)
-        for value in values
-    }
+    # PostHog stores a value under its property's name, never its enum's.
+    property_values = {name.partition(".")[2] for name in current if "=" in name}
     for key, replacement in plan["retired"].items():
         where = f"retired {key!r}"
         if not RETIRED_KEY.match(key):
-            problems.append(f"{where}: must be an event, event.property, or enum=value")
+            problems.append(f"{where}: must be an event, event.property, or property=value")
         if not _is_name(replacement):
             problems.append(f"{where}: needs the name that replaced it, or why it went")
-        if key in current or key in enum_values:
+        if key in current or key in property_values:
             problems.append(f"{where}: the plan sends it again; a retired name is never reused")
 
 
@@ -436,8 +425,10 @@ def check(path: Path) -> list[str]:
         return problems
 
     _check_values("bucket", plan["buckets"], problems)
-    _check_values("enum", plan["enums"], problems, stored=_stored_enums(plan, problems))
-    _check_retired(plan, problems)
+    _check_values(
+        "enum", plan["enums"], problems, stored=_stored_enums(plan=plan, problems=problems)
+    )
+    _check_retired(plan=plan, problems=problems)
 
     for key, spec in plan["super_properties"].items():
         where = f"super property {key!r}"
@@ -622,6 +613,9 @@ def sync(plan: dict, client: Client, *, project_id: str) -> SyncResult:
 def audit(plan: dict, client: Client, *, project_id: str) -> tuple[list[str], list[str]]:
     """List events PostHog saw in the last 30 days that the plan lacks, and the reverse.
 
+    An event in the plan's `retired` section is not unplanned, since installed app versions keep
+    sending it after its replacement ships.
+
     Returns:
         tuple[list[str], list[str]]: Seen but unplanned names, then planned but unseen names.
     """
@@ -633,7 +627,8 @@ def audit(plan: dict, client: Client, *, project_id: str) -> tuple[list[str], li
     seen = {row[0] for row in response.json()["results"]}
     builtin = {n for n, e in plan["events"].items() if e.get("builtin") is True}
     planned = set(plan["events"]) - builtin
-    unplanned = sorted(n for n in seen if not n.startswith("$") and n not in plan["events"])
+    known = plan["events"].keys() | plan.get("retired", {}).keys()
+    unplanned = sorted(n for n in seen if not n.startswith("$") and n not in known)
     unseen = sorted(planned - seen)
     return unplanned, unseen
 

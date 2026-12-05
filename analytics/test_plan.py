@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -143,6 +144,13 @@ def test_allows_a_ui_element_word_in_a_stored_enum(tmp_path):
     [
         (lambda p: p["retired"].update(tune_created="tune_made"), "never reused"),
         (lambda p: p["retired"].update({"source=tune": "list"}), "never reused"),
+        (
+            lambda p: (
+                _rename_enum_keeping_values(p),
+                p["retired"].update({"source=catalog": "tune"}),
+            ),
+            "never reused",
+        ),
         (lambda p: p["retired"].update({"Bad Key": "x"}), "event.property"),
         (lambda p: p["retired"].update(tune_removed=""), "replaced it"),
         (lambda p: p.update(stored_enums=["nope"]), "unknown enum"),
@@ -181,11 +189,14 @@ def _rename_enum_keeping_values(p: dict) -> None:
             lambda p: p["events"]["tune_created"]["properties"].pop("tune_id"),
             "tune_created.tune_id",
         ),
+        (lambda p: p["retired"].pop("tune_added"), "retired tune_added"),
         (_rename_enum_keeping_values, None),
         (
             lambda p: (
                 p["enums"]["source"].remove("tune"),
-                p["retired"].update({"source=tune": "x"}),
+                p["retired"].update(
+                    {"source=tune": "x", "product=tune": "x", "setting_audio_quality=tune": "x"}
+                ),
             ),
             None,
         ),
@@ -206,7 +217,7 @@ def _rename_enum_keeping_values(p: dict) -> None:
     ],
 )
 def test_a_dropped_name_needs_a_retired_entry(edit, expected):
-    found = unretired_removals(BASE, _changed(edit))
+    found = unretired_removals(base=BASE, current=_changed(edit))
     if expected is None:
         assert found == []
     else:
@@ -235,8 +246,11 @@ def _shipped_plan() -> dict | None:
 def test_every_shipped_name_is_kept_or_retired():
     shipped = _shipped_plan()
     if shipped is None:
-        pytest.skip("no main branch to compare with; CI checks out its history")
-    assert unretired_removals(shipped, json.loads(PLAN.read_text())) == []
+        # CI checks out main's history, so a miss there means the guard would never run.
+        if os.environ.get("CI") == "true":
+            pytest.fail("no main branch to compare with; the checkout needs fetch-depth: 0")
+        pytest.skip("no main branch to compare with")
+    assert unretired_removals(base=shipped, current=json.loads(PLAN.read_text())) == []
 
 
 def test_allows_a_builtin_event_with_any_name(tmp_path):
@@ -665,9 +679,10 @@ def test_sync_skips_builtin_events():
 
 
 def test_audit_reports_unplanned_and_unseen_events():
-    fake = FakePostHog(seen=["tune_created", "rogue_event", "$pageview"])
+    fake = FakePostHog(seen=["tune_created", "rogue_event", "tune_added", "$pageview"])
     plan = sync_plan()
     plan["events"].pop("$pageview")
+    plan["retired"] = {"tune_added": "tune_created"}
 
     unplanned, unseen = audit(plan, client_for(fake), project_id=PROJECT)
 

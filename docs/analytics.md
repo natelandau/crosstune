@@ -39,8 +39,10 @@ two audiences.
   chart and funnel splits at the rename. A renamed label, or a renamed
   Swift or TypeScript case, keeps its analytics string. A value that no
   longer fits: add a value, stop sending the old one, and list the old
-  one in `retired` with what replaced it. `just analytics::test` fails
-  when a name on `main` is gone and not in `retired`, and `check` fails
+  one in `retired` with what replaced it, keyed `event`,
+  `event.property`, or `property=value`. Never remove a `retired`
+  entry. `just analytics::test` fails when a name on `main` is gone and
+  not in `retired`, or a `retired` entry on `main` is gone. `check` fails
   when a retired name is sent again.
 - **One event per object and action.** Write `tune_deleted` and
   `list_deleted`, never `item_deleted`. `setting_changed` is the one
