@@ -1618,7 +1618,8 @@ extension AccountSession {
     func returnToDeviceCatalog(from userID: String) async throws {
         let account = store?.userID == userID ? store : nil
         let sync = account == nil ? nil : sync
-        var keepsFolder = false
+        // A folder with no open store cannot be checked for unsent work, so it stays.
+        var keepsFolder = account == nil
         // Registered as the sign-out under way, so the account's store stays open until the lock.
         let task = Task {
             // Stopped, no trigger can start a sync against the folder being deleted.
