@@ -225,10 +225,11 @@ enum StatsTarget: Hashable {
     case tune(String)
     case recording(String)
 
-    /// Opens recording `id`'s page where the shell shows recordings, reported as asked for from
-    /// the stats page.
-    @MainActor static func openRecording(_ id: String, with open: RecordingPageOpener) {
-        open(id, source: .stats)
+    /// The action that opens this recording's page where the shell shows recordings, reported as
+    /// asked for from the stats page. Nil for a tune, and outside the shell, where `open` is nil.
+    @MainActor func recordingOpen(with open: RecordingPageOpener?) -> (@MainActor () -> Void)? {
+        guard case .recording(let id) = self, let open else { return nil }
+        return { open(id, source: .stats) }
     }
 }
 
@@ -263,10 +264,10 @@ struct StatsOpenLink<Label: View>: View {
                 label
             }
             .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.pressedOpacity))
-        case .recording(let id):
-            if let openRecordingPage {
+        case .recording:
+            if let openRecording = target.recordingOpen(with: openRecordingPage) {
                 Button {
-                    StatsTarget.openRecording(id, with: openRecordingPage)
+                    openRecording()
                 } label: {
                     label
                 }

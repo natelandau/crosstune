@@ -599,14 +599,19 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsLink.keyMode(key: "D", mode: "major") == [.key: "D", .mode: "major"])
     }
 
-    @Test func aRecordingOpenedFromStatsReportsTheStatsSource() {
+    @Test func aRecordingOpenedFromStatsReportsTheStatsSource() throws {
         let place = ShellPlace()
         let player = PlayerModel(audio: FakeAudio())
+        let opener = RecordingPageOpener.shell(place, player: player)
 
-        StatsTarget.openRecording("r1", with: .shell(place, player: player))
+        let open = try #require(StatsTarget.recording("r1").recordingOpen(with: opener))
+        open()
 
         #expect(place.takeUnreportedOpen(of: "r1")?.source == .stats)
         #expect(player.pageSource == .stats)
+        // A tune opens another way, and outside the shell, as in the Mac Settings window, nothing opens.
+        #expect(StatsTarget.tune("t1").recordingOpen(with: opener) == nil)
+        #expect(StatsTarget.recording("r1").recordingOpen(with: nil) == nil)
     }
 
     @Test func aCatalogTapLandsBeforeTheCatalogLoads() async throws {

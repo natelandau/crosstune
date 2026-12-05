@@ -860,6 +860,16 @@ struct ShellPlaceTests {
         #expect(place.settingsPath == NavigationPath([SettingsPage.stats]))
     }
 
+    /// With no sheet up, a page open keeps the restored Settings tab for a later wider window.
+    @Test func openingWithTheSheetDownKeepsARestoredSettingsTab() {
+        let place = ShellPlace()
+        place.restore(tab: .settings, compact: true)
+
+        place.openRecordingPageInTabs("r1")
+
+        #expect(place.tabToSave(saved: .settings) == .settings)
+    }
+
     @Test func showSettingsPresentsTheRoot() {
         let place = ShellPlace()
         place.isCompact = true

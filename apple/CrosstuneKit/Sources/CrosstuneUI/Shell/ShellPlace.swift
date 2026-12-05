@@ -150,8 +150,9 @@ final class ShellPlace {
 
     /// Closes the compact window's Settings sheet, as for a page asked for from stats, which would
     /// otherwise open unseen under it. The sheet keeps its pages, so it reopens where it was left.
+    /// Does nothing with no sheet up, which keeps a restored Settings tab saved as the scene's.
     private func closeSettingsSheet() {
-        settingsSheetChanged(shown: false)
+        if settingsSheetShown { settingsSheetChanged(shown: false) }
     }
 
     /// Whether a tab's screen opens tunes: the catalog, the recordings, and an open list.
