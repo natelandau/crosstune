@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneRecordingActivity
 import Foundation
 import SwiftUI
 
@@ -77,7 +78,8 @@ struct HighlightContent: Identifiable {
             self.init(
                 id: "longest_recording:\(recordingID)", systemImage: "mic.fill", color: .recordings,
                 label: StatsCopy.longestRecordingLabel,
-                value: StatsCopy.formatRecordingLength(lengthMs), detail: view.recordingTitles[recordingID] ?? nil,
+                value: RecordingActivityText.duration(of: Int64(lengthMs)),
+                detail: view.recordingTitles[recordingID] ?? nil,
                 action: .open(.recording(recordingID)))
         case .mostRecorded(let tuneID, let count):
             self.init(

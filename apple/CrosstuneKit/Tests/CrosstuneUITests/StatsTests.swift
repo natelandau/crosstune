@@ -434,8 +434,6 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
 
     // Literal on purpose: these pin the words to web/src/features/stats/copy.ts.
     @Test func periodCardWordsReadAsTheWebsDo() {
-        #expect(StatsCopy.formatRecordingLength(754_000) == "12:34")
-        #expect(StatsCopy.formatRecordingLength(3_723_000) == "1:02:03")
         #expect(StatsCopy.hourLabel(0) == "12 am")
         #expect(StatsCopy.hourLabel(12) == "12 pm")
         #expect(StatsCopy.hourLabel(15) == "3 pm")
@@ -495,7 +493,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
 
     @Test func statsColorsMatchTheWebAndContrastWithEverySurface() {
         let web: [Palette.StatsColor: (light: String, dark: String)] = [
-            .tunesAdded: ("#cf5f2c", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
+            .tunesAdded: ("#c95a29", "#f08a5d"), .tunesLearned: ("#248a3d", "#30d158"),
             .recordings: ("#c43d6e", "#f07aa0"), .timePlaying: ("#5856d6", "#a09ef7"),
             .people: ("#0e7c86", "#4cc9d3"), .places: ("#8e44ad", "#c995e6"),
         ]

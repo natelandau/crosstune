@@ -62,7 +62,7 @@ package enum Primitive {
 
     /// The stats measures' mark colors in each appearance. Tunes learned draws in the known
     /// status role's color instead.
-    package static let statsTunesAddedLight: UInt32 = 0xcf5f2c
+    package static let statsTunesAddedLight: UInt32 = 0xc95a29
     package static let statsTunesAddedDark: UInt32 = 0xf08a5d
     package static let statsRecordingsLight: UInt32 = 0xc43d6e
     package static let statsRecordingsDark: UInt32 = 0xf07aa0
