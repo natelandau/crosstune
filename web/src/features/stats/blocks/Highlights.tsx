@@ -5,6 +5,7 @@ import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
 import { localDate } from '../calendar'
 import {
+  activityDayParts,
   addedMonthLine,
   countRecordings,
   dayLabel,
@@ -15,13 +16,12 @@ import {
   playingRecordingsPart,
   rarityLine,
   recordedTotal,
-  recordingsMadePart,
   SUMMARY_SEPARATOR,
-  tunesAddedPart,
 } from '../copy'
 import { equivalenceText } from '../equivalences'
+import { emptyActivityDay } from '../periodStats'
 import { STATS_TINT_VALUES } from '../measures'
-import type { Highlight, OnThisDay, StatsInput } from '../types'
+import type { Highlight, OnThisDay, StatsInput, StatsTune } from '../types'
 import { PressableRow } from '../../../ui/PressableRow'
 import { IconSquare } from './IconSquare'
 
@@ -31,7 +31,8 @@ const RECORDING_KINDS: readonly OnThisDay['kind'][] = ['first_recording', 'recor
 export interface HighlightSources {
   input: StatsInput
   today: string
-  tuneTitles: ReadonlyMap<string, string>
+  /** Every tune, deleted ones included, for the cards that name a tune. */
+  tunesById: ReadonlyMap<string, StatsTune>
   /** What a recording is called: its tune's title, else its label, else null. */
   recordingTitles: ReadonlyMap<string, string | null>
 }
@@ -73,14 +74,16 @@ function cardOf(
   onSelectBusiestDay: (date: string) => void,
   openRecording: OpenRecordingPage | null,
 ): Card {
-  const { input, tuneTitles, recordingTitles } = sources
+  const { input, tunesById, recordingTitles } = sources
+  const titleOf = (tuneId: string) => tunesById.get(tuneId)?.title ?? null
   switch (highlight.kind) {
     case 'busiest_day': {
       // A day with no time playing reads as what else happened on it.
-      const parts = [
-        highlight.recordings > 0 ? recordingsMadePart(highlight.recordings) : null,
-        highlight.tunes_added > 0 ? tunesAddedPart(highlight.tunes_added) : null,
-      ].filter((part) => part !== null)
+      const parts = activityDayParts({
+        ...emptyActivityDay(highlight.date),
+        recordings: highlight.recordings,
+        tunes_added: highlight.tunes_added,
+      })
       return {
         icon: CalendarDays,
         color: 'time_playing',
@@ -109,7 +112,7 @@ function cardOf(
         icon: Music,
         color: 'tunes_added',
         label: HIGHLIGHT_LABELS.most_recorded,
-        value: tuneTitles.get(highlight.tune_id) ?? null,
+        value: titleOf(highlight.tune_id),
         detail: countRecordings(highlight.count),
         action: { to: statsTunePath(highlight.tune_id) },
       }
@@ -123,7 +126,7 @@ function cardOf(
         detail: equivalence
           ? equivalenceText(
               equivalence,
-              equivalence.tune_id ? tuneTitles.get(equivalence.tune_id) : undefined,
+              equivalence.tune_id ? tunesById.get(equivalence.tune_id)?.title : undefined,
             )
           : null,
         action: undefined,
@@ -136,7 +139,7 @@ function cardOf(
         icon: Star,
         color: 'tunes_learned',
         label: rarityLine(rarity),
-        value: tuneTitles.get(rarity.tune_id) ?? null,
+        value: titleOf(rarity.tune_id),
         detail: added ? addedMonthLine(added) : null,
         action: { to: statsTunePath(rarity.tune_id) },
       }
@@ -144,9 +147,7 @@ function cardOf(
     case 'on_this_day': {
       const { line } = highlight
       const isRecording = RECORDING_KINDS.includes(line.kind)
-      const title = isRecording
-        ? (recordingTitles.get(line.id) ?? null)
-        : (tuneTitles.get(line.id) ?? null)
+      const title = isRecording ? (recordingTitles.get(line.id) ?? null) : titleOf(line.id)
       return {
         icon: History,
         color: 'people',
@@ -244,9 +245,12 @@ export function Highlights({
         {HIGHLIGHTS_HEADER}
       </h2>
       {/* The vertical padding keeps a card's focus ring clear of the scroll box's clip. */}
-      <ul className="-mx-4 -my-1 flex snap-x gap-2.5 overflow-x-auto px-4 py-1 @xl:mx-0 @xl:grid @xl:auto-cols-fr @xl:grid-flow-col @xl:overflow-visible @xl:px-0">
+      <ul className="@stats-columns:mx-0 @stats-columns:grid @stats-columns:auto-cols-fr @stats-columns:grid-flow-col @stats-columns:overflow-visible @stats-columns:px-0 -mx-4 -my-1 flex snap-x gap-2.5 overflow-x-auto px-4 py-1">
         {highlights.map((highlight, index) => (
-          <li key={`${highlight.kind}:${index}`} className="w-56 shrink-0 snap-start @xl:w-auto">
+          <li
+            key={`${highlight.kind}:${index}`}
+            className="@stats-columns:w-auto w-56 shrink-0 snap-start"
+          >
             <HighlightCard card={cardOf(highlight, sources, onSelectBusiestDay, openRecording)} />
           </li>
         ))}

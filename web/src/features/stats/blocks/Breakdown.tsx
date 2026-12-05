@@ -6,7 +6,15 @@ import { KeyPill } from '../../../ui/KeyPill'
 import { PressableRow } from '../../../ui/PressableRow'
 import { keyColor, pitchClass } from '../../../ui/keyColor'
 import { breakdownGroups, valueFilter } from '../breakdowns'
-import { KEYS_HEADER, keysHeadline, SHOW_ALL, SHOW_LESS, TODAY, valueLabel } from '../copy'
+import {
+  formatCount,
+  KEYS_HEADER,
+  keysHeadline,
+  SHOW_ALL,
+  SHOW_LESS,
+  TODAY,
+  valueLabel,
+} from '../copy'
 import { keyRanking } from '../keyRanking'
 import type { Breakdowns as BreakdownsData, KeyRow } from '../types'
 import { keyModeLabel } from '../../tune/keyMode'
@@ -149,7 +157,7 @@ function Breakdown({
             key={id}
             mark={mark}
             name={name}
-            value={count.toLocaleString('en-US')}
+            value={formatCount(count)}
             fraction={count / top}
             barColor={barColor}
             action={onOpen && { onPress: onOpen }}

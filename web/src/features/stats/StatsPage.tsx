@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useRef } from 'react'
 import { CATALOG_HEADER, STATS_TITLE } from './copy'
 import { periodKey } from './period'
 import { useStatsScreen } from './useStatsScreen'
@@ -48,10 +48,6 @@ export function StatsPage({ now }: { now?: Date }) {
     openCatalog: () => root('catalog'),
     now: now ?? fixedNow,
   })
-  const tunesById = useMemo(
-    () => new Map((view?.input.tunes ?? []).map((tune) => [tune.id, tune])),
-    [view?.input.tunes],
-  )
   const titleRef = useRef<HTMLHeadingElement>(null)
   usePaneTitleLine(titleRef)
   const filter = (patch: Parameters<typeof filterCatalog>[0], header: string) => {
@@ -98,13 +94,13 @@ export function StatsPage({ now }: { now?: Date }) {
                 sources={{
                   input: view.input,
                   today: view.today,
-                  tuneTitles: view.tuneTitles,
+                  tunesById: view.tunesById,
                   recordingTitles: view.recordingTitles,
                 }}
                 onSelectBusiestDay={selectBusiestDay}
               />
             )}
-            <div className="grid gap-4 @xl:grid-cols-2">
+            <div className="@stats-columns:grid-cols-2 grid gap-4">
               {periodStats.activity.visible && (
                 <Activity
                   activity={periodStats.activity}
@@ -122,7 +118,7 @@ export function StatsPage({ now }: { now?: Date }) {
                 />
               )}
               {periodStats.most_played.length > 0 && (
-                <MostPlayed tunes={periodStats.most_played} tunesById={tunesById} />
+                <MostPlayed tunes={periodStats.most_played} tunesById={view.tunesById} />
               )}
               <Catalog
                 counts={view.stats.counts}

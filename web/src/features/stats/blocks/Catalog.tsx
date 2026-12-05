@@ -5,17 +5,19 @@ import { STATUS_LABELS } from '../../../constants'
 import { ErrorLine } from '../../../ui/ErrorLine'
 import { PressableRow } from '../../../ui/PressableRow'
 import { StatusGlyph } from '../../../ui/StatusGlyph'
-import { CATALOG_HEADER, catalogCountsLine, TODAY, TUNES_LABEL, valueLabel } from '../copy'
+import { STATUS_COLORS } from '../../../ui/statusColors'
+import {
+  CATALOG_HEADER,
+  catalogCountsLine,
+  formatCount,
+  TODAY,
+  TUNES_LABEL,
+  valueLabel,
+} from '../copy'
 import type { Counts } from '../types'
 import { useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
 import { AnimatedNumber } from './AnimatedNumber'
 import { StatsCard } from './StatsCard'
-
-const RING_COLORS: Record<TuneStatus, string> = {
-  known: 'var(--status-known)',
-  learning: 'var(--status-learning)',
-  want_to_learn: 'var(--status-unknown)',
-}
 
 const SIZE = 128
 const STROKE = 14
@@ -37,8 +39,6 @@ function ringArcs(lengths: readonly number[], gap: number) {
     return arc
   })
 }
-
-const formatCount = (count: number) => count.toLocaleString('en-US')
 
 /**
  * The ring of the three statuses with the total in its center. It sweeps clockwise from the top
@@ -80,7 +80,7 @@ function StatusRing({ byStatus, total }: { byStatus: Record<TuneStatus, number>;
                 cy={SIZE / 2}
                 r={RADIUS}
                 fill="none"
-                stroke={RING_COLORS[status]}
+                stroke={STATUS_COLORS[status]}
                 strokeWidth={STROKE}
                 strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}
                 strokeDashoffset={-start}
@@ -112,27 +112,22 @@ export function Catalog({
   onStatus: (status: TuneStatus) => void
   error: string | null
 }) {
-  const byStatus: Record<TuneStatus, number> = {
-    known: counts.known,
-    learning: counts.learning,
-    want_to_learn: counts.want_to_learn,
-  }
   const line = catalogCountsLine(counts)
   return (
     <StatsCard icon={Library} color="tunes_learned" title={CATALOG_HEADER} secondary={TODAY}>
       <div className="flex flex-wrap items-center gap-6">
-        <StatusRing byStatus={byStatus} total={counts.tunes} />
+        <StatusRing byStatus={counts} total={counts.tunes} />
         <ul className="flex min-w-0 flex-1 flex-col">
           {STATUSES.map((status) => (
             <li key={status}>
               <PressableRow
                 variant="plain"
-                aria-label={valueLabel(STATUS_LABELS[status], byStatus[status])}
+                aria-label={valueLabel(STATUS_LABELS[status], counts[status])}
                 onPress={() => onStatus(status)}
                 className="flex min-h-(--size-row) w-full items-center justify-between gap-2 px-2"
               >
                 <StatusGlyph status={status} labelled />
-                <span className="t-body t-num">{byStatus[status].toLocaleString('en-US')}</span>
+                <span className="t-body t-num">{formatCount(counts[status])}</span>
               </PressableRow>
             </li>
           ))}

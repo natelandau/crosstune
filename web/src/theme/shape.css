@@ -36,6 +36,8 @@
   --dur-fade: 250ms;
   /* A stroke or a flood that reads as drawn, slower than a move. */
   --dur-draw: 700ms;
+  /* A stats chart drawing in, and moving to new values. */
+  --dur-chart-draw: 700ms;
   /* A button's done check drawing its stroke. */
   --dur-check: 300ms;
   /* One turn of a working spinner, which reduced motion keeps. */
@@ -48,6 +50,12 @@
 @theme {
   --container-page: 680px;
   --container-page-wide: 1080px;
+}
+
+/* The width of the stats page at which its cards and tiles move into columns, as
+   `@stats-columns:`. */
+@theme {
+  --container-stats-columns: 36rem;
 }
 
 /* The tune page's attributes column, its hairline included: narrowest, widest, and the width
@@ -103,6 +111,7 @@ html[data-density='pointer'] {
     --dur-base: 0.01ms;
     --dur-long: 0.01ms;
     --dur-draw: 0.01ms;
+    --dur-chart-draw: 0.01ms;
     --dur-check: 0.01ms;
   }
 

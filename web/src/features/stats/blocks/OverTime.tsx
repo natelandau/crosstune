@@ -28,6 +28,7 @@ import {
 import { periodKey } from '../period'
 import type { Measure, PeriodStats, SeriesPoint, StatsOverview } from '../types'
 import { Capsule } from '../../../ui/Capsule'
+import { useResetOnChange } from '../../../ui/useResetOnChange'
 import { DRAW_TRANSITION_CSS, useCardDrawIn, useFadeOnChange, useTweenedValues } from '../useDrawIn'
 import { rowSteps, useGridCursor, useGridPointer } from '../../../ui/useGridCursor'
 import { AnimatedNumber } from './AnimatedNumber'
@@ -81,11 +82,7 @@ export function OverTime({
   const [selected, setSelected] = useState<string | null>(null)
   // A new measure, from a tile or a chip, or a new period starts with no selection.
   const measureAndPeriod = `${measure} ${periodKey(stats.period)}`
-  const [shownMeasureAndPeriod, setShownMeasureAndPeriod] = useState(measureAndPeriod)
-  if (shownMeasureAndPeriod !== measureAndPeriod) {
-    setShownMeasureAndPeriod(measureAndPeriod)
-    setSelected(null)
-  }
+  useResetOnChange(measureAndPeriod, () => setSelected(null))
   const color = STATS_COLOR_VALUES[measure]
   const slots: Slot[] = stats.series.map((point, index) => ({
     point,

@@ -2,13 +2,13 @@ import { useId, useRef } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Chart blocks
 import { ToggleButton as AriaToggleButton } from 'react-aria-components'
 import {
+  allTimeSince,
   changeLine,
   FIRST_YEAR,
   MEASURE_LABELS,
   measureValue,
   NOT_RECORDED_VALUE,
   notRecordedBefore,
-  sinceLabel,
 } from '../copy'
 import { monotonePath } from '../sparkline'
 import { MEASURE_ICONS, measureTotal, shownMeasures, STATS_COLOR_VALUES } from '../measures'
@@ -46,7 +46,7 @@ function tileText(
     return { total, note: null }
   }
   if (stats.period.kind === 'all_time') {
-    return { total, note: sinceLabel(overview.first_month ?? today.slice(0, 7)) }
+    return { total, note: allTimeSince(overview.first_month, today) }
   }
   const previous = stats.previous ? measureTotal(stats.previous, measure) : null
   return {
@@ -78,7 +78,7 @@ export function StatTiles({
   const listRef = useRef<HTMLUListElement>(null)
   const drawIn = useDrawIn(listRef)
   return (
-    <ul ref={listRef} className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
+    <ul ref={listRef} className="@stats-columns:grid-cols-4 grid grid-cols-2 gap-2">
       {shownMeasures(overview.uses_learning).map((tileMeasure) => (
         <li key={tileMeasure} className="min-w-0">
           <Tile

@@ -21,20 +21,25 @@ export const CATALOG_HEADER = 'Catalog'
 export const RECORDED_HEADER = 'Recorded'
 export const MONTHS_HEADER = 'Over time'
 export const ACTIVITY_HEADER = 'Activity'
-export const ON_THIS_DAY_HEADER = 'On this day'
+const ON_THIS_DAY_HEADER = 'On this day'
 
 export const TUNES_LABEL = 'Tunes'
 const LISTS_LABEL = 'Lists'
-export const RECORDINGS_LABEL = 'Recordings'
+const RECORDINGS_LABEL = 'Recordings'
 const LINKS_LABEL = 'Links'
 export const LEARNING_LABEL = STATUS_LABELS.learning
 
-export const TUNES_ADDED_LABEL = 'Tunes added'
+const TUNES_ADDED_LABEL = 'Tunes added'
 /** The period that covers every year with data. */
 export const ALL_TIME = 'All time'
 
+/** A count as every stats line writes it: `1,204`. */
+export function formatCount(n: number): string {
+  return n.toLocaleString('en-US')
+}
+
 function count(n: number, one: string, many: string): string {
-  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+  return `${formatCount(n)} ${n === 1 ? one : many}`
 }
 
 const countTunes = (n: number) => count(n, 'tune', 'tunes')
@@ -77,7 +82,7 @@ export function summaryLine(counts: Parameters<typeof summaryParts>[0]): string 
 }
 
 /** The quiet line under the counts, shown only when some tunes are archived. */
-export function archivedLine(n: number): string {
+function archivedLine(n: number): string {
   return `${count(n, 'archived tune', 'archived tunes')}, not counted above`
 }
 
@@ -104,8 +109,8 @@ export function catalogCountsLine({
   archived: number
 }): string {
   return [
-    lists > 0 ? `${LISTS_LABEL} ${lists.toLocaleString('en-US')}` : null,
-    links > 0 ? `${LINKS_LABEL} ${links.toLocaleString('en-US')}` : null,
+    lists > 0 ? `${LISTS_LABEL} ${formatCount(lists)}` : null,
+    links > 0 ? `${LINKS_LABEL} ${formatCount(links)}` : null,
     scans > 0 ? scansLine(scans, scan_tunes) : null,
     archived > 0 ? archivedLine(archived) : null,
   ]
@@ -276,9 +281,24 @@ const MONTH_LONG = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
+/** `YYYY-MM` as `August 2024`. */
+function longMonthLabel(month: string): string {
+  return MONTH_LONG.format(new Date(`${month}-01T00:00:00Z`))
+}
+
+/** All time's first `YYYY-MM`: the oldest item's `firstMonth`, or `today`'s with no data. */
+function allTimeMonth(firstMonth: string | null, today: string): string {
+  return firstMonth ?? today.slice(0, 7)
+}
+
 /** All time's header label and scope: `Since August 2024`, from the `YYYY-MM` of the oldest item. */
 export function sinceLabel(month: string): string {
-  return `Since ${MONTH_LONG.format(new Date(`${month}-01T00:00:00Z`))}`
+  return `Since ${longMonthLabel(month)}`
+}
+
+/** All time's label, its tiles' note, and its summary lead: `Since August 2024`. */
+export function allTimeSince(firstMonth: string | null, today: string): string {
+  return sinceLabel(allTimeMonth(firstMonth, today))
 }
 
 /**
@@ -290,15 +310,14 @@ export function periodHeaderLabel(
   today: string,
   firstMonth: string | null,
 ): string {
-  if (period.kind === 'all_time') return sinceLabel(firstMonth ?? today.slice(0, 7))
+  if (period.kind === 'all_time') return allTimeSince(firstMonth, today)
   return period.year === yearOf(today) ? CURRENT_YEAR_RANGE : PAST_YEAR_RANGE
 }
 
 /** The scope a unit line ends with: `in 2026`, or `since August 2024` for All time. */
 export function periodScope(period: Period, firstMonth: string | null, today: string): string {
   if (period.kind === 'year') return `in ${period.year}`
-  const since = sinceLabel(firstMonth ?? today.slice(0, 7))
-  return since.charAt(0).toLowerCase() + since.slice(1)
+  return `since ${longMonthLabel(allTimeMonth(firstMonth, today))}`
 }
 
 /** The period header's arrows, named for assistive technology and the pointer tooltip. */
@@ -307,7 +326,7 @@ export const NEXT_YEAR = 'Next year'
 
 /** The summary sentence's lead: `In 2026`, or `Since August 2024` for All time. */
 export function summaryLead(period: Period, firstMonth: string | null, today: string): string {
-  return capitalize(periodScope(period, firstMonth, today))
+  return period.kind === 'year' ? `In ${period.year}` : allTimeSince(firstMonth, today)
 }
 
 /**
@@ -348,7 +367,7 @@ export function measureUnitLine(measure: Measure, n: number, scope: string): str
 
 /** A measure's value as a tile or headline shows it; time playing is in ms. */
 export function measureValue(measure: Measure, value: number): string {
-  return measure === 'time_playing' ? formatTimePlaying(value) : value.toLocaleString('en-US')
+  return measure === 'time_playing' ? formatTimePlaying(value) : formatCount(value)
 }
 
 /**
@@ -435,7 +454,7 @@ export function summarySentence({
   const madePart = `made ${countRecordings(recordings)}`
   return learned === null
     ? `${lead} you ${addedPart} and ${madePart}.`
-    : `${lead} you ${addedPart}, learned ${learned.toLocaleString('en-US')}, and ${madePart}.`
+    : `${lead} you ${addedPart}, learned ${formatCount(learned)}, and ${madePart}.`
 }
 
 /** The Recorded highlight's value: `9 h 12 m recorded`. */

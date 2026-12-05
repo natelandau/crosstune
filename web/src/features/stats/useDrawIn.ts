@@ -5,10 +5,10 @@ import { DURATION, EASE, EASE_CSS } from '../../theme/motion'
 import { useLatest } from '../../ui/useLatest'
 
 /** The one transition of every stats chart. */
-export const DRAW_TRANSITION = { duration: DURATION.draw, ease: EASE } as const
+export const DRAW_TRANSITION = { duration: DURATION.chartDraw, ease: EASE } as const
 
 /** The same transition as a CSS value, for a color that changes with a chart's bars. */
-export const DRAW_TRANSITION_CSS = `var(--dur-draw) ${EASE_CSS}`
+export const DRAW_TRANSITION_CSS = `var(--dur-chart-draw) ${EASE_CSS}`
 
 function useReducedMotion(): boolean {
   return useReducedMotionConfig() ?? false

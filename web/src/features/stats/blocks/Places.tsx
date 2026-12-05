@@ -5,6 +5,7 @@ import type { MapKit, MapKitMap } from '../../../platform/mapkit'
 import { MapMessage, useStillMap } from '../../../ui/LocationMap'
 import {
   countRecordings,
+  formatCount,
   PLACES_HEADER,
   PLACES_LINE,
   placesHeadline,
@@ -57,7 +58,7 @@ function pinElement(place: RecordingPlace, size: number, onSelect: () => void): 
   button.className = 'rounded-full transition-shadow'
   Object.assign(button.style, { width: `${size}px`, height: `${size}px` })
   const face = document.createElement('span')
-  face.textContent = place.count.toLocaleString('en-US')
+  face.textContent = formatCount(place.count)
   face.className =
     't-caption t-num flex size-full items-center justify-center rounded-full font-semibold'
   Object.assign(face.style, { background: 'var(--stats-places)', color: 'var(--surface)' })

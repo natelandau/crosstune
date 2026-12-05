@@ -9,7 +9,7 @@ import { useSyncEngine } from '../../sync/SyncProvider'
 import { localTimeZone } from '../../text/localDate'
 import { localDate } from './calendar'
 import { computeStats } from './computeStats'
-import type { Stats, StatsInput } from './types'
+import type { Stats, StatsInput, StatsTune } from './types'
 
 export interface StatsView {
   stats: Stats
@@ -17,8 +17,8 @@ export interface StatsView {
   input: StatsInput
   /** The local date the stats were computed for, `YYYY-MM-DD`. */
   today: string
-  /** Every tune's title, deleted ones included, for the lines that name a tune. */
-  tuneTitles: ReadonlyMap<string, string>
+  /** Every tune by id, deleted ones included, for the lines that name a tune. */
+  tunesById: ReadonlyMap<string, StatsTune>
   /** What a recording line calls a recording: its tune's title, else its label, else null. */
   recordingTitles: ReadonlyMap<string, string | null>
 }
@@ -122,15 +122,15 @@ export function useStats(
       places: rows.places,
     }
     const stats = computeStats(input)
-    const tuneTitles = new Map(rows.tunes.map((tune) => [tune.id, tune.title]))
+    const tunesById = new Map(rows.tunes.map((tune) => [tune.id, tune]))
     const recordingTitles = new Map(
       rows.recordings.map((recording) => [
         recording.id,
-        (recording.tune_id ? tuneTitles.get(recording.tune_id) : undefined) ??
+        (recording.tune_id ? tunesById.get(recording.tune_id)?.title : undefined) ??
           recording.label ??
           null,
       ]),
     )
-    return { stats, input, today, tuneTitles, recordingTitles }
+    return { stats, input, today, tunesById, recordingTitles }
   }, [rows, today, timeZone])
 }
