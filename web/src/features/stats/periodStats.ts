@@ -31,6 +31,8 @@ interface DatedItems {
   tunesLearned: string[]
   recordings: string[]
   timePlaying: TimedEntry[]
+  /** Every play event and practice session, link plays included: when tracking started. */
+  trackedEvents: string[]
 }
 
 function datedItems(input: StatsInput): DatedItems {
@@ -53,6 +55,9 @@ function datedItems(input: StatsInput): DatedItems {
         ms: session.duration_ms,
       })),
     ],
+    trackedEvents: [...input.play_events, ...input.practice_sessions].map((event) =>
+      localDate(event.started_at, zone),
+    ),
   }
 }
 
@@ -93,7 +98,7 @@ function overviewFrom(input: StatsInput, items: DatedItems): StatsOverview {
   return {
     years: [...years].sort((a, b) => a - b),
     first_month: earliestDate(dates)?.slice(0, 7) ?? null,
-    tracking_start: earliestDate(playingDates),
+    tracking_start: earliestDate(items.trackedEvents),
     uses_learning: usesLearning(input),
   }
 }
@@ -110,11 +115,9 @@ function previousValues(
   today: string,
 ): PreviousValues {
   const previousYear = year - 1
-  // Time playing here is null only by the year rule below, never because the span ends
-  // before tracking started.
-  const values = measureValues(items, previousSpan(year, today), null)
-  const catalogKnown = previousYear >= overview.years[0]!
   const { tracking_start: trackingStart } = overview
+  const values = measureValues(items, previousSpan(year, today), trackingStart)
+  const catalogKnown = previousYear >= overview.years[0]!
   const playingKnown = trackingStart !== null && Number(trackingStart.slice(0, 4)) <= previousYear
   return {
     tunes_added: catalogKnown ? values.tunes_added : null,

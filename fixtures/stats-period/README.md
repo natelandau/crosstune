@@ -25,10 +25,11 @@ Rules the cases pin where the spec leaves a choice:
   year. `first_month` is the month of the oldest of those items, or null
   with none.
 - Time playing counts play events with a `recording_id`, plus practice
-  sessions. A play event with a `link_id`, or with no recording, counts
-  nowhere: not in a total, a year, `first_month`, or `tracking_start`.
-- `tracking_start` is the local date of the oldest counted play event or
-  practice session, or null with none.
+  sessions. A play event with a `link_id`, or with no recording, adds no
+  time and makes no year and no `first_month`.
+- `tracking_start` is the local date of the oldest play event of any
+  kind, link plays included, or practice session, or null with none.
+  Every kind of event started to record on the same day.
 - A year runs from January 1 to December 31, and the year of `today` ends
   today. All time runs from the first day of `first_month` to today. With
   no data, All time is today alone.
@@ -50,8 +51,9 @@ Rules the cases pin where the spec leaves a choice:
   February 28.
 - A `previous` catalog value (tunes added, tunes learned, recordings) is
   null when the year before comes before the first year. Its time playing
-  is null when `tracking_start` is null or falls in a later year than the
-  year before.
+  is null when `tracking_start` is null, falls in a later year than the
+  year before, or comes after the previous span ends. A previous span
+  that holds `tracking_start` counts from that day.
 - A year's `series` has one point per month, labeled `YYYY-MM`, from
   January through the period's last month. All time has one point per
   month when it covers 36 months or fewer, else one point per year,
