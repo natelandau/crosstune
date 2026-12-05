@@ -9,7 +9,23 @@ import { DEFAULT_FILTERS, FACET_LABELS, META_CATALOG_FILTERS } from '../catalog/
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
 import {
   ACTIVITY_HEADER,
+  ALL_TIME,
   CATALOG_HEADER,
+  CURRENT_YEAR_RANGE,
+  MEASURE_LABELS,
+  measureLine,
+  measureValue,
+  MONTHS_HEADER,
+  NOT_RECORDED_VALUE,
+  notRecordedBefore,
+  PAST_YEAR_RANGE,
+  periodScope,
+  PREVIOUS_YEAR,
+  selectedBarLine,
+  seriesScope,
+  sinceLabel,
+  summaryLead,
+  summarySentence,
   dayDetail,
   keyCellLabel,
   keyModeCellLabel,
@@ -24,7 +40,7 @@ import {
 } from './copy'
 import type { Day, Heatmap as HeatmapData } from './types'
 import { openTestDb } from '../../test/db'
-import { tuneRow, userTuneRow } from '../../test/rows'
+import { playEventRow, tuneRow, userTuneRow } from '../../test/rows'
 import { destination } from '../../layout/destinations'
 import { SIDEBAR } from '../../app/Sidebar'
 import { TUNE } from '../tune/tunePageCopy'
@@ -32,6 +48,7 @@ import { renderWithProviders } from '../../test/render'
 import { renderApp } from '../../test/renderApp'
 import { Heatmap } from './blocks/Heatmap'
 import { SETTINGS_CATEGORIES } from '../settings/settingsCopy'
+import { FixedNow } from '../../ui/useNow'
 
 vi.mock('@clerk/react', () => import('../../fixture/clerkStub'))
 
@@ -57,8 +74,24 @@ async function addTune(
 async function mount(path: string, frame = PHONE, seed?: (db: CrosstuneDb) => Promise<unknown>) {
   const db = openTestDb()
   await seed?.(db)
-  const app = await renderApp({ path, db, frame })
+  const app = await renderApp({
+    path,
+    db,
+    frame,
+    wrap: (app) => <FixedNow value={NOW.getTime()}>{app}</FixedNow>,
+  })
   return { ...app, db }
+}
+
+/** The day the stats page opens on, so the current year and its comparisons never drift. */
+const NOW = new Date('2026-10-04T12:00:00.000Z')
+
+/** Adds a known tune added on `createdAt`, an instant. */
+async function addTuneOn(db: CrosstuneDb, id: string, createdAt: string, learnedOn?: string) {
+  await db.tunes.put(tuneRow(id, `Tune ${id}`))
+  await db.user_tunes.put(
+    userTuneRow(`u-${id}`, id, { created_at: createdAt, learned_on: learnedOn ?? null }),
+  )
 }
 
 const counts = () => page.getByRole('region', { name: CATALOG_HEADER })
@@ -228,4 +261,96 @@ it('moves the heatmap’s detail line with the arrow keys, a week across and a d
   await userEvent.keyboard('{ArrowRight}')
   await expect.element(detail(days[12]!)).toBeVisible()
   await expect.element(grid).toHaveFocus()
+})
+
+const overTime = () => page.getByRole('region', { name: MONTHS_HEADER })
+const tile = (label: string) => page.getByRole('button', { name: new RegExp(`^${label} `) })
+const chip = (label: string) => overTime().getByRole('button', { name: label, exact: true })
+
+it('selects a tile’s measure in Over time', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, (db) => addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z'))
+  await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'true')
+  await tile(MEASURE_LABELS.recordings).click()
+  await expect.element(chip(MEASURE_LABELS.recordings)).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(tile(MEASURE_LABELS.recordings)).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(chip(MEASURE_LABELS.tunes_added)).toHaveAttribute('aria-pressed', 'false')
+})
+
+it('shows a selected month against the same month a year before, and clears it on a second press', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    for (let i = 0; i < 7; i++) await addTuneOn(db, `now${i}`, '2026-03-15T12:00:00.000Z')
+    for (let i = 0; i < 4; i++) await addTuneOn(db, `before${i}`, '2025-03-15T12:00:00.000Z')
+  })
+  const readout = overTime().getByRole('status')
+  const total = measureLine('tunes_added', 7, periodScope({ kind: 'year', year: 2026 }, null, ''))
+  await expect.element(readout).toHaveTextContent(total)
+  const march = overTime().getByRole('button', {
+    name: measureLine('tunes_added', 7, seriesScope('2026-03')),
+  })
+  await march.click()
+  await expect
+    .element(readout)
+    .toHaveTextContent(
+      `${measureValue('tunes_added', 7)} ${selectedBarLine('tunes_added', 7, seriesScope('2026-03'), 4, seriesScope('2025-03'))}`,
+    )
+  await expect.element(march).toHaveAttribute('aria-pressed', 'true')
+  await march.click()
+  await expect.element(march).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(readout).toHaveTextContent(total)
+})
+
+it.each([
+  { usesLearning: false, learned: null },
+  { usesLearning: true, learned: 1 },
+])(
+  'shows Tunes learned only to a musician who uses learning: $usesLearning',
+  async ({ usesLearning, learned }) => {
+    await mount(SETTINGS_STATS_PATH, PHONE, (db) =>
+      addTuneOn(db, 't1', '2026-03-15T12:00:00.000Z', usesLearning ? '2026-04-01' : undefined),
+    )
+    const sentence = summarySentence({
+      lead: summaryLead({ kind: 'year', year: 2026 }, '2026-03', '2026-10-04'),
+      added: 1,
+      learned,
+      recordings: 0,
+    })
+    await expect.element(page.getByText(sentence, { exact: true })).toBeVisible()
+    await expect.element(tile(MEASURE_LABELS.tunes_added)).toBeVisible()
+    if (usesLearning) {
+      await expect.element(tile(MEASURE_LABELS.tunes_learned)).toBeVisible()
+      await expect.element(chip(MEASURE_LABELS.tunes_learned)).toBeVisible()
+    } else {
+      await expect.element(tile(MEASURE_LABELS.tunes_learned)).not.toBeInTheDocument()
+      await expect.element(chip(MEASURE_LABELS.tunes_learned)).not.toBeInTheDocument()
+    }
+  },
+)
+
+it('shows a dash for time playing in a year before tracking started', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTuneOn(db, 't1', '2025-05-10T12:00:00.000Z')
+    await db.play_events.put(playEventRow('p1', { started_at: '2026-10-01T12:00:00.000Z' }))
+  })
+  await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
+  await expect
+    .element(
+      page.getByRole('button', {
+        name: `${MEASURE_LABELS.time_playing} ${NOT_RECORDED_VALUE} ${notRecordedBefore('2026-10-01')}`,
+      }),
+    )
+    .toBeVisible()
+})
+
+it('labels the period above the year: the current year, a past year, and All time', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTuneOn(db, 't1', '2024-08-20T12:00:00.000Z')
+    await addTuneOn(db, 't2', '2025-05-10T12:00:00.000Z')
+  })
+  // The header is a region named by its year, or by All time.
+  const header = () => page.getByRole('region', { name: new RegExp(`^(\\d{4}|${ALL_TIME})$`) })
+  await expect.element(header().getByText(CURRENT_YEAR_RANGE, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
+  await expect.element(header().getByText(PAST_YEAR_RANGE, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: ALL_TIME, exact: true }).click()
+  await expect.element(header().getByText(sinceLabel('2024-08'), { exact: true })).toBeVisible()
 })

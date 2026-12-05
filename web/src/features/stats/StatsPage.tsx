@@ -9,7 +9,9 @@ import { useFixedNow } from '../../ui/useNow'
 import { Breakdowns } from './blocks/Breakdown'
 import { Counts } from './blocks/Counts'
 import { Heatmap } from './blocks/Heatmap'
-import { Months } from './blocks/Months'
+import { OverTime } from './blocks/OverTime'
+import { PeriodHeader } from './blocks/PeriodHeader'
+import { StatTiles } from './blocks/StatTiles'
 import { OnThisDay } from './blocks/OnThisDay'
 import { Rarities } from './blocks/Rarities'
 import { Recorded } from './blocks/Recorded'
@@ -17,14 +19,26 @@ import { Recorded } from './blocks/Recorded'
 const SETTINGS = destination('settings')
 
 /**
- * A look back over the catalog, as a document page. Counts and the recorded total always show;
- * every other block shows only when the catalog holds something for it. A value that is a
- * catalog filter opens the catalog's root with only that filter set.
+ * A look back over the catalog, as a document page. The period header, the stat tiles, and Over
+ * time follow the chosen year or All time. Counts and the recorded total always show; every
+ * other block shows only when the catalog holds something for it. A value that is a catalog
+ * filter opens the catalog's root with only that filter set.
  */
 export function StatsPage({ now }: { now?: Date }) {
   const { root } = useDestination()
   const fixedNow = useFixedNow()
-  const { view, filterCatalog, filterError } = useStatsScreen({
+  const {
+    view,
+    overview,
+    period,
+    periodStats,
+    stepYear,
+    toggleAllTime,
+    measure,
+    selectMeasure,
+    filterCatalog,
+    filterError,
+  } = useStatsScreen({
     openCatalog: () => root('catalog'),
     now: now ?? fixedNow,
   })
@@ -40,10 +54,37 @@ export function StatsPage({ now }: { now?: Date }) {
         title={STATS_TITLE}
         leading={<BackLink to={SETTINGS.root} label={SETTINGS.label} />}
       />
-      <article className="max-w-page mx-auto w-full px-4 pt-2 pb-12">
+      <article className="max-w-page @container mx-auto w-full px-4 pt-2 pb-12">
         <h1 ref={titleRef} className="t-page-title pb-6 select-text">
           {STATS_TITLE}
         </h1>
+        {view && overview && periodStats && (
+          <div className="flex flex-col gap-4 pb-8">
+            <PeriodHeader
+              period={period}
+              overview={overview}
+              totals={periodStats.totals}
+              today={view.today}
+              onStepYear={stepYear}
+              onToggleAllTime={toggleAllTime}
+            />
+            <StatTiles
+              stats={periodStats}
+              overview={overview}
+              today={view.today}
+              measure={measure}
+              onSelectMeasure={selectMeasure}
+            />
+            <OverTime
+              key={period.kind === 'all_time' ? period.kind : period.year}
+              stats={periodStats}
+              overview={overview}
+              today={view.today}
+              measure={measure}
+              onSelectMeasure={selectMeasure}
+            />
+          </div>
+        )}
         {view && (
           <>
             <Counts
@@ -56,7 +97,6 @@ export function StatsPage({ now }: { now?: Date }) {
               equivalence={view.stats.equivalence}
               tuneTitles={view.tuneTitles}
             />
-            {view.stats.months.all_time.length > 0 && <Months months={view.stats.months} />}
             {view.stats.heatmap.visible && (
               <Heatmap heatmap={view.stats.heatmap} today={view.today} />
             )}

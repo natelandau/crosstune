@@ -180,11 +180,6 @@ export function monthLabel(month: string): string {
   return MONTH.format(new Date(`${month}-01T00:00:00Z`))
 }
 
-/** One month's bar, as assistive technology reads it. */
-export function monthBarLabel(month: string, n: number): string {
-  return `${monthLabel(month)}: ${n.toLocaleString('en-US')}`
-}
-
 /**
  * A heatmap day's detail, with only the nonzero parts and the year only when it is not
  * `today`'s: "Mar 14 · 12 plays · 2 practice sessions · 3 scans viewed · 3 tunes added".
@@ -350,6 +345,15 @@ export function periodScope(period: Period, firstMonth: string | null, today: st
   return since.charAt(0).toLowerCase() + since.slice(1)
 }
 
+/** The period header's arrows, named for assistive technology and the pointer tooltip. */
+export const PREVIOUS_YEAR = 'Previous year'
+export const NEXT_YEAR = 'Next year'
+
+/** The summary sentence's lead: `In 2026`, or `Since August 2024` for All time. */
+export function summaryLead(period: Period, firstMonth: string | null, today: string): string {
+  return capitalize(periodScope(period, firstMonth, today))
+}
+
 /** The scope of one Over time bar: `in Mar 2026` for a month, `in 2025` for a year. */
 export function seriesScope(label: string): string {
   return `in ${label.length === 4 ? label : monthLabel(label)}`
@@ -381,6 +385,19 @@ export function measureUnitLine(measure: Measure, n: number, scope: string): str
 /** A measure's value as a tile or headline shows it; time playing is in ms. */
 export function measureValue(measure: Measure, value: number): string {
   return measure === 'time_playing' ? formatTimePlaying(value) : value.toLocaleString('en-US')
+}
+
+/**
+ * A value with its unit and scope, as an Over time headline reads and a bar is named:
+ * `7 tunes added in Mar 2026`, `2 h 10 m playing your recordings in 2026`.
+ */
+export function measureLine(measure: Measure, value: number, scope: string): string {
+  return `${measureValue(measure, value)} ${measureUnitLine(measure, value, scope)}`
+}
+
+/** The Over time chart's name for assistive technology: `Tunes added in 2026`. */
+export function overTimeChartLabel(measure: Measure, scope: string): string {
+  return `${MEASURE_LABELS[measure]} ${scope}`
 }
 
 /** The selected bar's line: `tunes added in Mar 2026 · 4 in Mar 2025`. */
