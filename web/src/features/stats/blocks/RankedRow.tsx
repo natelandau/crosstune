@@ -20,6 +20,11 @@ export interface RankedRowProps {
   barColor: string
   /** Makes the row a button or a link, named by `label`. Leave unset for a row that opens nothing. */
   action?: RankedRowAction
+  /**
+   * What assistive technology reads for a row with no action, in place of its visible text,
+   * such as `Irish, 3 tunes` for a row whose value is a bare number.
+   */
+  label?: string
 }
 
 /** The bar's share of the track: 0 to 1, and 0 for a ratio that is not a number, as 0 / 0. */
@@ -32,7 +37,15 @@ function barShare(fraction: number): number {
  * the value. Render each row of Most played, the breakdowns, Played with, and Places with it, as
  * an item of a list, so every ranked section reads the same.
  */
-export function RankedRow({ mark, name, value, fraction, barColor, action }: RankedRowProps) {
+export function RankedRow({
+  mark,
+  name,
+  value,
+  fraction,
+  barColor,
+  action,
+  label,
+}: RankedRowProps) {
   const body = (
     <>
       {mark && <span className="flex shrink-0 items-center">{mark}</span>}
@@ -49,7 +62,17 @@ export function RankedRow({ mark, name, value, fraction, barColor, action }: Ran
     </>
   )
   const layout = 'flex min-h-(--size-row) w-full items-center gap-3 px-2 text-start'
-  if (!action) return <li className={layout}>{body}</li>
+  if (!action && label === undefined) return <li className={layout}>{body}</li>
+  if (!action) {
+    return (
+      <li className={layout}>
+        <span className="sr-only">{label}</span>
+        <span aria-hidden className="contents">
+          {body}
+        </span>
+      </li>
+    )
+  }
   return (
     <li>
       {'to' in action ? (

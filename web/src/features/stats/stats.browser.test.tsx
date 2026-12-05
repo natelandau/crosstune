@@ -70,6 +70,8 @@ import { renderApp } from '../../test/renderApp'
 import { fakeMapKit } from '../../test/fakeMapKit'
 import type { MapKit } from '../../platform/mapkit'
 import { MapKitContext } from '../../platform/useMapKit'
+import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
+import { recordingAnalytics } from '../../usage/testing'
 import { SETTINGS_CATEGORIES } from '../settings/settingsCopy'
 import { FixedNow } from '../../ui/useNow'
 
@@ -102,17 +104,20 @@ async function mount(
 ) {
   const db = openTestDb()
   await seed?.(db)
+  const analytics = recordingAnalytics()
   const app = await renderApp({
     path,
     db,
     frame,
     wrap: (app) => (
-      <MapKitContext.Provider value={async () => mapkit ?? null}>
-        <FixedNow value={NOW.getTime()}>{app}</FixedNow>
-      </MapKitContext.Provider>
+      <AnalyticsProvider client={analytics}>
+        <MapKitContext.Provider value={async () => mapkit ?? null}>
+          <FixedNow value={NOW.getTime()}>{app}</FixedNow>
+        </MapKitContext.Provider>
+      </AnalyticsProvider>
     ),
   })
-  return { ...app, db }
+  return { ...app, db, analytics }
 }
 
 /** The day the stats page opens on, so the current year and its comparisons never drift. */
@@ -173,9 +178,10 @@ it('shows a breakdown’s top 6, expands it in place with Show all, and collapse
 
 it('shows each breakdown the catalog uses, the composer included', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
-    await addTune(db, 't1', 'Sally Ann', { composer: 'Tommy Jarrell', key: 'D' })
-    await addTune(db, 't2', 'Cluck Old Hen', { composer: 'Tommy Jarrell', key: 'A' })
-    await addTune(db, 't3', 'Angeline the Baker', { key: 'D' })
+    const major = ['major']
+    await addTune(db, 't1', 'Sally Ann', { composer: 'Tommy Jarrell', key: 'D', modes: major })
+    await addTune(db, 't2', 'Cluck Old Hen', { composer: 'Tommy Jarrell', key: 'A', modes: major })
+    await addTune(db, 't3', 'Angeline the Baker', { key: 'D', modes: major })
   })
   const composer = page.getByRole('region', { name: FACET_LABELS.composer })
   await expect
@@ -218,20 +224,45 @@ it('opens the catalog with only the status chosen, the query cleared, and the si
   expect(readSearchQuery('catalog')).toBe('')
 })
 
-it('filters the catalog by a key from its row in Keys', async () => {
+it('filters the catalog by key and mode from a row in Keys', async () => {
   const { router, db } = await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
-    await setMeta(db, META_CATALOG_FILTERS, { ...DEFAULT_FILTERS, mode: 'minor' })
+    await setMeta(db, META_CATALOG_FILTERS, { ...DEFAULT_FILTERS, genre: 'Irish' })
     await addTune(db, 't1', 'Sally Ann', { key: 'D', modes: ['major'] })
     await addTune(db, 't2', 'Red Haired Boy', { key: 'D', modes: ['mixolydian'] })
   })
   await page
     .getByRole('region', { name: KEYS_HEADER })
-    .getByRole('button', { name: valueLabel('D', 2) })
+    .getByRole('button', { name: valueLabel('D mixolydian', 1) })
     .click()
   await expect.poll(at(router)).toBe(CATALOG.root)
   await expect
     .poll(() => getMeta(db, META_CATALOG_FILTERS, null))
-    .toEqual({ ...DEFAULT_FILTERS, key: 'D' })
+    .toEqual({ ...DEFAULT_FILTERS, key: 'D', mode: 'mixolydian' })
+})
+
+it('opens the longest recording with the stats as its source', async () => {
+  const { router, analytics } = await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann')
+    await db.recordings.put(
+      recordingRow('r1', {
+        tune_id: 't1',
+        added_at: '2026-03-14T18:00:00.000Z',
+        duration_ms: 3 * 60_000,
+      }),
+    )
+  })
+  await page
+    .getByRole('button', { name: new RegExp(`^${HIGHLIGHT_LABELS.longest_recording} `) })
+    .click()
+  await expect.poll(at(router)).toBe(`${statsTunePath('t1')}/recordings/r1`)
+  await expect
+    .poll(() =>
+      analytics
+        .sends()
+        .filter((send) => send.name === 'recording_page_opened')
+        .map((send) => send.props),
+    )
+    .toEqual([expect.objectContaining({ recording_id: 'r1', source: 'stats' })])
 })
 
 it('opens a most played tune from its row', async () => {
@@ -274,15 +305,16 @@ it('shows a selected pin’s name and count under the map', async () => {
   await expect.element(places.getByText(placesHeadline(2), { exact: true })).toBeVisible()
   const pin = places.getByRole('button', { name: rankedRowLabel('Fries', countRecordings(2)) })
   await pin.click()
-  await expect.element(places.getByRole('status')).toHaveTextContent(`Fries${countRecordings(2)}`)
+  const fries = ['Fries', countRecordings(2)].join(SUMMARY_SEPARATOR)
+  await expect.element(places.getByRole('status')).toHaveTextContent(fries)
   await places
     .getByRole('button', { name: rankedRowLabel(UNNAMED_PLACE, countRecordings(1)) })
     .click()
   await expect
     .element(places.getByRole('status'))
-    .toHaveTextContent(`${UNNAMED_PLACE}${countRecordings(1)}`)
+    .toHaveTextContent([UNNAMED_PLACE, countRecordings(1)].join(SUMMARY_SEPARATOR))
   // The map fits every pin.
-  expect(seen.shownItems.at(-1)).toHaveLength(2)
+  await expect.poll(() => seen.shownItems.at(-1)).toHaveLength(2)
 })
 
 it('shows Played with from the names on the period’s recordings', async () => {

@@ -11,6 +11,7 @@ import {
   PLACES_LINE,
   placesHeadline,
   rankedRowLabel,
+  SUMMARY_SEPARATOR,
   UNNAMED_PLACE,
 } from '../copy'
 import type { RecordingPlace } from '../types'
@@ -161,12 +162,10 @@ export function Places({ places }: { places: readonly RecordingPlace[] }) {
   useEffect(() => markSelectedPin(pins.current, selectedKey), [selectedKey, places, mapkit, scheme])
 
   const message = useMapMessage(status, failed)
-  const readout = selected ? (
-    <>
-      <span className="t-body font-semibold">{placeName(selected)}</span>
-      <span className="t-secondary text-secondary t-num">{countRecordings(selected.count)}</span>
-    </>
-  ) : null
+  // "Fries · 2 recordings": the selected pin's name and count.
+  const readout = selected
+    ? [placeName(selected), countRecordings(selected.count)].join(SUMMARY_SEPARATOR)
+    : ''
   return (
     <StatsCard
       icon={MapPin}
@@ -174,6 +173,7 @@ export function Places({ places }: { places: readonly RecordingPlace[] }) {
       title={PLACES_HEADER}
       headline={placesHeadline(places.length)}
       secondary={PLACES_LINE}
+      announcement={readout}
     >
       {message ? (
         <MapMessage message={message} height={MAP_HEIGHT} />
@@ -187,9 +187,7 @@ export function Places({ places }: { places: readonly RecordingPlace[] }) {
           />
         )
       )}
-      <p role="status" className="flex min-h-(--size-row) items-center justify-between gap-3">
-        {readout}
-      </p>
+      <p className="t-secondary text-secondary t-num min-h-lh">{readout}</p>
     </StatsCard>
   )
 }
