@@ -325,26 +325,43 @@ private enum StatsRows {
 public enum StatsMeasure: CaseIterable, Sendable {
     case tunesAdded, tunesLearned, recordings, timePlaying
 
-    /// The measure's value in a span; nil for time playing before tracking started.
-    func value(_ values: PeriodStats.MeasureValues) -> Int? {
+    /// The measure's value in a span: nil for time playing before tracking started, and in the
+    /// span a year compares with, nil before the measure's first year.
+    func value(_ values: some StatsMeasureValues) -> Int? {
         switch self {
-        case .tunesAdded: values.tunesAdded
-        case .tunesLearned: values.tunesLearned
-        case .recordings: values.recordings
-        case .timePlaying: values.timePlayingMs
-        }
-    }
-
-    /// The measure's value in the span a year compares with; nil before the measure's first year.
-    func value(_ values: PeriodStats.PreviousValues) -> Int? {
-        switch self {
-        case .tunesAdded: values.tunesAdded
-        case .tunesLearned: values.tunesLearned
-        case .recordings: values.recordings
+        case .tunesAdded: values.tunesAdded.measureValue
+        case .tunesLearned: values.tunesLearned.measureValue
+        case .recordings: values.recordings.measureValue
         case .timePlaying: values.timePlayingMs
         }
     }
 }
+
+/// A span's value of each measure, so one lookup reads a measure from a period's values and from
+/// the values it compares with.
+protocol StatsMeasureValues {
+    associatedtype Count: StatsMeasureCount
+    var tunesAdded: Count { get }
+    var tunesLearned: Count { get }
+    var recordings: Count { get }
+    var timePlayingMs: Int? { get }
+}
+
+/// A count a span always holds, or one it may lack.
+protocol StatsMeasureCount {
+    var measureValue: Int? { get }
+}
+
+extension Int: StatsMeasureCount {
+    var measureValue: Int? { self }
+}
+
+extension Optional: StatsMeasureCount where Wrapped == Int {
+    var measureValue: Int? { self }
+}
+
+extension PeriodStats.MeasureValues: StatsMeasureValues {}
+extension PeriodStats.PreviousValues: StatsMeasureValues {}
 
 /// The year of a local date, `YYYY-MM-DD`.
 nonisolated func calendarYear(_ date: String) -> Int {

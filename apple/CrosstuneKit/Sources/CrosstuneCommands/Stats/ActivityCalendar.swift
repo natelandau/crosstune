@@ -1,3 +1,4 @@
+import CrosstuneStore
 import CrosstuneVocabulary
 
 /// The Activity card's calendar: every day of the 12 months from the first of the period's first
@@ -65,6 +66,6 @@ public struct ActivityCalendar: Equatable, Sendable {
     public func date(from date: String?, movedBy delta: Int) -> String? {
         guard let endIndex = index(of: end) else { return nil }
         guard let date, let start = index(of: date) else { return end }
-        return days[min(max(start + delta, 0), endIndex)].date
+        return days[(start + delta).clamped(min: 0, max: endIndex)].date
     }
 }

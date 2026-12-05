@@ -1,4 +1,5 @@
 import CrosstuneDesign
+import CrosstuneStore
 import SwiftUI
 
 /// One row of a ranked stats section (Most played, a breakdown, Played with, Places): a leading
@@ -71,7 +72,7 @@ struct RankedRow<Mark: View>: View {
     /// The bar's fraction of the row: `count` over `max`, within 0 to 1, and 0 when `max` is 0.
     nonisolated static func share(count: Int, max: Int) -> Double {
         guard max > 0 else { return 0 }
-        return Swift.min(1, Swift.max(0, Double(count) / Double(max)))
+        return (Double(count) / Double(max)).clamped(min: 0, max: 1)
     }
 }
 

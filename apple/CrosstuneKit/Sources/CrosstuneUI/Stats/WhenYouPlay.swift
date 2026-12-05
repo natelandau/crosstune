@@ -1,5 +1,6 @@
 import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneStore
 import SwiftUI
 
 /// The When you play card: a row per weekday, Monday first, of 24 hours, shaded in the heatmap
@@ -98,7 +99,7 @@ struct WhenYouPlayCard: View {
                 Text(StatsCopy.hourLabel(hour))
                     .fixedSize()
                     .alignmentGuide(.leading) { label in
-                        -min(max(center - label.width / 2, 0), max(width - label.width, 0))
+                        -(center - label.width / 2).clamped(min: 0, max: max(width - label.width, 0))
                     }
             }
         }
@@ -129,7 +130,7 @@ struct WhenYouPlayCard: View {
         } else {
             return nil
         }
-        let cell = min(max(next, 0), last)
+        let cell = next.clamped(min: 0, max: last)
         selection.select(cell)
         return detail(cell, values: values)
     }

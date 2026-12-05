@@ -7,9 +7,12 @@ enum TuneDetailText {
         return type?.isEmpty == false ? type : nil
     }
 
-    /// The parts present, in the order given, joined by " · ", or nil when none is.
+    /// What a line of details puts between its parts.
+    nonisolated static let separator = " · "
+
+    /// The parts present, in the order given, joined by ``separator``, or nil when none is.
     nonisolated static func joined(_ parts: [String?]) -> String? {
         let present = parts.compactMap { $0 }
-        return present.isEmpty ? nil : present.joined(separator: " · ")
+        return present.isEmpty ? nil : present.joined(separator: separator)
     }
 }

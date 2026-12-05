@@ -51,7 +51,7 @@ public enum StatsCopy {
             scans > 0 ? countScans(scans) : nil, formatRecorded(ms),
         ]
         .compactMap { $0 }
-        .joined(separator: " · ")
+        .joined(separator: TuneDetailText.separator)
     }
 
     /// The Catalog card's archived part, shown only when some tunes are archived.
@@ -67,14 +67,12 @@ public enum StatsCopy {
     /// The Catalog card's line under its legend: lists, links, scans across tunes, and archived
     /// tunes, each only when nonzero. Nil when every one is zero.
     nonisolated public static func catalogCountsLine(_ counts: Stats.Counts) -> String? {
-        let parts = [
+        TuneDetailText.joined([
             counts.lists > 0 ? "\(listsLabel) \(groupedThousands(counts.lists))" : nil,
             counts.links > 0 ? "\(linksLabel) \(groupedThousands(counts.links))" : nil,
             counts.scans > 0 ? scansLine(scans: counts.scans, tunes: counts.scanTunes) : nil,
             counts.archived > 0 ? archivedLine(counts.archived) : nil,
-        ]
-        .compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        ])
     }
 
     /// A breakdown row as assistive technology reads it: `Irish, 3 tunes`.
@@ -99,7 +97,7 @@ public enum StatsCopy {
 
     /// The selected pin's name and count under the Places map: `The Hall · 2 recordings`.
     nonisolated public static func placeDetail(name: String?, count: Int) -> String {
-        "\(name ?? unnamedPlace) · \(countRecordings(count))"
+        (name ?? unnamedPlace) + TuneDetailText.separator + countRecordings(count)
     }
 
     nonisolated private static func formatter(_ template: String) -> DateFormatter {
@@ -396,8 +394,7 @@ public enum StatsCopy {
     /// held in the Activity day detail's words, `1 recording made`. Nil for a day with none of them.
     nonisolated public static func busiestDayDetail(playingMs: Int, recordings: Int, tunesAdded: Int) -> String? {
         if playingMs > 0 { return playingRecordingsPart(playingMs) }
-        let parts = dayParts(playingMs: 0, recordings: recordings, tunesAdded: tunesAdded)
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return TuneDetailText.joined(dayParts(playingMs: 0, recordings: recordings, tunesAdded: tunesAdded))
     }
 
     /// An Activity day's detail, with the year only when it is not `today`'s: `Sun, Mar 14 · 42 min
@@ -405,7 +402,7 @@ public enum StatsCopy {
     nonisolated public static func activityDayDetail(_ day: PeriodStats.ActivityDay, today: String) -> String {
         let format = day.date.prefix(4) == today.prefix(4) ? weekdayDayThisYear : weekdayDayOtherYear
         let date = utcDate(day.date).map(format.string) ?? day.date
-        return ([date] + activityDayParts(day)).joined(separator: " · ")
+        return ([date] + activityDayParts(day)).joined(separator: TuneDetailText.separator)
     }
 
     /// The Activity headline: `212 days with music`.
