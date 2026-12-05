@@ -1,6 +1,11 @@
 // The questions section and its answers.
 export const FAQ_TITLE = 'Questions'
 
+// Also on the support page, so both pages answer it in the same words.
+export const ACCOUNT_QUESTION = 'Do I need an account?'
+export const ACCOUNT_ANSWER =
+  "Not on iPhone, iPad, or Mac. Without an account, your tunes and recordings stay only on that device. Create a free account at any time to sync your devices and use Crosstune on the web. The app then copies what's on the device into your account. The web app needs an account."
+
 export const FAQ = [
   {
     question: "Why isn't Crosstune free?",
@@ -21,6 +26,7 @@ export const FAQ = [
     answer:
       "Yes. Your whole catalog is stored on your device. You can read and edit it offline, and it syncs when you're back online. To play a streaming link you need a connection. Saved recordings play offline.",
   },
+  { question: ACCOUNT_QUESTION, answer: ACCOUNT_ANSWER },
   {
     question: 'Does it work on Android?',
     answer: 'Yes. Open Crosstune in your browser and install it to your home screen.',
