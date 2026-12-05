@@ -306,11 +306,11 @@ export interface PeriodStats {
   /** A year's days, or in All time the last 12 months. */
   activity: Activity
   /**
-   * 7 rows, Monday first, of 24 local hours, in ms. Null under 7 active days in the period or
-   * when the period ends before tracking started.
+   * 7 rows, Monday first, of 24 local hours, in ms. Null under 7 active days in the period,
+   * when the period ends before tracking started, or when every cell is 0.
    */
   hours: number[][] | null
-  /** Null when `hours` is null or holds only zeros. */
+  /** Null when `hours` is null. */
   busiest_time: BusiestTime | null
   /** The top five tunes by time playing, empty before tracking started. */
   most_played: TunePlayingTime[]

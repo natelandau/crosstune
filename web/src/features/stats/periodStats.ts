@@ -262,10 +262,12 @@ export function computePeriodStats(input: StatsInput, period: Period): PeriodSta
   const comparesWithYearBefore = period.kind === 'year' && period.year - 1 >= overview.years[0]!
   const days = dayCounts(input)
   const beforeTracking = trackingStart !== null && range.end < trackingStart
-  const hours =
+  const grid =
     beforeTracking || activeDaysWithin(days, range).length < MIN_ACTIVE_DAYS
       ? null
       : hourGrid(input, range.start, range.end)
+  // A grid of zeros has nothing to show, so the card is absent.
+  const hours = grid?.some((row) => row.some((ms) => ms > 0)) ? grid : null
   return {
     period,
     start: range.start,

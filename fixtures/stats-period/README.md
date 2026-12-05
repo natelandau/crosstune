@@ -93,13 +93,12 @@ Rules the cases pin where the spec leaves a choice:
   hour it repeats gets both parts. Its whole length still counts on its
   start date for every other value.
 - `hours` is null when the period range holds fewer than 7 active days,
-  or when the period ends before `tracking_start`. With no
-  `tracking_start`, it can hold only recorded lengths, or only zeros.
+  when the period ends before `tracking_start`, or when every cell is 0.
+  With no `tracking_start`, it can hold only recorded lengths.
 - `busiest_time` is the row with the largest sum, ties to the earlier
   row, and the part of the day with the largest sum in that row: morning
   5 to 11, afternoon 12 to 16, evening 17 to 21, night 22 to 4. Ties go
-  to the earlier part in that order. It is null when `hours` is null or
-  holds only zeros.
+  to the earlier part in that order. It is null when `hours` is null.
 - `most_played` sums time playing with a `tune_id` that started in the
   period range, by tune, for tunes with a live tune and a live
   user-tune, archived ones included. It holds the top 5 with time above
