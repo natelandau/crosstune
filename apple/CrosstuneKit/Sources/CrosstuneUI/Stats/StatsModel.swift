@@ -1,5 +1,4 @@
 import CrosstuneCommands
-import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneSync
 import CrosstuneVocabulary
@@ -342,21 +341,15 @@ public enum StatsMeasure: CaseIterable, Sendable {
         case .timePlaying: values.timePlayingMs
         }
     }
-
-    /// The data color the measure draws in, from its tile to its Over time bars.
-    var color: Palette.StatsColor {
-        switch self {
-        case .tunesAdded: .tunesAdded
-        case .tunesLearned: .tunesLearned
-        case .recordings: .recordings
-        case .timePlaying: .timePlaying
-        }
-    }
 }
 
 /// The year of a local date, `YYYY-MM-DD`.
 nonisolated func calendarYear(_ date: String) -> Int {
-    Int(date.prefix(4)) ?? 0
+    guard let year = Int(date.prefix(4)) else {
+        assertionFailure("calendarYear expects a date that starts with a four-digit year")
+        return 0
+    }
+    return year
 }
 
 /// The stats screen's state: the stats for the rows on the device, redrawn whenever a table they
@@ -367,16 +360,19 @@ public final class StatsModel {
     private let engine: SyncEngine?
     private let live: LiveQuery<StatsView?>
     @ObservationIgnored private var pulled = false
+    @ObservationIgnored private var periodTask: Task<Void, Never>?
     /// The year shown, kept while All time is on so leaving it returns there.
     private var shownYear: Int
     private var showsAllTime = false
-    /// One entry per period shown, so stepping back to a year does not compute it again.
-    @ObservationIgnored private var periodCache: [Period: PeriodStats] = [:]
-    /// The read `periodCache` was computed from. A new read starts an empty cache.
-    @ObservationIgnored private var cachedRead: UUID?
+    /// The measure last chosen, which `measure` shows while the page offers it.
+    private var chosenMeasure: StatsMeasure = .tunesAdded
+    /// One entry per period shown since the rows last changed, so stepping back to a year does
+    /// not compute it again.
+    @ObservationIgnored private var periodCache = PeriodCache()
 
-    /// The measure Over time shows.
-    public private(set) var measure: StatsMeasure = .tunesAdded
+    /// The shown period's stats. Nil until the rows have been read. While a period computes it
+    /// keeps the last one shown, so the page never empties between periods.
+    public private(set) var periodStats: PeriodStats?
     /// The day selected in Activity, `YYYY-MM-DD`, or nil.
     public var selectedDate: String?
 
@@ -392,6 +388,19 @@ public final class StatsModel {
         live = LiveQuery(store, initial: nil) { db in
             try StatsView.fetch(db, settingsRow: settingsRow, today: today, timeZone: timeZone)
         }
+        let changes = Observations { [weak self] in
+            self.map { PeriodKey(read: $0.view?.readID, period: $0.period) }
+        }
+        periodTask = Task { [weak self] in
+            for await key in changes {
+                guard let key, let self else { return }
+                await self.showPeriod(key)
+            }
+        }
+    }
+
+    isolated deinit {
+        periodTask?.cancel()
     }
 
     /// Nil until the rows have been read.
@@ -405,24 +414,13 @@ public final class StatsModel {
     /// The period every section follows. The page opens on the current year.
     public var period: Period { showsAllTime ? .allTime : .year(shownYear) }
 
-    /// The shown period's stats; nil until the rows have been read.
-    public var periodStats: PeriodStats? {
-        guard let view else { return nil }
-        if cachedRead != view.readID {
-            cachedRead = view.readID
-            periodCache = [view.openingPeriod.period: view.openingPeriod]
-        }
-        let period = period
-        if let cached = periodCache[period] { return cached }
-        let computed = computePeriodStats(view.input, period: period)
-        periodCache[period] = computed
-        return computed
-    }
-
     /// The measures the page offers: Tunes learned only for a musician who uses learning.
     public var measures: [StatsMeasure] {
         StatsMeasure.allCases.filter { $0 != .tunesLearned || overview?.usesLearning == true }
     }
+
+    /// The measure Over time shows: the one chosen, or Tunes added once the page stops offering it.
+    public var measure: StatsMeasure { measures.contains(chosenMeasure) ? chosenMeasure : .tunesAdded }
 
     /// Whether `stepYear(delta)` would move: false at either end of the years with data and in
     /// All time.
@@ -444,7 +442,7 @@ public final class StatsModel {
     /// Shows `measure` in Over time. A measure the page does not offer is ignored.
     public func select(measure: StatsMeasure) {
         guard measures.contains(measure) else { return }
-        self.measure = measure
+        chosenMeasure = measure
     }
 
     private func yearAfterStep(_ delta: Int) -> Int? {
@@ -452,6 +450,27 @@ public final class StatsModel {
             return nil
         }
         return years.indices.contains(index + delta) ? years[index + delta] : nil
+    }
+
+    /// Publishes the stats of `key`'s period, from the cache or computed off the main actor. A
+    /// result for rows or a period no longer shown is dropped, since a newer key follows it.
+    private func showPeriod(_ key: PeriodKey) async {
+        guard let view, view.readID == key.read else { return }
+        if periodCache.read != view.readID {
+            periodCache = PeriodCache(read: view.readID, entries: [view.openingPeriod.period: view.openingPeriod])
+        }
+        if let cached = periodCache.entries[key.period] {
+            periodStats = cached
+            return
+        }
+        let computed = await Self.compute(view.input, period: key.period)
+        guard view.readID == self.view?.readID else { return }
+        periodCache.entries[key.period] = computed
+        if period == key.period { periodStats = computed }
+    }
+
+    @concurrent private nonisolated static func compute(_ input: StatsInput, period: Period) async -> PeriodStats {
+        computePeriodStats(input, period: period)
     }
 
     /// Starts the history pull, once per model. The screen keeps drawing from what is stored and
@@ -463,4 +482,16 @@ public final class StatsModel {
         pulled = true
         return Task { await engine.pullEvents() }
     }
+}
+
+/// The rows read and the period shown, which together decide the period stats on screen.
+private struct PeriodKey: Equatable, Sendable {
+    var read: UUID?
+    var period: Period
+}
+
+/// Period stats computed from one read of the rows.
+private struct PeriodCache {
+    var read: UUID?
+    var entries: [Period: PeriodStats] = [:]
 }

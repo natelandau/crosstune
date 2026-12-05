@@ -16,11 +16,13 @@ struct StatTiles: View {
     var body: some View {
         let measures = model.measures
         ViewThatFits(in: .horizontal) {
+            // Each tile fills its row's height, so tiles with and without a note stay level.
             HStack(alignment: .top, spacing: spacing(12)) {
                 ForEach(measures, id: \.self) { measure in
                     tile(measure).frame(minWidth: tileMinWidth)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             Grid(horizontalSpacing: spacing(12), verticalSpacing: spacing(12)) {
                 ForEach(Array(stride(from: 0, to: measures.count, by: 2)), id: \.self) { start in
                     GridRow(alignment: .top) {
@@ -28,6 +30,7 @@ struct StatTiles: View {
                             tile(measure)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -36,8 +39,7 @@ struct StatTiles: View {
     private func tile(_ measure: StatsMeasure) -> some View {
         StatTile(
             measure: measure,
-            value: measure.value(stats.totals).map { StatsCopy.measureValue(measure, $0) }
-                ?? StatsCopy.notRecordedValue,
+            value: StatsCopy.totalValue(measure, measure.value(stats.totals)),
             series: stats.series.map { Double(measure.value($0.values) ?? 0) },
             note: Self.note(measure, stats: stats, overview: overview, today: today),
             isSelected: model.measure == measure
@@ -99,15 +101,15 @@ private struct StatTile: View {
                     .minimumScaleFactor(0.6)
                 Sparkline(values: series, color: color)
                     .frame(height: sparklineHeight)
-                // A tile with no note keeps the line's room, so the row's tiles stay level.
-                Text(note ?? StatsCopy.firstYear)
-                    .font(.platform(.footnote))
-                    .monospacedDigit()
-                    .foregroundStyle(.textSecondary)
-                    .opacity(note == nil ? 0 : 1)
+                if let note {
+                    Text(note)
+                        .font(.platform(.footnote))
+                        .monospacedDigit()
+                        .foregroundStyle(.textSecondary)
+                }
             }
             .padding(PageStyle.startCardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Palette.surface, in: shape)
             .overlay {
                 if isSelected {
@@ -125,6 +127,16 @@ private struct StatTile: View {
 }
 
 extension StatsMeasure {
+    /// The data color the measure draws in, from its tile to its Over time bars.
+    var color: Palette.StatsColor {
+        switch self {
+        case .tunesAdded: .tunesAdded
+        case .tunesLearned: .tunesLearned
+        case .recordings: .recordings
+        case .timePlaying: .timePlaying
+        }
+    }
+
     /// The measure's icon, the same in its tile, its chip, and its section.
     var systemImage: String {
         switch self {

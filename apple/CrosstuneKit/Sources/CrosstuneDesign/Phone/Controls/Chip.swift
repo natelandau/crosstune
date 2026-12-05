@@ -360,7 +360,7 @@ package struct ChipLabel: View {
             .background(disabled ? AnyShapeStyle(.clear) : fill, in: .capsule)
             .overlay {
                 if let ring, !disabled {
-                    Capsule().strokeBorder(ring, lineWidth: 1.5)
+                    Capsule().strokeBorder(ring, lineWidth: ControlMetrics.chipRingWidth)
                 }
             }
         }

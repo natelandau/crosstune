@@ -118,7 +118,7 @@ private func loaded(
     _ store: CrosstuneStore, engine: SyncEngine? = nil, sourceLocation: SourceLocation = #_sourceLocation
 ) async throws -> StatsModel {
     let model = StatsModel(store: store, engine: engine, now: opened, timeZone: utc)
-    try await eventually(sourceLocation: sourceLocation) { model.view != nil }
+    try await eventually(sourceLocation: sourceLocation) { model.view != nil && model.periodStats != nil }
     return model
 }
 
@@ -626,6 +626,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(model.period == .year(2026))
         model.stepYear(-1)
         #expect(model.period == .year(2025))
+        try await eventually { model.periodStats?.period == .year(2025) }
         #expect(model.periodStats?.totals.tunesAdded == 1)
         model.stepYear(-1)
         #expect(model.period == .year(2025))
@@ -644,7 +645,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         model.stepYear(-1)
         model.toggleAllTime()
         #expect(model.period == .allTime)
-        #expect(model.periodStats?.period == .allTime)
+        try await eventually { model.periodStats?.period == .allTime }
         model.stepYear(1)
         #expect(model.period == .allTime)
         model.toggleAllTime()
@@ -696,15 +697,37 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(stats.places.map(\.name) == ["The Hall"])
     }
 
-    @Test func theShownPeriodFollowsAWriteAfterItWasComputed() async throws {
+    @Test func aComputedPeriodFollowsAWriteAfterItWasComputed() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let model = try await loaded(store)
+        model.toggleAllTime()
+        try await eventually { model.periodStats?.period == .allTime }
         #expect(model.periodStats?.totals.recordings == 0)
         try await store.write { writer in
             try writer.put(Recording(tuneID: nil, source: "recorded", addedAt: noon, durationMs: 60_000))
         }
         try await eventually { model.periodStats?.totals.recordings == 1 }
+        #expect(model.periodStats?.period == .allTime)
+    }
+
+    @Test func tunesLearnedFallsBackToTunesAddedWhenLearningStops() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try writer.put(Tune(id: "t1", createdAt: noon, title: "Sally Ann"))
+            try writer.put(
+                UserTune(id: "u-t1", createdAt: noon, tuneID: "t1", status: "known", learnedOn: "2026-03-01"))
+        }
+        let model = try await loaded(store)
+        model.select(measure: .tunesLearned)
+        #expect(model.measure == .tunesLearned)
+        try await store.write { writer in
+            try writer.put(UserTune(id: "u-t1", createdAt: noon, tuneID: "t1", status: "known"))
+        }
+        try await eventually { model.overview?.usesLearning == false }
+        #expect(model.measure == .tunesAdded)
+        #expect(model.measures.contains(model.measure))
     }
 }
 
@@ -729,15 +752,22 @@ struct StatsChartTests {
     }
 
     @Test(arguments: [
-        (current: String?.none, picked: String?("2026-03"), pointer: false, next: String?("2026-03")),
-        (current: "2026-03", picked: "2026-03", pointer: false, next: nil),
-        (current: "2026-03", picked: "2026-04", pointer: false, next: "2026-04"),
-        (current: "2026-03", picked: nil, pointer: false, next: "2026-03"),
-        (current: "2026-03", picked: "2026-03", pointer: true, next: "2026-03"),
-        (current: "2026-03", picked: nil, pointer: true, next: nil),
+        (selected: String?.none, tapped: String?("2026-03"), next: String?("2026-03")),
+        (selected: "2026-03", tapped: "2026-03", next: nil),
+        (selected: "2026-03", tapped: "2026-04", next: "2026-04"),
+        (selected: "2026-03", tapped: nil, next: "2026-03"),
     ])
-    func tappingTheSelectedBarAgainClearsIt(current: String?, picked: String?, pointer: Bool, next: String?) {
-        #expect(OverTimeSelection.next(current: current, picked: picked, followsPointer: pointer) == next)
+    func tappingTheSelectedBarAgainClearsIt(selected: String?, tapped: String?, next: String?) {
+        #expect(OverTimeSelection.afterTap(selected: selected, tapped: tapped) == next)
+    }
+
+    @Test(arguments: [
+        (tapped: String?("2026-03"), hovered: String?("2026-05"), shown: String?("2026-05")),
+        (tapped: "2026-03", hovered: nil, shown: "2026-03"),
+        (tapped: nil, hovered: nil, shown: nil),
+    ])
+    func hoverShowsItsBarOverTheTappedOne(tapped: String?, hovered: String?, shown: String?) {
+        #expect(OverTimeSelection.shown(tapped: tapped, hovered: hovered) == shown)
     }
 
     @Test(arguments: [

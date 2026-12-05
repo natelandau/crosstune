@@ -4,16 +4,17 @@ import CrosstuneCommands
 import CrosstuneDesign
 import SwiftUI
 
-/// The bar a tap or the pointer leaves selected in Over time.
+/// The bar Over time shows as selected.
 enum OverTimeSelection {
-    /// With a pointer the selection follows it, and leaving the chart clears it. With touch a tap
-    /// selects a bar, a tap on the selected bar clears it, and the lift that ends a tap, `picked`
-    /// nil, keeps it.
-    static func next(current: String?, picked: String?, followsPointer: Bool) -> String? {
-        if followsPointer { return picked }
-        guard let picked else { return current }
-        return picked == current ? nil : picked
+    /// The bar a tap or click leaves selected: the bar tapped, or none when it was already the
+    /// selected one. A tap that lands on no bar keeps the selection.
+    static func afterTap(selected: String?, tapped: String?) -> String? {
+        guard let tapped else { return selected }
+        return tapped == selected ? nil : tapped
     }
+
+    /// The bar shown as selected: the one under the pointer while it hovers, else the one tapped.
+    static func shown(tapped: String?, hovered: String?) -> String? { hovered ?? tapped }
 }
 
 /// One bar of Over time and the same month of the year before, when the period compares with one.
@@ -51,7 +52,10 @@ struct OverTimeChart: View {
     let today: String
     let stats: PeriodStats
 
-    @State private var selected: String?
+    /// The bar a tap or click selected.
+    @State private var tapped: String?
+    /// The bar under the pointer, on a Mac or an iPad with a pointer.
+    @State private var hovered: String?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.spacing) private var spacing
     @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 160
@@ -59,6 +63,7 @@ struct OverTimeChart: View {
     private var measure: StatsMeasure { model.measure }
     private var color: Color { Palette.stats(measure.color, scheme: scheme) }
     private var points: [OverTimePoint] { OverTimePoint.points(stats, measure: measure) }
+    private var selected: String? { OverTimeSelection.shown(tapped: tapped, hovered: hovered) }
     private var selectedPoint: OverTimePoint? { selected.flatMap { label in points.first { $0.label == label } } }
 
     var body: some View {
@@ -72,8 +77,8 @@ struct OverTimeChart: View {
                 legend
             }
         }
-        .onChange(of: stats.period) { selected = nil }
-        .onChange(of: measure) { selected = nil }
+        .onChange(of: stats.period) { tapped = nil }
+        .onChange(of: measure) { tapped = nil }
     }
 
     private var headline: Text {
@@ -81,7 +86,7 @@ struct OverTimeChart: View {
             if let selectedPoint {
                 StatsCopy.measureValue(measure, selectedPoint.value)
             } else {
-                measure.value(stats.totals).map { StatsCopy.measureValue(measure, $0) } ?? StatsCopy.notRecordedValue
+                StatsCopy.totalValue(measure, measure.value(stats.totals))
             }
         return Text(value).foregroundStyle(color).monospacedDigit()
     }
@@ -173,15 +178,29 @@ struct OverTimeChart: View {
                 }
             }
         }
-        .chartXSelection(
-            value: Binding(
-                get: { selected },
-                set: { picked in
-                    selected = OverTimeSelection.next(
-                        current: selected, picked: picked, followsPointer: PageStyle.chartSelectionFollowsPointer)
-                })
-        )
-        .modifier(TapSelectsBar())
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                // Takes taps and hover over the plot only; VoiceOver reads the bars underneath.
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(.rect)
+                    .gesture(
+                        SpatialTapGesture().onEnded { tap in
+                            tapped = OverTimeSelection.afterTap(
+                                selected: tapped, tapped: Self.label(at: tap.location, proxy: proxy, in: geometry))
+                        }
+                    )
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let location):
+                            hovered = Self.label(at: location, proxy: proxy, in: geometry)
+                        case .ended:
+                            hovered = nil
+                        }
+                    }
+                    .accessibilityHidden(true)
+            }
+        }
         .accessibilityChartDescriptor(OverTimeAudioGraph(measure: measure, points: points))
         .frame(height: chartHeight)
         .phoneAnimation(value: measure)
@@ -209,27 +228,19 @@ struct OverTimeChart: View {
         }
     }
 
+    /// The bar under `location`, a point in the overlay over the whole chart, or nil off the plot.
+    private static func label(at location: CGPoint, proxy: ChartProxy, in geometry: GeometryProxy) -> String? {
+        guard let plot = proxy.plotFrame else { return nil }
+        let frame = geometry[plot]
+        guard frame.contains(location) else { return nil }
+        return proxy.value(atX: location.x - frame.minX, as: String.self)
+    }
+
     /// The bars that carry an axis label: every one up to 12, else an even spread of about 12, so
     /// a long All time's labels never crowd each other.
     static func axisLabels(_ labels: [String]) -> [String] {
         let step = max(1, (labels.count + 11) / 12)
         return labels.enumerated().filter { $0.offset.isMultiple(of: step) }.map(\.element)
-    }
-}
-
-/// On touch, a tap selects the bar under it, so a drag across the chart still scrolls the page. A
-/// pointer keeps the chart's own hover selection.
-private struct TapSelectsBar: ViewModifier {
-    func body(content: Content) -> some View {
-        if PageStyle.chartSelectionFollowsPointer {
-            content
-        } else {
-            content.chartGesture { proxy in
-                SpatialTapGesture().onEnded { tap in
-                    proxy.selectXValue(at: tap.location.x)
-                }
-            }
-        }
     }
 }
 

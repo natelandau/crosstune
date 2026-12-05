@@ -281,6 +281,12 @@ public enum StatsCopy {
         measure == .timePlaying ? formatTimePlaying(value) : groupedThousands(value)
     }
 
+    /// A period's total as a tile or headline shows it, or the dash for time playing in a period
+    /// that ends before tracking started.
+    nonisolated public static func totalValue(_ measure: StatsMeasure, _ value: Int?) -> String {
+        value.map { measureValue(measure, $0) } ?? notRecordedValue
+    }
+
     /// The selected bar's line: `tunes added in Mar 2026 · 4 in Mar 2025`.
     nonisolated public static func selectedBarLine(
         _ measure: StatsMeasure, _ value: Int, scope: String, previous: Int, previousScope: String
