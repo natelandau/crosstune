@@ -103,7 +103,7 @@ class TidalToken:
         async with self._lock:
             if self._fresh():
                 return self._token
-            budget.spend(Provider.TIDAL)
+            await budget.spend(Provider.TIDAL)
             return await self._request(client, timeout)
 
     def _fresh(self) -> bool:

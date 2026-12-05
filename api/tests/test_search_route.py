@@ -17,7 +17,7 @@ from pydantic import SecretStr
 
 from crosstune.links.search import apple_music, internet_archive, tidal
 from crosstune.links.search.backoff import Backoff
-from crosstune.links.search.budget import OutboundBudget
+from crosstune.links.search.budget import WAIT_SECONDS, OutboundBudget
 from crosstune.links.search.registry import SearchTokens, adapters
 from crosstune.links.search.service import AUTH_HOLD_SECONDS
 from crosstune.links.search.tokens import TIDAL_TOKEN_URL
@@ -515,7 +515,7 @@ async def test_refused_credentials_hold_the_service(
 def budget_clock(app: FastAPI, credentialed: SearchTokens) -> Clock:
     """Give every adapter the app's default budget, on a clock the test moves by hand."""
     clock = Clock()
-    budget = OutboundBudget.from_settings(app.state.settings, clock=clock)
+    budget = OutboundBudget.from_settings(app.state.settings, clock=clock, sleep=_no_wait)
     assert credentialed.apple_music is not None
     assert credentialed.tidal is not None
     app.state.search_budget = budget
@@ -525,6 +525,16 @@ def budget_clock(app: FastAPI, credentialed: SearchTokens) -> Clock:
         Provider.INTERNET_ARCHIVE: internet_archive.adapter(budget),
     }
     return clock
+
+
+async def _no_wait(_seconds: float) -> None:
+    """Return at once without moving the clock, so a burst of searches arrives together."""
+
+
+def _tidal_requests_allowed(settings: Settings) -> int:
+    """Return how many TIDAL requests a burst at one instant may send, waits included."""
+    waited_for = math.floor(settings.tidal_search_requests_per_second * WAIT_SECONDS)
+    return settings.tidal_search_burst + waited_for
 
 
 def _calls_to(mock_http: MockHttp, prefix: str | tuple[str, ...]) -> int:
@@ -549,11 +559,11 @@ async def test_one_accounts_burst_never_sends_tidal_more_than_the_budget(
     headers = auth_headers("user_123")
     statuses = [(await _tidal_group(client, headers))["status"] for _ in range(10)]
 
-    burst = app.state.settings.tidal_search_burst
-    assert _calls_to(mock_http, (TIDAL_API, TIDAL_TOKEN_URL)) == burst
+    allowed = _tidal_requests_allowed(app.state.settings)
+    assert _calls_to(mock_http, (TIDAL_API, TIDAL_TOKEN_URL)) == allowed
     # The token request spends one, then each search spends two, and the last search the
     # budget reaches answers without its artist lookup.
-    answered = math.ceil((burst - 1) / 2)
+    answered = math.ceil((allowed - 1) / 2)
     assert statuses == ["results"] * answered + ["unavailable"] * (10 - answered)
 
 
@@ -561,8 +571,8 @@ async def test_a_spent_service_is_unavailable_without_a_call_while_others_answer
     app, client, auth_headers, mock_http, budget_clock, tidal_answers
 ) -> None:
     mock_http.add(APPLE_SEARCH, httpx2.Response(200, json=_fixture("apple_music")))
-    for _ in range(app.state.settings.tidal_search_burst):
-        app.state.search_budget.spend(Provider.TIDAL)
+    for _ in range(_tidal_requests_allowed(app.state.settings)):
+        await app.state.search_budget.spend(Provider.TIDAL)
 
     response = await client.post(
         URL,
@@ -653,7 +663,7 @@ async def test_the_app_gives_its_adapters_the_budget(
     app.state.search_budget = built.state.search_budget
     app.state.search_adapters = built.state.search_adapters
     for _ in range(settings.internet_archive_search_burst):
-        app.state.search_budget.spend(Provider.INTERNET_ARCHIVE)
+        await app.state.search_budget.spend(Provider.INTERNET_ARCHIVE)
 
     response = await client.post(
         URL, json=_body("internet_archive"), headers=auth_headers("user_123")

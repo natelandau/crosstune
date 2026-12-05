@@ -158,7 +158,7 @@ async def test_spends_its_own_budget(
     app, client, auth_headers, mock_http, separate_budgets
 ) -> None:
     for _ in range(app.state.settings.public_search_tidal_burst):
-        app.state.search_budget_public.spend(Provider.TIDAL)
+        await app.state.search_budget_public.spend(Provider.TIDAL)
 
     public = await client.post(PUBLIC_URL, json=_tidal_body(), headers=_headers())
     assert public.json()["groups"][0]["status"] == "unavailable"

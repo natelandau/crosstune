@@ -74,7 +74,7 @@ def adapter(token: TidalToken, backoff: Backoff, budget: OutboundBudget = UNLIMI
                 "Authorization": f"Bearer {await token.get(client, timeout, budget)}",
                 "Accept": _JSON_API,
             }
-            budget.spend(Provider.TIDAL)
+            await budget.spend(Provider.TIDAL)
             with region_errors(country):
                 body = await get_json(
                     client,
@@ -121,12 +121,11 @@ async def _artist_names(
     if not track_ids:
         return {}
     try:
-        budget.spend(Provider.TIDAL)
-    except OverBudgetError:
-        log.info("TIDAL artist lookup skipped over budget")
-        return {}
-    try:
         async with asyncio.timeout_at(deadline):
+            # A token due after the deadline skips the lookup at once instead of waiting it out.
+            await budget.spend(
+                Provider.TIDAL, max_wait=deadline - asyncio.get_running_loop().time()
+            )
             body = await get_json(
                 client,
                 TRACKS_URL,
@@ -134,6 +133,9 @@ async def _artist_names(
                 headers=headers,
                 timeout=max(deadline - asyncio.get_running_loop().time(), 0.0),
             )
+    except OverBudgetError:
+        log.info("TIDAL artist lookup skipped over budget")
+        return {}
     except httpx2.HTTPStatusError as error:
         seconds = backoff.hold_if_limited(Provider.TIDAL, error)
         if seconds is not None:
