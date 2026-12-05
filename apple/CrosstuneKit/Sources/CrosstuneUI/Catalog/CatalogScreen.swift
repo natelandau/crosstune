@@ -120,6 +120,15 @@ private struct CatalogContent: View {
     @Environment(\.diagnostics) private var diagnostics
     /// With no account, whether the row offering one shows.
     @State private var offerRows: LiveQuery<AccountOfferRows?>?
+    /// Hides the account offer row at once on Not now, so it leaves with an animation instead of
+    /// vanishing when the saved answer reaches the live query.
+    @State private var catalogOfferDismissed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The rows below close the gap with the screen's state motion, or a fade under Reduce Motion.
+    private var offerDismissAnimation: Animation? {
+        reduceMotion ? Motion.reducedFade : Motion.stateChange(phone: Motion.spring, reduceMotion: false)
+    }
 
     /// The sort as the musician changes it, which is what reports.
     private var chosenSort: Binding<CatalogSortChoice> {
@@ -382,11 +391,15 @@ private struct CatalogContent: View {
                     .padding(.top, spacing(48))
                     .plainListRow()
             }
-            if offerRows?.value?.showsCatalogOffer(query: model.query) == true, !selection.isActive {
+            if offerRows?.value?.showsCatalogOffer(query: model.query) == true, !catalogOfferDismissed,
+                !selection.isActive
+            {
                 AccountOfferRow(accountOffer: .catalogRow(for: .current)) { answer in
                     guard answer == .notNow else { return }
+                    withAnimation(offerDismissAnimation) { catalogOfferDismissed = true }
                     AccountOfferRows.save(.catalogOfferAnswered, in: store, diagnostics: diagnostics)
                 }
+                .transition(.opacity)
                 #if os(macOS)
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
                 #else
