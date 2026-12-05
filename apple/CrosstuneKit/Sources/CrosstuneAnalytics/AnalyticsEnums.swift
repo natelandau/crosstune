@@ -26,7 +26,8 @@ public enum ActionSource: String, CaseIterable, Sendable {
     /// A control that is present on every screen.
     case anyScreen = "any_screen"
     case search
-    case menu
+    /// A menu command or keyboard shortcut.
+    case command
     case share
     /// A Home screen, lock screen, or StandBy widget.
     case widget
@@ -187,7 +188,7 @@ public enum LinkVia: String, CaseIterable, Sendable {
 
 /// How audio files came in.
 public enum AudioImportVia: String, CaseIterable, Sendable {
-    case picker
+    case files
     case share
 }
 

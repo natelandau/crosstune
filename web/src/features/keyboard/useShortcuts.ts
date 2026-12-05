@@ -83,12 +83,12 @@ export function useShortcuts(focusSearch: () => boolean): void {
           return
         case 'newTune':
           event.preventDefault()
-          void actions.navigate(NEW_TUNE_PATH, { state: newTuneState('menu') })
+          void actions.navigate(NEW_TUNE_PATH, { state: newTuneState('command') })
           return
         case 'record':
           if (!actions.record.available) return
           event.preventDefault()
-          actions.record.start({ source: 'menu' })
+          actions.record.start({ source: 'command' })
           return
         case 'shortcuts':
           event.preventDefault()

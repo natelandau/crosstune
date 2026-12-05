@@ -602,7 +602,9 @@ struct TuneMediaRows: View {
         // The screen's own title above already names the tune.
         let pinned = detail.userTune.playRecordingID == view.id
         return HStack {
-            Self.item(view, uploadLimits: detail.uploadLimits) { kind in retry(view.id, kind) }
+            RecordingItem(
+                view: view, source: .tune, tuneNamedAbove: true, uploadLimits: detail.uploadLimits,
+                onRetry: { kind in retry(view.id, kind) })
             if pinned { PinnedMark() }
         }
         .newRecordingHighlight(view.id)
@@ -622,16 +624,6 @@ struct TuneMediaRows: View {
     /// of them back.
     static func collapses(_ recordings: [TuneRecording], playing: PlayingRecordings) -> Bool {
         !recordings.isEmpty && recordings.allSatisfy { playing.holdsBack($0.id) }
-    }
-
-    /// A recording's row on the page.
-    static func item(
-        _ view: RecordingView, uploadLimits: StorageUsage?,
-        onRetry: @escaping (RecordingText.Retry) -> Void
-    ) -> RecordingItem {
-        RecordingItem(
-            view: view, source: .tune, tuneNamedAbove: true, uploadLimits: uploadLimits,
-            onRetry: onRetry)
     }
 
     private func retry(_ recordingID: String, _ kind: RecordingText.Retry) {

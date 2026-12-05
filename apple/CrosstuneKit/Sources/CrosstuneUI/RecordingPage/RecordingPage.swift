@@ -29,9 +29,6 @@ struct RecordingPage: View {
     let recordingID: String
     let parent: RecordingPageParent
 
-    /// The action the Plan sheet reports for the page's overlay.
-    static let planAction = PremiumAction.openRecording
-
     var body: some View {
         // A page for another recording is another page, with its own state.
         RecordingPageContent(recordingID: recordingID, parent: parent)
@@ -252,8 +249,7 @@ struct RecordingPageBody: View {
                 .overlay {
                     if heldBack {
                         RecordingPlanOverlay(
-                            subject: PremiumSubject(recordingID: rows.recording.id),
-                            action: RecordingPage.planAction, onAction: runPlanAction)
+                            subject: PremiumSubject(recordingID: rows.recording.id), onAction: runPlanAction)
                     }
                 }
         }

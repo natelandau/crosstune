@@ -22,8 +22,8 @@ import Testing
 
         await model.addRecordingFromLink("l1")
 
-        #expect(model.accountOffer?.title == AccountOffer.saveAudioTitle)
-        #expect(model.accountOffer?.body == AccountOffer.saveAudioBody)
+        #expect(model.accountOffer?.title == AccountOffer.saveArchiveRecordingTitle)
+        #expect(model.accountOffer?.body == AccountOffer.saveArchiveRecordingBody)
         #expect(model.accountOffer?.place == .saveArchiveRecording)
         let written = try await store.read { db in
             try Recording.fetchCount(db) + (try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM outbox") ?? 0)

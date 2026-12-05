@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
+import type { PremiumAction } from '../../usage/events'
 import { Button } from '../../ui/Button'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { scrim, SHEET } from '../../ui/sheetGeometry'
@@ -11,6 +12,8 @@ import { usePremiumSheet, usePurchaseSettled } from './PremiumSheetProvider'
 import { RenewalTerms } from './RenewalTerms'
 import { usePlanContext } from './usePlanContext'
 import { usePlanOffer } from './usePlanOffer'
+
+const PREMIUM_ACTION: PremiumAction = 'open_recording'
 
 /**
  * The Plan sheet as a panel over `view`, a recording the account's plan does not play. It cannot be
@@ -31,15 +34,22 @@ export function RecordingPlanOverlay({
   const headlineId = useId()
   const bodyId = useId()
   const premium = usePremiumSheet()
+  const analytics = useAnalytics()
   const settled = usePurchaseSettled()
   const { context } = usePlanContext('recordings', { recordingId: view.recording.id }, view)
   const offer = usePlanOffer(
     true,
     settled,
-    (period) => void premium.checkout(period, 'open_recording'),
+    (period) => void premium.checkout(period, PREMIUM_ACTION),
   )
   const { chosen, price, primary } = offer
-  useShownReport()
+  // premium_offer_shown goes once per mount, even when the effect runs twice
+  const shownSent = useRef(false)
+  useEffect(() => {
+    if (shownSent.current) return
+    shownSent.current = true
+    analytics.send('premium_offer_shown', { reason: 'recordings', action: PREMIUM_ACTION })
+  }, [analytics])
   return (
     <div
       className="absolute inset-0 z-10 flex justify-center overflow-y-auto px-4 pt-2 pb-4"
@@ -72,15 +82,4 @@ export function RecordingPlanOverlay({
       </section>
     </div>
   )
-}
-
-/** Sends `premium_offer_shown` once per mount. */
-function useShownReport() {
-  const analytics = useAnalytics()
-  const sent = useRef(false)
-  useEffect(() => {
-    if (sent.current) return
-    sent.current = true
-    analytics.send('premium_offer_shown', { reason: 'recordings', action: 'open_recording' })
-  }, [analytics])
 }

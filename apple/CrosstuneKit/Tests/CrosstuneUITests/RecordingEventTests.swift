@@ -30,9 +30,9 @@ import Testing
     }
 
     @Test func reportsARecordingStartedAndSavedWithItsLength() async throws {
-        let model = sheet(source: .menu)
+        let model = sheet(source: .command)
         await model.begin()
-        #expect(sink.captures == [.init(name: "recording_started", properties: ["source": .string("menu")])])
+        #expect(sink.captures == [.init(name: "recording_started", properties: ["source": .string("command")])])
 
         try input.play(seconds: 45)
         await model.stop()
@@ -40,7 +40,7 @@ import Testing
         let recordingID = try #require(recorder.savedRecordingID)
         #expect(
             sink.captures == [
-                .init(name: "recording_started", properties: ["source": .string("menu")]),
+                .init(name: "recording_started", properties: ["source": .string("command")]),
                 .init(
                     name: "recording_saved",
                     properties: [

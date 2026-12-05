@@ -107,7 +107,7 @@ public struct AppShell: View {
             .modifier(PlanSheets(presenter: premium, purchase: purchase, place: place))
             .modifier(ShareHostWiring(premium: premium, recordings: recordings, places: places))
             #if DEBUG
-                .opensForSample(.record) { startRecording(tuneID: nil, source: .menu) }
+                .opensForSample(.record) { startRecording(tuneID: nil, source: .command) }
                 .opensForSample(.plan, when: premium != nil) { premium?.present(.plan, for: .viewPlan) }
                 .opensForSample(.planMember, when: premium != nil) { premium?.present(.plan, for: .viewPlan) }
                 .opensSampleSettingsPage(place)
@@ -154,7 +154,7 @@ public struct AppShell: View {
             .environment(\.openRecordingPage, recordingPageOpener)
             .focusedSceneValue(
                 \.recordAction,
-                canRecord ? MenuAction(id: recordID) { startRecording(tuneID: nil, source: .menu) } : nil
+                canRecord ? MenuAction(id: recordID) { startRecording(tuneID: nil, source: .command) } : nil
             )
             .focusedSceneValue(
                 \.syncNowAction,
@@ -273,7 +273,7 @@ public struct AppShell: View {
     private func openNewTune() {
         catalog?.newTune()
         player.isExpanded = false
-        place.openNewTune(source: .menu)
+        place.openNewTune(source: .command)
     }
 
     private func showCatalogRoot() {

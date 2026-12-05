@@ -17,7 +17,7 @@ export const SOURCES = [
   'player',
   'any_screen',
   'search',
-  'menu',
+  'command',
   'share',
   'widget',
 ] as const
@@ -49,7 +49,7 @@ export const SERVICES = [
   'other',
 ] as const
 const LINK_VIAS = ['paste', 'find', 'share'] as const
-const AUDIO_IMPORT_VIAS = ['picker', 'share'] as const
+const AUDIO_IMPORT_VIAS = ['files', 'share'] as const
 const SCAN_VIAS = ['camera', 'document_scanner', 'photo_library', 'file'] as const
 export const TUNE_FIELDS = [
   'title',

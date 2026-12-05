@@ -148,7 +148,7 @@ private struct RecordingsContent: View {
         if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !reminderDismissed,
             !selection.isActive
         {
-            AccountOfferRow(accountOffer: .recordings) { _ in
+            AccountOfferRow(accountOffer: .recordingsReminder) { _ in
                 withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) { reminderDismissed = true }
                 AccountOfferRows.save(.recordingsReminderAnswered, in: store, diagnostics: diagnostics)
             }

@@ -248,7 +248,7 @@ it("Quick Find's New tune opens the same page", async () => {
   await expect.element(title()).toHaveFocus()
   await userEvent.keyboard('Soldier’s Joy{Enter}')
   await expect.poll(() => count(db)).toBe(2)
-  await expect.poll(() => created(analytics)).toBe('menu')
+  await expect.poll(() => created(analytics)).toBe('command')
 })
 
 /** Creates a tune from the new-tune page and waits on its page; resolves to its id. */

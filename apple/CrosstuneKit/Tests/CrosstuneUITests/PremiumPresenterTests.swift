@@ -124,7 +124,7 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         await purchase.restore()
         purchase.period = .monthly
 
-        RecordingPlanOverlay.reportShowing(for: RecordingPage.planAction, analytics: sink.client, purchase: purchase)
+        RecordingPlanOverlay.reportShowing(analytics: sink.client, purchase: purchase)
 
         #expect(purchase.line == nil)
         #expect(purchase.period == .annual)
@@ -142,13 +142,12 @@ private func entitlement(source: String?, expiresAt: Date? = nil, freeRecordingL
         client.purchaseResult = .pending
         let purchase = PurchaseModel(client: client, refresh: {}, sync: {}, analytics: sink.client)
         purchase.period = .monthly
-        await purchase.buy(for: RecordingPage.planAction)
+        await purchase.buy(for: .openRecording)
         let presenter = PremiumPresenter(
             plan: try await plan(entitlement(source: nil), kind: .free), analytics: sink.client, purchase: purchase)
 
         if asOverlay {
-            RecordingPlanOverlay.reportShowing(
-                for: RecordingPage.planAction, analytics: sink.client, purchase: purchase)
+            RecordingPlanOverlay.reportShowing(analytics: sink.client, purchase: purchase)
         } else {
             presenter.present(.recordings, for: .openRecording)
         }

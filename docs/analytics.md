@@ -32,12 +32,16 @@ two audiences.
   button or label, or a term coined in code. Labels change; the value
   outlives them.
 - **Stored values.** An enum that copies a stored field, such as
-  `tune_status` or `service`, uses the stored value, not its label.
+  `tune_status` or `service`, uses the stored value, not its label, and
+  is listed in `stored_enums`.
 - **Frozen once shipped.** Never rename a shipped event, property, or
   enum value. PostHog keeps old events under the old string, so every
   chart and funnel splits at the rename. A renamed label, or a renamed
   Swift or TypeScript case, keeps its analytics string. A value that no
-  longer fits: add a value and stop sending the old one.
+  longer fits: add a value, stop sending the old one, and list the old
+  one in `retired` with what replaced it. `just analytics::test` fails
+  when a name on `main` is gone and not in `retired`, and `check` fails
+  when a retired name is sent again.
 - **One event per object and action.** Write `tune_deleted` and
   `list_deleted`, never `item_deleted`. `setting_changed` is the one
   exception. It covers many small switches, and its `setting` property

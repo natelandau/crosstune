@@ -79,7 +79,7 @@
       "player",
       "any_screen",
       "search",
-      "menu",
+      "command",
       "share",
       "widget"
     ],
@@ -158,7 +158,7 @@
       "share"
     ],
     "audio_import_via": [
-      "picker",
+      "files",
       "share"
     ],
     "scan_via": [
@@ -360,6 +360,37 @@
       "not_now",
       "dismissed"
     ]
+  },
+  "stored_enums": [
+    "tune_status",
+    "service",
+    "instrument",
+    "tune_field",
+    "audio_quality",
+    "play_first",
+    "appearance",
+    "capture_channels"
+  ],
+  "retired": {
+    "premium_sheet_shown": "premium_offer_shown",
+    "start_chosen": "account_offer_answered with place welcome and answer not_now",
+    "recording_place_set": "recording_location_set",
+    "recording_place_cleared": "recording_location_cleared",
+    "purchase_started.from": "purchase_started.action",
+    "search_performed.took_offer": "search_performed.created_tune",
+    "source=dock": "player, or any_screen for the Record control on every screen",
+    "source=menu": "command",
+    "source=recording_screen": "recording",
+    "source=recordings_list": "recordings",
+    "source=search_offer": "search",
+    "origin=slippery_hill": "archive",
+    "kind=slippery_hill": "archive",
+    "account_offer_place=after_purchase": "purchase",
+    "account_offer_place=catalog_row": "catalog",
+    "account_offer_place=recordings_count": "recordings_on_device",
+    "account_offer_place=recordings_reminder": "recordings",
+    "account_offer_place=save_audio": "save_archive_recording",
+    "audio_import_via=picker": "files"
   },
   "super_properties": {
     "product": {

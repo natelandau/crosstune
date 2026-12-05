@@ -178,7 +178,7 @@ import Testing
         #expect(calls == 2)
     }
 
-    @Test(arguments: [ActionSource.catalog, .menu])
+    @Test(arguments: [ActionSource.catalog, .command])
     func reportsTheEntryPointItOpenedFrom(_ source: ActionSource) async throws {
         let (_, added) = try await opened()
         let draft = draft(added, source: source)
@@ -194,7 +194,7 @@ import Testing
     @Test func aQuitWaitsForATitledDraftToMakeItsTune() async throws {
         let (store, added) = try await opened()
         let drafts = OpenDrafts()
-        let titled = draft(added, source: .menu)
+        let titled = draft(added, source: .command)
         titled.title = "Angeline"
         let blank = draft(added)
         drafts.opened(titled)
@@ -205,14 +205,14 @@ import Testing
 
         try await eventually { replied }
         #expect(try await liveTitles(store) == ["Angeline"])
-        #expect(sink.captures.first?.properties["source"] == .string("menu"))
+        #expect(sink.captures.first?.properties["source"] == .string("command"))
     }
 
     @Test func aQuitGoesAtItsDeadlineThoughADraftHasNotLanded() async throws {
         var passDeadline: CheckedContinuation<Void, Never>?
         var landAdd: CheckedContinuation<String?, Never>?
         let drafts = OpenDrafts { await withCheckedContinuation { passDeadline = $0 } }
-        let stuck = NewTuneDraft(source: .menu) { _, _ in await withCheckedContinuation { landAdd = $0 } }
+        let stuck = NewTuneDraft(source: .command) { _, _ in await withCheckedContinuation { landAdd = $0 } }
         stuck.title = "Angeline"
         drafts.opened(stuck)
         var replies = 0
@@ -250,11 +250,11 @@ import Testing
 
     // MARK: Where the draft opens
 
-    @Test(arguments: [ActionSource.catalog, .menu])
+    @Test(arguments: [ActionSource.catalog, .command])
     func aDraftsPlaceNamesItsSource(_ source: ActionSource) {
         let id = NewTuneDraft.id(source: source)
         #expect(NewTuneDraft.source(of: id) == source)
-        #expect(id != NewTuneDraft.id(source: source == .menu ? .catalog : .menu))
+        #expect(id != NewTuneDraft.id(source: source == .command ? .catalog : .command))
     }
 
     @Test func aTunesPlaceIsNoDraft() {
@@ -286,10 +286,10 @@ import Testing
             place.tabList = "l1"
             place.tabPaths[.catalog] = PagePath(tune: "t1")
 
-            place.openNewTune(source: .menu)
+            place.openNewTune(source: .command)
 
             #expect(place.tab == .catalog)
-            #expect(place.tabPaths[.catalog]?.tune == NewTuneDraft.id(source: .menu))
+            #expect(place.tabPaths[.catalog]?.tune == NewTuneDraft.id(source: .command))
             #expect(place.tabList == "l1")
         }
     #else
@@ -297,9 +297,9 @@ import Testing
             let place = ShellPlace()
             place.sidebar = .recordings
             place.detailPath.tune = "t1"
-            place.openNewTune(source: .menu)
+            place.openNewTune(source: .command)
             #expect(place.sidebar == .recordings)
-            #expect(place.detailPath.tune == NewTuneDraft.id(source: .menu))
+            #expect(place.detailPath.tune == NewTuneDraft.id(source: .command))
 
             place.sidebar = .tuner
             place.openNewTune(source: .catalog)
@@ -368,13 +368,13 @@ import Testing
             try await eventually { drafts.open.map(\.source) == [.catalog] }
             drafts.open.first?.title = "Angel"
 
-            column.tuneID = NewTuneDraft.id(source: .menu)
+            column.tuneID = NewTuneDraft.id(source: .command)
 
-            try await eventually { drafts.open.map(\.source) == [.menu] }
+            try await eventually { drafts.open.map(\.source) == [.command] }
             #expect(drafts.open.first?.title == "")
             // The catalog's draft, left with a title, made its tune and left the menu's draft be.
             try await eventually { try await store.read { db in try Tune.fetchCount(db) } == 1 }
-            #expect(column.tuneID == NewTuneDraft.id(source: .menu))
+            #expect(column.tuneID == NewTuneDraft.id(source: .command))
         }
 
         @Test func aTuneOpenedAgainHoldsNoDraftTitle() async throws {

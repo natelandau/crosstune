@@ -2,13 +2,14 @@
 
 import copy
 import json
+import subprocess
 from pathlib import Path
 
 import httpx2
 import pytest
 
 import plan as plan_module
-from plan import SyncResult, audit, check, load_env, main, sync
+from plan import SyncResult, audit, check, load_env, main, sync, unretired_removals
 
 PLAN = Path(__file__).parent / "tracking-plan.json"
 
@@ -17,6 +18,8 @@ BASE: dict = {
     "clients": ["site", "apple", "web"],
     "buckets": {"count": ["0", "1-9", "10-49", "50-199", "200+"]},
     "enums": {"source": ["catalog", "tune"]},
+    "stored_enums": [],
+    "retired": {"tune_added": "tune_created"},
     "super_properties": {
         "product": {
             "type": "string",
@@ -115,6 +118,7 @@ def _rename_enum(p: dict) -> None:
     ("edit", "name"),
     [
         (_rename_event, "sheet_opened"),
+        (lambda p: p["enums"]["source"].append("recordings_tabs"), "recordings_tabs"),
         (_rename_property, "from_row"),
         (_rename_enum, "premium_group"),
         (lambda p: p["enums"]["source"].append("recordings_line"), "recordings_line"),
@@ -124,6 +128,115 @@ def test_reports_a_name_with_a_ui_element_word(tmp_path, edit, name):
     found = problems(tmp_path, edit)
     assert len(found) == 1
     assert name in found[0]
+
+
+def test_allows_a_ui_element_word_in_a_stored_enum(tmp_path):
+    def edit(p) -> None:
+        p["enums"]["source"].append("line_dance")
+        p["stored_enums"] = ["source"]
+
+    assert problems(tmp_path, edit) == []
+
+
+@pytest.mark.parametrize(
+    ("edit", "fragment"),
+    [
+        (lambda p: p["retired"].update(tune_created="tune_made"), "never reused"),
+        (lambda p: p["retired"].update({"source=tune": "list"}), "never reused"),
+        (lambda p: p["retired"].update({"Bad Key": "x"}), "event.property"),
+        (lambda p: p["retired"].update(tune_removed=""), "replaced it"),
+        (lambda p: p.update(stored_enums=["nope"]), "unknown enum"),
+    ],
+)
+def test_reports_a_bad_retired_entry_or_stored_enum(tmp_path, edit, fragment):
+    found = problems(tmp_path, edit)
+    assert len(found) == 1
+    assert fragment in found[0]
+
+
+def _changed(edit) -> dict:
+    plan = copy.deepcopy(BASE)
+    edit(plan)
+    return plan
+
+
+def _rename_enum_keeping_values(p: dict) -> None:
+    p["enums"]["origin"] = p["enums"].pop("source")
+    for spec in (
+        prop(p, "source"),
+        p["super_properties"]["product"],
+        p["person_properties"]["setting_audio_quality"],
+        p["settings"]["audio_quality"],
+    ):
+        spec["enum"] = "origin"
+
+
+@pytest.mark.parametrize(
+    ("edit", "expected"),
+    [
+        (lambda p: p["events"].update(tune_made=p["events"].pop("tune_created")), "tune_created"),
+        (lambda p: prop(p, "source").update(enum="nope"), "tune_created.source=catalog"),
+        (lambda p: p["enums"]["source"].remove("tune"), "tune_created.source=tune"),
+        (
+            lambda p: p["events"]["tune_created"]["properties"].pop("tune_id"),
+            "tune_created.tune_id",
+        ),
+        (_rename_enum_keeping_values, None),
+        (
+            lambda p: (
+                p["enums"]["source"].remove("tune"),
+                p["retired"].update({"source=tune": "x"}),
+            ),
+            None,
+        ),
+        (
+            lambda p: (
+                p["events"]["tune_created"]["properties"].pop("tune_id"),
+                p["retired"].update({"tune_created.tune_id": "x"}),
+            ),
+            None,
+        ),
+        (
+            lambda p: (
+                p["events"].update(tune_made=p["events"].pop("tune_created")),
+                p["retired"].update(tune_created="tune_made"),
+            ),
+            None,
+        ),
+    ],
+)
+def test_a_dropped_name_needs_a_retired_entry(edit, expected):
+    found = unretired_removals(BASE, _changed(edit))
+    if expected is None:
+        assert found == []
+    else:
+        assert expected in found
+
+
+def _shipped_plan() -> dict | None:
+    """Return the plan where this branch left main, or None when git cannot tell."""
+    for ref in ("origin/main", "main"):
+        base = subprocess.run(
+            ["git", "merge-base", "HEAD", ref], capture_output=True, text=True, check=False
+        )
+        if base.returncode != 0:
+            continue
+        shown = subprocess.run(
+            ["git", "show", f"{base.stdout.strip()}:analytics/tracking-plan.json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shown.returncode == 0:
+            return json.loads(shown.stdout)
+    return None
+
+
+def test_every_shipped_name_is_kept_or_retired():
+    shipped = _shipped_plan()
+    if shipped is None:
+        pytest.skip("no main branch to compare with; CI checks out its history")
+    assert unretired_removals(shipped, json.loads(PLAN.read_text())) == []
 
 
 def test_allows_a_builtin_event_with_any_name(tmp_path):

@@ -23,12 +23,13 @@ struct AccountOffer: Identifiable, Equatable {
     static let createAccount = "Create account"
     static let notNow = "Not now"
 
-    static let saveAudioTitle = "Save audio with a free account"
-    static let saveAudioBody = "The audio is downloaded and kept by Crosstune's server, so saving it needs an account."
+    static let saveArchiveRecordingTitle = "Save audio with a free account"
+    static let saveArchiveRecordingBody =
+        "The audio is downloaded and kept by Crosstune's server, so saving it needs an account."
 
     /// Save audio from a link, which the server does, so it needs an account.
     static let saveArchiveRecording = AccountOffer(
-        place: .saveArchiveRecording, title: saveAudioTitle, body: saveAudioBody)
+        place: .saveArchiveRecording, title: saveArchiveRecordingTitle, body: saveArchiveRecordingBody)
 
     static let catalogTitle = "Your tunes on every device"
     static let recordingsTitle = "Your recordings on every device"
@@ -71,7 +72,7 @@ struct AccountOffer: Identifiable, Equatable {
     }
 
     /// The row in Recordings for a subscriber who chose Not now after the purchase.
-    static let recordings = AccountOffer(
+    static let recordingsReminder = AccountOffer(
         place: .recordings, title: recordingsTitle, body: syncBody)
 }
 

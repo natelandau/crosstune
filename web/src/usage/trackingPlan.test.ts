@@ -123,7 +123,7 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   },
   recording_limit_reached: {},
   recording_discarded: { duration_bucket: '<30s' },
-  audio_imported: { count_bucket: '1-9', format: 'm4a', via: 'picker' },
+  audio_imported: { count_bucket: '1-9', format: 'm4a', via: 'files' },
   archive_recording_saved: {
     source_archive: 'slippery_hill',
     recording_id: ID_2,
