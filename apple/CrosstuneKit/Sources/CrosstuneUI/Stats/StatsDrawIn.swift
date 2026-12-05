@@ -45,15 +45,10 @@ struct StatsDrawInVisibility {
 }
 
 extension View {
-    /// Animates changes of `value` with the charts' one ease: through `phoneAnimation` on the
-    /// iPhone and iPad and `macAnimation` on the Mac. Pass `reduced: nil` for a change that moves
-    /// something, which Reduce Motion then shows at once.
+    /// Animates changes of `value` with the charts' one ease on every platform. Pass `reduced: nil`
+    /// for a change that moves something, which Reduce Motion then shows at once.
     func statsAnimation<Value: Equatable>(reduced: Animation? = Motion.reducedFade, value: Value) -> some View {
-        #if os(macOS)
-            macAnimation(MacMotion.chartDraw, value: value)
-        #else
-            phoneAnimation(Motion.chartDraw, reduced: reduced, value: value)
-        #endif
+        everyPlatformAnimation(Motion.chartDraw, reduced: reduced, value: value)
     }
 
     /// A number whose text shows `value`: its digits roll from the old value to the new one, and

@@ -47,6 +47,16 @@ extension View {
         modifier(PhoneAnimation(animation: animation, reduced: reduced, value: value))
     }
 
+    /// Animates changes of `value` with `animation` on every platform, the Mac included, for one of
+    /// the few moments the Mac animates, such as a chart drawing in. Under Reduce Motion the iPhone
+    /// and iPad take `reduced`, and the Mac shows the change at once. Pass `reduced: nil` when the
+    /// change is a movement that a cross-fade cannot replace.
+    package func everyPlatformAnimation<Value: Equatable>(
+        _ animation: Animation, reduced: Animation? = Motion.reducedFade, value: Value
+    ) -> some View {
+        modifier(EveryPlatformAnimation(animation: animation, reduced: reduced, value: value))
+    }
+
     /// Gives a view that arrives or leaves a transition as the platform and Reduce Motion allow.
     package func phoneTransition(_ slide: AnyTransition) -> some View {
         modifier(PhoneTransition(slide: slide))
@@ -63,6 +73,19 @@ private struct PhoneAnimation<Value: Equatable>: ViewModifier {
     func body(content: Content) -> some View {
         content.animation(
             PhoneMotion.resolve(reduceMotion: reduceMotion).animation(animation, reduced: reduced), value: value)
+    }
+}
+
+private struct EveryPlatformAnimation<Value: Equatable>: ViewModifier {
+    let animation: Animation
+    let reduced: Animation?
+    let value: Value
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let reducedMotion = PhoneMotion.resolve(reduceMotion: true).animation(animation, reduced: reduced)
+        content.animation(reduceMotion ? reducedMotion : animation, value: value)
     }
 }
 

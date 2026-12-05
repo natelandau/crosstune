@@ -25,8 +25,6 @@
         package static let state: Animation = .snappy(duration: 0.2)
         package static let springCurve = Spring(duration: 0.26, bounce: 0.15)
         package static let spring: Animation = .spring(springCurve)
-        /// A chart drawing in or moving to new values, as on the iPhone and iPad.
-        package static let chartDraw: Animation = Motion.chartDraw
 
         package static func animation(_ animation: Animation, reduceMotion: Bool) -> Animation? {
             reduceMotion ? nil : animation
