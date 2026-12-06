@@ -38,10 +38,10 @@ describe('searchSession', () => {
 
   it('treats blocked storage as an empty search', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     expect(() => writeSearchQuery('catalog', 'soldier')).not.toThrow()
     expect(readSearchQuery('catalog')).toBe('')

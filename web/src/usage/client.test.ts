@@ -80,8 +80,46 @@ function setup(
 }
 
 describe('startAnalytics', () => {
-  it('returns noop without a key', () => {
-    expect(startAnalytics({})).toBe(noopAnalytics)
+  it('reports nothing without a key', async () => {
+    const fake = fakePostHog()
+    const load = vi.fn(() => Promise.resolve(fake.ph))
+    const client = startAnalytics({ load })
+    client.send('signed_out', {})
+    client.screen('catalog')
+    client.identify('u1', {})
+    await client.enableSharing()
+    expect(client.isSharing()).toBe(false)
+    expect(load).not.toHaveBeenCalled()
+    expect(fake.calls).toEqual([])
+  })
+
+  it('reports a failing onEvent listener and still reaches the others and the SDK', async () => {
+    const { client, calls } = setup()
+    const failure = new Error('listener failed')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: string[] = []
+    client.onEvent(() => {
+      throw failure
+    })
+    client.onEvent((name) => heard.push(name))
+    client.send('tune_archived', { tune_id: 't1' })
+    expect(heard).toEqual(['tune_archived'])
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('tune_archived'), failure)
+    await expect.poll(() => calls).toContainEqual(['capture', 'tune_archived', { tune_id: 't1' }])
+  })
+
+  it.each([
+    ['without a key', () => startAnalytics({})],
+    ['with sharing off', () => setup({ [SHARE_USAGE_KEY]: 'false' }).client],
+    ['while the default is pending', () => setup({}, { consent_required: true }).client],
+  ])('onEvent hears every event sent %s', (_case, start) => {
+    const client = start()
+    const heard: unknown[] = []
+    const stop = client.onEvent((name, props) => heard.push([name, props]))
+    client.send('tune_archived', { tune_id: 't1' })
+    stop()
+    client.send('signed_out', {})
+    expect(heard).toEqual([['tune_archived', { tune_id: 't1' }]])
   })
 
   it('does not import the SDK when sharing is off', async () => {

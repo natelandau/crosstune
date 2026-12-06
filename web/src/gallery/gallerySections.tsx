@@ -23,16 +23,20 @@ import {
   X,
   ZoomIn,
   type LucideIcon,
+  Lightbulb,
 } from 'lucide-react'
-import { animate } from 'motion/react'
+import { animate, AnimatePresence } from 'motion/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { DURATION, EASE, SPRING } from '../theme/motion'
 import { Button } from '../ui/Button'
 import { Capsule } from '../ui/Capsule'
 import { DELETE, useConfirm, type ConfirmOptions } from '../ui/Confirm'
+import { EmptyState } from '../ui/EmptyState'
 import { IconButton } from '../ui/IconButton'
 import { InBar } from '../ui/inBar'
 import { Menu } from '../ui/Menu'
+import { PageDots } from '../ui/PageDots'
+import { PLACEHOLDER_KINDS } from '../ui/emptyStateEntrance'
 import { PressableList, PressableOption, PressableRow } from '../ui/PressableRow'
 import { RangeHandles } from '../ui/RangeHandles'
 import { SearchField } from '../ui/SearchField'
@@ -42,6 +46,7 @@ import { Slider } from '../ui/Slider'
 import { Stepper } from '../ui/Stepper'
 import { Tabs, type TabItem } from '../ui/Tabs'
 import { ToolPopover } from '../ui/ToolPopover'
+import { TipCard } from '../ui/TipCard'
 import { useToast } from '../ui/Toast'
 import { ButtonRow } from '../ui/form/ButtonRow'
 import { Checkbox } from '../ui/form/Checkbox'
@@ -241,6 +246,67 @@ function Timings() {
   )
 }
 
+/**
+ * Each kind of empty screen's placeholder rows, played from the start on each press. Hidden until
+ * the first press, since the rows pulse without end and a still image of the page needs a page at
+ * rest.
+ */
+function EmptyScreenEntrance() {
+  const [plays, setPlays] = useState(0)
+  return (
+    <div className="bg-surface flex flex-col gap-3 rounded-(--radius) p-3">
+      <h3 className="t-heading">Empty screen</h3>
+      <p className="t-secondary text-secondary">
+        Faint rows shaped like the list's rows rise in after the page settles, then the words. The
+        rows pulse while on screen. Reduce Motion shows them still.
+      </p>
+      <div>
+        <Button
+          variant="secondary"
+          label="Play empty screens"
+          onPress={() => setPlays((count) => count + 1)}
+        />
+      </div>
+      {plays > 0 && (
+        <div key={plays} className="grid gap-3 md:grid-cols-3">
+          {PLACEHOLDER_KINDS.map((kind) => (
+            <div key={kind} className="bg-page rounded-(--radius)">
+              <EmptyState icon={Hash} title="No items yet" placeholder={kind} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A tip card that opens a gap and rises into it, and leaves the reverse way when closed. */
+function TipCardDemo() {
+  const [shown, setShown] = useState(false)
+  return (
+    <div className="bg-surface flex flex-col gap-3 rounded-(--radius) p-3">
+      <h3 className="t-heading">Tip card</h3>
+      <p className="t-secondary text-secondary">
+        A one-time tip opens a gap in the content and rises into it, then sinks and closes the gap
+        when closed. Reduce Motion shows and hides it in place.
+      </p>
+      <div>
+        <Button variant="secondary" label="Show tip" onPress={() => setShown(true)} />
+      </div>
+      <AnimatePresence>
+        {shown && (
+          <TipCard
+            icon={Lightbulb}
+            title="A short title"
+            line="One line that says what to try."
+            onClose={() => setShown(false)}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 export function MotionSection() {
   return (
     <section aria-labelledby="gallery-motion" className="flex flex-col gap-3">
@@ -249,8 +315,9 @@ export function MotionSection() {
       </h2>
       <p className="t-secondary text-secondary">
         Motion confirms a press, shows where something went, and marks a finished task. It never
-        plays on its own, never delays an action, and never loops except to show progress. With
-        Reduce Motion on, movement, scale, and springs turn off; fades and color stay at Quick.
+        plays on its own, never delays an action, and never loops except to show progress or an
+        empty screen's placeholder rows. With Reduce Motion on, movement, scale, and springs turn
+        off; fades and color stay at Quick.
       </p>
       <Timings />
       <div className="bg-surface flex flex-col gap-3 rounded-(--radius) p-3">
@@ -264,6 +331,8 @@ export function MotionSection() {
           <Capsule label="Chip" />
         </div>
       </div>
+      <EmptyScreenEntrance />
+      <TipCardDemo />
     </section>
   )
 }
@@ -408,12 +477,32 @@ export function NavigationSection({
         </Demo>
       </ControlSection>
       <ControlSection
+        control={components.PageDots!}
+        purpose="Show one of a set of pages that show one at a time. The dots are one tab stop; the arrow keys move between them."
+      >
+        <PageDotsDemo />
+      </ControlSection>
+      <ControlSection
         control={components.PressableRow!}
         purpose="A row that opens a page or a sheet, picks an item from a list, or opens another site."
       >
         <PressableRowDemo />
       </ControlSection>
     </section>
+  )
+}
+
+const DEMO_PAGES = ['first', 'second', 'third'] as const
+
+function PageDotsDemo() {
+  const [shown, setShown] = useState<(typeof DEMO_PAGES)[number]>('first')
+  return (
+    <PageDots
+      pages={DEMO_PAGES}
+      current={shown}
+      label={(page) => `Page ${DEMO_PAGES.indexOf(page) + 1} of ${DEMO_PAGES.length}`}
+      onShow={setShown}
+    />
   )
 }
 

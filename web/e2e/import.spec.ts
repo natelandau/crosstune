@@ -22,7 +22,7 @@ test('imports pasted tunes from an empty catalog', async ({ page }) => {
   // A new user, because the offer only shows while the catalog has no tunes.
   const { id, emailAddress } = await createThrowawayUser()
   try {
-    await signInAs(page, emailAddress)
+    await signInAs(page, emailAddress, { newAccount: true })
     await openTab(page, 'catalog')
     const since = new Date().toISOString()
 

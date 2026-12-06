@@ -2,6 +2,7 @@ import { Button } from './Button'
 import { Capsule } from './Capsule'
 import { IconButton } from './IconButton'
 import { Menu } from './Menu'
+import { PageDots } from './PageDots'
 import { PressableRow } from './PressableRow'
 import { RangeHandles } from './RangeHandles'
 import { SearchField } from './SearchField'
@@ -24,6 +25,7 @@ export const CONTROLS = [
   Button,
   IconButton,
   Tabs,
+  PageDots,
   PressableRow,
   SegmentedChoice,
   Capsule,
@@ -52,10 +54,12 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   ConfirmProvider: 'provider; the confirmation shows in the Menu section',
   ControlDescription: 'internal helper that describes a control',
   EmptyState: 'screen filler, not a control',
+  EmptyStateSlot: 'exit wrapper for an empty state, not a control',
+  PlaceholderRows: 'drawn rows of an empty state, shown in the Motion section',
+  TipCard: 'one-time tip in the content, shown in the Motion section',
   FiltersBarButton: 'app list chrome',
   ErrorLine: 'inline message, not a control',
   Mark: 'brand mark',
-  Lockup: 'brand mark',
   FilterRow: 'app list chrome',
   KeyGrid: 'app content: a grid of musical keys',
   KeyPill: 'app content: a musical key',
@@ -71,12 +75,14 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   MenuAtPoint: 'variant of Menu opened at a point, shown through Menu',
   RangeEdge: 'internal part of RangeHandles',
   RowList: 'list rows are outside the control library',
+  RowListNote: 'list rows are outside the control library',
   Row: 'list rows are outside the control library',
   RowSwipe: 'list row gesture, outside the control library',
   SwipeGroup: 'list row gesture, outside the control library',
   StatusGlyph: 'list rows are outside the control library',
   PickGlyph: 'drawn glyph of a picker row',
   ChosenMark: "drawn glyph of a single-choice list's chosen row",
+  CapsuleLabel: 'drawn capsule with no control in it, shown through Capsule',
   ActionSlot: 'list row slot, outside the control library',
   SlotButton: 'list row slot, outside the control library',
   TransportMark: 'drawn glyph of a row slot',
@@ -92,9 +98,11 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   Tip: 'tooltip helper, not a control',
   TipTrigger: 'tooltip helper, not a control',
   TraceRing: 'drawn feedback ring, not a control',
+  AttentionRing: 'drawn ring around another control, not a control',
   WorkingMark: 'spinner drawn inside Button',
   WorkingStatus: 'status text of a working Button',
   PartialDateField: 'app form field built from library rows',
   StatusSegmentedControl: 'app form field built from SegmentedChoice',
   ToastProvider: 'provider; the toast shows in the Sheets and toasts section',
+  ShownScope: 'provider that marks hidden content, draws nothing',
 }

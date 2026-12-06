@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { createStoredValue, onOtherTabWrite, readStored, writeStored } from './storage'
+import {
+  createStoredFlag,
+  createStoredValue,
+  onOtherTabWrite,
+  readStored,
+  writeStored,
+} from './storage'
 
 const KEY = 'crosstune.test.value'
 
@@ -50,11 +56,41 @@ describe('readStored and writeStored', () => {
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
-  it('reads null and writes nothing when storage is blocked', () => {
+  it('reads null, keeps no write, and warns once per area and key when storage is blocked', () => {
     blockStorage()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(readStored(KEY)).toBeNull()
-    expect(() => writeStored(KEY, 'a')).not.toThrow()
-    expect(() => writeStored(KEY, null)).not.toThrow()
+    expect(readStored(KEY)).toBeNull()
+    expect(writeStored(KEY, 'a')).toBe(false)
+    expect(writeStored(KEY, null)).toBe(false)
+    expect(readStored(KEY, 'session')).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls.every(([message]) => String(message).includes(KEY))).toBe(true)
+  })
+
+  it.each(['localStorage', 'sessionStorage'] as const)(
+    'reads null, keeps no write, and warns when %s is turned off',
+    (global) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const area = global === 'localStorage' ? 'local' : 'session'
+      vi.stubGlobal(global, null)
+      try {
+        expect(readStored(KEY, area)).toBeNull()
+        expect(writeStored(KEY, 'a', area)).toBe(false)
+        expect(writeStored(KEY, null, area)).toBe(false)
+      } finally {
+        // Before the file's own cleanup, which clears local storage.
+        vi.unstubAllGlobals()
+      }
+      expect(warn).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('lets an error that is not a storage failure reach the caller', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new TypeError('not storage')
+    })
+    expect(() => readStored(KEY)).toThrow(TypeError)
   })
 })
 
@@ -139,5 +175,30 @@ describe('onOtherTabWrite', () => {
     otherTabWrote(KEY)
 
     expect(onWrite).not.toHaveBeenCalled()
+  })
+})
+
+describe('createStoredFlag', () => {
+  it('tells a subscriber of a change another tab made to one of its keys', () => {
+    const flag = createStoredFlag('crosstune.test.flag.')
+    const listener = vi.fn()
+    onTestFinished(flag.subscribe(listener))
+
+    otherTabWrote('crosstune.test.flag.user_1')
+    otherTabWrote('crosstune.test.other')
+
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns without the user ID when storage is blocked', () => {
+    blockStorage()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const flag = createStoredFlag('crosstune.test.flag.')
+
+    expect(flag.isSet('user_1')).toBe(false)
+    expect(flag.set('user_1')).toBe(false)
+
+    expect(warn).toHaveBeenCalled()
+    expect(warn.mock.calls.map(([message]) => String(message)).join()).not.toContain('user_1')
   })
 })

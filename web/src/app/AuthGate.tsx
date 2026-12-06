@@ -10,12 +10,24 @@ import { Splash } from './Splash'
 /** The sign-in gate, which makes its decisions through `useAuthGate`. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { state, userId, getToken, staleSession } = useAuthGate()
-  const name = useUser().user?.fullName ?? null
+  const { user } = useUser()
+  const name = user?.fullName ?? null
+  // Held as a number so a fresh Date for the same moment keeps the session unchanged.
+  const createdAtMs = user?.createdAt?.getTime() ?? null
   const offline = state === 'offline'
   // Held across renders, so the app under it re-renders only when the session changes.
   const session = useMemo(
-    () => (userId ? { userId, getToken, offline, name } : null),
-    [userId, getToken, offline, name],
+    () =>
+      userId
+        ? {
+            userId,
+            getToken,
+            offline,
+            name,
+            createdAt: createdAtMs === null ? null : new Date(createdAtMs),
+          }
+        : null,
+    [userId, getToken, offline, name, createdAtMs],
   )
   if ((state === 'signedIn' || offline) && session) {
     return <AuthProvider value={session}>{children}</AuthProvider>

@@ -16,6 +16,7 @@ import { useFrame } from '../platform/frame'
 import { useLocation } from 'react-router'
 import { NowPlayingSlot } from './NowPlayingSlot'
 import { PaneScroller } from './pane'
+import { ShownScope } from '../ui/ShownScope'
 import { clamp } from '../math'
 import { readStored, writeStored } from '../platform/storage'
 
@@ -136,7 +137,7 @@ export function Columns({
         >
           {/* The role changes in place, so the list keeps its state when a page pushes. */}
           <section role={detailShown ? undefined : 'main'} aria-label={listLabel}>
-            {list}
+            <ShownScope shown={listShown}>{list}</ShownScope>
           </section>
         </PaneScroller>
         {wide && (

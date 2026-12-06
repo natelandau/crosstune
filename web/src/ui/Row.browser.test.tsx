@@ -1,6 +1,6 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import type { Selection } from 'react-aria-components'
+import { Button, type Selection } from 'react-aria-components'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import { contrastRatio, paintedBackground } from '../test/contrast'
@@ -9,7 +9,7 @@ import { renderWithProviders } from '../test/render'
 import { CANCEL } from './Confirm'
 import { KeyPill } from './KeyPill'
 import { Row } from './Row'
-import { RowList } from './RowList'
+import { RowList, RowListNote } from './RowList'
 import { Sheet } from './Sheet'
 import { StatusGlyph } from './StatusGlyph'
 
@@ -329,6 +329,40 @@ it('selects nothing on focus alone when selection toggles', async () => {
     .toHaveAttribute('aria-selected', 'true')
 })
 
+it.each(['none', 'single'] as const)(
+  'reaches a note between rows by the arrows, but never opens or selects it, in a %s list',
+  async (selectionMode) => {
+    const onAction = vi.fn()
+    const onSelectionChange = vi.fn()
+    const onNoteButton = vi.fn()
+    renderWithProviders(
+      <RowList
+        label="Tunes"
+        selectionMode={selectionMode}
+        selectionBehavior="replace"
+        onAction={selectionMode === 'none' ? onAction : undefined}
+        onSelectionChange={onSelectionChange}
+      >
+        <Row id="1" textValue="Angeline" title="Angeline" />
+        <RowListNote name="tip" label="A tip">
+          {/* A plain <button> never hears Enter on Linux: the row's press handler takes it. */}
+          <Button onPress={onNoteButton}>Close note</Button>
+        </RowListNote>
+        <Row id="2" textValue="Bonaparte" title="Bonaparte" />
+      </RowList>,
+      { density: 'pointer' },
+    )
+    await page.getByRole('row', { name: 'A tip' }).click()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard('{ArrowRight}')
+    await expect.element(page.getByRole('button', { name: 'Close note' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => onNoteButton.mock.calls.length).toBe(1)
+    expect(onAction).not.toHaveBeenCalled()
+    expect(onSelectionChange).not.toHaveBeenCalled()
+  },
+)
+
 it('lays pointer actions over the row instead of taking width from the title', async () => {
   await page.viewport(390, 844)
   renderWithProviders(
@@ -528,4 +562,40 @@ it('shows a disabled action off with its reason, and never runs it', async () =>
   await expect.element(item).toHaveAttribute('aria-disabled', 'true')
   await expect.element(item).toHaveTextContent('Not now')
   expect(onAction).not.toHaveBeenCalled()
+})
+
+/** A note's content that grows when pressed, as a tip card does while it enters. */
+function GrowingNoteContent() {
+  const [tall, setTall] = useState(false)
+  return (
+    <button type="button" style={{ height: tall ? 120 : 20 }} onClick={() => setTall(true)}>
+      Grow
+    </button>
+  )
+}
+
+it('makes room below a note wrapped in a fragment as it grows in a virtualized list', async () => {
+  renderWithProviders(
+    <RowList label="Tunes" virtualized="page">
+      <Row id="1" textValue="Angeline" title="Angeline" />
+      <>
+        <RowListNote name="tip" label="A tip">
+          <GrowingNoteContent />
+        </RowListNote>
+      </>
+      <Row id="2" textValue="Bonaparte" title="Bonaparte" />
+    </RowList>,
+    { density: 'pointer' },
+  )
+  const note = page.getByRole('row', { name: 'A tip' })
+  const below = page.getByRole('row', { name: 'Bonaparte' })
+  await expect.element(below).toBeVisible()
+  await page.getByRole('button', { name: 'Grow' }).click()
+  await expect.poll(() => note.element().getBoundingClientRect().height).toBeGreaterThan(100)
+  await expect
+    .poll(
+      () =>
+        below.element().getBoundingClientRect().top - note.element().getBoundingClientRect().bottom,
+    )
+    .toBeGreaterThanOrEqual(-1)
 })

@@ -5,6 +5,7 @@ import { InRow, useControlSize } from '../ui/inRow'
 import { renderWithProviders } from '../test/render'
 import { emulateReducedMotion } from '../test/reducedMotion'
 import { DURATION, EASE_CSS, EASE_POP_CSS } from './motion'
+import { CAPSULE_RADIUS_PX, WALKTHROUGH_CARD_RADIUS_PX, WALKTHROUGH_DESKTOP_MIN_PX } from './shape'
 
 const height = (name: string) => {
   const probe = document.querySelector<HTMLElement>(`[data-probe="${name}"]`)!
@@ -74,4 +75,16 @@ describe('useControlSize', () => {
     )
     expect(renderHook(() => useControlSize('large')).result.current).toBe('large')
   })
+})
+
+it.each([
+  ['--radius-capsule', CAPSULE_RADIUS_PX],
+  ['--radius-walkthrough-card', WALKTHROUGH_CARD_RADIUS_PX],
+  ['--walkthrough-desktop-min-width', WALKTHROUGH_DESKTOP_MIN_PX.width],
+  ['--walkthrough-desktop-min-height', WALKTHROUGH_DESKTOP_MIN_PX.height],
+])('gives script the same %s as CSS', async (name, px) => {
+  renderWithProviders(<p>x</p>)
+  await expect
+    .poll(() => getComputedStyle(document.documentElement).getPropertyValue(name))
+    .toBe(`${px}px`)
 })

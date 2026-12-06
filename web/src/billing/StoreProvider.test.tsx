@@ -12,7 +12,13 @@ const built = vi.hoisted(() => ({
 vi.mock('./revenueCatStore', () => built)
 
 function renderStore(userId: string, store?: Store | null) {
-  const session = { userId, getToken: async () => null, offline: false, name: null }
+  const session = {
+    userId,
+    getToken: async () => null,
+    offline: false,
+    name: null,
+    createdAt: null,
+  }
   const view = renderHook(() => useStore(), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <AuthProvider value={session}>

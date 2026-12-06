@@ -1,7 +1,7 @@
 import { waitLabel } from '../../text/format'
 
 export const NO_RECORDINGS_TITLE = 'No recordings yet'
-export const NO_RECORDINGS_HINT = 'Use the record button to make one, or upload an audio file.'
+export const NO_RECORDINGS_HINT = 'Use the record button to make one, or import an audio file.'
 export const SEARCH_RECORDINGS = 'Search recordings'
 export const FILED_HEADER = 'Filed'
 export const UNFILED_HEADER = 'Unfiled'
@@ -10,7 +10,7 @@ export const MY_RECORDINGS = 'Mine'
 export const SOURCE_SECTION = 'Source'
 export const RECORDING_NAME_PLACEHOLDER = 'Jam at Tom’s, recording 2, …'
 export const NAME_LABEL = 'Name'
-export const UPLOAD_AUDIO = 'Upload audio files'
+export const IMPORT_AUDIO = 'Import audio files'
 export const STORAGE_USED = 'Storage used'
 /** The name of a tune search row that files the recording under that tune. */
 export const linkToTuneName = (title: string) => `Link to ${title}`

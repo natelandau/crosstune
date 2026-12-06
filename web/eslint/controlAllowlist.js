@@ -23,7 +23,6 @@ export const controlAllowlist = [
   },
   { file: 'src/features/plan/PeriodTiles.tsx', reason: 'Priced plan tiles' },
   { file: 'src/features/stats/blocks/*.tsx', reason: 'Chart blocks' },
-  { file: 'src/app/welcome/WelcomeCarousel.tsx', reason: 'Carousel slide dots' },
   { file: 'src/features/tune/TuneHeader.tsx', reason: 'Key tile drawn in the key colors' },
   {
     file: 'src/features/selection/SelectionBar.tsx',

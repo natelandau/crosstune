@@ -68,10 +68,10 @@ describe('recordings sort preference', () => {
 
   it('works in memory when storage is blocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     storageChangedElsewhere(null)
     const { result } = renderHook(() => useRecordingsSort())

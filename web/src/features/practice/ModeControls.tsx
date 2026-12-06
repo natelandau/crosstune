@@ -4,6 +4,7 @@ import type { IsolateSetting } from '../player/isolate/isolateSetting'
 import { IsolatePanel } from './IsolatePanel'
 import { createOutlineFeed } from './isolateOutlineFeed'
 import { PitchPanel } from './PitchPanel'
+import { ShownScope } from '../../ui/ShownScope'
 import { SpeedPanel } from './SpeedPanel'
 import { availableModes, type Mode } from './usePracticeMode'
 
@@ -83,7 +84,7 @@ export function ModeControls({
           aria-hidden={m === mode ? undefined : 'true'}
           className={`[grid-area:1/1] ${m === mode ? '' : 'invisible'}`}
         >
-          {panels[m]}
+          <ShownScope shown={m === mode}>{panels[m]}</ShownScope>
         </div>
       ))}
     </div>

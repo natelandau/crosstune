@@ -1,17 +1,15 @@
 import { act, renderHook, screen } from '@testing-library/react'
+import type { CSSProperties } from 'react'
 import Dexie from 'dexie'
 import { page } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthSession } from '../auth/AuthContext'
 import {
-  NEXT_SLIDE,
-  SIGN_IN_HEADLINE,
   SIGN_IN_PATH,
   SIGN_UP_PATH,
-  SLIDE_COUNT,
-  slideDotLabel,
   SPLASH_LABEL,
   WELCOME_REASON,
+  WHY_ACCOUNT_LINK,
 } from '../auth/links'
 import {
   ACCOUNT_DELETED,
@@ -36,6 +34,8 @@ const clerk = vi.hoisted(() => ({
   userId: null as string | null,
   signOut: async () => {},
   token: 'token',
+  // The statuses of the sessions on Clerk's client, which can hold one it has not activated yet.
+  sessionStatuses: [] as string[],
   // The props each Clerk form last received.
   signIn: {} as Record<string, unknown>,
   signUp: {} as Record<string, unknown>,
@@ -50,13 +50,18 @@ vi.mock('@clerk/react', () => ({
     signOut: clerk.signOut,
   }),
   useUser: () => ({ isLoaded: clerk.isLoaded, user: null }),
-  SignIn: (props: Record<string, unknown>) => {
+  useSessionList: () => ({
+    isLoaded: clerk.isLoaded,
+    sessions: clerk.sessionStatuses.map((status) => ({ status })),
+  }),
+  SignIn: (props: { appearance?: { elements?: Record<string, CSSProperties> } }) => {
     clerk.signIn = props
+    // Mirrors Clerk's wrappers, which take their layout from the appearance's element styles.
     return (
-      <div
-        style={{ height: 600, width: 'var(--container-auth)', maxWidth: 'calc(100vw - 2.5rem)' }}
-      >
-        Clerk sign-in form
+      <div style={props.appearance?.elements?.rootBox}>
+        <div style={{ height: 600, ...props.appearance?.elements?.cardBox }}>
+          Clerk sign-in form
+        </div>
       </div>
     )
   },
@@ -111,6 +116,7 @@ beforeEach(() => {
   clerk.userId = null
   clerk.signOut = async () => {}
   clerk.token = 'token'
+  clerk.sessionStatuses = []
   clerk.signIn = {}
   clerk.signUp = {}
   setOnline(true)
@@ -136,6 +142,21 @@ describe('useAuthGate', () => {
     fire()
     expect(result.current).toMatchObject({ state: 'offline', userId: 'user_1' })
   })
+
+  it.each([
+    ['the splash before the grace time ends', false, 'splash'],
+    ['sign-in once the grace time ends', true, 'signIn'],
+  ])(
+    'shows %s while Clerk holds an active session it has not made current',
+    (_case, graceEnds, state) => {
+      clerk.sessionStatuses = ['active']
+      const { clock, fire, delay } = fakeClock()
+      const { result } = renderHook(() => useAuthGate(clock))
+      expect(delay()).toBe(CLERK_LOAD_GRACE_MS)
+      if (graceEnds) fire()
+      expect(result.current.state).toBe(state)
+    },
+  )
 
   it('admits a remembered user at once when the browser reports no connection', () => {
     clerk.isLoaded = false
@@ -270,22 +291,47 @@ describe('AuthGate', () => {
     const status = page.getByRole('status', { name: SPLASH_LABEL })
     await expect.element(status).toBeVisible()
     await expect.poll(() => status.element().getBoundingClientRect().width).toBeGreaterThan(0)
-    expect(screen.queryByText(SIGN_IN_HEADLINE)).toBeNull()
+    expect(screen.queryByText(WELCOME_REASON)).toBeNull()
   })
 
-  it('shows the sign-in headline, line, and form when signed out', async () => {
+  it('shows the mark, form, and reason when signed out', async () => {
     renderWithProviders(
       <AuthGate>
         <p>signed in</p>
       </AuthGate>,
     )
-    await expect
-      .element(page.getByRole('heading', { name: SIGN_IN_HEADLINE, level: 1 }))
-      .toBeVisible()
     await expect.element(page.getByText(WELCOME_REASON)).toBeVisible()
-    await expect.element(page.getByText('Crosstune')).toBeVisible()
+    await expect.element(page.elementLocator(accountMark())).toBeVisible()
     await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
   })
+
+  it.each([
+    {
+      status: 'active',
+      shows: 'the splash',
+      shown: () => page.getByRole('status', { name: SPLASH_LABEL }),
+      hidden: () => page.getByRole('button', { name: WHY_ACCOUNT_LINK }),
+    },
+    {
+      status: 'pending',
+      shows: 'the account page',
+      shown: () => page.getByRole('button', { name: WHY_ACCOUNT_LINK }),
+      hidden: () => page.getByRole('status', { name: SPLASH_LABEL }),
+    },
+  ])(
+    'shows $shows while Clerk holds a $status session it has not made current',
+    async ({ status, shown, hidden }) => {
+      history.replaceState(null, '', SIGN_UP_PATH)
+      clerk.sessionStatuses = [status]
+      renderWithProviders(
+        <AuthGate>
+          <p>signed in</p>
+        </AuthGate>,
+      )
+      await expect.element(shown()).toBeVisible()
+      await expect.element(hidden()).not.toBeInTheDocument()
+    },
+  )
 
   it('renders the children inside the session when signed in', async () => {
     clerk.userId = 'user_3'
@@ -371,9 +417,6 @@ describe('AuthGate', () => {
           <p>signed in</p>
         </AuthGate>,
       )
-      await expect
-        .element(page.getByRole('heading', { name: SIGN_IN_HEADLINE, level: 1 }))
-        .toBeVisible()
       await expect.element(page.getByText('Clerk sign-up form')).toBeVisible()
       // Clerk's own subtitle carries the reason on sign-up.
       expect(screen.queryByText(WELCOME_REASON)).toBeNull()
@@ -409,6 +452,11 @@ describe('AuthGate', () => {
   })
 })
 
+/** The mark is decorative, so it has no role or name: it is the column's direct svg child. */
+function accountMark() {
+  return document.querySelector('main > div > svg')!
+}
+
 describe('the sign-in layout', () => {
   afterEach(async () => {
     await page.viewport(390, 844)
@@ -422,67 +470,63 @@ describe('the sign-in layout', () => {
       </AuthGate>,
       { density },
     )
-    const heading = page.getByRole('heading', { name: SIGN_IN_HEADLINE })
-    await expect.element(heading).toBeVisible()
-    return { heading: heading.element(), form: page.getByText('Clerk sign-in form').element() }
+    const form = page.getByText('Clerk sign-in form')
+    await expect.element(form).toBeVisible()
+    return { mark: accountMark(), form: form.element() }
   }
 
-  it('sets the lockup and headline beside the form on a wide screen', async () => {
-    const { heading, form } = await renderAt(1200)
+  const centerX = (box: DOMRect) => box.left + box.width / 2
+
+  it.each([
+    ['a phone', 375],
+    ['a wide screen', 1200],
+  ] as const)('keeps the mark above the form on %s', async (_, width) => {
+    const { mark, form } = await renderAt(width)
+    expect(mark.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await expect
-      .poll(() => heading.getBoundingClientRect().right <= form.getBoundingClientRect().left)
+      .poll(() => mark.getBoundingClientRect().bottom <= form.getBoundingClientRect().top)
       .toBe(true)
   })
 
-  it('stacks the headline above the form on a phone', async () => {
-    const { heading, form } = await renderAt(375)
+  it.each([
+    ['a phone', 375],
+    ['a wide screen', 1280],
+  ] as const)('centers the form and the reason in the column on %s', async (_, width) => {
+    const { mark, form } = await renderAt(width)
+    const reason = page.getByText(WELCOME_REASON)
+    await expect.element(reason).toBeVisible()
+    const columnCenter = () => centerX(mark.getBoundingClientRect())
     await expect
-      .poll(() => heading.getBoundingClientRect().bottom <= form.getBoundingClientRect().top)
-      .toBe(true)
+      .poll(() => Math.abs(centerX(form.getBoundingClientRect()) - columnCenter()))
+      .toBeLessThanOrEqual(2)
+    await expect
+      .poll(() => Math.abs(centerX(reason.element().getBoundingClientRect()) - columnCenter()))
+      .toBeLessThanOrEqual(2)
+    // Every line of a wrapped reason sits on the column's center, so the text is centered too.
+    const lines = () => {
+      const range = document.createRange()
+      range.selectNodeContents(reason.element())
+      return Array.from(range.getClientRects())
+    }
+    await expect
+      .poll(() => Math.max(...lines().map((line) => Math.abs(centerX(line) - columnCenter()))))
+      .toBeLessThanOrEqual(2)
   })
 
-  it('sets the account-deleted notice above the form, beside the carousel', async () => {
+  it('sets the account-deleted notice between the mark and the form', async () => {
     markAccountDeleted()
-    const { heading, form } = await renderAt(1200)
+    const { mark, form } = await renderAt(1200)
     const notice = page.getByRole('status').filter({ hasText: ACCOUNT_DELETED })
     await expect.element(notice).toBeVisible()
     await expect
       .poll(() => {
         const box = notice.element().getBoundingClientRect()
         return (
-          box.left >= heading.getBoundingClientRect().right &&
+          box.top >= mark.getBoundingClientRect().bottom &&
           box.bottom <= form.getBoundingClientRect().top
         )
       })
       .toBe(true)
-  })
-
-  // The arrows follow the carousel's width, not the window's frame, so a short wide window
-  // keeps them.
-  it.each([
-    ['split in a short window', 1280, 550, true],
-    ['stacked', 768, 800, false],
-  ] as const)('shows the arrows when %s', async (_, width, height, split) => {
-    const { form } = await renderAt(width, 'pointer', height)
-    const next = page.getByRole('button', { name: NEXT_SLIDE })
-    await expect.element(next).toBeVisible()
-    if (split) {
-      await expect
-        .poll(
-          () => next.element().getBoundingClientRect().right <= form.getBoundingClientRect().left,
-        )
-        .toBe(true)
-    }
-  })
-
-  it('hides the arrows at phone width', async () => {
-    await renderAt(390, 'touch', 844)
-    await expect
-      .element(page.getByRole('button', { name: slideDotLabel(SLIDE_COUNT) }))
-      .toBeVisible()
-    await expect
-      .element(page.getByRole('button', { name: NEXT_SLIDE, includeHidden: true }))
-      .not.toBeVisible()
   })
 
   it.each([

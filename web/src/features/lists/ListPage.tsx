@@ -54,6 +54,8 @@ import { usePlayer } from '../player/usePlayer'
 import { useListRowSources } from './useListRowSource'
 import { AddTunesSheet } from './AddTunesSheet'
 import { useHadContent } from '../../ui/useHadContent'
+import { tipRowListNote } from '../tips/tipRowListNote'
+import { useTip } from '../tips/useTip'
 
 const LISTS = destination('lists')
 const NO_ITEMS: readonly ListItemView[] = []
@@ -286,6 +288,8 @@ function ListTunes({
     if (tunes.announcement) announce(tunes.announcement)
   }, [tunes.announcement, announce])
 
+  const orderTip = useTip('list_order', { ready: visible.length > 1 && !selecting })
+
   const open = (view: ListItemView, replace = false) => {
     setOpening(view.item.id)
     void navigate(listTunePath(listId, view.tune.id), { replace, state: tunePick() })
@@ -372,6 +376,13 @@ function ListTunes({
             opening={!wide && view.item.id === opening}
           />
         ))}
+        {/* In the list under its rows, so the list makes room as it enters. */}
+        {orderTip.present &&
+          tipRowListNote({
+            name: 'list_order',
+            tip: orderTip,
+            returnFocusRowKey: visible[0]?.item.id,
+          })}
       </RowList>
       {scans.viewer}
     </>

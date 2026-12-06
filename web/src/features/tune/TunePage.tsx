@@ -73,6 +73,8 @@ import { isQuietPick } from './tunePick'
 import { useTuneScans, type TuneScansParts } from './useTuneScans'
 import { TuneActionButtons } from './TuneActionButtons'
 import { readTuneTitle, rememberTuneTitle } from './tuneTitle'
+import { tipRowListNote } from '../tips/tipRowListNote'
+import { useTip } from '../tips/useTip'
 
 const NO_RECORDINGS: readonly RecordingView[] = []
 const NO_LINKS: readonly LocalRecordingLink[] = []
@@ -266,6 +268,7 @@ function TuneDocument({
   const sections = shownAttributes && (
     <TuneSections
       tuneId={tuneId}
+      shown={current && !hidden}
       screen={screen}
       media={media}
       scans={scans}
@@ -391,6 +394,7 @@ function useUndoWithdrawn(tuneId: string, attached: boolean) {
 
 function TuneSections({
   tuneId,
+  shown,
   screen,
   media,
   scans,
@@ -403,6 +407,11 @@ function TuneSections({
   lists,
 }: {
   tuneId: string
+  /**
+   * True on the page of the tune the address names once it shows. Never on a page held on screen
+   * while the next tune reads, or on the next page reading behind it.
+   */
+  shown: boolean
   screen: TuneScreenData
   media: ReturnType<typeof useTuneMedia>
   scans: TuneScansParts
@@ -438,6 +447,9 @@ function TuneSections({
   // A first scan has no section to show it until it lands, so the add line says it is coming.
   const addingFirstScan = !scans.has && scans.adding
   const scansError = <ErrorLine error={scans.error} place="inline" />
+  // Each tune has a page of its own, so another tune replacing this one ends the tip with it.
+  const linkTip = useTip('link_options', { ready: shown && media.linkRows.length > 0 })
+  const firstLinkId = media.linkRows[0]?.link.id
   return (
     <>
       <PageSection
@@ -480,9 +492,19 @@ function TuneSections({
                     localOnlyRows={localOnlyRows}
                   />
                 ))}
-                {media.linkRows.map((row) => (
-                  <LinkRow key={row.link.id} row={row} />
-                ))}
+                {media.linkRows.flatMap((row) => [
+                  <LinkRow key={row.link.id} row={row} />,
+                  // Only the page on screen draws the card, never one held or reading behind it.
+                  ...(row.link.id === firstLinkId && shown && linkTip.present
+                    ? [
+                        tipRowListNote({
+                          name: 'link_options',
+                          tip: linkTip,
+                          returnFocusRowKey: firstLinkId,
+                        }),
+                      ]
+                    : []),
+                ])}
               </MediaList>
             )}
           </>

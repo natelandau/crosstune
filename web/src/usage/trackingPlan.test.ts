@@ -203,6 +203,10 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
     skipped_bucket: '0',
   },
   microphone_denied: { source: 'tune' },
+  walkthrough_page_viewed: { page: 'catalog' },
+  walkthrough_skipped: { page: 'catalog' },
+  tip_shown: { tip: 'tune_actions' },
+  tip_closed: { tip: 'tune_actions' },
 }
 
 type OptionalKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T]

@@ -223,7 +223,10 @@ Decide any case the rules below do not name.
   the screen until the person acts. One toast at a time.
 - A feature the person's plan does not include stays visible. Tapping it
   opens the Plan sheet.
-- A tip shows once, and never two at a time.
+- A one-time tip explains a gesture or behavior the screen cannot show
+  on its own, the first time the person can use it. It sits in the
+  content, next to what it explains, never over it. It shows once, and
+  never two at a time.
 
 ## Pages
 

@@ -28,6 +28,7 @@ import { Button } from '../../ui/Button'
 import type { ShownPeaks } from './recordingRange'
 import type { RecordingView } from '../recordings/useRecordings'
 import { isAppleTouch } from '../../platform/appleTouch'
+import { useHadContent } from '../../ui/useHadContent'
 import { useToast } from '../../ui/Toast'
 import { ModePanel } from './ModePanel'
 import { IconButton } from '../../ui/IconButton'
@@ -118,6 +119,9 @@ function PracticeBody({
     focusAdrift: (focused) => focused.matches('[role="dialog"]'),
   })
   const { timeline, loops, content, focusWaveform } = core
+  // The loops tip waits until the recording has played on this view, as making a loop starts
+  // from a place heard while it plays.
+  const hasPlayed = useHadContent(timeline.playing)
 
   const toast = useToast()
   const { speed, pitch, isolate, changeSpeed, changePitch, changeIsolate } = usePracticeSettings({
@@ -249,6 +253,7 @@ function PracticeBody({
                 timeline={timeline}
                 loops={loops}
                 recordingId={recording.id}
+                hasPlayed={hasPlayed}
                 onError={onError}
                 onRemoved={focusWaveform}
               />

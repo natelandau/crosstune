@@ -690,7 +690,8 @@
     "walkthrough_page_viewed": {
       "description": "A page of the first-run walkthrough came on screen, on arrival or by paging either way.",
       "clients": [
-        "apple"
+        "apple",
+        "web"
       ],
       "answers": [
         "walkthrough"
@@ -704,9 +705,10 @@
       }
     },
     "walkthrough_skipped": {
-      "description": "A person chose Skip on the first-run walkthrough, on the page named, and opened the app without an account.",
+      "description": "A person chose Skip on the first-run walkthrough, on the page named: on Apple, opening the app without an account; on the web, after creating an account.",
       "clients": [
-        "apple"
+        "apple",
+        "web"
       ],
       "answers": [
         "walkthrough"
@@ -739,7 +741,8 @@
     "tip_shown": {
       "description": "A one-time tip came on screen.",
       "clients": [
-        "apple"
+        "apple",
+        "web"
       ],
       "answers": [
         "tips"
@@ -755,7 +758,8 @@
     "tip_closed": {
       "description": "A person chose the close button on a one-time tip.",
       "clients": [
-        "apple"
+        "apple",
+        "web"
       ],
       "answers": [
         "tips"

@@ -23,7 +23,17 @@ import type { SyncEngine, SyncStatus, TransferStatus } from './types'
 // eslint-disable-next-line react-refresh/only-export-components
 export const SyncContext = createContext<SyncEngine | null>(null)
 
-export function SyncProvider({ children }: { children: ReactNode }) {
+export function SyncProvider({
+  children,
+  onAccountCreated,
+  onFirstResponse,
+}: {
+  children: ReactNode
+  /** Called when the API says a request created the account. Keep it stable: a new one rebuilds the engine. */
+  onAccountCreated?: () => void
+  /** Called once, when the API first answers with a status below 400. Keep it stable, as above. */
+  onFirstResponse?: () => void
+}) {
   const db = useDb()
   const { getToken, offline, userId } = useAuthSession()
   const analytics = useAnalytics()
@@ -36,12 +46,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           getToken,
           userId,
           clientVersion: APP_VERSION,
-          onAccountCreated: () =>
-            analytics.whenIdentified(userId, () => analytics.send('account_created', {})),
+          onAccountCreated: () => {
+            analytics.whenIdentified(userId, () => analytics.send('account_created', {}))
+            onAccountCreated?.()
+          },
+          onFirstResponse,
         }),
         analytics,
       }),
-    [db, getToken, analytics, userId],
+    [db, getToken, analytics, userId, onAccountCreated, onFirstResponse],
   )
   useEffect(() => {
     engine.resume()

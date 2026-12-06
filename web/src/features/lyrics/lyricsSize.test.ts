@@ -61,10 +61,10 @@ describe('lyricsSize', () => {
 
   it('changes in memory and notifies subscribers while storage is blocked', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     const fresh = await import('./lyricsSize')
     const { result } = renderHook(() => fresh.useLyricsStep())

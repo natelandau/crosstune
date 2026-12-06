@@ -15,7 +15,6 @@ const ALLOWED: Record<string, string> = {
   'ui/sheetGeometry.ts': "the scrim's animated strength",
   'features/scans/prepareImage.ts': 'image data, not interface',
   'fixture/seed.ts': 'image data, not interface',
-  'app/welcome/slideArt.tsx': 'the welcome illustrations draw their own pictures',
 }
 
 const PRIMITIVE =

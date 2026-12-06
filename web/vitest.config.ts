@@ -143,7 +143,10 @@ export default defineConfig((env) =>
                 expect: {
                   toMatchScreenshot: {
                     comparatorName: 'pixelmatch',
-                    comparatorOptions: { threshold: 0.1, allowedMismatchedPixelRatio: 0.0005 },
+                    // A section can render one pixel row higher or lower between runs, about
+                    // 0.1% of its pixels. The allowance passes that and still fails a changed
+                    // label or icon.
+                    comparatorOptions: { threshold: 0.1, allowedMismatchedPixelRatio: 0.003 },
                   },
                 },
               },

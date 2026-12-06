@@ -17,6 +17,8 @@ import { ANY, FILTERS, filtersLabel, removeFilterLabel } from '../../ui/filterCo
 import { KEY } from '../../ui/keyName'
 import { useStampedDensity } from '../../platform/density'
 import { useFocusFallback } from '../../ui/useFocusFallback'
+import { AttentionRing } from '../../ui/AttentionRing'
+import { FIRST_RUN_MOTION } from '../../theme/motion'
 import { Capsule } from '../../ui/Capsule'
 import { FilterRow } from '../../ui/FilterRow'
 import { KeyGrid } from '../../ui/KeyGrid'
@@ -125,7 +127,8 @@ function StatusControl({
  * catalog holds keys, Filters with its count unless the bar carries it (`filtersInBar`), then
  * each set sheet filter as a token that removes it. The row is absent while the list loads,
  * and while the catalog holds no tunes and no filter is set, when the empty state already
- * says why. Focus left in a control that goes moves to `title`.
+ * says why. Focus left in a control that goes moves to `title`. While `filtersPulse`, a ring
+ * pulses around Filters to point a person at it.
  */
 export function CatalogFilterRow({
   ready,
@@ -142,6 +145,8 @@ export function CatalogFilterRow({
   sheetOpen,
   onSheetOpenChange,
   onChange,
+  filtersRef,
+  filtersPulse = false,
 }: {
   ready: boolean
   /** The effective filters, with hidden facets already reset. */
@@ -163,6 +168,10 @@ export function CatalogFilterRow({
   sheetOpen: boolean
   onSheetOpenChange: (open: boolean) => void
   onChange: (patch: Partial<CatalogFilters>) => void
+  /** The row's Filters button, while the row has one. */
+  filtersRef?: RefObject<HTMLButtonElement | null>
+  /** Pulses a ring around the row's Filters button. */
+  filtersPulse?: boolean
 }) {
   const setCount = sheet.count
   const shown = catalogFiltersShown(ready, counts, setCount)
@@ -198,17 +207,20 @@ export function CatalogFilterRow({
             />
           )}
           {!filtersInBar && (
-            <Capsule
-              label={filtersLabel(setCount)}
-              set={setCount > 0}
-              aria-haspopup="dialog"
-              aria-expanded={sheetOpen}
-              onPress={() => onSheetOpenChange(true)}
-            >
-              <SlidersHorizontal className="size-3.5" aria-hidden />
-              {FILTERS}
-              {setCount > 0 && <span className="t-num">{setCount}</span>}
-            </Capsule>
+            <AttentionRing active={filtersPulse} repeats={FIRST_RUN_MOTION.filtersPulseRepeats}>
+              <Capsule
+                ref={filtersRef}
+                label={filtersLabel(setCount)}
+                set={setCount > 0}
+                aria-haspopup="dialog"
+                aria-expanded={sheetOpen}
+                onPress={() => onSheetOpenChange(true)}
+              >
+                <SlidersHorizontal className="size-3.5" aria-hidden />
+                {FILTERS}
+                {setCount > 0 && <span className="t-num">{setCount}</span>}
+              </Capsule>
+            </AttentionRing>
           )}
           {sheet.tokens.map((token) => (
             <Capsule

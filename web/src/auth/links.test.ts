@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveSiteUrl, SIGN_UP_PATH, slideDotLabel, slideLabel, WELCOME_SLIDES } from './links'
+import { resolveSiteUrl, SIGN_UP_PATH } from './links'
 
 describe('links', () => {
   // The site links to this path, so moving it breaks every "Create free account" link.
@@ -11,21 +11,5 @@ describe('links', () => {
     expect(resolveSiteUrl(undefined)).toBe('https://crosstune.app')
     expect(resolveSiteUrl('')).toBe('https://crosstune.app')
     expect(resolveSiteUrl('http://localhost:4321/')).toBe('http://localhost:4321')
-  })
-
-  it('opens the carousel on the intro slide, six slides in all', () => {
-    expect(WELCOME_SLIDES.map((slide) => slide.id)).toEqual([
-      'intro',
-      'catalog',
-      'record',
-      'practice',
-      'listen',
-      'tuner',
-    ])
-  })
-
-  it('numbers the carousel controls out of six', () => {
-    expect(slideDotLabel(2)).toBe('Slide 2 of 6')
-    expect(slideLabel(2)).toBe('2 of 6')
   })
 })

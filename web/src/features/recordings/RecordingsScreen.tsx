@@ -2,12 +2,20 @@ import {
   AudioLines,
   ChevronRight,
   Ellipsis,
+  FileDown,
   ListChecks,
   SlidersHorizontal,
-  Upload,
   X,
 } from 'lucide-react'
-import { useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useStorage } from '../../db/useStorage'
 import { NOTHING_MATCHES } from '../catalog/catalogCopy'
@@ -16,12 +24,12 @@ import { retryKind, sourceLabel } from './recordingRow'
 import {
   countRecordings,
   FILED_HEADER,
+  IMPORT_AUDIO,
   NO_RECORDINGS_HINT,
   NO_RECORDINGS_TITLE,
   SEARCH_RECORDINGS,
   SELECT_RECORDINGS,
   UNFILED_HEADER,
-  UPLOAD_AUDIO,
 } from './recordingsCopy'
 import { RECORDING_SORT_OPTIONS } from './sortCopy'
 import type { RecordingView } from './useRecordings'
@@ -50,7 +58,8 @@ import { IconButton } from '../../ui/IconButton'
 import { FiltersBarButton } from '../../ui/FiltersBarButton'
 import { Capsule } from '../../ui/Capsule'
 import { useConfirm } from '../../ui/Confirm'
-import { EmptyState } from '../../ui/EmptyState'
+import { Button } from '../../ui/Button'
+import { EmptyState, EmptyStateSlot } from '../../ui/EmptyState'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { FilterRow } from '../../ui/FilterRow'
 import { ListHeader } from '../../ui/ListHeader'
@@ -64,6 +73,7 @@ import { RecordingsFilterSheet } from './RecordingsFilterSheet'
 import { StorageSummary } from './StorageSummary'
 import { useHadContent } from '../../ui/useHadContent'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
+import { useRecordPulseOnFirstVisit } from '../../app/recordPulse'
 
 const RECORDINGS = destination('recordings')
 
@@ -73,7 +83,7 @@ export const RECORDINGS_FILTER_ROW = 'Filter recordings'
 const tunePath = (tuneId: string) => `${RECORDINGS.root}/${tuneId}`
 
 /**
- * Every recording, unfiled first and then filed, with Upload as the bar's button, search and the
+ * Every recording, unfiled first and then filed, with Import as the bar's button, search and the
  * source filter to narrow, and the account's storage at the foot. Files dropped on the column
  * on pointer import as unfiled recordings.
  */
@@ -153,12 +163,17 @@ export function RecordingsScreen() {
     { id: 'select', label: SELECT_RECORDINGS, icon: ListChecks, onAction: fromMore },
   ]
   const refuseAtLimit = useRecordingLimitGate()
-  // With no room for another recording, Upload and a drop answer with the Plan sheet. Judged
+  // With no room for another recording, Import and a drop answer with the Plan sheet. Judged
   // again once the files are picked, since the picker can stay open while another device adds one.
   const importFiles = (files: File[]) => {
     if (!refuseAtLimit('import_audio')) void screen.importFiles(files)
   }
   const drop = useFileDrop(pointer ? importFiles : undefined)
+  const audioPicker = useAudioFilePicker({
+    onFiles: importFiles,
+    refuseAtLimit: () => refuseAtLimit('import_audio'),
+  })
+  useRecordPulseOnFirstVisit(ready && screen.total === 0)
 
   const storage = useStorage() ?? null
   const localOnlyRows = useLocalOnlyRows()
@@ -203,10 +218,7 @@ export function RecordingsScreen() {
         }
         actions={
           <>
-            <UploadControl
-              onFiles={importFiles}
-              refuseAtLimit={() => refuseAtLimit('import_audio')}
-            />
+            <IconButton icon={FileDown} label={IMPORT_AUDIO} onPress={audioPicker.open} />
             {filtersShown && !filtersInMore && (
               <FiltersBarButton count={setCount} onPress={() => setFiltersOpen(true)} />
             )}
@@ -226,6 +238,7 @@ export function RecordingsScreen() {
           />
         }
       />
+      {audioPicker.input}
       <DropOverlay shown={drop.over} />
       {(phone ? screen.filterSet : screen.showsFilters) && (
         <FilterRow label={RECORDINGS_FILTER_ROW}>
@@ -263,16 +276,21 @@ export function RecordingsScreen() {
               sort={screen.listed === 0 ? undefined : sortControl(sort, screen.setSort)}
             />
           )}
-          {screen.total === 0 ? (
+          <EmptyStateSlot show={screen.total === 0}>
             <EmptyState
+              key="no-recordings"
               arriving={hadRecordings}
               icon={AudioLines}
               title={NO_RECORDINGS_TITLE}
               hint={NO_RECORDINGS_HINT}
+              action={<Button variant="text" label={IMPORT_AUDIO} onPress={audioPicker.open} />}
+              placeholder="recording"
             />
-          ) : screen.listed === 0 ? (
+          </EmptyStateSlot>
+          {screen.total > 0 && screen.listed === 0 && (
             <EmptyState arriving={hadRecordings} icon={AudioLines} title={NOTHING_MATCHES} />
-          ) : (
+          )}
+          {screen.listed > 0 && (
             <div ref={rowsRef} className={`px-4 ${hadNoRecordings ? 'arrive' : ''}`}>
               {unfiled.length > 0 && (
                 <Group title={UNFILED_HEADER} selection={selection}>
@@ -406,42 +424,38 @@ function TuneHeading({
 }
 
 /**
- * Upload, the screen's Add button: it opens the system picker for audio files, unless
- * `refuseAtLimit`, called on the press, answers true, having opened the Plan sheet.
+ * The screen's audio import: `open` shows the system picker for audio files, unless
+ * `refuseAtLimit` answers true, having opened the Plan sheet. Render `input` once, where the
+ * screen's buttons that call `open` live.
  */
-function UploadControl({
+function useAudioFilePicker({
   onFiles,
   refuseAtLimit,
 }: {
   onFiles: (files: File[]) => void
   refuseAtLimit: () => boolean
-}) {
+}): { open: () => void; input: ReactElement } {
   const picker = useRef<HTMLInputElement>(null)
-  return (
-    <>
-      <IconButton
-        icon={Upload}
-        label={UPLOAD_AUDIO}
-        onPress={() => {
-          if (!refuseAtLimit()) picker.current?.click()
-        }}
-      />
-      {/* The native picker cannot be styled, so it hides behind the button, out of the tab
-          order and the tree, which the button already names. */}
-      <input
-        ref={picker}
-        type="file"
-        accept="audio/*"
-        multiple
-        hidden
-        aria-hidden
-        tabIndex={-1}
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])]
-          event.target.value = ''
-          if (files.length > 0) onFiles(files)
-        }}
-      />
-    </>
+  const open = () => {
+    if (!refuseAtLimit()) picker.current?.click()
+  }
+  // The native picker cannot be styled, so it hides behind the buttons, out of the tab order
+  // and the tree, which the buttons already name.
+  const input = (
+    <input
+      ref={picker}
+      type="file"
+      accept="audio/*"
+      multiple
+      hidden
+      aria-hidden
+      tabIndex={-1}
+      onChange={(event) => {
+        const files = [...(event.target.files ?? [])]
+        event.target.value = ''
+        if (files.length > 0) onFiles(files)
+      }}
+    />
   )
+  return { open, input }
 }

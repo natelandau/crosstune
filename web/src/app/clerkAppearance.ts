@@ -22,7 +22,7 @@ export const APPEARANCE = {
     borderRadius: 'var(--radius)',
   },
   elements: {
-    rootBox: { width: '100%' },
+    rootBox: { width: '100%', display: 'flex', justifyContent: 'center' },
     cardBox: {
       width: '100%',
       maxWidth: 'var(--container-auth)',

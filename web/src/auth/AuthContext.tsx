@@ -6,6 +6,8 @@ export interface AuthSession {
   offline: boolean
   /** The account's full name, or null when it has none or Clerk has no user, as offline. */
   name: string | null
+  /** When Clerk created the account, or null when Clerk has no user, as offline. */
+  createdAt: Date | null
 }
 
 const AuthContext = createContext<AuthSession | null>(null)

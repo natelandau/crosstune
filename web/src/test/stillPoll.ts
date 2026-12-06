@@ -22,3 +22,11 @@ export function fillStill(target: Locator, text: string) {
   field.focus()
   fireEvent.change(field, { target: { value: text } })
 }
+
+/**
+ * Clicks the shown element in one event, leaving a fake clock where the test put it, as
+ * `fillStill` does for typing.
+ */
+export function clickStill(target: Locator) {
+  ;(target.element() as HTMLElement).click()
+}

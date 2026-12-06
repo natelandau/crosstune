@@ -18,7 +18,7 @@ import {
 test('deletes the account and lands on sign-in with the notice', async ({ page }) => {
   const { id, emailAddress } = await createThrowawayUser()
   try {
-    await signInAs(page, emailAddress)
+    await signInAs(page, emailAddress, { newAccount: true })
 
     await addTune(page, unique("Cooley's"), 'D')
 

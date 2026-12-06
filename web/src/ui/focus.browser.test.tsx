@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { renderWithProviders } from '../test/render'
 import { Button } from './Button'
 import { Row } from './Row'
-import { RowList } from './RowList'
+import { RowList, RowListNote } from './RowList'
 import { SegmentedChoice } from './SegmentedChoice'
 import { Sheet } from './Sheet'
 import { Tabs } from './Tabs'
@@ -54,6 +54,21 @@ it('rings a row focused from the keyboard', async () => {
   await expect.element(row).toHaveFocus()
   await expect.poll(() => outline(row.element())).toBe('solid')
   expect(outline(page.getByRole('grid').element())).toBe('none')
+})
+
+it('rings a note between rows focused from the keyboard', async () => {
+  renderWithProviders(
+    <RowList label="Tunes">
+      <Row id="1" textValue="Soldier's Joy" title="Soldier's Joy" />
+      <RowListNote name="tip" label="A tip">
+        <p>A tip</p>
+      </RowListNote>
+    </RowList>,
+  )
+  await userEvent.keyboard('{Tab}{ArrowDown}')
+  const note = page.getByRole('row', { name: 'A tip' })
+  await expect.element(note).toHaveFocus()
+  await expect.poll(() => outline(note.element())).toBe('solid')
 })
 
 it.each(['touch', 'pointer'] as const)(

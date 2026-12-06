@@ -4,7 +4,12 @@ import { useAuthSession } from '../auth/AuthContext'
 import { DbProvider } from '../db/DbProvider'
 import { useCloseOnSignOutElsewhere } from '../features/settings/useCloseOnSignOutElsewhere'
 import { useForgetAccountDeletedElsewhere } from '../features/settings/useForgetAccountDeletedElsewhere'
-import { SyncProvider } from '../sync/SyncProvider'
+import {
+  NewAccountProvider,
+  NewAccountSyncProvider,
+} from '../features/walkthrough/NewAccountProvider'
+import { TipProvider } from '../features/tips/TipProvider'
+import { WalkthroughGate } from '../features/walkthrough/WalkthroughGate'
 import { App } from './App'
 import type { AppRouter } from './router'
 
@@ -13,11 +18,17 @@ export function AppData({ router }: { router: AppRouter }) {
   return (
     <DbProvider userId={userId}>
       <AnalyticsIdentity />
-      <SyncProvider>
-        <ForgetAccountDeletedElsewhere />
-        <CloseOnSignOutElsewhere />
-        <App router={router} />
-      </SyncProvider>
+      <NewAccountProvider>
+        <NewAccountSyncProvider>
+          <ForgetAccountDeletedElsewhere />
+          <CloseOnSignOutElsewhere />
+          <WalkthroughGate>
+            <TipProvider userId={userId}>
+              <App router={router} />
+            </TipProvider>
+          </WalkthroughGate>
+        </NewAccountSyncProvider>
+      </NewAccountProvider>
     </DbProvider>
   )
 }

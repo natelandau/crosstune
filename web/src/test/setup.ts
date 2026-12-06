@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import '@testing-library/jest-dom/vitest'
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer'
 import { afterEach } from 'vitest'
+import { resetStorageWarningsForTest } from '../platform/storage'
 
 // jsdom's Blob/File carry no structured-clone support, so fake-indexeddb's
 // structuredClone(value) silently drops their bytes on put(). Node's do.
@@ -15,6 +16,7 @@ if (typeof window !== 'undefined') {
 // (which only registers against a global afterEach) never runs on its own.
 afterEach(() => {
   cleanup()
+  resetStorageWarningsForTest()
   if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
 })
 

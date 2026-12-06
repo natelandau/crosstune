@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import type { CSSProperties, ReactNode, Ref } from 'react'
+import type { ComponentPropsWithoutRef, CSSProperties, ElementType, ReactNode, Ref } from 'react'
 import { useHref, useNavigate } from 'react-router'
 import {
   Button as AriaButton,
@@ -12,7 +12,7 @@ import {
 } from 'react-aria-components'
 import { PRESS } from './press'
 
-export interface CapsuleProps extends Omit<
+interface CapsuleProps extends Omit<
   AriaButtonProps,
   'children' | 'className' | 'aria-label' | 'render'
 > {
@@ -42,12 +42,17 @@ export interface CapsuleProps extends Omit<
 // The visual capsule can be shorter than the target; ::after extends the hit area to it.
 export const CAPSULE_HIT =
   "relative after:absolute after:inset-x-0 after:top-1/2 after:h-(--target-filter) after:-translate-y-1/2 after:content-['']"
-const SHAPE =
+/** A capsule's shape and label size. */
+const CAPSULE_SHAPE =
   't-secondary inline-flex h-(--size-compact) items-center rounded-(--radius-capsule) px-3'
+/** A capsule's fill and text with no value set, without its hover. */
+const CAPSULE_UNSET_TONE = 'bg-field text-primary'
+/** A capsule's fill and text holding a value, without its hover. */
+const CAPSULE_SET_TONE = 'bg-tint font-medium text-on-tint'
 
-const UNSET_TONE = 'bg-field text-primary hover:bg-field-hover'
-const SET_TONE = 'bg-tint font-medium text-on-tint hover:bg-tint-strong'
-const PRESSABLE = `${SHAPE} ${CAPSULE_HIT} ${PRESS} gap-1.5`
+const UNSET_TONE = `${CAPSULE_UNSET_TONE} hover:bg-field-hover`
+const SET_TONE = `${CAPSULE_SET_TONE} hover:bg-tint-strong`
+const PRESSABLE = `${CAPSULE_SHAPE} ${CAPSULE_HIT} ${PRESS} gap-1.5`
 // The ring is an inset shadow, so the outline stays free for the focus ring. The tint is an image
 // over the hover's fill, so a hovered chip keeps both.
 const CHART_CHIP = `t-caption text-primary hover:bg-tint-subtle inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${CAPSULE_HIT} ${PRESS} data-[selected]:bg-[image:linear-gradient(var(--chip-tint),var(--chip-tint))] data-[selected]:shadow-[inset_0_0_0_var(--chip-ring-width)_var(--chip-ring)]`
@@ -120,8 +125,9 @@ export function Capsule({
     )
   }
   return (
-    <span
-      className={`${SHAPE} ${tone} ps-3 pe-0`}
+    <CapsuleLabel
+      set={set}
+      className={`${set ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} ps-3 pe-0`}
       role="group"
       aria-label={label}
       data-set={set ? label : undefined}
@@ -136,7 +142,38 @@ export function Capsule({
       >
         <X className="size-3.5" aria-hidden />
       </AriaButton>
-    </span>
+    </CapsuleLabel>
+  )
+}
+
+type CapsuleLabelProps<E extends ElementType> = {
+  /** The element to draw, such as a Motion element for a capsule whose width animates. */
+  as?: E
+  /** Takes the tone of a capsule holding a value. */
+  set?: boolean
+  className?: string
+  children: ReactNode
+} & Omit<ComponentPropsWithoutRef<E>, 'as' | 'className' | 'children'>
+
+/**
+ * A capsule's look with no control in it, for a drawing of a filter capsule or a token, so a
+ * drawing matches the real capsule without rebuilding it from classes.
+ */
+export function CapsuleLabel<E extends ElementType = 'span'>({
+  as,
+  set = false,
+  className = '',
+  children,
+  ...rest
+}: CapsuleLabelProps<E>) {
+  const Element: ElementType = as ?? 'span'
+  return (
+    <Element
+      {...rest}
+      className={`${CAPSULE_SHAPE} ${set ? CAPSULE_SET_TONE : CAPSULE_UNSET_TONE} ${className}`}
+    >
+      {children}
+    </Element>
   )
 }
 

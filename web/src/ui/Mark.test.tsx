@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { geometry, markShapes, parseBrand } from '../test/brand'
-import { Lockup, Mark } from './Mark'
+import { Mark } from './Mark'
 
 describe('Mark', () => {
   it('is decorative and sized by its class', () => {
@@ -28,15 +28,5 @@ describe('Mark', () => {
     const token = /--coral-400:\s*(#[0-9a-f]{6});/.exec(css)?.[1]
     const [t] = markShapes(parseBrand('mark-dark.svg').documentElement)
     expect(token).toBe(t?.getAttribute('stroke'))
-  })
-})
-
-describe('Lockup', () => {
-  it('sets a decorative mark beside the name, sized by its class', () => {
-    render(<Lockup className="text-2xl" />)
-    const lockup = screen.getByText('Crosstune')
-    expect(lockup.tagName).toBe('SPAN')
-    expect(lockup).toHaveClass('text-2xl')
-    expect(lockup.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
   })
 })

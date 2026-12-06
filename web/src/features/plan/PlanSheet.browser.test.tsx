@@ -34,7 +34,7 @@ import { NEW_RECORDING } from '../capture/recordCopy'
 import { EXPORT_BLOCK_REASONS, TRY_AGAIN } from '../recordings/export/exportCopy'
 import { DOWNLOAD } from '../recordings/recordingNames'
 import { EXPORT_TITLE } from '../settings/export/exportCopy'
-import { SEARCH_RECORDINGS, UPLOAD_AUDIO } from '../recordings/recordingsCopy'
+import { SEARCH_RECORDINGS, IMPORT_AUDIO } from '../recordings/recordingsCopy'
 import { RECORD as CARD_RECORD } from '../tune/tuneMediaCopy'
 import { TUNE } from '../tune/tunePageCopy'
 import { comparison, type Cell } from './comparison'
@@ -197,9 +197,9 @@ it('answers a dropped audio file with the Plan sheet, adding nothing, with no ro
   expect(analytics.sends().filter((send) => send.name === 'audio_imported')).toEqual([])
 })
 
-it('answers Upload with the Plan sheet with no room left', async () => {
+it('answers Import with the Plan sheet with no room left', async () => {
   const { analytics } = await mount(openTestDb(), destination('recordings').root)
-  await page.getByRole('button', { name: UPLOAD_AUDIO }).click()
+  await page.getByRole('button', { name: IMPORT_AUDIO }).click()
 
   await expect.element(planSheet()).toBeVisible()
   await expect

@@ -17,6 +17,7 @@ import {
   LIST_GONE,
   LIST_NAME_LABEL,
   NEW_LIST_TITLE,
+  NO_LISTS_TITLE,
   NOT_PLAYABLE,
   REMOVE,
   RENAME,
@@ -449,6 +450,14 @@ it('the list picker adds a new tune and stays open', async () => {
     .element(dialog.getByRole('searchbox', { name: SEARCH_TUNES }))
     .toHaveValue('Sally Goodin')
   await expect.poll(() => db.tunes.where('title').equals('Sally Goodin').count()).toBe(1)
+})
+
+it('draws list placeholder rows while there are no lists', async () => {
+  await renderApp({ path: LISTS.root, db: openTestDb(), frame: WIDE })
+  await expect.element(page.getByRole('heading', { name: NO_LISTS_TITLE })).toBeVisible()
+  await expect
+    .poll(() => document.querySelectorAll('[data-placeholder-row]').length)
+    .toBeGreaterThan(0)
 })
 
 it('shows an empty list with a way to add tunes', async () => {

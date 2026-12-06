@@ -10,12 +10,13 @@ import { downloadName, openTuneName, playName } from './recordingNames'
 import {
   FILED_HEADER,
   MY_RECORDINGS,
+  NO_RECORDINGS_HINT,
   NO_RECORDINGS_TITLE,
   SEARCH_RECORDINGS,
   SOURCE_SECTION,
   STORAGE_USED,
   UNFILED_HEADER,
-  UPLOAD_AUDIO,
+  IMPORT_AUDIO,
 } from './recordingsCopy'
 import { SORT_LABELS } from './sortCopy'
 
@@ -39,6 +40,7 @@ import { destination } from '../../layout/destinations'
 import { CHOOSE_FROM_RECORDING, NO_TUNE_SELECTED } from '../../layout/DetailEmpty'
 import { renderApp } from '../../test/renderApp'
 import { TUNE } from '../tune/tunePageCopy'
+import { NOTHING_MATCHES } from '../catalog/catalogCopy'
 import { DROP_TO_IMPORT } from './DropOverlay'
 import { RECORDINGS_FILTER_ROW } from './RecordingsScreen'
 
@@ -393,6 +395,54 @@ it('hides the storage summary while there are no recordings', async () => {
   await expect.element(column().getByRole('progressbar')).not.toBeInTheDocument()
 })
 
+const placeholderRows = () => column().element().querySelectorAll('[data-placeholder-row]').length
+
+it('draws no placeholder rows when a search matches no recording', async () => {
+  await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
+  await show()
+  await expect.element(row('Jam recording')).toBeVisible()
+  await column().getByRole('searchbox', { name: SEARCH_RECORDINGS }).fill('zzz')
+  await expect.element(column().getByRole('heading', { name: NOTHING_MATCHES })).toBeVisible()
+  expect(placeholderRows()).toBe(0)
+})
+
+it('draws recording rows on an empty screen, with an import that opens the audio picker', async () => {
+  await show()
+  await expect.element(column().getByText(NO_RECORDINGS_HINT)).toBeVisible()
+  await expect.poll(placeholderRows).toBeGreaterThan(0)
+  const input = column().element().querySelector<HTMLInputElement>('input[type="file"]')!
+  const picked = vi.spyOn(input, 'click').mockImplementation(() => {})
+  const imports = column().getByRole('button', { name: IMPORT_AUDIO })
+  await expect.poll(() => imports.elements().length).toBe(2)
+  await imports.last().click()
+  await expect.poll(() => picked).toHaveBeenCalledOnce()
+})
+
+it('pulses the record button on the first visit to empty Recordings only', async () => {
+  const ring = () => page.getByTestId('record-control').getByTestId('attention-ring')
+  const first = await show()
+  await expect.element(ring()).toBeInTheDocument()
+  first.unmount()
+  await show()
+  await expect
+    .element(column().getByRole('heading', { name: NO_RECORDINGS_TITLE }))
+    .toHaveStyle({ opacity: '1' })
+  // The pulse would start with the entrance and outlast it, so it shows by now if it plays.
+  // A retrying assertion would wait out a pulse that did play.
+  expect(ring().elements()).toEqual([])
+})
+
+it.each([
+  ['wide', WIDE],
+  ['phone', PHONE],
+])('shows the record pulse on the %s frame', async (_, frame) => {
+  const ring = () => page.getByTestId('record-control').getByTestId('attention-ring')
+  await show(frame)
+  await expect.element(ring()).toBeInTheDocument()
+  // A ring that skipped its animation sits at its last keyframe, fully faded.
+  await expect.poll(() => Number(getComputedStyle(ring().element()).opacity)).toBeGreaterThan(0)
+})
+
 /** Fires a file drag event on the column, as a drag from the desktop would. */
 function drag(type: 'dragenter' | 'dragleave' | 'drop', files: File[], relatedTarget?: Element) {
   const dataTransfer = new DataTransfer()
@@ -414,9 +464,9 @@ it('imports a dropped audio file, and refuses a dropped text file', async () => 
   await expect.element(column().getByRole('alert')).toHaveTextContent(NOT_AUDIO_ERROR)
 })
 
-it('uploads the audio files picked from Upload', async () => {
+it('imports the audio files picked from Import', async () => {
   await show()
-  await expect.element(column().getByRole('button', { name: UPLOAD_AUDIO })).toBeVisible()
+  await expect.element(column().getByRole('button', { name: IMPORT_AUDIO })).toBeVisible()
   const input = column().element().querySelector<HTMLInputElement>('input[type="file"]')!
   expect(input.multiple).toBe(true)
   expect(input.accept).toBe('audio/*')

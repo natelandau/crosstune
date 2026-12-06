@@ -5,6 +5,14 @@
   --radius-inner: 6px;
   /* A menu item. */
   --radius-item: 4px;
+  /* The walkthrough's tune card, which its pages from the filters on carry across. */
+  --radius-walkthrough-card: 24px;
+  /* A panel inside the walkthrough's tune card, such as its links, a tile, or the map. */
+  --radius-walkthrough-panel: 16px;
+  /* A row inside a walkthrough card panel, such as a linked tune. */
+  --radius-walkthrough-row: 12px;
+  /* A label over the walkthrough's map. */
+  --radius-walkthrough-map-label: 10px;
   --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.1);
   /* A filled button raised under the pointer. */
   --shadow-lift: 0 6px 16px -6px rgba(0, 0, 0, 0.35);
@@ -77,15 +85,34 @@
   --container-auth: 25rem;
 }
 
+/* The walkthrough's column: its width, as `max-w-walkthrough`, in px like the page; the least
+   height it fills, so the controls sit low on a tall window; and its illustration's height, which
+   grows with the window. */
+@theme {
+  --container-walkthrough: 528px;
+}
+:root {
+  --walkthrough-min-height: min(100%, 860px);
+  --walkthrough-illustration-height: clamp(240px, 50dvh, 400px);
+}
+
+/* The walkthrough's desktop layout, a dialog card over the app: the least window size that gets
+   it, which `shape.ts` holds as numbers for the media query; the card's widest, as
+   `max-w-walkthrough-card`; its corner; and its height, fixed so the card holds still as the
+   pages change. */
+@theme {
+  --container-walkthrough-card: 1000px;
+}
+:root {
+  --walkthrough-desktop-min-width: 900px;
+  --walkthrough-desktop-min-height: 600px;
+  --radius-walkthrough-dialog: 22px;
+  --walkthrough-dialog-height: min(calc(var(--walkthrough-illustration-height) + 12rem), 100%);
+}
+
 /* The height of the phone's floating chrome, which the shell sets on the phone. */
 :root {
   --float-clearance: 0px;
-}
-
-/* Where the welcome and sign-in page splits into two halves: `welcome:` at and above it,
-   `max-welcome:` strictly below, so exactly one side matches at any width. */
-@theme {
-  --breakpoint-welcome: 60rem;
 }
 
 /* Black shadows barely show on a near-black page, so a floating surface also gets a faint

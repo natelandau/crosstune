@@ -1,4 +1,4 @@
-import type { AnalyticsClient } from './client'
+import type { AnalyticsClient, SentEventListener } from './client'
 import type { EventName, PersonProperties, Screen } from './events'
 
 export type AnalyticsCall =
@@ -24,6 +24,7 @@ export function recordingAnalytics({
   const calls: AnalyticsCall[] = []
   let sharing = false
   const listeners = new Set<() => void>()
+  const eventListeners = new Set<SentEventListener>()
   const setSharing = (on: boolean) => {
     sharing = on
     for (const listener of [...listeners]) listener()
@@ -37,7 +38,10 @@ export function recordingAnalytics({
       calls.flatMap((call) =>
         call.type === 'send' ? [{ name: call.name, props: call.props }] : [],
       ),
-    send: (name, props) => void calls.push({ type: 'send', name, props }),
+    send: (name, props) => {
+      calls.push({ type: 'send', name, props })
+      for (const listener of [...eventListeners]) listener(name, props)
+    },
     screen: (name) => void calls.push({ type: 'screen', name }),
     identify: (userId, person, signedUpAt) => {
       remembered = userId
@@ -81,6 +85,10 @@ export function recordingAnalytics({
     subscribeSharing: (listener) => {
       listeners.add(listener)
       return () => void listeners.delete(listener)
+    },
+    onEvent: (listener) => {
+      eventListeners.add(listener)
+      return () => void eventListeners.delete(listener)
     },
   }
 }
