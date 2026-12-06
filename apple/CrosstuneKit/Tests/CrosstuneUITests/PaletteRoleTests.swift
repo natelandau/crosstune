@@ -9,10 +9,7 @@
     /// draws.
     struct PaletteRoleTests {
         /// Files that draw their own colors on purpose, with the reason.
-        static let exemptFiles: [String: String] = [
-            "Welcome/WelcomeIllustration.swift": "The welcome illustrations draw their own art.",
-            "Welcome/WelcomeSlides.swift": "The welcome slides draw their own art.",
-        ]
+        static let exemptFiles: [String: String] = [:]
 
         /// Lines that draw their own colors on purpose, by file. Each entry covers one line, so a
         /// second line with the same text still fails.

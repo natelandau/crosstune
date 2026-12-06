@@ -34,8 +34,6 @@ package enum PageStyle {
         package static let headingControlHeight = MacButtonStyle.Size.small.iconDiameter
         /// A Mac sheet keeps its actions in its form, with the platform's own buttons.
         package static let pinsSheetActions = false
-        /// A card's actions stack trailing beside its words, at their natural width.
-        package static let cardActionsTrail = true
         /// A tune page's section, heading and controls included, keeps a readable measure.
         package static let sectionMaxWidth = MacStyle.pageRowMaxWidth
         /// An attribute row on the tune page, a list row's height with a list row's rounded tint.
@@ -86,8 +84,6 @@ package enum PageStyle {
         /// A sheet's actions pin to its bottom edge, a full-width primary over centered
         /// secondaries, and Close is the system close button.
         package static let pinsSheetActions = true
-        /// A card's actions run the card's width under its words, each a full tap target.
-        package static let cardActionsTrail = false
         package static let sectionMaxWidth = CGFloat.infinity
         package static let attributeRowHeight = minimumTapTarget
         package static let attributeRowRadius: CGFloat = 8

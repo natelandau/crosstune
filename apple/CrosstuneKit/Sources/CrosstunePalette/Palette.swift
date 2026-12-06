@@ -244,6 +244,22 @@ public enum Palette {
     public static let record = Color.red
     public static let onRecord = color(.onRecord)
 
+    /// `record`'s value in `scheme`, for working out a blend or a contrast on a record fill.
+    package static func recordRGB(_ scheme: ColorScheme) -> KeyColor.RGB {
+        scheme == .dark ? recordResolved.dark : recordResolved.light
+    }
+
+    /// `record` resolved once per appearance, since it is a system color with no hex of its own.
+    private static let recordResolved: (light: KeyColor.RGB, dark: KeyColor.RGB) = {
+        func resolved(_ scheme: ColorScheme) -> KeyColor.RGB {
+            var environment = EnvironmentValues()
+            environment.colorScheme = scheme
+            let color = record.resolve(in: environment)
+            return KeyColor.RGB(red: Double(color.red), green: Double(color.green), blue: Double(color.blue))
+        }
+        return (resolved(.light), resolved(.dark))
+    }()
+
     // MARK: Tuner
 
     /// The tuner's background in `scheme`, the same dark color in either appearance.

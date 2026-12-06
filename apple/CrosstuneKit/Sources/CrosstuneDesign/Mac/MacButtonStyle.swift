@@ -12,8 +12,15 @@
         package enum Role: CaseIterable {
             /// Filled: the one main action in a view. Accent fill, white label.
             case primary
-            /// Tinted: every other worded action, on the tint.
+            /// Tinted: the usual worded action that is not the primary, on the tint. The roles
+            /// below cover the cases it does not suit.
             case secondary
+            /// Neutral: a worded action beside the primary that must not compete with it, such as
+            /// Back, on the container's control fill with a primary-text label.
+            case neutral
+            /// Outlined: a worded action beside the primary on a tinted card, where a control
+            /// fill would blend into the tint. The page background under a hairline border.
+            case outlined
             /// Text: a quiet action in the accent, underlined under the pointer.
             case plain
             /// A glyph in secondary text, with a circle of the control fill on hover.
@@ -22,6 +29,9 @@
             case destructive
             /// Filled danger, only for the final confirm of an irreversible action.
             case destructiveFilled
+            /// Filled record: a worded button that starts a recording, in the record red with a
+            /// dark label.
+            case record
         }
 
         package enum Size {
@@ -90,6 +100,7 @@
             switch role {
             case .primary: return overlaid(Palette.rgb(.accentFill, scheme), state: state, scheme: scheme)
             case .destructiveFilled: return overlaid(Palette.rgb(.danger, scheme), state: state, scheme: scheme)
+            case .record: return recordHoverOverlayRGB.over(Palette.recordRGB(scheme), alpha: state.overlayOpacity)
             case .destructive:
                 // An overlay on the control fill leaves the danger label short of 4.5:1, so hover
                 // and press take the danger role's subtle fill instead.
@@ -99,6 +110,8 @@
             case .secondary:
                 return Palette.rgb(.accent, scheme).over(
                     Palette.rgb(container.fill, scheme), alpha: MacControl.tintFillOpacity(state, scheme: scheme))
+            case .neutral: return overlaid(Palette.rgb(container.controlFill, scheme), state: state, scheme: scheme)
+            case .outlined: return overlaid(Palette.rgb(.pageBackground, scheme), state: state, scheme: scheme)
             case .icon: return iconFillRGB(isOn: nil, state: state, scheme: scheme, container: container)
             case .plain: return nil
             }
@@ -134,9 +147,25 @@
             fillRGB(for: role, scheme: scheme, container: container, state: state)?.color
         }
 
+        /// What hover and press lay over the record red. The usual overlay darkens the red under its
+        /// dark label in the light appearance, so this one lightens it in both.
+        package nonisolated static let recordHoverOverlayRGB: KeyColor.RGB = Palette.rgb(.textPrimary, .dark)
+
+        /// The record role's hover or press overlay in `state`, drawn over the live record red so the
+        /// red itself follows the system's contrast setting.
+        package static func recordHoverOverlay(_ state: MacPressState) -> Color {
+            recordHoverOverlayRGB.color.opacity(state.overlayOpacity)
+        }
+
         /// Whether the role takes the container's control fill, and so its edge on a light card.
         package static func strokesOn(_ role: Role) -> Bool {
-            role == .destructive
+            role == .destructive || role == .neutral
+        }
+
+        /// Whether the role draws a hairline edge in every container and scheme, since its fill
+        /// is the page background and would otherwise vanish on a card.
+        package static func alwaysStrokes(_ role: Role) -> Bool {
+            role == .outlined
         }
 
         /// The label's color. `destructive` is the button's destructive role, which turns a Text
@@ -147,7 +176,9 @@
             return switch role {
             case .primary: Palette.rgb(.onAccentFill, scheme)
             case .destructiveFilled: Palette.rgb(.onStatus, scheme)
+            case .record: Palette.rgb(.onRecord, scheme)
             case .secondary: Palette.rgb(Palette.onTintIsAccent(scheme) ? .accent : .textPrimary, scheme)
+            case .neutral, .outlined: Palette.rgb(.textPrimary, scheme)
             case .plain: Palette.rgb(destructive ? .danger : .accent, scheme)
             case .icon: iconLabelRGB(isOn: nil, state: .rest, scheme: scheme)
             case .destructive: Palette.rgb(.danger, scheme)
@@ -237,12 +268,22 @@
     extension View {
         /// A filled Mac button's type, padding, and height, for a control that draws its own
         /// colors on the same metrics.
-        package func macButtonMetrics(_ size: MacButtonStyle.Size) -> some View {
-            font(MacButtonStyle.font(size))
+        /// - Parameter font: A label font in place of the size's own, or nil for the size's.
+        package func macButtonMetrics(_ size: MacButtonStyle.Size, font: Font? = nil) -> some View {
+            self.font(font ?? MacButtonStyle.font(size))
                 .lineLimit(1)
                 .padding(.horizontal, MacButtonStyle.horizontalPadding(size))
                 .frame(height: size.height)
         }
+    }
+
+    extension EnvironmentValues {
+        /// Spans a filled Mac button across the width it is offered, for buttons stacked at one
+        /// shared width.
+        @Entry package var macButtonFillsWidth = false
+        /// A filled Mac button's label font in place of its size's own, for a screen's few large
+        /// buttons that read a step above every other button.
+        @Entry package var macButtonLabelFont: Font?
     }
 
     private struct MacButtonBody: View {
@@ -257,6 +298,8 @@
         @Environment(\.macContainer) private var container
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isOnTint) private var isOnTint
+        @Environment(\.macButtonFillsWidth) private var fillsWidth
+        @Environment(\.macButtonLabelFont) private var labelFont
         private var pointer = MacPointer()
         @State private var glyphSprings = 0
 
@@ -289,18 +332,34 @@
 
         private var fill: Color {
             if dropsFill { return .clear }
+            // The live system red, which follows Increase Contrast; its hover overlay draws above it.
+            if role == .record { return Palette.record }
             return MacButtonStyle.fill(for: role, scheme: scheme, container: container, state: state) ?? .clear
         }
 
         private var filled: some View {
             configuration.label
-                .macButtonMetrics(size)
+                .frame(maxWidth: fillsWidth ? .infinity : nil)
+                .macButtonMetrics(size, font: labelFont)
                 .foregroundStyle(labelColor)
+                .background {
+                    if role == .record, !dropsFill {
+                        RoundedRectangle(cornerRadius: MacButtonStyle.radius).fill(
+                            MacButtonStyle.recordHoverOverlay(state))
+                    }
+                }
                 .background(fill, in: .rect(cornerRadius: MacButtonStyle.radius))
                 .overlay {
                     if dropsFill {
                         RoundedRectangle(cornerRadius: MacButtonStyle.radius)
                             .strokeBorder(Palette.disabledBorder, lineWidth: 1)
+                    }
+                }
+                .overlay {
+                    if MacButtonStyle.alwaysStrokes(role) {
+                        RoundedRectangle(cornerRadius: MacButtonStyle.radius)
+                            .strokeBorder(Palette.border, lineWidth: 1)
+                            .allowsHitTesting(false)
                     }
                 }
                 .macControlEdge(
