@@ -249,12 +249,15 @@ describe('useBulkActionsWith', () => {
       ])
     })
 
-    it('reports archive for either direction, counting the tunes changed', async () => {
+    it('reports archive with its direction, counting the tunes changed', async () => {
       const { result, toast, analytics } = setup()
       press(result.current.more, archiveLabel(3, true))
       await expect.poll(() => toast.mock.calls.length).toBe(1)
       expect(analytics.sends()).toEqual([
-        { name: 'bulk_edit_applied', props: { count_bucket: '1-9', action: 'archive' } },
+        {
+          name: 'bulk_edit_applied',
+          props: { count_bucket: '1-9', action: 'archive', archived: true },
+        },
       ])
     })
 

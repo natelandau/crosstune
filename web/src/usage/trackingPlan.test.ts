@@ -214,6 +214,7 @@ type OptionalProp = {
 // the type check.
 const OPTIONAL_PROPS = {
   'bulk_edit_applied.fields_changed': true,
+  'bulk_edit_applied.archived': true,
   'recording_saved.tune_id': true,
   'find_recordings_used.result_count_bucket': true,
   'playback_ended.service': true,
@@ -226,6 +227,12 @@ const OPTIONAL_PROPS = {
   'practice_ended.tune_id': true,
   'purchase_completed.has_account': true,
 } satisfies Record<OptionalProp, true>
+
+// Events whose properties depend on a choice, such as the action, take a sample per choice. Together
+// an event's samples carry every property the plan lists.
+const MORE_SAMPLES: { [N in EventName]?: EventProps[N][] } = {
+  bulk_edit_applied: [{ count_bucket: '1-9', action: 'archive', archived: true }],
+}
 
 const SETTING_SAMPLES: SettingChange[] = [
   { setting: 'instruments', value: ['violin', 'guitar'] },
@@ -277,9 +284,22 @@ describe('tracking plan', () => {
   })
 
   it('every sample matches the plan', () => {
-    for (const [name, props] of Object.entries(SAMPLES)) {
+    const samples = Object.entries(SAMPLES).flatMap(([name, props]) => [
+      [name, props] as const,
+      ...(MORE_SAMPLES[name as EventName] ?? []).map((more) => [name, more] as const),
+    ])
+    const keysByEvent = new Map<string, Set<string>>()
+    for (const [name, props] of samples) {
+      const keys = keysByEvent.get(name) ?? new Set<string>()
+      for (const key of Object.keys(props)) keys.add(key)
+      keysByEvent.set(name, keys)
+    }
+    for (const [name, keys] of keysByEvent) {
       const specs = plan.events[name]!.properties ?? {}
-      expect(Object.keys(props).sort(), name).toEqual(Object.keys(specs).sort())
+      expect([...keys].sort(), name).toEqual(Object.keys(specs).sort())
+    }
+    for (const [name, props] of samples) {
+      const specs = plan.events[name]!.properties ?? {}
       for (const [key, value] of Object.entries(props)) {
         const spec = specs[key]
         expect(spec, `${name}.${key}`).toBeDefined()

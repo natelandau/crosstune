@@ -105,6 +105,7 @@ struct TunePageColumn: View {
     @Environment(\.tuneScreenActions) private var actions
     @State private var editingScans = false
     @State private var lyricsOpen = false
+    @State private var linkOptionsTip = TipPresence.hidden
 
     /// The parts of a tune's content column, in the order the page shows them.
     enum Section: Hashable {
@@ -248,15 +249,18 @@ struct TunePageColumn: View {
                 if startsWithCard {
                     FirstRecordingCard(model: model, detail: detail)
                 } else {
-                    TuneMediaRows(model: model, detail: detail)
-                        #if os(macOS)
+                    #if os(iOS)
+                        TuneMediaRows(model: model, detail: detail, showsTip: linkOptionsTip.isShown)
+                    #else
+                        TuneMediaRows(model: model, detail: detail)
                             .environment(\.mediaNoticeInHeading, true)
-                        #endif
+                    #endif
                 }
                 if let failure = model.failure(at: .media) {
                     FailureText(failure)
                 }
             }
+            .claimsTip(LinkOptionsTip(), presence: $linkOptionsTip, when: !startsWithCard)
         }
     }
 

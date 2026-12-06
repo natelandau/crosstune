@@ -105,6 +105,11 @@ private let samples: [AnalyticsEvent] = [
     .accountCreated,
     .accountOfferShown(place: .settings),
     .accountOfferAnswered(place: .catalog, answer: .notNow),
+    .walkthroughPageViewed(page: .keyAndTuning),
+    .walkthroughSkipped(page: .recording),
+    .walkthroughSignInChosen(page: .start),
+    .tipShown(tip: .tuneActions),
+    .tipClosed(tip: .archivedTunes),
     .tuneCreated(source: .catalog, fieldsSet: [.title, .key], tuneID: tuneID),
     .tuneEdited(fieldsChanged: [.title, .key], tuneID: tuneID),
     .tuneStatusChanged(from: TuneStatus("learning")!, to: TuneStatus("known")!, tuneID: tuneID),
@@ -190,7 +195,9 @@ private let samples: [AnalyticsEvent] = [
 private func hasASample(_ event: AnalyticsEvent) {
     switch event {
     case .signedIn, .signedOut, .accountDeleted, .accountDeletionStarted, .accountDeletionCancelled, .accountCreated,
-        .accountOfferShown, .accountOfferAnswered,
+        .accountOfferShown, .accountOfferAnswered, .walkthroughPageViewed, .walkthroughSkipped,
+        .walkthroughSignInChosen,
+        .tipShown, .tipClosed,
         .tuneCreated,
         .tuneEdited, .tuneStatusChanged, .tuneArchived, .tuneUnarchived, .tuneDeleted, .bulkEditApplied,
         .searchPerformed, .catalogFiltered, .catalogSorted, .lyricsOpened, .listCreated,
@@ -317,6 +324,8 @@ private let pairedEnums: [(name: String, rawValues: [String])] = [
     ("restore_outcome", RestoreOutcome.allCases.map(\.rawValue)),
     ("account_offer_place", AccountOfferPlace.allCases.map(\.rawValue)),
     ("account_offer_answer", AccountOfferAnswer.allCases.map(\.rawValue)),
+    ("walkthrough_page", WalkthroughPageName.allCases.map(\.rawValue)),
+    ("app_tip", AppTipName.allCases.map(\.rawValue)),
 ]
 
 @Test(arguments: pairedEnums)

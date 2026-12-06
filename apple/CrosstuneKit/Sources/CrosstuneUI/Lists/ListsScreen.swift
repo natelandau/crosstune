@@ -32,6 +32,8 @@ public struct ListsScreen: View {
     /// What each list would play now, by list id, rebuilt only when what decides it changes
     /// rather than on each redraw, since it walks every entry of every list.
     @State private var reports: [String: PlaylistReport] = [:]
+    /// The empty state, held while it draws out as the first list arrives.
+    @State private var emptyPresence = ListRowPresence.hidden
 
     public init() {}
 
@@ -73,6 +75,14 @@ public struct ListsScreen: View {
                 .confirmsListDelete($deleting.matching(summary.id))
                 .playingRowBackground(isPlaying: isPlaying)
             }
+            // Under the rows, so the first list arrives above it and nothing slides over it.
+            if emptyPresence.holdsRow {
+                emptyState
+                    .emptyStateEntrance(.list, leaving: emptyPresence == .leaving)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, spacing(48))
+                    .plainListRow()
+            }
         }
         .listStyle(.plain)
         .pageBackground()
@@ -84,19 +94,7 @@ public struct ListsScreen: View {
                     .navigationTransition(.zoom(sourceID: route.id, in: zoom))
                 #endif
         }
-        .overlay {
-            if lists?.isEmpty == true {
-                ContentUnavailableView {
-                    Label(Self.noListsTitle, systemImage: Destination.lists.systemImage)
-                } description: {
-                    Text(Self.noListsHint)
-                } actions: {
-                    Button(Self.addList) { listSheets?.name(.new) }
-                        .buttonStyle(.filled)
-                        .disabled(listSheets == nil)
-                }
-            }
-        }
+        .listEmptyState(isEmpty: lists?.isEmpty, presence: $emptyPresence) { emptyState }
         .screenView(.lists)
         .navigationTitle(Destination.lists.title)
         .toolbar {
@@ -125,6 +123,22 @@ public struct ListsScreen: View {
             reports = ListsPlayability.reports(
                 inputs.snapshot, canStart: inputs.canStart, fullTracks: inputs.fullTracks, online: inputs.online,
                 playing: inputs.playing)
+        }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label(Self.noListsTitle, systemImage: Destination.lists.systemImage)
+                .emptyStateTitle()
+                .emptyStatePart(0)
+        } description: {
+            Text(Self.noListsHint)
+                .emptyStatePart(1)
+        } actions: {
+            Button(Self.addList) { listSheets?.name(.new) }
+                .buttonStyle(.filled)
+                .disabled(listSheets == nil)
+                .emptyStatePart(2)
         }
     }
 

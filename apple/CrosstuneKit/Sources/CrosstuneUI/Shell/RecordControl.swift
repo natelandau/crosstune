@@ -16,6 +16,29 @@ public enum RecordControl {
     public static let systemImage = "record.circle"
 }
 
+/// Remembers whether the record control has pulsed for an empty Recordings screen on this
+/// device, so it pulses only the first time.
+///
+/// Kept in `UserDefaults` rather than the synced store: the rule is about this device.
+@MainActor
+final class RecordPulseHistory {
+    static let key = "recordControl.pulsed"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Record the pulse, so a later empty Recordings screen leaves the control still. True only the
+    /// first time on the device, when the caller should play it.
+    func claimFirstPulse() -> Bool {
+        guard !defaults.bool(forKey: Self.key) else { return false }
+        defaults.set(true, forKey: Self.key)
+        return true
+    }
+}
+
 #if os(iOS)
     extension RecordControl {
         /// Whether Record is a tab. iPadOS 26 has no prominent role, and the search role the
@@ -37,6 +60,28 @@ public enum RecordControl {
             enabled ? enabledDot : coveredDot
         }
 
+        /// The dot partway through one attention pulse, for each frame of the pulse, or the dot
+        /// alone outside one. A tab bar item takes an image, not a view, so the pulse is a run of
+        /// images.
+        static func tabDot(enabled: Bool, pulseFrame: Int?) -> UIImage {
+            guard enabled, let pulseFrame, pulseFrames.indices.contains(pulseFrame) else {
+                return tabDot(enabled: enabled)
+            }
+            return pulseFrames[pulseFrame]
+        }
+
+        /// Drawn once and kept, so a pulse never renders while it plays.
+        private static let pulseFrames: [UIImage] = (0..<Motion.recordTabPulseFrameCount).map { frame in
+            pulsedDot(progress: CGFloat(frame) / CGFloat(Motion.recordTabPulseFrameCount - 1))
+        }
+
+        /// The dot `progress` of the way through one pulse: it fades, then returns to rest. Only
+        /// its color changes: a bar draws a drawn image smaller than the symbol, and a larger image
+        /// shrinks to fit, so a ring or a change of size would move the dot.
+        private static func pulsedDot(progress: CGFloat) -> UIImage {
+            dot(UIColor(Palette.record).withAlphaComponent(1 - Motion.recordTabPulseFade * sin(.pi * progress)))
+        }
+
         private static let enabledDot = dot(UIColor(Palette.record))
         private static let coveredDot = dot(UIColor(Palette.record).withAlphaComponent(0.35))
 
@@ -48,6 +93,64 @@ public enum RecordControl {
                 color.setFill()
                 context.cgContext.fillEllipse(in: CGRect(x: 2, y: 2, width: 20, height: 20))
             }
+        }
+    }
+
+    /// Plays the record tab's attention pulse, `Motion.pulseRepeats` times, frame by frame, for a
+    /// shell to draw in its record tab.
+    @MainActor @Observable
+    final class RecordTabPulse {
+        /// The pulse frame the record tab draws, or nil while it rests.
+        private(set) var frame: Int?
+        /// Changes each time the pulse starts, for a record button drawn as a view rather than a
+        /// tab, which pulses through `attentionPulse(trigger:)`.
+        private(set) var plays = 0
+        @ObservationIgnored private var playing: Task<Void, Never>?
+
+        /// Start the pulse over. A caller under Reduce Motion leaves the tab still instead.
+        func play() {
+            playing?.cancel()
+            plays += 1
+            playing = Task { [weak self] in
+                let interval = Motion.ringPulseDuration / Motion.recordTabPulseFrameCount
+                for _ in 0..<Motion.pulseRepeats {
+                    for frame in 0..<Motion.recordTabPulseFrameCount {
+                        // Stops once the shell that drew the tab has gone.
+                        guard let self else { return }
+                        self.frame = frame
+                        guard await motionPause(for: interval) else { return }
+                    }
+                }
+                self?.frame = nil
+            }
+        }
+    }
+
+    /// The record tab's dot, pulsing while `pulse` plays. Its own view, so only the dot redraws
+    /// for each frame of the pulse, not the shell around it.
+    struct RecordTabDot: View {
+        let pulse: RecordTabPulse
+        let enabled: Bool
+
+        var body: some View {
+            Image(uiImage: RecordControl.tabDot(enabled: enabled, pulseFrame: pulse.frame))
+        }
+    }
+
+    extension EnvironmentValues {
+        /// Pulses the shell's record control, to draw the eye to it from a screen that names it. Nil
+        /// while the control is disabled.
+        @Entry var pulseRecordControl: MenuAction?
+    }
+
+    extension View {
+        /// Offers `pulse` to the screens inside, through `pulseRecordControl`, while the record
+        /// control is `enabled`. A disabled control cannot show a pulse, so it offers none to spend.
+        func offersRecordPulse(_ pulse: RecordTabPulse, enabled: Bool) -> some View {
+            environment(
+                \.pulseRecordControl,
+                enabled ? MenuAction(id: ObjectIdentifier(pulse)) { [pulse] in pulse.play() } : nil
+            )
         }
     }
 #endif

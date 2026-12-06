@@ -22,6 +22,8 @@ struct ScreenViewTests {
         ("Mac/MacSettingsTabs.swift", "settings"),
         ("Stats/StatsScreen.swift", "stats"),
         ("Welcome/WelcomeView.swift", "welcome"),
+        ("Walkthrough/WalkthroughView.swift", "welcome"),
+        ("Walkthrough/SignedOutView.swift", "welcome"),
         ("Links/FindRecordingsSheet.swift", "findRecordings"),
     ]
 

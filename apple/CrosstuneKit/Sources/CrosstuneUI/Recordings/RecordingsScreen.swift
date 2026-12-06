@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 /// and the sidebar's Recordings.
 public struct RecordingsScreen: View {
     public static let emptyTitle = "No recordings yet"
-    public static let emptyHint = "Use the record button to make one, or upload an audio file."
+    public static let emptyHint = "Use the record button to make one, or import an audio file."
     /// The heading over captures that were never saved as recordings.
     public static let unfinishedHeader = "Not saved"
 
@@ -138,21 +138,43 @@ private struct RecordingsContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The offer opened from the note beside the count.
     @State private var accountOffer: AccountOffer?
+    /// The no-recordings empty state, held while it draws out as the first recording arrives.
+    @State private var emptyPresence = ListRowPresence.hidden
+    /// The reminder row, held while it draws in and out.
+    @State private var reminderPresence = ListRowPresence.hidden
+    #if os(iOS)
+        @Environment(\.pulseRecordControl) private var pulseRecordControl
+    #endif
 
     private var countNote: ListHeaderNote? {
         RecordingsScreen.countNote(isDevice: store?.isDevice == true, device: .current) { accountOffer = $0 }
     }
 
+    /// Whether the reminder should show, from the device store's `rows`.
+    private func showsReminder(_ rows: AccountOfferRows) -> Bool {
+        rows.showsRecordingsReminder(isPremium: plan.kind == .premium) && !reminderDismissed && !selection.isActive
+    }
+
+    /// Whether the list holds the reminder row: while it should show, and on iOS also while it
+    /// draws out.
+    private var reminderRowShows: Bool {
+        reminderPresence.holdsRow(showing: offerRows?.value.map(showsReminder) == true)
+    }
+
+    /// Whether the no-recordings empty state stays in the list to draw out, as the first
+    /// recording arrives under it.
+    private var emptyStateLeaves: Bool {
+        emptyPresence.holdsRow && !hasNoRecordingsAtAll
+    }
+
     /// The reminder to create an account, as the list's first row, while it shows.
     @ViewBuilder private var reminderRow: some View {
-        if offerRows?.value?.showsRecordingsReminder(isPremium: plan.kind == .premium) == true, !reminderDismissed,
-            !selection.isActive
-        {
+        if reminderRowShows {
             AccountOfferRow(accountOffer: .recordingsReminder) { _ in
                 withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) { reminderDismissed = true }
                 AccountOfferRows.save(.recordingsReminderAnswered, in: store, diagnostics: diagnostics)
             }
-            .transition(.opacity)
+            .drawnInList(reminderPresence)
             #if os(macOS)
                 .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
             #else
@@ -171,14 +193,22 @@ private struct RecordingsContent: View {
     /// The empty state as a row under the header rows, so a count and its note above never sit
     /// under it at large text sizes.
     @ViewBuilder private func emptyStateRow(_ arrangement: RecordingArrangement?) -> some View {
-        if hasNoRecordingsAtAll || model.showsNothingMatches(arrangement) {
+        if hasNoRecordingsAtAll || model.showsNothingMatches(arrangement) || emptyStateLeaves {
             VStack {
-                if hasNoRecordingsAtAll {
+                if hasNoRecordingsAtAll || emptyStateLeaves {
                     ContentUnavailableView {
                         Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)
+                            .emptyStateTitle()
+                            .emptyStatePart(0)
                     } description: {
                         Text(RecordingsScreen.emptyHint)
+                            .emptyStatePart(1)
+                    } actions: {
+                        Button(RecordingImport.importAudio, action: importAudioFiles)
+                            .buttonStyle(.filled)
+                            .emptyStatePart(2)
                     }
+                    .emptyStateEntrance(.recording, leaving: emptyPresence == .leaving)
                 } else {
                     ContentUnavailableView(RecordingsListText.nothingMatches, systemImage: "magnifyingglass")
                 }
@@ -189,6 +219,16 @@ private struct RecordingsContent: View {
             .selectionDisabled()
         }
     }
+
+    #if os(iOS)
+        /// Pulses the record control the first time on this device that the screen shows no
+        /// recordings, once its navigation has settled, to point at how to make one.
+        private func pulseRecordControlOnce() {
+            guard hasNoRecordingsAtAll, !reduceMotion, let pulseRecordControl, RecordPulseHistory().claimFirstPulse()
+            else { return }
+            pulseRecordControl()
+        }
+    #endif
 
     /// With no recordings only a limited account has a count to show: the places it has.
     private var showsCount: Bool {
@@ -310,7 +350,7 @@ private struct RecordingsContent: View {
                 searchField
             } _: {
                 Group {
-                    uploadButton.labelStyle(.iconOnly)
+                    importButton.labelStyle(.iconOnly)
                     moreMenu(hasRows: !rows.isEmpty).help(TuneScreen.moreActions)
                 }
                 .disabled(selection.isActive)
@@ -326,8 +366,8 @@ private struct RecordingsContent: View {
             .toolbar {
                 if !selection.isActive {
                     ToolbarItem(placement: .primaryAction) {
-                        Button(RecordingImport.upload, systemImage: "plus", action: upload)
-                        .accessibilityLabel(RecordingImport.uploadAudio)
+                        Button(RecordingImport.importAction, systemImage: "plus", action: importAudioFiles)
+                        .accessibilityLabel(RecordingImport.importAudio)
                     }
                     if model.showsFilters {
                         ToolbarItem(placement: .primaryAction) {
@@ -370,6 +410,13 @@ private struct RecordingsContent: View {
         }
         .modifier(AccountOfferSheets(offer: $accountOffer))
         .task(id: store.map(ObjectIdentifier.init)) { offerRows = store.flatMap(AccountOfferRows.live) }
+        .tracksListEmptyState(isEmpty: hasNoRecordingsAtAll, presence: $emptyPresence)
+        .tracksListRow(shows: offerRows?.value.map(showsReminder), presence: $reminderPresence)
+        #if os(iOS)
+            .afterNavigationSettles(id: hasNoRecordingsAtAll && pulseRecordControl != nil) {
+                pulseRecordControlOnce()
+            }
+        #endif
         #if DEBUG
             .opensForSample(.recordingsFilters) { showsFilters = true }
             .opensForSample(.recordingsSetFilters) { Task { await model.setChoice(RecordingText.ownOrigin) } }
@@ -592,15 +639,15 @@ private struct RecordingsContent: View {
                 onSubmit: { searchFocused = false }, onFilters: { showsFilters = true })
         }
 
-        private var uploadButton: some View {
-            Button(RecordingImport.upload, systemImage: "square.and.arrow.down", action: upload)
-                .help(RecordingImport.uploadAudio)
-                .accessibilityLabel(RecordingImport.uploadAudio)
+        private var importButton: some View {
+            Button(RecordingImport.importAction, systemImage: "square.and.arrow.down", action: importAudioFiles)
+                .help(RecordingImport.importAudio)
+                .accessibilityLabel(RecordingImport.importAudio)
         }
     #endif
 
     /// Opens the file picker, or the Plan sheet when the plan has no room for one.
-    private func upload() {
+    private func importAudioFiles() {
         importing = premium?.gateAddition(for: .importAudio) != true
     }
 

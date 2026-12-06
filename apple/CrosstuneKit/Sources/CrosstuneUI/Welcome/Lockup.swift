@@ -30,40 +30,26 @@ struct Mark: View {
     }
 }
 
-/// The mark beside the name, sized to the headline text style.
-struct Lockup: View {
-    @ScaledMetric(relativeTo: .headline) private var capHeight: CGFloat = Self.headlineCapHeight
+#if os(macOS)
+    /// The mark beside the name, sized to the name.
+    struct Lockup: View {
+        /// The lockup's name size, large enough that the mark reads beside a page title.
+        static let nameSize: CGFloat = 17
 
-    #if os(macOS)
-        /// The Mac lockup's name size, large enough that the mark reads beside a page title.
-        static let macNameSize: CGFloat = 17
-    #endif
+        @ScaledMetric(relativeTo: .headline) private var capHeight: CGFloat = NSFont.systemFont(
+            ofSize: Self.nameSize, weight: .bold
+        ).capHeight
 
-    // The platform's own cap height for the lockup's name at its default size.
-    private static var headlineCapHeight: CGFloat {
-        #if os(macOS)
-            NSFont.systemFont(ofSize: macNameSize, weight: .bold).capHeight
-        #else
-            UIFont.preferredFont(
-                forTextStyle: .headline,
-                compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
-            ).capHeight
-        #endif
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: capHeight * 0.4) {
-            Mark()
-                .frame(height: capHeight)
-                .foregroundStyle(Palette.brandSecondary)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                .accessibilityHidden(true)
-            Text("Crosstune")
+        var body: some View {
+            HStack(alignment: .firstTextBaseline, spacing: capHeight * 0.4) {
+                Mark()
+                    .frame(height: capHeight)
+                    .foregroundStyle(Palette.brandSecondary)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    .accessibilityHidden(true)
+                Text("Crosstune")
+            }
+            .font(.system(size: Self.nameSize, weight: .bold))
         }
-        #if os(macOS)
-            .font(.system(size: Self.macNameSize, weight: .bold))
-        #else
-            .font(.headline)
-        #endif
     }
-}
+#endif

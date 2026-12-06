@@ -306,4 +306,9 @@ A role only one platform has is on that platform's page.
 - Motion wherever a well-made native app uses it: feedback on an action,
   transitions between screens and states, and content appearing, such as
   a chart drawing in.
+- Never in the way of using the app. Controls take input while
+  anything animates, and no animation delays content the user asked
+  for.
 - Reduced motion: cross-fade or instant.
+- A tip uses the shared tip style on the inverse surface, shows once, and
+  never appears beside another tip.

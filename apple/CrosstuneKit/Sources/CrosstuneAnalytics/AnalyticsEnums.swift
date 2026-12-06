@@ -324,6 +324,7 @@ public enum RestoreOutcome: String, CaseIterable, Sendable {
 /// Where the offer to create an account appeared.
 public enum AccountOfferPlace: String, CaseIterable, Sendable {
     case welcome
+    case signedOut = "signed_out"
     case catalog
     case recordings
     case recordingsOnDevice = "recordings_on_device"
@@ -332,9 +333,35 @@ public enum AccountOfferPlace: String, CaseIterable, Sendable {
     case settings
 }
 
+/// A page of the first-run walkthrough, in the order it shows.
+public enum WalkthroughPageName: String, CaseIterable, Sendable {
+    case catalog
+    case keyAndTuning = "key_and_tuning"
+    case tune
+    case recording
+    case practice
+    case start
+}
+
+/// A one-time tip on iPhone and iPad, named by what it teaches.
+public enum AppTipName: String, CaseIterable, Sendable {
+    /// Editing and archiving a tune from the list.
+    case tuneActions = "tune_actions"
+    /// Changing the order of a list's tunes.
+    case listOrder = "list_order"
+    /// The options on each link and recording on a tune page.
+    case linkOptions = "link_options"
+    /// Making a loop on a recording.
+    case loops
+    /// Finding archived tunes, which the catalog hides.
+    case archivedTunes = "archived_tunes"
+}
+
 /// How a person answered the offer to create an account.
 public enum AccountOfferAnswer: String, CaseIterable, Sendable {
     case create
+    /// Signing in to an existing account instead of creating one.
+    case signIn = "sign_in"
     case notNow = "not_now"
     case dismissed
 }

@@ -349,6 +349,7 @@
     ],
     "account_offer_place": [
       "welcome",
+      "signed_out",
       "catalog",
       "recordings",
       "recordings_on_device",
@@ -358,8 +359,24 @@
     ],
     "account_offer_answer": [
       "create",
+      "sign_in",
       "not_now",
       "dismissed"
+    ],
+    "walkthrough_page": [
+      "catalog",
+      "key_and_tuning",
+      "tune",
+      "recording",
+      "practice",
+      "start"
+    ],
+    "app_tip": [
+      "tune_actions",
+      "list_order",
+      "link_options",
+      "loops",
+      "archived_tunes"
     ]
   },
   "retired": {
@@ -643,7 +660,9 @@
     "signup_persuasion": "Does the explanation of why an account is needed lead people to sign up?",
     "accessibility_reach": "How many people use assistive technology, and do they stay?",
     "browser_storage_kept": "Does the browser keep the web app's data on devices that hold recordings not yet uploaded?",
-    "account_offer": "Where do people who start without an account choose to create one?"
+    "account_offer": "Where do people who start without an account choose to create one?",
+    "walkthrough": "How far do new people get through the first-run walkthrough, and from which page do they skip or sign in?",
+    "tips": "Which one-time tips do people see, and which do they close?"
   },
   "events": {
     "signed_in": {
@@ -668,8 +687,89 @@
       ],
       "properties": {}
     },
+    "walkthrough_page_viewed": {
+      "description": "A page of the first-run walkthrough came on screen, on arrival or by paging either way.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "walkthrough"
+      ],
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": "walkthrough_page",
+          "required": true
+        }
+      }
+    },
+    "walkthrough_skipped": {
+      "description": "A person chose Skip on the first-run walkthrough, on the page named, and opened the app without an account.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "walkthrough"
+      ],
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": "walkthrough_page",
+          "required": true
+        }
+      }
+    },
+    "walkthrough_sign_in_chosen": {
+      "description": "A person chose Sign in on the first-run walkthrough, on the page named.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "walkthrough",
+        "activation"
+      ],
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": "walkthrough_page",
+          "required": true
+        }
+      }
+    },
+    "tip_shown": {
+      "description": "A one-time tip came on screen.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "tips"
+      ],
+      "properties": {
+        "tip": {
+          "type": "string",
+          "enum": "app_tip",
+          "required": true
+        }
+      }
+    },
+    "tip_closed": {
+      "description": "A person chose the close button on a one-time tip.",
+      "clients": [
+        "apple"
+      ],
+      "answers": [
+        "tips"
+      ],
+      "properties": {
+        "tip": {
+          "type": "string",
+          "enum": "app_tip",
+          "required": true
+        }
+      }
+    },
     "account_offer_shown": {
-      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account. Each place counts once per device, except `welcome`, which shows before the app has a store and counts once per showing.",
+      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account. `signed_out` is the iPhone and iPad screen after a sign-out, an account deletion, or a signed-out launch once the walkthrough was seen. Each place counts once per device, except `welcome` and `signed_out`, which show before the app has a store and count once per showing.",
       "clients": [
         "apple"
       ],
@@ -685,7 +785,7 @@
       }
     },
     "account_offer_answered": {
-      "description": "A person answered the offer to create an account. Start on the welcome screens is `not_now` at `welcome`.",
+      "description": "A person answered the offer to create an account. Start on the welcome screens is `not_now` at `welcome`. At `signed_out`, Sign in is `sign_in` and Use without an account is `not_now`.",
       "clients": [
         "apple"
       ],
@@ -949,6 +1049,11 @@
           "type": "string_list",
           "enum": "tune_field",
           "required": false
+        },
+        "archived": {
+          "type": "bool",
+          "required": false,
+          "description": "Set for the archive action: true when the tunes were archived, false when they were unarchived."
         }
       }
     },

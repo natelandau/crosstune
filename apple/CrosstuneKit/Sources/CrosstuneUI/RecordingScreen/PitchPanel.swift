@@ -84,7 +84,7 @@ struct PitchPanel: View {
         if next.value != value { onChange(next.value) }
     }
 
-    static func signed(_ number: Int) -> String {
+    nonisolated static func signed(_ number: Int) -> String {
         number > 0 ? "+\(number)" : "\(number)"
     }
 }

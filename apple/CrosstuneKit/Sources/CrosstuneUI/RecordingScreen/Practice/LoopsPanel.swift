@@ -12,6 +12,11 @@ struct LoopsPanel: View {
     let onDeleted: () -> Void
 
     @Environment(\.spacing) private var spacing
+    @State private var loopsTip = TipPresence.hidden
+    /// Whether the recording has played while the panel shows, which is when the tip applies.
+    @State private var hasPlayed = false
+    /// Counts the tip's showings, each of which pulses New loop.
+    @State private var newLoopPulses = 0
 
     var body: some View {
         VStack(spacing: spacing.stackGap) {
@@ -21,6 +26,12 @@ struct LoopsPanel: View {
                 VStack(spacing: spacing(8)) { actions }
             }
             .frame(maxWidth: .infinity)
+            #if os(iOS)
+                if loopsTip.isShown {
+                    AppTipView(tip: LoopsTip())
+                        .transition(.topEdgeCollapse)
+                }
+            #endif
             #if os(macOS)
                 // With no audio yet the screen's own status says why, so no reason repeats it.
                 let caption = Self.macCaption(
@@ -45,6 +56,9 @@ struct LoopsPanel: View {
                 LoopSuggestions(model: model, id: model.renaming)
             #endif
         }
+        .onChange(of: model.isPlaying, initial: true) { if model.isPlaying { hasPlayed = true } }
+        .claimsTip(LoopsTip(), presence: $loopsTip, when: hasPlayed)
+        .onChange(of: loopsTip) { if loopsTip.isShown { newLoopPulses += 1 } }
     }
 
     #if os(macOS)
@@ -63,6 +77,7 @@ struct LoopsPanel: View {
             .controlSize(.small)
             .disabled(reason != nil || !model.isLoaded)
             .accessibilityHint(reason ?? "", isEnabled: reason != nil)
+            .attentionPulse(trigger: newLoopPulses, repeats: Motion.newLoopPulseRepeats)
         Button(role: .destructive) {
             if model.deleteSelected() { onDeleted() }
         } label: {

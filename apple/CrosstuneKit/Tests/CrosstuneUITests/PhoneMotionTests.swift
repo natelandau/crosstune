@@ -25,4 +25,9 @@ struct PhoneMotionTests {
         #expect(motion.countTransition(value: 2) == .numericText(value: 2))
         #expect(motion.countTransition(value: 2) != .numericText())
     }
+
+    @Test func staggeredEntrancesWaitTheirTurnUnlessMotionIsReduced() {
+        #expect(Motion.staggered(0, reduceMotion: true) == Motion.reducedFade)
+        #expect(Motion.staggered(2, reduceMotion: false) != Motion.staggered(0, reduceMotion: false))
+    }
 }

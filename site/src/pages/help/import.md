@@ -66,14 +66,14 @@ When the list looks right, choose the Add button, which shows how many tunes it 
 
 ## Importing recordings
 
-Import tunes reads tune titles only. To bring in recordings, such as voice memos or audio files from another app, upload them on the Recordings screen. You can upload many files at once. The Free plan holds 5 recordings at a time. If only some of the files fit, Crosstune adds those and tells you how many it did not add.
+Import tunes reads tune titles only. To bring in recordings, such as voice memos or audio files from another app, add them on the Recordings screen. You can add many files at once. The Free plan holds 5 recordings at a time. If only some of the files fit, Crosstune adds those and tells you how many it did not add.
 
 1. Open Recordings.
-2. Choose the upload button at the top of the screen. On an iPhone or iPad, it is the + button.
+2. Choose the Import button at the top of the screen. On the web, it is the Upload button. On an iPhone or iPad, it is the + button.
 3. Select one or more audio files.
 
 On a Mac, or on the web with a mouse or trackpad, you can also drop audio files on the Recordings screen.
 
-Each uploaded recording goes to Unfiled. From there, you can file it under a tune.
+Each recording you add goes to Unfiled. From there, you can file it under a tune.
 
 One file can be up to 50 MB. Crosstune does not add a larger file.

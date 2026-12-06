@@ -262,7 +262,8 @@ let package = Package(
         .testTarget(
             name: "CrosstuneUITests",
             dependencies: [
-                "CrosstuneUI", "CrosstuneAudio", "CrosstuneBilling", "CrosstuneRecording", "CrosstuneCommands",
+                "CrosstuneUI", "CrosstuneAudio", "CrosstuneAuth", "CrosstuneBilling", "CrosstuneRecording",
+                "CrosstuneCommands",
                 "CrosstuneDesign", "CrosstuneRecordingActivity", "CrosstuneShare",
                 "CrosstuneDiagnostics",
                 "CrosstuneStore",

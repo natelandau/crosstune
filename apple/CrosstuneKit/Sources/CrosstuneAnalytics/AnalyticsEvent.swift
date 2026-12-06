@@ -27,6 +27,16 @@ public enum AnalyticsEvent: Sendable, Equatable {
     /// The offer to create an account was answered at `place`. `dismissed` is a swipe or close
     /// without choosing, unlike `not_now`, a tap on Not now.
     case accountOfferAnswered(place: AccountOfferPlace, answer: AccountOfferAnswer)
+    /// A page of the first-run walkthrough came on screen, on arrival or by paging either way.
+    case walkthroughPageViewed(page: WalkthroughPageName)
+    /// Skip was chosen on the walkthrough, on `page`, the page it left.
+    case walkthroughSkipped(page: WalkthroughPageName)
+    /// Sign in was chosen on the walkthrough, on `page`.
+    case walkthroughSignInChosen(page: WalkthroughPageName)
+    /// A one-time tip came on screen.
+    case tipShown(tip: AppTipName)
+    /// A one-time tip's close button was chosen.
+    case tipClosed(tip: AppTipName)
 
     case tuneCreated(source: ActionSource, fieldsSet: [TuneField], tuneID: String)
     case tuneEdited(fieldsChanged: [TuneField], tuneID: String)
@@ -37,7 +47,7 @@ public enum AnalyticsEvent: Sendable, Equatable {
     /// recordings too.
     case tuneDeleted(tuneID: String, recordings: Int, links: Int, scans: Int, recordingsDeleted: Bool)
     /// `fieldsChanged` is nil for an action that writes no fields.
-    case bulkEditApplied(action: BulkAction, count: Int, fieldsChanged: [TuneField]?)
+    case bulkEditApplied(action: BulkAction, count: Int, fieldsChanged: [TuneField]?, archived: Bool? = nil)
 
     case searchPerformed(resultCount: Int, createdTune: Bool)
     case catalogFiltered(filter: CatalogFilterKind)
@@ -130,6 +140,11 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .accountCreated: "account_created"
         case .accountOfferShown: "account_offer_shown"
         case .accountOfferAnswered: "account_offer_answered"
+        case .walkthroughPageViewed: "walkthrough_page_viewed"
+        case .walkthroughSkipped: "walkthrough_skipped"
+        case .walkthroughSignInChosen: "walkthrough_sign_in_chosen"
+        case .tipShown: "tip_shown"
+        case .tipClosed: "tip_closed"
         case .tuneCreated: "tune_created"
         case .tuneEdited: "tune_edited"
         case .tuneStatusChanged: "tune_status_changed"
@@ -212,6 +227,10 @@ public enum AnalyticsEvent: Sendable, Equatable {
             ["place": .string(place.rawValue)]
         case .accountOfferAnswered(let place, let answer):
             ["place": .string(place.rawValue), "answer": .string(answer.rawValue)]
+        case .walkthroughPageViewed(let page), .walkthroughSkipped(let page), .walkthroughSignInChosen(let page):
+            ["page": .string(page.rawValue)]
+        case .tipShown(let tip), .tipClosed(let tip):
+            ["tip": .string(tip.rawValue)]
         case .tuneCreated(let source, let fields, let tuneID):
             ["source": .string(source.rawValue), "fields_set": .fields(fields), "tune_id": .string(tuneID)]
         case .tuneEdited(let fields, let tuneID):
@@ -226,9 +245,10 @@ public enum AnalyticsEvent: Sendable, Equatable {
                 "tune_id": .string(tuneID), "recordings_count": .count(recordings), "links_count": .count(links),
                 "scans_count": .count(scans), "recordings_deleted": .bool(recordingsDeleted),
             ]
-        case .bulkEditApplied(let action, let count, let fields):
+        case .bulkEditApplied(let action, let count, let fields, let archived):
             ["action": .string(action.rawValue), "count_bucket": .count(count)]
                 .adding("fields_changed", fields.map(AnalyticsValue.fields))
+                .adding("archived", archived.map(AnalyticsValue.bool))
         case .searchPerformed(let resultCount, let createdTune):
             ["result_count_bucket": .count(resultCount), "created_tune": .bool(createdTune)]
         case .catalogFiltered(let filter):
