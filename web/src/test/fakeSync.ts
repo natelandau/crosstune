@@ -43,4 +43,5 @@ export const testSession: AuthSession = {
   getToken: async () => sessionToken('user_1'),
   offline: false,
   name: STUB_USER_NAME,
+  createdAt: null,
 }

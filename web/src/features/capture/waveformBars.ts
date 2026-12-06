@@ -4,7 +4,8 @@ export const BAR_WIDTH = 3
 export const BAR_GAP = 2
 export const BAR_STEP = BAR_WIDTH + BAR_GAP
 export const MIN_BAR = 2
-const GAIN = 2.5
+/** How far levels are lifted to fill the height, since a violin at arm's length sits well under full scale. */
+export const GAIN = 2.5
 
 export interface Bar {
   x: number

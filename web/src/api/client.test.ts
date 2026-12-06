@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ApiError, NetworkError, NoTokenError, TransferError } from './client'
 import type { Change } from './types'
 import { sessionToken } from '../test/sessionToken'
@@ -61,14 +61,83 @@ describe('account created header', () => {
     expect(onAccountCreated).not.toHaveBeenCalled()
   })
 
-  it('still returns the response when the callback throws', async () => {
-    const { api } = meWith(
-      'free',
-      vi.fn(() => {
-        throw new Error('analytics failed')
-      }),
+  it.each(['onAccountCreated', 'onFirstResponse'] as const)(
+    'still returns the response when %s throws, and warns which one',
+    async (name) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      onTestFinished(() => warn.mockRestore())
+      const failure = new Error('callback failed')
+      const api = testApiClient(
+        vi.fn<FetchMock>(async () =>
+          jsonResponse({}, { headers: { 'X-Account-Created': 'free' } }),
+        ),
+        {
+          [name]: () => {
+            throw failure
+          },
+        },
+      )
+      await expect(api.me()).resolves.toEqual({})
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(name), failure)
+    },
+  )
+
+  it('reports the first response once across calls', async () => {
+    const onFirstResponse = vi.fn()
+    const api = testApiClient(
+      vi.fn<FetchMock>(async () => jsonResponse({})),
+      { onFirstResponse },
     )
-    await expect(api.me()).resolves.toEqual({})
+    await api.me()
+    await api.me()
+    expect(onFirstResponse).toHaveBeenCalledOnce()
+  })
+
+  it('reports the first response after the account it created', async () => {
+    const calls: string[] = []
+    const api = testApiClient(
+      vi.fn<FetchMock>(async () => jsonResponse({}, { headers: { 'X-Account-Created': 'free' } })),
+      {
+        onAccountCreated: () => calls.push('accountCreated'),
+        onFirstResponse: () => calls.push('firstResponse'),
+      },
+    )
+    await api.me()
+    expect(calls).toEqual(['accountCreated', 'firstResponse'])
+  })
+
+  it.each([401, 404, 503])('reports no first response for status %i', async (status) => {
+    const onFirstResponse = vi.fn()
+    const api = testApiClient(
+      vi.fn<FetchMock>(async () => problemResponse(status)),
+      { onFirstResponse, gatewayRetryDelaysMs: [0, 0, 0, 0, 0] },
+    )
+    await expect(api.me()).rejects.toMatchObject({ status })
+    expect(onFirstResponse).not.toHaveBeenCalled()
+  })
+
+  it('reports the first successful response after an error', async () => {
+    const onFirstResponse = vi.fn()
+    const fetchMock = vi
+      .fn<FetchMock>()
+      .mockImplementationOnce(async () => problemResponse(404))
+      .mockImplementationOnce(async () => jsonResponse({}))
+    const api = testApiClient(fetchMock, { onFirstResponse })
+    await expect(api.me()).rejects.toMatchObject({ status: 404 })
+    await api.me()
+    expect(onFirstResponse).toHaveBeenCalledOnce()
+  })
+
+  it('reports the first response only after gateway retries end', async () => {
+    const onFirstResponse = vi.fn()
+    const fetchMock = vi
+      .fn<FetchMock>()
+      .mockImplementationOnce(async () => problemResponse(502))
+      .mockImplementationOnce(async () => jsonResponse({}))
+    const api = testApiClient(fetchMock, { onFirstResponse, gatewayRetryDelaysMs: [0] })
+    await api.me()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(onFirstResponse).toHaveBeenCalledOnce()
   })
 })
 

@@ -125,6 +125,22 @@ const LOCATION_METHODS = [
 ] as const
 const RECORDING_PAGE_LAYOUTS = ['details', 'practice', 'wide'] as const
 const SAVED_LOCATION_METHODS = ['nearby', 'search', 'custom'] as const
+const WALKTHROUGH_PAGES = [
+  'catalog',
+  'key_and_tuning',
+  'tune',
+  'recording',
+  'practice',
+  'start',
+] as const
+/** The one-time tips, the plan's `app_tip` enum. */
+export const APP_TIPS = [
+  'tune_actions',
+  'list_order',
+  'link_options',
+  'loops',
+  'archived_tunes',
+] as const
 
 /** The plan's `screen` enum without the iPad practice screen, which only the Apple apps have. */
 export const SCREENS = [
@@ -196,6 +212,8 @@ export const ENUMS = {
   location_method: LOCATION_METHODS,
   recording_page_layout: RECORDING_PAGE_LAYOUTS,
   saved_location_method: SAVED_LOCATION_METHODS,
+  walkthrough_page: WALKTHROUGH_PAGES,
+  app_tip: APP_TIPS,
 } as const
 
 export type Source = (typeof SOURCES)[number]
@@ -235,6 +253,9 @@ export type Instrument = (typeof INSTRUMENTS)[number]
 export type RecordingPageLayout = (typeof RECORDING_PAGE_LAYOUTS)[number]
 export type LocationMethod = (typeof LOCATION_METHODS)[number]
 export type SavedLocationMethod = (typeof SAVED_LOCATION_METHODS)[number]
+/** A page of the first-run walkthrough, as the plan names it. */
+export type WalkthroughPageName = (typeof WALKTHROUGH_PAGES)[number]
+export type TipName = (typeof APP_TIPS)[number]
 export type Screen = (typeof SCREENS)[number]
 export type SettingName = (typeof SETTING_NAMES)[number]
 
@@ -409,9 +430,16 @@ export interface EventProps {
     skipped_bucket: CountBucket
   }
   microphone_denied: { source: Source }
+  walkthrough_page_viewed: { page: WalkthroughPageName }
+  walkthrough_skipped: { page: WalkthroughPageName }
+  tip_shown: { tip: TipName }
+  tip_closed: { tip: TipName }
 }
 
 export type EventName = keyof EventProps
+
+/** An event as sent, its name and properties together, so a check on the name narrows the properties. */
+export type SentEvent = { [N in EventName]: [name: N, props: EventProps[N]] }[EventName]
 
 /** The person properties the web sets. `signed_up_at` goes to `identify` on its own. */
 export interface PersonProperties {

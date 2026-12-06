@@ -106,7 +106,7 @@ async function recordingStates(page: Page): Promise<string[]> {
 test('exports the library as a zip download', async ({ page }) => {
   const { id, emailAddress } = await createThrowawayUser()
   try {
-    await signInAs(page, emailAddress)
+    await signInAs(page, emailAddress, { newAccount: true })
     await addTune(page, unique("Cooley's"), 'D')
 
     await openSetting(page, IMPORT_AND_EXPORT)
@@ -132,7 +132,7 @@ test('an account whose Premium has ended exports, opens, and plays what it holds
   test.setTimeout(240_000)
   const { id, emailAddress } = await createThrowawayUser()
   try {
-    await signInAs(page, emailAddress)
+    await signInAs(page, emailAddress, { newAccount: true })
     const first = unique('Sally Goodin')
     await addTune(page, first, 'A')
     const firstUrl = page.url()

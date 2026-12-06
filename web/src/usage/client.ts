@@ -33,7 +33,15 @@ export interface AnalyticsClient {
   isSharing(): boolean
   /** Calls `listener` whenever `isSharing` changes. Returns the unsubscribe. */
   subscribeSharing(listener: () => void): () => void
+  /**
+   * Calls `listener` with every event sent, whether or not usage is shared, so the app can
+   * react to what the person did, such as unlocking a tip. Returns the unsubscribe.
+   */
+  onEvent(listener: SentEventListener): () => void
 }
+
+/** A listener for every event sent, with its name and properties. */
+export type SentEventListener = <N extends EventName>(name: N, props: EventProps[N]) => void
 
 export const noopAnalytics: AnalyticsClient = {
   send() {},
@@ -48,6 +56,32 @@ export const noopAnalytics: AnalyticsClient = {
   enableSharing: () => Promise.resolve(),
   isSharing: () => false,
   subscribeSharing: () => () => {},
+  onEvent: () => () => {},
+}
+
+/** The listeners `onEvent` adds, and the call that hands each event to all of them. */
+function eventListeners(): {
+  notify: SentEventListener
+  onEvent: (listener: SentEventListener) => () => void
+} {
+  const listeners = new Set<SentEventListener>()
+  return {
+    notify(name, props) {
+      for (const listener of [...listeners]) {
+        // The action that sent the event has finished, so a listener's failure is reported
+        // rather than thrown back into it.
+        try {
+          listener(name, props)
+        } catch (error) {
+          console.error(`analytics: a listener failed on the event ${name}`, error)
+        }
+      }
+    },
+    onEvent(listener) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
 }
 
 /** The `localStorage` key holding the last identified user ID, which sign-in reads to tell a new user from a returning one. */
@@ -128,8 +162,9 @@ interface RememberedIdentity {
 }
 
 /**
- * The web's analytics client. Without a key it is `noopAnalytics`. It loads the SDK only once
- * sharing is on: a stored choice, else the region's default, else the person turning it on.
+ * The web's analytics client. Without a key it reports nothing, though `onEvent` listeners still
+ * hear every event sent. It loads the SDK only once sharing is on: a stored choice, else the
+ * region's default, else the person turning it on.
  */
 export function startAnalytics({
   key,
@@ -137,7 +172,9 @@ export function startAnalytics({
   load = loadPostHog,
   fetchRegion = () => Promise.resolve({ consent_required: null }),
 }: AnalyticsOptions): AnalyticsClient {
-  if (!key) return noopAnalytics
+  const events = eventListeners()
+  // Without a key nothing is reported, but the app still hears its own events.
+  if (!key) return { ...noopAnalytics, send: events.notify, onEvent: events.onEvent }
 
   // 'pending' until a stored choice, the regional default, or the person decides.
   const stored = storedSharingChoice(storage)
@@ -236,6 +273,7 @@ export function startAnalytics({
 
   return {
     send(name, props) {
+      events.notify(name, props)
       const properties: Record<string, unknown> = { ...props }
       if (name === 'setting_changed') {
         const change = props as EventProps['setting_changed']
@@ -304,5 +342,6 @@ export function startAnalytics({
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    onEvent: events.onEvent,
   }
 }
