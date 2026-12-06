@@ -27,7 +27,6 @@ differ. iPhone and iPad never take a rule from here.
 
 ## Buttons
 
-- Natural width, never stretched across a sheet or column.
 - Destructive filled only for the final confirm of an irreversible action.
 
 ## Where controls go

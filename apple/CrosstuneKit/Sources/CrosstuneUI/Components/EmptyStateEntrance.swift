@@ -154,67 +154,68 @@ enum PlaceholderRow {
             }
         }
     }
+#endif
 
-    /// One placeholder row: the outline of a real row of `row`'s kind, with bars where its words go.
-    private struct PlaceholderRowView: View {
-        let row: PlaceholderRow
+/// One placeholder row: the outline of a real row of `row`'s kind, with bars where its words go.
+/// Drawn still: the iOS entrance adds its own motion around it.
+struct PlaceholderRowView: View {
+    let row: PlaceholderRow
 
-        @Environment(\.spacing) private var spacing
+    @Environment(\.spacing) private var spacing
 
-        private static let titleBar = CGSize(width: 150, height: 10)
-        private static let shortTitleBar = CGSize(width: 120, height: 10)
-        private static let detailBar = CGSize(width: 64, height: 8)
-        private static let statusDiameter: CGFloat = 14
-        private static let statusLineWidth: CGFloat = 1.5
-        private static let keySize = CGSize(width: 26, height: 20)
-        private static let keyRadius: CGFloat = 6
-        private static let artworkDiameter: CGFloat = 30
-        private static let artworkRadius: CGFloat = 8
+    private static let titleBar = CGSize(width: 150, height: 10)
+    private static let shortTitleBar = CGSize(width: 120, height: 10)
+    private static let detailBar = CGSize(width: 64, height: 8)
+    private static let statusDiameter: CGFloat = 14
+    private static let statusLineWidth: CGFloat = 1.5
+    private static let keySize = CGSize(width: 26, height: 20)
+    private static let keyRadius: CGFloat = 6
+    private static let artworkDiameter: CGFloat = 30
+    private static let artworkRadius: CGFloat = 8
 
-        var body: some View {
-            HStack(spacing: spacing(12)) {
-                switch row {
-                case .tune:
-                    Circle()
-                        .strokeBorder(Palette.textTertiary, lineWidth: Self.statusLineWidth)
-                        .frame(width: Self.statusDiameter, height: Self.statusDiameter)
+    var body: some View {
+        HStack(spacing: spacing(12)) {
+            switch row {
+            case .tune:
+                Circle()
+                    .strokeBorder(Palette.textTertiary, lineWidth: Self.statusLineWidth)
+                    .frame(width: Self.statusDiameter, height: Self.statusDiameter)
+                bar(Self.titleBar, fill: Palette.borderStrong)
+                RoundedRectangle(cornerRadius: Self.keyRadius)
+                    .fill(Palette.field)
+                    .frame(width: Self.keySize.width, height: Self.keySize.height)
+            case .list:
+                RoundedRectangle(cornerRadius: Self.artworkRadius)
+                    .fill(Palette.field)
+                    .frame(width: Self.artworkDiameter, height: Self.artworkDiameter)
+                VStack(alignment: .leading, spacing: spacing(6)) {
                     bar(Self.titleBar, fill: Palette.borderStrong)
-                    RoundedRectangle(cornerRadius: Self.keyRadius)
-                        .fill(Palette.field)
-                        .frame(width: Self.keySize.width, height: Self.keySize.height)
-                case .list:
-                    RoundedRectangle(cornerRadius: Self.artworkRadius)
-                        .fill(Palette.field)
-                        .frame(width: Self.artworkDiameter, height: Self.artworkDiameter)
-                    VStack(alignment: .leading, spacing: spacing(6)) {
-                        bar(Self.titleBar, fill: Palette.borderStrong)
-                        bar(Self.detailBar, fill: Palette.field)
-                    }
-                case .recording:
-                    Circle()
-                        .fill(Palette.field)
-                        .frame(width: Self.artworkDiameter, height: Self.artworkDiameter)
-                    VStack(alignment: .leading, spacing: spacing(6)) {
-                        bar(Self.shortTitleBar, fill: Palette.borderStrong)
-                        SampleSavedWaveform()
-                    }
+                    bar(Self.detailBar, fill: Palette.field)
+                }
+            case .recording:
+                Circle()
+                    .fill(Palette.field)
+                    .frame(width: Self.artworkDiameter, height: Self.artworkDiameter)
+                VStack(alignment: .leading, spacing: spacing(6)) {
+                    bar(Self.shortTitleBar, fill: Palette.borderStrong)
+                    SampleSavedWaveform()
                 }
             }
-            .padding(.horizontal, spacing(16))
-            .padding(.vertical, spacing(14))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface, in: .rect(cornerRadius: ControlMetrics.containerRadius))
         }
-
-        /// A rounded bar where a line of words goes.
-        private func bar(_ size: CGSize, fill: Color) -> some View {
-            Capsule()
-                .fill(fill)
-                .frame(width: size.width, height: size.height)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        .padding(.horizontal, spacing(16))
+        .padding(.vertical, spacing(14))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: .rect(cornerRadius: ControlMetrics.containerRadius))
     }
-#endif
+
+    /// A rounded bar where a line of words goes.
+    private func bar(_ size: CGSize, fill: Color) -> some View {
+        Capsule()
+            .fill(fill)
+            .frame(width: size.width, height: size.height)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 #if os(macOS)
     extension View {

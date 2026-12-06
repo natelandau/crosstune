@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneAudio
 import SwiftUI
 
@@ -47,7 +48,7 @@ enum ShellActionID: Hashable {
     case openCatalogRoot
     case record(
         store: ObjectIdentifier, recorders: ObjectIdentifier, player: ObjectIdentifier, playback: ObjectIdentifier?,
-        window: UUID)
+        window: UUID, source: ActionSource)
     case syncNow(ObjectIdentifier)
     case newTune(catalog: ObjectIdentifier?, window: UUID?)
     case newList(window: UUID?)

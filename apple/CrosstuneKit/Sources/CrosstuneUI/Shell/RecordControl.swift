@@ -14,6 +14,8 @@ public enum RecordControl {
     /// iPadOS 26 bottom bar, whose help tag or VoiceOver name gives the full one.
     public static let shortLabel = RecordingLabels.record
     public static let systemImage = "record.circle"
+    /// The help tag of a Mac record button that the app's ⌘R also starts.
+    public static let helpWithShortcut = "\(label) (⌘R)"
 }
 
 /// Remembers whether the record control has pulsed for an empty Recordings screen on this
@@ -219,7 +221,13 @@ public struct RecordToolbarButton: View {
             }
             .buttonStyle(.tinted)
             .accessibilityLabel(RecordControl.label)
-            .help("\(RecordControl.label) (⌘R)")
+            .help(RecordControl.helpWithShortcut)
         }
+    }
+
+    extension EnvironmentValues {
+        /// Starts a recording from a screen's own Record button, reported with that screen as its
+        /// source. Nil while the shell offers no record button.
+        @Entry var startRecording: MenuAction?
     }
 #endif

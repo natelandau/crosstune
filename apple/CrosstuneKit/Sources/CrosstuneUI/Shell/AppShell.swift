@@ -154,7 +154,7 @@ public struct AppShell: View {
             .environment(\.openRecordingPage, recordingPageOpener)
             .focusedSceneValue(
                 \.recordAction,
-                canRecord ? MenuAction(id: recordID) { startRecording(tuneID: nil, source: .command) } : nil
+                canRecord ? MenuAction(id: recordID(.command)) { startRecording(tuneID: nil, source: .command) } : nil
             )
             .focusedSceneValue(
                 \.syncNowAction,
@@ -284,10 +284,10 @@ public struct AppShell: View {
         #endif
     }
 
-    private var recordID: ShellActionID {
+    private func recordID(_ source: ActionSource) -> ShellActionID {
         .record(
             store: ObjectIdentifier(store), recorders: ObjectIdentifier(recorders), player: ObjectIdentifier(player),
-            playback: listPlayback.map(ObjectIdentifier.init), window: playerWindow)
+            playback: listPlayback.map(ObjectIdentifier.init), window: playerWindow, source: source)
     }
 
     private func record() {
@@ -326,7 +326,10 @@ public struct AppShell: View {
         #else
             SplitShell(
                 store: store, player: player, stage: stage, place: place,
-                recordingsShown: recordingsShown, onRecord: record)
+                recordingsShown: recordingsShown, onRecord: MenuAction(id: recordID(.anyScreen), record),
+                onRecordFromRecordings: MenuAction(id: recordID(.recordings)) {
+                    startRecording(tuneID: nil, source: .recordings)
+                })
         #endif
     }
 }

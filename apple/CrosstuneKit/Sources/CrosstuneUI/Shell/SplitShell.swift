@@ -19,7 +19,10 @@ import CrosstuneDesign
         @Bindable var place: ShellPlace
         /// Changes when the Recordings screen should come forward.
         let recordingsShown: Int
-        let onRecord: @MainActor () -> Void
+        /// The sidebar's and the toolbar's Record.
+        let onRecord: MenuAction
+        /// The empty Recordings screen's own Record, reported with that screen as its source.
+        let onRecordFromRecordings: MenuAction
 
         @Environment(\.listSheets) private var listSheets
         @Environment(\.selecting) private var selecting
@@ -38,7 +41,7 @@ import CrosstuneDesign
 
         init(
             store: CrosstuneStore, player: PlayerModel, stage: EmbedStage, place: ShellPlace,
-            recordingsShown: Int, onRecord: @escaping @MainActor () -> Void
+            recordingsShown: Int, onRecord: MenuAction, onRecordFromRecordings: MenuAction
         ) {
             self.store = store
             self.player = player
@@ -46,6 +49,7 @@ import CrosstuneDesign
             self.place = place
             self.recordingsShown = recordingsShown
             self.onRecord = onRecord
+            self.onRecordFromRecordings = onRecordFromRecordings
             _detailTune = State(initialValue: place.listedTuneValue())
             _detailRecording = State(initialValue: place.recordingValue())
             _openedRow = State(
@@ -125,6 +129,7 @@ import CrosstuneDesign
                         .environment(\.detailTune, detailTune)
                         .environment(\.detailRecording, detailRecording)
                         .environment(\.sidebarSelection, openedRow)
+                        .environment(\.startRecording, recordShows ? onRecordFromRecordings : nil)
                 } detail: {
                     detail
                         .columnBackground()
@@ -137,7 +142,7 @@ import CrosstuneDesign
         private var sidebar: some View {
             MacSidebar(
                 selection: sidebarSelection, lists: loadedLists, counts: counts?.value ?? nil,
-                canRecord: recordShows, onRecord: onRecord, newList: newList
+                canRecord: recordShows, onRecord: onRecord.callAsFunction, newList: newList
             )
             .navigationSplitViewColumnWidth(min: 200, ideal: Self.sidebarIdealWidth)
         }
@@ -216,7 +221,7 @@ import CrosstuneDesign
                 .toolbar {
                     if recordShows && !sidebarHoldsRecord {
                         ToolbarItem(placement: .navigation) {
-                            RecordToolbarButton(action: onRecord)
+                            RecordToolbarButton(action: onRecord.callAsFunction)
                         }
                     }
                 }
