@@ -14,7 +14,7 @@ swift := "scripts/scrub-env.sh swift"
 gate := "../scripts/gate-cache.sh"
 # The tracked files every gate here reads, as gate-cache paths: the module, its gate script,
 # and the shared settings. Each gate adds the other paths it reads.
-paths := "--path apple/ --path scripts/gate-cache.sh --path scripts/settings.just"
+paths := "--path apple/ --path scripts/gate-cache.sh --path scripts/settings.just " + notes_exclusion_paths
 # The web copy files the UI tests compare their labels against
 web_copy_paths := "--path ':(glob)web/src/**/*Copy.ts' --path web/src/sync/labels.ts --path web/src/text/format.ts"
 # Marketing captures land here: each simulator pass's result bundle and exported attachments,
@@ -41,7 +41,7 @@ format:
 # Spell check the Apple client
 [group('lint')]
 typos:
-    {{ gate }} apple-typos {{ paths }} --path pyproject.toml --path uv.lock --path .python-version --path .typos.toml --path .gitignore uv run --project .. --only-group typos typos --config ../.typos.toml .
+    uv run --project .. --only-group typos typos --config ../.typos.toml .
 
 # Fail when Info.plist lacks a required key
 [group('lint')]

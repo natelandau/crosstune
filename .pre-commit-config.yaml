@@ -111,6 +111,7 @@ repos:
         pass_filenames: false
         stages: [pre-push]
         files: ^(api/|compose\.yml$|fixtures/|scripts/((gate-cache|media-tools)\.sh|settings\.just)$)
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       # committed.toml holds the rules. Commitizen writes and bumps commits but does not check them.
       - id: committed
@@ -154,6 +155,7 @@ repos:
         language: system
         pass_filenames: false
         files: ^(api/openapi\.json|web/scripts/vocabulary\.ts)$|^web/src/api/
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: web-vitest
         name: vitest
@@ -162,6 +164,7 @@ repos:
         pass_filenames: false
         stages: [pre-push]
         files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|scripts/(gate-cache\.sh|settings\.just)$)
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: site-eslint
         name: eslint
@@ -191,6 +194,7 @@ repos:
         pass_filenames: false
         stages: [pre-push]
         files: ^(site/|brand/|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: apple-swift-format
         name: swift format
@@ -212,6 +216,7 @@ repos:
         language: system
         pass_filenames: false
         files: ^analytics/
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: analytics-test
         name: tracking plan tests
@@ -220,6 +225,7 @@ repos:
         pass_filenames: false
         stages: [pre-push]
         files: ^(analytics/|pyproject\.toml$|uv\.lock$|scripts/(gate-cache\.sh|settings\.just)$)
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: scripts-lint
         name: scripts lint
@@ -238,6 +244,7 @@ repos:
         # The tests also read every justfile, workflow, and hook, and every fixture and the
         # files fixtures/manifest.json lists.
         files: ^(scripts/|apple/scripts/|pyproject\.toml$|uv\.lock$|\.github/workflows/|\.pre-commit-config\.yaml$|fixtures/|web/src/|apple/CrosstuneKit/(Sources|Tests)/|api/)|(^|/)justfile$|\.just$
+        exclude: (?i)(^|/)(readme|claude)\.md$
 
       - id: apple-swift-test
         name: swift test
@@ -246,3 +253,4 @@ repos:
         pass_filenames: false
         stages: [pre-push]
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|fixtures/|api/openapi\.json$|analytics/tracking-plan\.json$|web/src/(.*/)?[^/]*Copy\.ts$|web/src/sync/labels\.ts$|web/src/text/format\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
+        exclude: (?i)(^|/)(readme|claude)\.md$

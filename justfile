@@ -59,7 +59,7 @@ deadcode: web::deadcode site::deadcode apple::deadcode
 [group('check')]
 [arg("paths", help="Files or folders to check; none checks the whole repository")]
 typos *paths:
-    scripts/gate-cache.sh typos --argc "$#" uv run --only-group typos typos --config .typos.toml "$@"
+    uv run --only-group typos typos --config .typos.toml "$@"
 
 # Run every unit and integration suite
 [group('check')]

@@ -157,8 +157,8 @@ base with main on each platform that the branch changed, or on
 
 ### Gate cache
 
-Every lint and test recipe except ruff and ty runs through
-[gate-cache](https://github.com/natelandau/gate-cache). It records a pass
+A lint or test recipe that runs long enough for a skip to save time runs
+through [gate-cache](https://github.com/natelandau/gate-cache). It records a pass
 against the files under the gate's paths, or the whole tree for a gate
 with none, committed or not, ignored files left out. A second run on the
 same content skips.
@@ -176,14 +176,16 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 - Adding or changing a gate: `just gate --skill`, then the usage comment
   in `scripts/gate-cache.sh` (`--argc`, `--path`, `--file`, `--tool`,
   `--junit`).
-- A new lint or test recipe runs through `{{ gate }}` under a name that no
-  other gate uses. A tool that finishes faster than a gate check, such as
-  ruff or ty, runs directly.
+- A gated recipe runs through `{{ gate }}` under a name that no other
+  gate uses.
 - A gate's `--path` list starts from its module's `{{ paths }}` and adds
   every config, lockfile, fixture, or contract it reads outside it. A
   missing path hides a real failure, so add a path you are unsure of. No
-  `--path` only when the command reads every file, such as `typos`. A
-  moved or renamed path: update every list that names it.
+  `--path` only when the command reads every file. A moved or renamed
+  path: update every list that names it.
+- A gate's `--path` list leaves out files its command never reads, so an
+  edit to one never reruns it. README.md and CLAUDE.md:
+  `notes_exclusion_paths` in `scripts/settings.just`.
 - A gate never reads a service: gate-cache cannot see a service change.
   The one exception is `api-test`. Each run creates and migrates its own
   databases from the tree and drops them after.

@@ -11,7 +11,9 @@ e2e_api := "http://localhost:" + trim(read("../api/e2e-port"))
 gate := "../scripts/gate-cache.sh"
 # The tracked files every gate here reads, as gate-cache paths: the module, its gate script,
 # and the shared settings. Each gate adds the other paths it reads.
-paths := "--path web/ --path scripts/gate-cache.sh --path scripts/settings.just"
+# prettier checks Markdown, so its gate keeps the README.md and CLAUDE.md files
+prettier_paths := "--path web/ --path scripts/gate-cache.sh --path scripts/settings.just"
+paths := prettier_paths + " " + notes_exclusion_paths
 # The root tooling environment that `uv run --project ..` runs ruff, ty, and typos from
 uv_paths := "--path pyproject.toml --path uv.lock --path .python-version"
 # What the tests import or read from elsewhere in the repository: the API contract, the fixtures
@@ -30,7 +32,7 @@ eslint:
 # Check formatting with prettier
 [group('lint')]
 format:
-    {{ gate }} web-prettier {{ paths }} pnpm prettier --check .
+    {{ gate }} web-prettier {{ prettier_paths }} pnpm prettier --check .
 
 # Type check with tsc
 [group('lint')]
@@ -40,7 +42,7 @@ tsc:
 # Spell check the client and its brand sources
 [group('lint')]
 typos:
-    {{ gate }} web-typos {{ paths }} {{ uv_paths }} --path brand/ --path .typos.toml --path .gitignore uv run --project .. --only-group typos typos --config ../.typos.toml . ../brand
+    uv run --project .. --only-group typos typos --config ../.typos.toml . ../brand
 
 # Find unused files, exports, and dependencies with knip
 [group('lint')]
