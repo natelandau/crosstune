@@ -163,9 +163,6 @@
   --inverse-surface: var(--text-primary);
   --on-inverse-surface: var(--page-background);
   --inverse-accent: var(--blue-300);
-  /* The welcome illustrations' own colors: a drawn device's frame and the tuner they show. */
-  --device-bezel: var(--slate-800);
-  --illustration-tuner-background: var(--slate-800);
   --brand: var(--coral-400);
   /* Coral is light in either appearance, so the label on it is dark in both. */
   --on-brand: var(--slate-950);
@@ -339,9 +336,6 @@
   --record: var(--red-480);
   --record-hover: var(--red-430);
   --inverse-accent: var(--blue-700);
-  /* Raised on dark, where a dark frame sinks into the page. */
-  --device-bezel: var(--surface-raised);
-  --illustration-tuner-background: var(--slate-900);
   --brand-secondary: var(--white);
   --playhead: var(--coral-400);
   color-scheme: dark;
@@ -474,7 +468,6 @@
   --color-record-hover: var(--record-hover);
   --color-inverse-surface: var(--inverse-surface);
   --color-on-inverse-surface: var(--on-inverse-surface);
-  --color-device-bezel: var(--device-bezel);
   --color-brand: var(--brand);
   --color-playhead: var(--playhead);
   --color-on-brand: var(--on-brand);

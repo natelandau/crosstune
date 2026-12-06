@@ -1,5 +1,5 @@
-/* The tuner, and the welcome illustration of it, draw on tuner-background in every appearance,
-   so the roles that sit on it take the dark scheme's values. */
+/* The tuner draws on tuner-background in every appearance, so the roles that sit on it take the
+   dark scheme's values. */
 [data-tuner-theme] {
   --accent: var(--blue-300);
   --danger: var(--red-300);

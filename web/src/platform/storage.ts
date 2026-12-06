@@ -32,28 +32,92 @@ export function isQuotaError(error: unknown): boolean {
 
 export type StorageArea = 'local' | 'session'
 
-// Private mode or blocked storage throws on access, even on touching the area itself.
-const areaOf = (area: StorageArea): Storage => (area === 'local' ? localStorage : sessionStorage)
+// Private mode or blocked storage throws on access, even on touching the area itself, and a
+// browser with storage turned off, such as Firefox, holds null in its place.
+const areaOf = (area: StorageArea): Storage | null =>
+  (area === 'local' ? localStorage : sessionStorage) as Storage | null
 
-/** The raw value under `key`, or null when it is unset or storage is blocked. */
-export function readStored(key: string, area: StorageArea = 'local'): string | null {
+// Each area and key warns once, since a screen can read a blocked key on every render.
+const warnedKeys = new Set<string>()
+
+/** Forget which keys have warned, so each test starts with none. */
+export function resetStorageWarningsForTest(): void {
+  warnedKeys.clear()
+}
+
+function warnStorageFailure(
+  action: string,
+  key: string,
+  area: StorageArea,
+  cause: unknown,
+  logKey: string,
+) {
+  const id = `${area}:${key}`
+  if (warnedKeys.has(id)) return
+  warnedKeys.add(id)
+  console.warn(
+    `storage: could not ${action} the ${area} storage key ${logKey}, expected the browser to allow it`,
+    cause,
+  )
+}
+
+/** Let anything but a storage failure, a DOMException, reach the caller. */
+function rethrowUnlessStorageError(caught: unknown): void {
+  if (!(caught instanceof DOMException)) throw caught
+}
+
+const UNAVAILABLE = 'storage is turned off'
+
+/**
+ * The raw value under `key`, or null when it is unset or storage is blocked or turned off.
+ * `logKey` names the key in a warning: console warnings reach error reports, so a key that ends
+ * in a user ID passes a form without it.
+ */
+export function readStored(
+  key: string,
+  area: StorageArea = 'local',
+  logKey: string = key,
+): string | null {
   try {
-    return areaOf(area).getItem(key)
-  } catch {
+    const storage = areaOf(area)
+    if (storage === null) {
+      warnStorageFailure('read', key, area, UNAVAILABLE, logKey)
+      return null
+    }
+    return storage.getItem(key)
+  } catch (caught) {
+    rethrowUnlessStorageError(caught)
+    warnStorageFailure('read', key, area, caught, logKey)
     return null
   }
 }
 
 /**
- * Stores `value` under `key`, or removes the key for null. Blocked storage drops the write, so a
- * caller that must keep the value for this page holds it in memory, as `createStoredValue` does.
+ * Stores `value` under `key`, or removes the key for null. Blocked or turned-off storage drops
+ * the write, so a caller that must keep the value for this page holds it in memory, as
+ * `createStoredValue` does. Returns whether storage took the change, for a caller that acts only
+ * on a kept write. `logKey` is as for `readStored`.
  */
-export function writeStored(key: string, value: string | null, area: StorageArea = 'local'): void {
+export function writeStored(
+  key: string,
+  value: string | null,
+  area: StorageArea = 'local',
+  logKey: string = key,
+): boolean {
+  const action = value === null ? 'remove' : 'write'
   try {
-    if (value === null) areaOf(area).removeItem(key)
-    else areaOf(area).setItem(key, value)
-  } catch {
-    // Nothing to do: the caller's in-memory copy carries the value.
+    const storage = areaOf(area)
+    if (storage === null) {
+      warnStorageFailure(action, key, area, UNAVAILABLE, logKey)
+      return false
+    }
+    if (value === null) storage.removeItem(key)
+    else storage.setItem(key, value)
+    return true
+  } catch (caught) {
+    rethrowUnlessStorageError(caught)
+    warnStorageFailure(action, key, area, caught, logKey)
+    return false
   }
 }
 
@@ -75,13 +139,16 @@ export function createStoredValue<T>({
   parse,
   serialize,
   area = 'local',
+  logKey = key,
 }: {
   key: string
   parse: (raw: string | null) => T
   serialize: (value: T) => string
   area?: StorageArea
+  /** As for `readStored`. */
+  logKey?: string
 }): StoredValue<T> {
-  const read = () => parse(readStored(key, area))
+  const read = () => parse(readStored(key, area, logKey))
   let current: { value: T } | undefined
   const listeners = new Set<() => void>()
   const notify = () => {
@@ -91,7 +158,7 @@ export function createStoredValue<T>({
     get: () => (current ??= { value: read() }).value,
     set: (value) => {
       current = { value }
-      writeStored(key, serialize(value), area)
+      writeStored(key, serialize(value), area, logKey)
       notify()
     },
     subscribe: (listener) => {
@@ -101,6 +168,54 @@ export function createStoredValue<T>({
     reload: () => {
       current = { value: read() }
       notify()
+    },
+  }
+}
+
+export interface StoredFlag {
+  isSet: (userId: string) => boolean
+  /** Returns whether storage took the change. */
+  set: (userId: string) => boolean
+  /** Returns whether storage took the change. */
+  clear: (userId: string) => boolean
+  /**
+   * Hears each change made in this tab that storage took, and each change another tab of this
+   * origin made. Returns the unsubscribe.
+   */
+  subscribe: (listener: () => void) => () => void
+}
+
+const FLAG_SET_VALUE = '1'
+
+/**
+ * A per-user yes or no kept in local storage under `prefix` and the user ID, such as whether a
+ * one-time prompt still waits. Blocked or turned-off storage reads as unset and drops a change.
+ */
+export function createStoredFlag(prefix: string): StoredFlag {
+  const keyFor = (userId: string) => `${prefix}${userId}`
+  const logKey = `${prefix}<user>`
+  const listeners = new Set<() => void>()
+  const write = (userId: string, value: string | null) => {
+    const kept = writeStored(keyFor(userId), value, 'local', logKey)
+    if (kept) for (const listener of listeners) listener()
+    return kept
+  }
+  return {
+    isSet: (userId) => readStored(keyFor(userId), 'local', logKey) === FLAG_SET_VALUE,
+    set: (userId) => write(userId, FLAG_SET_VALUE),
+    clear: (userId) => write(userId, null),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      // The storage event never fires in the tab that wrote, so this tab's changes still come
+      // through `write`.
+      const onOtherTab = (event: StorageEvent) => {
+        if (event.key === null || event.key.startsWith(prefix)) listener()
+      }
+      window.addEventListener('storage', onOtherTab)
+      return () => {
+        listeners.delete(listener)
+        window.removeEventListener('storage', onOtherTab)
+      }
     },
   }
 }

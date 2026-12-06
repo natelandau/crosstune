@@ -26,8 +26,6 @@ const WEB_ONLY: Record<string, string> = {
   'waveform-unplayed': 'the web canvas draws its waveform from these',
   scrim: "Apple's system sheets draw their own",
   handle: "Apple's system sheets draw their own grabber",
-  'device-bezel': 'the web welcome illustrations',
-  'illustration-tuner-background': 'the web welcome illustrations',
   'tuner-fill': "the web tuner's shared title row and pane bar sit on it",
 }
 const APPLE_ONLY: Record<string, string> = {

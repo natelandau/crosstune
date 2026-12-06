@@ -53,10 +53,10 @@ describe('appearance', () => {
 
   it('still applies the choice when storage is unavailable', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     const { result } = renderHook(() => useAppearance())
     act(() => setAppearance('dark'))
@@ -66,7 +66,7 @@ describe('appearance', () => {
 
   it('shows the choice the page is using even when it could not be stored', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked')
+      throw new DOMException('blocked', 'SecurityError')
     })
     const { result } = renderHook(() => useAppearance())
     expect(result.current).toBe('system')

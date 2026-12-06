@@ -10,6 +10,7 @@ import '../app.css'
 import { resetBackHistoryForTest } from '../layout/backHistory'
 import { resetDestinationsForTest } from '../layout/destinations'
 import { resetSelectingForTest } from '../features/selection/useScreenSelection'
+import { resetStorageWarningsForTest } from '../platform/storage'
 import { resetOverlayClaimsForTest } from '../ui/overlayClaim'
 
 declare module 'vitest/browser' {
@@ -38,6 +39,7 @@ afterEach(() => {
   resetSelectingForTest()
   resetDestinationsForTest()
   resetBackHistoryForTest()
+  resetStorageWarningsForTest()
   sessionStorage.clear()
   localStorage.clear()
 })
