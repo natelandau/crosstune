@@ -54,6 +54,10 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
             "action": .string("edit"), "count_bucket": .string("1-9"),
             "fields_changed": .strings(["tuning", "is_crooked"]),
         ])
+    #expect(
+        AnalyticsEvent.bulkEditApplied(action: .archive, count: 2, fieldsChanged: nil, archived: false).properties == [
+            "action": .string("archive"), "count_bucket": .string("1-9"), "archived": .bool(false),
+        ])
 }
 
 @Test func leavesOutWhatABulkActionOrAnUnfiledRecordingDoesNotHave() {

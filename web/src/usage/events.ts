@@ -284,6 +284,7 @@ export interface EventProps {
     count_bucket: CountBucket
     action: BulkAction
     fields_changed?: TuneField[]
+    archived?: boolean
   }
   search_performed: { result_count_bucket: CountBucket; created_tune: boolean }
   catalog_filtered: { filter: Filter }

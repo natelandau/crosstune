@@ -161,6 +161,7 @@ export function useBulkActionsWith({
             analytics.send('bulk_edit_applied', {
               count_bucket: countBucket(targets.length),
               action: 'archive',
+              archived: archive,
             })
             return { undo, message: archivedToast(targets.length, archive) }
           },
