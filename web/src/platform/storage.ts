@@ -33,9 +33,10 @@ export function isQuotaError(error: unknown): boolean {
 export type StorageArea = 'local' | 'session'
 
 // Private mode or blocked storage throws on access, even on touching the area itself, and a
-// browser with storage turned off, such as Firefox, holds null in its place.
+// browser with storage turned off, such as Firefox, holds null in its place. Outside a browser,
+// such as an end-to-end spec importing app copy into Node, the area is not defined at all.
 const areaOf = (area: StorageArea): Storage | null =>
-  (area === 'local' ? localStorage : sessionStorage) as Storage | null
+  (area === 'local' ? globalThis.localStorage : globalThis.sessionStorage) ?? null
 
 // Each area and key warns once, since a screen can read a blocked key on every render.
 const warnedKeys = new Set<string>()
