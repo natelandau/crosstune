@@ -41,6 +41,7 @@ export const TuneRow = memo(function TuneRow({
   selecting = false,
   opening = false,
   playing = false,
+  revealHint = false,
 }: {
   entry: CatalogEntry
   instruments: ReadonlySet<Instrument>
@@ -57,6 +58,8 @@ export const TuneRow = memo(function TuneRow({
   opening?: boolean
   /** Marks the row of the tune the player has loaded. */
   playing?: boolean
+  /** On touch, slides the row partway open once to show that a swipe reveals its actions. */
+  revealHint?: boolean
 }) {
   const archived = entry.userTune.archived_at !== null
   const actions: RowAction[] = selecting
@@ -96,6 +99,7 @@ export const TuneRow = memo(function TuneRow({
       menu={menu}
       opening={opening}
       playing={playing}
+      revealHint={revealHint}
     />
   )
 })
@@ -117,6 +121,7 @@ export function TuneRowView({
   showsStatus = true,
   playing = false,
   opening = false,
+  revealHint = false,
 }: {
   id: Key
   entry: CatalogEntry
@@ -138,6 +143,8 @@ export function TuneRowView({
   playing?: boolean
   /** True for the row whose page is opening, so its title morphs into the page title. */
   opening?: boolean
+  /** On touch, slides the row partway open once to show that a swipe reveals its actions. */
+  revealHint?: boolean
 }) {
   const { tune, userTune } = entry
   const archived = userTune.archived_at !== null
@@ -204,6 +211,7 @@ export function TuneRowView({
       menu={menu}
       dimmed={archived}
       playing={playing}
+      revealHint={revealHint}
     />
   )
 }

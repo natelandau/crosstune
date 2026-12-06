@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react'
+import type { Ref } from 'react'
 import { IconButton } from './IconButton'
 import { filtersLabel } from './filterCopy'
 
@@ -7,10 +8,23 @@ import { filtersLabel } from './filterCopy'
  * dot at the glyph's corner while any are. The count lives in the name, so the dot is only a
  * sighted cue.
  */
-export function FiltersBarButton({ count, onPress }: { count: number; onPress: () => void }) {
+export function FiltersBarButton({
+  count,
+  onPress,
+  ref,
+}: {
+  count: number
+  onPress: () => void
+  ref?: Ref<HTMLButtonElement>
+}) {
   return (
     <span className="relative inline-flex">
-      <IconButton icon={SlidersHorizontal} label={filtersLabel(count)} onPress={onPress} />
+      <IconButton
+        ref={ref}
+        icon={SlidersHorizontal}
+        label={filtersLabel(count)}
+        onPress={onPress}
+      />
       {count > 0 && (
         <span
           data-set

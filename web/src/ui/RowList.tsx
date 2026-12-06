@@ -1,8 +1,19 @@
 import { useReducedMotionConfig } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   DropIndicator,
   GridList,
+  GridListItem,
   ListLayout,
   useDragAndDrop,
   type Key,
@@ -15,8 +26,11 @@ import { useLatest } from './useLatest'
 import {
   beginReorderDrag,
   dropIndex,
+  LIST_ITEM_SELECTOR,
   moveRowLabel,
   ReorderContext,
+  ROW_NOTE_ATTRIBUTE,
+  ROW_SELECTOR,
   rowsOf,
   type FrameSource,
   type Reorder,
@@ -67,6 +81,49 @@ function useRowEstimate(list: HTMLElement | null, enabled: boolean): number {
     return () => observer.disconnect()
   }, [list, enabled])
   return estimate
+}
+
+const NOTE_KEY_PREFIX = 'row-list-note:'
+
+const isNoteKey = (key: Key) => typeof key === 'string' && key.startsWith(NOTE_KEY_PREFIX)
+
+/**
+ * Put content between a `RowList`'s rows that is not a row, such as a tip about the row above
+ * it. The arrow keys reach it, so its controls do too, but it never selects, opens, or drags.
+ * @param name Unique among the list's notes.
+ * @param label What a screen reader names the item by.
+ */
+export function RowListNote({
+  name,
+  label,
+  children,
+}: {
+  name: string
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <GridListItem
+      id={`${NOTE_KEY_PREFIX}${name}`}
+      textValue={label}
+      {...{ [ROW_NOTE_ATTRIBUTE]: '' }}
+      // Never empty, since a virtualized list draws no item measured at zero height, and a
+      // card that grows from zero would never draw.
+      className="min-h-px rounded-(--radius)"
+    >
+      {children}
+    </GridListItem>
+  )
+}
+
+/** Whether `children` hold a `RowListNote`, at any depth of fragments. */
+function holdsRowListNote(children: ReactNode): boolean {
+  return Children.toArray(children).some(
+    (child) =>
+      isValidElement<{ children?: ReactNode }>(child) &&
+      (child.type === RowListNote ||
+        (child.type === Fragment && holdsRowListNote(child.props.children))),
+  )
 }
 
 /** The keys whose selection differs between two selections, or null when either is all. */
@@ -145,6 +202,7 @@ export function RowList({
 }) {
   const gate = useSwipeGate()
   const list = useRef<HTMLDivElement>(null)
+  const holdsNote = virtualized !== undefined && holdsRowListNote(children)
   const onReorderRef = useLatest(onReorder)
   const moveLabelRef = useLatest(moveLabel)
   const reduceMotion = useReducedMotionConfig() ?? false
@@ -202,9 +260,9 @@ export function RowList({
     // Ends the press under way, if any, so no listener outlives the list or a lost release.
     let abort: (() => void) | null = null
     const rowAt = (target: EventTarget | null) =>
-      target instanceof Element ? target.closest<HTMLElement>('[role="row"][data-key]') : null
+      target instanceof Element ? target.closest<HTMLElement>(ROW_SELECTOR) : null
     const onDragStart = (event: DragEvent) => {
-      if (!rowAt(event.target)) return
+      if (!(event.target instanceof Element) || !event.target.closest(LIST_ITEM_SELECTOR)) return
       event.preventDefault()
       // Before React Aria's own drag start on the row, which would begin a native drag.
       event.stopPropagation()
@@ -296,17 +354,27 @@ export function RowList({
     useMemo(
       () => ({
         isDisabled: !dragsRows,
-        getItems: (keys: Set<Key>) => [...keys].map((key) => ({ [ROW_DRAG_TYPE]: String(key) })),
+        getItems: (keys: Set<Key>) =>
+          [...keys]
+            .filter((key) => !isNoteKey(key))
+            .map((key) => ({ [ROW_DRAG_TYPE]: String(key) })),
         onReorder: ({ keys, target }) => {
           // One row moves at a time; a selection dragged together has no single place to go.
           if (keys.size !== 1 || !list.current || target.dropPosition === 'on') return
           const [key] = [...keys] as [Key]
-          const order = rowsOf(list.current).map((row) => row.dataset.key)
-          const from = order.indexOf(String(key))
-          const at = order.indexOf(String(target.key))
+          if (isNoteKey(key)) return
+          // A note is a drop target too, so a drop beside one lands among the rows around it.
+          const items = [...list.current.querySelectorAll<HTMLElement>(LIST_ITEM_SELECTOR)].map(
+            (item) => item.dataset.key!,
+          )
+          const from = items.indexOf(String(key))
+          const at = items.indexOf(String(target.key))
           if (from < 0 || at < 0) return
-          const to = dropIndex(from, at, target.dropPosition)
-          if (to !== from) onReorderRef.current?.(key, to)
+          const others = items.filter((_, index) => index !== from)
+          const rowsBefore = (keysBefore: string[]) =>
+            keysBefore.filter((item) => !isNoteKey(item)).length
+          const to = rowsBefore(others.slice(0, dropIndex(from, at, target.dropPosition)))
+          if (to !== rowsBefore(items.slice(0, from))) onReorderRef.current?.(key, to)
         },
         renderDropIndicator: (target) => (
           <DropIndicator
@@ -342,14 +410,16 @@ export function RowList({
       selectedKeys={selection}
       disabledKeys={disabledKeys}
       onSelectionChange={(keys) => {
-        if (changed(selection, keys)?.some(gate.blocks)) return
+        const changedKeys = changed(selection, keys)
+        if (changedKeys?.some(gate.blocks)) return
+        if (changedKeys?.some(isNoteKey)) return
         setOwnSelection(keys)
         onSelectionChange?.(keys)
       }}
       onAction={
         onAction &&
         ((key) => {
-          if (!gate.blocks(key)) onAction(key)
+          if (!isNoteKey(key) && !gate.blocks(key)) onAction(key)
         })
       }
       // Positioned and isolated, so a removed row's last frame is placed within the list and
@@ -376,7 +446,13 @@ export function RowList({
     <SwipeGroup gate={gate}>
       <ReorderContext value={reorderable ? reorder : null}>
         {virtualized ? (
-          <Virtualizer layout={RowLayout} layoutOptions={layoutOptions}>
+          // A note, such as a tip, changes its height as it enters and leaves, so items are
+          // observed while one is in the list.
+          <Virtualizer
+            layout={RowLayout}
+            layoutOptions={layoutOptions}
+            shouldObserveItemSize={holdsNote}
+          >
             {placed}
           </Virtualizer>
         ) : (

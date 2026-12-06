@@ -33,6 +33,7 @@ import { useTuneMedia } from './useTuneMedia'
 import { DELETE } from '../../ui/confirmCopy'
 import { PremiumSheetProvider } from '../plan/PremiumSheetProvider'
 import { entitlementRow, oldestRecordings } from '../../test/rows'
+import { REMOVE_LINK } from './tuneMediaCopy'
 
 vi.mock('../../commands/links', { spy: true })
 
@@ -222,7 +223,7 @@ describe('useTuneMedia', () => {
     const { result, rerender } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     await act(async () => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === 'Remove')!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
     })
     await waitFor(() => expect(result.current.media.error).toBe('Remove refused'))
     act(() => result.current.media.setPasting(true))
@@ -247,7 +248,7 @@ describe('useTuneMedia', () => {
     const { result, rerender } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === 'Remove')!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
     })
     await waitFor(() => expect(removal).toHaveBeenCalledTimes(1))
     rerender({ id: other.tuneId })
@@ -327,7 +328,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === 'Remove')!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
     })
 
     await expect
@@ -343,7 +344,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === 'Remove')!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
     })
 
     await expect.poll(() => result.current.media.error).not.toBeNull()

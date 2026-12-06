@@ -11,7 +11,7 @@ import { renderWithProviders } from '../test/render'
 import { pollStill } from '../test/stillPoll'
 import { moveRowLabel, useReorderAnnouncer, type FrameSource } from './reorder'
 import { Row, type RowAction } from './Row'
-import { RowList } from './RowList'
+import { RowList, RowListNote } from './RowList'
 import { LONG_PRESS_MS } from './RowSwipe'
 
 // Rows shift aside by a spring while a touch drag passes them; instant animations land a
@@ -54,6 +54,7 @@ function Tunes({
   frames,
   loading = false,
   disabledKeys,
+  note = false,
 }: {
   onReorder: (key: Key, to: number) => void
   disabledKeys?: Key[]
@@ -68,6 +69,8 @@ function Tunes({
   onSync?: (sync: Sync) => void
   /** Shows a move this many ms after it is made, as a store write then a live read does. */
   showLater?: number
+  /** Puts a note under the first row, as a tip sits. */
+  note?: boolean
 }) {
   const [rows, setRows] = useState(tunes)
   const { announce, region } = useReorderAnnouncer()
@@ -96,7 +99,7 @@ function Tunes({
         }
         moveLabel={(item) => moveRowLabel(item.title)}
       >
-        {rows.map((row) => (
+        {rows.flatMap((row, index) => [
           <Row
             key={row.id}
             id={row.id}
@@ -105,13 +108,22 @@ function Tunes({
             stacked={row.tall}
             detail={row.tall ? 'Two lines' : undefined}
             actions={withActions ? actions : []}
-          />
-        ))}
+          />,
+          ...(note && index === 0
+            ? [
+                <RowListNote key="note" name="tip" label={NOTE}>
+                  <p>{NOTE}</p>
+                </RowListNote>,
+              ]
+            : []),
+        ])}
       </RowList>
       <div data-testid="announcer">{region}</div>
     </>
   )
 }
+
+const NOTE = 'A tip'
 
 const shownTitles = () =>
   page
@@ -322,6 +334,31 @@ it('reorders from the keyboard through the move button and returns focus to the 
   await expect
     .element(page.getByTestId('announcer').getByRole('status'))
     .toHaveTextContent(movedAnnouncement('Forked Deer', 3, 4))
+})
+
+it('lands a keyboard drop beside a note among the rows, and never drags the note', async () => {
+  const onReorder = vi.fn()
+  renderWithProviders(<Tunes onReorder={onReorder} note />, { density: 'pointer' })
+  const noteDrag = new DragEvent('dragstart', { bubbles: true, cancelable: true })
+  row(new RegExp(NOTE)).element().querySelector('p')!.dispatchEvent(noteDrag)
+  expect(noteDrag.defaultPrevented).toBe(true)
+  await userEvent.click(row(/Soldier's Joy/))
+  await userEvent.keyboard('{ArrowRight}')
+  const move = page.getByRole('button', { name: moveRowLabel("Soldier's Joy") })
+  await expect.element(move).toHaveFocus()
+  const dropTarget = () => document.activeElement?.getAttribute('aria-label')
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(dropTarget).toMatch(/^Insert /)
+  const beside = `Insert between Forked Deer and ${NOTE}`
+  for (let step = 0; step < 6 && dropTarget() !== beside; step++) {
+    const before = dropTarget()
+    await userEvent.keyboard('{ArrowUp}')
+    await expect.poll(dropTarget).not.toBe(before)
+  }
+  expect(dropTarget()).toBe(beside)
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => onReorder).toHaveBeenCalledOnce()
+  expect(onReorder).toHaveBeenCalledWith('d', 1)
 })
 
 it('hides the move button until it has keyboard focus', async () => {

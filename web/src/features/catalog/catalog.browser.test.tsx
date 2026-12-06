@@ -36,6 +36,7 @@ import { EDIT_TUNE } from '../tune/tuneScreenCopy'
 import { clearFresh } from '../tune/freshTune'
 import { NEW_TUNE_PATH, tuneHomePath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
+import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { trackViewTransitions } from '../../test/viewTransitions'
 import { ANY, FILTERS } from '../../ui/filterCopy'
@@ -46,6 +47,8 @@ import { TUNE } from '../tune/tunePageCopy'
 import { destination } from '../../layout/destinations'
 import { COLUMN_WIDTH } from '../../layout/Columns'
 import { renderApp } from '../../test/renderApp'
+import { act } from '@testing-library/react'
+import { WALKTHROUGH_MOTION } from '../../theme/motion'
 import type { TuneFormLauncher } from '../tune/formLauncher'
 import { DELETE } from '../../ui/Confirm'
 
@@ -442,6 +445,43 @@ it('invites the first tune into an empty catalog', async () => {
   const main = page.getByRole('main', { name: CATALOG })
   await main.getByRole('button', { name: ADD_TUNE }).last().click()
   await expect.poll(() => router.state.location.pathname).toBe(NEW_TUNE_PATH)
+})
+
+const placeholderRows = () => document.querySelectorAll('[data-placeholder-row]').length
+
+it('draws tune placeholder rows only while the catalog holds no tunes', async () => {
+  const db = openTestDb()
+  const { unmount } = await mount(db)
+  await expect.element(page.getByRole('heading', { name: NO_TUNES_TITLE })).toBeVisible()
+  await expect.poll(placeholderRows).toBeGreaterThan(0)
+  unmount()
+  await seed(db)
+  await mount(db)
+  await search().fill('Sally Goodin')
+  await expect.element(page.getByRole('heading', { name: /Sally Goodin/ })).toBeVisible()
+  expect(placeholderRows()).toBe(0)
+})
+
+it('shows the first tune, ready to open, while the empty catalog leaves', async () => {
+  const db = openTestDb()
+  const { router } = await mount(db)
+  // Hidden from assistive technology while it leaves, so the locator includes hidden headings.
+  const heading = page.getByRole('heading', { name: NO_TUNES_TITLE, includeHidden: true })
+  await expect.element(heading).toHaveStyle({ opacity: '1' })
+  holdMotionClock()
+  await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  // Each read moves Motion's clock a frame, until the exit has begun fading the title.
+  await expect
+    .poll(() => {
+      motionFrames(16)
+      return Number(getComputedStyle(heading.element()).opacity)
+    })
+    .toBeLessThan(1)
+  expect(heading.elements()).toHaveLength(1)
+  await row('Forked Deer').click()
+  await expect.poll(() => router.state.location.pathname).toMatch(/^\/catalog\/.+/)
+  await act(async () => motionFrames(WALKTHROUGH_MOTION.departure * 1000 + 100))
+  await expect.element(heading).not.toBeInTheDocument()
 })
 
 it('offers import in an empty catalog', async () => {

@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useDb } from '../../db/DbProvider'
 import { updateLoop } from '../../commands/loops'
 import { LOOP_LIMIT, NO_ROOM } from '../../commands/messages'
@@ -7,6 +7,10 @@ import type { LocalRecordingLoop } from '../../db/types'
 import { Capsule } from '../../ui/Capsule'
 import { FilterRow } from '../../ui/FilterRow'
 import { Button } from '../../ui/Button'
+import { AttentionRing } from '../../ui/AttentionRing'
+import { FIRST_RUN_MOTION } from '../../theme/motion'
+import { ClaimedTip } from '../tips/ClaimedTip'
+import { useTip } from '../tips/useTip'
 import { loopName, partSuggestions, type Bounds, type NewLoop } from '../../domain/loopModel'
 import {
   DELETE_LOOP,
@@ -47,6 +51,7 @@ export function LoopsPanel({
   renamingId,
   partStructure,
   canCreate = true,
+  hasPlayed = false,
   onCommand,
   onCreated,
   onError,
@@ -66,6 +71,8 @@ export function LoopsPanel({
   partStructure: string | null
   /** False while there is no audio to place a loop by, which turns New loop off. */
   canCreate?: boolean
+  /** The recording has played on this screen, which is when the loops tip applies. */
+  hasPlayed?: boolean
   /**
    * Runs ahead of every command, so it acts where the playhead shows. Returns the source time the
    * playhead settled at, where New loop goes.
@@ -83,6 +90,8 @@ export function LoopsPanel({
 }) {
   const db = useDb()
   const reasonId = useId()
+  const loopsTip = useTip('loops', { ready: hasPlayed })
+  const newLoopRef = useRef<HTMLButtonElement>(null)
   const commands = useLoopCommands({
     recordingId,
     loops,
@@ -120,15 +129,18 @@ export function LoopsPanel({
   return (
     <div data-loops-panel className="flex flex-col gap-3">
       <div className="flex items-center justify-center gap-2">
-        <Button
-          icon={Plus}
-          label={NEW_LOOP}
-          aria-disabled={!canCreate || result.kind !== 'span'}
-          onPress={() => {
-            create(onCommand?.() ?? undefined)
-          }}
-          aria-describedby={reason ? reasonId : undefined}
-        />
+        <AttentionRing active={loopsTip.show} repeats={FIRST_RUN_MOTION.loopPulseRepeats}>
+          <Button
+            ref={newLoopRef}
+            icon={Plus}
+            label={NEW_LOOP}
+            aria-disabled={!canCreate || result.kind !== 'span'}
+            onPress={() => {
+              create(onCommand?.() ?? undefined)
+            }}
+            aria-describedby={reason ? reasonId : undefined}
+          />
+        </AttentionRing>
         <Button
           variant="destructive"
           icon={Trash2}
@@ -144,6 +156,10 @@ export function LoopsPanel({
           <Button label={SET_END} aria-disabled={edgesOff} onPress={() => onSetEdge('end')} />
         </div>
       ) : null}
+      {/* The panel's gap is the card's own margin, inside its height, so it opens with the card. */}
+      <div className="-mt-3">
+        <ClaimedTip name="loops" tip={loopsTip} returnFocusRef={newLoopRef} className="mt-3" />
+      </div>
       {reason ? (
         <p id={reasonId} className="sr-only">
           {reason}

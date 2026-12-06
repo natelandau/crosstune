@@ -36,6 +36,7 @@ import type { RecordingView } from '../recordings/useRecordings'
 import { useSearchProviders } from '../settings/searchProviders'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { pinRowAction } from './playSourceText'
+import { REMOVE_LINK } from './tuneMediaCopy'
 import { useLastPlaceReport } from '../plan/useLastPlaceReport'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 import { useUserTune } from './useUserTune'
@@ -194,7 +195,7 @@ export function useTuneMedia(
         ]
       : []),
     {
-      label: 'Remove',
+      label: REMOVE_LINK,
       icon: Trash2,
       tone: 'error',
       onPress: () =>

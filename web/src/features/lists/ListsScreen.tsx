@@ -7,7 +7,7 @@ import { RootBar } from '../../layout/RootBar'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { useConfirm } from '../../ui/Confirm'
-import { EmptyState } from '../../ui/EmptyState'
+import { EmptyState, EmptyStateSlot } from '../../ui/EmptyState'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { RowList } from '../../ui/RowList'
 import { ListNameSheet } from './ListNameSheet'
@@ -44,33 +44,35 @@ export function ListsScreen() {
         actions={<IconButton icon={Plus} label={ADD_LIST} onPress={add} />}
       />
       <ErrorLine error={error ?? played.error} place="bar" />
-      {lists &&
-        (lists.length === 0 ? (
-          <EmptyState
-            arriving={hadLists}
-            icon={ListMusic}
-            title={NO_LISTS_TITLE}
-            hint={NO_LISTS_HINT}
-            action={<Button variant="primary" label={ADD_LIST} onPress={add} />}
-          />
-        ) : (
-          <RowList
-            label={LISTS.label}
-            arriving={hadNoLists}
-            onAction={(key) => void navigate(`${LISTS.root}/${String(key)}`)}
-          >
-            {lists.map((list) => (
-              <ListRow
-                key={list.id}
-                list={list}
-                playable={playable?.has(list.id)}
-                onPlay={(options) => played.run(() => playback.start(list.id, options))}
-                onRename={() => setNaming({ kind: 'rename', listId: list.id, name: list.name })}
-                onDelete={() => void remove(list)}
-              />
-            ))}
-          </RowList>
-        ))}
+      <EmptyStateSlot show={lists?.length === 0}>
+        <EmptyState
+          key="no-lists"
+          placeholder="list"
+          arriving={hadLists}
+          icon={ListMusic}
+          title={NO_LISTS_TITLE}
+          hint={NO_LISTS_HINT}
+          action={<Button variant="primary" label={ADD_LIST} onPress={add} />}
+        />
+      </EmptyStateSlot>
+      {lists && lists.length > 0 && (
+        <RowList
+          label={LISTS.label}
+          arriving={hadNoLists}
+          onAction={(key) => void navigate(`${LISTS.root}/${String(key)}`)}
+        >
+          {lists.map((list) => (
+            <ListRow
+              key={list.id}
+              list={list}
+              playable={playable?.has(list.id)}
+              onPlay={(options) => played.run(() => playback.start(list.id, options))}
+              onRename={() => setNaming({ kind: 'rename', listId: list.id, name: list.name })}
+              onDelete={() => void remove(list)}
+            />
+          ))}
+        </RowList>
+      )}
       <ListNameSheet target={naming} onClose={() => setNaming(null)} />
     </>
   )

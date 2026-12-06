@@ -25,7 +25,7 @@ import { Button as AriaButton, type Key } from 'react-aria-components'
 import { tap } from '../platform/haptics'
 import { ControlDescription, descriptionProps } from './ControlDescription'
 import { useLatest } from './useLatest'
-import { SPRING } from '../theme/motion'
+import { FIRST_RUN_MOTION, SPRING } from '../theme/motion'
 import { ReorderContext, type ReorderDrag } from './reorder'
 import type { RowAction } from './Row'
 
@@ -158,12 +158,18 @@ export function RowSwipe({
   rowKey,
   actions,
   onLongPress,
+  revealHint = false,
   children,
 }: {
   rowKey: Key
   actions: RowAction[]
   /** Absent when the row has no menu, so a hold is an ordinary press with no buzz. */
   onLongPress?: (x: number, y: number) => void
+  /**
+   * Turning true slides the row partway open once, holds, and slides it back, to show that a
+   * swipe reveals actions. Nothing moves under reduced motion. Turning false slides it home.
+   */
+  revealHint?: boolean
   children: ReactNode
 }) {
   const [isOpen, setOpen] = useOpenState(rowKey)
@@ -236,6 +242,33 @@ export function RowSwipe({
 
   const isOpenRef = useLatest(isOpen)
   const settleRef = useLatest(settle)
+
+  useEffect(() => {
+    if (!revealHint || reduceMotion) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let slide: ReturnType<typeof animate> | null = null
+    let stopped = false
+    // A row the person opened or is swiping is theirs; the demonstration leaves it alone.
+    const theirs = () => isOpenRef.current || gesture.current !== null
+    timer = setTimeout(() => {
+      if (theirs()) return
+      slide = animate(x, -FIRST_RUN_MOTION.rowSlide, SPRING)
+      void slide.then(() => {
+        if (stopped) return
+        timer = setTimeout(() => {
+          if (!theirs()) slide = animate(x, 0, SPRING)
+        }, FIRST_RUN_MOTION.rowSlideHoldMs)
+      })
+    }, FIRST_RUN_MOTION.rowSlideDelayMs)
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      if (slide && !theirs()) {
+        slide.stop()
+        animate(x, 0, SPRING)
+      }
+    }
+  }, [revealHint, reduceMotion, x, isOpenRef])
 
   const onPointerDown = (event: ReactPointerEvent) => {
     // Pointer frames use hover actions; a mouse drag here belongs to text selection or reorder.

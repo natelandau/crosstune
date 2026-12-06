@@ -33,9 +33,21 @@ export interface Reorder {
 
 export const ReorderContext = createContext<Reorder | null>(null)
 
-/** The list's rows in their order on the page; drop indicators carry no key and are skipped. */
+/** Marks a list item that sits between rows without being one, such as a tip. */
+export const ROW_NOTE_ATTRIBUTE = 'data-row-note'
+
+/** Every item in a list, a note among the rows included. Drop indicators carry no key. */
+export const LIST_ITEM_SELECTOR = '[role="row"][data-key]'
+
+/** Every row in a list, without the notes between the rows. */
+export const ROW_SELECTOR = `${LIST_ITEM_SELECTOR}:not([${ROW_NOTE_ATTRIBUTE}])`
+
+/**
+ * The list's rows in their order on the page; drop indicators carry no key, and notes between
+ * the rows are not rows, so both are skipped.
+ */
 export function rowsOf(list: Element): HTMLElement[] {
-  return [...list.querySelectorAll<HTMLElement>('[role="row"][data-key]')]
+  return [...list.querySelectorAll<HTMLElement>(ROW_SELECTOR)]
 }
 
 /** The index a row lands at when dropped beside the row at `target`, counted without it. */

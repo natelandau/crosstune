@@ -44,11 +44,16 @@ import { tunePick } from '../tune/tunePick'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { useConfirmWithOption } from '../../ui/Confirm'
-import { EmptyState } from '../../ui/EmptyState'
+import { EmptyState, EmptyStateSlot } from '../../ui/EmptyState'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { ListHeader } from '../../ui/ListHeader'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { RowList } from '../../ui/RowList'
+import { AttentionRing } from '../../ui/AttentionRing'
+import { FIRST_RUN_MOTION } from '../../theme/motion'
+import { ClaimedTip } from '../tips/ClaimedTip'
+import { tipRowListNote } from '../tips/tipRowListNote'
+import { useTip } from '../tips/useTip'
 import { SearchField } from '../../ui/SearchField'
 import { useSearchTarget } from '../keyboard/searchTarget'
 import { useToast } from '../../ui/Toast'
@@ -159,6 +164,15 @@ export function CatalogScreen() {
   // A narrow phone keeps the title whole by moving Filters into More.
   const filtersInMore = useCrowdedRootTitle(titleRef, filtersShown && !selecting)
   const barFilters = filtersShown && !filtersInMore
+  const filtersButtonShown = phone ? barFilters : catalogFiltersShown(ready, counts, sheet.count)
+  const filtersRef = useRef<HTMLButtonElement>(null)
+
+  const tuneActionsTip = useTip('tune_actions', {
+    ready: ready && tunes.length > 0 && !selecting,
+  })
+  const archivedTip = useTip('archived_tunes', { ready: filtersButtonShown && !selecting })
+  // The slide shows what a swipe does, so only a finger gets it.
+  const revealsFirstRowActions = tuneActionsTip.show && tuneActionsTip.input === 'touch'
 
   const openFound = (id: string) => {
     screen.endSearch()
@@ -243,6 +257,35 @@ export function CatalogScreen() {
   const empty = catalogEmpty(entries.length, query, outcome)
   const ascending = !sort.descending
 
+  const rows = tunes.map((entry, index) => (
+    <TuneRow
+      key={entry.tune.id}
+      entry={entry}
+      instruments={instruments}
+      onEdit={rowActions.onEdit}
+      onArchive={rowActions.onArchive}
+      onDelete={rowActions.onDelete}
+      onSelect={rowActions.onSelect}
+      onViewScans={screen.tunesWithScans.has(entry.tune.id) ? rowActions.onViewScans : undefined}
+      selecting={selecting}
+      opening={!wide && entry.tune.id === opening}
+      playing={entry.tune.id === playingTune}
+      revealHint={index === 0 && revealsFirstRowActions}
+    />
+  ))
+  // In the list under the first row, so the rows below make room as it enters.
+  if (tunes.length > 0 && tuneActionsTip.present) {
+    rows.splice(
+      1,
+      0,
+      tipRowListNote({
+        name: 'tune_actions',
+        tip: tuneActionsTip,
+        returnFocusRowKey: tunes[0]?.tune.id,
+      }),
+    )
+  }
+
   return (
     <>
       <RootBar
@@ -264,7 +307,16 @@ export function CatalogScreen() {
           <>
             <IconButton icon={Plus} label={ADD_TUNE} onPress={addNewTune} />
             {barFilters && (
-              <FiltersBarButton count={sheet.count} onPress={() => setSheetOpen(true)} />
+              <AttentionRing
+                active={archivedTip.show}
+                repeats={FIRST_RUN_MOTION.filtersPulseRepeats}
+              >
+                <FiltersBarButton
+                  ref={filtersRef}
+                  count={sheet.count}
+                  onPress={() => setSheetOpen(true)}
+                />
+              </AttentionRing>
             )}
             <Menu
               label={MORE_ACTIONS}
@@ -300,11 +352,19 @@ export function CatalogScreen() {
         sheetOpen={sheetOpen}
         onSheetOpenChange={setSheetOpen}
         onChange={(patch) => void setFilters(patch)}
+        filtersRef={filtersRef}
+        filtersPulse={archivedTip.show}
       />
       <ErrorLine error={filterError} place="bar" />
       <ErrorLine error={error} place="bar" />
       {ready && (
         <>
+          <ClaimedTip
+            name="archived_tunes"
+            tip={archivedTip}
+            returnFocusRef={filtersRef}
+            className="mx-4 my-2"
+          />
           {counts.all > 0 && (
             <ListHeader
               count={countLabel}
@@ -333,7 +393,23 @@ export function CatalogScreen() {
               }
             />
           )}
-          {tunes.length === 0 ? (
+          <EmptyStateSlot show={tunes.length === 0 && empty.noTunes}>
+            <EmptyState
+              key="no-tunes"
+              arriving={hadTunes}
+              icon={Music}
+              title={empty.title}
+              hint={empty.hint}
+              placeholder="tune"
+              action={
+                <div className="flex items-center gap-2">
+                  <Button variant="primary" label={ADD_TUNE} onPress={addNewTune} />
+                  <Button variant="text" label={IMPORT_TUNES} onPress={() => setImporting(true)} />
+                </div>
+              }
+            />
+          </EmptyStateSlot>
+          {tunes.length === 0 && !empty.noTunes && (
             <EmptyState
               arriving={hadTunes}
               icon={Music}
@@ -349,19 +425,11 @@ export function CatalogScreen() {
                       onPress={() => createFromSearch()}
                     />
                   </div>
-                ) : empty.noTunes ? (
-                  <div className="flex items-center gap-2">
-                    <Button variant="primary" label={ADD_TUNE} onPress={addNewTune} />
-                    <Button
-                      variant="text"
-                      label={IMPORT_TUNES}
-                      onPress={() => setImporting(true)}
-                    />
-                  </div>
                 ) : null
               }
             />
-          ) : (
+          )}
+          {tunes.length > 0 && (
             <div ref={rowsRef} className="contents">
               <RowList
                 label={TUNE_LIST}
@@ -386,23 +454,7 @@ export function CatalogScreen() {
                       onAction: wide && tuneId ? undefined : (key: Key) => openFound(String(key)),
                     })}
               >
-                {tunes.map((entry) => (
-                  <TuneRow
-                    key={entry.tune.id}
-                    entry={entry}
-                    instruments={instruments}
-                    onEdit={rowActions.onEdit}
-                    onArchive={rowActions.onArchive}
-                    onDelete={rowActions.onDelete}
-                    onSelect={rowActions.onSelect}
-                    onViewScans={
-                      screen.tunesWithScans.has(entry.tune.id) ? rowActions.onViewScans : undefined
-                    }
-                    selecting={selecting}
-                    opening={!wide && entry.tune.id === opening}
-                    playing={entry.tune.id === playingTune}
-                  />
-                ))}
+                {rows}
               </RowList>
               <HiddenMatch outcome={outcome} onOpen={openFound} />
               <AddTypedTitle outcome={outcome} onCreate={createFromSearch} />

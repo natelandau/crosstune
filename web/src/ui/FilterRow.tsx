@@ -80,9 +80,10 @@ export function FilterRow({ label, children }: { label: string; children: ReactN
       onScroll={measure}
       style={{ maskImage: mask, WebkitMaskImage: mask }}
       // A sideways scroller clips vertically too, so on touch the padding holds each capsule's
-      // full hit area and the negative margin keeps the row's footprint.
+      // full hit area and an attention ring's spread, and the negative margin keeps the row's
+      // footprint.
       className={`flex [scrollbar-width:none] gap-2 px-4 [&::-webkit-scrollbar]:hidden ${
-        touch ? '-my-0.5 overflow-x-auto py-1.5 [&>*]:shrink-0' : 'flex-wrap py-1'
+        touch ? '-my-1.5 overflow-x-auto py-2.5 [&>*]:shrink-0' : 'flex-wrap py-1'
       }`}
     >
       {children}

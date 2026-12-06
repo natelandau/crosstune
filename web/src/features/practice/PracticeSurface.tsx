@@ -170,12 +170,15 @@ export function PracticeLoopsPanel({
   timeline,
   loops,
   recordingId,
+  hasPlayed,
   onError,
   onRemoved,
 }: {
   timeline: PracticeTimeline
   loops: PracticeLoops
   recordingId: string
+  /** The recording has played on this view, which lets the loops tip show. */
+  hasPlayed: boolean
   onError: (message: string | null) => void
   /** Delete goes disabled with the loop, so focus needs somewhere to go. */
   onRemoved: () => void
@@ -199,6 +202,7 @@ export function PracticeLoopsPanel({
       renamingId={loops.renamingId}
       partStructure={loops.partStructure}
       canCreate={timeline.audioReady}
+      hasPlayed={hasPlayed}
       onCommand={timeline.settledPlayheadMs}
       onCreated={() => {}}
       onError={onError}

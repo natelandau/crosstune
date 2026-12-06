@@ -26,6 +26,8 @@ import {
   tabLabel,
   TAB_BAR,
 } from '../src/layout/tabs'
+import { SKIP, WALKTHROUGH_LABEL } from '../src/features/walkthrough/walkthroughCopy'
+import { TIP_RULES, tipStorageKey } from '../src/features/tips/tips'
 import { e2eUserEmails } from './users'
 import { KEY } from '../src/ui/keyName'
 
@@ -61,12 +63,34 @@ export async function signIn(page: Page): Promise<void> {
   await expectSynced(page)
 }
 
-/** Sign in as an arbitrary Clerk user, such as a throwaway one a test owns outright. */
-export async function signInAs(page: Page, emailAddress: string): Promise<void> {
+/**
+ * Sign in as an arbitrary Clerk user, such as a throwaway one a test owns outright. Pass
+ * `newAccount` on the first sign-in to an account made moments ago, which opens the first-run
+ * walkthrough over the app; the helper skips it. Every one-time tip is marked done, since a tip
+ * card is a row of the list it explains and would change the counts a spec checks.
+ */
+export async function signInAs(
+  page: Page,
+  emailAddress: string,
+  { newAccount = false }: { newAccount?: boolean } = {},
+): Promise<void> {
   await setupClerkTestingToken({ page })
+  // Written before any page script runs, so sign-in and the first sync keep their own timing.
+  await page.addInitScript(
+    ([storageKey, done]) =>
+      localStorage.setItem(storageKey, JSON.stringify({ unlocked: [], done })),
+    [tipStorageKey(await clerkUserIdByEmail(emailAddress)), Object.keys(TIP_RULES)] as const,
+  )
   await page.goto('/')
   await clerk.signIn({ page, emailAddress })
   await page.goto('/')
+  if (newAccount) {
+    await page
+      .getByRole('dialog', { name: WALKTHROUGH_LABEL })
+      .getByRole('button', { name: SKIP, exact: true })
+      .click()
+    await expect(page.getByRole('dialog', { name: WALKTHROUGH_LABEL })).toBeHidden()
+  }
   await expectSynced(page)
 }
 
@@ -137,6 +161,19 @@ async function waitForClerkLookup(id: string, emailAddress: string): Promise<voi
       },
     )
     .toBe(true)
+}
+
+/** The Clerk ID of the user with `emailAddress`. */
+async function clerkUserIdByEmail(emailAddress: string): Promise<string> {
+  const url = `${CLERK_USERS_URL}?email_address=${encodeURIComponent(emailAddress)}`
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${clerkSecretKey()}` } })
+  if (!response.ok) {
+    throw new Error(`Clerk answered ${response.status} looking up ${emailAddress}, expected 200`)
+  }
+  const users = (await response.json()) as { id: string }[]
+  const id = users[0]?.id
+  if (!id) throw new Error(`Clerk has no user ${emailAddress}, expected one`)
+  return id
 }
 
 /** Clean up a throwaway user regardless of how the test that created it fared. */

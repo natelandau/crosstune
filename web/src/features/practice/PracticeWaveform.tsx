@@ -15,6 +15,7 @@ import { formatDuration, formatPreciseDuration } from '../../text/format'
 import type { ShownPeaks } from './recordingRange'
 import { ZoomedWaveformBars } from './ZoomedWaveformBars'
 import { LoopHandle } from './LoopHandle'
+import { LOOP_NAME_TAB } from './loopNameTab'
 import {
   roomAround,
   type Bounds,
@@ -334,7 +335,7 @@ export function PracticeWaveform({
               />
             )
           }
-          const tabClass = `loop-color t-secondary absolute top-0 truncate rounded-b-md bg-(--loop) px-2 py-1 font-semibold text-on-accent-fill`
+          const tabClass = `${LOOP_NAME_TAB} absolute top-0`
           return loop.id === selected?.id ? (
             // eslint-disable-next-line no-restricted-syntax -- Loop name tab drawn on the waveform at the loop position, part of the media timeline
             <button

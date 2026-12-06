@@ -58,6 +58,7 @@ export function Row({
   titleEnd,
   titleTransition,
   current = false,
+  revealHint = false,
 }: {
   id: Key
   textValue: string
@@ -85,6 +86,8 @@ export function Row({
    * settings category with one of its own pages open.
    */
   current?: boolean
+  /** On touch, slides the row partway open once to show that a swipe reveals its actions. */
+  revealHint?: boolean
 }) {
   const density = useStampedDensity()
   const reorder = useContext(ReorderContext)
@@ -227,6 +230,7 @@ export function Row({
           rowKey={id}
           actions={actions}
           onLongPress={items.length > 0 ? openAt : undefined}
+          revealHint={revealHint}
         >
           {content}
         </RowSwipe>
