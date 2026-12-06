@@ -284,7 +284,7 @@ public struct AccountSections: View {
 struct DeviceAccountSection: View {
     nonisolated static let notSignedIn = "Not signed in"
     nonisolated static let createAccount = "Create a free account"
-    nonisolated static let alreadyHaveAccount = WelcomeCopy.alreadyHaveAccount
+    nonisolated static let alreadyHaveAccount = SignInCopy.alreadyHaveAccount
 
     /// Under "Not signed in", naming `device`.
     nonisolated static func onlyOnThisDevice(_ device: DeviceFamily) -> String {

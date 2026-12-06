@@ -107,21 +107,11 @@ struct AccountOfferRow: View {
     }
 
     private var content: some View {
-        let trails = PageStyle.cardActionsTrail
-        let layout =
-            trails
-            ? AnyLayout(HStackLayout(spacing: 16))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-        return layout {
+        AccountOfferLayout(
+            firstTitle: AccountOffer.createAccount, firstAction: create,
+            secondTitle: AccountOffer.notNow, secondAction: decline
+        ) {
             words
-                .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: 4) {
-                createButton.buttonStyle(.filled)
-                notNowButton.buttonStyle(.text)
-                    // The whole width answers a tap, as the filled button over it does.
-                    .environment(\.libraryButtonFillsWidth, !trails)
-            }
-            .controlSize(trails ? .regular : .large)
         }
     }
 
@@ -137,17 +127,13 @@ struct AccountOfferRow: View {
         }
     }
 
-    private var createButton: some View {
-        Button(AccountOffer.createAccount) {
-            model?.answered(.create)
-            showsSignUp = true
-        }
+    private func create() {
+        model?.answered(.create)
+        showsSignUp = true
     }
 
-    private var notNowButton: some View {
-        Button(AccountOffer.notNow) {
-            model?.answered(.notNow)
-            answered(.notNow)
-        }
+    private func decline() {
+        model?.answered(.notNow)
+        answered(.notNow)
     }
 }
