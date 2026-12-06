@@ -111,6 +111,23 @@ struct WalkthroughTests {
         #expect(WalkthroughLayout.fitScale(content: content, room: room) == scale)
     }
 
+    #if os(macOS)
+        nonisolated private static let drawingSize = WalkthroughLayout.macDrawingSize
+
+        @Test(arguments: [
+            (
+                room: CGSize(width: drawingSize.width * 2, height: drawingSize.height * 2),
+                scale: min(2, WalkthroughLayout.macDrawingMaxScale)
+            ),
+            (room: CGSize(width: drawingSize.width * 4, height: drawingSize.height * 0.75), scale: 0.75),
+            (room: CGSize(width: drawingSize.width * 0.5, height: drawingSize.height * 0.75), scale: 0.5),
+            (room: .zero, scale: 1),
+        ])
+        func theMacDrawingFitsItsRoomUpToTheCap(room: CGSize, scale: CGFloat) {
+            #expect(WalkthroughLayout.macDrawingScale(room: room) == scale)
+        }
+    #endif
+
     @Test(arguments: [
         (step: 0, phase: RecordingPhase.ready, isTuneLinked: false),
         (step: 1, phase: .recording, isTuneLinked: false),
@@ -308,6 +325,54 @@ struct WalkthroughModelTests {
         #expect(model.showsSkip)
         pageToStart(model)
         #expect(model.showsSkip == false)
+    }
+
+    @Test func backHidesOnTheWelcomeScreenThenFollowsThePage() {
+        let model = model(welcomed: false)
+        #expect(model.showsBack == false)
+        model.endWelcome()
+        #expect(model.showsBack == model.page.showsBack)
+        model.next()
+        #expect(model.showsBack == model.page.showsBack)
+    }
+
+    @Test(arguments: [
+        (WalkthroughPage.opening, false), (.keyAndTuning, true), (.everything, true),
+        (.recording, true), (.practice, true), (.start, true),
+    ])
+    func backShowsFromTheSecondPage(page: WalkthroughPage, shows: Bool) {
+        #expect(page.showsBack == shows)
+    }
+
+    @Test func aDotJumpsToItsPageAndReportsIt() {
+        let model = model()
+        model.show(.recording)
+        #expect(model.page == .recording)
+        #expect(model.movedBack == false)
+        #expect(sink.captures == [viewed("recording")])
+    }
+
+    @Test func aJumpBackReadsAsAMoveBack() {
+        let model = model()
+        model.show(.recording)
+        model.show(.opening)
+        #expect(model.page == .opening)
+        #expect(model.movedBack)
+    }
+
+    @Test func aJumpToTheCurrentPageReportsNothing() {
+        let model = model()
+        model.show(.opening)
+        #expect(model.page == .opening)
+        #expect(sink.captures.isEmpty)
+    }
+
+    @Test func aJumpDoesNothingOnTheWelcomeScreen() {
+        let model = model(welcomed: false)
+        model.show(.practice)
+        model.endWelcome()
+        #expect(model.page == .opening)
+        #expect(sink.captures.isEmpty)
     }
 
     @Test func noPageIsReportedUntilTheWelcomeScreenEnds() {

@@ -718,10 +718,10 @@ public final class AccountSession {
     /// ``signOut()`` whose request to Clerk failed. Set by the app.
     public var userLeft: (@MainActor (_ userID: String) -> Void)?
 
-    /// Syncs, then signs out and deletes this device's copy of the user's catalog, and opens the
-    /// welcome screen. Refuses while any change or recording is still only on this device, since it
-    /// would go with the catalog, and while the device catalog's copy into the account has not
-    /// settled.
+    /// Syncs, then signs out and deletes this device's copy of the user's catalog, and returns to
+    /// the signed-out screens. Refuses while any change or recording is still only on this device,
+    /// since it would go with the catalog, and while the device catalog's copy into the account has
+    /// not settled.
     ///
     /// When the only unsent work is recordings and scans the plan has no room for, it throws
     /// ``LeaveError/onlyPlanLeftovers(_:)`` so the person can be asked. A call that passes those
@@ -775,7 +775,7 @@ public final class AccountSession {
                         // then goes as after any sign-out, but never without a store to check.
                         let signedOutAnyway = { store != nil && self.hasClerkLetGo(of: userID) }
                         do {
-                            // The app opens on the welcome screen, never the device catalog.
+                            // The app opens on the signed-out screens, never the device catalog.
                             try await self.signOutOfClerk(startingWithoutAccount: false) { failure in
                                 failure != nil && !signedOutAnyway()
                             }
@@ -966,7 +966,7 @@ public final class AccountSession {
             return
         }
         defer { if !isAnotherUserSignedIn(than: person.userID) { person.isEnded = true } }
-        // The app opens on the welcome screen, where the notice shows. Someone who signed in
+        // The app opens on the signed-out page, where the notice shows. Someone who signed in
         // meanwhile keeps the choice for their own session. Both read the same answer, since
         // nothing waits between them.
         try await signOutOfClerk(startingWithoutAccount: false) { _ in

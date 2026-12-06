@@ -2,11 +2,11 @@ import CrosstuneAuth
 import CrosstuneDesign
 import SwiftUI
 
-/// Clerk's sign-in or sign-up flow in a sheet over the welcome screen.
+/// Clerk's sign-in or sign-up flow in a sheet over the walkthrough or the signed-out page.
 struct SignInSheet: View {
     let mode: AuthMode
 
-    private var notice: String? { mode == .signUp ? WelcomeCopy.emailNotice : nil }
+    private var notice: String? { mode == .signUp ? SignInCopy.emailNotice : nil }
 
     var body: some View {
         #if os(macOS)

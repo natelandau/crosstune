@@ -57,7 +57,7 @@ public struct AnalyticsClient: Sendable {
     }
 
     public func screen(_ screen: Screen) {
-        // The welcome screen shows only while nobody is signed in, but the SDK can still hold
+        // The signed-out screens show only while nobody is signed in, but the SDK can still hold
         // the user whose session just ended. An anonymous person instead merges into whoever
         // signs in next, so a sign-up funnel sees the screen.
         if screen == .welcome { sink.anonymize() }

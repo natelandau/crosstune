@@ -27,9 +27,12 @@ enum WalkthroughPage: Int, CaseIterable, Sendable {
 
     /// Skip opens the app, as Start does, so the start screen has nothing to skip.
     var showsSkip: Bool { self != .start }
+
+    /// The first page has nothing before it to go back to.
+    var showsBack: Bool { self != .opening }
 }
 
-/// Which walkthrough screen is showing, and how Continue and a swipe back move it.
+/// Which walkthrough screen is showing, and how Continue, a swipe, and a page dot move it.
 struct WalkthroughPager: Equatable, Sendable {
     var current: WalkthroughPage = .opening
 

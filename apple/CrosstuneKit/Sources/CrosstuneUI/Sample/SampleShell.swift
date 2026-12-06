@@ -29,12 +29,11 @@
         @Environment(\.purchases) private var purchases
         #if os(macOS)
             @Environment(\.openSettings) private var openSettings
-        #else
-            /// A history of its own, so a capture that signs in never marks the walkthrough seen
-            /// for the app on the same device. A suite name other than the app's own never fails.
-            @State private var sampleWalkthroughHistory = WalkthroughHistory(
-                defaults: Self.walkthroughDefaults())
         #endif
+        /// A history of its own, so a capture that signs in never marks the walkthrough seen
+        /// for the app on the same device. A suite name other than the app's own never fails.
+        @State private var sampleWalkthroughHistory = WalkthroughHistory(
+            defaults: Self.walkthroughDefaults())
 
         private static func walkthroughDefaults() -> UserDefaults {
             guard let defaults = UserDefaults(suiteName: "SampleShell.walkthrough") else {
@@ -81,11 +80,7 @@
                 if screen == .controls {
                     ControlGallery()
                 } else if screen?.isSignedOut == true {
-                    #if os(iOS)
-                        WalkthroughView(history: sampleWalkthroughHistory)
-                    #else
-                        WelcomeView(notice: nil)
-                    #endif
+                    WalkthroughView(history: sampleWalkthroughHistory)
                 } else if let store {
                     AppShell(
                         store: store, player: player, stage: stage, recorders: recorders, tuner: tuner, place: place
