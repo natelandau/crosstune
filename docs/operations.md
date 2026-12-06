@@ -186,9 +186,9 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 - A gate's `--path` list leaves out files its command never reads, so an
   edit to one never reruns it. README.md and CLAUDE.md:
   `notes_exclusion_paths` in `scripts/settings.just`.
-- A gate never reads a service: gate-cache cannot see a service change.
-  The one exception is `api-test`. Each run creates and migrates its own
-  databases from the tree and drops them after.
+- A gate's result depends only on what gate-cache keys it on. A gate
+  that needs a service builds that service's state from the tree on each
+  run, as `api-test` creates and migrates its own databases.
 
 ### End-to-end suite
 
@@ -215,9 +215,7 @@ Browser tests share a slow CI runner. A race that a fast Mac never loses
 fails there at random.
 
 - An assertion on anything still settling retries:
-  `expect.element(locator)` or `expect.poll(() => value)`. This covers
-  focus, DOM order, visibility, engine and store state, and mock call
-  counts.
+  `expect.element(locator)` or `expect.poll(() => value)`.
 - A plain `expect` only for a value that cannot change any more: a pure
   function's result, or a mock call's arguments after a poll saw the call.
 - `expect.poll` stops after 1 s by default. To wait for an element to
@@ -239,11 +237,11 @@ fails there at random.
     tree unmounts. Never delete it in an `afterEach`, which runs while the
     tree is still mounted.
 - A stress recipe, such as `just web::stress`, runs only to reproduce or
-  fix a flaky test. Never as a routine step: not per commit, task, or
-  branch, and not before a pull request. Arguments: `just --usage web::stress`.
+  fix a flaky test. Arguments: `just --usage web::stress`.
 - Never raise a timeout or add a retry to make a test pass. CI reruns a
-  failed browser test, and the job summary lists every test that needed a
-  rerun. A listed test is a bug to fix.
+  failed browser or Playwright test, and a test that passes only on a
+  rerun leaves the job green. The `Web` job summary and the `E2E`
+  `playwright-report` artifact name it. A named test is a bug to fix.
 
 ### Web screenshots
 
@@ -256,8 +254,9 @@ fails there at random.
   1. Make the baselines again with `just web::test-visual --update`.
   2. Look at the changed images before you commit them. A failed run puts
      each diff in `web/.vitest/attachments`.
-- `just test` leaves out the `visual` project: run
-  `just web::test-visual` after a UI change.
+- `just test` leaves out the `visual` project. Run
+  `just web::test-visual` after any change that can alter what the web
+  draws, a package update included: an icon library can redraw an icon.
 
 ### Swift tests
 
@@ -277,7 +276,8 @@ fails there at random.
   filter. Its zizmor runs offline.
 - `Actions audit` runs zizmor's online audits (`just audit-actions`) on a
   change under `.github/`, and weekly for advisories.
-- Not required checks: `Apple`, `E2E`, and `Actions audit`.
+- A check that can fail for a reason the PR did not cause, such as a slow
+  runner, a shared service, or a new advisory, is not required.
 - A failed shared-case suite (the `apple_suites` in
   `fixtures/manifest.json`) fails the `Apple` job. Any other failed or
   timed-out Apple test run leaves the job green, on a PR and in a
@@ -292,9 +292,6 @@ fails there at random.
 - A job that holds deploy or signing secrets, and every action it calls,
   installs packages with `ignore-scripts`, so no dependency's install
   script runs beside the secrets.
-- CI reruns a failed Playwright or browser test. A test that passes only
-  on a rerun leaves the job green: the `Web` job summary and the `E2E`
-  `playwright-report` artifact name it.
 - An API test that uses RustFS skips locally when RustFS is down. In CI it
   always runs, and fails without RustFS.
 
@@ -311,11 +308,10 @@ fails there at random.
     folders, with no dependency outside the root tooling project.
     `just scripts::lint` and `just scripts::test` cover both.
   - Commands in order, with waits, retries, and cleanup: a bash script.
-- Developer tools (linters, hooks, release commands, and what the tooling
-  scripts import) go in the root `pyproject.toml`. Run them with `uv run`
-  from the root, or `uv run --project ..` from a module.
-- `api/pyproject.toml` holds only what the API and its tests need, so the
-  API image and its lockfile carry no tooling.
+- A Python package goes in `api/pyproject.toml` only when the API or its
+  tests import it, so the API image carries no tooling. Everything else
+  goes in the root `pyproject.toml`. Run root tools with `uv run` from
+  the root, or `uv run --project ..` from a module.
 - Favicon and PWA icons are built from `brand/` by `just web::icons`.
   Never hand-edit them.
 
@@ -351,10 +347,6 @@ fails there at random.
   and each uv package inside its `pyproject.toml` range. A full update
   also compares both with the newest releases and the open Dependabot PRs.
   Report each major version left behind.
-- After an update of `web/` packages, `just update` included: run
-  `just web::test-visual`. An icon library can redraw an icon, and
-  `just test` does not compare screenshots. If it fails, look at each
-  diff before you run it with `--update`.
 - Dependabot's schedule and cooldown: `.github/dependabot.yml`.
   - Decline one update in a grouped PR: comment
     `@dependabot ignore <dependency>`. Closing a grouped PR declines all
