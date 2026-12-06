@@ -185,7 +185,9 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   path: update every list that names it.
 - A gate's `--path` list leaves out files its command never reads, so an
   edit to one never reruns it. README.md and CLAUDE.md:
-  `notes_exclusion_paths` in `scripts/settings.just`.
+  `notes_exclusion_paths` in `scripts/settings.just`, which every
+  module's `{{ paths }}` includes. A gate whose command reads them drops
+  it.
 - A gate's result depends only on what gate-cache keys it on. A gate
   that needs a service builds that service's state from the tree on each
   run, as `api-test` creates and migrates its own databases.
