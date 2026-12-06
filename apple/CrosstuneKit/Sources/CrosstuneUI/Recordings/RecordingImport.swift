@@ -11,8 +11,8 @@ import UniformTypeIdentifiers
 /// Adds an audio file already on the device, or in Files, as a recording.
 public enum RecordingImport {
     /// The toolbar control that picks a file.
-    public static let upload = "Upload"
-    public static let uploadAudio = "Upload audio files"
+    public static let importAction = "Import"
+    public static let importAudio = "Import audio files"
 
     /// Copies the file at `url` into the user's audio folder and adds it as a recording, named
     /// for the file unless a `label` is given, filed under `tuneID` or unfiled. Returns the new
