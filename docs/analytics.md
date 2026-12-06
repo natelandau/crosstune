@@ -27,13 +27,10 @@ two audiences.
 
 - **Names.** An event name is `object_verb` in snake_case and past tense.
 - **Words.** Every event, property, and enum value names what the person
-  did, a glossary noun, or a value of the `screen` enum. Never where a
-  press landed (a row, dock, or toolbar), the text of a button
-  or label, or a term coined in code. Labels and layouts change; the
-  value outlives them. `just analytics::check` rejects words that only
-  name a control or gesture, such as `row`, `tab`, or `tap`. Any other
-  UI word (sheet, group, menu) follows this rule by judgment: fine as
-  the product's term, such as sheet music.
+  did, a glossary noun, or a value of the `screen` enum. Never the control
+  the person used (a row, the dock, a toolbar), the text of a button or
+  label, or a term coined in code. Labels and layouts change, and the
+  analytics value outlives them.
 - **Stored values.** An enum that copies a stored field, such as
   `tune_status` or `service`, uses the stored value, not its label.
 - **Frozen once shipped.** Never rename a shipped event, property, or
@@ -43,9 +40,7 @@ two audiences.
   longer fits: add a value, stop sending the old one, and list the old
   one in `retired` with what replaced it, keyed `event`,
   `event.property`, or `property=value`. Never remove a `retired`
-  entry. `just analytics::test` fails when a name on `main` is gone and
-  not in `retired`, or a `retired` entry on `main` is gone. `check` fails
-  when a retired name is sent again.
+  entry.
 - **One event per object and action.** Write `tune_deleted` and
   `list_deleted`, never `item_deleted`. `setting_changed` is the one
   exception. It covers many small switches, and its `setting` property
@@ -90,12 +85,8 @@ two audiences.
 1. Edit `analytics/tracking-plan.json`. Give the event a description, the
    clients that send it, its properties, and its `answers`: the keys of
    the questions it answers, from the `questions` section.
-2. Run `just analytics::check`. It rejects, among other problems, a
-   name that is not snake_case or holds a word that only names a
-   control or gesture, an unknown enum, bucket, or question, a string
-   property without an enum, bucket, or format, and a retired name sent
-   again. A renamed or removed name: also run `just analytics::test`,
-   which compares the plan with `main`.
+2. Run `just analytics::check`. A renamed or removed name: also run
+   `just analytics::test`, which compares the plan with `main`.
 3. Add the code to each client that sends the event. On Apple, a model
    receives the `AnalyticsClient` as an init parameter, and a view reads
    it from the environment. On the web, a component reads the client
@@ -111,5 +102,4 @@ two audiences.
 `just analytics::audit`: compare PostHog with the plan.
 
 `sync` and `audit` read a PostHog key from `analytics/.env`, which Git
-ignores. `just analytics::test`: test the checker, and compare the plan with
-`main` for names dropped without a `retired` entry.
+ignores.

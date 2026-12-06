@@ -22,33 +22,16 @@ this page, then `design-ipad.md`. Mac: never this page.
 | `PageStyle`  | What a shared view draws with, resolved per platform: text styles, sizes, drawing choices |
 | `PhoneStyle` | iPhone and iPad waveform, touch sizes, timing                                             |
 
-- A view never types a text size or row height. A value that differs by
-  platform is a `PageStyle` value, never an `#if os` branch in a shared
-  view's body.
+- A value that differs by platform is a `PageStyle` value, never an
+  `#if os` branch in a shared view's body.
 - A list or vertical scroll root draws `pageBackground()`, never the system's
   white or black. System bars, the tab bar, and the iPad sidebar keep
   their system materials.
 - Glass for controls only. Never content, never behind a text field.
 
-## Shell
-
-- Each root screen's toolbar ends with `AccountToolbarItem`, so the
-  account button is outermost trailing.
-
-## Rows and lists
-
-- Reorder: a `List` row by long press and drag. A row in a page section
-  through the Move submenu of its context menu.
-- Search: `.listSearch(text:prompt:)`, never `.searchable`.
-- The filter row is the list's first row and scrolls with it.
-- A row on the page background clears its row background
-  (`unselectedRowBackground`). A selected row keeps the system fill.
-- Grouped lists take plain headings, never cards.
-
 ## Pages and forms
 
-- A form keeps the native inset grouped style. A screen that only reads is
-  a document page.
+- A form keeps the native inset grouped style.
 - System undo (shake) plus a short banner with Undo replaces the toast.
 
 ## Keyboard
@@ -60,33 +43,21 @@ this page, then `design-ipad.md`. Mac: never this page.
   `keyboardFieldArea()`, or a tap there closes the keyboard.
 - A screen or sheet whose only job is typing opens with the keyboard up. A
   search over a list opens with it down, so the list stays in view.
-- A form of several text fields: Return moves to the next field through
-  `returnFocuses(_:)`. The last field's Return saves or ends the edit.
+- A form of several text fields: Return moves to the next field. The last field's Return saves or ends the edit.
 - A field that shows its own Done sits in a `TextFieldDoneGroup`, so the
   keyboard shows no second Done.
 
 ## Sheets
 
-- A sheet's actions pin to its bottom edge through `sheetActions`.
-- A sheet with no navigation bar lays out its title and body in
-  `SheetPage`, never its own scroll view and padding.
 - A compact width or a compact height takes a sheet where a regular window
   takes a popover, so an iPhone in landscape does too.
 
 ## Motion
 
 - A presentation opened from a visible item zooms out of it and back.
-- Every animation honors Reduce Motion:
-    - A view's value change: `phoneAnimation`. Its arrival or exit:
-      `phoneTransition`.
-    - `.animation` or `.transition` only with an animation from `Motion`
-      that resolves Reduce Motion itself (`Motion.staggered`,
-      `Motion.stateChange`), or inside an explicit Reduce Motion branch.
-    - A state change in `withAnimation`: an animation from
-      `Motion.stateChange` or `PhoneMotion.resolve`, or a Reduce Motion
-      branch that takes `Motion.reducedFade` or none.
-- An empty state enters and leaves through `emptyStateEntrance` and
-  `emptyStatePart`, never an animation of its own.
+- SwiftUI's `.animation`, `.transition`, and `withAnimation` ignore
+  Reduce Motion. Every animation comes from `Motion` or `PhoneMotion`,
+  which resolve it, or sits inside an explicit Reduce Motion branch.
 
 ## Accessibility
 
@@ -97,6 +68,10 @@ this page, then `design-ipad.md`. Mac: never this page.
 
 SwiftUI and UIKit behavior that a new screen runs into.
 
+- Search: `.listSearch(text:prompt:)`, never `.searchable`.
+- A `List` paints its own row background over the page. A row on the page
+  background clears it (`unselectedRowBackground`). A selected row keeps
+  the system fill.
 - Window or scene root carries `.tint(Palette.textPrimary)`, so toolbar
   glyphs, menu pickers, and icon controls draw in primary text. A
   `GroupedForm` gives its buttons the accent. Any other view that needs

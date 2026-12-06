@@ -5,26 +5,19 @@ design rules in `docs/design*.md` do not apply here.
 
 ## Design
 
-- Light only. No dark sections, no dark device frames.
-- Each section shows one visual, never one per bullet.
-- The large views show the web app in browser chrome. The Mac app appears only
-  in the platforms section, inside its own hardware so it never reads as the
-  iPad.
 - Devices are drawn to scale. Each device is built at its native size and one
   scale applies to a whole composition (`src/demos/camera.ts`), so a phone and
   a browser beside it keep true text sizes. Crop a device at the panel edge
   rather than shrinking it.
 - A device never paints through another: every device on a stage is its own
-  layer, and phones sit in front of browsers.
+  layer.
 - Scrolling stays native: no scroll-jacking, no snap, no pinned runways, no
   scroll-linked transforms. A demo plays only while it is in view.
 - Coral is the brand color and can be used freely; the app's color rules do not
   bind the page.
 - Site copy can say "song", and says "song list", never "tune list". This
   overrides "Tune, never song" in the root `CLAUDE.md`. Code keeps "tune".
-- The app calls them scans, never notation. A test fails on "notation".
-- The hero's and the closing band's calls to action carry "Already have an
-  account? Sign in", and Sign in stays in the nav at every width.
+- The app calls them scans, never notation.
 
 ## Demos
 

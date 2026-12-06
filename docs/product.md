@@ -2,10 +2,10 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Crosstune is a tune catalog and practice app for musicians who learn by
-ear. Each tune holds its status, its recordings, and its links. From that
-catalog a musician records, practices, and builds lists, with or without a
-network connection.
+Crosstune is a tune catalog, recorder, and practice app for musicians who
+learn by ear. Each tune holds its status, its recordings, and its links.
+From that catalog a musician records, practices, and builds lists, with
+or without a network connection.
 
 ## Why it exists
 
@@ -14,8 +14,8 @@ The tools they have do not fit that:
 
 - Tune lists live on paper, sorted by key, with a separate list of tunes to
   learn.
-- Recordings of tunes from jams, sessions, and solo playing land in a
-  general voice memo app, mixed with everything else and hard to find.
+- Recordings of tunes land in a general voice memo app, mixed with
+  everything else and hard to find.
 - A musician's own recording of a tune and the streaming versions live in
   different apps.
 - Slowing a recording down, shifting its pitch, and looping the hard part
@@ -26,8 +26,7 @@ The tools they have do not fit that:
 ## Who it is for
 
 - Musicians who learn by ear, in old-time, bluegrass, Irish, klezmer, and
-  other folk traditions. They play alone, in small sessions, and at large
-  jams.
+  other folk traditions, alone and with other musicians.
 
 ## Use cases
 
@@ -36,20 +35,15 @@ none of them outranks the others.
 
 - Keep track of tunes. Each tune is known, learning, or want to learn. The
   catalog answers what a musician can play and what to learn next.
-- Record. Capture one tune at a time, as it is played at a jam, in a small
-  session, or by one musician alone. File the recording under a tune, or
-  leave it unfiled for later. Split a long recording into one recording
-  per tune.
+- Record. Capture one tune at a time, alone or with other musicians.
+  File the recording under a tune, or leave it unfiled for later. Split a
+  long recording into one recording per tune.
 - Learn and practice by ear. Play a recording slower or faster, shift its
   pitch, and loop the hard part. Solo or mute a stereo range and a
   frequency range to hear one part. Find and link other versions on
   streaming services.
 - Keep lists. Ordered, named lists for a set list, a practice plan, a
   playlist, or any grouping a musician wants.
-
-Jams are one important setting among several. At a jam, a musician filters
-the catalog by key, taps a tune, and hears how it goes. No feature assumes
-that the musician is at a jam.
 
 ## What it promises
 
@@ -84,8 +78,6 @@ that the musician is at a jam.
   in the App Store.
 - Without an account, every recording on the device counts toward the
   free limit, since none is on a server.
-- Split needs a Premium account, is hidden without one, and is never
-  marketed as part of Premium.
 - An account with more recordings than the free plan holds keeps them
   all. The oldest up to the limit play. The others are locked: no
   playback or edits, but download, export, filing under a tune, and
@@ -105,15 +97,15 @@ Each has a place in the data model and no code:
 
 - Phone first. A screen used with an instrument in hand works one-handed
   and in poor light. A recording of any tune plays within two taps of the
-  catalog: the tune, then the play glyph on the recording's row.
+  catalog.
 - Offline. The catalog is readable and editable with no signal.
 - API first. The backend never depends on a client. The Apple app and the
   web client use the same endpoints.
 - Private now, shared later. The schema separates a tune from a user's
   relationship to it, so a shared catalog is a merge step, not a rewrite.
-- Musical facets live on the tune (key, mode, tuning, part structure). The
-  user's record holds only the relationship: status, learned from, when,
-  notes.
+- Musical details live on the tune (key, mode, tuning, part structure).
+  The user's record holds only their relationship to it: status, learned
+  from, when, notes.
 - No sign-up before a free feature or a purchase in the Apple app. App
   Review rejects it (guideline 5.1.1(v)). An account offer says what an
   account adds: the catalog on every device.
@@ -144,5 +136,4 @@ understands it. Tuning values keep their traditional names.
 | Crooked        | A tune with an irregular number of beats or measures in a part.                                                                                                              |
 | Part structure | The order and repeats of a tune's sections: AABB, AABBCC.                                                                                                                    |
 | Status         | Known, learning, or want to learn. Want to learn is labeled "Unknown".                                                                                                       |
-| Jam            | An informal gathering where musicians play tunes together and learn from each other, large or small. Irish players call it a session.                                        |
 | Scan           | One image attached to a tune: written music, a lyric sheet, or handwritten notes. Never notation, which names only the first.                                                |

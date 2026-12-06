@@ -31,7 +31,7 @@ Notes for ports:
   does. JavaScript's `Math.round` rounds -62.5 to -62, so the web client
   rounds the absolute value and restores the sign.
 
-Rules the cases pin where the spec leaves a choice:
+Rules the cases pin that every implementation must match:
 
 - Every date is the local date in `time_zone`. An instant near midnight
   counts on the local day it falls on, not its UTC day.

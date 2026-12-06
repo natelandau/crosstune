@@ -4,6 +4,7 @@
   `just --usage <recipe>`.
 - How each deployable reads its settings: `architecture.md`,
   Configuration.
+- Deploys, releases, and rollback: `releases.md`.
 
 ## Prerequisites
 
@@ -179,7 +180,8 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   other gate uses. A tool that finishes faster than a gate check, such as
   ruff or ty, runs directly.
 - A gate's `--path` list starts from its module's `{{ paths }}` and adds
-  every config, lockfile, fixture, or contract it reads outside it. No
+  every config, lockfile, fixture, or contract it reads outside it. A
+  missing path hides a real failure, so add a path you are unsure of. No
   `--path` only when the command reads every file, such as `typos`. A
   moved or renamed path: update every list that names it.
 - A gate never reads a service: gate-cache cannot see a service change.
@@ -204,6 +206,42 @@ Hooks, people, and agents share the passes, in every worktree. Off when
 - To keep the database after a failure: `just api::run-e2e`, then
   `just web::e2e` in a second terminal. `just api::e2e-db-reset` empties
   it.
+
+### Web tests
+
+Browser tests share a slow CI runner. A race that a fast Mac never loses
+fails there at random.
+
+- An assertion on anything still settling retries:
+  `expect.element(locator)` or `expect.poll(() => value)`. This covers
+  focus, DOM order, visibility, engine and store state, and mock call
+  counts.
+- A plain `expect` only for a value that cannot change any more: a pure
+  function's result, or a mock call's arguments after a poll saw the call.
+- `expect.poll` stops after 1 s by default. To wait for an element to
+  appear: `expect.element`, which waits for the full test timeout.
+- Under fake timers:
+  - A poll advances the clock by its interval on each miss, so it can
+    fire a timer the test holds. Poll with `pollStill` and `elementStill`
+    from `web/src/test/stillPoll.ts`.
+  - A browser action such as `fill` or `click` advances the clock while it
+    runs. Type with `fillStill` from the same file. Another action that
+    must not move the clock gets a still helper there.
+- Behavior driven by elapsed time or animation frames takes its clock or
+  frame source as an input, or the test uses fake timers. No assertion
+  depends on how many frames a runner draws.
+- A test passes alone and in any order.
+  - It awaits every write it starts.
+  - It leaves no timer, listener, overlay, or module-level state.
+  - A test database comes from `openTestDb()`, which deletes it after the
+    tree unmounts. Never delete it in an `afterEach`, which runs while the
+    tree is still mounted.
+- A stress recipe, such as `just web::stress`, runs only to reproduce or
+  fix a flaky test. Never as a routine step: not per commit, task, or
+  branch, and not before a pull request. Arguments: `just --usage web::stress`.
+- Never raise a timeout or add a retry to make a test pass. CI reruns a
+  failed browser test, and the job summary lists every test that needed a
+  rerun. A listed test is a bug to fix.
 
 ### Web screenshots
 
@@ -292,40 +330,11 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   1. Edit `api/src/crosstune/vocabulary.py`.
   2. Write the migration for its check constraint or column.
   3. Run `just contract`.
-  4. Give a new value its label in `web/src/constants.ts`.
+  4. Give a new value its label in each client: `web/src/constants.ts`
+     and `apple/CrosstuneKit/Sources/CrosstuneVocabulary/Labels.swift`.
 - Squash merges only. The PR title and body become the commit message, so
   a breaking change needs `!` in the PR title and a `BREAKING CHANGE:`
   paragraph in the PR body. The footers of the branch commits are lost.
-
-## Delivery
-
-- A merge to `main` deploys development: Railway when `api/` changed, and
-  the `main` Worker Preview of the web client when `web/` changed. The
-  Railway deploy waits for CI.
-- A merge to `main` that changes `site/` updates the site's `main`
-  Worker Preview. A pull request that changes `site/` gets its own.
-- A `site-*` tag deploys the site to production: Site release, below.
-  Version tags never deploy the site.
-- A version tag deploys the API and the web client to production. The
-  `Release` workflow moves the `production` branch to the tag, and both
-  hosts deploy from it. Nothing else writes to `production`. The workflow
-  is production's only gate.
-- A PR from a branch of this repository that changes `api/` gets its own
-  preview environment through the `Preview` workflow. What it runs:
-  `architecture.md`, Environments.
-  - Any other PR's preview uses the development API.
-  - A `pr-<n>` API has no mail, analytics, or billing keys, so those
-    features are off. Test them on development.
-  - A fork or Dependabot PR gets no preview: its run has no Actions
-    secrets.
-  - Every push to the PR resets its Neon branch, and preview data is lost.
-  - Closing the PR deletes its environment. If the cleanup fails, run
-    `Preview` from the Actions tab with the PR number. The preview
-    bucket's lifecycle rule deletes what remains.
-- An idle Railway environment shows the API as sleeping after a few
-  minutes. If it never does, something holds outbound traffic open: a
-  connection, a timer, or telemetry. `railway logs --network` shows the
-  connections.
 
 ## Dependencies
 
@@ -358,125 +367,6 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   Dependabot's `packageManager` PRs included, changes `PNPM_VERSION` in
   that Worker's build variables in the same change. The Worker reads Node
   from the module's `.node-version`.
-
-## Release
-
-Only when the owner asks for a release. In the main checkout, the one
-exception to the worktree rule, on `main` with a clean tree:
-
-```bash
-git switch main && git pull
-just bump
-git push --follow-tags origin main
-```
-
-- `just bump` picks the increment from the commits, writes the version
-  everywhere it is, updates `CHANGELOG.md`, commits, and tags
-  `v<version>`. `just bump --dry-run` shows the plan.
-- Bump on `main` only. A tag on a PR branch points at a commit that the
-  squash merge never lands, and the workflow refuses it.
-- The tag push runs `Repo`, `API`, `Web`, and `Apple` on the tagged
-  commit, then force-pushes `production`. A failing `Apple` check (lint
-  or contract, not the tests) or
-  "Archive the Apple app" job, one per platform, stops the whole release.
-- After `production` moves, "Upload to TestFlight" uploads the archives,
-  built as `<run number>.<attempt>`.
-- A failed upload does not undo production.
-  - Run both "Archive the Apple app" jobs again, which raises the
-    attempt. A second run of the upload alone sends the same build number,
-    and App Store Connect refuses it.
-  - From a Mac: `just apple::testflight <build number>`, higher than every
-    uploaded build. Needs the App Store Connect key (`ASC_*`) and Sentry
-    variables in `apple/.env`, `POSTHOG_PROJECT_TOKEN` and `SENTRY_DSN` in
-    `apple/Config/Secrets.xcconfig`, and `sentry-cli`.
-- The App Store gets a release only when you submit its TestFlight build
-  for review. The App Store version equals the build's
-  `MARKETING_VERSION`. An App Store release cannot be rolled back. A fix
-  is a new build, after its own review.
-- A home-screen install keeps the icon it was installed with. A release
-  that changes the app icon says in its notes that home-screen installs
-  keep the old icon until reinstalled.
-
-### Site release
-
-Only when the owner asks. In the main checkout, on `main`, clean and
-matching `origin/main`:
-
-```bash
-just site::release
-```
-
-- Tags `main` as `site-YYYY.MM.DD` (UTC), `.2` and up for a second
-  release that day, and pushes the tag. `--dry-run` shows the tag and the
-  site commits since the last one.
-- The tag push runs `Site` on the tagged commit, then the `Site release`
-  workflow force-pushes `site-production`. Workers Builds deploys the
-  site's production from that branch. Nothing else writes to it.
-- Site copy about an app feature: merge it any time, and release the site
-  after the app release that ships the feature.
-
-### A change to a synced row's shape
-
-The API and the web client deploy within minutes of each other, in either
-order. App Store builds arrive days later, and old builds run until each
-musician updates. The API refuses a push with an unknown or missing
-required field, and that edit is lost. A shape change goes out in stages:
-
-1. An API release that accepts both shapes.
-2. The clients that send the new shape, through App Store review.
-3. `CROSSTUNE_APPLE_MIN_VERSION` raised past every Apple build that sends
-   the old shape (`architecture.md`, Supported client versions).
-4. An API release that drops the old shape.
-
-- A migration that renames or drops a table or column breaks the running
-  API between the pre-deploy migration and the new API's healthcheck.
-  Every pull fails in that window. A push fails when its rows, or their
-  parents, are in the changed table. No edit is lost, but a transcode
-  claimed in that window spends a retry.
-- A value added to a validated vocabulary is recognized by the clients in
-  one release and offered in a later one: on the web once the API that
-  accepts it is live, on Apple once `CROSSTUNE_APPLE_MIN_VERSION` is past
-  the first build that recognizes it.
-- Local database changes: `architecture.md`, Sync.
-
-### Rollback
-
-- One host: deploy an earlier build again from its dashboard.
-- The site: Actions tab, `Site release` workflow, "Run workflow", the
-  older `site-*` tag under "Use workflow from". Or roll back on the
-  `crosstune-site` Worker's Deployments tab, which the next site release
-  replaces.
-- Both hosts: Actions tab, `Release` workflow, "Run workflow", the older
-  tag under "Use workflow from". It also uploads that version to
-  TestFlight with a new build number. App Store installs keep their build.
-- Roll forward, never back, past:
-  - An API release that accepts a new shape. The API would refuse pushes
-    from App Store builds that send it, and those edits are lost.
-  - A release that changed a local database. Every device deletes it and
-    pulls again, and loses unsent edits and unuploaded files.
-- A rollback across a migration fails the pre-deploy command. Roll
-  forward, or downgrade the schema first.
-
-## Smoke check
-
-After a deploy, from the root, with no credentials:
-
-```bash
-just smoke https://api.<domain> https://my.<domain> https://<domain>
-```
-
-The `Smoke` workflow runs the same script. Blank inputs use the
-`*_ORIGIN_PRODUCTION` Actions variables. For a pull request, give it the
-PR's Railway hostname and preview URLs.
-
-By hand on a phone, for what the script cannot check:
-
-1. Open `https://my.<domain>` and sign in.
-2. Add a tune and paste a YouTube link.
-3. Install the app to the home screen.
-4. Turn on airplane mode and edit the tune.
-5. Turn off airplane mode.
-6. Confirm the edit synced: Settings shows the last sync time.
 
 ## App Store captures
 

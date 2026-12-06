@@ -1,7 +1,7 @@
 # Crosstune
 
-A tune catalog and practice app for musicians who learn by ear. `docs/product.md` says what it is and
-why. `docs/README.md` indexes every page under `docs/`.
+A tune catalog, recorder, and practice app for musicians who learn by
+ear. `docs/product.md` says what it is and why. `docs/README.md` indexes every page under `docs/`.
 
 ## Layout
 
@@ -13,12 +13,15 @@ why. `docs/README.md` indexes every page under `docs/`.
   checker and PostHog sync. Python, run through the root uv tooling project.
 - `brand/` The CT mark as SVG, in both colorways. The web icons are
   generated from it.
+- `fixtures/` Shared test cases for every rule that more than one of the
+  API, the web client, and the Apple app implement.
+- `scripts/` Developer tooling scripts that the recipes call.
 - `docs/` The pages that hold what the code cannot say.
 
 ## Working on it
 
-`docs/operations.md` covers setup, running, testing, committing, and
-releasing. The short version:
+`docs/operations.md` covers setup, running, testing, and committing.
+`docs/releases.md` covers releasing. The short version:
 
 ```bash
 just dev-setup   # once

@@ -11,9 +11,7 @@ from here.
 
 ## Tokens
 
-- `PadStyle`: iPad-only sizes and proportions. The iPad adds no color.
-- A view never types a share, width, or height. A new iPad size is a
-  `PadStyle` value.
+- iPad-only size tokens: `PadStyle`. The iPad adds no color.
 - Layout reads size class, available width, and the shell's environment,
   never `userInterfaceIdiom`.
 
@@ -32,7 +30,6 @@ from here.
 ## Pages
 
 - Images decode at their drawn size.
-- A page fading out takes no taps.
 
 ## Framework limits
 

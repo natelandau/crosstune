@@ -19,7 +19,7 @@ stats' Highlights row draws from.
 breakdowns. The period stats have their own cases and rules in
 `fixtures/stats-period/README.md`.
 
-Rules the cases pin where the spec leaves a choice:
+Rules the cases pin that every implementation must match:
 
 - A tune is a live user-tune joined to a live tune. Counts, breakdowns,
   and rarities skip archived tunes. On this day is history and keeps them.

@@ -14,7 +14,6 @@ Web only. Read `design.md` first.
   No text character as an icon, no second icon set. A hand-drawn glyph
   only for the brand mark, or for a control's shape that animates between
   states, which a static icon cannot.
-- A screen that chooses tunes from the catalog uses `TunePickerSheet`.
 
 ## Principles
 
@@ -23,48 +22,25 @@ Web only. Read `design.md` first.
 
 ## Tokens
 
-- A screen never types a text size, radius, or height. It uses the type
-  and shape tokens.
+- Type and shape tokens: `web/src/theme/`. Motion tokens: `motion.ts`
+  and `shape.css` there.
 - Text quieter than secondary is `t-caption` in `text-secondary`, never
   `text-secondary` faded or `text-tertiary`, which fall under 4.5:1.
 - Sizes in rem, so the text size setting scales every role. Page width
   caps in px, so the text size setting scales type, not the column.
 
-## Web-only roles
-
-| Role                                                                                                                                                                                                                                       | Job                                                                       | Never            |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ---------------- |
-| `surface-raised-hover`, `text-tertiary-hover`, `accent-fill-hover`, `accent-track-hover`, `danger-hover`, `warning-fill-hover`, `record-hover`, `status-known-subtle-hover`, `status-learning-subtle-hover`, `status-unknown-subtle-hover` | A pointer hover on the role it names                                      |                  |
-| `danger-subtle`, `warning-subtle`                                                                                                                                                                                                          | A faint danger or warning tint, such as a destructive text button's hover |                  |
-| `status-known-subtle`, `status-learning-subtle`, `status-unknown-subtle`                                                                                                                                                                   | The status segmented control's fills                                      |                  |
-| `field-border`                                                                                                                                                                                                                             | A field's edge on a surface: a hairline in light, none in dark            |                  |
-| `waveform-played`, `waveform-unplayed`                                                                                                                                                                                                     | A recording's waveform: the part played, the part still to play           |                  |
-| `scrim`, `handle`                                                                                                                                                                                                                          | The layer behind a sheet, and a sheet's grabber                           |                  |
-| `tuner-fill`                                                                                                                                                                                                                               | A control on the tuner's background                                       | Any other screen |
-| `device-bezel`, `illustration-tuner-background`                                                                                                                                                                                            | The welcome illustrations: a drawn device's frame and the tuner they show | Any other screen |
-
 ## Frames
 
 - `web/src/platform/` decides frame and density. No screen asks which
   device it is on.
-- Only the app root calls `useDensity`, which stamps `html[data-density]`.
-  Everything else reads `useStampedDensity`.
 
-## Shell and placement
+## Navigation and layout
 
-- Each thing has one URL, presented per frame: it opens in the detail
-  column on wide and pushes on phone and split. A refresh or shared link
-  lands in the same place on every frame.
-- No overlay is a route. The URL never changes for a sheet or dialog.
-- A phone root screen's title never truncates. Where it would, the screen
-  moves a toolbar button into the More menu (`useCrowdedRootTitle`).
-- A scroll container under pinned or floating chrome is a `PaneScroller`,
-  so focus never lands under the chrome.
-
-## Pages
-
-- Tabs that switch a panel are the header of that panel's card. Tabs that
-  switch a whole page or sheet sit at its top, with no card.
+- Every tune, list, and recording has one URL. A refresh or a shared
+  link opens the same place at every window size.
+- Opening a sheet or dialog never changes the URL.
+- A scroll container under a pinned or floating bar is a `PaneScroller`,
+  so a focused control is never hidden under the bar.
 
 ## Overlays
 
@@ -72,17 +48,13 @@ Web only. Read `design.md` first.
   never `{open && <Sheet />}`: unmounting skips its exit. State that must
   start fresh each open remounts by key as it opens, or unmounts on
   `onClosed`.
-- A sheet that leads to a second page swaps its own body and passes
-  `onBack`, never opens a second sheet.
+- A sheet with a second step replaces its own content and shows Back. It
+  never opens a second sheet over itself.
 
 ## Forms
 
-- An action in a group is a button in a row that names what it acts on
-  (`ButtonRow`), never a row of action-colored text.
-
-## Motion
-
-- One spring and one ease, from `web/src/theme/motion.ts` and `shape.css`.
+- An action in a group is a button in a row that names what it acts on,
+  never a row of action-colored text.
 
 ## Keyboard
 
