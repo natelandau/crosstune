@@ -129,6 +129,9 @@ public enum Palette {
     /// Behind a tooltip or the undo banner: the other appearance's page.
     public static let inverseSurface = color(.textPrimary)
     public static let onInverseSurface = color(.pageBackground)
+    /// A line under a title on the inverse surface, a little quieter than the title, such as a
+    /// tip's message.
+    package static let onInverseSurfaceSecondary = translucent(.pageBackground, 0.78)
     /// Over a scan in dark mode, so a white page does not glare; nothing in light mode.
     package static let imageDim = dynamic(
         light: (KeyColor.RGB(hex: Primitive.black), 0), dark: (KeyColor.RGB(hex: Primitive.black), 0.12))
