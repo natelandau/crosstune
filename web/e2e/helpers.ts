@@ -83,13 +83,17 @@ export async function signInAs(
   )
   await page.goto('/')
   await clerk.signIn({ page, emailAddress })
-  await page.goto('/')
+  // The page signed in starts the first sync, which creates a new account. Loading the page
+  // again could cancel that request after the server made the account, and the next sync would
+  // never report it as created, so a new account stays on this page.
   if (newAccount) {
     await page
       .getByRole('dialog', { name: WALKTHROUGH_LABEL })
       .getByRole('button', { name: SKIP, exact: true })
       .click()
     await expect(page.getByRole('dialog', { name: WALKTHROUGH_LABEL })).toBeHidden()
+  } else {
+    await page.goto('/')
   }
   await expectSynced(page)
 }
