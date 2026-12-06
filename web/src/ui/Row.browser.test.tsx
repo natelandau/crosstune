@@ -1,6 +1,6 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import type { Selection } from 'react-aria-components'
+import { Button, type Selection } from 'react-aria-components'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import { contrastRatio, paintedBackground } from '../test/contrast'
@@ -345,9 +345,8 @@ it.each(['none', 'single'] as const)(
       >
         <Row id="1" textValue="Angeline" title="Angeline" />
         <RowListNote name="tip" label="A tip">
-          <button type="button" onClick={onNoteButton}>
-            Close note
-          </button>
+          {/* A plain <button> never hears Enter on Linux: the row's press handler takes it. */}
+          <Button onPress={onNoteButton}>Close note</Button>
         </RowListNote>
         <Row id="2" textValue="Bonaparte" title="Bonaparte" />
       </RowList>,
