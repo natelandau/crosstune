@@ -264,7 +264,7 @@ import Testing
             ])
     }
 
-    @Test func reportsABulkArchiveAndUnarchive() async throws {
+    @Test func reportsABulkArchiveWithItsDirection() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let bulk = BulkActions(store: store, analytics: sink.client)
 
@@ -274,7 +274,9 @@ import Testing
             sink.captures == [
                 .init(
                     name: "bulk_edit_applied",
-                    properties: ["action": .string("archive"), "count_bucket": .string("1-9")])
+                    properties: [
+                        "action": .string("archive"), "count_bucket": .string("1-9"), "archived": .bool(true),
+                    ])
             ])
     }
 

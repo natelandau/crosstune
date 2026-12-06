@@ -7,14 +7,17 @@ struct PadBottomBar: View {
     private let player: PlayerModel
     private let showsRecord: Bool
     private let onRecord: @MainActor () -> Void
+    /// Changes each time Record should pulse to draw the eye.
+    private let recordPulses: Int
 
     @Environment(ListPlayback.self) private var playback: ListPlayback?
     @Environment(\.recordCover) private var cover
     @Environment(\.playerWindow) private var window
 
-    init(player: PlayerModel, showsRecord: Bool, onRecord: @escaping @MainActor () -> Void) {
+    init(player: PlayerModel, showsRecord: Bool, recordPulses: Int = 0, onRecord: @escaping @MainActor () -> Void) {
         self.player = player
         self.showsRecord = showsRecord
+        self.recordPulses = recordPulses
         self.onRecord = onRecord
     }
 
@@ -57,6 +60,9 @@ struct PadBottomBar: View {
                 .buttonStyle(.labelOnly(hoverShape: .capsule))
                 .accessibilityLabel(RecordControl.label)
                 .disabled(!isEnabled)
+                #if os(iOS)
+                    .attentionPulse(trigger: recordPulses)
+                #endif
             }
 
             if showsPlayer {

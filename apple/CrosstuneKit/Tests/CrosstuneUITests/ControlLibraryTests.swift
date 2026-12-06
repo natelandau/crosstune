@@ -14,9 +14,7 @@ struct ControlLibraryTests {
     /// Files that keep drawing their own control for good: the passes and rules each breaks, and
     /// the control that does.
     static let allowed: [String: (passes: Set<Pass>, rules: Set<String>, reason: String)] = [
-        "Welcome/WelcomeView.swift": (
-            Pass.both, ["system button style", "capsule or circle in button label"], "carousel page dots"
-        ),
+        "Components/PageDots.swift": (Pass.both, ["system button style"], "page dots that open their page"),
         "Account/SignUpButtons.swift": (
             Pass.both, ["style conformance", "own press state"], "the sign-up buttons, whose colors Apple's rules fix"
         ),
@@ -191,7 +189,8 @@ struct ControlLibraryTests {
         "Shell/AccountButton.swift": (1, "the account button exists only on iPhone and iPad"),
         "TuneForm/SuggestionField.swift": (1, "suggestion rows exist only on iPhone and iPad"),
         "TuneForm/TuneFormSheet.swift": (1, "the sheet's fields and save, drawn per platform"),
-        "Welcome/WelcomeView.swift": (1, "the welcome layout, drawn per platform"),
+        "Walkthrough/SignedOutView.swift": (1, "the signed-out page exists only on iPhone and iPad"),
+        "Walkthrough/WalkthroughView.swift": (1, "the walkthrough exists only on iPhone and iPad"),
     ]
 
     /// How many `#if os` blocks in `code` build a library control on the side iPhone and iPad

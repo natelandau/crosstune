@@ -124,6 +124,16 @@ private struct CatalogContent: View {
     /// vanishing when the saved answer reaches the live query.
     @State private var catalogOfferDismissed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tuneActionsTip = TipPresence.hidden
+    @State private var archivedTip = TipPresence.hidden
+    /// Counts the swipe tip's demonstrations, each of which slides the first row once.
+    @State private var swipeHints = 0
+    /// Counts the archived tip's showings, each of which pulses Filters.
+    @State private var filtersPulses = 0
+    /// The no-tunes empty state, held while it draws out as the first tune arrives.
+    @State private var noTunesPresence = ListRowPresence.hidden
+    /// The account offer row, held while it draws in and out.
+    @State private var offerPresence = ListRowPresence.hidden
 
     /// The sort as the musician changes it, which is what reports.
     private var chosenSort: Binding<CatalogSortChoice> {
@@ -147,6 +157,16 @@ private struct CatalogContent: View {
                 .listStyle(.plain)
                 .pageBackground()
                 .accentSelectionTint()
+                // Above the list rather than in it, so the rows move with the tip in one animation.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if archivedTip.isShown {
+                        AppTipView(tip: ArchivedTunesTip())
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, spacing.stackGap)
+                        .background(Palette.pageBackground)
+                        .transition(.topEdgeCollapse)
+                    }
+                }
             #endif
             #if os(macOS)
                 // The search and the catalog's own actions share one pane bar, which stays as it
@@ -182,6 +202,7 @@ private struct CatalogContent: View {
                     {
                         ToolbarItem(placement: .primaryAction) {
                             FiltersButton(setCount: results.filters.setCount, iconOnly: true) { showsFilters = true }
+                            .attentionPulse(trigger: filtersPulses)
                         }
                     }
                     if !selection.isActive, results?.visible.isEmpty == false {
@@ -195,6 +216,26 @@ private struct CatalogContent: View {
                 focusedRow: $focusedRow
             )
             .modifier(RefreshesBySync(engine: engine))
+            .claimsTip(
+                TuneActionsTip(), presence: $tuneActionsTip,
+                when: !selection.isActive && results?.visible.isEmpty == false
+            )
+            .claimsTip(
+                ArchivedTunesTip(), presence: $archivedTip,
+                when: results.map {
+                    CatalogScreen.showsBarFilters(
+                        entries: $0.entries, filters: $0.filters, isSelecting: selection.isActive)
+                } ?? false
+            )
+            .onChange(of: tuneActionsTip) { if tuneActionsTip.isShown { swipeHints += 1 } }
+            // A search on an empty catalog shows its own empty state, so the no-tunes state leaves
+            // then rather than when a tune made from the search arrives.
+            .tracksListEmptyState(
+                isEmpty: results.map { CatalogScreen.isEmptyCatalog($0, query: model.query) },
+                presence: $noTunesPresence
+            )
+            .tracksListRow(shows: offerRows?.value.map { showsOffer($0) }, presence: $offerPresence)
+            .onChange(of: archivedTip) { if archivedTip.isShown { filtersPulses += 1 } }
             .modifier(PushesTune(tuneID: $pushed, isPushing: detailTune == nil, zoom: zoom))
             .sheet(isPresented: $showsFilters) {
                 CatalogFilterSheet(model: model, statusChoices: StatusScope.choices(counts?.value ?? nil))
@@ -380,15 +421,12 @@ private struct CatalogContent: View {
                     #endif
                     .plainListRow()
             }
-            if let results, results.visible.isEmpty, !Self.onboards(results, query: model.query) {
-                emptyState(results)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, spacing(48))
-                    .plainListRow()
-            }
-            if offerRows?.value?.showsCatalogOffer(query: model.query) == true, !catalogOfferDismissed,
-                !selection.isActive
+            if let results, results.visible.isEmpty, !Self.onboards(results, query: model.query),
+                !showsNoTunesState(results)
             {
+                emptyStateRow(searchEmptyState(results))
+            }
+            if offerRowShows {
                 AccountOfferRow(accountOffer: .catalog(for: .current)) { answer in
                     guard answer == .notNow else { return }
                     withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) {
@@ -396,7 +434,7 @@ private struct CatalogContent: View {
                     }
                     AccountOfferRows.save(.catalogOfferAnswered, in: store, diagnostics: diagnostics)
                 }
-                .transition(.opacity)
+                .drawnInList(offerPresence)
                 #if os(macOS)
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
                 #else
@@ -410,7 +448,15 @@ private struct CatalogContent: View {
                 ListHeader(count: results.countLabel, choice: selection.isActive ? nil : chosenSort)
                     .listRowInsets(PageStyle.listHeaderInsets)
                     .plainListRow()
-                ForEach(results.visible) { entry in
+                // One structure whether or not the tip shows, so the tip's arrival and departure
+                // change only its own slot and never rebuild the rows around it.
+                ForEach(results.visible.prefix(1)) { entry in
+                    row(entry, instruments: results.instruments)
+                }
+                if tuneActionsTip != .hidden {
+                    AppTipListRow(tip: TuneActionsTip(), presence: tuneActionsTip)
+                }
+                ForEach(results.visible.dropFirst()) { entry in
                     row(entry, instruments: results.instruments)
                 }
                 if let hidden = results.outcome.hidden {
@@ -422,6 +468,10 @@ private struct CatalogContent: View {
                     AddTypedTitleRow(label: label) { createFromSearch(title) }
                         .selectionDisabled()
                 }
+            }
+            // Under the rows, so the first tune arrives above it and nothing slides over it.
+            if let results, showsNoTunesState(results) {
+                emptyStateRow(noTunesState.emptyStateEntrance(.tune, leaving: noTunesPresence == .leaving))
             }
         }
     }
@@ -449,6 +499,10 @@ private struct CatalogContent: View {
                 .buttonStyle(.automatic)
                 .matchedTransitionSource(id: entry.tune.id, in: zoom)
             }
+        }
+        // A row that stops being first, as a new tune arrives above it, stops its slide.
+        .swipeHint(trigger: tuneActionsTip.isShown && entry.id == model.results?.visible.first?.id ? swipeHints : 0) {
+            SwipeActionsPreview(actions: [.edit, .archive(archived: entry.isArchived)])
         }
         // Inside the row insets, which a wrapper around them would hide from the list.
         .scrollAnchorRow(entry.id)
@@ -493,17 +547,59 @@ private struct CatalogContent: View {
         }
     }
 
-    private func emptyState(_ results: CatalogResults) -> some View {
-        let noTunes = results.entries.isEmpty && model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        var title = noTunes ? CatalogScreen.noTunesTitle : CatalogScreen.nothingMatches
+    /// Whether the list holds the no-tunes empty state: while the catalog has no tune, and on iOS
+    /// also while it draws out under the first tune.
+    private func showsNoTunesState(_ results: CatalogResults) -> Bool {
+        (CatalogScreen.isEmptyCatalog(results, query: model.query) && !Self.onboards(results, query: model.query))
+            || (noTunesPresence.holdsRow && !results.entries.isEmpty)
+    }
+
+    /// Whether the account offer row should show, from the device store's `rows`.
+    private func showsOffer(_ rows: AccountOfferRows) -> Bool {
+        rows.showsCatalogOffer(query: model.query) && !catalogOfferDismissed && !selection.isActive
+    }
+
+    /// Whether the list holds the account offer row: while it should show, and on iOS also while
+    /// it draws out.
+    private var offerRowShows: Bool {
+        offerPresence.holdsRow(showing: offerRows?.value.map(showsOffer) == true)
+    }
+
+    private func emptyStateRow(_ emptyState: some View) -> some View {
+        emptyState
+            .frame(maxWidth: .infinity)
+            .padding(.top, spacing(48))
+            .plainListRow()
+    }
+
+    /// The empty state of a catalog with no tune at all, which leads to adding or importing one.
+    private var noTunesState: some View {
+        ContentUnavailableView {
+            Label(CatalogScreen.noTunesTitle, systemImage: Destination.catalog.systemImage)
+                .emptyStateTitle()
+                .emptyStatePart(0)
+        } description: {
+            Text(CatalogScreen.noTunesHint)
+                .emptyStatePart(1)
+        } actions: {
+            Button(CatalogScreen.addTune, action: newTune)
+                .buttonStyle(.filled)
+                .emptyStatePart(2)
+            Button(ImportCopy.title) { showsImport = true }
+                .buttonStyle(.tinted)
+                .emptyStatePart(3)
+        }
+    }
+
+    /// The empty state when a search or the filters match no tune.
+    private func searchEmptyState(_ results: CatalogResults) -> some View {
+        var title = CatalogScreen.nothingMatches
         if case .create(let typed, false, _) = results.outcome { title = CatalogScreen.noTuneCalled(typed) }
         return ContentUnavailableView {
             Label(title, systemImage: Destination.catalog.systemImage)
                 .contentMask()
         } description: {
-            if noTunes {
-                Text(CatalogScreen.noTunesHint)
-            } else if !results.entries.isEmpty {
+            if !results.entries.isEmpty {
                 Text(results.countLabel).monospacedDigit()
             }
         } actions: {
@@ -514,11 +610,6 @@ private struct CatalogContent: View {
                 Button(label) { createFromSearch(typed) }
                     .contentMask()
                     .buttonStyle(.filled)
-            } else if noTunes {
-                Button(CatalogScreen.addTune, action: newTune)
-                    .buttonStyle(.filled)
-                Button(ImportCopy.title) { showsImport = true }
-                    .buttonStyle(.tinted)
             }
         }
     }

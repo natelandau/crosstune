@@ -1,4 +1,3 @@
-import CrosstuneDesign
 import CrosstuneRecordingActivity
 
 /// Words the recording screen's waveform, modes, and loops show.
@@ -16,6 +15,8 @@ public enum PracticeText {
     public static let loopName = "Loop name"
     public static let suggestions = "Suggestions"
     public static let loops = "Loops"
+    /// A loop repeating, as the welcome and walkthrough drawings of the player label it.
+    public static let loopOn = "Loop on"
     public static let modes = "Modes"
     public static let waveform = "Waveform"
     public static let loopStart = "Loop start"

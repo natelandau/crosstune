@@ -39,6 +39,7 @@ enum TabSlot: Hashable {
         let onRecord: @MainActor () -> Void
 
         @State private var selection: TabSlot = .destination(.catalog)
+        @State private var recordPulse = RecordTabPulse()
         @Environment(\.recordCover) private var recordCover
 
         var body: some View {
@@ -47,7 +48,7 @@ enum TabSlot: Hashable {
                 Tab(value: TabSlot.record, role: RecordControl.tabRole) {
                     Color.clear
                 } label: {
-                    Image(uiImage: RecordControl.tabDot(enabled: recordIsEnabled))
+                    RecordTabDot(pulse: recordPulse, enabled: recordIsEnabled)
                 }
                 .accessibilityLabel(RecordControl.label)
                 .disabled(!recordIsEnabled)
@@ -71,6 +72,7 @@ enum TabSlot: Hashable {
             .sheet(isPresented: settingsSheetShown) {
                 SettingsSheet(place: place)
             }
+            .offersRecordPulse(recordPulse, enabled: recordIsEnabled)
             .tabBarMinimizeBehavior(.never)
             .modifier(PlayerAccessory(player: player, stage: stage))
         }

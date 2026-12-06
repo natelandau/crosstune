@@ -76,8 +76,17 @@ this page, then `design-ipad.md`. Mac: never this page.
 ## Motion
 
 - A presentation opened from a visible item zooms out of it and back.
-- Animate only through `phoneAnimation` and `phoneTransition`, never
-  `withAnimation` or `.animation`.
+- Every animation honors Reduce Motion:
+    - A view's value change: `phoneAnimation`. Its arrival or exit:
+      `phoneTransition`.
+    - `.animation` or `.transition` only with an animation from `Motion`
+      that resolves Reduce Motion itself (`Motion.staggered`,
+      `Motion.stateChange`), or inside an explicit Reduce Motion branch.
+    - A state change in `withAnimation`: an animation from
+      `Motion.stateChange` or `PhoneMotion.resolve`, or a Reduce Motion
+      branch that takes `Motion.reducedFade` or none.
+- An empty state enters and leaves through `emptyStateEntrance` and
+  `emptyStatePart`, never an animation of its own.
 
 ## Accessibility
 

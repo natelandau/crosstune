@@ -125,6 +125,7 @@ private struct ListTunes: View {
     @State private var confirmsDelete = false
     @State private var selection = TuneSelection()
     @State private var nameShows = true
+    @State private var listOrderTip = TipPresence.hidden
     #if os(macOS)
         @Environment(\.openSheets) private var openSheets
         /// This screen's own Select tunes, never taken for another window's.
@@ -197,6 +198,7 @@ private struct ListTunes: View {
             }
             .onChange(of: session?.hasNetwork) { Task { await readAppleMusic() } }
             .modifier(RefreshesBySync(engine: engine))
+            .claimsTip(ListOrderTip(), presence: $listOrderTip, when: rows.count > 1 && !selection.isActive)
             .modifier(PushesTune(tuneID: $pushed, isPushing: detailTune == nil, zoom: zoom))
             .sheet(isPresented: $picking) {
                 TunePickerSheet(listID: list.id, onLateFailure: model.report)
@@ -242,6 +244,9 @@ private struct ListTunes: View {
                         .listItemRow()
                 }
                 .onMove(perform: reorder)
+                if listOrderTip != .hidden {
+                    AppTipListRow(tip: ListOrderTip(), presence: listOrderTip)
+                }
             }
             .keepsScrollAnchor(rows: rows.map(\.id))
         } else {
@@ -395,8 +400,8 @@ private struct ListTunes: View {
         let tuneRow = TuneRow(
             tune: entry.tune, userTune: entry.userTune, instruments: model.instruments, position: position,
             note: note)
-        let edit = { open(entry.tune.id) }
-        let remove: () -> Void = { Task { await model.remove(entry) } }
+        let edit: @MainActor () -> Void = { open(entry.tune.id) }
+        let remove: @MainActor () -> Void = { Task { await model.remove(entry) } }
         let scans = TuneRowActions.scansAction(
             tuneID: entry.tune.id, tunesWithScans: scanTunes, origin: .list(id: list.id),
             actions: tuneScreenActions)

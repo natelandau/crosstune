@@ -66,9 +66,12 @@ struct PresentationClaimTests {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 guard let modifier = [".sheet(", ".fullScreenCover("].first(where: trimmed.hasPrefix) else { continue }
                 if Self.isNested(source, line: index, modifier: modifier) { continue }
-                // The first view the presentation builds within its next lines is its root.
+                // The first view the presentation builds within its next lines is its root, called
+                // or passed as `View.init`.
                 let body = source.lines[index..<min(index + 10, source.lines.count)].joined(separator: "\n")
-                let root = body.matches(of: /\b([A-Z]\w*)\(/).map { String($0.1) }.first { files[$0] != nil }
+                let root = body.matches(of: /\b([A-Z]\w*)(?:\(|\.init\b)/).map { String($0.1) }.first {
+                    files[$0] != nil
+                }
                 guard let root, let file = files[root] else {
                     missing.append("\(source.name):\(index + 1) has no root view")
                     continue

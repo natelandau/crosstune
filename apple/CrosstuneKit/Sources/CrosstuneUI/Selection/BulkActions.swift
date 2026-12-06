@@ -135,7 +135,7 @@ public final class BulkActions: BulkActionRunner {
         guard !ids.isEmpty else { return false }
         return await run { commands in
             let snapshots = try await commands.setArchivedMany(ids, archived: archived)
-            analytics.send(.bulkEditApplied(action: .archive, count: ids.count, fieldsChanged: nil))
+            analytics.send(.bulkEditApplied(action: .archive, count: ids.count, fieldsChanged: nil, archived: archived))
             return BulkUndoable(
                 message: BulkActionText.archived(archived, count: ids.count),
                 actionName: BulkActionText.archive(archived, count: ids.count)

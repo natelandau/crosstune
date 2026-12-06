@@ -29,6 +29,7 @@ import CrosstuneDesign
         /// deleted one.
         @State private var lists: LiveQuery<[ListSummary]?>?
         @State private var deleting: ListSummary?
+        @State private var recordPulse = RecordTabPulse()
         @State private var tabWidth = PadTabWidth()
         /// Made once, so the screens' environment stays the same from one shell pass to the next.
         @State private var tabTunes: [Destination: ShellValue<String?>]
@@ -124,7 +125,7 @@ import CrosstuneDesign
                         Label {
                             Text(RecordControl.shortLabel)
                         } icon: {
-                            Image(uiImage: RecordControl.tabDot(enabled: recordIsEnabled))
+                            RecordTabDot(pulse: recordPulse, enabled: recordIsEnabled)
                         }
                     }
                     .accessibilityLabel(RecordControl.label)
@@ -134,6 +135,7 @@ import CrosstuneDesign
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
+            .offersRecordPulse(recordPulse, enabled: recordIsEnabled)
             // The sidebar breaks its rows' words at accessibility sizes, so the window starts in
             // the top bar there. The person's toggle still wins.
             .defaultAdaptableTabBarPlacement(dynamicTypeSize.isAccessibilitySize ? .tabBar : .automatic)
@@ -145,7 +147,7 @@ import CrosstuneDesign
             // Our own capsule, since the system bottom accessory spans only the detail column in
             // the sidebar form.
             .overlay(alignment: .bottom) {
-                PadBottomBarSlot(player: player, onRecord: onRecord)
+                PadBottomBarSlot(player: player, recordPulses: recordPulse.plays, onRecord: onRecord)
             }
             .confirmsListDelete($deleting)
             .modifier(PlayerPresentations(player: player, stage: stage))
@@ -295,6 +297,7 @@ import CrosstuneDesign
     /// the player loading redraws the bottom bar rather than the whole shell.
     private struct PadBottomBarSlot: View {
         let player: PlayerModel
+        let recordPulses: Int
         let onRecord: @MainActor () -> Void
 
         @Environment(\.selecting) private var selecting
@@ -306,7 +309,9 @@ import CrosstuneDesign
             ZStack {
                 if selecting?.isCovered != true && isShown {
                     GlassEffectContainer {
-                        PadBottomBar(player: player, showsRecord: !RecordControl.isTab, onRecord: onRecord)
+                        PadBottomBar(
+                            player: player, showsRecord: !RecordControl.isTab, recordPulses: recordPulses,
+                            onRecord: onRecord)
                     }
                     .padding(.horizontal, PadStyle.bottomBarSideMargin)
                     .padding(.bottom, PadStyle.bottomBarInset)

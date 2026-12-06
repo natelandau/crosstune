@@ -1,3 +1,4 @@
+import CrosstuneDesign
 import SwiftUI
 
 /// The detail column: what the tab's path shows there.
@@ -15,6 +16,7 @@ struct PadDetail: View {
             TuneScreen(tuneID: tuneID)
         case .placeholder:
             TuneDetailPlaceholder()
+                .pageBackground()
         }
     }
 }
@@ -37,6 +39,7 @@ struct SettingsDetail: View {
             SettingsPageScreen(page: page)
         } else {
             SettingsDetailPlaceholder()
+                .pageBackground()
         }
     }
 }

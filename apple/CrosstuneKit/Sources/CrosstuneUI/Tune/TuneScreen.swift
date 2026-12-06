@@ -532,6 +532,9 @@ struct TuneMediaAddMenu: View {
 struct TuneMediaRows: View {
     let model: TuneModel
     let detail: TuneDetail
+    /// Whether the press and hold tip shows, under the first link, or under the recordings on a
+    /// page with no link.
+    var showsTip = false
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
@@ -567,9 +570,20 @@ struct TuneMediaRows: View {
                 }
             #endif
         }
+        if detail.links.isEmpty { tip }
         ForEach(detail.links) { link in
             linkRow(link)
+            if link.id == detail.links.first?.id { tip }
         }
+    }
+
+    @ViewBuilder private var tip: some View {
+        #if os(iOS)
+            if showsTip {
+                AppTipView(tip: LinkOptionsTip())
+                    .transition(.topEdgeCollapse)
+            }
+        #endif
     }
 
     #if os(macOS)

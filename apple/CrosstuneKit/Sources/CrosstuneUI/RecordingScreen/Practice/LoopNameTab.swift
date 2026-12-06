@@ -44,6 +44,19 @@ struct LoopNameTab: View {
     }
 
     private func tabLabel(_ name: String) -> some View {
+        LoopNameLabel(name: name, color: Palette.loop(loop.color, scheme: colorScheme))
+            .frame(maxWidth: maxWidth, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A loop's name on its color, as its tab shows it. Use it wherever a loop is named over the
+/// waveform, so every drawing of a loop's name matches the recording screen's.
+struct LoopNameLabel: View {
+    let name: String
+    let color: Color
+
+    var body: some View {
         Text(name)
             .contentMask()
             .font(.platform(.footnote).weight(.semibold))
@@ -52,12 +65,7 @@ struct LoopNameTab: View {
             .foregroundStyle(Palette.onAccentFill)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(
-                Palette.loop(loop.color, scheme: colorScheme),
-                in: UnevenRoundedRectangle(bottomLeadingRadius: 5, bottomTrailingRadius: 5)
-            )
-            .frame(maxWidth: maxWidth, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .background(color, in: UnevenRoundedRectangle(bottomLeadingRadius: 5, bottomTrailingRadius: 5))
     }
 }
 
