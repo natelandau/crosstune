@@ -425,7 +425,7 @@ private final class AppLog {
         #expect(try await liveTuneIDs(try #require(session.store)) == ["account-tune", "device-tune"])
     }
 
-    /// Sign-out opens the welcome screen, and Start then opens an empty device catalog.
+    /// Sign-out opens the signed-out screens, and Start then opens an empty device catalog.
     @Test func signOutReturnsToWelcome() async throws {
         try await makeDeviceCatalog()
         let session = try await signIn()
@@ -560,8 +560,11 @@ private final class AppLog {
         // The device folder cannot move to the trash, so its delete fails.
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.url.path)
         let session = launchSignedIn()
-        try await eventually { (try? DeviceCatalog.copyState(root: root.url).isSettled) == true }
-        try await eventually { session.deviceCopy == nil }
+        // Waits on the session, never on the catalog's file: a second connection that opens the
+        // catalog while the session opens it fails that open with "database is locked".
+        try await eventually { !log.bindingsAtOpen.isEmpty && session.deviceCopy == nil }
+        for work in session.storeWork(for: CrosstuneStore.deviceStoreID) { await work.value }
+        #expect(try DeviceCatalog.copyState(root: root.url).isSettled)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.url.path)
         #expect(deviceFolderExists())
 
