@@ -134,6 +134,37 @@ private final class RefusingTransport: ClientTransport {
         }
     }
 
+    enum Departure: CaseIterable {
+        /// Clerk drops the user and the session has not been told yet, as when a view first
+        /// draws the new phase.
+        case clerkOnly
+        case signOut, sessionEnd, deletedElsewhere
+    }
+
+    @Test(arguments: Departure.allCases)
+    func aSignOutDuringThisLaunchShowsUntilTheNextSignIn(departure: Departure) async throws {
+        _ = try await signIn("user_a")
+        #expect(session.signedOutThisLaunch == false)
+        account.onSignOut = { change(to: nil) }
+        switch departure {
+        case .clerkOnly: account.user = nil
+        case .signOut: try await session.signOut()
+        case .sessionEnd: change(to: nil)
+        case .deletedElsewhere: await session.accountDeletedElsewhere("user_a")
+        }
+        #expect(session.signedOutThisLaunch)
+
+        _ = try await signIn("user_b")
+        #expect(session.signedOutThisLaunch == false)
+    }
+
+    /// The last launch's user is remembered on disk, but this launch never had them signed in.
+    @Test func aLaunchWithClerkSignedOutIsNotASignOut() {
+        remembered.userID = "user_a"
+        change(to: nil)
+        #expect(session.signedOutThisLaunch == false)
+    }
+
     @Test func theFolderGoesWhenClerkReportsTheSignOutBeforeLeavingEnds() async throws {
         let store = try await signIn("user_a")
         account.onSignOut = { change(to: nil) }

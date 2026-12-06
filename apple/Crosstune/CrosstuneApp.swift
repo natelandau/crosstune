@@ -44,8 +44,7 @@ struct CrosstuneApp: App {
     private let stripePortalURL: URL?
     private let appStoreURL: URL?
     #if os(iOS)
-        /// Keeps the recording Live Activity in step with the recorder for the app's lifetime.
-        private let recordingActivity: Task<Void, Never>
+        @State private var walkthroughHistory: WalkthroughHistory
         @State private var shareHost: ShareHost
         private let widgets: WidgetSession
     #endif
@@ -63,17 +62,30 @@ struct CrosstuneApp: App {
         _recorders = State(initialValue: recorders)
         _tuner = State(initialValue: TunerModel(input: TunerInput(), recorders: recorders))
         #if os(iOS)
+            // Before the first RootView body reads `seen`, so an updated device in use skips the
+            // walkthrough.
+            let walkthroughHistory = WalkthroughHistory()
+            walkthroughHistory.adoptDeviceInUse(RememberedUser())
+            _walkthroughHistory = State(initialValue: walkthroughHistory)
             let activityController = RecordingActivityController(client: LiveRecordingActivityClient())
             activityController.launch()
-            recordingActivity = Task { await activityController.run(host: recorders) }
+            // Keeps the recording Live Activity in step with the recorder for the app's lifetime.
+            Task { await activityController.run(host: recorders) }
         #endif
         _reviewPrompt = State(initialValue: reviewPrompt)
         // With a stored choice, the SDK is set up now (or never, when sharing is off). With none,
         // setup waits for the region default and the remembered user is applied then.
-        let analytics =
+        let reportingAnalytics =
             (configuration.postHogHost.map { Analytics.start(token: configuration.postHogToken, host: $0) }
             ?? .noop)
             .observing(reviewPrompt.observer)
+        #if os(iOS)
+            // Before the first event and the first view, so tips learn of every action.
+            AppTips.configure()
+            let analytics = reportingAnalytics.observing(TipEvents.observer)
+        #else
+            let analytics = reportingAnalytics
+        #endif
         let apiOrigin = configuration.apiOrigin
         DeviceBackgroundUploads.launch(apiOrigin: apiOrigin)
         UsageData.launch(analytics, region: { try await Region.fetch(origin: apiOrigin) })
@@ -263,9 +275,15 @@ struct CrosstuneApp: App {
     }
 
     private var root: some View {
-        RootView(
-            session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
-            tuner: tuner)
+        #if os(iOS)
+            RootView(
+                session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
+                tuner: tuner, walkthroughHistory: walkthroughHistory)
+        #else
+            RootView(
+                session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
+                tuner: tuner)
+        #endif
     }
 }
 

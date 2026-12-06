@@ -162,6 +162,19 @@ public final class AccountSession {
     /// True once the account is deleted, from this device or another, until the next sign-in.
     public private(set) var showsDeletedNotice = false
 
+    /// True while no one is signed in after a sign-in Clerk confirmed during this launch, whether
+    /// a sign-out, an ended session, or a deletion ended it. Never kept, so a signed-out launch
+    /// reads as a return, not a sign-out. Computed from the phase, so it holds in the same update
+    /// the phase leaves the sign-in.
+    public var signedOutThisLaunch: Bool {
+        if case .signedIn = phase { return false }
+        return confirmedSignInThisLaunch
+    }
+
+    /// Whether Clerk confirmed a sign-in during this launch. A remembered user shown before Clerk
+    /// loads never counts.
+    private var confirmedSignInThisLaunch = false
+
     /// A deleted account's user, signed out on this device even while Clerk still holds a
     /// session for it, so a failed sign-out never reopens a store for an account that is gone.
     /// Kept across launches, since Clerk can restore that user from its cache, and a user
@@ -681,6 +694,7 @@ public final class AccountSession {
         case .signedIn(let userID, let confirmed):
             switchStore(to: userID)
             if confirmed {
+                if !confirmedSignInThisLaunch { confirmedSignInThisLaunch = true }
                 deleteOtherFolders(keeping: userID)
                 startDeviceCopy(into: userID)
                 identifyPurchasesIfDecided()

@@ -101,6 +101,8 @@
                         description: Text(failure))
                 }
             }
+            // A capture shows no tip.
+            .environment(\.tipsEnabled, false)
             .task {
                 do {
                     let opened = try await MarketingCatalog.makeStore(fixture: fixture)
