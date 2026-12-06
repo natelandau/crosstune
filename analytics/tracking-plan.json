@@ -769,7 +769,7 @@
       }
     },
     "account_offer_shown": {
-      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account. `signed_out` is the iPhone and iPad screen after a sign-out, an account deletion, or a signed-out launch once the walkthrough was seen. Each place counts once per device, except `welcome` and `signed_out`, which show before the app has a store and count once per showing.",
+      "description": "The offer to create an account appeared, at the place named. `welcome` is the welcome screens, where Start begins without an account. `signed_out` is the signed-out screen after a sign-out, an account deletion, or a signed-out launch once the walkthrough was seen. Each place counts once per device, except `welcome` and `signed_out`, which show before the app has a store and count once per showing.",
       "clients": [
         "apple"
       ],

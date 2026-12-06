@@ -8,7 +8,9 @@
 
     @MainActor
     struct MacButtonStyleTests {
-        private static let filledRoles: [MacButtonStyle.Role] = [.primary, .secondary, .destructiveFilled]
+        private static let filledRoles: [MacButtonStyle.Role] = [
+            .primary, .secondary, .neutral, .outlined, .destructiveFilled, .record,
+        ]
 
         /// An inactive window draws the same fills as a key one.
         @Test func styleNeverReadsWindowActiveState() throws {

@@ -227,27 +227,40 @@ private struct ComparisonColumn: ViewModifier {
 
 /// A feature's symbol on an accent-tinted tile, as the comparison and the included list draw it.
 /// The glyph takes the set filter's label color, which holds 3:1 on the tint in each appearance.
-/// On the Mac the tile is a field with the glyph in secondary text, since accent never sits on
-/// a glyph at rest.
+/// On the Mac the `.standard` tile is a field with the glyph in secondary text, since accent
+/// never sits on a glyph at rest.
 struct FeatureTile: View {
+    enum Fill {
+        /// The platform's own tile: the tint on iPhone and iPad, a field on the Mac.
+        case standard
+        /// The tint on every platform, for a tile that leads a feature's title, not a row's.
+        case tint
+    }
+
     let symbol: String
     let side: CGFloat
     let font: Font
+    var fill: Fill = .standard
+    /// Nil for a quarter of `side`.
+    var cornerRadius: CGFloat?
 
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        #if os(macOS)
-            let (glyph, fill) = (Palette.textSecondary, Palette.field)
-        #else
-            let (glyph, fill) = (Palette.onTint(scheme), Palette.tint(scheme))
-        #endif
+        let (glyph, background) = colors
         Image(systemName: symbol)
             .font(font)
             .foregroundStyle(glyph)
             .frame(width: side, height: side)
-            .background(fill, in: RoundedRectangle(cornerRadius: side * 0.25))
+            .background(background, in: RoundedRectangle(cornerRadius: cornerRadius ?? side * 0.25))
             .accessibilityHidden(true)
+    }
+
+    private var colors: (glyph: Color, fill: Color) {
+        #if os(macOS)
+            if fill == .standard { return (Palette.textSecondary, Palette.field) }
+        #endif
+        return (Palette.onTint(scheme), Palette.tint(scheme))
     }
 }
 

@@ -2,8 +2,8 @@ import CrosstuneAuth
 import CrosstuneUI
 import SwiftUI
 
-/// Shows the walkthrough or the signed-out page, or the welcome screen on the Mac, until someone signs in or starts
-/// without an account, then the app on their catalog.
+/// Shows the walkthrough or the signed-out page until someone signs in
+/// or starts without an account, then the app on their catalog.
 struct RootView: View {
     let session: AccountSession
     let player: PlayerModel
@@ -11,26 +11,20 @@ struct RootView: View {
     let stage: EmbedStage
     let recorders: RecorderHost
     let tuner: TunerModel
-    #if os(iOS)
-        let walkthroughHistory: WalkthroughHistory
-    #endif
+    let walkthroughHistory: WalkthroughHistory
 
     @Environment(\.undoManager) private var undoManager
 
     @ViewBuilder private var signedOut: some View {
-        #if os(iOS)
-            switch SignedOutScreen(
-                walkthroughSeen: walkthroughHistory.seen, signedOutThisLaunch: session.signedOutThisLaunch,
-                accountDeleted: session.showsDeletedNotice)
-            {
-            case .walkthrough:
-                WalkthroughView(history: walkthroughHistory)
-            case .page(let reason):
-                SignedOutView(reason: reason)
-            }
-        #else
-            WelcomeView(notice: session.showsDeletedNotice ? DeletedNotice.text : nil)
-        #endif
+        switch SignedOutScreen(
+            walkthroughSeen: walkthroughHistory.seen, signedOutThisLaunch: session.signedOutThisLaunch,
+            accountDeleted: session.showsDeletedNotice)
+        {
+        case .walkthrough:
+            WalkthroughView(history: walkthroughHistory)
+        case .page(let reason):
+            SignedOutView(reason: reason)
+        }
     }
 
     var body: some View {
@@ -64,9 +58,7 @@ struct RootView: View {
         }
         .onChange(of: session.phase, initial: true) {
             session.phaseChanged()
-            #if os(iOS)
-                walkthroughHistory.sessionPhaseChanged(session.phase)
-            #endif
+            walkthroughHistory.sessionPhaseChanged(session.phase)
         }
         // What played, and what the Edit menu could undo, belong to the catalog they came from.
         .onChange(of: session.store?.userID) { old, _ in

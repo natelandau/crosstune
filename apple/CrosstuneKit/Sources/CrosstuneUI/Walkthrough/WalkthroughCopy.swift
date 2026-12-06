@@ -7,7 +7,11 @@ public enum WalkthroughCopy {
     static let welcomeHeadline = "Welcome to Crosstune"
 
     static let openingHeadline = "All your tunes in one place"
-    static let openingBody = "Crosstune is the tune list in your case, rebuilt for your phone."
+    #if os(macOS)
+        static let openingBody = "Crosstune is the tune list in your case, rebuilt for your Mac."
+    #else
+        static let openingBody = "Crosstune is the tune list in your case, rebuilt for your phone."
+    #endif
 
     static let keyAndTuningHeadline = "Find a tune by key, tuning, and more"
     static let keyAndTuningBody =
@@ -54,9 +58,11 @@ public enum WalkthroughCopy {
     static let skip = "Skip"
     static let signIn = "Sign in"
     static let continueLabel = "Continue"
+    static let back = "Back"
     static let alsoIn = "Also in Crosstune"
-    static let start = WelcomeCopy.start
-    static let noAccountNeeded = WelcomeCopy.noAccountNeeded
+    static let start = "Start"
+    static let noAccountNeeded =
+        "No account needed. Add one anytime to sync your devices and use Crosstune on the web."
 
     /// One row of the start screen's feature list.
     struct Feature: Equatable, Sendable {
@@ -66,7 +72,7 @@ public enum WalkthroughCopy {
         let symbol: String
     }
 
-    /// The tuner's line on the start page's feature list and the Mac welcome screen's slide.
+    /// The tuner's line on the start page's feature list.
     static let tunerLine = "Tune up without leaving the app."
 
     /// Where the page dots stand, as VoiceOver reads them.

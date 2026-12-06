@@ -29,27 +29,3 @@ struct Mark: View {
         .aspectRatio(Self.aspect, contentMode: .fit)
     }
 }
-
-#if os(macOS)
-    /// The mark beside the name, sized to the name.
-    struct Lockup: View {
-        /// The lockup's name size, large enough that the mark reads beside a page title.
-        static let nameSize: CGFloat = 17
-
-        @ScaledMetric(relativeTo: .headline) private var capHeight: CGFloat = NSFont.systemFont(
-            ofSize: Self.nameSize, weight: .bold
-        ).capHeight
-
-        var body: some View {
-            HStack(alignment: .firstTextBaseline, spacing: capHeight * 0.4) {
-                Mark()
-                    .frame(height: capHeight)
-                    .foregroundStyle(Palette.brandSecondary)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                    .accessibilityHidden(true)
-                Text("Crosstune")
-            }
-            .font(.system(size: Self.nameSize, weight: .bold))
-        }
-    }
-#endif

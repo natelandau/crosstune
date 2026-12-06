@@ -189,8 +189,6 @@ struct ControlLibraryTests {
         "Shell/AccountButton.swift": (1, "the account button exists only on iPhone and iPad"),
         "TuneForm/SuggestionField.swift": (1, "suggestion rows exist only on iPhone and iPad"),
         "TuneForm/TuneFormSheet.swift": (1, "the sheet's fields and save, drawn per platform"),
-        "Walkthrough/SignedOutView.swift": (1, "the signed-out page exists only on iPhone and iPad"),
-        "Walkthrough/WalkthroughView.swift": (1, "the walkthrough exists only on iPhone and iPad"),
     ]
 
     /// How many `#if os` blocks in `code` build a library control on the side iPhone and iPad

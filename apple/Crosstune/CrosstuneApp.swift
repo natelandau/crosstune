@@ -37,6 +37,7 @@ struct CrosstuneApp: App {
     @State private var reviewPrompt: ReviewPrompt
     /// Which window shows the update prompt.
     @State private var updatePromptClaim = UpdatePromptClaim()
+    @State private var walkthroughHistory: WalkthroughHistory
     private let analytics: AnalyticsClient
     private let diagnostics: DiagnosticsClient
     /// Nil in a build with no RevenueCat key, which offers no purchase.
@@ -44,7 +45,6 @@ struct CrosstuneApp: App {
     private let stripePortalURL: URL?
     private let appStoreURL: URL?
     #if os(iOS)
-        @State private var walkthroughHistory: WalkthroughHistory
         @State private var shareHost: ShareHost
         private let widgets: WidgetSession
     #endif
@@ -61,12 +61,12 @@ struct CrosstuneApp: App {
         let recorders = RecorderHost(makeLocation: { DeviceLocationProvider() })
         _recorders = State(initialValue: recorders)
         _tuner = State(initialValue: TunerModel(input: TunerInput(), recorders: recorders))
+        // Before the first RootView body reads `seen`, so an updated device in use skips the
+        // walkthrough.
+        let walkthroughHistory = WalkthroughHistory()
+        walkthroughHistory.adoptDeviceInUse(RememberedUser())
+        _walkthroughHistory = State(initialValue: walkthroughHistory)
         #if os(iOS)
-            // Before the first RootView body reads `seen`, so an updated device in use skips the
-            // walkthrough.
-            let walkthroughHistory = WalkthroughHistory()
-            walkthroughHistory.adoptDeviceInUse(RememberedUser())
-            _walkthroughHistory = State(initialValue: walkthroughHistory)
             let activityController = RecordingActivityController(client: LiveRecordingActivityClient())
             activityController.launch()
             // Keeps the recording Live Activity in step with the recorder for the app's lifetime.
@@ -275,15 +275,9 @@ struct CrosstuneApp: App {
     }
 
     private var root: some View {
-        #if os(iOS)
-            RootView(
-                session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
-                tuner: tuner, walkthroughHistory: walkthroughHistory)
-        #else
-            RootView(
-                session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
-                tuner: tuner)
-        #endif
+        RootView(
+            session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
+            tuner: tuner, walkthroughHistory: walkthroughHistory)
     }
 }
 

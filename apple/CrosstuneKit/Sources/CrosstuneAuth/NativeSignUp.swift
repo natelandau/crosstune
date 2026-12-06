@@ -2,7 +2,7 @@ import AuthenticationServices
 import ClerkKit
 import Foundation
 
-/// A provider the welcome screen offers for creating an account without a form.
+/// A provider the sign-up buttons offer for creating an account without a form.
 public enum SignUpProvider: Sendable {
     case apple
     case google
@@ -30,7 +30,7 @@ protocol ClerkSignUpCalls: Sendable {
 public struct NativeSignUp: Sendable {
     public static let live = NativeSignUp(calls: LiveClerkSignUpCalls())
     /// Never reaches Clerk: every flow ends as a cancel, for previews.
-    // periphery:ignore - read by the welcome previews
+    // periphery:ignore - read by previews
     public static let preview = NativeSignUp(
         calls: StubClerkSignUpCalls(error: CancellationError(), sessionAfterCall: false))
 

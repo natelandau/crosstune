@@ -74,7 +74,7 @@
         }
         static var listID: String { SampleCatalog.lists[0].id }
 
-        /// Shows the signed-out welcome screen in place of the shell.
+        /// Shows a signed-out screen, the walkthrough or the signed-out page, in place of the shell.
         var isSignedOut: Bool { self == .welcome || self == .signIn }
 
         /// Shows a surface of its own in place of the shell, with no sample store.

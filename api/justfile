@@ -8,7 +8,7 @@ import '../scripts/settings.just'
 gate := "../scripts/gate-cache.sh"
 # The tracked files every gate here reads, as gate-cache paths: the module, its gate script,
 # and the shared settings. Each gate adds the other paths it reads.
-paths := "--path api/ --path scripts/gate-cache.sh --path scripts/settings.just"
+paths := "--path api/ --path scripts/gate-cache.sh --path scripts/settings.just " + notes_exclusion_paths
 # The root tooling environment that `uv run --project ..` runs ruff, ty, and typos from
 uv_paths := "--path pyproject.toml --path uv.lock --path .python-version"
 compose := "docker compose -f ../compose.yml"
@@ -53,7 +53,7 @@ ty:
 # Spell check with typos
 [group('lint')]
 typos:
-    {{ gate }} api-typos {{ paths }} {{ uv_paths }} --path .typos.toml --path .gitignore uv run --project .. --only-group typos typos --config ../.typos.toml
+    uv run --project .. --only-group typos typos --config ../.typos.toml
 
 # Run all linters
 [group('lint')]

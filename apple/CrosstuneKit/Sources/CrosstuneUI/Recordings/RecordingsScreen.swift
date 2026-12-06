@@ -125,6 +125,9 @@ private struct RecordingsContent: View {
     #if os(macOS)
         /// This screen's own Select recordings, never taken for another window's.
         @State private var selectActionID = UUID()
+        @Environment(\.startRecording) private var startRecording
+        /// The part of the column the no-recordings state may use.
+        @State private var emptyStateRoom = MacEmptyStateRoom()
     #endif
     @AccessibilityFocusState private var focusedRow: String?
     @Namespace private var zoom
@@ -161,12 +164,6 @@ private struct RecordingsContent: View {
         reminderPresence.holdsRow(showing: offerRows?.value.map(showsReminder) == true)
     }
 
-    /// Whether the no-recordings empty state stays in the list to draw out, as the first
-    /// recording arrives under it.
-    private var emptyStateLeaves: Bool {
-        emptyPresence.holdsRow && !hasNoRecordingsAtAll
-    }
-
     /// The reminder to create an account, as the list's first row, while it shows.
     @ViewBuilder private var reminderRow: some View {
         if reminderRowShows {
@@ -190,12 +187,20 @@ private struct RecordingsContent: View {
         model.hasNoRecordings && model.unfinished.isEmpty
     }
 
-    /// The empty state as a row under the header rows, so a count and its note above never sit
-    /// under it at large text sizes.
+    /// The no-recordings state on iPhone and iPad, and Nothing matches on every platform, as a
+    /// row under the header rows, so a count and its note above never sit under it at large text
+    /// sizes.
     @ViewBuilder private func emptyStateRow(_ arrangement: RecordingArrangement?) -> some View {
-        if hasNoRecordingsAtAll || model.showsNothingMatches(arrangement) || emptyStateLeaves {
+        #if os(macOS)
+            // The Mac draws the no-recordings state over the column instead, as its empty catalog does.
+            let showsNoRecordings = false
+        #else
+            // The presence holds the row while it draws out, as the first recording arrives under it.
+            let showsNoRecordings = hasNoRecordingsAtAll || emptyPresence.holdsRow
+        #endif
+        if showsNoRecordings || model.showsNothingMatches(arrangement) {
             VStack {
-                if hasNoRecordingsAtAll || emptyStateLeaves {
+                if showsNoRecordings {
                     ContentUnavailableView {
                         Label(RecordingsScreen.emptyTitle, systemImage: Destination.recordings.systemImage)
                             .emptyStateTitle()
@@ -325,6 +330,8 @@ private struct RecordingsContent: View {
             .overlay {
                 if dropTargeted { DropOverlay() }
             }
+            // Before the failure inset, so the measured frame stops at it as at the bars.
+            .measuresMacEmptyStateRoom($emptyStateRoom, isMeasuring: hasNoRecordingsAtAll)
         #endif
         .safeAreaInset(edge: .top, spacing: 0) {
             if let failure = model.failure {
@@ -356,6 +363,12 @@ private struct RecordingsContent: View {
                 .disabled(selection.isActive)
             }
             .columnTitled(macTitle)
+            .overlay {
+                if hasNoRecordingsAtAll {
+                    MacEmptyRecordings(
+                        onRecord: startRecording, onImport: importAudioFiles, room: emptyStateRoom)
+                }
+            }
         #else
             .listSearch(text: $model.query, prompt: RecordingsListText.search)
             .searchFocused($searchFocused)
@@ -835,3 +848,32 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS)
+    /// The Mac's Recordings column with no recordings: Record, while the shell offers it, over
+    /// Import audio files.
+    private struct MacEmptyRecordings: View {
+        let onRecord: MenuAction?
+        let onImport: () -> Void
+        let room: MacEmptyStateRoom
+
+        var body: some View {
+            MacEmptyState(
+                row: .recording, title: RecordingsScreen.emptyTitle, hint: RecordingsScreen.emptyHint,
+                room: room
+            ) {
+                if let onRecord {
+                    Button(
+                        RecordControl.shortLabel, systemImage: RecordControl.systemImage,
+                        action: onRecord.callAsFunction
+                    )
+                    .macEmptyStateButton(.record)
+                    .accessibilityLabel(RecordControl.label)
+                    .help(RecordControl.helpWithShortcut)
+                }
+                Button(RecordingImport.importAudio, action: onImport)
+                    .macEmptyStateButton(.neutral)
+            }
+        }
+    }
+#endif

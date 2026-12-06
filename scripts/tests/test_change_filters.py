@@ -143,6 +143,10 @@ AREAS = {
     ),
 }
 
+# README.md and CLAUDE.md files are notes that no test reads. The pre-push hooks skip them; CI
+# still runs on them.
+NOTE_FILE = re.compile(r"(?i)(^|/)(readme|claude)\.md$")
+
 # Paths no tracked file has yet, where a filter is most likely to be wrong.
 PROBES = (
     "web/scripts/new.py",
@@ -153,6 +157,8 @@ PROBES = (
     "api/src/crosstune/new.py",
     "api/tools/new.py",
     "docs/new.md",
+    "api/README.md",
+    "web/src/CLAUDE.md",
     "new.py",
 )
 
@@ -261,7 +267,13 @@ def test_pre_push_hook_matches_the_table(name):
     assert hook.get("stages") == ["pre-push"]
     expected = tuple(glob for glob in area.paths if glob not in area.ci_only)
     pattern, exclude = hook["files"], hook.get("exclude", "")
-    assert mismatches(expected, lambda p: regex_match(pattern, exclude, p)) == []
+    wrong = [
+        path
+        for path in tracked()
+        if (glob_match(expected, path) and not NOTE_FILE.search(path))
+        != regex_match(pattern, exclude, path)
+    ]
+    assert wrong == []
 
 
 def test_glob_translation():

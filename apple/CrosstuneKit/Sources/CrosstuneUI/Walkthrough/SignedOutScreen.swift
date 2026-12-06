@@ -1,4 +1,4 @@
-/// What iPhone and iPad show while signed out.
+/// What every Apple device shows while signed out.
 public enum SignedOutScreen: Equatable, Sendable {
     /// The first-run walkthrough, for a device that has not seen it.
     case walkthrough

@@ -10,6 +10,8 @@ import SwiftUI
 public struct CatalogScreen: View {
     public static let searchPrompt = "Search tunes"
     public static let addTune = "Add tune"
+    /// The Mac's empty catalog's first button, in place of Add tune there alone.
+    public static let addFirstTune = "Add your first tune"
     public static let noTunesTitle = "No tunes yet"
     public static let noTunesHint = "Add the first tune you know, or import a list you already keep."
     nonisolated public static let nothingMatches = "Nothing matches"
@@ -18,9 +20,6 @@ public struct CatalogScreen: View {
     nonisolated public static func noTuneCalled(_ title: String) -> String {
         "No tune called \"\(title)\""
     }
-
-    /// The Mac's import action, which opens a sheet, so it ends in an ellipsis.
-    nonisolated static let importTunesMac = "\(ImportCopy.title)…"
 
     /// True for a catalog holding no tune at all, with no search typed: the first-run state that
     /// shows its onboarding rather than a filter row and a list.
@@ -111,6 +110,8 @@ private struct CatalogContent: View {
         @State private var selectActionID = UUID()
         /// The filter row's height as last laid out, which the selection bar keeps in its place.
         @State private var filterRowHeight: CGFloat?
+        /// The part of the column the no-tunes state may use.
+        @State private var emptyStateRoom = MacEmptyStateRoom()
     #endif
     @AccessibilityFocusState private var focusedRow: String?
     @FocusState private var searchFocused: Bool
@@ -148,11 +149,15 @@ private struct CatalogContent: View {
 
     var body: some View {
         let results = model.results
+        #if os(macOS)
+            let isEmptyCatalog = CatalogScreen.isEmptyCatalog(results, query: model.query)
+        #endif
         list(results)
             .screenView(.catalog)
             .keepsScrollAnchor(rows: results?.visible.map(\.id) ?? [])
             #if os(macOS)
                 .macColumnList()
+                .measuresMacEmptyStateRoom($emptyStateRoom, isMeasuring: isEmptyCatalog)
             #else
                 .listStyle(.plain)
                 .pageBackground()
@@ -183,8 +188,8 @@ private struct CatalogContent: View {
                 }
                 .columnTitled(macTitle)
                 .overlay {
-                    if CatalogScreen.isEmptyCatalog(results, query: model.query) {
-                        MacEmptyCatalog(onAdd: newTune, onImport: { showsImport = true })
+                    if isEmptyCatalog {
+                        MacEmptyCatalog(room: emptyStateRoom, onAdd: newTune, onImport: { showsImport = true })
                     }
                 }
             #else
@@ -743,35 +748,19 @@ struct PushesTune: ViewModifier {
 
     /// The first run's one empty state: what the catalog is for, and the two ways to fill it.
     private struct MacEmptyCatalog: View {
+        let room: MacEmptyStateRoom
         let onAdd: () -> Void
         let onImport: () -> Void
 
         var body: some View {
-            VStack(spacing: 0) {
-                Image(systemName: Destination.catalog.systemImage)
-                    .font(.system(size: 28, weight: .light))
-                    .foregroundStyle(Palette.textSecondary)
-                    .padding(.bottom, 12)
-                    .accessibilityHidden(true)
-                Text(CatalogScreen.noTunesTitle)
-                    .font(MacStyle.sectionHeading)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.bottom, 4)
-                Text(CatalogScreen.noTunesHint)
-                    .font(MacStyle.body)
-                    .foregroundStyle(Palette.textSecondary)
-                    .frame(maxWidth: 260)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 16)
-                HStack(spacing: 8) {
-                    Button(CatalogScreen.addTune, action: onAdd)
-                        .buttonStyle(.macPrimary)
-                    Button(CatalogScreen.importTunesMac, action: onImport)
-                        .buttonStyle(.macPlain)
-                }
+            MacEmptyState(
+                row: .tune, title: CatalogScreen.noTunesTitle, hint: CatalogScreen.noTunesHint, room: room
+            ) {
+                Button(CatalogScreen.addFirstTune, action: onAdd)
+                    .macEmptyStateButton(.primary)
+                Button(ImportCopy.title, action: onImport)
+                    .macEmptyStateButton(.neutral)
             }
-            .multilineTextAlignment(.center)
-            .padding(24)
         }
     }
 #endif
