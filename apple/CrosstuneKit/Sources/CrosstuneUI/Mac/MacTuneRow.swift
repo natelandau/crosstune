@@ -57,6 +57,7 @@ import CrosstuneDesign
                     Text(text.title)
                         .contentMask()
                         .font(MacStyle.body)
+                        .foregroundStyle(text.isArchived ? AnyShapeStyle(detailColor) : .textPrimary)
                         .lineLimit(1)
                         .layoutPriority(1)
                     details
@@ -68,7 +69,6 @@ import CrosstuneDesign
                 }
             }
             .frame(minHeight: MacStyle.rowHeight)
-            .opacity(text.isArchived ? 0.6 : 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text.accessibilityLabel(position: position))
         }
