@@ -62,6 +62,7 @@ from crosstune.trace_header import TraceIDHeader
 from crosstune.users.apple import AppleRestSignIn
 from crosstune.users.clerk import ClerkBackendUsers
 from crosstune.users.router import router as users_router
+from crosstune.users.status_router import router as account_status_router
 from crosstune.version_gate import VersionGate
 from crosstune.vocabulary import TOMBSTONE_URL
 
@@ -464,6 +465,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.billing_refresh_limiter = RateLimiter(
         limit=settings.billing_refreshes_per_minute, window_seconds=60.0
     )
+    app.state.account_status_limiter = RateLimiter(
+        limit=settings.account_status_checks_per_hour, window_seconds=3600.0
+    )
     app.state.locking_request_limiter = ConcurrencyLimiter(
         limit=settings.concurrent_locking_requests_per_user
     )
@@ -474,6 +478,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _add_middleware(app)
     for router in (
         users_router,
+        account_status_router,
         billing_router,
         sync_router,
         links_router,

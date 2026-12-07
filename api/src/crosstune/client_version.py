@@ -69,6 +69,21 @@ def client_version(headers: Mapping[str, str]) -> ClientVersion | None:
     return ClientVersion(platform=platform, version=version)
 
 
+def is_apple_below(client: ClientVersion | None, version: Version) -> bool:
+    """Whether the caller is an Apple build older than a given release.
+
+    Call it to treat Apple builds from before a behavior change the way they expect.
+
+    Args:
+        client: The calling client, if it identified itself.
+        version: The first Apple release with the behavior.
+
+    Returns:
+        True only for an Apple client whose version is below `version`.
+    """
+    return client is not None and client.platform in APPLE_PLATFORMS and client.version < version
+
+
 def is_blocked(client: ClientVersion | None, apple_min: Version | None) -> bool:
     """Whether an Apple client is below the minimum supported version.
 
@@ -79,9 +94,4 @@ def is_blocked(client: ClientVersion | None, apple_min: Version | None) -> bool:
     Returns:
         True only for an Apple client whose version is below the floor.
     """
-    return (
-        client is not None
-        and apple_min is not None
-        and client.platform in APPLE_PLATFORMS
-        and client.version < apple_min
-    )
+    return apple_min is not None and is_apple_below(client, apple_min)

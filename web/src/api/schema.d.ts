@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/v1/account-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Account Status
+         * @description Tell a signed-out device whether its account was deleted, so it can drop its recordings.
+         *
+         *     The token may be expired, since the device has been signed out for a while, but every
+         *     other check on it holds. The check reads one row: it never creates an account and never
+         *     counts as activity.
+         */
+        post: operations["account_status_v1_account_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/links/resolve": {
         parameters: {
             query?: never;
@@ -534,6 +558,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountStatus
+         * @description Whether the account a token names was deleted.
+         */
+        AccountStatus: {
+            /** Deleted */
+            deleted: boolean;
+        };
         /**
          * AudioQuality
          * @description A capture bitrate preset.
@@ -2738,6 +2770,55 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    account_status_v1_account_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountStatus"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     resolve_v1_links_resolve_post: {
         parameters: {
             query?: never;

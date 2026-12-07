@@ -10,10 +10,10 @@ from sqlalchemy.dialects.postgresql import insert
 
 from crosstune.billing.access import refresh_entitlement
 from crosstune.billing.grants import claim_pending_comp, grant_comp
-from crosstune.client_version import APPLE_PLATFORMS
+from crosstune.client_version import is_apple_below
 from crosstune.db.base import new_uuid7, utc_now
 from crosstune.db.locks import lock_clerk_user
-from crosstune.errors import AccountDeletedError
+from crosstune.errors import AccountDeletedError, UnauthorizedError
 from crosstune.models import BillingNotice, DeletedAccount, Grant, User
 from crosstune.vocabulary import BillingNoticeKind
 
@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 # to start with Premium, so its accounts get a comp.
 FIRST_FREE_PLAN_APPLE_VERSION: Version = (1, 9, 0)
 OLDER_APPLE_COMP: timedelta = timedelta(days=30)
+# The first Apple release that keeps local data on the account-deleted answer. An older build
+# wipes the whole device on it, so it gets a plain 401, which keeps unsent work.
+FIRST_APPLE_VERSION_KEEPING_DELETED_DATA: Version = (1, 9, 0)
 
 
 async def get_or_create_user(
@@ -46,14 +49,6 @@ async def get_or_create_user(
         User: The stored row for this Clerk user.
     """
     return (await provision_user(session, clerk_user_id, email, settings))[0]
-
-
-def _predates_free_plan(client: ClientVersion | None) -> bool:
-    return (
-        client is not None
-        and client.platform in APPLE_PLATFORMS
-        and client.version < FIRST_FREE_PLAN_APPLE_VERSION
-    )
 
 
 async def provision_user(
@@ -86,6 +81,8 @@ async def provision_user(
     Raises:
         AccountDeletedError: The Clerk id belongs to a purged account, which must
             never be re-provisioned.
+        UnauthorizedError: The same case for an Apple client older than
+            `FIRST_APPLE_VERSION_KEEPING_DELETED_DATA`, which gets a plain 401 instead.
         UserBusyError: The Clerk id's lock is still held once `lock_wait_seconds` runs out.
     """
     now = utc_now()
@@ -104,6 +101,8 @@ async def provision_user(
         select(DeletedAccount).where(DeletedAccount.clerk_user_id == clerk_user_id)
     )
     if denylisted is not None:
+        if is_apple_below(client, FIRST_APPLE_VERSION_KEEPING_DELETED_DATA):
+            raise UnauthorizedError
         raise AccountDeletedError
 
     stmt = insert(User).values(
@@ -128,7 +127,7 @@ async def provision_user(
     started: Literal["comp", "free"] = "free"
     if await claim_pending_comp(session, user.id, email, now):
         started = "comp"
-    elif _predates_free_plan(client):
+    elif is_apple_below(client, FIRST_FREE_PLAN_APPLE_VERSION):
         await grant_comp(
             session,
             user.id,

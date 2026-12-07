@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
 
 from crosstune.auth.deps import verify_bearer
-from crosstune.body import API_PREFIX, WEBHOOK_PREFIX
+from crosstune.body import ACCOUNT_STATUS_PATH, API_PREFIX, WEBHOOK_PREFIX
 from crosstune.client_version import ClientVersion, client_version, is_blocked
 from crosstune.client_versions import CLIENT_VERSION_USER_STATE_KEY, record_client_version
 from crosstune.db.base import utc_now
@@ -53,7 +53,9 @@ class VersionGate:
             return
         state = request.app.state
         if is_blocked(client, state.settings.apple_min):
-            await _record_blocked(request, client)
+            # The deleted-account check never counts as a sign of use by the account.
+            if path != ACCOUNT_STATUS_PATH:
+                await _record_blocked(request, client)
             await problem_response(UpdateRequiredError())(scope, receive, send)
             return
         # Shared with the app below, which may otherwise start its own state dict.
