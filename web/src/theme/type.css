@@ -32,7 +32,7 @@ html[data-density='pointer'] {
 /* A layer, so a utility such as font-bold overrides a role. */
 @layer components {
   .t-page-title {
-    font-size: 1.875rem;
+    font-size: 1.75rem;
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.02em;

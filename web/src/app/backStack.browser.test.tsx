@@ -13,10 +13,10 @@ import { GENRES } from '../constants'
 import { DETAIL_LABELS } from '../features/tune/detailFields'
 import { EDIT_TUNE_TITLE, TITLE_FIELD } from '../features/tune/tuneFormCopy'
 import { TUNE } from '../features/tune/tunePageCopy'
-import { EDIT_ALL_DETAILS } from '../features/tune/tuneScreenCopy'
 import { openTestDb } from '../test/db'
 import { FakeRecorder, fakeMediaForTest } from '../test/fakeMedia'
 import { MORE_ACTIONS } from '../ui/menuCopy'
+import { openTuneForm } from '../test/tuneForm'
 
 import { useAndroidBackForTest } from '../test/androidBack'
 import { tap } from '../test/gestures'
@@ -46,11 +46,9 @@ async function seedTune(db: CrosstuneDb) {
   return tuneId
 }
 
-/** Opens the open tune's edit form from its page's menu. */
-async function showEditForm() {
-  await page.getByRole('main', { name: TUNE }).getByRole('button', { name: MORE_ACTIONS }).click()
-  await page.getByRole('menuitem', { name: EDIT_ALL_DETAILS }).click()
-}
+/** Opens the open tune's edit form. */
+const showEditForm = (density: 'touch' | 'pointer') =>
+  openTuneForm(density, page.getByRole('main', { name: TUNE }))
 
 it('closes a menu, then ends selection, then goes back, then exits at the root', async () => {
   const android = useAndroidBackForTest()
@@ -100,7 +98,7 @@ it('keeps a tune form holding typed work open on back', async () => {
   const db = openTestDb()
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density: 'touch', android })
-  await showEditForm()
+  await showEditForm('touch')
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   const title = form.getByRole('textbox', { name: TITLE_FIELD })
   await title.fill('Forked Deer')
@@ -116,7 +114,7 @@ it("closes a field's suggestions, then the form holding no typed work", async ()
   const db = openTestDb()
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density: 'touch', android })
-  await showEditForm()
+  await showEditForm('touch')
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   await form.getByRole('combobox', { name: DETAIL_LABELS.genre }).click()
   const suggestions = page.getByRole('option', { name: GENRES[1], exact: true })
@@ -184,7 +182,7 @@ it("closes a picker's list on pointer and leaves the form under it open", async 
   const db = openTestDb()
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: WIDE, density: 'pointer', android })
-  await showEditForm()
+  await showEditForm('pointer')
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   await form.getByRole('button', { name: new RegExp(DETAIL_LABELS.time_signature) }).click()
   const list = page.getByRole('option', { name: '6/8', exact: true })

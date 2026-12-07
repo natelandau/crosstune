@@ -1,4 +1,4 @@
-import { Gauge, Play, TextQuote } from 'lucide-react'
+import { Gauge, Play, SquarePen, TextQuote } from 'lucide-react'
 import { afterEach, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { renderWithProviders } from '../test/render'
@@ -20,12 +20,14 @@ const insets = () =>
     return Math.min(inner.left - outer.left, outer.right - inner.right)
   })
 
-const row = () => (
+/** The tune page's row: Play, Practice, and Lyrics, then Edit when `edit` is set, as on touch. */
+const row = (edit = false) => (
   <div className="px-4">
     <ActionButtonRow tight>
       <Button variant="primary" icon={Play} solidIcon label="Play" fullWidth />
       <Button variant="secondary" icon={Gauge} label="Practice" fullWidth />
       <Button variant="secondary" icon={TextQuote} label="Lyrics" fullWidth />
+      {edit && <Button variant="secondary" icon={SquarePen} label="Edit" fullWidth />}
     </ActionButtonRow>
   </div>
 )
@@ -59,12 +61,14 @@ it('refits once the page fonts finish loading', async () => {
 })
 
 it.each([
-  ['a narrow phone', undefined],
-  ['a narrow phone at the largest text size', 'large'],
-] as const)('fits every label inside its button on %s', async (_, textSize) => {
+  ['three labels on a narrow phone', undefined, false],
+  ['three labels on a narrow phone at the largest text size', 'large', false],
+  ['four labels on a narrow phone', undefined, true],
+  ['four labels on a narrow phone at the largest text size', 'large', true],
+] as const)('fits every label inside its button: %s', async (_, textSize, edit) => {
   if (textSize) document.documentElement.dataset.textSize = textSize
   await page.viewport(320, 640)
-  renderWithProviders(row(), { density: 'touch' })
+  renderWithProviders(row(edit), { density: 'touch' })
   await expect
     .poll(() => document.querySelector('[data-fit]')?.getAttribute('data-fit'))
     .not.toBe('full')

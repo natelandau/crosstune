@@ -1,10 +1,11 @@
-import { ExternalLink, Gauge, Play, Square, TextQuote } from 'lucide-react'
+import { ExternalLink, Gauge, Play, Square, SquarePen, TextQuote } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { usePlayingRecordingsSettled } from '../../billing/usePlayingRecordings'
 import type { LocalRecordingLink } from '../../db/types'
 import { useFrame } from '../../platform/frame'
 import { Button } from '../../ui/Button'
 import { ActionButtonRow } from '../../ui/ActionButtonRow'
+import { EDIT } from '../../ui/confirmCopy'
 import { OPEN } from '../links/linkNames'
 import type { LinkControl } from '../links/linkControl'
 import { useLinkRow } from '../links/useLinkRow'
@@ -61,15 +62,18 @@ function ActionButtons({
   practiceId,
   onPractice,
   onLyrics,
+  onEdit,
 }: {
   play: PlayAction | null
   practiceId: string | null
   onPractice: (recordingId: string) => void
   /** Opens the lyrics reader, or null when the tune has no lyrics. */
   onLyrics: (() => void) | null
+  /** Opens the whole tune form, or null to leave Edit out. */
+  onEdit: (() => void) | null
 }) {
   const phone = useFrame() === 'phone'
-  if (!play && !practiceId && !onLyrics) return null
+  if (!play && !practiceId && !onLyrics && !onEdit) return null
   const buttons: ReactNode[] = []
   if (play) buttons.push(<PlayButton key="play" {...play} />)
   if (practiceId) {
@@ -96,23 +100,38 @@ function ActionButtons({
       />,
     )
   }
+  if (onEdit) {
+    buttons.push(
+      <Button
+        key="edit"
+        variant="secondary"
+        icon={SquarePen}
+        label={EDIT}
+        fullWidth
+        onPress={onEdit}
+      />,
+    )
+  }
   return <ActionButtonRow tight={phone}>{buttons}</ActionButtonRow>
 }
 
 /**
- * What a musician does with the tune, under its title: play what it plays, practice it, or read
- * its lyrics. A button shows only when it can act, and a tune with none has no row; its Recordings
- * start card is the way on.
+ * What a musician does with the tune, under its title: play what it plays, practice it, read
+ * its lyrics, or edit it. A button shows only when it can act, and a tune with none has no row;
+ * its Recordings start card is the way on.
  */
 export function TuneActionButtons({
   tuneId,
   media,
   onLyrics,
+  onEdit,
 }: {
   tuneId: string
   media: TuneMediaData
   /** Opens the lyrics reader, or null when the tune has no lyrics. */
   onLyrics: (() => void) | null
+  /** Opens the whole tune form, or null to leave Edit out. */
+  onEdit: (() => void) | null
 }) {
   const player = usePlayer()
   const source = useTuneSource(tuneId, player.item?.kind === 'recording' ? player.item.id : null)
@@ -137,7 +156,7 @@ export function TuneActionButtons({
 
   const onPractice = (recordingId: string) =>
     openPage?.(recordingId, { tab: 'practice', source: 'tune', tuneId })
-  const row = { practiceId, onPractice, onLyrics }
+  const row = { practiceId, onPractice, onLyrics, onEdit }
   if (source === null) return <ActionButtons {...row} play={null} />
   return source.kind === 'recording' ? (
     <RecordingActionButtons key={source.view.recording.id} view={source.view} {...row} />
