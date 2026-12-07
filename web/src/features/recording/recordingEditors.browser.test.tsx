@@ -145,6 +145,12 @@ it('files under a tune from the Linked Tune row', async () => {
   const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
   await row(LINKED_TUNE_LABEL, 'Old Joe Clark').click()
   const picker = editor(LINKED_TUNE_LABEL)
+  await expect
+    .element(picker.getByRole('row', { name: linkToTuneName('Old Joe Clark'), exact: true }))
+    .toHaveAttribute('aria-selected', 'true')
+  await expect
+    .element(picker.getByRole('row', { name: linkToTuneName('Cluck Old Hen'), exact: true }))
+    .not.toHaveAttribute('aria-selected')
   await picker.getByRole('searchbox', { name: SEARCH_TUNES }).fill('cluck')
   await picker.getByRole('row', { name: linkToTuneName('Cluck Old Hen'), exact: true }).click()
   await expect.element(picker).not.toBeInTheDocument()

@@ -119,6 +119,7 @@ export function TuneRowView({
   name,
   end,
   showsStatus = true,
+  chosen = false,
   playing = false,
   opening = false,
   revealHint = false,
@@ -139,6 +140,8 @@ export function TuneRowView({
   end?: ReactNode
   /** False drops the status glyph, for a row whose press does not depend on it. */
   showsStatus?: boolean
+  /** Announces the row as the current choice of a picker; `end` draws its mark. */
+  chosen?: boolean
   /** Marks the row of the item the player has loaded. */
   playing?: boolean
   /** True for the row whose page is opening, so its title morphs into the page title. */
@@ -211,6 +214,7 @@ export function TuneRowView({
       menu={menu}
       dimmed={archived}
       playing={playing}
+      chosen={chosen}
       revealHint={revealHint}
     />
   )

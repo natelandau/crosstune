@@ -1,6 +1,11 @@
 import { ArrowUpDown, type LucideIcon } from 'lucide-react'
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
-import { Button as AriaButton, GridListItem, type Key } from 'react-aria-components'
+import {
+  Button as AriaButton,
+  GridListItem,
+  ListStateContext,
+  type Key,
+} from 'react-aria-components'
 import { ControlDescription } from './ControlDescription'
 import { useStampedDensity } from '../platform/density'
 import { useLatest } from './useLatest'
@@ -35,6 +40,15 @@ const ACTION_VARIANT = {
   danger: 'destructive',
 } as const satisfies Record<NonNullable<RowAction['tone']>, IconButtonVariant>
 
+/** Set `name` on the row element while `value` is defined, and remove it after. */
+function useRowAttribute(row: HTMLElement | null, name: string, value: string | undefined) {
+  useEffect(() => {
+    if (!row || value === undefined) return
+    row.setAttribute(name, value)
+    return () => row.removeAttribute(name)
+  }, [row, name, value])
+}
+
 /**
  * A list row. Pointer actions lie over the trailing edge, transparent until hover or focus
  * within; opacity, unlike visibility, keeps them in the tab order and the accessibility tree. On touch they sit
@@ -58,6 +72,7 @@ export function Row({
   titleEnd,
   titleTransition,
   current = false,
+  chosen = false,
   revealHint = false,
 }: {
   id: Key
@@ -86,6 +101,11 @@ export function Row({
    * settings category with one of its own pages open.
    */
   current?: boolean
+  /**
+   * Announced as selected in a list with no selection of its own, such as the current choice of
+   * a picker. Draws nothing, so the caller shows its own mark.
+   */
+  chosen?: boolean
   /** On touch, slides the row partway open once to show that a swipe reveals its actions. */
   revealHint?: boolean
 }) {
@@ -129,19 +149,14 @@ export function Row({
       row.removeEventListener(FOCUS_RESTORE_EVENT, onRestore)
     }
   }, [row, openAtRef, hasMenuRef])
-  // Nor aria-current.
-  useEffect(() => {
-    if (!row || !current) return
-    row.setAttribute('aria-current', 'page')
-    return () => row.removeAttribute('aria-current')
-  }, [row, current])
-  // Nor aria-describedby.
+  // GridListItem does not forward these to its row element either. A list with a selection mode
+  // sets aria-selected itself, so `chosen` would fight it.
   const descriptionId = useId()
-  useEffect(() => {
-    if (!row || !description) return
-    row.setAttribute('aria-describedby', descriptionId)
-    return () => row.removeAttribute('aria-describedby')
-  }, [row, description, descriptionId])
+  const listSelects =
+    (useContext(ListStateContext)?.selectionManager.selectionMode ?? 'none') !== 'none'
+  useRowAttribute(row, 'aria-current', current ? 'page' : undefined)
+  useRowAttribute(row, 'aria-selected', chosen && !listSelects ? 'true' : undefined)
+  useRowAttribute(row, 'aria-describedby', description ? descriptionId : undefined)
   const touch = density === 'touch'
   const titleText = (
     <span
