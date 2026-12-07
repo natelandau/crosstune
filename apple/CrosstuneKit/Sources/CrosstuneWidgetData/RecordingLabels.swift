@@ -5,8 +5,6 @@ public enum RecordingLabels {
     public static let title = "Recordings"
     /// The shortest name of the record control.
     public static let record = "Record"
-    /// The mark of a recording filed under no tune.
-    public static let unfiled = "Unfiled"
     /// What VoiceOver says for the lock on a recording the plan holds back.
     public static let locked = "Locked"
 }

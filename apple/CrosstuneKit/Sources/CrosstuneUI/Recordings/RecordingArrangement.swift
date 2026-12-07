@@ -45,7 +45,7 @@ public enum FiledRecordings: Equatable, Sendable {
 public enum RecordingsListText {
     public static let search = "Search Recordings"
     public static let filed = "Filed"
-    public static let unfiled = RecordingLabels.unfiled
+    public static let unfiled = "Unfiled"
     public static let nothingMatches = CatalogScreen.nothingMatches
     public static let goToTune = "Go to Tune"
     /// The filter sheet's one section, and its first two choices.

@@ -13,14 +13,16 @@ struct WidgetSummaryTests {
     private static let summary = WidgetSummary(
         recordings: [
             WidgetRecording(
-                id: "r1", title: "Drowsy Maggie", isUnfiled: false,
-                recordedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                id: "r1", title: "Drowsy Maggie", recordedAt: Date(timeIntervalSince1970: 1_700_000_000),
                 recordedPrecision: .day, duration: 93, plays: false)
         ],
         lists: [
             WidgetList(
                 id: "l1", name: "Session",
-                tunes: [WidgetListTune(id: "t1", title: "Kesh", detail: "D · Reel · AEAE")])
+                tunes: [
+                    WidgetListTune(
+                        id: "t1", title: "Kesh", key: WidgetTuneKey(key: "D", shown: "Dm", spoken: "D minor"))
+                ])
         ],
         tunerReferenceLabel: "A4 = 442 Hz",
         recording: RecordingActivityState(status: .recording, timerStart: nil, elapsed: 4, canResume: false),

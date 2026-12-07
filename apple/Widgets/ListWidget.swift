@@ -132,18 +132,20 @@ private struct ListWidgetView: View {
 
 extension WidgetListTune {
     fileprivate static let previewTunes = [
-        WidgetListTune(id: "t1", title: "Soldier's Joy", detail: "D · Reel"),
-        WidgetListTune(id: "t2", title: "Cluck Old Hen", detail: "A · Breakdown · AEAE"),
-        WidgetListTune(id: "t3", title: "Big Sciota", detail: "G · Reel"),
-        WidgetListTune(id: "t4", title: "Ashokan Farewell", detail: "D · Waltz"),
-        WidgetListTune(id: "t5", title: "Red Haired Boy", detail: "A · Reel"),
-        WidgetListTune(id: "t6", title: "Sally Goodin", detail: "A · AEAE"),
-        WidgetListTune(id: "t7", title: "Forked Deer", detail: "D · Reel"),
-        WidgetListTune(id: "t8", title: "Kitchen Girl", detail: "A · Reel"),
-        WidgetListTune(id: "t9", title: "Whiskey Before Breakfast", detail: "D · Reel"),
-        WidgetListTune(id: "t10", title: "Liberty", detail: "D · Reel"),
-        WidgetListTune(id: "t11", title: "Angeline the Baker", detail: "D · Reel"),
-        WidgetListTune(id: "t12", title: "Arkansas Traveler", detail: "D · Reel"),
+        WidgetListTune(id: "t1", title: "Soldier's Joy", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
+        WidgetListTune(
+            id: "t2", title: "Cluck Old Hen", key: WidgetTuneKey(key: "A", shown: "A mix", spoken: "A mixolydian")),
+        WidgetListTune(id: "t3", title: "Big Sciota", key: WidgetTuneKey(key: "G", shown: "G", spoken: "G")),
+        WidgetListTune(id: "t4", title: "Ashokan Farewell", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
+        WidgetListTune(id: "t5", title: "Red Haired Boy", key: WidgetTuneKey(key: "A", shown: "A", spoken: "A")),
+        WidgetListTune(id: "t6", title: "Sally Goodin", key: WidgetTuneKey(key: "A", shown: "A", spoken: "A")),
+        WidgetListTune(id: "t7", title: "Forked Deer", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
+        WidgetListTune(id: "t8", title: "Kitchen Girl", key: WidgetTuneKey(key: "A", shown: "A", spoken: "A")),
+        WidgetListTune(
+            id: "t9", title: "Whiskey Before Breakfast", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
+        WidgetListTune(id: "t10", title: "Liberty", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
+        WidgetListTune(id: "t11", title: "Angeline the Baker", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
+        WidgetListTune(id: "t12", title: "Arkansas Traveler", key: WidgetTuneKey(key: "D", shown: "D", spoken: "D")),
     ]
 }
 

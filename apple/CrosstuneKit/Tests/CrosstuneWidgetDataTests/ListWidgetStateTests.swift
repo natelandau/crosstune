@@ -12,7 +12,7 @@ struct ListWidgetStateTests {
     }
 
     static func tunes(_ count: Int) -> [WidgetListTune] {
-        (0..<count).map { WidgetListTune(id: "t\($0)", title: "Tune \($0)", detail: nil) }
+        (0..<count).map { WidgetListTune(id: "t\($0)", title: "Tune \($0)") }
     }
 
     static func summary(tuneCount: Int, playback: Playback, current: String = "t1", next: String? = "t2")

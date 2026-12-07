@@ -74,8 +74,7 @@ extension WidgetRecording {
     /// What VoiceOver reads for the row: everything it shows, the lock included.
     public func accessibilityText(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
         [
-            title, isUnfiled ? RecordingLabels.unfiled : nil,
-            rowDetail(now: now, calendar: calendar, locale: locale), plays ? nil : RecordingLabels.locked,
+            title, rowDetail(now: now, calendar: calendar, locale: locale), plays ? nil : RecordingLabels.locked,
         ].compactMap(\.self).joined(separator: ", ")
     }
 }

@@ -132,39 +132,28 @@ private struct RecentRecordingRows: View {
 }
 
 /// One recording: a tap opens it in the app and plays it, or offers Premium when the plan holds it back.
+/// The title takes the whole first line, since the day and length on the same line cut it short.
 private struct RecordingRow: View {
     let recording: WidgetRecording
     let now: Date
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         Button(intent: PlayRecordingIntent(recording: RecordingEntity(id: recording.id, title: recording.title))) {
             HStack(spacing: 8) {
-                HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text(recording.title)
-                        .lineLimit(1)
-                    if recording.isUnfiled {
-                        Text(RecordingLabels.unfiled)
-                            .font(.caption2)
-                            .foregroundStyle(Palette.accent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Palette.tint(colorScheme), in: .rect(cornerRadius: 6))
-                    }
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
+                    Text(recording.rowDetail(now: now))
+                        .font(.caption)
+                        .foregroundStyle(Palette.textSecondary)
                 }
-                Spacer(minLength: 0)
-                Text(recording.rowDetail(now: now))
-                    .font(.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: recording.plays ? "play.fill" : "lock.fill")
                     .font(.caption)
                     .foregroundStyle(Palette.textSecondary)
             }
-            .font(.subheadline)
-            .foregroundStyle(Palette.textPrimary)
             .padding(.horizontal, 8)
             .frame(minHeight: 44)
             .contentShape(.rect)
