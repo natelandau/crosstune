@@ -22,18 +22,13 @@ struct SignedOutTests {
     }
 
     @Test(arguments: [
-        (seen: false, signedOut: false, deleted: false, screen: SignedOutScreen.walkthrough),
-        (seen: true, signedOut: false, deleted: false, screen: .page(.returning)),
-        (seen: true, signedOut: true, deleted: false, screen: .page(.signedOut)),
-        (seen: false, signedOut: true, deleted: false, screen: .page(.signedOut)),
-        (seen: true, signedOut: false, deleted: true, screen: .page(.accountDeleted)),
-        (seen: true, signedOut: true, deleted: true, screen: .page(.accountDeleted)),
+        (seen: false, signedOut: false, screen: SignedOutScreen.walkthrough),
+        (seen: true, signedOut: false, screen: .page(.returning)),
+        (seen: true, signedOut: true, screen: .page(.signedOut)),
+        (seen: false, signedOut: true, screen: .page(.signedOut)),
     ])
-    func theSignedOutScreenFollowsWhatHappenedThisLaunch(
-        seen: Bool, signedOut: Bool, deleted: Bool, screen: SignedOutScreen
-    ) {
-        #expect(
-            SignedOutScreen(walkthroughSeen: seen, signedOutThisLaunch: signedOut, accountDeleted: deleted) == screen)
+    func theSignedOutScreenFollowsWhatHappenedThisLaunch(seen: Bool, signedOut: Bool, screen: SignedOutScreen) {
+        #expect(SignedOutScreen(walkthroughSeen: seen, signedOutThisLaunch: signedOut) == screen)
     }
 
     @Test func thePageReportsTheOfferOncePerShowing() async {

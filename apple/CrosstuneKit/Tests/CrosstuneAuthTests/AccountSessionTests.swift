@@ -328,6 +328,8 @@ final class LeaveLog: LeavingSync {
     var removedExports = false
     /// The user leaving reported as gone, so the app drops what else it holds for them.
     var leftUserID: String?
+    /// The consent the leaving user's folder was cleared with.
+    var leftConsent: ClearConsent?
     /// Runs as the sync, as the engine would push the outbox.
     var onSync: () async throws -> Void = {}
     /// Runs while sync stops, as a write the musician makes in that wait would.
@@ -358,6 +360,7 @@ struct ClerkFailed: Error {}
     let store: CrosstuneStore
     let log = LeaveLog()
     let sink = RecordingAnalyticsSink()
+    let savedTokens = InMemorySessionTokens()
 
     init() throws {
         store = try root.open()
@@ -366,16 +369,15 @@ struct ClerkFailed: Error {}
     var folderExists: Bool { FileManager.default.fileExists(atPath: store.folder.path()) }
 
     func leave(
-        deleting unsendableFiles: UnsendableFiles? = nil, endSession: () async throws -> Void = {},
-        settle: () async -> Void = {}, refuseUnsettledCopy: () async throws -> Void = {}
+        endSession: () async throws -> Void = {}, settle: () async -> Void = {},
+        refuseUnsettledCopy: () async throws -> Void = {}
     ) async throws {
         let log = log
         try await AccountSession.leave(
-            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client,
-            unsendableFiles: unsendableFiles,
+            userID: "user_a", store: store, root: root.url, savedTokens: savedTokens, sync: log, analytics: sink.client,
             settle: settle, refuseUnsettledCopy: refuseUnsettledCopy,
             removeExports: { log.removedExports = true },
-            userLeft: { log.leftUserID = $0 },
+            userLeft: { (log.leftUserID, log.leftConsent) = ($0, $1) },
             endSession: {
                 log.steps.append("end session")
                 try await endSession()
@@ -409,28 +411,37 @@ struct ClerkFailed: Error {}
         #expect(folderExists == false)
     }
 
+    /// Work only this device holds never stops a sign-out: the folder stays, hidden, for the same
+    /// account's next sign-in.
+    @Test func signOutWithUnsentWorkEndsTheSessionAndKeepsTheFolder() async throws {
+        try await queueChange()
+        try await putRecordingFile(.captured)
+
+        try await leave()
+
+        #expect(log.steps == ["sync", "stop", "stopped", "end session", "cancel uploads"])
+        #expect(log.leftUserID == "user_a")
+        #expect(folderExists)
+        #expect(store.isClosed)
+    }
+
     @Test func leavingFinishesHeldBackWritesBeforeCheckingTheOutbox() async throws {
         let log = log
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
-            try await leave {
-            } settle: {
-                log.steps.append("settle")
-                try? await queueChange()
-            }
+        try await leave {
+        } settle: {
+            log.steps.append("settle")
+            try? await queueChange()
         }
-        #expect(log.steps == ["settle", "sync"])
+
+        #expect(log.steps.prefix(2) == ["settle", "sync"])
         #expect(folderExists)
     }
 
-    @Test func signOutRefusesAnEditMadeWhileSyncStops() async throws {
+    @Test func signOutKeepsTheFolderForAnEditMadeWhileSyncStops() async throws {
         log.onStop = { try await queueChange() }
 
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
-            try await leave()
-        }
+        try await leave()
 
-        #expect(log.steps == ["sync", "stop", "stopped", "resume"])
-        #expect(log.removedExports == false)
         #expect(folderExists)
     }
 
@@ -440,17 +451,6 @@ struct ClerkFailed: Error {}
         #expect(log.steps == ["sync", "stop", "stopped", "end session", "cancel uploads"])
         #expect(folderExists)
         #expect(store.isClosed)
-    }
-
-    @Test func signOutRefusesWhileChangesAreUnsent() async throws {
-        try await queueChange()
-
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
-            try await leave()
-        }
-
-        #expect(log.steps == ["sync"])
-        #expect(folderExists)
     }
 
     @Test func leaveIgnoresPendingEvents() async throws {
@@ -468,22 +468,6 @@ struct ClerkFailed: Error {}
         #expect(folderExists == false)
     }
 
-    /// One blocked for the storage quota is an unsendable file, which sign-out asks about instead.
-    @Test func signOutRefusesWhileARecordingIsNotUploaded() async throws {
-        let states = LocalFileState.notUploaded.subtracting([.blockedQuota])
-        for state in states {
-            try await putRecordingFile(state)
-
-            await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) {
-                try await leave()
-            }
-
-            try await store.write { writer in try RecordingFile.deleteAll(writer.db) }
-        }
-        #expect(log.steps == Array(repeating: "sync", count: states.count))
-        #expect(folderExists)
-    }
-
     func putScan(origin: ScanOrigin) async throws {
         try await store.write { writer in
             try Tune(id: "t1", title: "Soldier's Joy").insert(writer.db)
@@ -492,149 +476,9 @@ struct ClerkFailed: Error {}
         }
     }
 
-    @Test func signOutRefusedWithUnuploadedScan() async throws {
-        try await putScan(origin: .captured)
-
-        await #expect(throws: AccountSession.LeaveError.unuploadedScans) {
-            try await leave()
-        }
-
-        #expect(log.steps == ["sync"])
-        #expect(folderExists)
-        #expect(
-            AccountSession.LeaveError.unuploadedScans.errorDescription
-                == AccountSession.LeaveError.unuploadedScansMessage)
-    }
-
-    @Test func signOutNamesUnuploadedRecordingsBeforeScans() async throws {
-        try await putRecordingFile(.captured)
-        try await putScan(origin: .captured)
-
-        await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) {
-            try await leave()
-        }
-    }
-
-    /// A recording refused for the free limit, with no file here, such as one added from a link.
-    func holdRecording(withEditBeside hasOtherEdit: Bool = false) async throws {
-        try await store.write { writer in
-            try writer.put(Recording(id: "r1", tuneID: nil, source: "link", state: "processing"))
-            try writer.put(RecordingLoop(recordingID: "r1", startMs: 0, endMs: 1_000, color: 0))
-            try writer.addLocalOnlyRows(["r1"])
-            if hasOtherEdit { try writer.put(Tune(title: "Leather Britches")) }
-        }
-    }
-
-    /// A recording or scan that cannot reach the account: held for the free limit, refused for the
-    /// storage quota, or refused by the server for good.
-    enum UnsendableFile: CaseIterable {
-        case heldRecording, recordingOverQuota, heldScan, scanOverQuota, refusedRecording, refusedScan
-
-        var unsendableFiles: UnsendableFiles {
-            switch self {
-            case .heldRecording, .recordingOverQuota: UnsendableFiles(recordingIDs: ["r1"])
-            case .heldScan, .scanOverQuota: UnsendableFiles(scanIDs: ["p1"])
-            case .refusedRecording: UnsendableFiles(recordingIDs: ["r1"], refusedIDs: ["r1"])
-            case .refusedScan: UnsendableFiles(scanIDs: ["p1"], refusedIDs: ["p1"])
-            }
-        }
-    }
-
-    /// A recording the server never stored, with no change queued, whose file the upload pass
-    /// marked failed: what a push the server refused leaves behind.
-    func putRefusedRecording() async throws {
-        try await store.write { writer in
-            try Recording(id: "r1", tuneID: nil, source: "recorded", state: "processing").insert(writer.db)
-            try RecordingFile(id: "r1", localState: .failedUpload).insert(writer.db)
-        }
-    }
-
-    func put(_ file: UnsendableFile) async throws {
-        switch file {
-        case .heldRecording:
-            try await holdRecording()
-        case .recordingOverQuota:
-            try await putRecordingFile(.blockedQuota)
-        case .heldScan:
-            try await putScan(origin: .captured)
-            try await store.write { writer in
-                try writer.put(ScanRecord(id: "p1", tuneID: "t1", width: 600, height: 800))
-                try writer.addLocalOnlyRows(["p1"])
-            }
-        case .scanOverQuota:
-            try await putScan(origin: .captured)
-            try await store.write { writer in
-                try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .captured, error: ScanFile.storageFullError)
-                    .update(writer.db)
-            }
-        case .refusedRecording:
-            try await putRefusedRecording()
-        case .refusedScan:
-            try await putScan(origin: .captured)
-            try await store.write { writer in
-                try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .captured, error: ScanFile.refusedError)
-                    .update(writer.db)
-            }
-        }
-    }
-
-    /// Retry or an edit queues the refused recording again, so its file can upload once more and is
-    /// no longer one to delete.
-    @Test func aRefusedRecordingQueuedAgainBlocksSignOut() async throws {
-        try await putRefusedRecording()
-        try await store.write { writer in
-            try writer.put(Recording(id: "r1", tuneID: nil, source: "recorded", state: "processing"))
-        }
-
-        await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) { try await leave() }
-
-        #expect(folderExists)
-    }
-
-    @Test(arguments: UnsendableFile.allCases)
-    func signOutWithOnlyUnsendableFilesAsks(_ file: UnsendableFile) async throws {
-        try await put(file)
-
-        await #expect(throws: AccountSession.LeaveError.onlyUnsendableFiles(file.unsendableFiles)) {
-            try await leave()
-        }
-        #expect(folderExists)
-
-        try await leave(deleting: file.unsendableFiles)
-
-        #expect(log.steps.suffix(3) == ["stopped", "end session", "cancel uploads"])
-        #expect(folderExists == false)
-    }
-
-    @Test func otherUnsentWorkStillBlocksSignOut() async throws {
-        try await holdRecording(withEditBeside: true)
-        let agreed = UnsendableFiles(recordingIDs: ["r1"])
-
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await leave(deleting: agreed) }
-
-        #expect(folderExists)
-    }
-
-    /// Consent covers the rows the ask named: another held recording, even one of the same count,
-    /// is one the person was not told about.
-    @Test func signOutAsksAgainWhenTheUnsendableFilesChanged() async throws {
-        try await store.write { writer in
-            try writer.put(Recording(id: "r2", tuneID: nil, source: "link", state: "processing"))
-            try writer.addLocalOnlyRows(["r2"])
-        }
-
-        await #expect(throws: AccountSession.LeaveError.onlyUnsendableFiles(UnsendableFiles(recordingIDs: ["r2"]))) {
-            try await leave(deleting: UnsendableFiles(recordingIDs: ["r1"]))
-        }
-
-        #expect(folderExists)
-    }
-
     @Test func anUnsettledDeviceCopyBlocksSignOut() async throws {
-        try await holdRecording()
-
         await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
-            try await leave(deleting: UnsendableFiles(recordingIDs: ["r1"])) {
+            try await leave {
             } refuseUnsettledCopy: {
                 throw AccountSession.LeaveError.unsyncedChanges
             }
@@ -643,16 +487,6 @@ struct ClerkFailed: Error {}
         // Checked once, after the sync stops, so a refusal reports once; the sync then resumes.
         #expect(log.steps == ["sync", "stop", "stopped", "resume"])
         #expect(folderExists)
-    }
-
-    @Test(arguments: [true, false])
-    func signOutNamesFilesNotUploadedBeforeQueuedEdits(isRecording: Bool) async throws {
-        try await queueChange()
-        if isRecording { try await putRecordingFile(.captured) } else { try await putScan(origin: .captured) }
-
-        await #expect(throws: isRecording ? AccountSession.LeaveError.unuploadedRecordings : .unuploadedScans) {
-            try await leave()
-        }
     }
 
     @Test func signOutLeavesWithScansTheServerHas() async throws {
@@ -690,13 +524,14 @@ struct ClerkFailed: Error {}
     ) async throws {
         let log = log
         try await AccountSession.deleteAndLeave(
-            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client,
+            userID: "user_a", store: store, root: root.url, savedTokens: savedTokens, sync: log,
+            analytics: sink.client,
             deleteRemote: {
                 log.steps.append("deleteRemote")
                 try await deleteRemote()
             },
             removeExports: { log.removedExports = true },
-            userLeft: { log.leftUserID = $0 },
+            userLeft: { (log.leftUserID, log.leftConsent) = ($0, $1) },
             endSession: {
                 log.steps.append("end session")
                 try await endSession()
@@ -710,6 +545,28 @@ struct ClerkFailed: Error {}
         #expect(log.steps == ["stop", "stopped", "deleteRemote", "end session", "cancel uploads"])
         #expect(log.removedExports)
         #expect(folderExists == false)
+    }
+
+    /// The token may carry the account's email, so it goes with the account.
+    /// A cleared folder leaves nothing for the deleted check to ask about, so its saved token goes
+    /// with it. A folder kept for the next sign-in keeps its token.
+    @Test(arguments: [false, true])
+    func signOutRemovesTheSavedTokenOnlyWithTheFolder(holdsUnsentWork: Bool) async throws {
+        try savedTokens.save("token", for: "user_a")
+        if holdsUnsentWork { try await queueChange() }
+
+        try await leave()
+
+        #expect(folderExists == holdsUnsentWork)
+        #expect(try savedTokens.token(for: "user_a") == (holdsUnsentWork ? "token" : nil))
+    }
+
+    @Test func deletingRemovesTheSavedSessionToken() async throws {
+        try savedTokens.save("token", for: "user_a")
+
+        try await deleteAndLeave()
+
+        #expect(try savedTokens.token(for: "user_a") == nil)
     }
 
     @Test func aFailedDeleteKeepsTheStoreAndResumesSync() async throws {
@@ -743,19 +600,20 @@ struct ClerkFailed: Error {}
         // An invalid user ID makes `CrosstuneStore.delete` throw before touching the
         // filesystem, forcing the failure this test needs without a store folder to break.
         try await AccountSession.deleteAndLeave(
-            userID: "not a valid id", store: store, root: root.url, sync: log, analytics: sink.client,
+            userID: "not a valid id", store: store, root: root.url, savedTokens: savedTokens, sync: log,
+            analytics: sink.client,
             deleteRemote: {}, removeExports: {}, endSession: {}
         )
 
         #expect(folderExists)
     }
 
-    func forgetDeleted(endSession: () async throws -> Void = {}) async {
+    func keepDeleted(endSession: () async throws -> Void = {}) async {
         let log = log
-        await AccountSession.forgetDeleted(
+        await AccountSession.keepDeleted(
             userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client,
             removeExports: { log.removedExports = true },
-            userLeft: { log.leftUserID = $0 },
+            userLeft: { (log.leftUserID, log.leftConsent) = ($0, $1) },
             endSession: {
                 log.steps.append("end session")
                 try await endSession()
@@ -769,44 +627,44 @@ struct ClerkFailed: Error {}
 
     /// The app drops what it holds outside the store, such as items shared for the user, only
     /// once the user is gone.
-    @Test(arguments: Leave.allCases)
-    func aFinishedLeaveReportsTheUserWhoLeft(_ leave: Leave) async throws {
+    /// Only the person's own delete removes what was shared for them and not yet added.
+    @Test(arguments: [
+        (Leave.signOut, ClearConsent.keepWorkServerLacks), (.delete, .personConfirmed),
+        (.deletedElsewhere, .keepWorkServerLacks),
+    ])
+    func aFinishedLeaveReportsTheUserWhoLeft(_ leave: Leave, consent: ClearConsent) async throws {
         switch leave {
         case .signOut: try await self.leave()
         case .delete: try await deleteAndLeave()
-        case .deletedElsewhere: await forgetDeleted()
+        case .deletedElsewhere: await keepDeleted()
         }
 
         #expect(log.leftUserID == "user_a")
+        #expect(log.leftConsent == consent)
     }
 
     @Test func aSignOutWhoseFolderDeleteFailsStillReportsTheUserWhoLeft() async throws {
         let log = log
-        // An invalid user ID makes `CrosstuneStore.delete` throw once the session has ended.
+        // An invalid user ID makes `CrosstuneStore.clear` throw once the session has ended.
         await #expect(throws: (any Error).self) {
             try await AccountSession.leave(
-                userID: "not a valid id", store: store, root: root.url, sync: log, analytics: sink.client,
-                removeExports: {}, userLeft: { log.leftUserID = $0 }, endSession: {})
+                userID: "not a valid id", store: store, root: root.url, savedTokens: savedTokens, sync: log,
+                analytics: sink.client,
+                removeExports: {}, userLeft: { id, _ in log.leftUserID = id }, endSession: {})
         }
 
         #expect(log.leftUserID == "not a valid id")
     }
 
-    @Test func anAccountDeletedElsewhereStopsSyncThenEndsTheSessionThenDeletesTheFolder() async throws {
-        try await queueChange()
-
-        await forgetDeleted()
+    /// No one confirmed removing it on this device, unlike the in-app delete, so the folder stays
+    /// whole, marked for the account-deleted screen, even with nothing the server lacked.
+    @Test func anAccountDeletedElsewhereStopsSyncThenEndsTheSessionAndKeepsTheFolder() async throws {
+        await keepDeleted { throw ClerkFailed() }
 
         #expect(log.steps == ["stop", "stopped", "end session", "cancel uploads"])
         #expect(log.removedExports)
-        #expect(folderExists == false)
-    }
-
-    @Test func anAccountDeletedElsewhereDeletesTheFolderEvenWhenEndingTheSessionFails() async throws {
-        await forgetDeleted { throw ClerkFailed() }
-
-        #expect(log.steps.contains("resume") == false)
-        #expect(folderExists == false)
+        #expect(folderExists)
+        #expect(try CrosstuneStore.accountDeletedAt(userID: "user_a", root: root.url) != nil)
     }
 
     @Test func signOutSendsSignedOutThenResetsOnceTheSessionEnds() async throws {
@@ -849,7 +707,7 @@ struct ClerkFailed: Error {}
 
     @Test func anAccountDeletedElsewhereResetsThenSendsAccountDeletedUnidentified() async {
 
-        await forgetDeleted { throw ClerkFailed() }
+        await keepDeleted { throw ClerkFailed() }
 
         #expect(sink.calls == [.reset, .capture("account_deleted", [:])])
     }
@@ -1297,6 +1155,25 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
     #expect(AccountSession.foldersInUse(signedIn: "user_a", open: nil, opening: nil, closing: []) == ["user_a"])
 }
 
+/// A cleared folder takes its saved token, unless its user is in use again by then, since a token
+/// saved meanwhile belongs to their new session.
+@MainActor
+@Test func folderCleanupKeepsTheTokenOfAUserInUseAgain() async throws {
+    let root = TemporaryRoot()
+    try root.open("user_c").close()
+    try root.open("user_d").close()
+    let tokens = InMemorySessionTokens()
+    try tokens.save("token-c", for: "user_c")
+    try tokens.save("token-d", for: "user_d")
+
+    try await AccountSession.deleteFolders(
+        root: root.url, uploads: HookedUploads(), savedTokens: tokens, inUseNow: { ["user_d"] },
+        keep: { ["user_a"] })
+
+    #expect(try tokens.token(for: "user_c") == nil)
+    #expect(try tokens.token(for: "user_d") == "token-d")
+}
+
 @MainActor
 @Test func folderCleanupCancelsTheUploadsOfEveryUserWhoseFolderGoes() async throws {
     let root = TemporaryRoot()
@@ -1313,7 +1190,9 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
         folderExistedAtCancel = folderExists(folders[1])
     }
 
-    try await AccountSession.deleteFolders(root: root.url, uploads: uploads) { ["user_a"] }
+    try await AccountSession.deleteFolders(
+        root: root.url, uploads: uploads, savedTokens: InMemorySessionTokens(), inUseNow: { [] },
+        keep: { ["user_a"] })
 
     #expect(keptUserIDs == [["user_a"]])
     #expect(folderExistedAtCancel == true)
@@ -1512,7 +1391,8 @@ private struct FreeCreatedTransport: ClientTransport {
 @Test(.timeLimit(.minutes(1))) func reportsACreatedFreeAccountToAnalytics() async throws {
     let sink = RecordingAnalyticsSink()
     let client = AccountSession.makeClient(
-        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(), clientVersion: "0.7.0",
+        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(),
+        savedTokens: InMemorySessionTokens(), clientVersion: "0.7.0",
         analytics: sink.client, transport: FreeCreatedTransport(), onUnauthorized: {}, onAccountDeleted: {},
         onUpdateRequired: {})
 
@@ -1536,7 +1416,8 @@ private struct ServerErrorTransport: ClientTransport {
 @Test(.timeLimit(.minutes(1))) func notesAServerErrorAndItsTraceForDiagnostics() async throws {
     let sink = RecordingDiagnosticsSink()
     let client = AccountSession.makeClient(
-        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(), clientVersion: "0.7.0",
+        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(),
+        savedTokens: InMemorySessionTokens(), clientVersion: "0.7.0",
         analytics: .noop, diagnostics: sink.client, transport: ServerErrorTransport(), onUnauthorized: {},
         onAccountDeleted: {}, onUpdateRequired: {})
 
@@ -1569,7 +1450,8 @@ private final class UpdateRequiredTransport: ClientTransport {
     let transport = UpdateRequiredTransport()
     let updateRequired = Offline(false)
     let client = AccountSession.makeClient(
-        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(), clientVersion: "0.7.0",
+        origin: URL(string: "https://api.example.com")!, userID: "user_a", tokens: FixedToken(),
+        savedTokens: InMemorySessionTokens(), clientVersion: "0.7.0",
         analytics: .noop, transport: transport, onUnauthorized: {}, onAccountDeleted: {},
         onUpdateRequired: { await MainActor.run { updateRequired.isOn = true } })
     let engine = SyncEngine(
@@ -1586,7 +1468,7 @@ private final class UpdateRequiredTransport: ClientTransport {
     await engine.sync()
 
     #expect(transport.requests == 1)
-    #expect(try await store.unsentWork() == .edits)
+    #expect(try await store.pendingChangeCount() > 0)
     await engine.stopAndWait()
 }
 
@@ -1651,8 +1533,9 @@ private final class RegionTransport: ClientTransport {
     func launch() -> AccountSession {
         AccountSession.forTesting(
             services: SessionServices(
-                account: account, tokens: FixedToken(), transport: UnavailableTransport(), watchesNetwork: false,
-                removeExports: {}),
+                account: account, tokens: FixedToken(), savedTokens: InMemorySessionTokens(),
+                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: UnavailableTransport(),
+                watchesNetwork: false, removeExports: {}),
             remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: HookedUploads())
     }
 
@@ -1715,6 +1598,30 @@ private final class RegionTransport: ClientTransport {
         try await eventually { session.storeFailure == .updateRequired }
         #expect(session.store == nil)
         #expect(folderExists(try deviceFolder()))
+    }
+
+    @Test func newerAccountStoreAsksForAnUpdateAndStaysOnDisk() async throws {
+        let written = try root.open("user_a")
+        try await written.write { writer in try writer.put(Tune(title: "Cluck Old Hen")) }
+        let folder = written.folder
+        try written.close()
+        let file = folder.appending(path: CrosstuneStore.databaseFileName).path(percentEncoded: false)
+        let database = try DatabaseQueue(path: file)
+        try await database.write { db in
+            try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('future')")
+        }
+        try database.close()
+        let session = launch()
+        session.start()
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast)
+        session.clerkUserChanged()
+        session.phaseChanged()
+
+        try await eventually { session.storeFailure == .updateRequired }
+        #expect(session.store == nil)
+        #expect(folderExists(folder))
     }
 
     @Test func launchWithoutAccountReturnsToTheDeviceStore() async throws {

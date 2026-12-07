@@ -37,6 +37,40 @@ struct Exporter: Sendable {
     }
 }
 
+extension Exporter {
+    /// Exports only the files this device holds and fetches nothing, so it works offline and for
+    /// an account the server no longer holds. The counts are read once, since such a store does
+    /// not change while it is exported. `shared` is exported beside the store, or alone with no
+    /// store.
+    static func localOnly(_ store: CrosstuneStore?, shared: [SharedExportItem] = []) -> Exporter {
+        Exporter(
+            counts: {
+                AsyncThrowingStream { continuation in
+                    let task = Task {
+                        do {
+                            var counts = ExportCounts(onDevice: 0, total: 0)
+                            if let store { counts = try await ExportArchive.currentCounts(store: store) }
+                            counts.onDevice += shared.count
+                            counts.total += shared.count
+                            // Nothing is fetched, so no file waits on a connection.
+                            counts.missing = 0
+                            continuation.yield(counts)
+                            continuation.finish()
+                        } catch {
+                            continuation.finish(throwing: error)
+                        }
+                    }
+                    continuation.onTermination = { _ in task.cancel() }
+                }
+            },
+            make: { progress in
+                try await ExportArchive.make(
+                    store: store, shared: shared, now: .now, timeZone: .current, fetchMissing: nil,
+                    progress: progress)
+            })
+    }
+}
+
 /// A file the device does not hold could not be fetched for the export.
 struct ExportFetchFailed: LocalizedError {
     let underlying: any Error

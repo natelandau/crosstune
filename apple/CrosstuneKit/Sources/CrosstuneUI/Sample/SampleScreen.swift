@@ -55,6 +55,18 @@
         case savedLocations = "saved-locations"
         case welcome
         case signIn = "signin"
+        /// The signed-out page with both notices: unsent work, and a deleted account's data.
+        case signedOutKept = "signed-out-kept"
+        /// Review of the unsent work of one kept folder, over the signed-out page.
+        case keptWorkReview = "kept-work-review"
+        /// The account-deleted screen in place of the app, listing what the account left.
+        case accountDeleted = "account-deleted"
+        /// The account-deleted screen with nothing left to list.
+        case accountDeletedEmpty = "account-deleted-empty"
+        /// The account-deleted screen asking to confirm Delete.
+        case accountDeletedConfirm = "account-deleted-confirm"
+        /// The account-deleted screen for a folder a newer version wrote, which offers the update.
+        case accountDeletedUpdate = "account-deleted-update"
         /// Every library control in every state, in place of the shell.
         case controls
 
@@ -77,8 +89,18 @@
         /// Shows a signed-out screen, the walkthrough or the signed-out page, in place of the shell.
         var isSignedOut: Bool { self == .welcome || self == .signIn }
 
+        /// Shows what this device kept for an account no one is signed in to, in place of the shell.
+        var isKeptData: Bool {
+            switch self {
+            case .signedOutKept, .keptWorkReview, .accountDeleted, .accountDeletedEmpty, .accountDeletedConfirm,
+                .accountDeletedUpdate:
+                true
+            default: false
+            }
+        }
+
         /// Shows a surface of its own in place of the shell, with no sample store.
-        var replacesShell: Bool { isSignedOut || self == .controls }
+        var replacesShell: Bool { isSignedOut || isKeptData || self == .controls }
 
         /// Opens a store with no tunes, lists, or recordings.
         var isEmpty: Bool { self == .emptyCatalog }

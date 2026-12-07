@@ -81,6 +81,8 @@
                     ControlGallery()
                 } else if screen?.isSignedOut == true {
                     WalkthroughView(history: sampleWalkthroughHistory)
+                } else if let screen, screen.isKeptData {
+                    SampleKeptData(screen: screen)
                 } else if let store {
                     AppShell(
                         store: store, player: player, stage: stage, recorders: recorders, tuner: tuner, place: place

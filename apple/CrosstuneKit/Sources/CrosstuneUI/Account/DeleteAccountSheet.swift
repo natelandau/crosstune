@@ -2,12 +2,17 @@ import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneBilling
 import CrosstuneDesign
+import CrosstuneDiagnostics
 import CrosstuneStore
+import OSLog
 import SwiftUI
+
+private let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "account")
 
 /// The last stop before an account, and everything in it on every device, is gone for good.
 /// Held open until the request settles: there is no state to return to partway through erasing
-/// an account.
+/// an account. It lists the recordings and scans whose audio is on this device, with Export, since
+/// the delete clears them here too.
 public struct DeleteAccountSheet: View {
     nonisolated public static let title = "Delete Account"
     public static let heading = "Delete your account?"
@@ -33,6 +38,7 @@ public struct DeleteAccountSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.spacing) private var spacing
     @Environment(\.analytics) private var analytics
+    @Environment(\.diagnostics) private var diagnostics
     @Environment(\.plan) private var planModel
     @Environment(\.purchases) private var purchases
     @State private var visit = AccountDeletionVisit()
@@ -40,6 +46,15 @@ public struct DeleteAccountSheet: View {
     @State private var pending = false
     @State private var failure: String?
     @State private var managing = false
+    @State private var itemsOnDevice: [LocalOnlyItem] = []
+    /// Exports ``itemsOnDevice``, nil while there are none.
+    @State private var exportOnDevice: ExportDataModel?
+
+    /// Whether the export of what only this device holds is running or handing off its zip.
+    private var isExporting: Bool {
+        guard let exportOnDevice else { return false }
+        return exportOnDevice.isRunning || exportOnDevice.exported != nil
+    }
 
     public init(session: AccountSession, counts: CountsState) {
         self.session = session
@@ -125,9 +140,12 @@ public struct DeleteAccountSheet: View {
 
     /// Delete waits out a loading count, so the list on screen never turns out to have been
     /// partial. An unavailable count does not hold it back, since the delete does not read the
-    /// local store.
-    public static func deleteEnabled(_ state: CountsState, text: String, pending: Bool) -> Bool {
-        guard !pending, confirmationMatches(text) else { return false }
+    /// local store. It also waits for an export of what only this device holds, and its hand-off,
+    /// since the delete clears the files under the zip; the export's progress says why.
+    public static func deleteEnabled(
+        _ state: CountsState, text: String, pending: Bool, isExporting: Bool = false
+    ) -> Bool {
+        guard !pending, !isExporting, confirmationMatches(text) else { return false }
         if case .loading = state { return false }
         return true
     }
@@ -153,6 +171,26 @@ public struct DeleteAccountSheet: View {
             .interactiveDismissDisabled(pending)
             .onAppear { visit.opened(analytics) }
             .onDisappear { visit.closed(analytics) }
+            .task { await listItemsOnDevice() }
+    }
+
+    private func listItemsOnDevice() async {
+        guard let store = session.store else { return }
+        itemsOnDevice = await Self.itemsOnDevice(in: store)
+        guard !itemsOnDevice.isEmpty else { return }
+        exportOnDevice = ExportDataModel(exporter: .localOnly(store), analytics: analytics, diagnostics: diagnostics)
+    }
+
+    /// What the delete clears on this device that can still be saved: the recordings and scans
+    /// whose files are here. A failed read lists none and is logged, as the delete itself does not
+    /// read the local store.
+    static func itemsOnDevice(in store: CrosstuneStore) async -> [LocalOnlyItem] {
+        do {
+            return try await store.listAudioOnDevice()
+        } catch {
+            logger.error("The recordings on this device could not be listed: \(error, privacy: .private)")
+            return []
+        }
     }
 
     #if os(macOS)
@@ -162,7 +200,8 @@ public struct DeleteAccountSheet: View {
                 cancel: .cancel(TuneFormSheet.cancel, isEnabled: !pending) { dismiss() },
                 primary: Self.macDelete(
                     title: Self.buttonLabel(pending: pending, isConfirmingWithApple: session.isConfirmingWithApple),
-                    isEnabled: Self.deleteEnabled(counts, text: text, pending: pending), action: runDelete),
+                    isEnabled: Self.deleteEnabled(counts, text: text, pending: pending, isExporting: isExporting),
+                    action: runDelete),
                 openingFocus: .firstField
             ) {
                 VStack(alignment: .leading, spacing: MacForm.sectionGap) {
@@ -185,6 +224,11 @@ public struct DeleteAccountSheet: View {
                     Text(block)
                         .monospacedDigit()
                         .padding(.leading, 12)
+                }
+                if let exportOnDevice {
+                    LocalOnlyItemList(items: itemsOnDevice)
+                    ExportRecordingsButton(model: exportOnDevice, itemCount: itemsOnDevice.count)
+                        .disabled(pending)
                 }
                 if Self.showsUnsyncedLine(counts) {
                     Text(Self.unsyncedLine)
@@ -267,6 +311,14 @@ public struct DeleteAccountSheet: View {
                         }
                         Text("**\(Self.cannotUndo)**\(Self.noRecovery)")
                     }
+                    if let exportOnDevice {
+                        Section {
+                            ForEach(itemsOnDevice) { LocalOnlyItemRow(item: $0) }
+                            ExportRecordingsButton(model: exportOnDevice, itemCount: itemsOnDevice.count)
+                                .frame(maxWidth: .infinity)
+                                .disabled(pending)
+                        }
+                    }
                     Section {
                         TextField(Self.confirmLabel, text: $text)
                             .contentMask()
@@ -286,7 +338,7 @@ public struct DeleteAccountSheet: View {
                     } label: {
                         Text(Self.buttonLabel(pending: pending, isConfirmingWithApple: session.isConfirmingWithApple))
                     }
-                    .disabled(!Self.deleteEnabled(counts, text: text, pending: pending))
+                    .disabled(!Self.deleteEnabled(counts, text: text, pending: pending, isExporting: isExporting))
                 } secondary: {
                     EmptyView()
                 }

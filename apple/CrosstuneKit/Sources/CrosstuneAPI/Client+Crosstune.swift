@@ -10,6 +10,7 @@ extension Client {
     /// `onAccountCreated` runs when a request created the account.
     /// `onUpdateRequired` runs when the API refuses this build as too old.
     /// `onServerError` hears the status and API trace ID of every answer of 500 or above.
+    /// `onTokenSent` hears every session token the client sends.
     /// `transport` replaces URLSession in tests.
     public static func crosstune(
         origin: URL,
@@ -21,13 +22,14 @@ extension Client {
         onAccountCreated: @escaping @Sendable () async -> Void = {},
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
         onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
+        onTokenSent: @escaping @Sendable (String) -> Void = { _ in },
         transport: any ClientTransport = URLSessionTransport.crosstune
     ) -> Client {
         crosstune(
             origin: origin, userID: userID, tokens: tokens, clientVersion: clientVersion,
             onUnauthorized: onUnauthorized, onAccountDeleted: onAccountDeleted, onAccountCreated: onAccountCreated,
-            onUpdateRequired: onUpdateRequired, onServerError: onServerError, transport: transport,
-            gatewayRetry: GatewayRetryMiddleware())
+            onUpdateRequired: onUpdateRequired, onServerError: onServerError, onTokenSent: onTokenSent,
+            transport: transport, gatewayRetry: GatewayRetryMiddleware())
     }
 
     static func crosstune(
@@ -40,6 +42,7 @@ extension Client {
         onAccountCreated: @escaping @Sendable () async -> Void = {},
         onUpdateRequired: @escaping @Sendable () async -> Void = {},
         onServerError: @escaping @Sendable (Int, String?) async -> Void = { _, _ in },
+        onTokenSent: @escaping @Sendable (String) -> Void = { _ in },
         transport: any ClientTransport,
         gatewayRetry: GatewayRetryMiddleware
     ) -> Client {
@@ -53,7 +56,7 @@ extension Client {
             middlewares: [
                 AuthMiddleware(
                     userID: userID, tokens: tokens, clientVersion: clientVersion, onUnauthorized: onUnauthorized,
-                    onAccountDeleted: onAccountDeleted, onUpdateRequired: onUpdateRequired),
+                    onAccountDeleted: onAccountDeleted, onUpdateRequired: onUpdateRequired, onTokenSent: onTokenSent),
                 AccountCreatedMiddleware(onAccountCreated: onAccountCreated),
                 // Outside the retries, so only the answer after the last retry is reported.
                 ServerErrorMiddleware(onServerError: onServerError),
@@ -106,6 +109,49 @@ struct PublicClientMiddleware: ClientMiddleware {
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let response = try await next(version.stamped(request), body, baseURL)
+        _ = await version.reportsUpdateRequired(response)
+        return response
+    }
+}
+
+extension Client {
+    /// The API client that asks about an account with a session token saved for it, which may have
+    /// expired, so a device can learn about an account no one is signed in to. It sends `token` as it
+    /// is and never asks for a fresh one, so a refusal is final. It carries the client version and
+    /// platform, and retries while the API wakes from sleep.
+    /// `onUpdateRequired` runs when the API refuses this build as too old.
+    /// `transport` replaces URLSession in tests.
+    public static func savedToken(
+        origin: URL, token: String, clientVersion: String, onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        transport: any ClientTransport = URLSessionTransport.crosstune
+    ) -> Client {
+        Client(
+            serverURL: origin, configuration: .crosstune, transport: transport,
+            middlewares: [
+                SavedTokenMiddleware(
+                    token: token,
+                    version: ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)),
+                GatewayRetryMiddleware(),
+            ])
+    }
+}
+
+/// Signs every request with one saved session token, the client version, and the platform, and
+/// reports a 426, which means the API no longer accepts this build.
+struct SavedTokenMiddleware: ClientMiddleware {
+    let token: String
+    let version: ClientVersionHeaders
+
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var signed = version.stamped(request)
+        signed.headerFields[.authorization] = "Bearer \(token)"
+        let response = try await next(signed, body, baseURL)
         _ = await version.reportsUpdateRequired(response)
         return response
     }

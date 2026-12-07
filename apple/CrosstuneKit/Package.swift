@@ -240,6 +240,8 @@ let package = Package(
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]
         ),
+        // The memory test alone, so no other test in its process adds to what it measures.
+        .testTarget(name: "CrosstuneExportMemoryTests", dependencies: ["CrosstuneExport"]),
         .testTarget(
             name: "CrosstuneShareTests",
             dependencies: ["CrosstuneShare", "CrosstuneTestSupport", "CrosstuneVocabulary"]

@@ -477,7 +477,7 @@ import Testing
 
         #expect(try await file("p1") == nil)
         #expect(exists(image) == false)
-        #expect(try await store.unsentWork() != .scans)
+        #expect(try await !store.idsServerLacks().contains("p1"))
     }
 
     @Test func dropsTheFileOfAScanWhoseTuneIsNotHere() async throws {
@@ -540,8 +540,8 @@ import Testing
         await engine.transfer()
         #expect(try await file("p1")?.origin == .captured)
         #expect(exists(image))
-        // Signing out now would wipe the only copy.
-        #expect(try await store.lockWritesUnlessUnsent() == false)
+        // The folder holds the only copy, so a sign-out now keeps it.
+        #expect(store.isKeptByAClear)
 
         var restored = Self.tombstone("p1")
         restored["updated_at"] = .string(noon.iso)
@@ -586,7 +586,7 @@ import Testing
             try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
         }
         try await Commands(store: store).deleteTune("t1", deleteRecordings: false, at: later(120_000))
-        #expect(try await store.unsentWork() != .scans)
+        #expect(try await !store.idsServerLacks().contains("p1"))
 
         await engine().transfer()
 
@@ -600,7 +600,7 @@ import Testing
             try writer.applyPullPage(rows: [(.scans, Self.tombstone("p1"))], nextSince: 5)
         }
         try await Commands(store: store).deleteScan("p1", at: later(120_000))
-        #expect(try await store.unsentWork() != .scans)
+        #expect(try await !store.idsServerLacks().contains("p1"))
 
         await engine().transfer()
 
@@ -617,7 +617,7 @@ import Testing
             try writer.applyPushResults(sent: sent, results: [PushResult(table: .scans, id: "p1", status: .applied)])
         }
         try await commands.deleteTune("t1", deleteRecordings: false, at: later(2_000))
-        #expect(try await store.unsentWork() != .scans)
+        #expect(try await !store.idsServerLacks().contains("p1"))
 
         await engine().transfer()
 

@@ -2,6 +2,7 @@ import CrosstuneCommands
 import CrosstuneStore
 import Foundation
 import GRDB
+import OSLog
 
 enum ExportArchiveError: LocalizedError, Equatable {
     /// The plan exports a recording with no local file to fetch, which `prepare` never produces.
@@ -14,6 +15,28 @@ enum ExportArchiveError: LocalizedError, Equatable {
         case .noLocalAudio: "Couldn't find a recording's audio to export. Try exporting again."
         case .noLocalScans: "Couldn't find a scan's image to export. Try exporting again."
         }
+    }
+}
+
+/// Something shared into the app from another app and not yet added, which exists nowhere else, so
+/// an export of kept data takes it under `Shared/`.
+public struct SharedExportItem: Sendable, Equatable {
+    public enum Contents: Sendable, Equatable {
+        /// A file to copy into the zip as it is.
+        case file(URL)
+        /// Text to write as the file, such as a shared link.
+        case text(String)
+    }
+
+    /// The file's name without its extension. The export makes it safe and unique.
+    public let name: String
+    public let fileExtension: String?
+    public let contents: Contents
+
+    public init(name: String, fileExtension: String?, contents: Contents) {
+        self.name = name
+        self.fileExtension = fileExtension
+        self.contents = contents
     }
 }
 
@@ -42,6 +65,8 @@ public enum ExportFile: Sendable, Hashable {
 /// temporary folder.
 public typealias FetchMissing = @Sendable (_ file: ExportFile, _ destination: URL) async throws -> Void
 
+private let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "export")
+
 /// Packages the data export as a zip in the temporary folder, read from the local store and the
 /// files this device holds, with every other ready recording and scan fetched alongside them.
 /// A fetched file lives only in the export's temporary folder, never in the store's.
@@ -51,9 +76,9 @@ public enum ExportArchive {
     /// The counts now, then again after every write that changes them, until the caller stops
     /// listening.
     public static func counts(store: CrosstuneStore) -> AsyncThrowingStream<ExportCounts, any Error> {
-        let (audioFolder, scansFolder) = (store.audioFolder, store.scansFolder)
+        let (audioFolder, scansFolder, recoveredFolder) = (store.audioFolder, store.scansFolder, store.recoveredFolder)
         let values = ValueObservation.tracking { db in
-            try counts(db, audioFolder: audioFolder, scansFolder: scansFolder)
+            try counts(db, audioFolder: audioFolder, scansFolder: scansFolder, recoveredFolder: recoveredFolder)
         }
         .removeDuplicates()
         .values(in: store.database)
@@ -70,11 +95,21 @@ public enum ExportArchive {
         }
     }
 
+    /// The counts now, read once, for an export that does not follow later changes.
+    public static func currentCounts(store: CrosstuneStore) async throws -> ExportCounts {
+        let (audioFolder, scansFolder, recoveredFolder) = (store.audioFolder, store.scansFolder, store.recoveredFolder)
+        return try await store.read { db in
+            try counts(db, audioFolder: audioFolder, scansFolder: scansFolder, recoveredFolder: recoveredFolder)
+        }
+    }
+
     /// The counts as of `db`, matching what ``make(store:now:timeZone:fetchMissing:progress:)``
     /// would export: every live recording, filed or not, and the scans of exported tunes, which
     /// have a live user-tune. A download writes its file before its row, so the row's change
     /// finds the file in place.
-    static func counts(_ db: Database, audioFolder: URL, scansFolder: URL) throws -> ExportCounts {
+    static func counts(
+        _ db: Database, audioFolder: URL, scansFolder: URL, recoveredFolder: URL
+    ) throws -> ExportCounts {
         let audioNames = CrosstuneStore.fileNames(in: audioFolder)
         let scanNames = CrosstuneStore.fileNames(in: scansFolder)
         func held(_ fileName: String?, in names: Set<String>) -> Bool {
@@ -100,29 +135,37 @@ public enum ExportArchive {
             (ready: row["state"] as String? == ScanRecord.ready, held: held(row["file_name"], in: scanNames))
         }
         let files = recordings + scans
+        let recovered =
+            readableRecoveredFiles(in: recoveredFolder).count
+            + (try CrosstuneStore.rowlessCaptureIDs(in: audioFolder, db: db).count)
         return ExportCounts(
-            onDevice: files.count(where: \.held), total: files.count,
+            onDevice: files.count(where: \.held) + recovered, total: files.count + recovered,
             missing: files.count { $0.ready && !$0.held })
     }
 
     /// Builds the zip and returns where it is. `fetchMissing` fetches each ready file this device
-    /// does not hold, and any one failing fails the export. `progress` gets the steps done so
-    /// far, each fetch and then each file written, and how many there are, starting at zero.
+    /// does not hold, and any one failing fails the export. Nil leaves those files out, so the
+    /// export reads this device alone and sends nothing, as for an account the server no longer
+    /// holds. `progress` gets the steps done so far, each fetch and then each file written, and how
+    /// many there are, starting at zero.
+    ///
+    /// `shared` goes under `Shared/`. With no `store`, the zip holds only those items, as for an
+    /// account whose folder is gone or cannot be read.
     public static func make(
-        store: CrosstuneStore, now: Date, timeZone: TimeZone, fetchMissing: @escaping FetchMissing,
-        progress: @Sendable (Int, Int) -> Void
+        store: CrosstuneStore?, shared: [SharedExportItem] = [], now: Date, timeZone: TimeZone,
+        fetchMissing: FetchMissing?, progress: @Sendable (Int, Int) -> Void
     ) async throws -> URL {
         try await make(
-            store: store, now: now, timeZone: timeZone, root: defaultRoot, fetchMissing: fetchMissing,
-            progress: progress)
+            store: store, shared: shared, now: now, timeZone: timeZone, root: defaultRoot,
+            fetchMissing: fetchMissing, progress: progress)
     }
 
     /// `beforeWriting` runs once the files are pinned and fetched and before the zip is written,
     /// for tests.
     @concurrent
     static func make(
-        store: CrosstuneStore, now: Date, timeZone: TimeZone, root: URL,
-        fetchMissing: @escaping FetchMissing = { _, _ in throw URLError(.notConnectedToInternet) },
+        store: CrosstuneStore?, shared: [SharedExportItem] = [], now: Date, timeZone: TimeZone, root: URL,
+        fetchMissing: FetchMissing? = { _, _ in throw URLError(.notConnectedToInternet) },
         progress: @Sendable (Int, Int) -> Void, beforeWriting: @Sendable () throws -> Void = {}
     ) async throws -> URL {
         let job = ExportWorkFolder.newJob(in: root)
@@ -131,37 +174,44 @@ public enum ExportArchive {
         let zip = job.appending(path: "\(name).zip")
         do {
             try FileManager.default.createDirectory(at: pinned, withIntermediateDirectories: true)
-            let (plan, sources, scanSources, fetchable) = try await prepare(
-                store: store, timeZone: timeZone, pinningInto: pinned)
             // Fetched files share the pinned folder, so every way out below removes them.
             var fetches: [(file: ExportFile, destination: URL)] = []
-            func fetched(_ file: ExportFile) -> URL? {
-                guard fetchable.contains(file) else { return nil }
-                let destination = pinned.appending(path: "fetched-\(UUID().uuidString)")
-                fetches.append((file, destination))
-                return destination
-            }
-            let documents = [
-                ZipEntry(path: "tunes.csv", source: .data(Data(plan.tunesCSV.utf8))),
-                ZipEntry(path: "lists.csv", source: .data(Data(plan.listsCSV.utf8))),
-                ZipEntry(path: "recordings.csv", source: .data(Data(plan.recordingsCSV.utf8))),
-            ]
-            let audio = try plan.audio.map { item in
-                guard let source = sources[item.recordingID] ?? fetched(.recording(item.recordingID)) else {
-                    throw ExportArchiveError.noLocalAudio(item.recordingID)
+            var documents: [ZipEntry] = []
+            var files: [ZipEntry] = []
+            if let store {
+                let (plan, sources, scanSources, fetchable) = try await prepare(
+                    store: store, timeZone: timeZone, pinningInto: pinned, fetches: fetchMissing != nil)
+                func fetched(_ file: ExportFile) -> URL? {
+                    guard fetchable.contains(file) else { return nil }
+                    let destination = pinned.appending(path: "fetched-\(UUID().uuidString)")
+                    fetches.append((file, destination))
+                    return destination
                 }
-                return ZipEntry(path: item.path, source: .file(source))
-            }
-            let scans = try plan.scans.map { item in
-                guard let source = scanSources[item.scanID] ?? fetched(.scan(item.scanID)) else {
-                    throw ExportArchiveError.noLocalScans(item.scanID)
+                documents = [
+                    ZipEntry(path: "tunes.csv", source: .data(Data(plan.tunesCSV.utf8))),
+                    ZipEntry(path: "lists.csv", source: .data(Data(plan.listsCSV.utf8))),
+                    ZipEntry(path: "recordings.csv", source: .data(Data(plan.recordingsCSV.utf8))),
+                ]
+                let audio = try plan.audio.map { item in
+                    guard let source = sources[item.recordingID] ?? fetched(.recording(item.recordingID)) else {
+                        throw ExportArchiveError.noLocalAudio(item.recordingID)
+                    }
+                    return ZipEntry(path: item.path, source: .file(source))
                 }
-                return ZipEntry(path: item.path, source: .file(source))
+                let scans = try plan.scans.map { item in
+                    guard let source = scanSources[item.scanID] ?? fetched(.scan(item.scanID)) else {
+                        throw ExportArchiveError.noLocalScans(item.scanID)
+                    }
+                    return ZipEntry(path: item.path, source: .file(source))
+                }
+                files =
+                    audio + scans + (try recoveredEntries(in: store.recoveredFolder, pinningInto: pinned))
+                    + (try await rowlessCaptureEntries(of: store, pinningInto: pinned))
             }
-            let files = audio + scans
+            files += try sharedEntries(shared, pinningInto: pinned)
             let steps = fetches.count + files.count
             progress(0, steps)
-            try await fetchAll(fetches, with: fetchMissing) { progress($0, steps) }
+            if let fetchMissing { try await fetchAll(fetches, with: fetchMissing) { progress($0, steps) } }
             try Task.checkCancellation()
             try beforeWriting()
 
@@ -219,12 +269,15 @@ public enum ExportArchive {
     }
 
     /// The export plan, a pinned copy of the audio file for each recording it exports and of the
-    /// image file for each scan, and the ready files to fetch because no copy is here.
+    /// image file for each scan, and the ready files to fetch because no copy is here. Without
+    /// `fetches`, the plan holds only the files pinned here.
     ///
     /// A sync can delete or replace a recording's file at any moment, so each one is hard-linked
     /// (or, failing that, cloned) into `folder` before the plan counts it. The zip then reads
     /// files no sync touches, and a file already gone counts as not on this device.
-    private static func prepare(store: CrosstuneStore, timeZone: TimeZone, pinningInto folder: URL) async throws -> (
+    private static func prepare(
+        store: CrosstuneStore, timeZone: TimeZone, pinningInto folder: URL, fetches: Bool
+    ) async throws -> (
         ExportPlan, [String: URL], [String: URL], Set<ExportFile>
     ) {
         let settingsRow = settingsID(clerkUserID: store.userID)
@@ -262,14 +315,14 @@ public enum ExportArchive {
 
         var fetchable = Set<ExportFile>()
         for recording in input.recordings
-        where recording.deletedAt == nil && recording.state == "ready" && sources[recording.id] == nil {
+        where fetches && recording.deletedAt == nil && recording.state == "ready" && sources[recording.id] == nil {
             fetchable.insert(.recording(recording.id))
             localAudio.append(
                 LocalAudio(recordingID: recording.id, fileExtension: playbackFileExtension(recording.playbackMime)))
         }
         var localScans = Set(scanSources.keys)
         for scan in input.scans
-        where scan.deletedAt == nil && scan.state == ScanRecord.ready && scanSources[scan.id] == nil {
+        where fetches && scan.deletedAt == nil && scan.state == ScanRecord.ready && scanSources[scan.id] == nil {
             fetchable.insert(.scan(scan.id))
             localScans.insert(scan.id)
         }
@@ -278,6 +331,65 @@ public enum ExportArchive {
         complete.localAudio = localAudio
         complete.localScans = localScans
         return (buildExport(complete), sources, scanSources, fetchable)
+    }
+
+    /// The recovered files, or none when their folder cannot be read, so one unreadable folder
+    /// never blocks exporting every other file.
+    private static func readableRecoveredFiles(in recoveredFolder: URL) -> [RecoveredFile] {
+        do {
+            return try CrosstuneStore.recoveredFiles(in: recoveredFolder)
+        } catch {
+            logger.error(
+                "The recovered files in \(recoveredFolder.path(percentEncoded: false), privacy: .private) were left out of the export: \(error, privacy: .private)"
+            )
+            return []
+        }
+    }
+
+    /// Zip entries under `Recovered/` for each file the store kept because no row names it,
+    /// pinned into `folder` like the other files. Empty when there are none. A file gone since the
+    /// listing is left out of the zip and of the steps, as a recording's vanished audio is.
+    private static func recoveredEntries(in recoveredFolder: URL, pinningInto folder: URL) throws -> [ZipEntry] {
+        try readableRecoveredFiles(in: recoveredFolder).compactMap { file in
+            let pinned = folder.appending(path: "recovered-\(file.relativePath.replacing("/", with: "-"))")
+            guard try pin(file.url, at: pinned) else { return nil }
+            return ZipEntry(path: "Recovered/\(file.relativePath)", source: .file(pinned))
+        }
+    }
+
+    /// Zip entries under `Recovered/` for each capture file no row names, which only that file
+    /// holds, as the recovered files are.
+    private static func rowlessCaptureEntries(of store: CrosstuneStore, pinningInto folder: URL) async throws
+        -> [ZipEntry]
+    {
+        let audioFolder = store.audioFolder
+        let ids = try await store.read { db in try CrosstuneStore.rowlessCaptureIDs(in: audioFolder, db: db) }
+        return try ids.sorted().compactMap { id in
+            let name = "\(id).\(CrosstuneStore.captureExtension)"
+            let pinned = folder.appending(path: "capture-\(name)")
+            guard try pin(audioFolder.appending(path: name), at: pinned) else { return nil }
+            return ZipEntry(path: "Recovered/\(name)", source: .file(pinned))
+        }
+    }
+
+    /// Zip entries under `Shared/` for each item shared into the app and not yet added, each with a
+    /// safe name of its own. A file gone since the listing is left out, as a recovered file is.
+    private static func sharedEntries(_ shared: [SharedExportItem], pinningInto folder: URL) throws -> [ZipEntry] {
+        var names = NameAllocator()
+        return try shared.enumerated().compactMap { index, item in
+            let source: ZipEntry.Source
+            switch item.contents {
+            case .file(let url):
+                let pinned = folder.appending(path: "shared-\(index)")
+                guard try pin(url, at: pinned) else { return nil }
+                source = .file(pinned)
+            case .text(let text):
+                source = .data(Data(text.utf8))
+            }
+            // The extension comes from the sharing app too, so it is made safe like the name.
+            let ext = item.fileExtension.flatMap { $0.isEmpty ? nil : safeName($0) }
+            return ZipEntry(path: "Shared/\(names.take(item.name, ext: ext))", source: source)
+        }
     }
 
     /// Links `source` at `destination`, or clones it where a link cannot be made. Returns false

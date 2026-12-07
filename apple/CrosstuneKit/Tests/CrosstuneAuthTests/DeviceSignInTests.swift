@@ -13,62 +13,6 @@ import Testing
 
 private let accountUserID = fakeUserID
 
-/// The account's server: stores every change it is sent, and answers with the stored row, so a
-/// copied row counts as accepted. A pull can fail until the test lets it through.
-@MainActor
-private final class AccountServer: SyncAPI {
-    var failsPulls = false
-    var failsPushes = false
-    /// The rows the server refuses for good, as it refuses a row it finds invalid.
-    var refusedIDs: Set<String> = []
-    private(set) var pulls = 0
-    private(set) var pushes = 0
-
-    func push(_ changes: [Change]) async throws -> [PushResult] {
-        if failsPushes { throw RequestFailed() }
-        pushes += 1
-        return changes.map { change in
-            if refusedIDs.contains(change.id) {
-                return PushResult(table: change.table, id: change.id, status: .invalid, reason: "invalid row", row: nil)
-            }
-            var row = change.data
-            row?["id"] = .string(change.id)
-            row?["updated_at"] = .string(change.updatedAt.iso)
-            row?["deleted_at"] = .null
-            row?["server_seq"] = .integer(1)
-            return PushResult(
-                table: change.table, id: change.id, status: .applied, row: change.op == .upsert ? row : nil)
-        }
-    }
-
-    func pull(since: Int64) async throws -> PullPage {
-        pulls += 1
-        if failsPulls { throw RequestFailed() }
-        return PullPage(rows: [], nextSince: since, hasMore: false)
-    }
-
-    func events(since: Int64) async throws -> EventsPage { EventsPage(rows: [], nextSince: since, hasMore: false) }
-    func refreshBilling() async throws {}
-    func account() async throws -> AccountSummary {
-        AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
-    }
-    func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
-        SearchResponse(groups: [])
-    }
-    func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
-        throw URLError(.badURL)
-    }
-    func confirmUpload(recordingID: String, token: String) async throws { throw URLError(.badURL) }
-    func downloadURL(recordingID: String) async throws -> DownloadURL { throw URLError(.badURL) }
-    func peaksURL(recordingID: String) async throws -> PeaksURL { throw URLError(.badURL) }
-    func retryRecording(recordingID: String) async throws { throw URLError(.badURL) }
-    func scanUploadSlot(scanID: String, bytes: Int64) async throws -> SignedURL { throw URLError(.badURL) }
-    func scanUploaded(scanID: String) async throws { throw URLError(.badURL) }
-    func scanDownload(scanID: String) async throws -> SignedURL { throw URLError(.badURL) }
-    func putObject(_ url: URL, file: URL, contentType: String) async throws { throw URLError(.badURL) }
-    func getObject(_ url: URL, to destination: URL) async throws { throw URLError(.badURL) }
-}
-
 /// What the app was asked to do for the device catalog, in order.
 @MainActor
 private final class AppLog {
@@ -98,8 +42,9 @@ private final class AppLog {
         let (server, log) = (server, log)
         let session = AccountSession.forTesting(
             services: SessionServices(
-                account: clerk, tokens: FixedToken(), transport: UnavailableTransport(), watchesNetwork: false,
-                removeExports: {}, syncAPI: { _ in server }),
+                account: clerk, tokens: FixedToken(), savedTokens: InMemorySessionTokens(),
+                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: UnavailableTransport(),
+                watchesNetwork: false, removeExports: {}, syncAPI: { _ in server }),
             remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: uploads,
             storeOpened: { store in
                 await recover(store)
@@ -116,7 +61,7 @@ private final class AppLog {
             log.sharedItemsMovedInto.append($0)
             return !log.movingSharedItemsFails
         }
-        session.userLeft = { log.usersLeft.append($0) }
+        session.userLeft = { userID, _ in log.usersLeft.append(userID) }
         session.signOutOfPurchases = { log.purchaseCalls.append("sign out") }
         session.sceneActivityChanged(isActive: true)
         return session
@@ -292,7 +237,7 @@ private final class AppLog {
     }
 
     /// As after an edit made offline, before the sign-in was confirmed.
-    @Test func cancelSignInRefusesWhileTheAccountHoldsUnsentWork() async throws {
+    @Test func cancelSignInKeepsAnAccountCatalogThatHoldsUnsentWork() async throws {
         try await makeDeviceCatalog()
         try await makeAccountCatalog()
         let session = try await signIn()
@@ -304,12 +249,12 @@ private final class AppLog {
         let account = try #require(session.store)
         try await account.write { writer in try writer.put(Tune(title: "Sail Away Ladies")) }
 
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await session.cancelSignIn() }
+        try await session.cancelSignIn()
 
-        #expect(clerk.user?.id == accountUserID)
+        #expect(clerk.user == nil)
+        try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
         #expect(accountFolderExists())
-        #expect(deviceFolderExists())
-        #expect(log.usersLeft.isEmpty)
+        #expect(log.usersLeft == [accountUserID])
     }
 
     @Test func anEditWhileCancelSignInEndsTheSessionKeepsTheAccountCatalog() async throws {

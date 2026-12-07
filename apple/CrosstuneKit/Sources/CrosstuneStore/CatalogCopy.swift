@@ -197,7 +197,7 @@ public enum CatalogCopy {
     }
 
     /// Closes and deletes the device catalog once ``isSettled(device:account:)`` is true, then
-    /// forgets what was copied.
+    /// forgets what was copied. The catalog's recovered files move into the account's.
     ///
     /// - Throws: ``NotSettled`` while the server has not accepted everything, since the device
     ///   catalog may hold the only copy of a person's tunes, and ``NotTheDeviceCatalog`` for any
@@ -212,10 +212,16 @@ public enum CatalogCopy {
         // A catalog whose delete fails is then deleted on its next open rather than copied again.
         try await device.setMeta(.deviceCatalogSettledInto, to: account.userID)
         try device.close()
-        try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: root)
+        // A catalog the clear cannot read as settled stays, with what the copy recorded.
+        let outcome = try CrosstuneStore.clearSettledDeviceCatalog(root: root)
+        guard outcome == .cleared else { throw NotSettled(accountUserID: account.userID) }
         // After the delete: with the device catalog still there, a run without these rows would
         // copy a row that took a new ID under its old one again.
-        try await account.write { writer in _ = try CopiedRow.deleteAll(writer.db) }
+        try await account.write { writer in
+            _ = try CopiedRow.deleteAll(writer.db)
+            // The recovered files moved in change no row, so what counts them reads again.
+            try writer.db.notifyChanges(in: .fullDatabase)
+        }
     }
 
     private static func bind(_ device: CrosstuneStore, to accountUserID: String) async throws {

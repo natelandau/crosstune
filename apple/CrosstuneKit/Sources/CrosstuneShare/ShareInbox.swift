@@ -69,6 +69,13 @@ public enum ShareInbox {
         }
     }
 
+    /// The users whose inbox holds a complete item not yet added, which exists nowhere else. A
+    /// missing shared folder holds none.
+    public static func usersWithPendingItems(in container: ShareContainer) -> Set<String> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: container.shareFolder.path)) ?? []
+        return Set(names.filter { !items(userID: $0, in: container).isEmpty })
+    }
+
     /// Each complete item's folder and contents, oldest first, with no check of an audio file.
     private static func items(userID: String, in container: ShareContainer) -> [(folder: URL, item: ShareItem)] {
         let inbox = folder(userID: userID, in: container)

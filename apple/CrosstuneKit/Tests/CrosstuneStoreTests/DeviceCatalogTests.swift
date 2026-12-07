@@ -25,7 +25,7 @@ func anOlderBuildKeepsANewerDeviceCatalog(_ newer: NewerDeviceCatalog) async thr
     if newer == .format { try await written.setMeta(.deviceCatalogFormat, to: DeviceCatalog.formatVersion + 1) }
     try written.close()
 
-    #expect(throws: DeviceCatalog.WrittenByNewerBuild.self) { try root.open(CrosstuneStore.deviceStoreID) }
+    #expect(throws: CrosstuneStore.WrittenByNewerBuild.self) { try root.open(CrosstuneStore.deviceStoreID) }
 
     let file = written.folder.appending(path: "crosstune.sqlite").path(percentEncoded: false)
     let database = try DatabaseQueue(path: file)

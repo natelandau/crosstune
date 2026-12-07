@@ -1,6 +1,7 @@
 import CrosstuneTestSupport
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 
 @testable import CrosstuneStore
@@ -310,7 +311,7 @@ func aRefusedCopiedRecordingIsNotUnsentWork(isRefused: Bool) async throws {
             })
     }
 
-    #expect(try await account.unsentWork() == (isRefused ? nil : .recordings))
+    #expect(account.isKeptByAClear == !isRefused)
     #expect(try await CatalogCopy.hasWorkUnderWay(in: account) == !isRefused)
 }
 
@@ -510,6 +511,70 @@ func aRowTheServerRefusesKeepsTheDeviceCatalog(refusedID: String?) async throws 
 
     #expect(!DeviceCatalog.exists(root: root.url))
     #expect(try await account.read { db in try CopiedRow.fetchCount(db) } == 0)
+}
+
+/// The device catalog's recovered files are the only copy of their audio, so a settled copy
+/// moves them into the account's recovered folder, beside any of the same name, before the
+/// catalog goes.
+@Test(.timeLimit(.minutes(1))) func finishMovesTheRecoveredFilesIntoTheAccount() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    try await DeviceCatalogRows().store(in: device)
+    let deviceScans = device.recoveredFolder.appending(path: "scans", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: deviceScans, withIntermediateDirectories: true)
+    try Data([1]).write(to: device.recoveredFolder.appending(path: "lost.m4a"))
+    try Data([2]).write(to: deviceScans.appending(path: "lost.jpg"))
+    try FileManager.default.createDirectory(at: account.recoveredFolder, withIntermediateDirectories: true)
+    try Data([3]).write(to: account.recoveredFolder.appending(path: "lost.m4a"))
+    try await copyAndPush(device, into: account, answer: applied)
+
+    try await CatalogCopy.finish(device: device, account: account, root: root.url)
+
+    #expect(!DeviceCatalog.exists(root: root.url))
+    let moved = account.recoveredFiles()
+    #expect(moved.count == 3)
+    #expect(Set(try moved.map { try Data(contentsOf: $0.url) }) == [Data([1]), Data([2]), Data([3])])
+    #expect(moved.filter { $0.relativePath.hasPrefix("scans/") }.map(\.fileName) == ["lost.jpg"])
+}
+
+/// The recovered files a finish moves change no row the account's screens watch, so the finish
+/// tells every observer of the account to read again, as the export's counts do.
+@Test(.timeLimit(.minutes(1))) func finishTellsTheAccountsObserversToReadAgain() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    let account = try root.open(accountID)
+    try await DeviceCatalogRows().store(in: device)
+    try FileManager.default.createDirectory(at: device.recoveredFolder, withIntermediateDirectories: true)
+    try Data([1]).write(to: device.recoveredFolder.appending(path: "lost.m4a"))
+    try await copyAndPush(device, into: account, answer: applied)
+    final class Changes: Sendable { let count = Mutex(0) }
+    let changes = Changes()
+    let watching = DatabaseRegionObservation(tracking: Recording.all()).start(
+        in: account.database, onError: { Issue.record($0) }, onChange: { _ in changes.count.withLock { $0 += 1 } })
+    defer { watching.cancel() }
+
+    try await CatalogCopy.finish(device: device, account: account, root: root.url)
+
+    #expect(changes.count.withLock { $0 } > 0)
+}
+
+/// A copy that settled but whose catalog stayed, as when the finish stopped partway, moves the
+/// catalog's recovered files into the account it settled into when it is cleared later.
+@Test func clearingASettledCatalogMovesItsRecoveredFilesIntoTheAccount() async throws {
+    let root = TemporaryRoot()
+    let device = try root.open(CrosstuneStore.deviceStoreID)
+    try FileManager.default.createDirectory(at: device.recoveredFolder, withIntermediateDirectories: true)
+    try Data([1]).write(to: device.recoveredFolder.appending(path: "lost.m4a"))
+    try await device.setMeta(.deviceCatalogBoundUser, to: accountID)
+    try await device.setMeta(.deviceCatalogSettledInto, to: accountID)
+    try device.close()
+
+    #expect(try CrosstuneStore.clearSettledDeviceCatalog(root: root.url) == .cleared)
+
+    #expect(!DeviceCatalog.exists(root: root.url))
+    let accountRecovered = root.url.appending(path: accountID).appending(path: "Recovered")
+    #expect(try CrosstuneStore.recoveredFiles(in: accountRecovered).map(\.fileName) == ["lost.m4a"])
 }
 
 /// Every column that names a row by ID is rewritten when a copied row takes a new ID, or is named

@@ -43,3 +43,16 @@ public let noon = Timestamp(iso: "2026-09-25T12:00:00.000Z")!
 public func later(_ milliseconds: Int64, than time: Timestamp = noon) -> Timestamp {
     Timestamp(milliseconds: time.milliseconds + milliseconds)
 }
+
+extension CrosstuneStore {
+    /// Whether a clear that keeps work the server lacks would keep this store's folder, read from
+    /// the folder as the clear reads it.
+    public var isKeptByAClear: Bool {
+        Self.holdsWorkServerLacks(userID: userID, root: folder.deletingLastPathComponent())
+    }
+
+    /// The IDs of the recordings and scans whose file the server lacks.
+    public func idsServerLacks() async throws -> Set<String> {
+        Set(try await listWorkServerLacks().map(\.id))
+    }
+}
