@@ -9,7 +9,7 @@ path: /help/import
 
 Already keep a list of tunes somewhere? You can add it to Crosstune in one step. Copy the list, paste it in, check it, and add it. It works offline too.
 
-To start, open Settings, then Import and export, and choose Import tunes. If your catalog is empty, the same Import tunes action is on the empty catalog screen.
+To start, open Settings, then Import and Export, and choose Import Tunes. If your catalog is empty, the same Import Tunes action is on the empty catalog screen.
 
 ## What you can paste
 
@@ -49,7 +49,7 @@ Cluck Old Hen (A, cross-tuned)
 
 ## Opening a file
 
-If your list is in a text file, choose Open a file and pick a `.txt` file instead of pasting. Crosstune reads it the same way.
+If your list is in a text file, choose Open a File and pick a `.txt` file instead of pasting. Crosstune reads it the same way.
 
 On a Mac, or on the web with a mouse or trackpad, you can also drop the file on the import sheet.
 
@@ -66,7 +66,7 @@ When the list looks right, choose the Add button, which shows how many tunes it 
 
 ## Importing recordings
 
-Import tunes reads tune titles only. To bring in recordings, such as voice memos or audio files from another app, add them on the Recordings screen. You can add many files at once. The Free plan holds 5 recordings at a time. If only some of the files fit, Crosstune adds those and tells you how many it did not add.
+Import Tunes reads tune titles only. To bring in recordings, such as voice memos or audio files from another app, add them on the Recordings screen. You can add many files at once. The Free plan holds 5 recordings at a time. If only some of the files fit, Crosstune adds those and tells you how many it did not add.
 
 1. Open Recordings.
 2. Choose the Import button at the top of the screen. On the web, it is the Upload button. On an iPhone or iPad, it is the + button.

@@ -88,7 +88,7 @@ def warning_email(
         ),
         (
             f"To save a copy first, export everything at {export_url}.\n"
-            "In the Apple app, it is Settings > Import and export > Export data."
+            "In the Apple app, it is Settings > Import and Export > Export Data."
         ),
         f"Replies to this address are not read. For help, write to\n{SUPPORT_ADDRESS}.",
     ]

@@ -28,12 +28,12 @@ describe('/help/import', () => {
     expect(text).toContain('Unfiled')
   })
 
-  it.each(['Import tunes', 'Open a file'])('names the "%s" control', (name) => {
+  it.each(['Import Tunes', 'Open a File'])('names the "%s" control', (name) => {
     expect(text).toContain(name)
   })
 
   it('says where Import lives', () => {
-    expect(text.replace(/\s+/g, ' ')).toContain('open Settings, then Import and export')
+    expect(text.replace(/\s+/g, ' ')).toContain('open Settings, then Import and Export')
   })
 
   it.each(sentences)('says "%s"', (sentence) => {
