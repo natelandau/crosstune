@@ -20,7 +20,7 @@ struct WidgetKindTests {
         Change(testDescription: "recordings", expected: [.recordings]) {
             $0.recordings = [
                 WidgetRecording(
-                    id: "r1", title: "Kesh", isUnfiled: false, recordedAt: .distantPast, recordedPrecision: .time,
+                    id: "r1", title: "Kesh", recordedAt: .distantPast, recordedPrecision: .time,
                     duration: 60)
             ]
         },

@@ -54,7 +54,7 @@ import Testing
         #expect(part.recordings.map(\.id) == ["r7", "r6", "r5", "r4", "r3"])
     }
 
-    @Test func aRecordingWithNoTuneIsUnfiledAndUsesItsName() async throws {
+    @Test func aRecordingWithNoTuneUsesItsName() async throws {
         let store = try root.open()
         let tune = try await Commands(store: store).createTitleOnly(title: "Drowsy Maggie")
         try await putRecording(store, "filed", tuneID: tune.tuneID, recordedAt: later(60_000))
@@ -62,10 +62,7 @@ import Testing
 
         let part = try await catalogPart(store)
 
-        #expect(
-            part.recordings.map { [$0.title, "\($0.isUnfiled)"] } == [
-                ["Drowsy Maggie", "false"], ["Warm-up", "true"],
-            ])
+        #expect(part.recordings.map(\.title) == ["Drowsy Maggie", "Warm-up"])
     }
 
     @Test func aFiledRecordingWithANameShowsItsNameAsTheRecordingsListDoes() async throws {
@@ -76,7 +73,6 @@ import Testing
         let recording = try #require(try await catalogPart(store).recordings.first)
 
         #expect(recording.title == "At the session")
-        #expect(recording.isUnfiled == false)
     }
 
     /// The widget words a partial date as far as it is known, and an unknown one as the day added.
@@ -155,6 +151,20 @@ import Testing
         #expect(part.lists.map(\.id) == [session, practice])
         #expect(part.lists.first { $0.id == session }?.tunes.map(\.id) == [first.tuneID, second.tuneID])
         #expect(part.lists.first { $0.id == practice }?.tunes.map(\.id) == [second.tuneID, first.tuneID])
+    }
+
+    @Test func aListTuneCarriesItsKeyWithItsFirstMode() async throws {
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let keyed = try await commands.createTitleOnly(title: "The Silver Spear")
+        let unkeyed = try await commands.createTitleOnly(title: "Drowsy Maggie")
+        try await commands.updateTune(keyed.tuneID, patch: TunePatch(key: .value("E"), modes: .value(["dorian"])))
+        _ = try await commands.createListWithTunes(
+            name: "Session", userTuneIDs: [keyed.userTuneID, unkeyed.userTuneID])
+
+        let part = try await catalogPart(store)
+
+        #expect(part.lists.first?.tunes.map(\.key?.shown) == ["E dor", nil])
     }
 
     @Test(arguments: [(UserSettings.defaultTunerA4Hz, false), (442, true)])

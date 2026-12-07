@@ -88,7 +88,6 @@ public enum CurrentWidgetSummary: Equatable, Sendable {
 public struct WidgetRecording: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let title: String
-    public let isUnfiled: Bool
     /// When the music was played, or when the recording was added when that is unknown.
     public let recordedAt: Date
     /// How much of ``recordedAt`` is known. A recording added with no recorded date is `.time`.
@@ -99,12 +98,11 @@ public struct WidgetRecording: Codable, Hashable, Sendable, Identifiable {
     public var plays: Bool
 
     public init(
-        id: String, title: String, isUnfiled: Bool, recordedAt: Date, recordedPrecision: RecordingPrecision,
+        id: String, title: String, recordedAt: Date, recordedPrecision: RecordingPrecision,
         duration: TimeInterval?, plays: Bool = true
     ) {
         self.id = id
         self.title = title
-        self.isUnfiled = isUnfiled
         self.recordedAt = recordedAt
         self.recordedPrecision = recordedPrecision
         self.duration = duration
@@ -116,7 +114,6 @@ public struct WidgetRecording: Codable, Hashable, Sendable, Identifiable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         title = try container.decode(String.self, forKey: .title)
-        isUnfiled = try container.decode(Bool.self, forKey: .isUnfiled)
         recordedAt = try container.decode(Date.self, forKey: .recordedAt)
         recordedPrecision = try container.decode(RecordingPrecision.self, forKey: .recordedPrecision)
         duration = try container.decodeIfPresent(TimeInterval.self, forKey: .duration)
@@ -139,13 +136,29 @@ public struct WidgetList: Codable, Hashable, Sendable, Identifiable {
 public struct WidgetListTune: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let title: String
-    /// A second line the app builds, such as "D · Reel · AEAE".
-    public let detail: String?
+    /// Nil for a tune with no key.
+    public let key: WidgetTuneKey?
 
-    public init(id: String, title: String, detail: String?) {
+    public init(id: String, title: String, key: WidgetTuneKey? = nil) {
         self.id = id
         self.title = title
-        self.detail = detail
+        self.key = key
+    }
+}
+
+/// A tune's key with its first mode, worded by the app as its own key pill shows it.
+public struct WidgetTuneKey: Codable, Hashable, Sendable {
+    /// The key alone, which picks the pill's color.
+    public let key: String
+    /// The key and its abbreviated mode together: `Dm`, `E dor`, `G`.
+    public let shown: String
+    /// What VoiceOver reads, such as "E dorian".
+    public let spoken: String
+
+    public init(key: String, shown: String, spoken: String) {
+        self.key = key
+        self.shown = shown
+        self.spoken = spoken
     }
 }
 

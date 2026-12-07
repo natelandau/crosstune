@@ -94,10 +94,16 @@ public func storedNewTuneStatus(_ row: UserSettings?) -> String {
 /// The reference pitch the tuner uses, or 440 when there is no live row or a stored value is
 /// outside the range.
 public func storedTunerA4Hz(_ row: UserSettings?) -> Int {
-    guard let row, row.deletedAt == nil, Vocabulary.Ranges.UserSettings.tunerA4Hz.contains(row.tunerA4Hz) else {
+    storedTunerA4Hz(hertz: row?.deletedAt == nil ? row?.tunerA4Hz : nil)
+}
+
+/// The stored frequency, or the default for none or one out of range. Use it where a query reads
+/// the column alone.
+public func storedTunerA4Hz(hertz: Int?) -> Int {
+    guard let hertz, Vocabulary.Ranges.UserSettings.tunerA4Hz.contains(hertz) else {
         return UserSettings.defaultTunerA4Hz
     }
-    return row.tunerA4Hz
+    return hertz
 }
 
 /// The new-tune status a write keeps: the stored one even when this build does not know it.

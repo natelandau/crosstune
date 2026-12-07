@@ -38,7 +38,7 @@ struct ListWidgetPageStoreTests {
 
     /// The list of `tuneIDs` playing `tuneID`, or not playing when `tuneID` is nil.
     private static func state(tuneID: String?, tuneIDs: [String] = (0..<30).map { "t\($0)" }) -> ListWidgetState {
-        let tunes = tuneIDs.map { WidgetListTune(id: $0, title: "Tune \($0)", detail: nil) }
+        let tunes = tuneIDs.map { WidgetListTune(id: $0, title: "Tune \($0)") }
         let playback = tuneID.map {
             WidgetListPlayback(
                 listID: "list_1", currentTuneID: $0, isPlaying: true, position: 1, count: tunes.count, nextTuneID: nil)

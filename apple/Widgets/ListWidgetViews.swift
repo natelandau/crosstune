@@ -135,12 +135,8 @@ private struct TuneRow: View {
                     Text(WidgetText.playing)
                         .font(.footnote)
                         .foregroundStyle(Palette.accent)
-                } else if let detail = tune.detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(isCurrent ? Palette.accent : Palette.textSecondary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
+                } else if let key = tune.key {
+                    WidgetKeyPill(key: key)
                 }
             }
             .font(.subheadline)
@@ -155,6 +151,38 @@ private struct TuneRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A tune's key as the app's compact key pill draws it, in the key's own color. The widget
+/// cannot link the app's design module, so it draws the pill from the same colors and matches
+/// the compact chip's sizes in `CrosstuneDesign/Phone/Controls/Chip.swift`.
+private struct WidgetKeyPill: View {
+    let key: WidgetTuneKey
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 22
+
+    var body: some View {
+        let label = Text(key.shown)
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 8)
+            .frame(minHeight: height)
+        Group {
+            if renderingMode == .fullColor {
+                let colors = KeyColor.pillColors(key: key.key, scheme: colorScheme, chosen: false)
+                label
+                    .foregroundStyle(colors?.text.color ?? Palette.textPrimary)
+                    .background(colors?.background.color ?? Palette.neutralFill, in: .capsule)
+            } else {
+                // A tinted or clear home screen draws everything in one color, which would merge the
+                // text into a filled pill, so the pill is an outline there.
+                label.overlay(Capsule().strokeBorder(lineWidth: 1))
+            }
+        }
+        .fixedSize()
+        .accessibilityLabel(key.spoken)
     }
 }
 

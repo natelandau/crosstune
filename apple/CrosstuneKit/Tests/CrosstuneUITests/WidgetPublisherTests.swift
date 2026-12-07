@@ -55,7 +55,7 @@ import Testing
         let leftover = WidgetSummary(
             recordings: [
                 WidgetRecording(
-                    id: "left", title: "Warm-up", isUnfiled: true, recordedAt: noon.date,
+                    id: "left", title: "Warm-up", recordedAt: noon.date,
                     recordedPrecision: .time, duration: 60)
             ],
             lists: [], tunerReferenceLabel: nil,
@@ -229,7 +229,7 @@ import Testing
 
     private static func widgetRecording(_ id: String, plays: Bool = true) -> WidgetRecording {
         WidgetRecording(
-            id: id, title: "Kesh", isUnfiled: false, recordedAt: noon.date, recordedPrecision: .time, duration: 60,
+            id: id, title: "Kesh", recordedAt: noon.date, recordedPrecision: .time, duration: 60,
             plays: plays)
     }
 

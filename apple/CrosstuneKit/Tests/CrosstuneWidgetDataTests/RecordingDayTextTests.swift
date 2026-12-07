@@ -44,16 +44,16 @@ struct WidgetRecordingDetailTests {
     func theDetailShowsTheDayAndAnyKnownLength(duration: TimeInterval?, expected: String) {
         let now = Date(timeIntervalSince1970: 1_795_446_000)
         let recording = WidgetRecording(
-            id: "r1", title: "Kesh", isUnfiled: false, recordedAt: now, recordedPrecision: .time, duration: duration)
+            id: "r1", title: "Kesh", recordedAt: now, recordedPrecision: .time, duration: duration)
         #expect(recording.rowDetail(now: now) == expected)
     }
 
     @Test(arguments: [true, false]) func theAccessibilityTextSaysWhenThePlanHoldsTheRowBack(plays: Bool) {
         let now = Date(timeIntervalSince1970: 1_795_446_000)
         let recording = WidgetRecording(
-            id: "r1", title: "Kesh", isUnfiled: true, recordedAt: now, recordedPrecision: .time, duration: 61,
+            id: "r1", title: "Kesh", recordedAt: now, recordedPrecision: .time, duration: 61,
             plays: plays)
-        let shown = ["Kesh", RecordingLabels.unfiled, recording.rowDetail(now: now)]
+        let shown = ["Kesh", recording.rowDetail(now: now)]
         #expect(
             recording.accessibilityText(now: now)
                 == (plays ? shown : shown + [RecordingLabels.locked]).joined(separator: ", "))
