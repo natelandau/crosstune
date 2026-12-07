@@ -245,21 +245,6 @@ fails there at random.
   rerun leaves the job green. The `Web` job summary and the `E2E`
   `playwright-report` artifact name it. A named test is a bug to fix.
 
-### Web screenshots
-
-- `*.visual.test.tsx` files compare elements with PNG baselines beside
-  them. The baselines come from CI's Playwright image on `linux/amd64`.
-- Run them only with `just web::test-visual`, in Docker. Never run the
-  `visual` project natively: a Mac draws fonts differently, and every
-  image fails.
-- A deliberate design change fails them:
-  1. Make the baselines again with `just web::test-visual --update`.
-  2. Look at the changed images before you commit them. A failed run puts
-     each diff in `web/.vitest/attachments`.
-- `just test` leaves out the `visual` project. Run
-  `just web::test-visual` after any change that can alter what the web
-  draws, a package update included: an icon library can redraw an icon.
-
 ### Swift tests
 
 - Write `#expect(x == false)`, not `#expect(!x)`. Swift Testing 6.4

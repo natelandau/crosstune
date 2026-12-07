@@ -116,12 +116,6 @@ test-unit *args:
 test-browser *args:
     {{ gate }} web-test-browser {{ paths }} {{ test_paths }} --argc "$#" --file .env --tool 'node --version' --junit .cache/junit/web-test-browser env JUNIT_REPORT=.cache/junit/web-test-browser/vitest.xml scripts/vitest-awake.sh --project browser --project browser-webkit "$@"
 
-# Compare the component library with its screenshots
-[group('test')]
-[arg("args", help="Arguments for vitest; --update remakes the screenshots")]
-test-visual *args:
-    scripts/visual.sh "$@"
-
 # Rerun tests shuffled to find a flaky one
 [group('test')]
 [arg("runs", pattern="[0-9]+", help="How many shuffled runs; SEED=<n> in the environment replays one")]

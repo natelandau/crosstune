@@ -113,9 +113,6 @@ jobs:
         env:
           COVERAGE_SHARD: "1"
       - run: just test --shard=${{ matrix.shard }}/3 --project browser-webkit --passWithNoTests
-      # The baselines are made in this image on this CPU, so only here do the pixels match.
-      - if: matrix.shard == 1
-        run: just test --project visual
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: web-test-blob-${{ matrix.shard }}

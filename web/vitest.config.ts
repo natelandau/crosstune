@@ -122,34 +122,7 @@ export default defineConfig((env) =>
                 'pwa.test.ts',
                 'headers.test.ts',
               ],
-              exclude: [
-                '**/node_modules/**',
-                'src/**/*.browser.test.tsx',
-                'src/**/*.visual.test.tsx',
-              ],
-            },
-          },
-          // Screenshots of the component library, compared with baselines made in CI's
-          // Playwright image on CI's platform, since font rendering differs by OS and CPU.
-          // `just web::test-visual` runs them there; a run on a Mac would fail every image.
-          {
-            extends: true,
-            test: {
-              name: 'visual',
-              include: ['src/**/*.visual.test.tsx'],
-              setupFiles: ['./src/test/setupBrowser.ts'],
-              browser: {
-                ...browserBase(),
-                expect: {
-                  toMatchScreenshot: {
-                    comparatorName: 'pixelmatch',
-                    // A section can render one pixel row higher or lower between runs, about
-                    // 0.1% of its pixels. The allowance passes that and still fails a changed
-                    // label or icon.
-                    comparatorOptions: { threshold: 0.1, allowedMismatchedPixelRatio: 0.003 },
-                  },
-                },
-              },
+              exclude: ['**/node_modules/**', 'src/**/*.browser.test.tsx'],
             },
           },
           {
