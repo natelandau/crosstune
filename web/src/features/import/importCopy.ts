@@ -1,23 +1,23 @@
 import { TUNE_LIMITS } from '../../api/vocabulary'
 import { SITE_URL } from '../../auth/links'
-import { countTunes } from '../../text/format'
+import { countTunes, countTunesTitleCase } from '../../text/format'
 import { localIsoDate } from '../../text/localDate'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { STATUS_HEADER } from '../tune/tuneFormCopy'
 import { IMPORT_LIMIT } from './review'
 
-export const IMPORT_TUNES = 'Import tunes'
+export const IMPORT_TUNES = 'Import Tunes'
 
 export const PASTE_LABEL = 'Your tunes'
 export const PASTE_PLACEHOLDER = 'Paste your tunes, one per line'
-export const OPEN_FILE = 'Open a file…'
+export const OPEN_FILE = 'Open a File…'
 export const TEXT_FILES_ONLY = 'Crosstune can open .txt files only.'
 
 export const IMPORT_STATUS_LABEL = STATUS_HEADER
 export const IMPORT_GENRE_LABEL = DETAIL_LABELS.genre
-export const IMPORT_LIST_LABEL = 'Add these to a list'
-export const NO_IMPORT_LIST = "Don't add"
-export const NEW_IMPORT_LIST = 'New list'
+export const IMPORT_LIST_LABEL = 'Add These to a List'
+export const NO_IMPORT_LIST = "Don't Add"
+export const NEW_IMPORT_LIST = 'New List'
 
 export const ALREADY_IN_CATALOG = 'Already in your catalog'
 export const SHORTENED_NOTE = `Shortened to ${TUNE_LIMITS.title} characters`
@@ -33,7 +33,7 @@ export function includeLabel(title: string): string {
 }
 
 export function addTunesLabel(n: number): string {
-  return `Add ${countTunes(n)}`
+  return `Add ${countTunesTitleCase(n)}`
 }
 
 export function addedTunesToast(n: number): string {

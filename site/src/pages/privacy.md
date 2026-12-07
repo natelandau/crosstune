@@ -17,8 +17,8 @@ This policy covers this site (crosstune.app), the web app (my.crosstune.app), an
 
 - Your catalog is private to you. No other user can see it.
 - We use your data to run Crosstune for you. There are no ads, we do not sell your data, and we do not use it to train AI models.
-- The apps send usage analytics to PostHog, never your content. You can turn this off with Share usage data. In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), it starts off. It also starts off when the app cannot tell which country you are in.
-- The apps send crash and error reports to Sentry whether or not Share usage data is on. They carry no content you made and no account ID. Error reports from our server carry your account's internal ID.
+- The apps send usage analytics to PostHog, never your content. You can turn this off with Share Usage Data. In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), it starts off. It also starts off when the app cannot tell which country you are in.
+- The apps send crash and error reports to Sentry whether or not Share Usage Data is on. They carry no content you made and no account ID. Error reports from our server carry your account's internal ID.
 - You can export everything you made and delete your account from Settings at any time.
 
 ## Who is responsible for your data
@@ -89,7 +89,7 @@ The law in some places, such as the European Union and the United Kingdom, asks 
 - To keep Crosstune secure and working: logs, error reports, fraud and abuse prevention. This is in our legitimate interest in running a reliable and safe service, and we keep it to what that needs.
 - To contact you about your account: sign-in codes, warnings before we delete stored files, and changes to these terms or this policy. This performs our agreement with you.
 - To count how many people use Crosstune, and how many use it actively, in each country, from the country we keep with your account. This is in our legitimate interest in knowing where Crosstune is used, and it never leaves our servers.
-- To understand how Crosstune is used and improve it: usage analytics. In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), we rely on your consent, which you give by turning on Share usage data and can withdraw by turning it off. Elsewhere, we rely on our legitimate interest in improving Crosstune, and you can object at any time by turning off Share usage data.
+- To understand how Crosstune is used and improve it: usage analytics. In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), we rely on your consent, which you give by turning on Share Usage Data and can withdraw by turning it off. Elsewhere, we rely on our legitimate interest in improving Crosstune, and you can object at any time by turning off Share Usage Data.
 - To meet legal obligations, such as answering lawful requests and keeping tax records.
 
 Your email address is required to create an account. Everything else in your catalog is up to you. We do not make decisions about you by automated means that have legal or similarly significant effects.
@@ -105,7 +105,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 - Fastmail receives email sent to support@crosstune.app.
 - Resend sends our emails about your account and your Premium subscription: purchase confirmations, yearly renewal reminders, refund confirmations, notices of significant changes to these terms or this policy, and the warnings before Crosstune deletes the recordings and scans of an account that is not on Premium and has not synced for a year. It receives your email address and the content of those emails.
 - Sentry receives error reports from the API and the web app, and how long some requests to the API take. Error reports from the API carry your account's internal ID, so that we can count the accounts an error affects. Reports and timings can name a site that our server contacted, such as the site of a link you pasted, but not the page. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
-- The iPhone, iPad, and Mac apps also send Sentry crash reports, app freezes, and errors the app could not recover from. They carry the app version and build, basic details about your device, such as its model and operating system version, the last screens you visited, and error details. Web addresses in them are shortened so nothing after the ? is kept. They carry no account ID, email address, IP address, screenshots, or content you made. Sentry gives each install a random ID that is not linked to your account. The apps send these reports whether or not Share usage data is on.
+- The iPhone, iPad, and Mac apps also send Sentry crash reports, app freezes, and errors the app could not recover from. They carry the app version and build, basic details about your device, such as its model and operating system version, the last screens you visited, and error details. Web addresses in them are shortened so nothing after the ? is kept. They carry no account ID, email address, IP address, screenshots, or content you made. Sentry gives each install a random ID that is not linked to your account. The apps send these reports whether or not Share Usage Data is on.
 - PostHog Cloud, in the United States, receives usage analytics from this site, the web app, and the iPhone, iPad, and Mac apps. See Usage analytics below.
 - RevenueCat keeps the record of your Premium subscription from Apple and Link. It holds your Crosstune account ID, or a random customer ID if you use the app without an account, what you bought, and when it renews or ends. Its code in the apps also sends it basic device and store details.
 
@@ -119,7 +119,7 @@ These companies receive data as independent companies under their own privacy po
 
 When you use these features, the service you use receives what that feature needs:
 
-- Find recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
+- Find Recordings sends your search text from our server to Apple Music, TIDAL, or the Internet Archive. Our server's address is sent, not yours. For other services, the app opens that service's own search page with your search text, and the service sees your device as any visitor.
 - When you paste a link in the web app, our server fetches the page to read its title, and the site sees our server, not you. In the iPhone, iPad, and Mac apps, your device fetches the page, and the site sees your device's address. If the app finds no title, our server fetches the page later, after the link syncs.
 - When you save audio from a Slippery-Hill link, our server downloads the file from Slippery-Hill into your storage.
 - When a link plays in the app, the player comes from that service, such as YouTube, Spotify, Apple Music, TIDAL, SoundCloud, Bandcamp, or the Internet Archive. It loads from your device, and that service can see your IP address and set its own cookies under its own privacy policy. YouTube players use YouTube's API Services, so [Google's privacy policy](https://policies.google.com/privacy) applies to them.
@@ -158,7 +158,7 @@ you make one. If you lose the device and have no backup, you lose them.
 
 Without an account, the app sends this data off the device:
 
-- Find recordings sends your search text to our server, with a random ID
+- Find Recordings sends your search text to our server, with a random ID
   that the app makes when you first use it. Our server uses the ID only to
   limit how many searches one device can make. The ID is not linked to
   you, and our server does not store it.
@@ -195,16 +195,16 @@ The web app and the apps link this data to your account. In the iPhone, iPad, an
 
 The apps do not record your screen or your sessions.
 
-In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), Share usage data is off until you turn it on, and the app sends nothing to PostHog until then. While the app cannot tell which country you are in, such as when it first opens without a connection, Share usage data also stays off and the app sends nothing. Everywhere else, Share usage data is on when you first use the app. To turn this off, turn off Share usage data in the app: Settings > About on the web, iPhone, and iPad, Settings > General on Mac. While it is off, the app stops collecting usage data. Data collected just before you turned it off can still upload.
+In the European Union and the rest of the European Economic Area (Iceland, Liechtenstein, and Norway), Share Usage Data is off until you turn it on, and the app sends nothing to PostHog until then. While the app cannot tell which country you are in, such as when it first opens without a connection, Share Usage Data also stays off and the app sends nothing. Everywhere else, Share Usage Data is on when you first use the app. To turn this off, turn off Share Usage Data in the app: Settings > About on the web, iPhone, and iPad, Settings > General on Mac. While it is off, the app stops collecting usage data. Data collected just before you turned it off can still upload.
 
-When you delete your account, we ask PostHog to delete the analytics data linked to your account. We ask again over the following week to catch data sent just before the deletion. PostHog deletes events in a weekly batch. If Share usage data is on, the app then reports that an account was deleted, without anything that links the report to you.
+When you delete your account, we ask PostHog to delete the analytics data linked to your account. We ask again over the following week to catch data sent just before the deletion. PostHog deletes events in a weekly batch. If Share Usage Data is on, the app then reports that an account was deleted, without anything that links the report to you.
 
 ## Cookies and device storage
 
 This site sets no cookies. The web app uses:
 
 - Clerk's cookies, which keep you signed in. They are needed for the app to work.
-- Your browser's storage for your offline catalog, your preferences, and, while Share usage data is on, PostHog's state.
+- Your browser's storage for your offline catalog, your preferences, and, while Share Usage Data is on, PostHog's state.
 - Stripe's cookies during checkout, which help prevent fraud.
 - Cookies or storage set by a music service's player while it plays.
 
@@ -261,7 +261,7 @@ Wherever you live, you can:
 - See and get a copy of your data. Export in Settings gives you your tunes, lists, recordings, and scans. For anything else, such as your activity history, email us.
 - Correct your data, in the app or by asking us.
 - Delete your data, in the app or by asking us.
-- Object to or limit how we use your data, and withdraw consent you gave, such as with Share usage data.
+- Object to or limit how we use your data, and withdraw consent you gave, such as with Share Usage Data.
 
 Email [support@crosstune.app](mailto:support@crosstune.app) with your request from the email address on your account, so we know it is you. We answer within one month. If we refuse a request, we explain why, and you can ask us to reconsider by replying.
 
@@ -271,7 +271,7 @@ If you live in the European Union or the United Kingdom, you can also complain t
 
 Crosstune is not for children under 13, and we do not knowingly collect data from them. If you are a parent and believe your child under 13 has an account, email us and we will delete it.
 
-Users from 13 to 17 need a parent or guardian to agree to our terms. A parent or guardian can ask us to see or delete their teen's data, or turn off Share usage data in their teen's app.
+Users from 13 to 17 need a parent or guardian to agree to our terms. A parent or guardian can ask us to see or delete their teen's data, or turn off Share Usage Data in their teen's app.
 
 ## Where your data is processed
 

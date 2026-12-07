@@ -8,11 +8,11 @@ import SwiftUI
 /// Bringing tunes in and taking them out, each group with its help above its row. Import reads
 /// only the local store; export needs a connection only for files this device does not hold.
 struct ImportExportSections: View {
-    nonisolated static let title = "Import and export"
+    nonisolated static let title = "Import and Export"
     nonisolated static let importHeader = "Import"
     nonisolated static let importHelp =
         "Add many tunes at once. You will get a chance to review before Crosstune adds them."
-    nonisolated static let moreInfo = "More info"
+    nonisolated static let moreInfo = "More Info"
     nonisolated static let exportHeader = "Export"
     nonisolated static let exportHelp =
         "Save your tunes, recordings, and scans to your device in a single zip file."
@@ -20,7 +20,7 @@ struct ImportExportSections: View {
     nonisolated static let importMac = "\(importHeader)…"
     nonisolated static let exportMac = "\(exportHeader)…"
 
-    /// The import help with "More info" linking to the public help page, as one run of text so
+    /// The import help with "More Info" linking to the public help page, as one run of text so
     /// the link follows the sentence.
     nonisolated static var importHelpText: AttributedString {
         var link = AttributedString(moreInfo)

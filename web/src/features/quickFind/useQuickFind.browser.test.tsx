@@ -46,14 +46,14 @@ describe('useQuickFind', () => {
 
   it('opens a second step in place, and hands a choice over', async () => {
     const title = { id: 'title', label: 'Title', run: vi.fn() }
-    const sort = { id: 'sort', label: 'Sort by', step: { title: 'Sort by', choices: [title] } }
+    const sort = { id: 'sort', label: 'Sort By', step: { title: 'Sort By', choices: [title] } }
     const { result, onChoose } = setup([sort], true)
     act(() => result.current.setQuery('sort'))
-    await expect.poll(() => titlesIn(result.current.sections)).toEqual(['Sort by'])
+    await expect.poll(() => titlesIn(result.current.sections)).toEqual(['Sort By'])
 
     act(() => result.current.run(result.current.sections[0]!.items[0]!))
     expect(result.current.query).toBe('')
-    expect(result.current.step).toBe('Sort by')
+    expect(result.current.step).toBe('Sort By')
     expect(titlesIn(result.current.sections)).toEqual(['Title'])
     expect(onChoose).not.toHaveBeenCalled()
 
@@ -64,33 +64,33 @@ describe('useQuickFind', () => {
   it('steps back out of a second step to the query it left', async () => {
     const sort = {
       id: 'sort',
-      label: 'Sort by',
-      step: { title: 'Sort by', choices: [{ id: 'title', label: 'Title', run: vi.fn() }] },
+      label: 'Sort By',
+      step: { title: 'Sort By', choices: [{ id: 'title', label: 'Title', run: vi.fn() }] },
     }
     const { result } = setup([sort], true)
     act(() => result.current.setQuery('sort'))
     act(() => result.current.run(result.current.sections[0]!.items[0]!))
     act(() => result.current.setQuery('ti'))
-    expect(result.current.step).toBe('Sort by')
+    expect(result.current.step).toBe('Sort By')
 
     act(() => result.current.leaveStep())
     expect(result.current.step).toBeNull()
     expect(result.current.query).toBe('sort')
-    expect(titlesIn(result.current.sections)).toEqual(['Sort by'])
+    expect(titlesIn(result.current.sections)).toEqual(['Sort By'])
   })
 
   it('starts empty, on the first step, each time it opens', async () => {
     const sort = {
       id: 'sort',
-      label: 'Sort by',
-      step: { title: 'Sort by', choices: [{ id: 'title', label: 'Title', run: vi.fn() }] },
+      label: 'Sort By',
+      step: { title: 'Sort By', choices: [{ id: 'title', label: 'Title', run: vi.fn() }] },
     }
     const { result, rerender } = setup([sort], true)
     await expect.poll(() => result.current.ready).toBe(true)
     act(() => result.current.setQuery('sort'))
     act(() => result.current.run(result.current.sections[0]!.items[0]!))
     act(() => result.current.setQuery('ti'))
-    expect(result.current.step).toBe('Sort by')
+    expect(result.current.step).toBe('Sort By')
 
     rerender({ open: false })
     rerender({ open: true })

@@ -55,7 +55,7 @@ public struct AccountView: View {
 /// guard that keeps unsent changes from being deleted with the catalog.
 public struct AccountSections: View {
     nonisolated public static let title = "Account"
-    public static let signOut = "Sign out"
+    public static let signOut = "Sign Out"
     public static let offlineFooter = "Signing out and deleting your account need a connection."
     public static let updateRequiredFooter =
         "Signing out and deleting your account need the latest version of Crosstune."
@@ -287,7 +287,7 @@ public struct AccountSections: View {
 /// The Account group with no account: where the tunes are kept, and the two ways to an account.
 struct DeviceAccountSection: View {
     nonisolated static let notSignedIn = "Not signed in"
-    nonisolated static let createAccount = "Create a free account"
+    nonisolated static let createAccount = "Create a Free Account"
     nonisolated static let alreadyHaveAccount = SignInCopy.alreadyHaveAccount
 
     /// Under "Not signed in", naming `device`.

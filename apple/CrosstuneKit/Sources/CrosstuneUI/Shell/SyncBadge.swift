@@ -3,7 +3,7 @@ import CrosstuneDesign
 import CrosstuneSync
 import SwiftUI
 
-/// The sync state, shown only when it needs attention: `Update required`, `Offline`, `Sign in
+/// The sync state, shown only when it needs attention: `Update Required`, `Offline`, `Sign in
 /// again`, or `Sync failed`, as a chip in the state's tone, which a press acts on when it takes
 /// an action. A clean or running sync says nothing; Settings holds the full state.
 public struct SyncBadge: View {

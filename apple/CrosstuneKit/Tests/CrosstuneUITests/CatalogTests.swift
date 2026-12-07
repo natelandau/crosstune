@@ -267,7 +267,7 @@ struct CatalogFilteringTests {
     }
 
     @Test func labelsATuningFacetAndCountsArchivedTunes() {
-        #expect(CatalogFacet.tuning("tenor_banjo").label == "Tenor banjo tuning")
+        #expect(CatalogFacet.tuning("tenor_banjo").label == "Tenor Banjo Tuning")
         #expect(CatalogFilterSheet.archivedFooter(1) == "1 archived tune")
         #expect(CatalogFilterSheet.archivedFooter(3) == "3 archived tunes")
     }
@@ -563,7 +563,7 @@ struct SearchIntentTests {
         let outcome = SearchOutcome(
             entries: entries, visible: [entry("s1")], query: "soldier's joy", archivedShown: false)
         #expect(outcome == .create(title: "soldier's joy", another: true, hidden: nil))
-        #expect(outcome.addTypedTitleLabel == "Add another \"soldier's joy\"")
+        #expect(outcome.addTypedTitleLabel == "Add Another \"soldier's joy\"")
         #expect(
             SearchOutcome(entries: entries, visible: [entry("s2")], query: "cluckin hen", archivedShown: false)
                 == .create(title: "cluckin hen", another: true, hidden: nil))
@@ -758,7 +758,7 @@ struct SearchIntentTests {
         #expect(model.results?.visible.map(\.tune.title) == ["Ashokan Farewell", "Elzic's Farewell"])
         #expect(model.results?.outcome == .create(title: "FAREW\u{C9}LL", another: false, hidden: nil))
         model.query = "ashokan farewell"
-        #expect(model.results?.outcome.addTypedTitleLabel == "Add another \"ashokan farewell\"")
+        #expect(model.results?.outcome.addTypedTitleLabel == "Add Another \"ashokan farewell\"")
         model.query = ""
         #expect(model.results?.visible.map(\.tune.id) == all)
 

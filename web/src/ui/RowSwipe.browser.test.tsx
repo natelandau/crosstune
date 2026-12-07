@@ -848,7 +848,7 @@ it("runs a row's action on pointer though its last touch swipe was never reporte
 it('shows a disabled swipe action off with its reason, and never runs it', async () => {
   const onAction = vi.fn()
   const off: RowAction[] = [
-    { id: 'delete', label: 'Delete', icon: Trash2, disabled: 'Not now', onAction },
+    { id: 'delete', label: 'Delete', icon: Trash2, disabled: 'Not Now', onAction },
   ]
   renderWithProviders(
     <RowList label="Tunes">
@@ -858,7 +858,7 @@ it('shows a disabled swipe action off with its reason, and never runs it', async
   )
   const button = page.getByRole('button', { name: 'Delete' })
   await expect.element(button).toHaveAttribute('aria-disabled', 'true')
-  await expect.element(button).toHaveAccessibleDescription('Not now')
+  await expect.element(button).toHaveAccessibleDescription('Not Now')
   ;(button.element() as HTMLElement).click()
   expect(onAction).not.toHaveBeenCalled()
 })

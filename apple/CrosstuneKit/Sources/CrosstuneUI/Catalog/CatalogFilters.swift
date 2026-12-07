@@ -346,9 +346,14 @@ public enum CatalogSearch {
         return tunes(total)
     }
 
-    /// "1 tune" or "3 tunes": the one wording for a number of tunes.
+    /// "1 tune" or "3 tunes": a number of tunes in running text, such as a message or a row.
     public static func tunes(_ count: Int) -> String {
         ListLabels.tunes(count)
+    }
+
+    /// "1 Tune" or "3 Tunes": a number of tunes inside a control label.
+    public static func tunesTitleCase(_ count: Int) -> String {
+        ListLabels.tunesTitleCase(count)
     }
 }
 

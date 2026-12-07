@@ -1,11 +1,11 @@
 import type { TuneStatus } from '../../api/vocabulary'
 import { STATUS_LABELS } from '../../constants'
 import { ARCHIVE, UNARCHIVE } from '../tune/archiveLabels'
-import { countTunes } from '../../text/format'
+import { countTunes, countTunesTitleCase } from '../../text/format'
 
-export const SELECT_ALL = 'Select all'
-export const DESELECT_ALL = 'Deselect all'
-export const SET_STATUS = 'Set status'
+export const SELECT_ALL = 'Select All'
+export const DESELECT_ALL = 'Deselect All'
+export const SET_STATUS = 'Set Status'
 /** The row menu item that opens selection with that row selected. */
 export const SELECT = 'Select'
 export const EDIT_SELECTED = 'Edit'
@@ -17,18 +17,18 @@ export const SAVE_EDIT = 'Save'
 export const YES = 'Yes'
 export const NO = 'No'
 
-export const selectedTitle = (n: number) => `${n} selected`
-export const editTunesTitle = (n: number) => `Edit ${countTunes(n)}`
+export const selectedTitle = (n: number) => `${n} Selected`
+export const editTunesTitle = (n: number) => `Edit ${countTunesTitleCase(n)}`
 
 export const setStatusLabel = (n: number, status: TuneStatus) =>
   `Set ${countTunes(n)} to ${STATUS_LABELS[status]}`
 
 /** The More-menu item that archives (or, when `archive` is false, restores) `n` tunes. */
 export const archiveLabel = (n: number, archive: boolean) =>
-  `${archive ? ARCHIVE : UNARCHIVE} ${countTunes(n)}`
+  `${archive ? ARCHIVE : UNARCHIVE} ${countTunesTitleCase(n)}`
 
-export const removeFromListLabel = (n: number) => `Remove ${n} from list`
-export const deleteTunesLabel = (n: number) => `Delete ${countTunes(n)}`
+export const removeFromListLabel = (n: number) => `Remove ${n} from List`
+export const deleteTunesLabel = (n: number) => `Delete ${countTunesTitleCase(n)}`
 
 export const archivedToast = (n: number, archive: boolean) =>
   `${archive ? ARCHIVE : UNARCHIVE}d ${countTunes(n)}`

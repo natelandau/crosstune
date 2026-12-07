@@ -366,7 +366,7 @@ it.each(['field', 'chevron'] as const)(
     await row('Cluck').click()
     await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
     const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
-    const field = sheet.getByRole('combobox', { name: /Violin tuning/ })
+    const field = sheet.getByRole('combobox', { name: /Violin Tuning/ })
     const pressed =
       start === 'field' ? field : sheet.getByRole('button', { name: /^Show suggestions Violin/ })
     const option = page.getByRole('option', { name: 'Cross A (AEAE)', exact: true })

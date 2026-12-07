@@ -15,7 +15,7 @@ public enum UpdatePromptText {
     public static let message =
         "This version can't sync anymore. Your changes are saved on this device and will sync after you update."
     public static let update = "Update"
-    public static let notNow = "Not now"
+    public static let notNow = "Not Now"
 
     /// The App Store page for the app with Apple ID `id`, or nil without one. The Mac opens it in
     /// the App Store app, which a web link would leave to the browser.

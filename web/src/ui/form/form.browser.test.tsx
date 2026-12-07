@@ -110,14 +110,14 @@ it.each(['touch', 'pointer'] as const)(
     renderWithProviders(
       <div style={{ width: 320 }}>
         <Switch
-          label="Download all recordings to this device"
+          label="Download All Recordings to This Device"
           isSelected={false}
           onChange={() => {}}
         />
       </div>,
       { density },
     )
-    const toggle = page.getByRole('switch', { name: 'Download all recordings to this device' })
+    const toggle = page.getByRole('switch', { name: 'Download All Recordings to This Device' })
     await expect.element(toggle).toBeInTheDocument()
     const row = toggle.element().closest('label')!
     const track = row.querySelector(':scope > span[aria-hidden]')!
@@ -135,14 +135,14 @@ it.each(['touch', 'pointer'] as const)(
     renderWithProviders(
       <div style={{ width: 200 }}>
         <Switch
-          label="Download all recordings to this device"
+          label="Download All Recordings to This Device"
           isSelected={false}
           onChange={() => {}}
         />
       </div>,
       { density },
     )
-    const label = page.getByText('Download all recordings to this device')
+    const label = page.getByText('Download All Recordings to This Device')
     await expect.element(label).toBeVisible()
     const row = label.element().closest('label')!
     const lines = () => {
@@ -587,14 +587,14 @@ it.each(['touch', 'pointer'] as const)(
   'heads a group in a %s sheet one level under its title',
   async (density) => {
     renderWithProviders(
-      <Sheet isOpen onOpenChange={() => {}} title="Edit tune">
+      <Sheet isOpen onOpenChange={() => {}} title="Edit Tune">
         <Group header="Details">
           <Switch label="Crooked" isSelected={false} onChange={() => {}} />
         </Group>
       </Sheet>,
       { density },
     )
-    await expect.element(page.getByRole('heading', { name: 'Edit tune', level: 2 })).toBeVisible()
+    await expect.element(page.getByRole('heading', { name: 'Edit Tune', level: 2 })).toBeVisible()
     await expect.element(page.getByRole('heading', { name: 'Details', level: 3 })).toBeVisible()
   },
 )

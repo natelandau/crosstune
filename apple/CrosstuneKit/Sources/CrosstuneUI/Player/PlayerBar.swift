@@ -6,7 +6,7 @@ import SwiftUI
 /// item shows its player in full and a sideways swipe skips through a playing list. A recording
 /// leads with its play and pause control. The Mac docks its own bar, ``PlayerDockBar``.
 public struct PlayerBar: View {
-    public static let close = "Close player"
+    public static let close = "Close Player"
     /// The bar's name for the tap that shows the player in full.
     public static let show = "Show player"
 

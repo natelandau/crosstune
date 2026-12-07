@@ -8,10 +8,10 @@ import SwiftUI
 /// Every tune in the catalog: searched, filtered, and opened from here, and where a new tune
 /// starts. Reads its ``CatalogModel`` from the environment.
 public struct CatalogScreen: View {
-    public static let searchPrompt = "Search tunes"
-    public static let addTune = "Add tune"
+    public static let searchPrompt = "Search Tunes"
+    public static let addTune = "Add Tune"
     /// The Mac's empty catalog's first button, in place of Add tune there alone.
-    public static let addFirstTune = "Add your first tune"
+    public static let addFirstTune = "Add Your First Tune"
     public static let noTunesTitle = "No tunes yet"
     public static let noTunesHint = "Add the first tune you know, or import a list you already keep."
     nonisolated public static let nothingMatches = "Nothing matches"

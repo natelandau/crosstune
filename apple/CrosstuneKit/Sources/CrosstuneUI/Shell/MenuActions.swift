@@ -56,17 +56,17 @@ enum ShellActionID: Hashable {
 
 /// The names of the app's menu commands.
 public enum MenuCommand {
-    public static let newTune = "New tune…"
+    public static let newTune = "New Tune…"
     public static let newList = SidebarItem.newList
-    public static let syncNow = "Sync now"
+    public static let syncNow = "Sync Now"
     public static let find = "Find"
     /// The menu of player commands, named as in Music.
     public static let controls = "Controls"
-    public static let goToRecording = "Go to recording"
+    public static let goToRecording = "Go to Recording"
     /// The View menu's choice of how the screen on show is sorted.
     public static let sortBy = "Sort By"
     /// The View menu's way into the showing column's selection.
-    public static let selectTunes = "Select tunes"
+    public static let selectTunes = "Select Tunes"
     public static let selectRecordings = RecordingsListText.selectRecordings
     public static let skipBack = RecordingPlayerText.skipBack(AudioPlayer.skipInterval)
     public static let skipForward = RecordingPlayerText.skipForward(AudioPlayer.skipInterval)

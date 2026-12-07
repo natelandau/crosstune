@@ -47,7 +47,7 @@ const recordings: RecordingView[] = [
 ]
 
 const commands: QuickFindCommand[] = [
-  { id: 'newTune', label: 'New tune', run: () => {} },
+  { id: 'newTune', label: 'New Tune', run: () => {} },
   { id: 'goLists', label: 'Go to Lists', run: () => {} },
 ]
 
@@ -65,7 +65,7 @@ describe('rankResults', () => {
   it('gives commands only for an empty query', () => {
     const { sections } = rank('  ')
     expect(sections.map((one) => one.id)).toEqual(['commands'])
-    expect(titles(sections[0]!.items)).toEqual(['New tune', 'Go to Lists'])
+    expect(titles(sections[0]!.items)).toEqual(['New Tune', 'Go to Lists'])
   })
 
   it('marks an archived tune', () => {

@@ -454,7 +454,7 @@ import Testing
     }
 
     @Test func theCopyCountsTunesAndDatesTheListName() {
-        #expect(ImportCopy.addTunes(1) == "Add 1 tune")
+        #expect(ImportCopy.addTunes(1) == "Add 1 Tune")
         #expect(ImportCopy.addedTunes(3) == "Added 3 tunes")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

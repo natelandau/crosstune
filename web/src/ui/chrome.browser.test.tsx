@@ -13,7 +13,7 @@ import { Menu, type MenuTriggerProps } from './Menu'
 import { Sheet } from './Sheet'
 import { ToastProvider, UNDO, useToast } from './Toast'
 import { FILTERS } from './filterCopy'
-import { A_TO_Z, SORT, SORT_BY, Z_TO_A } from './sortCopy'
+import { A_TO_Z, SORT, SORT_CONTROL_LEAD, Z_TO_A } from './sortCopy'
 
 // A real click in an earlier test leaves the pointer where a toast later appears, and a toast
 // under the pointer holds open by design.
@@ -153,7 +153,7 @@ it('keeps a toast visible, clickable, and exposed above an open sheet', async ()
   function Over() {
     const { show } = useToast()
     return (
-      <Sheet isOpen onOpenChange={() => {}} title="Edit tune">
+      <Sheet isOpen onOpenChange={() => {}} title="Edit Tune">
         <button onClick={() => show('Archived 3 tunes', undo)}>Archive</button>
       </Sheet>
     )
@@ -276,13 +276,13 @@ it('names the sort with its direction in words', async () => {
       sort={{
         label: 'Title',
         ascending: true,
-        spoken: `${SORT_BY} Title, ${A_TO_Z}`,
+        spoken: `${SORT_CONTROL_LEAD} Title, ${A_TO_Z}`,
         menu: (trigger) => trigger,
       }}
     />,
   )
   await expect
-    .element(page.getByRole('button', { name: `${SORT_BY} Title, ${A_TO_Z}` }))
+    .element(page.getByRole('button', { name: `${SORT_CONTROL_LEAD} Title, ${A_TO_Z}` }))
     .toBeVisible()
   await expect.element(page.getByText('11 of 84 tunes')).toBeVisible()
 })
@@ -310,13 +310,13 @@ it('opens the sort menu from the sort button', async () => {
       sort={{
         label: 'Title',
         ascending: false,
-        spoken: `${SORT_BY} Title, ${Z_TO_A}`,
+        spoken: `${SORT_CONTROL_LEAD} Title, ${Z_TO_A}`,
         // Wrapped in a component of the caller's, as a screen's own sort menu would be.
         menu: (trigger) => <SortMenu trigger={trigger} />,
       }}
     />,
   )
-  await userEvent.click(page.getByRole('button', { name: `${SORT_BY} Title, ${Z_TO_A}` }))
+  await userEvent.click(page.getByRole('button', { name: `${SORT_CONTROL_LEAD} Title, ${Z_TO_A}` }))
   await expect.element(page.getByRole('menuitem', { name: 'Title' })).toBeVisible()
 })
 
@@ -326,12 +326,12 @@ it('centers an empty state with its hint and action', async () => {
       icon={Inbox}
       title="No tunes yet"
       hint="Add one to get started."
-      action={<button>Add tune</button>}
+      action={<button>Add Tune</button>}
     />,
   )
   await expect.element(page.getByRole('heading', { name: 'No tunes yet', level: 2 })).toBeVisible()
   await expect.element(page.getByText('Add one to get started.')).toBeVisible()
-  await expect.element(page.getByRole('button', { name: 'Add tune' })).toBeVisible()
+  await expect.element(page.getByRole('button', { name: 'Add Tune' })).toBeVisible()
 })
 
 it('heads an empty state at the level asked for', async () => {

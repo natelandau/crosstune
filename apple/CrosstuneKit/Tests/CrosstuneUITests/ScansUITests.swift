@@ -129,14 +129,14 @@ private func jpeg(width: Int, height: Int) -> Data {
 
     @Test func numbersScansFromOne() {
         #expect(ScanCopy.scan(0) == "Scan 1")
-        #expect(ScanCopy.moveScan(0) == "Move scan 1")
-        #expect(ScanCopy.deleteScan(0) == "Delete scan 1")
+        #expect(ScanCopy.moveScan(0) == "Move Scan 1")
+        #expect(ScanCopy.deleteScan(0) == "Delete Scan 1")
     }
 
     @Test func numberedAndCountedCopy() {
         #expect(ScanCopy.scanCount(index: 1, total: 3) == "2 of 3")
         #expect(ScanCopy.openScan(0) == "Open scan 1")
-        #expect(ScanCopy.deleteScan(2) == "Delete scan 3")
+        #expect(ScanCopy.deleteScan(2) == "Delete Scan 3")
         #expect(ScanCopy.scansNotAdded(1) == "1 scan was not added. \(ScanCopy.limitNote)")
         #expect(ScanCopy.scansNotAdded(3) == "3 scans were not added. \(ScanCopy.limitNote)")
         #expect(ScanCopy.unreadable(["a.heic"]) == "\"a.heic\" is not an image Crosstune can read.")

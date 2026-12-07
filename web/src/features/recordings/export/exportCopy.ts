@@ -2,7 +2,7 @@ import type { ExportBlock } from './readiness'
 
 export const SHARE = 'Share'
 
-export const TRY_AGAIN = 'Try again'
+export const TRY_AGAIN = 'Try Again'
 
 export const EXPORT_BLOCK_REASONS: Record<ExportBlock, string> = {
   capturing: 'Recording in progress',

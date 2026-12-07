@@ -3,7 +3,7 @@
  * It starts unchecked, and checking it renames the action and rewrites the message.
  */
 export interface ConfirmOption {
-  /** The checkbox's label: Also delete its 3 recordings. */
+  /** The checkbox's label: Also Delete Its 3 Recordings. */
   label: string
   /** The confirming button's label while the option is checked. */
   selectedAction: string

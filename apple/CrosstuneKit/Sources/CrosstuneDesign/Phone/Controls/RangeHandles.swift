@@ -754,7 +754,7 @@ private struct HandleMark: View {
         }
         .frame(height: 128)
         .background(Palette.surface)
-        Button(loopID == nil ? "New loop" : "Delete loop") { loopID = loopID == nil ? 1 : nil }
+        Button(loopID == nil ? "New Loop" : "Delete Loop") { loopID = loopID == nil ? 1 : nil }
     }
     .padding()
 }

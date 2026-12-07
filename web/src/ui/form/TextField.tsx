@@ -9,7 +9,7 @@ const BOX = `t-body placeholder:text-secondary min-w-0 bg-transparent ${NO_ZOOM}
 
 /**
  * A text field. A labeled one is a field row, the label leading and the text trailing, empty
- * as "Not set". A standalone one, under a header or as the form's lead field, fills its card
+ * as "Not Set". A standalone one, under a header or as the form's lead field, fills its card
  * and names what goes in it with its placeholder.
  */
 export function TextField({

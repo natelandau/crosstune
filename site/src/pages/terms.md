@@ -116,7 +116,7 @@ If a renewal payment fails, you keep Premium while Apple or Link tries the payme
 You can cancel at any time, where you bought the subscription:
 
 - For the App Store, cancel in the subscription settings of your Apple Account.
-- For the web, cancel with Manage subscription in the web app, at [link.com](https://link.com), or from the link in your Link receipt email.
+- For the web, cancel with Manage Subscription in the web app, at [link.com](https://link.com), or from the link in your Link receipt email.
 
 After you cancel, you keep Premium until the end of the period that you paid for, and you are not charged again. Cancel an App Store subscription before you delete your Crosstune account, because deleting the account does not cancel it. Deleting your Crosstune account cancels a web subscription at once.
 
@@ -135,7 +135,7 @@ Nothing in these terms limits a refund that the law gives you.
 
 If you buy Premium on the web, you can withdraw from the purchase within 14 days of your first payment, without giving a reason, and we refund that payment in full. Your subscription ends at once. This full refund is available once for each account. It is more than the law requires, and it does not limit any right the law gives you, such as the right of users in the EU and the UK to withdraw within 14 days.
 
-To withdraw, use Withdraw for a full refund on the Plan page of the web app, or email [support@crosstune.app](mailto:support@crosstune.app) from your account's address saying that you withdraw from your Premium purchase. We confirm by email. App Store purchases are withdrawn or refunded through Apple.
+To withdraw, use Withdraw for a Full Refund on the Plan page of the web app, or email [support@crosstune.app](mailto:support@crosstune.app) from your account's address saying that you withdraw from your Premium purchase. We confirm by email. App Store purchases are withdrawn or refunded through Apple.
 
 ### When Premium ends
 

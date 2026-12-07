@@ -172,7 +172,7 @@ private struct DoneCheck: View {
 
 #Preview("Async buttons") {
     HStack {
-        AsyncButton("Sync now", action: { try await Task.sleep(for: .seconds(2)) }) { _ in }
+        AsyncButton("Sync Now", action: { try await Task.sleep(for: .seconds(2)) }) { _ in }
             .buttonStyle(.tinted)
         AsyncButton("Save", action: { try await Task.sleep(for: .milliseconds(150)) }) { _ in }
             .buttonStyle(.filled)

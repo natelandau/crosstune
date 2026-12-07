@@ -56,7 +56,7 @@ public enum WalkthroughCopy {
     static let typeChip = "Type"
 
     static let skip = "Skip"
-    static let signIn = "Sign in"
+    static let signIn = "Sign In"
     static let continueLabel = "Continue"
     static let back = "Back"
     static let alsoIn = "Also in Crosstune"

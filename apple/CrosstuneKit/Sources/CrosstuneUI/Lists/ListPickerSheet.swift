@@ -8,7 +8,7 @@ import SwiftUI
 /// Reads the store from the environment.
 public struct ListPickerSheet: View {
     /// The tune screen's fixed title.
-    public static let tuneTitle = "Add to a list"
+    public static let tuneTitle = "Add to a List"
     public static let newListItem = SidebarItem.newList
     public static let newListNameLabel = "New list name"
     public static let cancel = TuneFormSheet.cancel

@@ -2,8 +2,8 @@ import type { SortOptions } from '../../ui/sortTypes'
 import { isDateSort, RECORDING_SORTS, type RecordingSort } from './arrangeRecordings'
 
 export const SORT_LABELS: Record<RecordingSort, string> = {
-  added: 'Date added',
-  recorded: 'Date recorded',
+  added: 'Date Added',
+  recorded: 'Date Recorded',
   title: 'Title',
   tune: 'Tune',
 }

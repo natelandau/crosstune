@@ -10,7 +10,7 @@ import SwiftUI
 /// grid as its own pill, so a key is never hidden and never silently dropped. The field is
 /// optional: pressing the chosen key clears it.
 struct KeyChooser: View {
-    nonisolated static let moreKeys = "More keys…"
+    nonisolated static let moreKeys = "More Keys…"
     nonisolated static let unknownKey = "Unknown key"
 
     @Binding var key: String

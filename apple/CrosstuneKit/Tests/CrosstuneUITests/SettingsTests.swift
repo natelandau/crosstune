@@ -113,9 +113,9 @@ struct TextSizeStepperTests {
 
 struct SettingsTextTests {
     @Test func namesInstrumentsInVocabularyOrderOrNotSet() {
-        #expect(SettingsModel.summary(["violin", "five_string_banjo"]) == "Violin, 5-string banjo")
-        #expect(SettingsModel.summary(["retired_banjo"]) == "Not set")
-        #expect(SettingsModel.summary([]) == "Not set")
+        #expect(SettingsModel.summary(["violin", "five_string_banjo"]) == "Violin, 5-String Banjo")
+        #expect(SettingsModel.summary(["retired_banjo"]) == "Not Set")
+        #expect(SettingsModel.summary([]) == "Not Set")
     }
 
     @Test func countsSearchedServicesOrNone() {
@@ -180,7 +180,7 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
         let root = TemporaryRoot()
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let model = try await loadedModel(store)
-        #expect(instrumentSummary(model) == "Violin, 5-string banjo")
+        #expect(instrumentSummary(model) == "Violin, 5-String Banjo")
         #expect(model.searchProvidersSummary == "5 of 8")
         #expect(model.plays("violin"))
         #expect(model.plays("guitar") == false)
@@ -194,7 +194,7 @@ private func instrumentSummary(_ model: SettingsModel) -> String {
         let root = TemporaryRoot()
         let store = try root.open()
         let model = try await loadedModel(store)
-        #expect(instrumentSummary(model) == "Not set")
+        #expect(instrumentSummary(model) == "Not Set")
         #expect(model.audioQuality == "highest")
         #expect(model.storage == nil)
     }

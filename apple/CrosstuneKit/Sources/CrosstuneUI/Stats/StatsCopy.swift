@@ -21,13 +21,13 @@ public enum StatsCopy {
     nonisolated public static let recordingsLabel = "Recordings"
     nonisolated public static let linksLabel = "Links"
 
-    nonisolated public static let tunesAddedLabel = "Tunes added"
+    nonisolated public static let tunesAddedLabel = "Tunes Added"
     /// The period that covers every year with data.
-    nonisolated public static let allTime = "All time"
+    nonisolated public static let allTime = "All Time"
     /// Opens a breakdown past its first rows.
-    nonisolated public static let showAll = "Show all"
+    nonisolated public static let showAll = "Show All"
     /// Closes an opened breakdown back to its first rows.
-    nonisolated public static let showLess = "Show less"
+    nonisolated public static let showLess = "Show Less"
     /// The scope line of the cards that describe today's catalog in every period.
     nonisolated public static let today = "Today"
     nonisolated public static let mostPlayedLine = "Time playing your recordings of each tune"
@@ -185,8 +185,8 @@ public enum StatsCopy {
 
     // MARK: - Period, measures, and Over time
 
-    nonisolated public static let tunesLearnedLabel = "Tunes learned"
-    nonisolated public static let timePlayingLabel = "Time playing recordings"
+    nonisolated public static let tunesLearnedLabel = "Tunes Learned"
+    nonisolated public static let timePlayingLabel = "Time Playing Recordings"
     nonisolated public static let firstYear = "First year"
     /// The header label above the current year.
     nonisolated public static let currentYearRange = "January 1 to today"
@@ -195,8 +195,8 @@ public enum StatsCopy {
     /// The time-playing tile's value for a period that ends before tracking started.
     nonisolated public static let notRecordedValue = "–"
     /// Names the year arrows for assistive technology and the pointer's tooltip.
-    nonisolated public static let previousYear = "Previous year"
-    nonisolated public static let nextYear = "Next year"
+    nonisolated public static let previousYear = "Previous Year"
+    nonisolated public static let nextYear = "Next Year"
 
     nonisolated public static func measureLabel(_ measure: StatsMeasure) -> String {
         switch measure {
@@ -232,7 +232,7 @@ public enum StatsCopy {
         }
     }
 
-    /// The period's name as the header shows it, large: `2026`, or `All time`.
+    /// The period's name as the header shows it, large: `2026`, or `All Time`.
     nonisolated public static func periodName(_ period: Period) -> String {
         switch period {
         case .allTime: allTime

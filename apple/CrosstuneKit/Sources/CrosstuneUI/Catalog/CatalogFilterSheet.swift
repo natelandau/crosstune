@@ -9,7 +9,7 @@ struct CatalogFilterSheet: View {
     static let reset = "Reset"
     static let done = "Done"
     nonisolated static let any = "Any"
-    nonisolated static let showArchived = "Show archived"
+    nonisolated static let showArchived = "Show Archived"
     nonisolated static let missing = "Missing"
     static let status = "Status"
 

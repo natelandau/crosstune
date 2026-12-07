@@ -1,11 +1,11 @@
 import type { HiddenMatch, SearchOutcome } from './searchIntent'
 
-export const ADD_TUNE = 'Add tune'
+export const ADD_TUNE = 'Add Tune'
 export const NO_TUNES_HINT = 'Add the first tune you know, or import a list you already keep.'
 export const NO_TUNES_TITLE = 'No tunes yet'
 export const NOTHING_MATCHES = 'Nothing matches'
-export const SEARCH_TUNES = 'Search tunes'
-export const SHOW_ARCHIVED = 'Show archived'
+export const SEARCH_TUNES = 'Search Tunes'
+export const SHOW_ARCHIVED = 'Show Archived'
 /** The link that opens a hidden exact match. */
 export const OPEN = 'Open'
 
@@ -13,7 +13,7 @@ type CreateOutcome = Extract<SearchOutcome, { kind: 'create' }>
 
 /** The add row's label, which reads as a second tune when the title is already taken. */
 export function addTypedTitleLabel(outcome: CreateOutcome): string {
-  return outcome.another ? `Add another "${outcome.title}"` : `Add "${outcome.title}"`
+  return outcome.another ? `Add Another "${outcome.title}"` : `Add "${outcome.title}"`
 }
 
 /** Names the exact match that search found but a filter or the archived setting hides. */
@@ -50,4 +50,4 @@ export function catalogEmpty(
 /** The name of the catalog's list of tune rows. */
 export const TUNE_LIST = 'Tunes'
 
-export const SELECT_TUNES = 'Select tunes'
+export const SELECT_TUNES = 'Select Tunes'

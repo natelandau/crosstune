@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Every list, on iPhone. iPad and Mac show them in the sidebar instead.
 public struct ListsScreen: View {
-    public static let addList = "Add list"
+    public static let addList = "Add List"
     public static let noListsTitle = "No lists yet"
     public static let noListsHint = "A list is an ordered set of tunes, like a setlist."
 

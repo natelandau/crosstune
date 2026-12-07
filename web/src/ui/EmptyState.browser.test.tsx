@@ -16,7 +16,7 @@ import { FirstRunContext } from './firstRunSignal'
 
 const TITLE = 'No tunes yet'
 const HINT = 'Add one to start.'
-const ACTION = 'Add tune'
+const ACTION = 'Add Tune'
 
 function Empty() {
   return (

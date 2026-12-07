@@ -103,7 +103,7 @@ async def test_a_new_stripe_and_a_new_apple_grant_each_get_one_confirmation(
     app = by_key[notice_key("confirmation", "sub_app", None)]
     assert web.to == app.to == EMAIL
     assert "each month" in web.text
-    assert "Withdraw for a full refund" in web.text
+    assert "Withdraw for a Full Refund" in web.text
     assert "each year" in app.text
     assert "Apple Account" in app.text
     assert await _notices(verify_session) == [
@@ -128,7 +128,7 @@ async def test_a_returning_web_subscriber_is_not_offered_the_withdrawal_again(
     assert sent == 1
     ((message, _key),) = mailer.sent
     assert "each month" in message.text
-    assert "Withdraw for a full refund" not in message.text
+    assert "Withdraw for a Full Refund" not in message.text
     assert "refund" not in message.text.lower()
 
 

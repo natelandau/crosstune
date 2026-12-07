@@ -71,10 +71,14 @@ Decide any case the rules below do not name.
 
 ## Words
 
-- Sentence case. Proper nouns keep capitals.
+- Control labels and titles use title case, in the style of Apple's
+  style guide (Add to List, Play List from Tune). Break from it when
+  title case would be wrong, such as a full sentence or question
+  (Delete your account?) or words another company owns (Sign up with
+  Apple).
 - Button: bare imperative verb (Edit, Save, Delete). Object only when the
-  target is ambiguous (Add tune, Add to list).
-- Acts on several items: carry the count ("Archive 3 tunes").
+  target is ambiguous (Add Tune, Add to List).
+- Acts on several items: carry the count ("Archive 3 Tunes").
 - Title inside a message: straight double quotes, `Delete "Soldier's Joy"?`
 - Help text: one or two sentences, with a period. Label: no period.
 - Example placeholder: lowercase, ends in an ellipsis character
@@ -167,7 +171,7 @@ Decide any case the rules below do not name.
 ## Lists
 
 - A search field's placeholder says what it searches, such as
-  `Search tunes`.
+  `Search Tunes`.
 - Every list can be filtered by every property its items have. The
   filter sheet holds all of them. The filter row above the list offers
   shortcuts to the same filters.

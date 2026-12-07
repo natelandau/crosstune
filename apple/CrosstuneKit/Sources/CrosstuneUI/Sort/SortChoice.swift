@@ -40,8 +40,8 @@ public struct SortChoice<Sort: SortKind>: Equatable, Sendable, RawRepresentable 
 
 public enum SortText {
     public static let sort = "Sort"
-    public static let newestFirst = "Newest first"
-    public static let oldestFirst = "Oldest first"
+    public static let newestFirst = "Newest First"
+    public static let oldestFirst = "Oldest First"
     public static let aToZ = "A to Z"
     public static let zToA = "Z to A"
 

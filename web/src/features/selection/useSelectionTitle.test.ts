@@ -10,14 +10,14 @@ const title = (count: number, total: number) =>
 describe('useSelectionTitle', () => {
   it('counts what is selected and names the tunes aloud', () => {
     expect(title(3, 5)).toEqual({
-      title: '3 selected',
+      title: '3 Selected',
       spoken: '3 tunes selected',
       selectAllLabel: SELECT_ALL,
     })
     expect(title(1, 5).spoken).toBe('1 tune selected')
   })
 
-  it('offers Deselect all once everything is selected', () => {
+  it('offers Deselect All once everything is selected', () => {
     expect(title(5, 5).selectAllLabel).toBe(DESELECT_ALL)
   })
 

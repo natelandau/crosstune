@@ -6,4 +6,4 @@ export const PRACTICE = 'Practice'
 export const LINKED_TUNE_LABEL = 'Linked Tune'
 
 /** The Tune editor's way to unfile the recording. */
-export const REMOVE_FROM_TUNE = 'Remove from tune'
+export const REMOVE_FROM_TUNE = 'Remove from Tune'

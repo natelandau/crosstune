@@ -7,8 +7,8 @@ import SwiftUI
 /// The words of the choice a person makes on signing in when this device and the account both
 /// hold tunes, recordings, or scans. `device` is the device's own name, such as iPhone.
 public enum AddDeviceTunesText {
-    public static let addThem = "Add them to my account"
-    public static let cancelSignIn = "Cancel sign-in"
+    public static let addThem = "Add Them to My Account"
+    public static let cancelSignIn = "Cancel Sign-In"
     public static let deleteBody = "They are not in your account and cannot be brought back."
     public static let delete = "Delete"
 
@@ -31,7 +31,7 @@ public enum AddDeviceTunesText {
     }
 
     nonisolated public static func deleteFromDevice(device: String) -> String {
-        "Delete them from this \(device)"
+        "Delete Them from This \(device)"
     }
 
     /// What Delete does, naming only the kinds the device holds.

@@ -215,7 +215,7 @@ function EditingRow() {
           actions={[{ id: 'edit', label: 'Edit', icon: Pencil, onAction: () => setEditing(true) }]}
         />
       </RowList>
-      <Sheet isOpen={editing} onOpenChange={setEditing} title="Edit tune">
+      <Sheet isOpen={editing} onOpenChange={setEditing} title="Edit Tune">
         <p>Body</p>
       </Sheet>
     </>
@@ -237,7 +237,7 @@ it('returns focus to the row after a sheet opened from its long-press menu', asy
   const row = page.getByRole('row', { name: /Cotton Eyed Joe/ })
   await longPress(row)
   await page.getByRole('menuitem', { name: 'Edit' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Edit tune' })
+  const sheet = page.getByRole('dialog', { name: 'Edit Tune' })
   await expect.element(sheet).toBeVisible()
   await sheet.getByRole('button', { name: CANCEL }).click()
   await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
@@ -545,7 +545,7 @@ it('waits a beat before washing a pressed touch row, so a scroll never flashes i
 
 it('shows a disabled action off with its reason, and never runs it', async () => {
   const onAction = vi.fn()
-  const off = [{ id: 'delete', label: 'Delete', icon: Trash2, disabled: 'Not now', onAction }]
+  const off = [{ id: 'delete', label: 'Delete', icon: Trash2, disabled: 'Not Now', onAction }]
   renderWithProviders(
     <RowList label="Tunes">
       <Row id="1" textValue="Arkansas Traveler" title="Arkansas Traveler" actions={off} />
@@ -554,13 +554,13 @@ it('shows a disabled action off with its reason, and never runs it', async () =>
   )
   const button = page.getByRole('button', { name: 'Delete' })
   await expect.element(button).toHaveAttribute('aria-disabled', 'true')
-  await expect.element(button).toHaveAccessibleDescription('Not now')
+  await expect.element(button).toHaveAccessibleDescription('Not Now')
   ;(button.element() as HTMLElement).click()
 
   await page.getByRole('row', { name: /Arkansas Traveler/ }).click({ button: 'right' })
   const item = page.getByRole('menuitem', { name: /Delete/ })
   await expect.element(item).toHaveAttribute('aria-disabled', 'true')
-  await expect.element(item).toHaveTextContent('Not now')
+  await expect.element(item).toHaveTextContent('Not Now')
   expect(onAction).not.toHaveBeenCalled()
 })
 

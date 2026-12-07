@@ -47,7 +47,7 @@ struct TuningDisplayTests {
         #expect(tuningDisplay(tunings, instrument: "mandolin", withInstrument: true) == "Mandolin: Cross A (AEAE)")
         #expect(
             tuningDisplay(tunings, instrument: "five_string_banjo", withInstrument: true)
-                == "5-string banjo: Open G (gDGBD), capo 2")
+                == "5-String Banjo: Open G (gDGBD), capo 2")
         #expect(tuningDisplay(tunings, instrument: "hardanger", withInstrument: true) == "hardanger: AEAE")
     }
 }

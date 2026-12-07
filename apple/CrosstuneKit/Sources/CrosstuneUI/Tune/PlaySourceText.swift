@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Words for pinning the recording or link a tune plays first in lists.
 public enum PlaySourceText {
-    public static let playFirstInLists = "Play first in lists"
-    public static let dontPlayFirst = "Don't play first"
+    public static let playFirstInLists = "Play First in Lists"
+    public static let dontPlayFirst = "Don't Play First"
     public static let playsFirst = "Plays first in lists"
 }
 

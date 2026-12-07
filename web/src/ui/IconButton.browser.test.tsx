@@ -78,18 +78,18 @@ it('keeps an aria-disabled toggle as it is when pressed', async () => {
 })
 
 it('shows a tooltip on pointer only', async () => {
-  const { unmount } = renderWithProviders(<IconButton icon={Plus} label="Add tune" />, {
+  const { unmount } = renderWithProviders(<IconButton icon={Plus} label="Add Tune" />, {
     density: 'pointer',
   })
-  const button = page.getByRole('button', { name: 'Add tune' })
+  const button = page.getByRole('button', { name: 'Add Tune' })
   // React Aria opens a hover tooltip only once it has seen a pointer press.
   await userEvent.click(button)
   await userEvent.unhover(button)
   await userEvent.hover(button)
-  await expect.element(page.getByRole('tooltip')).toHaveTextContent('Add tune')
+  await expect.element(page.getByRole('tooltip')).toHaveTextContent('Add Tune')
   unmount()
-  renderWithProviders(<IconButton icon={Plus} label="Add tune" />, { density: 'touch' })
-  const touch = page.getByRole('button', { name: 'Add tune' })
+  renderWithProviders(<IconButton icon={Plus} label="Add Tune" />, { density: 'touch' })
+  const touch = page.getByRole('button', { name: 'Add Tune' })
   await userEvent.click(touch)
   await userEvent.unhover(touch)
   await userEvent.hover(touch)
@@ -97,23 +97,23 @@ it('shows a tooltip on pointer only', async () => {
 })
 
 it('keeps its focus when the density changes', async () => {
-  renderWithProviders(<IconButton icon={Plus} label="Add tune" />, { density: 'pointer' })
-  const button = page.getByRole('button', { name: 'Add tune' })
+  renderWithProviders(<IconButton icon={Plus} label="Add Tune" />, { density: 'pointer' })
+  const button = page.getByRole('button', { name: 'Add Tune' })
   await userEvent.keyboard('{Tab}')
   await expect.element(button).toHaveFocus()
   const before = button.element()
-  const pointerHeight = box('Add tune').height
+  const pointerHeight = box('Add Tune').height
   document.documentElement.dataset.density = 'touch'
-  await expect.poll(() => box('Add tune').height).not.toBe(pointerHeight)
+  await expect.poll(() => box('Add Tune').height).not.toBe(pointerHeight)
   expect(before.isConnected).toBe(true)
   await expect.element(button).toHaveFocus()
 })
 
 it('reaches 44 in both directions on touch', async () => {
-  renderWithProviders(<IconButton icon={Plus} label="Add tune" size="compact" />, {
+  renderWithProviders(<IconButton icon={Plus} label="Add Tune" size="compact" />, {
     density: 'touch',
   })
-  const button = page.getByRole('button', { name: 'Add tune' })
+  const button = page.getByRole('button', { name: 'Add Tune' })
   await expect.element(button).toBeVisible()
   const area = () => getComputedStyle(button.element(), '::after')
   await expect.poll(() => parseFloat(area().height)).toBeGreaterThanOrEqual(44)
@@ -122,8 +122,8 @@ it('reaches 44 in both directions on touch', async () => {
 
 it('ignores a press while aria-disabled and keeps focus', async () => {
   const onPress = vi.fn()
-  renderWithProviders(<IconButton icon={Plus} label="Add tune" aria-disabled onPress={onPress} />)
-  const button = page.getByRole('button', { name: 'Add tune' })
+  renderWithProviders(<IconButton icon={Plus} label="Add Tune" aria-disabled onPress={onPress} />)
+  const button = page.getByRole('button', { name: 'Add Tune' })
   await userEvent.keyboard('{Tab}')
   await expect.element(button).toHaveFocus()
   await userEvent.keyboard('{Enter}')
@@ -138,11 +138,11 @@ it('shows the working state and announces it beside the button', async () => {
     renderWithProviders(
       <IconButton
         icon={Plus}
-        label="Add tune"
+        label="Add Tune"
         onPress={() => new Promise((resolve) => setTimeout(resolve, WORK_MS))}
       />,
     )
-    const button = page.getByRole('button', { name: 'Add tune' })
+    const button = page.getByRole('button', { name: 'Add Tune' })
     await elementStill(button).toBeVisible()
     const region = () => button.element().nextElementSibling!
     expect(region().getAttribute('aria-live')).toBe('polite')
@@ -163,11 +163,11 @@ it('marks itself busy while its work runs past the delay', async () => {
     renderWithProviders(
       <IconButton
         icon={Plus}
-        label="Add tune"
+        label="Add Tune"
         onPress={() => new Promise((resolve) => setTimeout(resolve, WORK_MS))}
       />,
     )
-    const button = page.getByRole('button', { name: 'Add tune' })
+    const button = page.getByRole('button', { name: 'Add Tune' })
     await elementStill(button).toBeVisible()
     ;(button.element() as HTMLElement).click()
     await vi.advanceTimersByTimeAsync(WORKING_DELAY_MS)

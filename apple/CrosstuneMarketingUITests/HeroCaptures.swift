@@ -31,7 +31,7 @@ final class HeroCaptures: CaptureTestCase {
         // which ends at 8.5 s; past it, the loop starts where the B part does.
         let deadline = Date().addingTimeInterval(10)
         while seconds(waveform) < 9 && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
-        timeline.tap(shown(app.buttons["New loop"]))
+        timeline.tap(shown(app.buttons["New Loop"]))
         let created = seconds(waveform)
 
         // The opening zoom fits the 30 s recording to the waveform's width; the end goes 2.5 s later.
@@ -104,16 +104,16 @@ extension CaptureTestCase {
 
     /// Opens the attributes card's More details, which holds the Crooked row.
     func showCrooked(_ app: XCUIApplication) {
-        shown(app.buttons["More details"]).tap()
+        shown(app.buttons["More Details"]).tap()
         shown(button(app, startingWith: "Crooked"))
     }
 
     /// Opens the attributes card's More details where the card folds them away, so the Learned
     /// group shows. The column layout shows it already.
     func showLearned(_ app: XCUIApplication) {
-        let more = app.buttons["More details"]
+        let more = app.buttons["More Details"]
         if more.exists { more.tap() }
-        shown(button(app, startingWith: "Learned from"))
+        shown(button(app, startingWith: "Learned From"))
     }
 
     /// Opens a recording's page from its row in the Recordings list.

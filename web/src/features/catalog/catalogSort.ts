@@ -77,9 +77,9 @@ export function lastPlayedByTune(
 
 export const CATALOG_SORT_LABELS: Record<CatalogSort, string> = {
   title: 'Title',
-  added: 'Date added',
-  modified: 'Date modified',
-  played: 'Last played',
+  added: 'Date Added',
+  modified: 'Date Modified',
+  played: 'Last Played',
 }
 
 export const CATALOG_SORT_OPTIONS: SortOptions<CatalogSort> = {

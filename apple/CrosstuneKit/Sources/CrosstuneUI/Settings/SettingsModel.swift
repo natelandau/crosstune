@@ -85,7 +85,7 @@ public final class SettingsModel {
     nonisolated public static let instruments = "Instruments"
     /// The help above the instruments setting, wherever it is asked.
     nonisolated public static let instrumentsHelp = "Tunes show a tuning for each instrument chosen here."
-    nonisolated public static let musicServices = "Music services"
+    nonisolated public static let musicServices = "Music Services"
     /// The help above the music services setting, wherever it is asked.
     nonisolated public static let musicServicesHelp =
         "Select which music services are included when searching for recordings of tunes."
@@ -104,10 +104,10 @@ public final class SettingsModel {
     nonisolated public static let channelsTitle = "Channels"
     nonisolated public static let channelsHelp =
         "Stereo needs a stereo microphone or interface, and makes files twice the size."
-    nonisolated public static let keepOffline = "Download all recordings to this device"
+    nonisolated public static let keepOffline = "Download All Recordings to This Device"
     nonisolated public static let keepOfflineHelp =
         "Your recordings are always saved to your account and show up on every device you sign in on. A recording is kept on this device once you play it here. Turn this on to download every recording ahead of time, so all of them play even with no signal."
-    nonisolated public static let removeDownloads = "Remove downloaded audio"
+    nonisolated public static let removeDownloads = "Remove Downloaded Audio"
     nonisolated public static let removeDownloadsHelp =
         "Frees up space on this device. Your recordings stay in your account and download again when you play them. Anything not yet saved to your account is kept."
     #if os(macOS)
@@ -123,7 +123,7 @@ public final class SettingsModel {
     nonisolated public static let lastSynced = "Last synced"
     nonisolated public static let justNow = "Just now"
     nonisolated static let justNowInSentence = "just now"
-    nonisolated public static let syncNow = "Sync now"
+    nonisolated public static let syncNow = "Sync Now"
     nonisolated public static let oneRejected = "1 change was rejected by the server and is only on this device."
     nonisolated public static let storage = "Storage"
     nonisolated public static let storageUsed = "Storage used"
@@ -199,7 +199,7 @@ public final class SettingsModel {
         pendingInstruments[instrument]?.value ?? stored.value?.instruments.contains(instrument) ?? false
     }
 
-    /// The instruments played, by label in vocabulary order, or "Not set".
+    /// The instruments played, by label in vocabulary order, or "Not Set".
     nonisolated static func summary(_ instruments: [String]) -> String {
         let labels = instruments.compactMap { Vocabulary.instrumentLabels[$0] }
         return labels.isEmpty ? TuneFieldLabels.notSet : labels.joined(separator: ", ")

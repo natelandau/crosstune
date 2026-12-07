@@ -1,4 +1,4 @@
-export const NEW_RECORDING = 'New recording'
+export const NEW_RECORDING = 'New Recording'
 export const DISCARD_TITLE = 'Discard this recording?'
 export const NOT_RECORDING = 'Not recording'
 export const STARTING_MICROPHONE = 'Starting the microphone'

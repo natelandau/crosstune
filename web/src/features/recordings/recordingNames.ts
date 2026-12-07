@@ -7,7 +7,7 @@ import { CLOSE_PLAYER, PAUSE } from '../player/transportCopy'
 
 export const PLAY = 'Play'
 export const DOWNLOAD = 'Download'
-export const GO_TO_TUNE = 'Go to tune'
+export const GO_TO_TUNE = 'Go to Tune'
 
 export function playName(title: string): string {
   return `${PLAY} ${title}`

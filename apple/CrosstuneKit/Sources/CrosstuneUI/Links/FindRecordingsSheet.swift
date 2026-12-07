@@ -11,7 +11,7 @@ import SwiftUI
 /// the service's own search page for any other. Shown over whatever screen asked. Reads the store,
 /// the sync engine, and the player from the environment.
 public struct FindRecordingsSheet: View {
-    nonisolated public static let title = "Find recordings"
+    nonisolated public static let title = "Find Recordings"
     public static let searchFor = "Search for"
     public static let play = "Play"
     public static let link = "Link"

@@ -35,7 +35,7 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { DONE } from '../../ui/confirmCopy'
 import { FILTERS, filtersLabel, removeFilterLabel, RESET } from '../../ui/filterCopy'
-import { SORT_BY } from '../../ui/sortCopy'
+import { SORT_CONTROL_LEAD } from '../../ui/sortCopy'
 import { destination } from '../../layout/destinations'
 import { CHOOSE_FROM_RECORDING, NO_TUNE_SELECTED } from '../../layout/DetailEmpty'
 import { renderApp } from '../../test/renderApp'
@@ -287,7 +287,7 @@ it('heads Unfiled, then each tune under the Tune sort, as plain section headings
   const { router } = await show()
   await expect.poll(groupHeadings).toEqual([UNFILED_HEADER, FILED_HEADER])
   await column()
-    .getByRole('button', { name: new RegExp(`^${SORT_BY} `) })
+    .getByRole('button', { name: new RegExp(`^${SORT_CONTROL_LEAD} `) })
     .click()
   await page.getByRole('menuitemradio', { name: new RegExp(SORT_LABELS.tune) }).click()
   await expect.poll(groupHeadings).toEqual([UNFILED_HEADER, 'Cluck Old Hen', "Soldier's Joy"])

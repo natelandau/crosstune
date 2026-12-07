@@ -14,12 +14,12 @@ if TYPE_CHECKING:
 TERMS_URL = "https://crosstune.app/terms"
 PRIVACY_URL = "https://crosstune.app/privacy"
 
-# The web labels are `Manage subscription` and `Withdraw for a full refund`.
-STRIPE_CANCEL_PATH = "Manage subscription on the Plan page at {web_origin}"
+# The web labels are `Manage Subscription` and `Withdraw for a Full Refund`.
+STRIPE_CANCEL_PATH = "Manage Subscription on the Plan page at {web_origin}"
 APPLE_CANCEL_PATH = "Subscriptions in your Apple Account settings"
 WITHDRAWAL_LINE = (
     "You can withdraw within 14 days of your first payment for a full refund, "
-    "with Withdraw for a full refund on the Plan page."
+    "with Withdraw for a Full Refund on the Plan page."
 )
 
 

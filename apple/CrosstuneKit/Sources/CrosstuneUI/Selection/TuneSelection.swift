@@ -6,9 +6,6 @@ import SwiftUI
 public struct TuneSelection: Equatable, Sendable {
     public static let selectAll = "Select All"
     public static let deselectAll = "Deselect All"
-    /// The Mac selection bar's words, in the app's sentence case.
-    public static let selectAllItem = "Select all"
-    public static let deselectAllItem = "Deselect all"
     public static let done = "Done"
     /// The Mac selection bar's one menu of bulk actions.
     public static let actions = "Actions"
@@ -28,9 +25,9 @@ public struct TuneSelection: Equatable, Sendable {
         CatalogSearch.tunes(count)
     }
 
-    /// The Mac column title while selecting: "3 selected".
+    /// The Mac column title while selecting: "3 Selected".
     public static func selectedTitle(_ count: Int) -> String {
-        "\(count) selected"
+        "\(count) Selected"
     }
 
     /// Turns the mode on, with `row` selected when it is entered from one.

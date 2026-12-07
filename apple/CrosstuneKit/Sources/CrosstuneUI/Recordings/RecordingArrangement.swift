@@ -13,8 +13,8 @@ public enum RecordingSort: String, SortKind {
 
     public var label: String {
         switch self {
-        case .added: "Date added"
-        case .recorded: "Date recorded"
+        case .added: "Date Added"
+        case .recorded: "Date Recorded"
         case .title: "Title"
         case .tune: "Tune"
         }
@@ -43,11 +43,11 @@ public enum FiledRecordings: Equatable, Sendable {
 }
 
 public enum RecordingsListText {
-    public static let search = "Search recordings"
+    public static let search = "Search Recordings"
     public static let filed = "Filed"
     public static let unfiled = RecordingLabels.unfiled
     public static let nothingMatches = CatalogScreen.nothingMatches
-    public static let goToTune = "Go to tune"
+    public static let goToTune = "Go to Tune"
     /// The filter sheet's one section, and its first two choices.
     public static let source = "Source"
     public static let all = "All"
@@ -63,11 +63,11 @@ public enum RecordingsListText {
 
     // MARK: Selection
 
-    public static let linkToTune = "Link to tune"
+    public static let linkToTune = "Link to Tune"
     /// The action VoiceOver reads before each tune picker row: "Link to Kitchen Girl, …".
     public static let linkTo = "Link to"
     /// The View menu's way into the recordings' selection.
-    public static let selectRecordings = "Select recordings"
+    public static let selectRecordings = "Select Recordings"
     nonisolated public static let deleteSyncedNoteMany = "They are removed from every device."
     nonisolated public static let deleteUnsyncedNoteMany = "Some have not been uploaded, so this cannot be undone."
 
@@ -81,14 +81,14 @@ public enum RecordingsListText {
         "Linked \(recordings(count)) to \(tune)"
     }
 
-    /// The Mac Actions menu's delete: "Delete 3 recordings".
+    /// The Mac Actions menu's delete: "Delete 3 Recordings".
     nonisolated public static func delete(_ count: Int) -> String {
-        "Delete \(recordings(count))"
+        "Delete \(count == 1 ? "1 Recording" : "\(count) Recordings")"
     }
 
     /// The bulk delete question: "Delete 3 recordings?".
     nonisolated public static func deleteTitle(_ count: Int) -> String {
-        "\(delete(count))?"
+        "Delete \(recordings(count))?"
     }
 
     /// How many selected recordings a delete keeps, since a piece split from each still plays

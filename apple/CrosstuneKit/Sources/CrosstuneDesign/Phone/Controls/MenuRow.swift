@@ -54,7 +54,7 @@ package struct MenuRow<Items: View>: View {
 #Preview("Menu row") {
     @Previewable @State var meter = "4/4"
     Form {
-        MenuRow("Time signature", value: meter) {
+        MenuRow("Time Signature", value: meter) {
             ForEach(["2/4", "3/4", "4/4", "6/8"], id: \.self) { choice in
                 Toggle(
                     choice,

@@ -1,5 +1,5 @@
-export const PASTE_LINK = 'Paste link'
-export const ADD_LINK = 'Add link'
+export const PASTE_LINK = 'Paste Link'
+export const ADD_LINK = 'Add Link'
 /** The link field's header and accessible name. */
 export const LINK_FIELD = 'Link'
 export const LINK_PLACEHOLDER = 'Paste a YouTube, Spotify, or other link'

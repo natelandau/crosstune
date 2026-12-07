@@ -7,8 +7,8 @@ import SwiftUI
 /// Pastes a link to a recording elsewhere onto a tune, over whatever screen asked. Reads the
 /// store from the environment and looks the link up on this device.
 public struct LinkSheet: View {
-    public static let pasteTitle = "Paste link"
-    public static let add = "Add link"
+    public static let pasteTitle = "Paste Link"
+    public static let add = "Add Link"
     public static let linkHeader = "Link"
     public static let linkPlaceholder = "Paste a YouTube, Spotify, or other link"
 

@@ -24,10 +24,10 @@ final class StoreCaptures: CaptureTestCase {
         button(app, startingWith: "Speed").tap()
         shown(app.buttons["75%"]).tap()
         app.buttons["Loops"].tap()
-        shown(app.buttons["Next loop"])
+        shown(app.buttons["Next Loop"])
         // Reaching 75% scrolls the controls on a short screen, such as the closed iPhone Duo, and
         // a clipped control still counts as hittable, so the frames decide.
-        let controls = app.scrollViews.containing(.button, identifier: "Next loop").firstMatch
+        let controls = app.scrollViews.containing(.button, identifier: "Next Loop").firstMatch
         let back = button(app, startingWith: "Back 15")
         if back.frame.minY < controls.frame.minY {
             controls.pressAndDrag(from: CGVector(dx: 0.5, dy: 0.2), to: CGVector(dx: 0.5, dy: 0.9))
@@ -148,7 +148,7 @@ final class StoreCaptures: CaptureTestCase {
         shown(button(app, startingWith: "Show player")).tap()
         shown(app.otherElements["Waveform"])
         app.buttons["Loops"].tap()
-        shown(app.buttons["Next loop"])
+        shown(app.buttons["Next Loop"])
         captureStill()
     }
 

@@ -11,7 +11,7 @@ enum SignUpButton: CaseIterable, Identifiable {
 
     static let signUpWithApple = "Sign up with Apple"
     static let signUpWithGoogle = "Sign up with Google"
-    static let signUpWithEmail = "Sign up with email"
+    static let signUpWithEmail = "Sign Up with Email"
 
     var id: Self { self }
 

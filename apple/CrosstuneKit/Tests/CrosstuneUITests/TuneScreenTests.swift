@@ -137,7 +137,7 @@ struct TuneDetailTests {
         // Guitar is not played, but a value it holds always shows so it never becomes unreachable.
         #expect(
             detail(tune, instruments: ["violin"]).tunings == [
-                "Violin: Standard (GDAE)", "5-string banjo: Sawmill (gDGCD), capo 2", "Guitar: Capo 3",
+                "Violin: Standard (GDAE)", "5-String Banjo: Sawmill (gDGCD), capo 2", "Guitar: Capo 3",
             ])
     }
 
@@ -788,7 +788,7 @@ struct TunePageTests {
         #expect(TuneHeader.keyTile(detail(key: "  ")) == .empty)
         #expect(TuneHeader.keyTileLabel(.key("A", mode: "dorian")) == "Key, A dorian")
         #expect(TuneHeader.keyTileLabel(.key("A", mode: nil)) == "Key, A")
-        #expect(TuneHeader.keyTileLabel(.empty) == "Add key")
+        #expect(TuneHeader.keyTileLabel(.empty) == "Add Key")
     }
 
     @Test func theKeyTileIsSmallerOnACompactWidth() {

@@ -93,7 +93,7 @@ def test_html_has_one_link_and_escapes() -> None:
     assert "<b>" not in message.html
     assert "<img" not in message.html
     plain = build().html
-    assert "Settings &gt; Import and export &gt; Export data." in plain
+    assert "Settings &gt; Import and Export &gt; Export Data." in plain
     assert f'href="{ORIGIN}/settings/import-export"' in plain
     assert "has not synced since October 5, 2026." in plain
     assert "delete the 2 recordings and 1 scan in your account." in plain

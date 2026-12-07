@@ -3,7 +3,7 @@ import Foundation
 /// The words the tune page's attributes column and card share.
 public enum AttributeCopy {
     public static let addValue = "Add"
-    public static let moreDetails = "More details"
+    public static let moreDetails = "More Details"
     /// The attributes column's groups, in order, Lists last.
     public static let detailsGroup = "Details"
     public static let aboutGroup = "About"

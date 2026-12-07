@@ -6,7 +6,7 @@ import SwiftUI
 /// Searches the catalog and adds tunes to one list, several in one visit. Reads the store from
 /// the environment.
 public struct TunePickerSheet: View {
-    public static let title = "Add tunes"
+    public static let title = "Add Tunes"
 
     private let listID: String
     private let onLateFailure: @MainActor (String) -> Void

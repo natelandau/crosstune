@@ -3,10 +3,10 @@ import CrosstuneAuth
 import Foundation
 import SwiftUI
 
-/// The "Share usage data" setting: whether the app sends product analytics.
+/// The "Share Usage Data" setting: whether the app sends product analytics.
 public enum UsageData {
     nonisolated public static let storageKey = "shareUsageData"
-    nonisolated public static let title = "Share usage data"
+    nonisolated public static let title = "Share Usage Data"
     nonisolated public static let help = "Sends which features you use, never your tunes, notes, or recordings."
 
     /// The musician's choice, or the regional default stored in its place; nil until one exists.

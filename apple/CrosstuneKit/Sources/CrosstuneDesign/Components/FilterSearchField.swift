@@ -6,7 +6,7 @@ import SwiftUI
     /// trailing edge. It replaces the system search field, which takes no accessory and
     /// draws apart from the app's other fields.
     package struct FilterSearchField: View {
-        package nonisolated static let clearSearch = "Clear search"
+        package nonisolated static let clearSearch = "Clear Search"
 
         package let prompt: String
         @Binding package var query: String

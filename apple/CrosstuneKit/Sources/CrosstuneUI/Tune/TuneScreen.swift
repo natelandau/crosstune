@@ -15,15 +15,15 @@ public struct TuneScreen: View {
     /// The section that holds a tune's scans and images.
     public static let scansHeader = "Scans and images"
     public static let notesHeader = TuneFieldLabels.notes
-    public static let addRecording = "Add recording"
-    public static let newRecording = "New recording"
-    public static let addLink = "Add link…"
-    public static let addToList = "Add to list"
+    public static let addRecording = "Add Recording"
+    public static let newRecording = "New Recording"
+    public static let addLink = "Add Link…"
+    public static let addToList = "Add to List"
     /// The toolbar menu's item, which opens the list picker.
-    public static let addToListItem = "Add to list…"
-    public static let openLyrics = "Open lyrics"
+    public static let addToListItem = "Add to List…"
+    public static let openLyrics = "Open Lyrics"
     /// More's first item, which opens the whole tune form.
-    public static let editAllDetails = "Edit all details"
+    public static let editAllDetails = "Edit All Details"
 
     /// The form's target for a tune, opened on `focus` when given.
     static func formTarget(_ detail: TuneDetail, focus: TuneFormFocus?) -> TuneFormTarget {
@@ -33,12 +33,12 @@ public struct TuneScreen: View {
     /// name and the words it shows after its plus.
     public static let addToTune = "Add to this tune"
     public static let addScan = "Add scan or image"
-    public static let addScanText = "Scan or image"
+    public static let addScanText = "Scan or Image"
     public static let addLyrics = "Add lyrics"
     public static let addLyricsText = "Lyrics"
-    public static let moreActions = "More actions"
+    public static let moreActions = "More Actions"
     public static let remove = RowActionText.remove
-    public static let addToRecordings = "Add to recordings"
+    public static let addToRecordings = "Add to Recordings"
 
     /// Wide layouts put More on the title's row, as the tune's own control; the phone keeps it
     /// in the bar.

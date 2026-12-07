@@ -16,14 +16,14 @@ import {
 
 describe('selection copy', () => {
   it.each([
-    [selectedTitle(3), '3 selected'],
-    [editTunesTitle(1), 'Edit 1 tune'],
-    [editTunesTitle(2), 'Edit 2 tunes'],
+    [selectedTitle(3), '3 Selected'],
+    [editTunesTitle(1), 'Edit 1 Tune'],
+    [editTunesTitle(2), 'Edit 2 Tunes'],
     [setStatusLabel(2, 'learning'), `Set 2 tunes to ${STATUS_LABELS.learning}`],
-    [archiveLabel(1, true), 'Archive 1 tune'],
-    [archiveLabel(2, false), 'Unarchive 2 tunes'],
-    [removeFromListLabel(3), 'Remove 3 from list'],
-    [deleteTunesLabel(2), 'Delete 2 tunes'],
+    [archiveLabel(1, true), 'Archive 1 Tune'],
+    [archiveLabel(2, false), 'Unarchive 2 Tunes'],
+    [removeFromListLabel(3), 'Remove 3 from List'],
+    [deleteTunesLabel(2), 'Delete 2 Tunes'],
     [archivedToast(2, true), 'Archived 2 tunes'],
     [archivedToast(1, false), 'Unarchived 1 tune'],
     [removedFromListToast(2, 'Thursday jam'), 'Removed 2 tunes from Thursday jam'],

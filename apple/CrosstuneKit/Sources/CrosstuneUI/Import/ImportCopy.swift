@@ -4,20 +4,20 @@ import Foundation
 
 /// The import sheet's words, the same on every client.
 public enum ImportCopy {
-    public static let title = "Import tunes"
+    public static let title = "Import Tunes"
 
     public static let pasteLabel = "Your tunes"
     public static let pastePlaceholder = "Paste your tunes, one per line"
-    public static let openFile = "Open a file…"
+    public static let openFile = "Open a File…"
     public static let continueAction = "Continue"
     public static let textFilesOnly = "Crosstune can open .txt files only."
     @MainActor public static var back: String { FindRecordingsSheet.back }
 
     public static let statusLabel = TuneFieldLabels.status
     public static let genreLabel = TuneFieldLabels.genre
-    public static let listLabel = "Add these to a list"
-    public static let noList = "Don't add"
-    public static let newList = "New list"
+    public static let listLabel = "Add These to a List"
+    public static let noList = "Don't Add"
+    public static let newList = "New List"
     @MainActor public static var listNameLabel: String { ListNameSheet.nameLabel }
 
     public static let alreadyInCatalog = "Already in your catalog"
@@ -37,7 +37,7 @@ public enum ImportCopy {
     }
 
     public static func addTunes(_ n: Int) -> String {
-        "Add \(CatalogSearch.tunes(n))"
+        "Add \(CatalogSearch.tunesTitleCase(n))"
     }
 
     public static func addedTunes(_ n: Int) -> String {

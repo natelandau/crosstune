@@ -40,7 +40,7 @@ import { pieceColor } from './splitModel'
 const practiceDialog = () => recordingPage()
 const splitDialog = () => page.getByRole('dialog', { name: SPLIT })
 const more = () => practiceDialog().getByRole('button', { name: MORE_ACTIONS })
-const mainButton = () => splitDialog().getByRole('button', { name: /^(Split at|Remove cut)/ })
+const mainButton = () => splitDialog().getByRole('button', { name: /^(Split at|Remove Cut)/ })
 const cuts = () => [...(practice()?.querySelectorAll<HTMLElement>('[data-split-cut]') ?? [])]
 const zoomed = () => page.elementLocator(practice()!.querySelector('[data-split-strip]')!)
 

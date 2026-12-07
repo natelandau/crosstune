@@ -25,7 +25,7 @@ public enum RecordPhase: Equatable, Sendable {
 @MainActor
 @Observable
 public final class RecordSheetModel {
-    public static let title = "New recording"
+    public static let title = "New Recording"
     public static let startingMicrophone = "Starting the microphone"
     public static let interrupted = RecordingActivityText.interrupted
     public static let saving = RecordingActivityText.saving

@@ -135,7 +135,7 @@ private struct SelectingRowAccessibility: ViewModifier {
 
 /// Words the recording row actions and the recording page's menu show.
 public enum RecordingRowActions {
-    public static let removeFromTune = "Remove from tune"
+    public static let removeFromTune = "Remove from Tune"
     public static let delete = RowActionText.delete
 
     /// Opens an imported recording on the site it came from.

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The words the pin map shows.
 public enum DropPinText {
-    public static let useThisSpot = "Use this spot"
+    public static let useThisSpot = "Use This Spot"
     public static let hint = "Move the map to place the pin."
 }
 

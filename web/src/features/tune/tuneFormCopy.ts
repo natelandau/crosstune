@@ -1,4 +1,4 @@
-export const EDIT_TUNE_TITLE = 'Edit tune'
+export const EDIT_TUNE_TITLE = 'Edit Tune'
 /** The title field's placeholder; the sheet's own title already names the form. */
 export const TUNE_TITLE_LABEL = 'Tune title'
 /** The title field's accessible name. */

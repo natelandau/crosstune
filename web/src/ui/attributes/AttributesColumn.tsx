@@ -46,7 +46,7 @@ export const COLUMN_HEADER = 't-heading text-primary px-4 pb-1'
 
 /**
  * The attributes of one page: a sticky column of headed groups beside wide content, or a card
- * that folds all but a few rows behind "More details". A row opens an editor in a popover, or its
+ * that folds all but a few rows behind "More Details". A row opens an editor in a popover, or its
  * own editor.
  */
 export function AttributesColumn<R extends AttributeColumnRow, P extends object>({
@@ -79,7 +79,7 @@ export function AttributesColumn<R extends AttributeColumnRow, P extends object>
   onCommit: (patch: P) => void
   /** The body of the editor a row opens. */
   editorFor: (row: R) => ReactNode
-  /** Splits the card's rows into those shown up front and those behind "More details". */
+  /** Splits the card's rows into those shown up front and those behind "More Details". */
   fold?: (rows: R[]) => { shown: R[]; more: R[] }
   /** Set under the last group of the column; the card leaves it to the page. */
   footer?: ReactNode

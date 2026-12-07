@@ -16,9 +16,9 @@ struct AttributesColumnTests {
     @Test func anEmptyRowShowsItsEmptyText() {
         let players = Self.rows.first { $0.id == "players" }!
         let name = Self.rows.first { $0.id == "name" }!
-        #expect(players.value(emptyText: "Not set") == "Not set")
-        #expect(players.accessibilityLabel(emptyText: "Not set") == "Players, Not set")
-        #expect(name.value(emptyText: "Not set") == "Morning reel")
+        #expect(players.value(emptyText: "Not Set") == "Not Set")
+        #expect(players.accessibilityLabel(emptyText: "Not Set") == "Players, Not Set")
+        #expect(name.value(emptyText: "Not Set") == "Morning reel")
     }
 
     @Test func aCompactWidthOrHeightPresentsAsASheet() {

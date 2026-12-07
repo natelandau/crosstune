@@ -61,13 +61,13 @@ private struct ActionCardBody: View {
     VStack(spacing: 12) {
         ActionCard(prominent: true, action: {}) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Add them to my account").bold()
+                Text("Add Them to My Account").bold()
                 Text("Your account gets this iPhone's 9 tunes.").foregroundStyle(.textSecondary)
             }
         }
         ActionCard(action: {}) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Delete them from this iPhone").bold().foregroundStyle(Palette.danger)
+                Text("Delete Them from This iPhone").bold().foregroundStyle(Palette.danger)
                 Text("Your account stays as it is.").foregroundStyle(.textSecondary)
             }
         }

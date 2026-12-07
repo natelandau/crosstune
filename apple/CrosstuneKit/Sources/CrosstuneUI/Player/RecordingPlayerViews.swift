@@ -10,8 +10,8 @@ public enum RecordingPlayerText {
     public static let pause = MediaText.pause
     public static let playFailed = "Couldn't play"
 
-    public static func skipBack(_ seconds: TimeInterval) -> String { "Back \(Int(seconds)) seconds" }
-    public static func skipForward(_ seconds: TimeInterval) -> String { "Forward \(Int(seconds)) seconds" }
+    public static func skipBack(_ seconds: TimeInterval) -> String { "Back \(Int(seconds)) Seconds" }
+    public static func skipForward(_ seconds: TimeInterval) -> String { "Forward \(Int(seconds)) Seconds" }
 
     /// What the player says in place of its controls, or nil once the audio is loaded and plays.
     /// Offline names why a fetch cannot run rather than calling it failed.

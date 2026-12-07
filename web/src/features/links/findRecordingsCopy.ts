@@ -1,6 +1,6 @@
 import { waitLabel } from '../../text/format'
 
-export const FIND_RECORDINGS = 'Find recordings'
+export const FIND_RECORDINGS = 'Find Recordings'
 export const SEARCH_FOR = 'Search for'
 export const PLAY = 'Play'
 export const LINK = 'Link'
@@ -10,7 +10,7 @@ export const NO_RESULTS = 'No results'
 export const SEARCH_NEEDS_CONNECTION = 'Search needs a connection'
 export const SEARCH_FAILED = "Couldn't search. Try again."
 export { BACK } from '../../ui/confirmCopy'
-export const ADD_TO_RECORDINGS = 'Add to recordings'
+export const ADD_TO_RECORDINGS = 'Add to Recordings'
 
 /** Shown when the browser blocks the tab a service's search page opens in. */
 export const allowPopups = (label: string) => `Allow pop-ups to open ${label}.`

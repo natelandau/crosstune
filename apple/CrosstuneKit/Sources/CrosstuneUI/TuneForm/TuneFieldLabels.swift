@@ -13,39 +13,39 @@ public enum TuneFieldLabels {
     public static let details = "Details"
     public static let detailsFooter = "Separate alternate names with commas."
 
-    public static let alternateTitles = "Also known as"
+    public static let alternateTitles = "Also Known As"
     public static let composer = "Composer"
     public static let genre = "Genre"
-    public static let timeSignature = "Time signature"
+    public static let timeSignature = "Time Signature"
     public static let tuneType = "Type"
     public static let partStructure = "Parts"
     public static let isCrooked = "Crooked"
     public static let crookedHelp = "An odd number of beats or bars in a part."
     public static let lyrics = "Lyrics"
     public static let lyricsPlaceholder = "The words, a verse at a time…"
-    public static let learnedFrom = "Learned from"
-    public static let learnedOn = "Learned on"
+    public static let learnedFrom = "Learned From"
+    public static let learnedOn = "Learned On"
 
     /// Each part's mode row, in part order. The first covers the whole tune when it has one mode.
-    public static let partModes = ["Mode", "B part mode", "C part mode", "D part mode"]
-    public static let addPartMode = "Add mode for another part"
+    public static let partModes = ["Mode", "B Part Mode", "C Part Mode", "D Part Mode"]
+    public static let addPartMode = "Add Mode for Another Part"
     public static let removePartMode = "Remove"
 
     /// An empty field's value, and the choice that leaves a field empty.
-    public static let notSet = "Not set"
+    public static let notSet = "Not Set"
     /// The capo picker's empty choice.
     public static let noCapo = "None"
     /// What pressing the empty learned-on row does, for a screen reader.
     public static let setsToday = "Sets today's date"
     /// The learned-on row's glyph that empties it.
-    public static let clearDate = "Clear date"
+    public static let clearDate = "Clear Date"
 
     public static func tuning(_ instrument: String) -> String {
-        "\(Vocabulary.instrumentLabel(instrument)) tuning"
+        "\(Vocabulary.instrumentLabel(instrument)) Tuning"
     }
 
     public static func capo(_ instrument: String) -> String {
-        "\(Vocabulary.instrumentLabel(instrument)) capo"
+        "\(Vocabulary.instrumentLabel(instrument)) Capo"
     }
 
     /// A part's mode row label, for as many parts as the API allows.

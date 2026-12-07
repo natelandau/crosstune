@@ -17,8 +17,8 @@ enum WidgetText {
     static let chooseList = "Choose a list"
     static let chooseListHint = "Touch and hold to edit the widget"
     static let playing = "Playing"
-    static let previousPage = "Previous page"
-    static let nextPage = "Next page"
+    static let previousPage = "Previous Page"
+    static let nextPage = "Next Page"
 
     /// "2 of 12": a place among a count, for the playing tune and for the page.
     static func position(_ position: Int, of count: Int) -> String {

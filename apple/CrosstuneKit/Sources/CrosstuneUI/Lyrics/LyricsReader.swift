@@ -8,9 +8,9 @@ import SwiftUI
 /// kept from device sleep while it is up. Full screen on iPhone and iPad; a window-filling sheet
 /// on Mac, closed by Escape or Done.
 public struct LyricsReader: View {
-    public static let smallerText = "Smaller text"
-    public static let largerText = "Larger text"
-    public static let editLyrics = "Edit lyrics"
+    public static let smallerText = "Smaller Text"
+    public static let largerText = "Larger Text"
+    public static let editLyrics = "Edit Lyrics"
     public static let done = "Done"
 
     #if os(macOS)
