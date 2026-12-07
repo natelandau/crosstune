@@ -160,7 +160,7 @@
 | Who owns a row           | The token.                                                                                                                                                                             |
 | Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                                 |
 | History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                                    |
-| Which local database     | One per user, so two accounts on one device never share data. Sign-out deletes it (Accounts and sign-in). On Apple without an account, the device catalog (`sync.md`, Local database). |
+| Which local database     | One per user, so two accounts on one device never share data. Sign-out keeps what the server lacks, hidden (Accounts and sign-in). On Apple without an account, the device catalog (`sync.md`, Local database). |
 | Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                                 |
 | What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                              |
 | Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                            |
@@ -227,10 +227,8 @@
 - Without an account, the Apple app refuses a file the server would
   refuse, so every file can move to an account later.
 - Sign-in never loses device data.
-- Sign-out deletes the account's local database. It refuses while unsent
-  changes (other than history) or unuploaded files remain, except
-  recordings and scans that cannot reach the account: the plan has no
-  room for them, or the server refused them.
+- Sign-out keeps every recording, scan, and edit the server lacks, hidden,
+  until that account signs in again.
 - The API verifies Clerk tokens offline against the issuer's cached JWKS.
   Only session tokens pass.
 - A failed JWKS fetch for an uncached key, or for cached keys past their
@@ -249,7 +247,7 @@
 - Account deletion has two idempotent paths: `DELETE /v1/me` and Clerk's
   webhook. Foreign keys cascade. `deleted_accounts` denylists the Clerk
   ID, so a still-valid token never makes the row again, and its client
-  deletes its local data.
+  shows the account-deleted screen.
 - The Apple app's sign-up buttons call Clerk's Apple and Google sign-up
   directly. Neither method can be turned off in Clerk's dashboard without
   a release that removes its button.

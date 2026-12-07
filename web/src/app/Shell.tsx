@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
 import { useFrame } from '../platform/frame'
+import { StorageWarning } from '../features/account/StorageWarning'
 import { NowPlaying } from '../features/player/NowPlaying'
 import { useShellSelecting } from '../features/selection/useScreenSelection'
 import { NowPlayingProvider, NowPlayingSlot } from '../layout/NowPlayingSlot'
@@ -60,6 +61,7 @@ function Frame({ children }: { children: ReactNode }) {
       >
         {!phone && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">
+          <StorageWarning />
           <div data-float-pane className="relative min-h-0 flex-1">
             <div data-shell-scroller className="relative h-full overflow-y-auto">
               {children}

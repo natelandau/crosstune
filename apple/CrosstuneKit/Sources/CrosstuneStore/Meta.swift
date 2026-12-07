@@ -40,6 +40,9 @@ public enum MetaKey: String, Sendable {
     /// location to name. Stored, so a name the device could not look up offline is looked up
     /// after a restart.
     case placesToName = "places_to_name"
+    /// When the server said this account was deleted, a ``Timestamp``. While set, the folder waits
+    /// on the account-deleted screen and only the person's Delete removes it.
+    case accountDeletedAt = "account_deleted_at"
     /// The device catalog's format, ``DeviceCatalog/formatVersion`` of the build that last
     /// opened it.
     case deviceCatalogFormat = "device_catalog_format"

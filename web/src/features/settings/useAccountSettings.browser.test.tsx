@@ -1,11 +1,9 @@
-import { act, renderHook } from '@testing-library/react'
+import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { addUploadedFile, setFileState } from '../../commands/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
-import { dataProviders, fakeEngine, testSession } from '../../test/providers'
+import { dataProviders, testSession } from '../../test/providers'
 import { SIGNED_IN_OFFLINE } from './settingsCopy'
-import { UNSYNCED_RECORDINGS_ERROR } from './signOut'
 import { useAccountSettings } from './useAccountSettings'
 
 const clerk = vi.hoisted(() => ({
@@ -47,22 +45,5 @@ describe('useAccountSettings', () => {
     expect(result.current.identity).toBeNull()
     expect(result.current.offline).toBe(true)
     expect(result.current.label).toBe(SIGNED_IN_OFFLINE)
-  })
-
-  it('refuses to sign out while a recording has not uploaded', async () => {
-    const id = await addUploadedFile(db, new File(['abc'], 'jam.m4a', { type: 'audio/mp4' }), {
-      tuneId: null,
-      label: null,
-      durationMs: null,
-    })
-    await setFileState(db, id, 'blocked_quota')
-    await db.outbox.clear()
-    const { result } = renderHook(() => useAccountSettings(), {
-      wrapper: dataProviders({ db, engine: fakeEngine() }),
-    })
-    act(() => void result.current.signOut())
-    await expect.poll(() => result.current.error).toBe(UNSYNCED_RECORDINGS_ERROR)
-    await expect.poll(() => result.current.pending).toBe(false)
-    expect(clerk.signOut).not.toHaveBeenCalled()
   })
 })

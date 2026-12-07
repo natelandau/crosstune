@@ -7,6 +7,10 @@ extension EnvironmentValues {
     /// This app's App Store page, where an update is installed. Nil in a build with no App Store
     /// ID, whose update prompt offers no link.
     @Entry public var appStoreURL: URL?
+
+    /// This app's TestFlight page, where a TestFlight build is updated. Nil in a build with no App
+    /// Store ID.
+    @Entry public var testFlightURL: URL?
 }
 
 /// The words of the prompt to update a build the API no longer supports.
@@ -26,6 +30,12 @@ public enum UpdatePromptText {
         #else
             return URL(string: "https://apps.apple.com/app/id\(id)")
         #endif
+    }
+
+    /// The TestFlight page for the app with Apple ID `id`, or nil without one.
+    public static func testFlightURL(id: String?) -> URL? {
+        guard let id, !id.isEmpty else { return nil }
+        return URL(string: "itms-beta://beta.itunes.apple.com/v1/app/\(id)")
     }
 }
 

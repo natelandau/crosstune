@@ -82,9 +82,14 @@ export function startInstallOffer(): () => void {
   }
 }
 
-function runsInstalled(): boolean {
+/** Whether the page runs as an installed app, with no browser bars around it. */
+export function runsStandalone(): boolean {
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
-  return installedHere || standalone || matches('(display-mode: standalone)')
+  return standalone || matches('(display-mode: standalone)')
+}
+
+function runsInstalled(): boolean {
+  return installedHere || runsStandalone()
 }
 
 function subscribe(listener: () => void) {

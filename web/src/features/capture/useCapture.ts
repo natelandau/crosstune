@@ -4,7 +4,7 @@ import { useAuthSession } from '../../auth/AuthContext'
 import type { RecordingPlace } from '../../commands/recordings'
 import { newId } from '../../commands/write'
 import { useDb } from '../../db/DbProvider'
-import { persistStorage } from '../../platform/storage'
+import { askToKeepStorage } from '../../platform/storage'
 import { holdScreenAwake } from '../../platform/wakeLock'
 import { acquireCaptureLock } from '../../sync/captureLock'
 import { suspendAudioContext, unlockAudioContext } from './audioContext'
@@ -81,7 +81,7 @@ export function useCapture({
       holdWakeLock: holdScreenAwake,
       unlockAudioContext,
       suspendAudioContext,
-      persistStorage,
+      askToKeepStorage,
       clock,
       tuneId,
       getPosition: () => positionRef.current ?? devicePosition(navigator.geolocation),

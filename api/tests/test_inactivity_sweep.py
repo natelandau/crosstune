@@ -1,4 +1,4 @@
-"""The daily pass that warns inactive accounts and then deletes their recordings and scans."""
+"""The daily pass that warns inactive accounts twice and never deletes their recordings or scans."""
 
 from __future__ import annotations
 
@@ -19,11 +19,10 @@ from crosstune.inactivity import sweep as sweep_module
 from crosstune.inactivity.emails import idempotency_key
 from crosstune.inactivity.rules import FIRST_NOTICE, INACTIVE_AFTER, Step
 from crosstune.inactivity.sweep import run_inactivity
-from crosstune.jobs.sweep import purge_deleted, purge_deleted_scans, queue_ready_splits
+from crosstune.jobs.sweep import purge_deleted, purge_deleted_scans
 from crosstune.models import (
     Grant,
     InactivityNotice,
-    Job,
     List,
     Recording,
     RecordingLoop,
@@ -35,6 +34,15 @@ from crosstune.storage.store import SCAN_MIME, new_rev, playback_key, scan_key
 from crosstune.users.clerk import ClerkUnavailableError, ClerkUser
 from crosstune.vocabulary import GrantKind, GrantSource
 from tests.fakes import FakeClerkUsers, FakeMailer, FakeObjectStore
+from tests.helpers import settings_uid
+from tests.sync_devices import DeviceClock, IdFactory, SimulatedDevice
+from tests.sync_scenarios import (
+    InactivityClients,
+    SyncLog,
+    run_inactivity_over_lapsed_account,
+    run_scenario,
+    shared_rows,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -49,13 +57,14 @@ NOW = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
 # Synced last exactly when the first warning falls due at NOW.
 ACTIVE_SINCE = NOW - INACTIVE_AFTER + FIRST_NOTICE
 SECOND_AT = NOW + timedelta(days=23)
-DELETE_AT = NOW + timedelta(days=30)
+# The recorded due date that the second warning counts back from.
+DUE_AT = NOW + timedelta(days=30)
 EMAIL = "musician@example.com"
 
 
 @dataclass
 class Seeded:
-    """An account and the rows the pass must delete or keep."""
+    """An account and the rows the pass must keep."""
 
     user: User
     tune: Tune
@@ -188,98 +197,47 @@ async def sync(session: AsyncSession, user: User, at: datetime) -> None:
     await session.commit()
 
 
-async def test_warns_then_deletes(
+async def test_warns_twice_and_never_deletes(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store
 ) -> None:
     seeded = await seed_user(verify_session, clerk, store)
-    await verify_session.execute(
-        update(Recording).where(Recording.id == seeded.recording.id).values(label="Recording one")
-    )
-    await verify_session.execute(
-        update(RecordingLoop).where(RecordingLoop.id == seeded.loop.id).values(label="B part")
-    )
-    # An edit from a device whose clock runs ahead of the pass.
-    scan_edited_at = DELETE_AT + timedelta(minutes=1)
-    await verify_session.execute(
-        update(Scan).where(Scan.id == seeded.scan.id).values(updated_at=scan_edited_at)
-    )
-    await verify_session.commit()
-    await refreshed(verify_session, seeded.recording, seeded.loop, seeded.scan)
-    seqs = (seeded.recording.server_seq, seeded.loop.server_seq, seeded.scan.server_seq)
-    loop_edited_at = seeded.loop.updated_at
+    rows = (seeded.recording, seeded.loop, seeded.scan)
+    await refreshed(verify_session, *rows)
+    seqs = [row.server_seq for row in rows]
 
     assert await run_inactivity(sessionmaker, mailer, clerk, settings, NOW, clock=fixed(NOW)) == 1
-    notice = await notice_of(verify_session, seeded.user)
-    assert notice is not None
-    assert notice.active_since == ACTIVE_SINCE
-    assert notice.first_sent_at == NOW
-    assert notice.deletion_due_at == DELETE_AT
-    assert notice.second_sent_at is None
-
     assert (
         await run_inactivity(
             sessionmaker, mailer, clerk, settings, SECOND_AT, clock=fixed(SECOND_AT)
         )
         == 1
     )
-    notice = await notice_of(verify_session, seeded.user)
-    assert notice.second_sent_at == SECOND_AT
-    assert notice.deletion_due_at == DELETE_AT
+    for days in (7, 8, 30):
+        moment = SECOND_AT + timedelta(days=days)
+        assert (
+            await run_inactivity(sessionmaker, mailer, clerk, settings, moment, clock=fixed(moment))
+            == 0
+        )
 
     assert [(message.to, key) for message, key in mailer.sent] == [
         (EMAIL, idempotency_key(seeded.user.id, ACTIVE_SINCE, Step.FIRST)),
         (EMAIL, idempotency_key(seeded.user.id, ACTIVE_SINCE, Step.SECOND)),
     ]
-    # Nothing is deleted a moment before the recorded date.
-    assert (
-        await run_inactivity(
-            sessionmaker,
-            mailer,
-            clerk,
-            settings,
-            DELETE_AT - timedelta(seconds=1),
-            clock=fixed(DELETE_AT - timedelta(seconds=1)),
-        )
-        == 0
-    )
-    await assert_untouched(verify_session, seeded)
-
-    assert (
-        await run_inactivity(
-            sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
-        )
-        == 1
-    )
-    await refreshed(
-        verify_session, seeded.recording, seeded.loop, seeded.scan, seeded.tune, seeded.lst
-    )
-    for row, before in zip((seeded.recording, seeded.loop, seeded.scan), seqs, strict=True):
-        assert row.deleted_at == DELETE_AT
-        assert row.server_seq > before
-    assert seeded.recording.updated_at == DELETE_AT
-    # The pass deletes the loop only as a dependent of its recording, so it keeps its time.
-    assert seeded.loop.updated_at == loop_edited_at
-    assert seeded.scan.updated_at == scan_edited_at
-    assert seeded.recording.label is None
-    assert seeded.loop.label is None
-    assert seeded.tune.deleted_at is None
-    assert seeded.lst.deleted_at is None
-    assert await notice_of(verify_session, seeded.user) is None
-    assert len(mailer.sent) == 2
-
-    assert await purge_deleted(sessionmaker, store) == 1
-    assert await purge_deleted_scans(sessionmaker, store) == 1
-    assert store.keys() == []
-    assert (
-        await run_inactivity(
-            sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
-        )
-        == 0
-    )
+    await refreshed(verify_session, *rows)
+    for row, seq in zip(rows, seqs, strict=True):
+        assert row.deleted_at is None
+        assert row.server_seq == seq
+    notice = await notice_of(verify_session, seeded.user)
+    assert notice is not None
+    assert notice.first_sent_at == NOW
+    assert notice.second_sent_at == SECOND_AT
+    assert await purge_deleted(sessionmaker, store) == 0
+    assert await purge_deleted_scans(sessionmaker, store) == 0
+    assert sorted(store.keys()) == sorted([seeded.recording.playback_key, seeded.scan.file_key])
 
 
 @pytest.mark.parametrize("failure", ["no-email", "no-clerk-user", "clerk-down", "mailer-refuses"])
-async def test_never_deletes_unwarned(
+async def test_an_unreachable_account_records_no_warning(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store, failure: str
 ) -> None:
     seeded = await seed_user(
@@ -334,26 +292,19 @@ async def test_an_unrecorded_warning_is_sent_again(
     assert notice.first_sent_at == later
     assert notice.deletion_due_at == later + FIRST_NOTICE
 
-    # The schedule counts from the recorded send, so the old dates delete nothing.
-    await run_inactivity(sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT))
-    await run_inactivity(
-        sessionmaker,
-        mailer,
-        clerk,
-        settings,
-        DELETE_AT + timedelta(days=1),
-        clock=fixed(DELETE_AT + timedelta(days=1)),
-    )
-    await assert_untouched(verify_session, seeded)
+    # The second warning counts from the recorded send, not the unrecorded one.
+    await run_inactivity(sessionmaker, mailer, clerk, settings, SECOND_AT, clock=fixed(SECOND_AT))
+    assert (await notice_of(verify_session, seeded.user)).second_sent_at is None
+    await run_inactivity(sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT))
     notice = await notice_of(verify_session, seeded.user)
-    assert notice.second_sent_at == DELETE_AT
-    assert notice.deletion_due_at == DELETE_AT + timedelta(days=7)
+    assert notice.second_sent_at == DUE_AT
+    assert notice.deletion_due_at == DUE_AT + timedelta(days=7)
 
 
-async def test_a_rate_limited_pass_stops_warning_but_still_deletes(
+async def test_a_rate_limited_pass_stops_warning_but_still_resets(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store, monkeypatch
 ) -> None:
-    # Their first warning falls due at DELETE_AT, after the account seeded below is deleted.
+    # Their first warning falls due at DUE_AT, the same pass that resets `warned`.
     waiting = [
         await seed_user(
             verify_session,
@@ -368,6 +319,7 @@ async def test_a_rate_limited_pass_stops_warning_but_still_deletes(
     warned = await seed_user(verify_session, clerk, store)
     for at in (NOW, SECOND_AT):
         await run_inactivity(sessionmaker, mailer, clerk, settings, at, clock=fixed(at))
+    await sync(verify_session, warned.user, SECOND_AT + timedelta(days=1))
     sent_before = len(mailer.sent)
 
     attempts: list[str] = []
@@ -385,9 +337,7 @@ async def test_a_rate_limited_pass_stops_warning_but_still_deletes(
     monkeypatch.setattr(clerk, "find_user", find_user)
     monkeypatch.setattr(mailer, "send", send)
     assert (
-        await run_inactivity(
-            sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
-        )
+        await run_inactivity(sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT))
         == 1
     )
 
@@ -396,15 +346,11 @@ async def test_a_rate_limited_pass_stops_warning_but_still_deletes(
     assert len(mailer.sent) == sent_before
     for account in waiting:
         assert await notice_of(verify_session, account.user) is None
-    await refreshed(verify_session, warned.recording, warned.scan)
-    assert warned.recording.deleted_at == DELETE_AT
-    assert warned.scan.deleted_at == DELETE_AT
+    assert await notice_of(verify_session, warned.user) is None
 
     monkeypatch.undo()
     assert (
-        await run_inactivity(
-            sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
-        )
+        await run_inactivity(sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT))
         == 3
     )
     assert sorted(message.to for message, _ in mailer.sent[sent_before:]) == [
@@ -415,33 +361,7 @@ async def test_a_rate_limited_pass_stops_warning_but_still_deletes(
     for account in waiting:
         notice = await notice_of(verify_session, account.user)
         assert notice is not None
-        assert notice.first_sent_at == DELETE_AT
-
-
-async def test_only_one_recorded_warning_never_deletes(
-    sessionmaker, verify_session, settings: Settings, mailer, clerk, store
-) -> None:
-    seeded = await seed_user(verify_session, clerk, store)
-    assert await run_inactivity(sessionmaker, mailer, clerk, settings, NOW, clock=fixed(NOW)) == 1
-    mailer.error = MailerUnavailableError("refused")
-
-    for days in (23, 30, 31, 60, 400, 4000):
-        assert (
-            await run_inactivity(
-                sessionmaker,
-                mailer,
-                clerk,
-                settings,
-                NOW + timedelta(days=days),
-                clock=fixed(NOW + timedelta(days=days)),
-            )
-            == 0
-        )
-
-    notice = await notice_of(verify_session, seeded.user)
-    assert notice.first_sent_at == NOW
-    assert notice.second_sent_at is None
-    await assert_untouched(verify_session, seeded)
+        assert notice.first_sent_at == DUE_AT
 
 
 async def test_a_sync_after_the_first_warning_resets_the_notice(
@@ -471,7 +391,7 @@ async def test_a_sync_after_the_first_warning_resets_the_notice(
     assert len(mailer.sent) == 1
 
 
-async def test_a_sync_before_deletion_keeps_everything(
+async def test_a_sync_after_both_warnings_resets_the_notice(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store
 ) -> None:
     seeded = await seed_user(verify_session, clerk, store)
@@ -480,9 +400,7 @@ async def test_a_sync_before_deletion_keeps_everything(
     await sync(verify_session, seeded.user, SECOND_AT + timedelta(days=1))
 
     assert (
-        await run_inactivity(
-            sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
-        )
+        await run_inactivity(sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT))
         == 1
     )
     assert await notice_of(verify_session, seeded.user) is None
@@ -491,14 +409,14 @@ async def test_a_sync_before_deletion_keeps_everything(
         mailer,
         clerk,
         settings,
-        DELETE_AT + timedelta(days=1),
-        clock=fixed(DELETE_AT + timedelta(days=1)),
+        DUE_AT + timedelta(days=1),
+        clock=fixed(DUE_AT + timedelta(days=1)),
     )
     await assert_untouched(verify_session, seeded)
     assert len(mailer.sent) == 2
 
 
-async def test_premium_before_deletion_keeps_everything(
+async def test_premium_after_both_warnings_resets_the_notice(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store
 ) -> None:
     seeded = await seed_user(verify_session, clerk, store)
@@ -515,9 +433,7 @@ async def test_premium_before_deletion_keeps_everything(
     await verify_session.commit()
 
     assert (
-        await run_inactivity(
-            sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
-        )
+        await run_inactivity(sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT))
         == 1
     )
     assert await notice_of(verify_session, seeded.user) is None
@@ -526,8 +442,8 @@ async def test_premium_before_deletion_keeps_everything(
         mailer,
         clerk,
         settings,
-        DELETE_AT + timedelta(days=400),
-        clock=fixed(DELETE_AT + timedelta(days=400)),
+        DUE_AT + timedelta(days=400),
+        clock=fixed(DUE_AT + timedelta(days=400)),
     )
     await assert_untouched(verify_session, seeded)
     assert len(mailer.sent) == 2
@@ -599,7 +515,7 @@ async def test_one_failing_account_leaves_the_others(
     assert await notice_of(verify_session, fine.user) is not None
 
 
-async def test_the_delete_rechecks_under_the_lock(
+async def test_the_reset_rechecks_under_the_lock(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store, monkeypatch
 ) -> None:
     seeded = await seed_user(verify_session, clerk, store)
@@ -609,26 +525,37 @@ async def test_the_delete_rechecks_under_the_lock(
             active_since=ACTIVE_SINCE,
             first_sent_at=NOW,
             second_sent_at=SECOND_AT,
-            deletion_due_at=DELETE_AT,
+            deletion_due_at=DUE_AT,
+        )
+    )
+    verify_session.add(
+        Grant(
+            user_id=seeded.user.id,
+            kind=GrantKind.PREMIUM.value,
+            source=GrantSource.COMP.value,
+            expires_at=None,
         )
     )
     await verify_session.commit()
-    synced = []
+    lapsed = []
 
-    async def lock_after_a_sync(session: AsyncSession, user_id: uuid.UUID) -> None:
-        if not synced:
+    async def lock_after_premium_ends(session: AsyncSession, user_id: uuid.UUID) -> None:
+        if not lapsed:
             async with sessionmaker() as other, other.begin():
-                await other.execute(
-                    update(User).where(User.id == user_id).values(last_synced_at=DELETE_AT)
-                )
-            synced.append(user_id)
+                await other.execute(delete(Grant).where(Grant.user_id == user_id))
+            lapsed.append(user_id)
         await real_lock_user(session, user_id)
 
-    monkeypatch.setattr(sweep_module, "lock_user", lock_after_a_sync)
-    await run_inactivity(sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT))
+    monkeypatch.setattr(sweep_module, "lock_user", lock_after_premium_ends)
+    assert (
+        await run_inactivity(sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT))
+        == 0
+    )
 
-    assert synced == [seeded.user.id]
-    await assert_untouched(verify_session, seeded)
+    assert lapsed == [seeded.user.id]
+    notice = await notice_of(verify_session, seeded.user)
+    assert notice is not None
+    assert notice.second_sent_at == SECOND_AT
     assert mailer.sent == []
 
 
@@ -660,9 +587,7 @@ async def test_warnings_count_from_when_they_were_sent(
     await run_inactivity(sessionmaker, mailer, clerk, settings, NOW, clock=fixed(NOW + slow))
     notice = await notice_of(verify_session, seeded.user)
     assert notice.first_sent_at == NOW + slow
-    # Printed from the decision instant, recorded from the send: never earlier than printed.
-    assert notice.deletion_due_at == DELETE_AT + slow
-    assert notice.deletion_due_at >= DELETE_AT
+    assert notice.deletion_due_at == DUE_AT + slow
 
     second_pass = SECOND_AT + slow
     await run_inactivity(
@@ -672,15 +597,6 @@ async def test_warnings_count_from_when_they_were_sent(
     second_sent = second_pass + slow
     assert notice.second_sent_at == second_sent
     assert notice.deletion_due_at == second_sent + timedelta(days=7)
-
-    early = second_sent - slow + timedelta(days=7)
-    await run_inactivity(sessionmaker, mailer, clerk, settings, early, clock=fixed(early))
-    await assert_untouched(verify_session, seeded)
-
-    due = second_sent + timedelta(days=7)
-    assert await run_inactivity(sessionmaker, mailer, clerk, settings, due, clock=fixed(due)) == 1
-    await refreshed(verify_session, seeded.recording)
-    assert seeded.recording.deleted_at == due
 
 
 async def test_premium_between_the_warnings_resets_them(
@@ -713,32 +629,6 @@ async def test_premium_between_the_warnings_resets_them(
     await assert_untouched(verify_session, seeded)
     assert len(mailer.sent) == 1
     assert await notice_of(verify_session, seeded.user) is None
-
-
-async def test_a_late_pass_dates_deletion_from_the_second_warning(
-    sessionmaker, verify_session, settings: Settings, mailer, clerk, store
-) -> None:
-    seeded = await seed_user(verify_session, clerk, store)
-    await run_inactivity(sessionmaker, mailer, clerk, settings, NOW, clock=fixed(NOW))
-
-    late = NOW + timedelta(days=200)
-    assert await run_inactivity(sessionmaker, mailer, clerk, settings, late, clock=fixed(late)) == 1
-    notice = await notice_of(verify_session, seeded.user)
-    assert notice.second_sent_at == late
-    due = late + timedelta(days=7)
-    assert notice.deletion_due_at == due
-
-    before = due - timedelta(seconds=1)
-    assert (
-        await run_inactivity(sessionmaker, mailer, clerk, settings, before, clock=fixed(before))
-        == 0
-    )
-    await assert_untouched(verify_session, seeded)
-
-    assert await run_inactivity(sessionmaker, mailer, clerk, settings, due, clock=fixed(due)) == 1
-    await refreshed(verify_session, seeded.recording, seeded.scan)
-    assert seeded.recording.deleted_at == due
-    assert seeded.scan.deleted_at == due
 
 
 def _frame_locals(error: BaseException) -> list[str]:
@@ -866,7 +756,7 @@ async def _user_exists(session: AsyncSession, user: User) -> bool:
     return (await session.scalar(select(User.id).where(User.id == user.id))) is not None
 
 
-async def test_an_account_deleted_before_its_files_are_deleted_is_skipped(
+async def test_an_account_deleted_before_its_reset_is_skipped(
     sessionmaker, verify_session, settings: Settings, mailer, clerk, store, monkeypatch
 ) -> None:
     victim = await seed_user(verify_session, clerk, store)
@@ -878,25 +768,24 @@ async def test_an_account_deleted_before_its_files_are_deleted_is_skipped(
                 active_since=ACTIVE_SINCE,
                 first_sent_at=NOW,
                 second_sent_at=SECOND_AT,
-                deletion_due_at=DELETE_AT,
+                deletion_due_at=DUE_AT,
             )
         )
-    await verify_session.commit()
+        await sync(verify_session, seeded.user, SECOND_AT + timedelta(days=1))
     deleted: list[uuid.UUID] = []
     monkeypatch.setattr(
         sweep_module, "lock_user", _deleting_lock(sessionmaker, victim.user.id, deleted)
     )
 
     changed = await run_inactivity(
-        sessionmaker, mailer, clerk, settings, DELETE_AT, clock=fixed(DELETE_AT)
+        sessionmaker, mailer, clerk, settings, DUE_AT, clock=fixed(DUE_AT)
     )
 
     assert deleted == [victim.user.id]
     assert changed == 1
     assert not await _user_exists(verify_session, victim.user)
     assert await notice_of(verify_session, victim.user) is None
-    await refreshed(verify_session, other.recording)
-    assert other.recording.deleted_at == DELETE_AT
+    assert await notice_of(verify_session, other.user) is None
     assert mailer.sent == []
 
 
@@ -923,33 +812,20 @@ async def test_an_account_deleted_while_its_warning_is_sent_records_nothing(
     assert await notice_of(verify_session, other.user) is not None
 
 
-async def test_deleting_the_files_lets_the_sweep_queue_the_split_job_of_a_removed_piece(
-    sessionmaker: async_sessionmaker[AsyncSession],
-    clerk: FakeClerkUsers,
-    store: FakeObjectStore,
-    truncate_all: None,
+async def test_devices_pull_no_change_from_a_pass_over_a_lapsed_free_account(
+    client, auth_headers, sessionmaker, verify_session, settings: Settings, mailer, clerk
 ) -> None:
-    async with sessionmaker() as session:
-        seeded = await seed_user(session, clerk, store)
-        parent = seeded.recording
-        parent.split_id, parent.split_size = uuid.uuid4(), 2
-        at = ACTIVE_SINCE - timedelta(days=60)
-        piece = Recording(
-            id=new_uuid7(),
-            user_id=seeded.user.id,
-            source="microphone",
-            added_at=at,
-            created_at=at,
-            updated_at=at,
-            state="processing",
-            split_from_id=parent.id,
-            created_by_split_id=parent.split_id,
-        )
-        session.add(piece)
-        await session.commit()
+    account = f"user_{uuid.uuid4().hex[:12]}"
+    clerk.users[account] = EMAIL
+    headers = auth_headers(account)
+    ids = IdFactory(uuid.uuid4())
+    devices = [
+        SimulatedDevice(name, DeviceClock(timedelta(0)), ids, settings_id=settings_uid(account))
+        for name in ("a", "b")
+    ]
+    log = SyncLog()
+    await run_scenario(shared_rows(len(devices)), devices, client, headers, log)
 
-        await sweep_module._delete_files(session, seeded.user.id, NOW)
-        await session.commit()
-        assert await queue_ready_splits(sessionmaker) == 1
-        kinds = await session.scalars(select(Job.kind).where(Job.recording_id == parent.id))
-        assert list(kinds) == ["split"]
+    await run_inactivity_over_lapsed_account(
+        devices, client, headers, log, InactivityClients(sessionmaker, mailer, clerk, settings)
+    )

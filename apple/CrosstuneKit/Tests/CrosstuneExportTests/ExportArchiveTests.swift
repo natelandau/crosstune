@@ -161,6 +161,118 @@ private final class Calls: @unchecked Sendable {
     #expect(calls.all == [[0, 3], [1, 3], [2, 3], [3, 3]])
 }
 
+@Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func recoveredAudioIsExportedUnderItsOwnFolder(withFetching: Bool) async throws {
+    let root = TemporaryRoot()
+    let store = try await seededStore(root)
+    let recoveredBytes = Data("recovered audio".utf8)
+    try FileManager.default.createDirectory(at: store.recoveredFolder, withIntermediateDirectories: true)
+    try recoveredBytes.write(to: store.recoveredFolder.appending(path: "lost.m4a"))
+    try FileManager.default.createDirectory(
+        at: store.recoveredFolder.appending(path: "scans"), withIntermediateDirectories: true)
+    try recoveredBytes.write(to: store.recoveredFolder.appending(path: "scans/lost.jpg"))
+    let work = workFolder()
+    defer { try? FileManager.default.removeItem(at: work) }
+
+    let zip = try await ExportArchive.make(
+        store: store, now: exportTime, timeZone: losAngeles, root: work,
+        fetchMissing: withFetching ? { @Sendable _, destination in try audioBytes.write(to: destination) } : nil,
+        progress: { _, _ in })
+
+    let bytes = try Data(contentsOf: zip)
+    #expect(bytes.range(of: Data("Recovered/lost.m4a".utf8)) != nil)
+    #expect(bytes.range(of: recoveredBytes) != nil)
+    #expect(bytes.range(of: Data("Recovered/scans/lost.jpg".utf8)) != nil)
+}
+
+/// What was shared into the app and not yet added is the only copy of it, so it is exported under
+/// its own folder, with or without a store, and two of one name each keep their file.
+@Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func itemsSharedButNotYetAddedAreExportedUnderTheirOwnFolder(withStore: Bool) async throws {
+    let root = TemporaryRoot()
+    let store = withStore ? try await seededStore(root) : nil
+    let sharedFolder = root.url.appending(path: "shared", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: sharedFolder, withIntermediateDirectories: true)
+    let memo = sharedFolder.appending(path: "memo.m4a")
+    let memoBytes = Data("shared audio".utf8)
+    try memoBytes.write(to: memo)
+    let shared = [
+        SharedExportItem(name: "memo", fileExtension: "m4a", contents: .file(memo)),
+        SharedExportItem(name: "memo", fileExtension: "m4a", contents: .file(memo)),
+        SharedExportItem(name: "The Silver Spear", fileExtension: "txt", contents: .text("https://example.com/t")),
+        // An extension comes from the sharing app, so it is made safe like the name.
+        SharedExportItem(name: "odd", fileExtension: "a/b", contents: .text("odd")),
+    ]
+    let work = workFolder()
+    defer { try? FileManager.default.removeItem(at: work) }
+
+    let zip = try await ExportArchive.make(
+        store: store, shared: shared, now: exportTime, timeZone: losAngeles, root: work, fetchMissing: nil,
+        progress: { _, _ in })
+
+    let bytes = try Data(contentsOf: zip)
+    for path in ["Shared/memo.m4a", "Shared/memo (2).m4a", "Shared/The Silver Spear.txt", "Shared/odd.a b"] {
+        #expect(bytes.range(of: Data(path.utf8)) != nil, "\(path)")
+    }
+    #expect(bytes.range(of: memoBytes) != nil)
+    #expect(bytes.range(of: Data("https://example.com/t".utf8)) != nil)
+    #expect((bytes.range(of: Data("tunes.csv".utf8)) != nil) == withStore)
+}
+
+/// A capture whose rows never landed is the only copy of its audio, and the kept-data screens list
+/// it, so the export takes it under `Recovered/` and counts it.
+@Test(.timeLimit(.minutes(1))) func aCaptureWithNoRowsIsExportedAsRecovered() async throws {
+    let root = TemporaryRoot()
+    let store = try await seededStore(root)
+    let id = UUID().uuidString.lowercased()
+    let captureBytes = Data("capture with no rows".utf8)
+    try captureBytes.write(to: store.audioFolder.appending(path: "\(id).\(CrosstuneStore.captureExtension)"))
+    let work = workFolder()
+    defer { try? FileManager.default.removeItem(at: work) }
+    let before = try await ExportArchive.currentCounts(store: store)
+
+    let zip = try await ExportArchive.make(
+        store: store, now: exportTime, timeZone: losAngeles, root: work, fetchMissing: nil, progress: { _, _ in })
+
+    let bytes = try Data(contentsOf: zip)
+    #expect(bytes.range(of: Data("Recovered/\(id).\(CrosstuneStore.captureExtension)".utf8)) != nil)
+    #expect(bytes.range(of: captureBytes) != nil)
+    #expect(before.onDevice == 2)
+}
+
+@Test(.timeLimit(.minutes(1))) func anUnreadableRecoveredFolderDoesNotBlockTheOtherFiles() async throws {
+    let root = TemporaryRoot()
+    let store = try await seededStore(root)
+    try FileManager.default.createDirectory(at: store.recoveredFolder, withIntermediateDirectories: true)
+    let path = store.recoveredFolder.path(percentEncoded: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+    let work = workFolder()
+    defer { try? FileManager.default.removeItem(at: work) }
+
+    var counts = ExportArchive.counts(store: store).makeAsyncIterator()
+    let zip = try await ExportArchive.make(
+        store: store, now: exportTime, timeZone: losAngeles, root: work, fetchMissing: nil, progress: { _, _ in })
+
+    #expect(try await counts.next() == ExportCounts(onDevice: 1, total: 2))
+    let bytes = try Data(contentsOf: zip)
+    #expect(bytes.range(of: audioBytes) != nil)
+    #expect(bytes.range(of: Data("Recovered/".utf8)) == nil)
+}
+
+@Test(.timeLimit(.minutes(1))) func countsIncludeRecoveredFiles() async throws {
+    let root = TemporaryRoot()
+    let store = try root.open()
+    let scans = store.recoveredFolder.appending(path: "scans", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: scans, withIntermediateDirectories: true)
+    try audioBytes.write(to: store.recoveredFolder.appending(path: "lost.m4a"))
+    try audioBytes.write(to: scans.appending(path: "lost.jpg"))
+
+    var counts = ExportArchive.counts(store: store).makeAsyncIterator()
+
+    #expect(try await counts.next() == ExportCounts(onDevice: 2, total: 2))
+}
+
 @Test(.timeLimit(.minutes(1))) func cancellingLeavesNothingBehind() async throws {
     let root = TemporaryRoot()
     let store = try await seededStore(root)
@@ -422,6 +534,26 @@ private func fileRowCounts(_ store: CrosstuneStore) async throws -> [Int] {
     #expect(contents(store.scansFolder) == scansBefore)
     #expect(try await fileRowCounts(store) == rowsBefore)
     #expect(contents(zip.deletingLastPathComponent()) == [zip.lastPathComponent])
+}
+
+/// With no fetch, as for a deleted account, the export reads this device alone and leaves out
+/// every file it does not hold, where a fetch that cannot reach the server would fail it.
+@Test(.timeLimit(.minutes(1))) func anExportWithNoFetchHoldsOnlyTheFilesOnThisDevice() async throws {
+    let root = TemporaryRoot()
+    let (store, _, _) = try await storeMissingFiles(root)
+    let work = workFolder()
+    defer { try? FileManager.default.removeItem(at: work) }
+    let calls = Calls()
+
+    let zip = try await ExportArchive.make(
+        store: store, now: exportTime, timeZone: losAngeles, root: work, fetchMissing: nil, progress: calls.append)
+
+    let bytes = try Data(contentsOf: zip)
+    #expect(bytes.range(of: audioBytes) != nil)
+    #expect(bytes.range(of: Data("recordings/Angeline the Baker/2026-09-25.mp3".utf8)) == nil)
+    #expect(bytes.range(of: Data("scans/".utf8)) == nil)
+    // Only the one local audio file goes into the zip.
+    #expect(calls.all == [[0, 1], [1, 1]])
 }
 
 @Test(.timeLimit(.minutes(1))) func aFileThatIsNotReadyIsNeitherFetchedNorExported() async throws {

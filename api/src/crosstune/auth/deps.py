@@ -25,11 +25,28 @@ from crosstune.users.service import provision_user
 CLAIMS_STATE_KEY = "clerk_claims"
 
 
-async def verify_bearer(request: Request) -> dict:
+def bearer_token(request: Request) -> str | None:
+    """Read the bearer token from the request's Authorization header.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        str | None: The token, or None when the header is missing or not a bearer.
+    """
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return None
+    return token
+
+
+async def verify_bearer(request: Request, *, verify_expiry: bool = True) -> dict:
     """Verify the request's bearer token against the app's Clerk settings.
 
     Args:
         request: The incoming request.
+        verify_expiry: Whether an expired token is refused. Off only for a route that a
+            signed-out device calls with the last token it held.
 
     Returns:
         dict: The token's claims.
@@ -37,9 +54,8 @@ async def verify_bearer(request: Request) -> dict:
     Raises:
         UnauthorizedError: The header is missing, or the token is not valid for this API.
     """
-    authorization = request.headers.get("Authorization", "")
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not token:
+    token = bearer_token(request)
+    if token is None:
         raise UnauthorizedError
     settings = request.app.state.settings
     return await verify_clerk_token(
@@ -48,6 +64,7 @@ async def verify_bearer(request: Request) -> dict:
         settings.clerk_issuer,
         settings.clerk_authorized_parties,
         settings.clerk_authorized_party_regex,
+        verify_expiry=verify_expiry,
     )
 
 

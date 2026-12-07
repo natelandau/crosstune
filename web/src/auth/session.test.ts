@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  clearAccountDeletedNotice,
+  accountDeletedHere,
+  clearAccountDeletedHere,
   forgetUser,
-  hasAccountDeletedNotice,
-  markAccountDeleted,
+  markAccountDeletedHere,
   rememberedUser,
   rememberUser,
 } from './session'
@@ -11,7 +11,7 @@ import {
 describe('session', () => {
   afterEach(() => {
     forgetUser()
-    clearAccountDeletedNotice()
+    clearAccountDeletedHere()
   })
 
   it('remembers and forgets the last signed-in user', () => {
@@ -21,13 +21,16 @@ describe('session', () => {
     expect(rememberedUser()).toBeNull()
   })
 
-  it('marks, reads, and clears the account-deleted notice independently', () => {
-    expect(hasAccountDeletedNotice()).toBe(false)
-    markAccountDeleted()
+  it('remembers the account found deleted in this browser session until cleared', () => {
+    expect(accountDeletedHere()).toBeNull()
+    markAccountDeletedHere('user_1')
     // Reading twice must not consume it, so a StrictMode double render still sees it.
-    expect(hasAccountDeletedNotice()).toBe(true)
-    expect(hasAccountDeletedNotice()).toBe(true)
-    clearAccountDeletedNotice()
-    expect(hasAccountDeletedNotice()).toBe(false)
+    expect(accountDeletedHere()).toBe('user_1')
+    expect(accountDeletedHere()).toBe('user_1')
+    // A new browser session must not show titles or Export, so the mark never reaches localStorage.
+    expect(Object.values(sessionStorage)).toContain('user_1')
+    expect(Object.values(localStorage)).not.toContain('user_1')
+    clearAccountDeletedHere()
+    expect(accountDeletedHere()).toBeNull()
   })
 })

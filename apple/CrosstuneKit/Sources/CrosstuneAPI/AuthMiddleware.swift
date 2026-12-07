@@ -41,6 +41,8 @@ public struct AuthMiddleware: ClientMiddleware {
     let version: ClientVersionHeaders
     let onUnauthorized: @Sendable () async -> Void
     let onAccountDeleted: @Sendable () async -> Void
+    /// Hears every token just before it is sent, which is always `userID`'s.
+    let onTokenSent: @Sendable (String) -> Void
 
     /// The platform the API compares the client version against.
     #if os(macOS)
@@ -55,13 +57,15 @@ public struct AuthMiddleware: ClientMiddleware {
         clientVersion: String,
         onUnauthorized: @escaping @Sendable () async -> Void = {},
         onAccountDeleted: @escaping @Sendable () async -> Void = {},
-        onUpdateRequired: @escaping @Sendable () async -> Void = {}
+        onUpdateRequired: @escaping @Sendable () async -> Void = {},
+        onTokenSent: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.userID = userID
         self.tokens = tokens
         version = ClientVersionHeaders(clientVersion: clientVersion, onUpdateRequired: onUpdateRequired)
         self.onUnauthorized = onUnauthorized
         self.onAccountDeleted = onAccountDeleted
+        self.onTokenSent = onTokenSent
     }
 
     public func intercept(
@@ -133,6 +137,7 @@ public struct AuthMiddleware: ClientMiddleware {
         }
         var signed = version.stamped(request)
         signed.headerFields[.authorization] = "Bearer \(token)"
+        onTokenSent(token)
         return try await next(signed, body, baseURL)
     }
 }

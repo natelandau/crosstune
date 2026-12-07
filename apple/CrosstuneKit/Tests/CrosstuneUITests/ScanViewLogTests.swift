@@ -300,7 +300,7 @@ struct ScanViewLogTests {
         let stored = { try await store.read { db in try ScanView.fetchAll(db) } }
         try await eventually { try await stored().count == 1 }
         #expect(try await stored().map(\.tuneID) == ["t1"])
-        #expect(try await store.unsentWork() == nil)
+        #expect(!store.isKeptByAClear)
         #expect(try await store.pendingChangeCount() == 1)
     }
 }

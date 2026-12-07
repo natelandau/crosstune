@@ -9,6 +9,17 @@
 public import Foundation
 /// A type that performs HTTP operations defined by the OpenAPI document.
 public protocol APIProtocol: Sendable {
+    /// Account Status
+    ///
+    /// Tell a signed-out device whether its account was deleted, so it can drop its recordings.
+    ///
+    /// The token may be expired, since the device has been signed out for a while, but every
+    /// other check on it holds. The check reads one row: it never creates an account and never
+    /// counts as activity.
+    ///
+    /// - Remark: HTTP `POST /v1/account-status`.
+    /// - Remark: Generated from `#/paths//v1/account-status/post(account_status_v1_account_status_post)`.
+    func accountStatusV1AccountStatusPost(_ input: Operations.AccountStatusV1AccountStatusPost.Input) async throws -> Operations.AccountStatusV1AccountStatusPost.Output
     /// Resolve
     ///
     /// Provider, canonical URL, title, and artwork for a pasted link.
@@ -230,6 +241,19 @@ public protocol APIProtocol: Sendable {
 
 /// Convenience overloads for operation inputs.
 extension APIProtocol {
+    /// Account Status
+    ///
+    /// Tell a signed-out device whether its account was deleted, so it can drop its recordings.
+    ///
+    /// The token may be expired, since the device has been signed out for a while, but every
+    /// other check on it holds. The check reads one row: it never creates an account and never
+    /// counts as activity.
+    ///
+    /// - Remark: HTTP `POST /v1/account-status`.
+    /// - Remark: Generated from `#/paths//v1/account-status/post(account_status_v1_account_status_post)`.
+    public func accountStatusV1AccountStatusPost(headers: Operations.AccountStatusV1AccountStatusPost.Input.Headers = .init()) async throws -> Operations.AccountStatusV1AccountStatusPost.Output {
+        try await accountStatusV1AccountStatusPost(Operations.AccountStatusV1AccountStatusPost.Input(headers: headers))
+    }
     /// Resolve
     ///
     /// Provider, canonical URL, title, and artwork for a pasted link.

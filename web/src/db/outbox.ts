@@ -225,25 +225,6 @@ export async function pendingBatch(
   })
 }
 
-/**
- * Whether every change `countUnsentChanges` counts waits for room on the free plan: a held
- * recording, or a row that names one. False when there is none.
- */
-export async function unsentChangesAreHeldRecordings(db: CrosstuneDb): Promise<boolean> {
-  return db.transaction('r', db.meta, db.outbox, async () => {
-    const held = await getLocalOnlyRows(db)
-    const changes = await db.outbox.filter((entry) => !isEventTable(entry.table)).toArray()
-    return (
-      changes.length > 0 &&
-      changes.every((entry) => {
-        if (entry.op === 'delete') return false
-        const id = entry.table === 'recordings' ? entry.row_id : dependentRecordingId(entry)
-        return id !== null && held.has(id)
-      })
-    )
-  })
-}
-
 /** Queued changes other than events such as plays: the ones worth a sync of their own. */
 export function countUnsentChanges(db: CrosstuneDb): Promise<number> {
   return db.outbox.filter((entry) => !isEventTable(entry.table)).count()

@@ -8,13 +8,6 @@ public enum DeviceCatalog {
     /// misread something on copying the catalog into an account.
     public static let formatVersion = 1
 
-    /// A device catalog that a newer build wrote. This build neither opens nor deletes it, and
-    /// asks for an update instead.
-    public struct WrittenByNewerBuild: Error, Equatable {
-        /// The format on disk, nil when the newer build changed the schema.
-        public let format: Int?
-    }
-
     /// Whether this device holds a device catalog under `root`.
     public static func exists(root: URL = CrosstuneStore.defaultRoot) -> Bool {
         // The device catalog's ID always passes the folder's check.
@@ -50,16 +43,23 @@ public enum DeviceCatalog {
         let file = try CrosstuneStore.folder(for: CrosstuneStore.deviceStoreID, in: root)
             .appending(path: CrosstuneStore.databaseFileName)
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return unbound }
-        var configuration = Configuration()
-        configuration.readonly = true
-        let database = try DatabaseQueue(path: file.path(percentEncoded: false), configuration: configuration)
+        let database = try CrosstuneStore.readOnlyQueue(path: file.path(percentEncoded: false))
         defer { try? database.close() }
-        return try database.read { db in
-            guard try db.tableExists("meta") else { return unbound }
-            let bound = try Meta.value(db, .deviceCatalogBoundUser, as: String.self)
-            let settledInto = try Meta.value(db, .deviceCatalogSettledInto, as: String.self)
-            return CopyState(boundUser: bound, isSettled: bound != nil && settledInto == bound)
-        }
+        return try database.read(copyState(in:))
+    }
+
+    /// Where a copy left the catalog whose database is `db`, unbound before it has a meta table.
+    static func copyState(in db: Database) throws -> CopyState {
+        guard try db.tableExists("meta") else { return CopyState(boundUser: nil, isSettled: false) }
+        let bound = try Meta.value(db, .deviceCatalogBoundUser, as: String.self)
+        let settledInto = try Meta.value(db, .deviceCatalogSettledInto, as: String.self)
+        return CopyState(boundUser: bound, isSettled: bound != nil && settledInto == bound)
+    }
+
+    /// Whether a newer build wrote the catalog in a format this build does not know.
+    static func hasNewerFormat(_ db: Database) throws -> Bool {
+        guard try db.tableExists("meta") else { return false }
+        return try Meta.value(db, .deviceCatalogFormat, as: Int.self).map { $0 > formatVersion } ?? false
     }
 
     /// Unbinds the open device catalog from `accountUserID`, whose account is gone, so its tunes can
@@ -76,11 +76,9 @@ public enum DeviceCatalog {
     /// check runs before any migration, so a refused catalog is left exactly as it was.
     static func migrate(_ database: DatabasePool, with migrator: DatabaseMigrator) throws {
         try database.read { db in
-            if try migrator.hasBeenSuperseded(db) { throw WrittenByNewerBuild(format: nil) }
-            // A new catalog has no meta table until it migrates.
-            guard try db.tableExists("meta") else { return }
-            if let format = try Meta.value(db, .deviceCatalogFormat, as: Int.self), format > formatVersion {
-                throw WrittenByNewerBuild(format: format)
+            if try migrator.hasBeenSuperseded(db) { throw CrosstuneStore.WrittenByNewerBuild(format: nil) }
+            if try hasNewerFormat(db) {
+                throw CrosstuneStore.WrittenByNewerBuild(format: try Meta.value(db, .deviceCatalogFormat, as: Int.self))
             }
         }
         try migrator.migrate(database)

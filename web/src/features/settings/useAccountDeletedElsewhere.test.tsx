@@ -1,22 +1,22 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  clearAccountDeletedNotice,
+  accountDeletedHere,
+  clearAccountDeletedHere,
   clearLocalSignOut,
-  hasAccountDeletedNotice,
   locallySignedOutUser,
 } from '../../auth/session'
 import { openTestDb } from '../../test/db'
 import { dataProviders, fakeEngine, testSession } from '../../test/providers'
-import { useForgetAccountDeletedElsewhere } from './useForgetAccountDeletedElsewhere'
+import { useAccountDeletedElsewhere } from './useAccountDeletedElsewhere'
 
 afterEach(() => {
-  clearAccountDeletedNotice()
+  clearAccountDeletedHere()
   clearLocalSignOut()
 })
 
-describe('useForgetAccountDeletedElsewhere', () => {
-  it('wipes this device once the engine hears the account was deleted elsewhere', async () => {
+describe('useAccountDeletedElsewhere', () => {
+  it('signs out and opens the account-deleted screen once the engine hears the account was deleted', async () => {
     let accountDeleted: (() => void) | undefined
     const stop = vi.fn()
     const engine = fakeEngine({
@@ -29,7 +29,7 @@ describe('useForgetAccountDeletedElsewhere', () => {
       },
     })
     const signOut = vi.fn(async () => {})
-    renderHook(() => useForgetAccountDeletedElsewhere(signOut), {
+    renderHook(() => useAccountDeletedElsewhere(signOut), {
       wrapper: dataProviders({ db: openTestDb(), engine }),
     })
 
@@ -39,7 +39,7 @@ describe('useForgetAccountDeletedElsewhere', () => {
     await expect.poll(() => locallySignedOutUser()).toBe(testSession.userId)
     expect(stop).toHaveBeenCalled()
     expect(signOut).toHaveBeenCalled()
-    expect(hasAccountDeletedNotice()).toBe(true)
+    expect(accountDeletedHere()).toBe(testSession.userId)
   })
 
   it('stops listening once unmounted', async () => {
@@ -52,7 +52,7 @@ describe('useForgetAccountDeletedElsewhere', () => {
         }
       },
     })
-    const { unmount } = renderHook(() => useForgetAccountDeletedElsewhere(async () => {}), {
+    const { unmount } = renderHook(() => useAccountDeletedElsewhere(async () => {}), {
       wrapper: dataProviders({ db: openTestDb(), engine }),
     })
     await vi.waitFor(() => expect(listening).toBe(true))

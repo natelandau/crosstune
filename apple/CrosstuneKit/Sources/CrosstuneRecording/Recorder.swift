@@ -117,13 +117,29 @@ public final class Recorder {
     }
 
     /// Finishes every capture an earlier run left unfinished, as after a crash, except any
-    /// this process is still recording, then deletes the audio and scan files no row names. Call
-    /// when a user's store opens.
+    /// this process is still recording, then moves the audio and scan files no row names into the
+    /// store's recovered folder. Call when a user's store opens.
+    /// A recovery of a folder already under way finishes before the next one starts, since two at
+    /// once can each delete the audio the other just saved.
     public static func recoverLeftoverCaptures(in store: CrosstuneStore) async {
-        await CaptureFinisher(store: store).recoverLeftovers(skipping: active, startedBefore: .now)
-        // Only after recovery, which records a finished file its row does not name yet.
-        await store.deleteUnnamedFiles()
+        let folder = store.folder
+        let previous = recoveries[folder]
+        recoveryCount += 1
+        let number = recoveryCount
+        let recovery = Task {
+            await previous?.task.value
+            await CaptureFinisher(store: store).recoverLeftovers(skipping: active, startedBefore: .now)
+            // Only after recovery, which records a finished file its row does not name yet.
+            await store.recoverUnnamedFiles()
+            if recoveries[folder]?.number == number { recoveries[folder] = nil }
+        }
+        recoveries[folder] = (number, recovery)
+        await recovery.value
     }
+
+    /// The latest recovery of each store folder, which the next one waits for.
+    private static var recoveries: [URL: (number: Int, task: Task<Void, Never>)] = [:]
+    private static var recoveryCount = 0
 
     /// Whether this process is recording or saving any recording now. Playback waits until it is not,
     /// since it would change the audio session under the microphone, or be recorded into the recording.

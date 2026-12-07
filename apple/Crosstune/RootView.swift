@@ -3,7 +3,9 @@ import CrosstuneUI
 import SwiftUI
 
 /// Shows the walkthrough or the signed-out page until someone signs in
-/// or starts without an account, then the app on their catalog.
+/// or starts without an account, then the app on their catalog. An account
+/// deleted while signed in shows its account-deleted screen instead, until the
+/// person deletes what it left or closes it, or someone signs in.
 struct RootView: View {
     let session: AccountSession
     let player: PlayerModel
@@ -16,14 +18,21 @@ struct RootView: View {
     @Environment(\.undoManager) private var undoManager
 
     @ViewBuilder private var signedOut: some View {
-        switch SignedOutScreen(
-            walkthroughSeen: walkthroughHistory.seen, signedOutThisLaunch: session.signedOutThisLaunch,
-            accountDeleted: session.showsDeletedNotice)
-        {
-        case .walkthrough:
-            WalkthroughView(history: walkthroughHistory)
-        case .page(let reason):
-            SignedOutView(reason: reason)
+        if let deletedUserID = session.accountDeletedScreenUserID {
+            AccountDeletedScreen(
+                session: session, userID: deletedUserID, onClose: { session.closeAccountDeletedScreen() },
+                isSheet: false
+            )
+            .id(deletedUserID)
+        } else {
+            switch SignedOutScreen(
+                walkthroughSeen: walkthroughHistory.seen, signedOutThisLaunch: session.signedOutThisLaunch)
+            {
+            case .walkthrough:
+                WalkthroughView(history: walkthroughHistory)
+            case .page(let reason):
+                SignedOutView(reason: reason)
+            }
         }
     }
 
@@ -72,6 +81,9 @@ struct RootView: View {
         .onAppear {
             session.settleBeforeLeaving = { [player] in await player.finishSettings() }
         }
+        // At launch, beside whoever is signed in, so a kept account deleted elsewhere is marked
+        // before the signed-out page next shows.
+        .task { await session.checkKeptAccounts() }
     }
 }
 

@@ -64,7 +64,7 @@ export interface RecordingSessionDeps<S extends MediaStreamLike> {
   unlockAudioContext: () => AudioContextLike<S>
   /** Releases the iOS audio session once a recording ends, so it does not keep the mic indicator up. */
   suspendAudioContext: () => void
-  persistStorage: () => void
+  askToKeepStorage: () => Promise<boolean>
   clock: SessionClock
   tuneId: string | null
   /** Where the device is. Never awaited: a slow, failed, or denied fix only means no place, or a
@@ -277,6 +277,7 @@ export function createRecordingSession<S extends MediaStreamLike>(
       } finally {
         unlock()
       }
+      void deps.askToKeepStorage()
       emit({ phase: 'saved', error: savedNotice(writeFailed) })
     })
     return ending
@@ -413,8 +414,6 @@ export function createRecordingSession<S extends MediaStreamLike>(
     await beginCapture(db, recordingId, { tuneId, recordedAt })
     begun = true
     if (abandoned()) return abandonStart()
-    // Asked only once there is a recording worth protecting from storage eviction.
-    deps.persistStorage()
 
     capture = createCapture(created, track, {
       timesliceMs: CHUNK_MS,

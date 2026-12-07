@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
+  askToKeepStorage,
   createStoredFlag,
   createStoredValue,
   onOtherTabWrite,
@@ -200,5 +201,93 @@ describe('createStoredFlag', () => {
 
     expect(warn).toHaveBeenCalled()
     expect(warn.mock.calls.map(([message]) => String(message)).join()).not.toContain('user_1')
+  })
+})
+
+describe('askToKeepStorage', () => {
+  function stubPersist(answer: boolean) {
+    const persist = vi.fn(async () => answer)
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist } })
+    onTestFinished(() => void Reflect.deleteProperty(navigator, 'storage'))
+    return persist
+  }
+
+  const FIREFOX =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0'
+
+  /** Makes the page report `userAgent`, as a given browser does. */
+  function runIn(userAgent: string) {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent })
+    onTestFinished(() => void Reflect.deleteProperty(navigator, 'userAgent'))
+  }
+
+  /** The module as a fresh page load finds it. */
+  async function loadPage() {
+    vi.resetModules()
+    return (await import('./storage')).askToKeepStorage
+  }
+
+  // Firefox shows the person a prompt, so its refusal is theirs and stands. Other browsers decide
+  // without a prompt and may say yes later, as the site gains engagement.
+  it.each([
+    { browser: 'Firefox', userAgent: FIREFOX, asks: 1 },
+    {
+      browser: 'Chrome',
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      asks: 2,
+    },
+    {
+      browser: 'Safari',
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+      asks: 2,
+    },
+    {
+      browser: 'Firefox on iOS',
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15',
+      asks: 2,
+    },
+  ])(
+    'after a refusal in $browser, asks $asks times over two page loads of two saves',
+    async ({ userAgent, asks }) => {
+      const persist = stubPersist(false)
+      runIn(userAgent)
+      for (let pageLoad = 0; pageLoad < 2; pageLoad++) {
+        const ask = await loadPage()
+        expect(await ask()).toBe(false)
+        expect(await ask()).toBe(false)
+      }
+      expect(persist).toHaveBeenCalledTimes(asks)
+    },
+  )
+
+  /** Makes the page run as an installed app, or as a browser tab for false. */
+  function runStandalone(standalone: boolean) {
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: standalone })
+    onTestFinished(() => void Reflect.deleteProperty(navigator, 'standalone'))
+  }
+
+  it.each([
+    { declinedIn: 'a browser tab', askedIn: 'the installed app', first: false, then: true },
+    { declinedIn: 'the installed app', askedIn: 'a browser tab', first: true, then: false },
+  ])('asks once more in $askedIn after a refusal in $declinedIn', async ({ first, then }) => {
+    const persist = stubPersist(false)
+    runIn(FIREFOX)
+    runStandalone(first)
+    await askToKeepStorage()
+    await askToKeepStorage()
+    runStandalone(then)
+    await askToKeepStorage()
+    await askToKeepStorage()
+    expect(persist).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks on every save while the browser has not refused', async () => {
+    const persist = stubPersist(true)
+    expect(await askToKeepStorage()).toBe(true)
+    await askToKeepStorage()
+    expect(persist).toHaveBeenCalledTimes(2)
   })
 })

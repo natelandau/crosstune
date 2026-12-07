@@ -34,19 +34,22 @@ interface ExportSnapshot {
 }
 
 /**
- * The audio and scan images an export can hold: each complete local file, then each ready file
- * this device does not hold, which the export fetches. The server serves only a ready file, so
- * anything else not held here stays out.
+ * The audio and scan images an export can hold: each complete local file, then, unless
+ * `localOnly`, each ready file this device does not hold, which the export fetches. The server
+ * serves only a ready file, so anything else not held here stays out.
  */
 function availableFiles(
   recordings: readonly LocalRecording[],
   files: readonly RecordingFile[],
   scans: readonly LocalScan[],
   scanFiles: readonly ScanFile[],
+  localOnly = false,
 ): Pick<ExportInput, 'audio' | 'scanIds'> & Omit<ExportSnapshot, 'input'> {
   const complete = files.filter(isComplete)
   const blobs = new Map(complete.map((file) => [file.id, file.blob]))
   const scanBlobs = new Map(scanFiles.map((file) => [file.id, file.blob]))
+  const fetchable = (item: { state: string; id: string }, held: Map<string, Blob>) =>
+    !localOnly && item.state === 'ready' && !held.has(item.id)
   return {
     audio: [
       ...complete.map((file) => ({
@@ -54,12 +57,12 @@ function availableFiles(
         contentType: file.blob.type || file.mime,
       })),
       ...recordings
-        .filter((recording) => recording.state === 'ready' && !blobs.has(recording.id))
+        .filter((recording) => fetchable(recording, blobs))
         .map((recording) => ({ recordingId: recording.id, contentType: recording.playback_mime })),
     ],
     scanIds: new Set([
       ...scanBlobs.keys(),
-      ...scans.filter((scan) => scan.state === 'ready' && !scanBlobs.has(scan.id)).map((s) => s.id),
+      ...scans.filter((scan) => fetchable(scan, scanBlobs)).map((s) => s.id),
     ]),
     blobs,
     scanBlobs,
@@ -68,12 +71,14 @@ function availableFiles(
 
 /**
  * Every table the export reads, in one snapshot, with each complete local audio blob and scan
- * image by id. The input also lists each ready file this device does not hold.
+ * image by id. Unless `localOnly`, the input also lists each ready file this device does not
+ * hold.
  */
 export async function readExportInput(
   db: CrosstuneDb,
   userId: string,
   timeZone: string,
+  { localOnly = false }: { localOnly?: boolean } = {},
 ): Promise<ExportSnapshot> {
   return db.transaction(
     'r',
@@ -122,6 +127,7 @@ export async function readExportInput(
         files,
         scans,
         scanFiles,
+        localOnly,
       )
       return {
         input: {
@@ -189,8 +195,12 @@ export async function exportCounts(db: CrosstuneDb): Promise<ExportCounts> {
 export interface CreateExportOptions {
   now: Date
   timeZone: string
-  /** Reads each file this device does not hold; a rejection fails the whole export. */
-  fetchMissing: FetchMissing
+  /**
+   * Reads each file this device does not hold; a rejection fails the whole export. Null exports
+   * only the files on this device and calls no network, as for an account the server no longer
+   * holds. recordings.csv still lists each recording left out.
+   */
+  fetchMissing: FetchMissing | null
   signal?: AbortSignal
   /** Files zipped out of all recording and scan files; the CSVs are not counted. */
   onProgress?: (done: number, total: number) => void
@@ -208,7 +218,16 @@ export async function createExport(
   options: CreateExportOptions,
 ): Promise<{ fileName: string; blob: Blob }> {
   const { now, timeZone, fetchMissing, signal, onProgress, openStaging } = options
-  const { input, blobs, scanBlobs } = await readExportInput(db, userId, timeZone)
+  const { input, blobs, scanBlobs } = await readExportInput(db, userId, timeZone, {
+    localOnly: fetchMissing === null,
+  })
+  // A local-only input lists no file this device lacks, so the export never asks for one.
+  const fetchFile: FetchMissing = (kind, id, read, readBody) => {
+    if (!fetchMissing) {
+      throw new Error(`Export asked for ${kind} ${id}, expected only files on this device`)
+    }
+    return fetchMissing(kind, id, read, readBody)
+  }
   const plan = buildExport(input)
 
   const awayRecordings = new Set(
@@ -234,13 +253,13 @@ export async function createExport(
           path,
           data:
             blobs.get(recordingId) ??
-            ((read) => fetchMissing('recording', recordingId, read, readBody)),
+            ((read) => fetchFile('recording', recordingId, read, readBody)),
         })
       }
       for (const { scanId, path } of plan.scans) {
         entries.push({
           path,
-          data: scanBlobs.get(scanId) ?? ((read) => fetchMissing('scan', scanId, read, readBody)),
+          data: scanBlobs.get(scanId) ?? ((read) => fetchFile('scan', scanId, read, readBody)),
         })
       }
 

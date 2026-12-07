@@ -24,8 +24,7 @@ const setup = (engine: SyncEngine = fakeEngine(), analytics = recordingAnalytics
 })
 
 describe('useRecordingSettings', () => {
-  it('starts a transfer and asks to keep the storage once keep offline is on', async () => {
-    const persist = vi.spyOn(navigator.storage, 'persist').mockResolvedValue(true)
+  it('starts a transfer once keep offline is on', async () => {
     const transfer = vi.fn(async () => {})
     const { result } = setup(fakeEngine({ transfer }))
     expect(result.current.keepOffline).toBe(false)
@@ -34,17 +33,14 @@ describe('useRecordingSettings', () => {
     await expect.poll(() => transfer.mock.calls.length).toBe(1)
     await expect.poll(() => getKeepOffline(db)).toBe(true)
     expect(result.current.keepError).toBeNull()
-    expect(persist).toHaveBeenCalledOnce()
   })
 
   it('starts no transfer when keep offline turns off', async () => {
-    const persist = vi.spyOn(navigator.storage, 'persist').mockResolvedValue(true)
     const transfer = vi.fn(async () => {})
     const { result } = setup(fakeEngine({ transfer }))
     act(() => result.current.setKeepOffline(false))
     await expect.poll(() => getKeepOffline(db)).toBe(false)
     await expect.poll(() => result.current.keepOffline).toBe(false)
-    expect(persist).not.toHaveBeenCalled()
     expect(transfer).not.toHaveBeenCalled()
   })
 

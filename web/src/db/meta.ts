@@ -16,6 +16,12 @@ export const META_SCAN_INVERT = 'scan_invert'
 /** Recordings and scans the server refused for the plan. Their changes wait in the outbox: a scan's
  * for the next push, a recording's until there is room or the account is Premium. */
 export const META_LOCAL_ONLY_ROWS = 'premium_holds'
+/** The last session token Clerk handed out for this account. It can carry the account's email,
+ * so no screen shows it. */
+const META_LAST_SESSION_TOKEN = 'last_session_token'
+/** When the server said this account was deleted. Set, the database waits for the person's
+ * Delete on the account-deleted screen. */
+const META_ACCOUNT_DELETED_AT = 'account_deleted_at'
 
 export interface StorageUsage {
   used_bytes: number
@@ -106,6 +112,32 @@ export function getScanInvert(db: CrosstuneDb): Promise<boolean> {
 
 export function setScanInvert(db: CrosstuneDb, on: boolean): Promise<void> {
   return setMeta(db, META_SCAN_INVERT, on)
+}
+
+/**
+ * Saves each session token as it arrives, so this account's kept data can later be checked
+ * against the server even after Clerk ended the session without warning.
+ */
+export function saveSessionToken(db: CrosstuneDb, token: string): Promise<void> {
+  return setMeta(db, META_LAST_SESSION_TOKEN, token)
+}
+
+/** The last session token saved for this account, or null when none was. */
+export function readSessionToken(db: CrosstuneDb): Promise<string | null> {
+  return getMeta<string | null>(db, META_LAST_SESSION_TOKEN, null)
+}
+
+/**
+ * Records that the server deleted this account, so no clear removes the database until the
+ * person chooses Delete on the account-deleted screen, across reloads and restarts.
+ */
+export function saveAccountDeletedAt(db: CrosstuneDb, at: Date): Promise<void> {
+  return setMeta(db, META_ACCOUNT_DELETED_AT, at.toISOString())
+}
+
+/** When the server said this account was deleted, or null while it was not. */
+export function readAccountDeletedAt(db: CrosstuneDb): Promise<string | null> {
+  return getMeta<string | null>(db, META_ACCOUNT_DELETED_AT, null)
 }
 
 /** Count pushes the server refused, so a later screen can tell the user what was lost. */

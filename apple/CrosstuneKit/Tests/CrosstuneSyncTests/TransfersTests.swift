@@ -740,7 +740,7 @@ import Testing
         try await store.writeDroppingFiles { writer in
             try writer.applyPushResults(sent: sent, results: [refusal])
         }
-        #expect(try await store.unsentWork() == .recordings, "the live recording's audio is unsent")
+        #expect(try await store.idsServerLacks().contains("r1"), "the live recording's audio is unsent")
         await engine.transfer()
 
         #expect(try await recording("r1")?.deletedAt == nil)
@@ -758,7 +758,7 @@ import Testing
             try writer.applyPushResults(
                 sent: sent, results: [PushResult(table: .recordings, id: "r1", status: .applied)])
         }
-        #expect(try await store.unsentWork() == nil, "a confirmed delete holds up no sign-out")
+        #expect(!store.isKeptByAClear, "a confirmed delete holds up no sign-out")
 
         await engine().transfer()
 

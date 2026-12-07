@@ -88,9 +88,7 @@ keeps serving older clients. The rest of the system: `architecture.md`.
 - A server-side write to a synced row (a job, a sweep, a relink, a
   cascade) bumps `server_seq`, leaves `updated_at` alone, and holds
   `lock_user` through commit. A cascade leaves it alone so an edit that
-  moved a dependent before the delete still applies. One exception: a row
-  the server itself deletes, such as the inactivity sweep's, takes the
-  later of the delete's time and its own `updated_at`.
+  moved a dependent before the delete still applies.
 - A job that calls a service does so outside any transaction, then writes
   only if the row is unchanged.
 - A waiting request holds a pooled connection, so an unbounded wait lets
@@ -141,8 +139,17 @@ keeps serving older clients. The rest of the system: `architecture.md`.
   - A merged Apple migration is never renamed: a store that holds an
     identifier the build does not know reads as one a newer build wrote.
 - A client that finds an account's local database written by a newer
-  client deletes it and pulls from zero. Never the device catalog: no
-  server holds its rows, so the app asks for an update and opens nothing.
+  client refuses to open it and asks for an update.
+- A device removes a recording's or scan's audio only when the person
+  deletes it, on any device, or confirms the account-deleted screen.
+  Sign-out, an ended session, another account's sign-in, a newer database,
+  and every server action keep it.
+- Every path that clears a user's local data calls that platform's one
+  guarded clear function, which keeps every recording and scan the server
+  lacks. No path deletes a user's folder, database, or audio file by hand.
+- The server never deletes a recording or scan on its own. A server cleanup
+  of files marks that the server no longer holds a file, and never sends a
+  delete, so a device that holds the audio keeps it.
 - The Apple device catalog, the store used without an account:
   - Never syncs.
   - Only two paths delete its folder: the copy into an account, once

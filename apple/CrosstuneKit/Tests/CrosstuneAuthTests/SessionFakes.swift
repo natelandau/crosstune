@@ -52,6 +52,67 @@ struct UnavailableTransport: ClientTransport {
     }
 }
 
+/// The account's server: stores every change it is sent, and answers with the stored row, so a
+/// copied row counts as accepted. A pull can fail until the test lets it through.
+@MainActor
+final class AccountServer: SyncAPI {
+    var failsPulls = false
+    var failsPushes = false
+    /// The rows the server refuses for good, as it refuses a row it finds invalid.
+    var refusedIDs: Set<String> = []
+    private(set) var pulls = 0
+    /// Rows the next pull returns, as changes another device made.
+    var rowsToPull: [PulledRow] = []
+    private(set) var pushes = 0
+
+    func push(_ changes: [Change]) async throws -> [PushResult] {
+        if failsPushes { throw RequestFailed() }
+        pushes += 1
+        return changes.map { change in
+            if refusedIDs.contains(change.id) {
+                return PushResult(table: change.table, id: change.id, status: .invalid, reason: "invalid row", row: nil)
+            }
+            var row = change.data
+            row?["id"] = .string(change.id)
+            row?["updated_at"] = .string(change.updatedAt.iso)
+            row?["deleted_at"] = .null
+            row?["server_seq"] = .integer(1)
+            // A field only the server writes, which a pushed recording never carries.
+            if change.table == .recordings { row?["state"] = .string("pending_upload") }
+            return PushResult(
+                table: change.table, id: change.id, status: .applied, row: change.op == .upsert ? row : nil)
+        }
+    }
+
+    func pull(since: Int64) async throws -> PullPage {
+        pulls += 1
+        if failsPulls { throw RequestFailed() }
+        defer { rowsToPull = [] }
+        return PullPage(rows: rowsToPull, nextSince: since + Int64(rowsToPull.count), hasMore: false)
+    }
+
+    func events(since: Int64) async throws -> EventsPage { EventsPage(rows: [], nextSince: since, hasMore: false) }
+    func refreshBilling() async throws {}
+    func account() async throws -> AccountSummary {
+        AccountSummary(storage: StorageUsage(usedBytes: 0, quotaBytes: 0, maxFileBytes: 0))
+    }
+    func searchRecordings(q: String, providers: [String], country: String) async throws -> SearchResponse {
+        SearchResponse(groups: [])
+    }
+    func requestUploadSlot(recordingID: String, bytes: Int64, contentType: String) async throws -> UploadSlot {
+        throw URLError(.badURL)
+    }
+    func confirmUpload(recordingID: String, token: String) async throws { throw URLError(.badURL) }
+    func downloadURL(recordingID: String) async throws -> DownloadURL { throw URLError(.badURL) }
+    func peaksURL(recordingID: String) async throws -> PeaksURL { throw URLError(.badURL) }
+    func retryRecording(recordingID: String) async throws { throw URLError(.badURL) }
+    func scanUploadSlot(scanID: String, bytes: Int64) async throws -> SignedURL { throw URLError(.badURL) }
+    func scanUploaded(scanID: String) async throws { throw URLError(.badURL) }
+    func scanDownload(scanID: String) async throws -> SignedURL { throw URLError(.badURL) }
+    func putObject(_ url: URL, file: URL, contentType: String) async throws { throw URLError(.badURL) }
+    func getObject(_ url: URL, to destination: URL) async throws { throw URLError(.badURL) }
+}
+
 /// A request a fake failed on purpose.
 struct RequestFailed: Error {}
 

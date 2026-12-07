@@ -98,9 +98,9 @@ extension AccountSession {
         deviceCopy = nil
         deviceSignIn = .done
         do {
-            try CrosstuneStore.delete(userID: CrosstuneStore.deviceStoreID, root: storeRoot)
+            try CrosstuneStore.clear(userID: CrosstuneStore.deviceStoreID, root: storeRoot, consent: .personConfirmed)
             forgetStartedWithoutAccount()
-            userLeft?(CrosstuneStore.deviceStoreID)
+            userLeft?(CrosstuneStore.deviceStoreID, .personConfirmed)
         } catch {
             // The device catalog stays, unbound, so the next sign-in asks again.
             diagnostics.report(error, area: .account)
@@ -108,12 +108,12 @@ extension AccountSession {
         if bought { await restoreDevicePurchase(clearingIn: nil) }
     }
 
-    /// Signs out of the account, deletes its catalog on this device, and returns to the device
-    /// catalog as it was. Call when the person chose Cancel sign-in, before any choice.
+    /// Signs out of the account, clears its catalog on this device, and returns to the device
+    /// catalog as it was. Call when the person chose Cancel sign-in, before any choice. An account
+    /// catalog that holds work the server lacks, as an edit made offline before the sign-in was
+    /// confirmed, stays for the account's next sign-in.
     ///
-    /// - Throws: A ``AccountSession/LeaveError`` when the account's catalog on this device holds
-    ///   work the server does not have, as an edit made offline before the sign-in was confirmed,
-    ///   and Clerk's error when it could not end the session. Either way nothing changed.
+    /// - Throws: Clerk's error when it could not end the session. Nothing changed then.
     public func cancelSignIn() async throws {
         guard case .signedIn(let userID, confirmed: true) = phase, let copy = deviceCopy,
             copy.accountUserID == userID, !copy.isBound, copy.awaitsChoice
@@ -241,7 +241,7 @@ extension AccountSession {
             device = try await openDeviceCatalog().get()
         } catch {
             // A catalog a newer build wrote stays for that build, and the account opens as today.
-            if !(error is DeviceCatalog.WrittenByNewerBuild) { diagnostics.report(error, area: .account) }
+            if !(error is CrosstuneStore.WrittenByNewerBuild) { diagnostics.report(error, area: .account) }
             endDeviceCopy(copy)
             return
         }

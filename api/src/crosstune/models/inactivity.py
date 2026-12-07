@@ -13,7 +13,7 @@ from crosstune.db.base import Base
 
 
 class InactivityNotice(Base):
-    """The warnings sent to one inactive account about deleting its recordings and scans.
+    """The warnings sent to one inactive account that its recordings and scans may be deleted.
 
     Removed when the account turns active again. Not synced.
     """

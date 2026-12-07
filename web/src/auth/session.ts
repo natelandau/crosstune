@@ -27,19 +27,34 @@ export function onForgottenElsewhere(userId: string, onForget: () => void): () =
   })
 }
 
-const ACCOUNT_DELETED_KEY = 'crosstune.accountDeleted'
+const ACCOUNT_DELETED_HERE_KEY = 'crosstune.accountDeletedHere'
+const deletedHereListeners = new Set<() => void>()
 
-/** Marks that the account is gone, so the sign-in screen shows its notice until someone signs in. */
-export function markAccountDeleted(): void {
-  writeStored(ACCOUNT_DELETED_KEY, '1', 'session')
+/**
+ * Marks that this browser session found `userId`'s account deleted while signed in to it, so the
+ * account-deleted screen shows that account's titles and Export. Session storage only: a later
+ * browser session cannot tell who is at the keyboard, so it never sees them.
+ */
+export function markAccountDeletedHere(userId: string): void {
+  writeStored(ACCOUNT_DELETED_HERE_KEY, userId, 'session')
+  for (const listener of deletedHereListeners) listener()
 }
 
-export function hasAccountDeletedNotice(): boolean {
-  return readStored(ACCOUNT_DELETED_KEY, 'session') !== null
+/** The account this browser session found deleted, or null. */
+export function accountDeletedHere(): string | null {
+  return readStored(ACCOUNT_DELETED_HERE_KEY, 'session')
 }
 
-export function clearAccountDeletedNotice(): void {
-  writeStored(ACCOUNT_DELETED_KEY, null, 'session')
+export function clearAccountDeletedHere(): void {
+  writeStored(ACCOUNT_DELETED_HERE_KEY, null, 'session')
+  for (const listener of deletedHereListeners) listener()
+}
+
+export function subscribeAccountDeletedHere(listener: () => void): () => void {
+  deletedHereListeners.add(listener)
+  return () => {
+    deletedHereListeners.delete(listener)
+  }
 }
 
 const SIGNED_OUT_KEY = 'crosstune.signedOutUser'
@@ -77,5 +92,3 @@ export function subscribeLocalSignOut(listener: () => void): () => void {
     signOutListeners.delete(listener)
   }
 }
-
-export const ACCOUNT_DELETED = 'Your account and all its data were deleted.'

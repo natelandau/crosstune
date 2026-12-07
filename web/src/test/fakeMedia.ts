@@ -83,7 +83,7 @@ function stubMediaGlobals(): { track: FakeTrack; getUserMedia: Mock } {
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
   Object.defineProperty(navigator, 'storage', {
     configurable: true,
-    value: { persist: vi.fn(async () => true) },
+    value: { persist: vi.fn(async () => true), persisted: vi.fn(async () => true) },
   })
   // A real request could outlive the test, and a prompt would block a browser run.
   Object.defineProperty(navigator, 'geolocation', {

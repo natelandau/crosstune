@@ -1,4 +1,5 @@
 import CrosstuneStore
+import CrosstuneTestSupport
 import Foundation
 import Testing
 
@@ -6,6 +7,16 @@ import Testing
 
 @MainActor
 struct DeleteAccountSheetTests {
+    /// Only what can still be saved is listed before the delete clears it.
+    @Test func theSheetListsTheAudioOnThisDevice() async throws {
+        let root = TemporaryRoot()
+        let store = try await storeWithAudioOnDevice(root)
+
+        let items = await DeleteAccountSheet.itemsOnDevice(in: store)
+
+        #expect(items.map(\.id) == ["r1"])
+    }
+
     @Test func confirmationMatchesIgnoringCaseAndSpaces() {
         #expect(DeleteAccountSheet.confirmationMatches(" delete "))
         #expect(DeleteAccountSheet.confirmationMatches("DELETE"))
@@ -122,9 +133,13 @@ struct DeleteAccountSheetTests {
         }
     }
 
-    @Test func deleteStaysDisabledWithoutConfirmationOrWhilePending() {
+    /// Delete waits for the export of what only this device holds, which it would clear under the
+    /// zip, and for the zip's hand-off.
+    @Test func deleteStaysDisabledWithoutConfirmationWhilePendingOrWhileExporting() {
         #expect(DeleteAccountSheet.deleteEnabled(.unavailable, text: "", pending: false) == false)
         #expect(DeleteAccountSheet.deleteEnabled(.unavailable, text: "DELETE", pending: true) == false)
+        #expect(
+            DeleteAccountSheet.deleteEnabled(.unavailable, text: "DELETE", pending: false, isExporting: true) == false)
     }
 
     #if os(macOS)

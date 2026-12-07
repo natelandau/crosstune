@@ -19,6 +19,7 @@ import { now, putRow, recordingTx } from '../commands/write'
 import { forgetFileDeletes, readFileDeleteStates } from '../db/fileDeletes'
 import {
   baseContentType,
+  captureDurationMs,
   CHUNK_MS,
   HANDOFF_TAKE_BACK_ATTEMPTS,
   deleteChunks,
@@ -89,9 +90,7 @@ export async function recoverInterruptedCaptures(
     await finishCapture(db, file.id, {
       tuneId: liveTune(tune)?.id ?? null,
       mime: chunks[0]!.blob.type || 'audio/mp4',
-      // The recorder never reported a duration for a recording this abandoned, so the chunk
-      // count is the only record of how long it ran.
-      durationMs: file.local_duration_ms ?? chunks.length * CHUNK_MS,
+      durationMs: captureDurationMs(file, chunks.length),
       recordedAt: file.recorded_at ?? new Date().toISOString(),
       // The tab that held this capture is gone, so nothing here ever sampled a waveform.
       peaks: null,

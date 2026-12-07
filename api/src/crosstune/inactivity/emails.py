@@ -1,4 +1,4 @@
-"""The two warning emails sent before an inactive account's recordings are deleted."""
+"""The two warning emails the inactivity pass sends to a Free account that has not synced in a year."""
 
 from __future__ import annotations
 
@@ -49,37 +49,35 @@ def warning_email(
     *,
     to: str,
     step: Step,
-    deletion_on: datetime,
     last_active: datetime,
     recordings: int,
     scans: int,
     web_origin: str,
 ) -> EmailMessage:
-    """Build the first or second warning for an account due to lose its recordings.
+    """Build the first or second warning, which asks an inactive account to sync or export.
 
     Raises:
         ValueError: `step` is not a warning, the account holds no recordings or scans,
-            or a date is naive.
+            or `last_active` is naive.
     """
     if step not in (Step.FIRST, Step.SECOND):
         msg = f"No warning email for step {step!r}"
         raise ValueError(msg)
 
-    date = _date(deletion_on)
     export_url = f"{web_origin.rstrip('/')}/settings/import-export"
     if step is Step.FIRST:
-        subject = f"Your Crosstune recordings will be deleted on {date}"
+        subject = "Your Crosstune recordings may be deleted"
     else:
-        subject = "In 7 days, Crosstune deletes your recordings"
+        subject = "Last reminder: your Crosstune recordings may be deleted"
 
     paragraphs = [
         (
-            f"Your Crosstune account has not synced since {_date(last_active)}. When an\n"
-            "account without Premium goes a year without syncing, Crosstune deletes\n"
-            "its recordings and scans."
+            f"Your Crosstune account has not synced since {_date(last_active)}. Storing recordings\n"
+            "costs money, so when a Free account goes a year without syncing, Crosstune\n"
+            "may delete its recordings and scans from our servers."
         ),
         (
-            f"On {date}, Crosstune will delete the {_counts(recordings, scans)} in your\n"
+            f"That could include the {_counts(recordings, scans)} in your\n"
             "account. Your tunes, lists, and settings stay."
         ),
         (
@@ -87,7 +85,7 @@ def warning_email(
             "is all it takes."
         ),
         (
-            f"To save a copy first, export everything at {export_url}.\n"
+            f"To save a copy, export everything at {export_url}.\n"
             "In the Apple app, it is Settings > Import and Export > Export Data."
         ),
         f"Replies to this address are not read. For help, write to\n{SUPPORT_ADDRESS}.",

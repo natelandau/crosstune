@@ -2,10 +2,11 @@ import { noopAnalytics } from '../../usage/client'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
-  clearAccountDeletedNotice,
+  accountDeletedHere,
+  clearAccountDeletedHere,
   clearLocalSignOut,
-  hasAccountDeletedNotice,
   locallySignedOutUser,
+  rememberedUser,
   rememberUser,
 } from '../../auth/session'
 import { ApiError, NetworkError, NoTokenError } from '../../api/client'
@@ -14,6 +15,7 @@ import { addUploadedFile, deleteRecording } from '../../commands/recordings'
 import { createList, deleteList } from '../../commands/lists'
 import { createTune, deleteTune } from '../../commands/tunes'
 import { markedForDeletion } from '../../db/deletion'
+import { readAccountDeletedAt } from '../../db/meta'
 import { databaseName, openDatabase } from '../../db/schema'
 import { fakeEngine } from '../../test/providers'
 import {
@@ -21,7 +23,7 @@ import {
   countAccountData,
   deleteAccountAndForget,
   deleteOutcomeUnknown,
-  forgetDeletedAccount,
+  keepDeletedAccount,
 } from './deleteAccount'
 import { DELETE_CONFIRMATION_TEXT } from './deleteAccountCopy'
 
@@ -34,7 +36,7 @@ function freshUser() {
 
 describe('deleteAccountAndForget', () => {
   afterEach(() => {
-    clearAccountDeletedNotice()
+    clearAccountDeletedHere()
     clearLocalSignOut()
   })
 
@@ -63,7 +65,6 @@ describe('deleteAccountAndForget', () => {
     expect(await Dexie.exists(databaseName(userId))).toBe(false)
     expect(markedAtSignOut).toEqual([userId])
     expect(markedForDeletion()).toEqual([])
-    expect(hasAccountDeletedNotice()).toBe(true)
     expect(deleteAccount).toHaveBeenCalledWith({})
   })
 
@@ -136,7 +137,6 @@ describe('deleteAccountAndForget', () => {
       }),
     ).resolves.toBeUndefined()
     expect(await Dexie.exists(databaseName(userId))).toBe(false)
-    expect(hasAccountDeletedNotice()).toBe(true)
     expect(locallySignedOutUser()).toBe(userId)
   })
 
@@ -160,23 +160,7 @@ describe('deleteAccountAndForget', () => {
       }),
     ).resolves.toBeUndefined()
     expect(await Dexie.exists(databaseName(userId))).toBe(false)
-    expect(hasAccountDeletedNotice()).toBe(true)
-  })
-
-  it('marks the notice before ending the session', async () => {
-    const { userId, db } = freshUser()
-    let noticeAtSignOut = false
-    const signOut = vi.fn(async () => {
-      noticeAtSignOut = hasAccountDeletedNotice()
-    })
-    await deleteAccountAndForget({
-      db,
-      userId,
-      engine: fakeEngine(),
-      signOut,
-      analytics: noopAnalytics,
-    })
-    expect(noticeAtSignOut).toBe(true)
+    expect(accountDeletedHere()).toBeNull()
   })
 
   it('still reports the account deleted when forgetting local data fails', async () => {
@@ -194,28 +178,29 @@ describe('deleteAccountAndForget', () => {
         analytics: noopAnalytics,
       }),
     ).resolves.toBeUndefined()
-    expect(hasAccountDeletedNotice()).toBe(true)
     expect(locallySignedOutUser()).toBe(userId)
     close()
     await Dexie.delete(databaseName(userId))
   })
 })
 
-describe('forgetDeletedAccount', () => {
+describe('keepDeletedAccount', () => {
   afterEach(() => {
-    clearAccountDeletedNotice()
+    clearAccountDeletedHere()
     clearLocalSignOut()
   })
 
-  it('wipes and marks a device whose account another device deleted, without a request', async () => {
+  it('stops sync, signs out, and keeps the database marked for the account-deleted screen', async () => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
+    await db.open()
     const stop = vi.fn()
     const deleteAccount = vi.fn(async () => {})
+    let deletedHereAtSignOut: string | null = null
     const signOut = vi.fn(async () => {
+      deletedHereAtSignOut = accountDeletedHere()
       throw new Error('Clerk unreachable')
     })
-    await forgetDeletedAccount({
+    await keepDeletedAccount({
       db,
       userId,
       engine: fakeEngine({ stop, deleteAccount }),
@@ -224,10 +209,31 @@ describe('forgetDeletedAccount', () => {
     })
     expect(stop).toHaveBeenCalled()
     expect(deleteAccount).not.toHaveBeenCalled()
-    expect(signOut).toHaveBeenCalledOnce()
-    expect(await Dexie.exists(databaseName(userId))).toBe(false)
-    expect(hasAccountDeletedNotice()).toBe(true)
+    // Set before the sign-out, so the gate shows the screen rather than the sign-in form.
+    expect(deletedHereAtSignOut).toBe(userId)
     expect(locallySignedOutUser()).toBe(userId)
+    expect(rememberedUser()).toBeNull()
+    expect(db.isOpen()).toBe(false)
+    expect(await Dexie.exists(databaseName(userId))).toBe(true)
+    const reopened = openDatabase(userId)
+    expect(await readAccountDeletedAt(reopened)).not.toBeNull()
+    reopened.close()
+  })
+
+  it('saves the account-deleted mark on a second try when the first write fails', async () => {
+    const { userId, db } = freshUser()
+    await db.open()
+    vi.spyOn(db.meta, 'put').mockRejectedValueOnce(new Error('database busy'))
+    await keepDeletedAccount({
+      db,
+      userId,
+      engine: fakeEngine(),
+      signOut: async () => {},
+      analytics: noopAnalytics,
+    })
+    const reopened = openDatabase(userId)
+    expect(await readAccountDeletedAt(reopened)).not.toBeNull()
+    reopened.close()
   })
 })
 

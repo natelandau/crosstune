@@ -1,11 +1,11 @@
 import { act, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { clearAccountDeletedNotice, clearLocalSignOut } from '../auth/session'
+import { clearAccountDeletedHere, clearLocalSignOut } from '../auth/session'
 import { deleteAccountAndForget } from '../features/settings/deleteAccount'
 import { DELETE_CONFIRMATION_TEXT } from '../features/settings/deleteAccountCopy'
 import { signOutAndForget } from '../features/settings/signOut'
 import { useDeleteAccount } from '../features/settings/useDeleteAccount'
-import { useForgetAccountDeletedElsewhere } from '../features/settings/useForgetAccountDeletedElsewhere'
+import { useAccountDeletedElsewhere } from '../features/settings/useAccountDeletedElsewhere'
 import { setStorage } from '../db/meta'
 import { openTestDb } from '../test/db'
 import { dataProviders, fakeEngine, testSession } from '../test/providers'
@@ -52,7 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.removeItem(USER_KEY)
-  clearAccountDeletedNotice()
+  clearAccountDeletedHere()
   clearLocalSignOut()
 })
 
@@ -238,7 +238,7 @@ describe('leaving the account', () => {
         return () => {}
       },
     })
-    renderHook(() => useForgetAccountDeletedElsewhere(async () => {}), {
+    renderHook(() => useAccountDeletedElsewhere(async () => {}), {
       wrapper: dataProviders({ db: openTestDb(), engine, analytics }),
     })
     await expect.poll(() => deleted).toBeDefined()

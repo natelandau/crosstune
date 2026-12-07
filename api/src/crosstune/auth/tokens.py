@@ -31,8 +31,27 @@ async def verify_clerk_token(
     issuer: str,
     authorized_parties: list[str],
     authorized_party_regex: str = "",
+    *,
+    verify_expiry: bool = True,
 ) -> dict:
-    """Return the claims of a valid token or raise UnauthorizedError."""
+    """Return the claims of a valid token or raise UnauthorizedError.
+
+    Args:
+        token: The bearer token.
+        jwks: The issuer's signing keys.
+        issuer: The issuer the token must name.
+        authorized_parties: The allowed `azp` values.
+        authorized_party_regex: A pattern an `azp` may match instead of being listed.
+        verify_expiry: Off, an expired token still passes, for a caller that only needs to
+            know whose token it is. Every other check stays on.
+
+    Returns:
+        dict: The token's claims.
+
+    Raises:
+        UnauthorizedError: The token is malformed or fails a check.
+        ServiceUnavailableError: The issuer's signing keys cannot be fetched.
+    """
     try:
         kid = jwt.get_unverified_header(token).get("kid")
     except jwt.PyJWTError as exc:
@@ -61,7 +80,11 @@ async def verify_clerk_token(
             algorithms=["RS256"],
             issuer=issuer,
             leeway=CLOCK_LEEWAY_SECONDS,
-            options={"require": ["exp", "iat", "sub", "sid"]},
+            options=(
+                {"require": ["exp", "iat", "sub", "sid"]}
+                if verify_expiry
+                else {"require": ["iat", "sub", "sid"], "verify_exp": False}
+            ),
         )
     except jwt.PyJWTError as exc:
         msg = "Invalid token"

@@ -1,15 +1,18 @@
 import { useAuth, useUser } from '@clerk/react'
+import * as Sentry from '@sentry/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { useAuthSession } from '../../auth/AuthContext'
 import type { PaidSource } from '../../billing/plan'
 import { usePlanOrUnknown } from '../../billing/usePlan'
 import { useDb } from '../../db/DbProvider'
+import { listAudioOnDevice, type LocalOnlyItem } from '../../db/unsentWork'
 import { useSyncEngine } from '../../sync/SyncProvider'
-import { useAction } from '../../ui/useAction'
+import { SOMETHING_WENT_WRONG, useAction } from '../../ui/useAction'
 import { untracked, type TrackWork } from '../../ui/useWorking'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
+import { exportLocalFiles } from '../account/exportLocalFiles'
 import { APP_STORE_SUBSCRIPTIONS_URL } from '../plan/planCopy'
 import {
   hasAppleAccount,
@@ -65,6 +68,14 @@ export interface DeleteAccount {
   setText: (text: string) => void
   /** What is about to be lost, or null unless the counts are known, so it never understates. */
   countLines: string[] | null
+  /** The recordings and scans whose audio or image is on this device, which the delete removes. */
+  itemsOnDevice: LocalOnlyItem[]
+  /** Set when the list could not be read, so an empty list never hides what is here. */
+  itemsOnDeviceError: string | null
+  /** Downloads an export of what is on this device, before the delete removes it. */
+  exportItemsOnDevice: () => Promise<void>
+  /** Why the last export failed, or null. */
+  exportError: string | null
   /** True until the local counts have been read or have failed to read. */
   loading: boolean
   /** True when deleting first asks Apple to confirm, so the API can revoke Sign in with Apple. */
@@ -102,6 +113,7 @@ export function useDeleteAccount(open: boolean): DeleteAccount {
   const { paidSources } = usePlanOrUnknown()
   const subscriptions = paidSources.map((source) => SUBSCRIPTIONS[source])
   const { error, pending, attempt, clear } = useAction()
+  const exportAction = useAction()
   const [text, setText] = useState('')
   const [closing, setClosing] = useState(false)
   // Set once the account is deleted or the sheet is closed. Read by `close`, which a second
@@ -114,6 +126,18 @@ export function useDeleteAccount(open: boolean): DeleteAccount {
     [db, open],
   )
   const loading = counts === undefined
+  // Null when the list could not be read. The delete stays open, as with the counts, but the
+  // sheet says the list failed rather than show none.
+  const itemsOnDevice = useLiveQuery(
+    () =>
+      open
+        ? listAudioOnDevice(db).catch((error: unknown) => {
+            Sentry.captureException(error)
+            return null
+          })
+        : [],
+    [db, open],
+  )
   const asksApple = open && onAppleOrigin() && hasAppleAccount(user)
   // Undefined while loading, null once it failed. Loaded ahead of the press, because a browser
   // allows Apple's popup only from inside the click.
@@ -137,6 +161,7 @@ export function useDeleteAccount(open: boolean): DeleteAccount {
     setText('')
     setClosing(false)
     clear()
+    exportAction.clear()
   })
 
   useEffect(() => {
@@ -188,6 +213,10 @@ export function useDeleteAccount(open: boolean): DeleteAccount {
       clear()
     },
     countLines: counts ? linesFor(counts) : null,
+    itemsOnDevice: itemsOnDevice ?? [],
+    itemsOnDeviceError: itemsOnDevice === null ? SOMETHING_WENT_WRONG : null,
+    exportItemsOnDevice: () => exportAction.attempt(() => exportLocalFiles(db, userId)),
+    exportError: exportAction.error,
     loading,
     showsAppleLine: asksApple,
     appleReady,

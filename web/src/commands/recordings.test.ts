@@ -5,6 +5,8 @@ import { getKeepOffline, setKeepOffline } from '../db/meta'
 import { hasLocalAudio, readLocalAudio } from '../db/recordings'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
+import type * as StorageModule from '../platform/storage'
+import { askToKeepStorage } from '../platform/storage'
 import { loopRow } from '../test/rows'
 import {
   LINK_NOT_FOUND,
@@ -40,6 +42,11 @@ import { splitRecording } from './split'
 import { createTune, deleteTune } from './tunes'
 import { newId } from './write'
 import { DEFAULT_ISOLATE, isolateToPatch } from '../features/player/isolate/isolateSetting'
+
+vi.mock('../platform/storage', async (importOriginal) => ({
+  ...(await importOriginal<typeof StorageModule>()),
+  askToKeepStorage: vi.fn(async () => true),
+}))
 
 let db: CrosstuneDb
 
@@ -951,5 +958,17 @@ describe('bulk link and delete', () => {
     expect(result.held).toEqual([])
     expect((await db.recordings.get(parent))?.deleted_at).not.toBeNull()
     expect((await db.recordings.get(pieceId!))?.deleted_at).not.toBeNull()
+  })
+})
+
+describe('addUploadedFile', () => {
+  it('asks the browser to keep storage once the file is saved', async () => {
+    vi.mocked(askToKeepStorage).mockClear()
+    await addUploadedFile(db, new File(['a'], 'a.m4a', { type: 'audio/mp4' }), {
+      tuneId: null,
+      label: null,
+      durationMs: null,
+    })
+    expect(askToKeepStorage).toHaveBeenCalledTimes(1)
   })
 })

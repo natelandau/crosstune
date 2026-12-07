@@ -38,6 +38,10 @@ final class SharedClerkAccount: ClerkAccount {
 struct SessionServices {
     let account: any ClerkAccount
     let tokens: any TokenProvider
+    /// Keeps each account's latest session token after it signs out.
+    let savedTokens: any SessionTokenStore
+    /// Confirms the device owner before data from an account that is signed out is shown.
+    let ownerCheck: any DeviceOwnerCheck
     /// Sends every API request.
     let transport: any ClientTransport
     /// Whether the session follows the device's network path. Without it the session counts as
@@ -49,7 +53,8 @@ struct SessionServices {
 
     static var live: SessionServices {
         SessionServices(
-            account: SharedClerkAccount(), tokens: ClerkTokens(), transport: URLSessionTransport.crosstune,
-            watchesNetwork: true, removeExports: ExportWorkFolder.removeLeftovers)
+            account: SharedClerkAccount(), tokens: ClerkTokens(), savedTokens: KeychainSessionTokens(),
+            ownerCheck: LocalAuthenticationCheck(), transport: URLSessionTransport.crosstune, watchesNetwork: true,
+            removeExports: ExportWorkFolder.removeLeftovers)
     }
 }

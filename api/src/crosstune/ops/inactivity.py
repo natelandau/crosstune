@@ -27,7 +27,6 @@ from crosstune.inactivity.rules import (
     SECOND_NOTICE,
     NoticeState,
     Step,
-    deletion_due,
 )
 from crosstune.inactivity.sweep import Account, read_account, run_inactivity
 from crosstune.ops.billing import (
@@ -49,6 +48,9 @@ if TYPE_CHECKING:
     from crosstune.users.clerk import ClerkUsers
 
 _NOTICE_STEPS = {"first": Step.FIRST, "second": Step.SECOND}
+STOPPED_AFTER_SECOND_WARNING = (
+    "both warnings sent: the pass does nothing more until the account syncs"
+)
 
 
 async def _load(
@@ -74,24 +76,14 @@ def _corrupt(notice: NoticeState | None) -> bool:
     )
 
 
-def _deletion_on(account: Account, step: Step, now: datetime) -> datetime:
-    """The deletion date the warning for `step` would carry if sent at `now`."""
-    notice = account.notice if step is Step.SECOND and not _corrupt(account.notice) else None
-    return deletion_due(now=now, active_since=account.active_since, notice=notice)
-
-
-def _next_line(account: Account, step: Step, now: datetime) -> str:
-    notice = account.notice
-    due = notice.deletion_due_at if notice else None
-    if _corrupt(notice):
+def _next_line(account: Account, step: Step) -> str:
+    if _corrupt(account.notice):
         return (
-            "corrupt notice: a first warning is recorded with no deletion date, "
-            "so the pass will never delete this account"
+            "corrupt notice: a first warning is recorded with no due date, "
+            "so the pass will never send the second warning"
         )
     if step in (Step.FIRST, Step.SECOND):
-        return f"deletion date it would carry {_deletion_on(account, step, now).isoformat()}"
-    if step is Step.DELETE and due is not None:
-        return f"stored deletion date {due.isoformat()}"
+        return f"the {step.value} warning would be sent now"
     if step is Step.RESET:
         return "the stored warnings would be forgotten"
     return _waiting_line(account)
@@ -108,11 +100,10 @@ def _waiting_line(account: Account) -> str:
         first = account.active_since + INACTIVE_AFTER - FIRST_NOTICE
         return f"first warning due {first.isoformat()}"
     if notice.deletion_due_at is None:
-        return "corrupt notice: a first warning is recorded with no deletion date"
+        return "corrupt notice: a first warning is recorded with no due date"
     if notice.second_sent_at is None:
         return f"second warning due {(notice.deletion_due_at - SECOND_NOTICE).isoformat()}"
-    deletes_at = max(notice.deletion_due_at, notice.second_sent_at + SECOND_NOTICE)
-    return f"deletion due {deletes_at.isoformat()}"
+    return STOPPED_AFTER_SECOND_WARNING
 
 
 async def preview(
@@ -134,8 +125,7 @@ async def preview(
         notice_line = (
             f"notice active since {notice.active_since.isoformat()}, "
             f"first sent {notice.first_sent_at and notice.first_sent_at.isoformat()}, "
-            f"second sent {notice.second_sent_at and notice.second_sent_at.isoformat()}, "
-            f"deletion due {notice.deletion_due_at and notice.deletion_due_at.isoformat()}"
+            f"second sent {notice.second_sent_at and notice.second_sent_at.isoformat()}"
         )
     step = found.step(now)
     return [
@@ -145,7 +135,7 @@ async def preview(
         f"recordings {found.recordings}, scans {found.scans}",
         notice_line,
         f"next step {step.value} at {now.isoformat()}",
-        _next_line(found, step, now),
+        _next_line(found, step),
     ]
 
 
@@ -161,8 +151,6 @@ async def send_test(
     """Mail the chosen warning to the account's Clerk address now, recording nothing.
 
     The key is fresh each time, so Resend never answers with an earlier send's result.
-    A `second` notice carries the stored deletion date; with no first warning on record
-    it carries the date a first warning sent now would set.
 
     Returns:
         The line to print: whether Resend accepted the message, never the address.
@@ -187,7 +175,6 @@ async def send_test(
     message = warning_email(
         to=clerk_user.email,
         step=step,
-        deletion_on=_deletion_on(found, step, now),
         last_active=found.active_since,
         recordings=found.recordings,
         scans=found.scans,

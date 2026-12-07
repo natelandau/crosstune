@@ -37,6 +37,7 @@ import {
   databaseName,
   deleteDatabase,
   eventTables,
+  NewerDatabaseError,
   openDatabase,
   repull,
   rowsTable,
@@ -195,9 +196,12 @@ describe('schema', () => {
       await upgraded.open()
       expect(upgraded.verno).toBe(26)
       expect(Array.from(upgraded.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
+      const kept = ['meta', 'recording_files', 'recording_chunks']
       for (const table of upgraded.tables) {
-        if (table.name !== 'meta') expect(await table.count(), table.name).toBe(0)
+        if (!kept.includes(table.name)) expect(await table.count(), table.name).toBe(0)
       }
+      expect((await upgraded.recording_files.toArray()).map((f) => f.id)).toEqual(['rec-2'])
+      expect(await upgraded.recording_chunks.count()).toBe(1)
       expect(await getPullCursor(upgraded)).toBe(0)
       expect(await getMeta(upgraded, 'catalog_filters', null)).toEqual(filters)
       expect(await getKeepOffline(upgraded)).toBe(true)
@@ -1490,7 +1494,7 @@ describe('schema', () => {
     expect(await db.outbox.count()).toBe(1)
   })
 
-  it('deletes a database a newer client wrote and opens it fresh', async () => {
+  it('refuses to open a database a newer client wrote and leaves its rows', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const newer = new Dexie(name)
     newer.version(27).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
@@ -1500,13 +1504,23 @@ describe('schema', () => {
 
     const older = new CrosstuneDb(name)
     try {
-      // A query auto-opens, the path the app takes.
-      expect(await older.tunes.count()).toBe(0)
-      expect(older.backendDB().version).toBe(260)
-      expect(Array.from(older.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
-      expect(await getPullCursor(older)).toBe(0)
+      await expect(older.open()).rejects.toThrow(NewerDatabaseError)
+      // A query auto-opens, the path the app takes, and must not hang.
+      await expect(older.tunes.count()).rejects.toThrow(Dexie.DatabaseClosedError)
     } finally {
-      await older.delete()
+      older.close()
+    }
+    const survivor = new Dexie(name)
+    try {
+      await survivor.open()
+      expect(survivor.verno).toBe(27)
+      expect(await survivor.table('tunes').count()).toBe(1)
+      expect(await survivor.table('meta').get(META_PULL_CURSOR)).toEqual({
+        key: META_PULL_CURSOR,
+        value: 42,
+      })
+    } finally {
+      await survivor.delete()
     }
   })
 

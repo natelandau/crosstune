@@ -7,7 +7,7 @@ path: /terms
 
 # Terms of use
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 These terms are an agreement between you and Nathaniel Landau, an individual in New York in the United States, who runs Crosstune. In these terms, "we" and "us" mean Nathaniel Landau, and "Crosstune" means this site, the web app, and the Crosstune apps for iPhone, iPad, and Mac.
 
@@ -141,7 +141,7 @@ To withdraw, use Withdraw for a Full Refund on the Plan page of the web app, or 
 
 When a subscription ends, or Premium that we gave you for free ends, your account becomes a Free account. Without an account, the device returns to the free plan. You keep everything that you made, and an export always includes every recording and scan. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. Lists still open and play their links. You cannot add more than the Free limits allow until there is room or you subscribe again.
 
-If an account is not on Premium and no device syncs it for 12 months, we delete its recordings and scans. We send two emails before we delete them, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
+If an account is not on Premium and no device syncs it for 12 months, we may delete its recordings and scans from our servers. Before we do, we send two emails, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
 
 ## Ending access
 

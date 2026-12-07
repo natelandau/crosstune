@@ -1,9 +1,13 @@
 import { ArrowUpRight, TriangleAlert } from 'lucide-react'
 import { useId } from 'react'
+import { Button } from '../../../ui/Button'
 import { DELETING } from '../../../ui/confirmCopy'
+import { ErrorLine } from '../../../ui/ErrorLine'
 import { Group } from '../../../ui/form/Group'
 import { TextField } from '../../../ui/form/TextField'
 import { Sheet } from '../../../ui/Sheet'
+import { exportItemsLabel } from '../../account/keptDataCopy'
+import { LocalOnlyItemList } from '../../account/LocalOnlyItemList'
 import { MANAGE_APP_STORE } from '../../plan/planCopy'
 import {
   APPLE_CONFIRM_LINE,
@@ -27,6 +31,10 @@ export function DeleteAccountSheet({ open, onClosed }: { open: boolean; onClosed
     text,
     setText,
     countLines,
+    itemsOnDevice,
+    itemsOnDeviceError,
+    exportItemsOnDevice,
+    exportError,
     loading,
     showsAppleLine,
     appleReady,
@@ -77,6 +85,18 @@ export function DeleteAccountSheet({ open, onClosed }: { open: boolean; onClosed
           ))}
         </ul>
       )}
+      {itemsOnDevice.length > 0 && (
+        <div className="mt-4 flex flex-col items-start gap-2">
+          <LocalOnlyItemList items={itemsOnDevice} />
+          <Button
+            label={exportItemsLabel(itemsOnDevice.length)}
+            onPress={exportItemsOnDevice}
+            isDisabled={pending}
+          />
+          <ErrorLine error={exportError} place="inline" />
+        </div>
+      )}
+      <ErrorLine error={itemsOnDeviceError} place="inline" />
       <div className="t-secondary text-secondary flex flex-col gap-2 px-4 pt-3">
         {!loading && <p>{UNSYNCED_LINE}</p>}
         {subscriptions.map(({ line, link }) => (

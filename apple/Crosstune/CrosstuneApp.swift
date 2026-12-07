@@ -44,6 +44,7 @@ struct CrosstuneApp: App {
     private let purchases: (any PurchaseClient)?
     private let stripePortalURL: URL?
     private let appStoreURL: URL?
+    private let testFlightURL: URL?
     #if os(iOS)
         @State private var shareHost: ShareHost
         private let widgets: WidgetSession
@@ -96,6 +97,7 @@ struct CrosstuneApp: App {
         self.purchases = purchases
         stripePortalURL = configuration.stripePortalURL
         appStoreURL = UpdatePromptText.appStoreURL(id: configuration.appStoreID)
+        testFlightURL = UpdatePromptText.testFlightURL(id: configuration.appStoreID)
         // Before any window can start an export, so only files a past run left behind go.
         ExportWorkFolder.removeLeftovers()
         // A private response can reach the shared URL cache outside the API's own session, so
@@ -135,11 +137,13 @@ struct CrosstuneApp: App {
             let controls = widgets.controls(listPlayback: listPlayback, recorders: recorders)
             AppDependencyManager.shared.add(dependency: controls as any RecordingControl)
             AppDependencyManager.shared.add(dependency: controls as any WidgetPlaybackControl)
-            session.userLeft = { [shareHost, widgets, weak session] userID in
-                shareHost.userLeft(userID)
+            session.userLeft = { [shareHost, widgets, weak session] userID, consent in
+                shareHost.userLeft(userID, consent: consent)
                 // The pages are not kept per user, so they can be the next user's by now.
                 if session?.isAnotherUserSignedIn(than: userID) != true { widgets.userLeft() }
             }
+            session.keptDataRemoved = { [shareHost] userID in shareHost.userLeft(userID, consent: .personConfirmed) }
+            session.sharedItemsNotYetAdded = shareHost.itemsNotYetAdded
             session.moveDeviceSharedItems = { [shareHost] userID in await shareHost.moveDeviceItems(into: userID) }
             _shareHost = State(initialValue: shareHost)
         #endif
@@ -156,6 +160,7 @@ struct CrosstuneApp: App {
                 .environment(\.purchases, purchases)
                 .environment(\.stripePortalURL, stripePortalURL)
                 .environment(\.appStoreURL, appStoreURL)
+                .environment(\.testFlightURL, testFlightURL)
                 .environment(\.placeSearch, MapKitPlaceSearch.self)
                 .environment(\.nearbySearch, MapKitNearbySearch.self)
                 .environment(\.locationAccess, locationAccess)

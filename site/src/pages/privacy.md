@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -103,7 +103,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 - Railway runs the Crosstune API.
 - Cloudflare serves this site and the web app, passes the web app's requests to the API, and stores your recordings and scans in its R2 storage.
 - Fastmail receives email sent to support@crosstune.app.
-- Resend sends our emails about your account and your Premium subscription: purchase confirmations, yearly renewal reminders, refund confirmations, notices of significant changes to these terms or this policy, and the warnings before Crosstune deletes the recordings and scans of an account that is not on Premium and has not synced for a year. It receives your email address and the content of those emails.
+- Resend sends our emails about your account and your Premium subscription: purchase confirmations, yearly renewal reminders, refund confirmations, notices of significant changes to these terms or this policy, and the warnings that Crosstune may delete the recordings and scans of an account that is not on Premium and has not synced for a year. It receives your email address and the content of those emails.
 - Sentry receives error reports from the API and the web app, and how long some requests to the API take. Error reports from the API carry your account's internal ID, so that we can count the accounts an error affects. Reports and timings can name a site that our server contacted, such as the site of a link you pasted, but not the page. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
 - The iPhone, iPad, and Mac apps also send Sentry crash reports, app freezes, and errors the app could not recover from. They carry the app version and build, basic details about your device, such as its model and operating system version, the last screens you visited, and error details. Web addresses in them are shortened so nothing after the ? is kept. They carry no account ID, email address, IP address, screenshots, or content you made. Sentry gives each install a random ID that is not linked to your account. The apps send these reports whether or not Share Usage Data is on.
 - PostHog Cloud, in the United States, receives usage analytics from this site, the web app, and the iPhone, iPad, and Mac apps. See Usage analytics below.
@@ -252,7 +252,7 @@ Premium accounts hold 3 GB of recordings and scans together. Free accounts hold 
 
 ## Inactive accounts
 
-If an account is not on Premium and no device syncs it for 12 months, we delete its recordings and scans. We send two emails before we delete them, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
+If an account is not on Premium and no device syncs it for 12 months, we may delete its recordings and scans from our servers. Before we do, we send two emails, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
 
 ## Your rights
 

@@ -16,6 +16,8 @@
 	<string>Crosstune plays your Apple Music recordings in full.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Crosstune scans written music for your tunes.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Crosstune uses Face ID to show recordings saved on this device from an account that is signed out.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Crosstune saves the location where you make a recording, so you can later find recordings by where you made them.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

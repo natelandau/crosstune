@@ -60,6 +60,7 @@ from tests.fakes import (
 from tests.helpers import (
     T0,
     change,
+    client_headers,
     push,
     settings_uid,
     sign,
@@ -577,6 +578,28 @@ async def test_token_after_delete_gets_the_account_deleted_problem(
         assert response.status_code == 401
         assert response.headers["content-type"] == PROBLEM_JSON
         assert response.json()["type"] == ACCOUNT_DELETED_PROBLEM
+
+
+@pytest.mark.parametrize(
+    ("headers", "typed"),
+    [
+        (client_headers("ios", "1.8.9"), False),
+        (client_headers("ios", "1.9.0"), True),
+        (client_headers("macos", "1.8.9"), False),
+        (client_headers("web", "0.0.1"), True),
+        (client_headers("ios", "nonsense"), True),
+        ({"X-Client-Platform": "ios"}, True),
+        ({}, True),
+    ],
+)
+async def test_a_deleted_account_answer_depends_on_the_apple_version(
+    client: httpx2.AsyncClient, auth_headers, headers: dict[str, str], *, typed: bool
+) -> None:
+    await client.get("/v1/me", headers=auth_headers("user_a"))
+    await client.delete("/v1/me", headers=auth_headers("user_a"))
+    response = await client.get("/v1/me", headers={**auth_headers("user_a"), **headers})
+    assert response.status_code == 401
+    assert (response.json()["type"] == ACCOUNT_DELETED_PROBLEM) is typed
 
 
 async def test_an_invalid_token_is_not_the_account_deleted_problem(

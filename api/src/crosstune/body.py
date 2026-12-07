@@ -22,6 +22,7 @@ WEBHOOK_MAX_BODY_BYTES = 65_536
 WEBHOOK_PREFIX = "/v1/webhooks/"
 PUBLIC_PREFIX = "/v1/public/"
 API_PREFIX = "/v1/"
+ACCOUNT_STATUS_PATH = "/v1/account-status"
 TOO_LARGE_DETAIL = "Request body is too large"
 
 
@@ -35,7 +36,9 @@ class BodyTooLargeError(AppError):
 class RequestBodyLimit:
     """Refuse a body from an unverified caller, and any body over its route's limit.
 
-    A public route has no caller to verify, so it keeps only the size limit.
+    A public route has no caller to verify, so it keeps only the size limit. The
+    account-status route skips the bearer check too, since it accepts an expired token
+    and verifies the caller itself; the size limit still applies.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -62,7 +65,13 @@ class RequestBodyLimit:
         try:
             if declared > limit:
                 raise BodyTooLargeError
-            if path.startswith(API_PREFIX) and not path.startswith((WEBHOOK_PREFIX, PUBLIC_PREFIX)):
+            # The deleted-account check reads no body and accepts an expired token, which the
+            # route verifies itself.
+            if (
+                path.startswith(API_PREFIX)
+                and not path.startswith((WEBHOOK_PREFIX, PUBLIC_PREFIX))
+                and path != ACCOUNT_STATUS_PATH
+            ):
                 scope.setdefault("state", {})[CLAIMS_STATE_KEY] = await verify_bearer(request)
         except AppError as exc:
             await problem_response(exc)(scope, receive, send)

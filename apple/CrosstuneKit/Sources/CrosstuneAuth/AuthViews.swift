@@ -2,11 +2,6 @@ import ClerkKit
 import ClerkKitUI
 import SwiftUI
 
-/// Shown at sign-in after an account was deleted, until someone signs in again.
-public enum DeletedNotice {
-    public static let text = "Your account and all its data were deleted."
-}
-
 /// Which of Clerk's flows ``SignInView`` opens on.
 public enum AuthMode: Sendable, Hashable, Identifiable {
     /// Sign in, with a way to create an account from there.

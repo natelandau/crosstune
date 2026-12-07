@@ -1,5 +1,7 @@
 import CrosstuneAnalytics
+import CrosstuneAuth
 import CrosstuneDiagnostics
+import CrosstuneExport
 import CrosstuneShare
 import CrosstuneStore
 import Foundation
@@ -11,8 +13,9 @@ import os
 /// the shared folder, and adds what the extension saved to that user's store.
 ///
 /// A user's shared folder goes only when that user signs out or deletes the account, or when
-/// another user's sign-in is confirmed. A store closed for any other reason, such as an expired
-/// session, keeps it, as the store's own folder is kept.
+/// another user's sign-in is confirmed, and only once it holds no item not yet added: such an item
+/// exists nowhere else, so it waits for its user's next sign-in, as a kept store folder does. A
+/// store closed for any other reason, such as an expired session, keeps the folder too.
 @MainActor
 @Observable
 public final class ShareHost {
@@ -94,25 +97,71 @@ public final class ShareHost {
         publishing.append(Task { await work() })
     }
 
-    /// Removes what is held for `userID`, who signed out or deleted the account, including items
-    /// not yet added.
-    public func userLeft(_ userID: String) {
+    /// What was shared for each user and not yet added, for the screens that list kept data
+    /// before a Delete removes it.
+    public var itemsNotYetAdded: SharedItemsNotYetAdded {
+        guard let container else { return .none }
+        return SharedItemsNotYetAdded(
+            users: { ShareInbox.usersWithPendingItems(in: container) },
+            items: { userID in
+                // Only what Export can write is listed, so the list and the export always match.
+                let exportable = ShareInbox.pending(userID: userID, in: container).compactMap { pending in
+                    Self.exportItem(pending).map { (pending, $0) }
+                }
+                return SharedItems(
+                    listed: exportable.map { Self.keptItem($0.0) }, exported: exportable.map(\.1))
+            })
+    }
+
+    /// An item not yet added, named by its file, or by its link, as the person shared it.
+    nonisolated private static func keptItem(_ pending: PendingItem) -> LocalOnlyItem {
+        let title =
+            switch pending.item {
+            case .audio(let fileName, _, _, _): fileName
+            case .link(let url, _, _, _): url
+            }
+        return LocalOnlyItem(
+            kind: .sharedItem, id: pending.folder.lastPathComponent, title: title, durationMs: nil,
+            addedAt: Timestamp(milliseconds: pending.item.sharedAt))
+    }
+
+    /// An item not yet added as an export writes it: an audio file as it is, and a link as a text
+    /// file named by its title. Nil for audio whose file is gone.
+    nonisolated private static func exportItem(_ pending: PendingItem) -> SharedExportItem? {
+        switch pending.item {
+        case .audio(let fileName, _, _, _):
+            guard let file = pending.audioFile else { return nil }
+            let name = URL(filePath: fileName)
+            return SharedExportItem(
+                name: name.deletingPathExtension().lastPathComponent,
+                fileExtension: name.pathExtension.isEmpty ? nil : name.pathExtension, contents: .file(file))
+        case .link(let url, let title, _, _):
+            let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? url
+            return SharedExportItem(name: name, fileExtension: "txt", contents: .text(url + "\n"))
+        }
+    }
+
+    /// Removes what is held for `userID`, who signed out or whose account was deleted. Unless the
+    /// person confirmed the removal, items not yet added stay for that user's next sign-in.
+    public func userLeft(_ userID: String, consent: ClearConsent) {
         if store?.userID == userID { storeChanged(nil) }
         remove { container, signedIn in
             // The same user signed in again while this waited.
             guard signedIn != userID else { return }
+            if consent == .keepWorkServerLacks, !ShareInbox.pending(userID: userID, in: container).isEmpty { return }
             try container.removeUser(userID)
         }
     }
 
-    /// Removes what is held for every user but `userID`, whose sign-in is confirmed. Only one
-    /// user is signed in at a time, so any other folder was left by a leave that did not finish
-    /// or that happened while the app was not running. The device catalog's folder stays: what was
-    /// shared for it moves into an account with its tunes, and goes only with the device catalog.
+    /// Removes what is held for every user but `userID`, whose sign-in is confirmed, except a
+    /// folder that holds items not yet added. Only one user is signed in at a time, so any other
+    /// folder was left by a leave that did not finish or that happened while the app was not
+    /// running. The device catalog's folder stays: what was shared for it moves into an account
+    /// with its tunes, and goes only with the device catalog.
     public func signInConfirmed(_ userID: String) {
         remove { container, signedIn in
-            try container.removeUsers(
-                except: Set([userID, signedIn, CrosstuneStore.deviceStoreID].compactMap(\.self)))
+            let kept = Set([userID, signedIn, CrosstuneStore.deviceStoreID].compactMap(\.self))
+            try container.removeUsers(except: kept.union(ShareInbox.usersWithPendingItems(in: container)))
         }
     }
 

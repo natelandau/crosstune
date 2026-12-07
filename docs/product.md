@@ -82,8 +82,8 @@ none of them outranks the others.
   all. The oldest up to the limit play. The others are locked: no
   playback or edits, but download, export, filing under a tune, and
   delete work.
-- An account without Premium keeps every file until a period without
-  syncing and two warning emails. It then loses its recordings and scans.
+- An account without Premium gets two warning emails after a period
+  without syncing. The server never deletes its files on its own.
 
 ## Designed for, not built
 

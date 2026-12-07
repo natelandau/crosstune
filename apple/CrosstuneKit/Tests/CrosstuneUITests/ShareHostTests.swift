@@ -148,7 +148,7 @@ import Testing
         let host = host()
         _ = try await openPublished("user_a", on: host)
 
-        host.userLeft("user_a")
+        host.userLeft("user_a", consent: .keepWorkServerLacks)
         await host.settled()
 
         #expect(!folderExists("user_a"))
@@ -156,11 +156,23 @@ import Testing
         await finish(host)
     }
 
+    /// The person confirmed the delete on a screen that listed what only this device holds.
+    @Test func aConfirmedRemovalRemovesItemsNotYetAdded() async throws {
+        try shareAudio("memo.m4a", userID: "user_a")
+        let host = host()
+
+        host.userLeft("user_a", consent: .personConfirmed)
+        await host.settled()
+
+        #expect(!folderExists("user_a"))
+        await finish(host)
+    }
+
     @Test func keepsTheFolderWhenTheSameUserSignsInAgain() async throws {
         let host = host()
         let store = try await openPublished("user_a", on: host)
 
-        host.userLeft("user_a")
+        host.userLeft("user_a", consent: .keepWorkServerLacks)
         host.storeChanged(store)
         await host.settled()
 
@@ -170,7 +182,7 @@ import Testing
 
     /// The device catalog's folder stays, since its items move into the account with its tunes.
     @Test func removesOtherUsersFoldersButTheDeviceCatalogsOnAConfirmedSignIn() async throws {
-        try shareAudio("memo.m4a", userID: "user_a")
+        try ShareTuneList.write([], userID: "user_a", in: container)
         try shareAudio("memo.m4a", userID: "user_b")
         try shareAudio("memo.m4a", userID: CrosstuneStore.deviceStoreID)
         let host = host()
@@ -181,6 +193,53 @@ import Testing
         #expect(!folderExists("user_a"))
         #expect(folderExists("user_b"))
         #expect(ShareInbox.pending(userID: CrosstuneStore.deviceStoreID, in: container).count == 1)
+        await finish(host)
+    }
+
+    /// The kept-data screens name each item not yet added by its file name, so a Delete never
+    /// removes one unseen.
+    @Test func itemsNotYetAddedAreNamedByTheirFile() async throws {
+        try shareAudio("memo.m4a", userID: "user_a")
+        let host = host()
+
+        let shared = host.itemsNotYetAdded
+
+        #expect(shared.users() == ["user_a"])
+        let items = shared.items("user_a")
+        #expect(items.listed.map(\.title) == ["memo.m4a"])
+        #expect(items.listed.map(\.kind) == [.sharedItem])
+        #expect(items.exported.map { "\($0.name).\($0.fileExtension ?? "")" } == ["memo.m4a"])
+        #expect(shared.items("user_b").listed.isEmpty)
+    }
+
+    /// The list shows only what Export can write, so an audio item whose file is gone is in neither.
+    @Test func anItemWhoseAudioIsGoneIsNeitherListedNorExported() async throws {
+        try shareAudio("memo.m4a", userID: "user_a")
+        try shareAudio("gone.m4a", userID: "user_a")
+        let gone = try #require(
+            ShareInbox.pending(userID: "user_a", in: container).first { $0.audioFile?.lastPathComponent == "gone.m4a" })
+        try FileManager.default.removeItem(at: try #require(gone.audioFile))
+
+        let items = host().itemsNotYetAdded.items("user_a")
+
+        #expect(items.listed.map(\.title) == ["memo.m4a"])
+        #expect(items.exported.map(\.name) == ["memo"])
+    }
+
+    /// An item not yet added exists nowhere else, as a recording that never uploaded.
+    @Test func anItemNotYetAddedWaitsForItsUserToSignInAgain() async throws {
+        try shareAudio("memo.m4a", userID: "user_a")
+        let host = host()
+
+        host.userLeft("user_a", consent: .keepWorkServerLacks)
+        host.signInConfirmed("user_b")
+        await host.settled()
+        #expect(ShareInbox.pending(userID: "user_a", in: container).count == 1)
+
+        let store = try root.open("user_a")
+        host.storeChanged(store)
+        try await eventually { try await recordings(store).count == 1 }
+        #expect(ShareInbox.pending(userID: "user_a", in: container).isEmpty)
         await finish(host)
     }
 

@@ -78,7 +78,7 @@ private struct V4Fixture {
     let fixture = try V4Fixture(root: root)
 
     let store = try root.open()
-    await store.deleteUnnamedFiles()
+    await store.recoverUnnamedFiles()
 
     let (files, recordings, outboxRowIDs, outboxSeqs) = try await store.read { db in
         (
@@ -693,7 +693,7 @@ private struct V4Fixture {
     try Data([1]).write(to: scans.appending(path: "p-1-a.jpg"))
 
     let store = try root.open()
-    await store.deleteUnnamedFiles()
+    await store.recoverUnnamedFiles()
 
     let scan = try #require(try await store.read { db in try ScanRecord.fetchOne(db, key: "p-1") })
     #expect(scan.state == ScanRecord.pendingUpload)
@@ -702,7 +702,7 @@ private struct V4Fixture {
     #expect(file == ScanFile(scanID: "p-1", fileName: "p-1-a.jpg", origin: .captured))
     let image = store.scansFolder.appending(path: "p-1-a.jpg")
     #expect(FileManager.default.fileExists(atPath: image.path(percentEncoded: false)))
-    #expect(try await store.unsentWork() == .scans)
+    #expect(try await store.idsServerLacks().contains("p-1"))
 
     let after = try await store.read { db in try Row.fetchAll(db, sql: outbox).map { Array($0.databaseValues) } }
     // Every column but the table name stays as it was, `seq` included, so the queue keeps its order.

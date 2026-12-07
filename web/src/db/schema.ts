@@ -32,8 +32,9 @@ const LEGACY_INVERT_KEY = 'notation_invert'
 // The refused scans queued again under a grant or scan tune, kept before version 20.
 const LEGACY_SCAN_REQUEUES_KEY = 'scan_requeues'
 
-// Every store the server refilled as of version 6, plus what could only be pushed or uploaded
-// in an older shape. A fixed list: the upgrade transaction holds only stores that version has.
+// Every store the server refilled as of version 6, plus what could only be pushed in an older
+// shape. Recording files and chunks are absent on purpose: they hold audio only this device
+// has. A fixed list: the upgrade transaction holds only stores that version has.
 const STARTED_OVER = [
   'tunes',
   'user_tunes',
@@ -42,8 +43,6 @@ const STARTED_OVER = [
   'recording_links',
   'recordings',
   'user_settings',
-  'recording_files',
-  'recording_chunks',
   'outbox',
 ] as const
 
@@ -57,8 +56,9 @@ export async function repull(tx: Transaction): Promise<void> {
 
 /**
  * Empty a database from before version 6 and reset its pull cursor, so the next sync pulls
- * every row again in this version's shape. Unsynced edits and unuploaded recordings are
- * dropped. Every other meta entry is a local preference and stays.
+ * every row again in this version's shape. Unsynced edits are dropped. Recording files, their
+ * chunks, and every other meta entry stay. A kept file whose recording row is gone still counts
+ * as unsent work, so sign-out keeps the database.
  *
  * The upgrader of versions 5 and 6 only. From version 7 each version's upgrader reshapes rows in place,
  * rewrites queued changes' data into the new shape, keeps every unuploaded recording and its
@@ -70,19 +70,28 @@ async function startOver(tx: Transaction): Promise<void> {
 }
 
 /**
- * Delete the named database when a newer client wrote it, as after a web rollback. Dexie opens
- * a newer database as it is, so this client would read rows in a shape it does not know and
- * keep a pull cursor that never refills its own stores. Unsynced edits are dropped.
+ * Thrown when a newer client wrote the database. Reading it here would show rows in a shape
+ * this build does not know, so the app asks for an update and leaves the database untouched.
  */
-async function deleteIfNewer(name: string, verno: number): Promise<void> {
+export class NewerDatabaseError extends Error {
+  constructor(name: string, storedVersion: number, buildVersion: number) {
+    super(
+      `Database ${name} is at version ${storedVersion}, newer than this build's version ${buildVersion}`,
+    )
+    this.name = 'NewerDatabaseError'
+  }
+}
+
+/** The version a newer client wrote to the named database, or null when it is not newer. */
+async function newerStoredVersion(name: string, verno: number): Promise<number | null> {
   const factory = Dexie.dependencies.indexedDB
   // Firefox before 126 has no databases() and opens a newer database as it is.
-  if (!('databases' in factory)) return
+  if (!('databases' in factory)) return null
   const stored = (await factory.databases()).find((info) => info.name === name)
   // Dexie stores version n as native version 10n, plus one when it patches a schema in place.
-  if (stored?.version !== undefined && Math.floor(stored.version / 10) > verno) {
-    await Dexie.delete(name)
-  }
+  if (stored?.version === undefined) return null
+  const storedVersion = Math.floor(stored.version / 10)
+  return storedVersion > verno ? storedVersion : null
 }
 
 /**
@@ -142,9 +151,10 @@ export class CrosstuneDb extends Dexie {
   entitlements!: Table<LocalEntitlement, string>
   outbox!: EntityTable<OutboxEntry, 'seq'>
   meta!: Table<MetaEntry, string>
-  private newerChecked: Promise<void> | undefined
+  private newerChecked: Promise<number | null> | undefined
   private closes = 0
   declare private readonly _state: {
+    autoOpen: boolean
     readonly isBeingOpened: boolean
     readonly dbReadyResolve: () => void
   }
@@ -436,13 +446,27 @@ export class CrosstuneDb extends Dexie {
   // Dexie's auto-open on the first query calls this method too.
   override open() {
     // A failed check must not keep the app from opening its database.
-    this.newerChecked ??= deleteIfNewer(this.name, this.verno).catch(() => undefined)
+    this.newerChecked ??= newerStoredVersion(this.name, this.verno).catch(() => null)
     const closesAtOpen = this.closes
-    return Dexie.Promise.resolve(this.newerChecked).then(() => {
+    return Dexie.Promise.resolve(this.newerChecked).then((newerVersion) => {
       // A close or delete during the check wins, or this open would recreate the database.
       if (this.closes !== closesAtOpen) throw new Dexie.DatabaseClosedError()
+      if (newerVersion !== null) {
+        this.rejectQueriesForNewerDatabase()
+        throw new NewerDatabaseError(this.name, newerVersion, this.verno)
+      }
       return super.open()
     })
+  }
+
+  /**
+   * Make queries that auto-opened, and every later one, reject as closed. Dexie waits for a
+   * ready promise that only a real open settles, so they would hang. Both fields are Dexie 4
+   * private state; re-check them in dexie.mjs when upgrading Dexie.
+   */
+  private rejectQueriesForNewerDatabase(): void {
+    this._state.autoOpen = false
+    this._state.dbReadyResolve()
   }
 
   // delete() closes through this method, so it also cancels a pending open.

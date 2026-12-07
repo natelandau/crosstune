@@ -101,31 +101,30 @@ async def test_preview_by_email_of_an_account_never_synced_says_creation(
     assert "creation" in text
 
 
-async def test_preview_shows_the_stored_deletion_date_and_writes_nothing(
+async def test_preview_after_both_warnings_says_the_pass_stops_and_writes_nothing(
     verify_session: AsyncSession, sessionmaker
 ) -> None:
     clerk = FakeClerkUsers()
     user = await _seed(verify_session, clerk)
     first, second = NOW - timedelta(days=30), NOW - timedelta(days=8)
-    due = NOW - timedelta(days=1)
     verify_session.add(
         InactivityNotice(
             user_id=user.id,
             active_since=ACTIVE_SINCE,
             first_sent_at=first,
             second_sent_at=second,
-            deletion_due_at=due,
+            deletion_due_at=NOW - timedelta(days=1),
         )
     )
     await verify_session.commit()
-    text = "\n".join(await inactivity.preview(sessionmaker, user.clerk_user_id, NOW))
-    assert "next step delete" in text
-    assert due.isoformat() in text
+    lines = await inactivity.preview(sessionmaker, user.clerk_user_id, NOW)
+    assert "next step none" in lines[-2]
+    assert lines[-1] == inactivity.STOPPED_AFTER_SECOND_WARNING
     assert (
         await verify_session.scalar(
-            select(InactivityNotice.deletion_due_at).where(InactivityNotice.user_id == user.id)
+            select(InactivityNotice.second_sent_at).where(InactivityNotice.user_id == user.id)
         )
-    ) == due
+    ) == second
 
 
 async def test_preview_says_so_for_a_corrupt_notice(
@@ -191,27 +190,16 @@ async def test_send_test_mails_the_clerk_address_with_a_fresh_key_and_records_no
     assert await verify_session.scalar(select(InactivityNotice)) is None
 
 
-async def test_send_test_second_notice_uses_the_stored_deletion_date(
+async def test_send_test_second_notice_is_the_last_reminder(
     verify_session: AsyncSession, sessionmaker, settings: Settings
 ) -> None:
     clerk = FakeClerkUsers()
     mailer = FakeMailer()
     user = await _seed(verify_session, clerk)
-    due = datetime(2027, 4, 15, tzinfo=UTC)
-    verify_session.add(
-        InactivityNotice(
-            user_id=user.id,
-            active_since=ACTIVE_SINCE,
-            first_sent_at=NOW - timedelta(days=1),
-            second_sent_at=None,
-            deletion_due_at=due,
-        )
-    )
-    await verify_session.commit()
     await inactivity.send_test(
         sessionmaker, mailer, clerk, user.clerk_user_id, "second", settings, NOW
     )
-    assert "April 15, 2027" in mailer.sent[0][0].text
+    assert mailer.sent[0][0].text.startswith("This is the last reminder.")
 
 
 async def test_send_test_fails_when_resend_refuses(
@@ -348,8 +336,9 @@ def test_waiting_line_between_the_warnings() -> None:
 def test_waiting_line_after_the_second_warning() -> None:
     second = NOW + timedelta(days=25)
     notice = _notice(second_sent_at=second)
-    line = inactivity._waiting_line(_account(notice=notice))
-    assert line == f"deletion due {(second + timedelta(days=7)).isoformat()}"
+    assert (
+        inactivity._waiting_line(_account(notice=notice)) == inactivity.STOPPED_AFTER_SECOND_WARNING
+    )
 
 
 def test_waiting_line_for_a_corrupt_notice() -> None:

@@ -30,6 +30,17 @@ export function storedAudioQualityValue(
 
 export const CHUNK_MS = 5000
 
+/**
+ * How long an unfinished capture ran. Call it for a capture the recorder never finished: such a
+ * recorder never reported a duration, so the chunk count is the only record of its length.
+ */
+export function captureDurationMs(
+  file: Pick<RecordingFile, 'local_duration_ms'>,
+  chunkCount: number,
+): number {
+  return file.local_duration_ms ?? chunkCount * CHUNK_MS
+}
+
 // iOS records AAC in MP4 and Android Opus in WebM; the server transcodes whichever arrives.
 const MIME_CANDIDATES = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'] as const
 

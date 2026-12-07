@@ -188,6 +188,31 @@ test('fetches a recording and a scan the device does not hold into the zip witho
   expect(await db.scan_files.count()).toBe(0)
 })
 
+test('without a fetch, zips only the files on this device and still lists every recording', async () => {
+  const db = openTestDb()
+  await seed(db)
+  await db.scans.put(scanRow('p-away', 't1'))
+  const network = vi.spyOn(globalThis, 'fetch')
+
+  const { blob } = await createExport(db, USER, options({ fetchMissing: null }))
+
+  expect(network).not.toHaveBeenCalled()
+  const files = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+  expect(Object.keys(files)).toEqual([
+    'tunes.csv',
+    'lists.csv',
+    'recordings.csv',
+    'recordings/Cluck Old Hen/2026-09-20.m4a',
+  ])
+  const { blob: fetched } = await createExport(db, USER, options())
+  const fetchedRows = new TextDecoder()
+    .decode(unzipSync(new Uint8Array(await fetched.arrayBuffer()))['recordings.csv'])
+    .trim()
+    .split('\n').length
+  const localRows = new TextDecoder().decode(files['recordings.csv']).trim().split('\n').length
+  expect(localRows).toBe(fetchedRows)
+})
+
 test('fails with the fetch error, and builds no zip, when a missing file cannot be fetched', async () => {
   const db = openTestDb()
   await seed(db)

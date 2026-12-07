@@ -10,6 +10,23 @@ public import Foundation
 extension Components {
     /// Types generated from the `#/components/schemas` section of the OpenAPI document.
     public enum Schemas {
+        /// Whether the account a token names was deleted.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AccountStatus`.
+        public struct AccountStatus: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AccountStatus/deleted`.
+            public var deleted: Swift.Bool
+            /// Creates a new `AccountStatus`.
+            ///
+            /// - Parameters:
+            ///   - deleted:
+            public init(deleted: Swift.Bool) {
+                self.deleted = deleted
+            }
+            public enum CodingKeys: String, CodingKey {
+                case deleted
+            }
+        }
         /// A capture bitrate preset.
         ///
         /// - Remark: Generated from `#/components/schemas/AudioQuality`.

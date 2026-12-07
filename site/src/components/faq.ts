@@ -15,7 +15,7 @@ export const FAQ = [
   {
     question: 'What happens when my Premium ends?',
     answer:
-      'Your account becomes Free, and everything you made stays. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. An export always includes every recording and scan. Subscribe to Premium to play all your recordings again. If no device syncs a Free account for 12 months, we delete its recordings and scans, after two emails. A sync from any device stops this.',
+      'Your account becomes Free, and everything you made stays. If you have more than 5 recordings, the 5 oldest play. You can export the others, file them under a song, or delete them. An export always includes every recording and scan. Subscribe to Premium to play all your recordings again. If no device syncs a Free account for 12 months, we may delete its recordings and scans from our servers, after two emails. A sync from any device stops this.',
   },
   {
     question: 'What happens when I have 5 recordings on the Free plan?',

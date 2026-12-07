@@ -90,12 +90,15 @@ private final class RefusingTransport: ClientTransport {
     private let uploads = HookedUploads()
     private let tokens = CurrentUserTokens()
     private let transport = RefusingTransport()
+    private let savedTokens = InMemorySessionTokens()
 
     init() {
         remembered = RememberedUser(defaults: suite.defaults)
         session = AccountSession.forTesting(
             services: SessionServices(
-                account: account, tokens: tokens, transport: transport, watchesNetwork: false, removeExports: {}),
+                account: account, tokens: tokens, savedTokens: savedTokens,
+                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: transport, watchesNetwork: false,
+                removeExports: {}),
             remembered: remembered, root: root.url, analytics: analytics.client, diagnostics: diagnostics.client,
             uploads: uploads)
     }
@@ -138,7 +141,7 @@ private final class RefusingTransport: ClientTransport {
         /// Clerk drops the user and the session has not been told yet, as when a view first
         /// draws the new phase.
         case clerkOnly
-        case signOut, sessionEnd, deletedElsewhere
+        case signOut, sessionEnd
     }
 
     @Test(arguments: Departure.allCases)
@@ -150,7 +153,6 @@ private final class RefusingTransport: ClientTransport {
         case .clerkOnly: account.user = nil
         case .signOut: try await session.signOut()
         case .sessionEnd: change(to: nil)
-        case .deletedElsewhere: await session.accountDeletedElsewhere("user_a")
         }
         #expect(session.signedOutThisLaunch)
 
@@ -193,7 +195,7 @@ private final class RefusingTransport: ClientTransport {
         #expect(folderExists(store))
         #expect(diagnostics.reports.isEmpty)
         let returned = try await signIn("user_a")
-        #expect(try await returned.unsentWork() == .edits)
+        #expect(try await returned.pendingChangeCount() > 0)
     }
 
     @Test func aFailedFolderCheckKeepsTheFolderAndIsReported() async throws {
@@ -219,16 +221,16 @@ private final class RefusingTransport: ClientTransport {
             if reportsFirst { change(to: nil) } else { account.user = nil }
             throw ClerkFailed()
         }
-        // The app drops shared items not yet added then, which no check covers.
+        // The user has left, so the app drops what else it holds for them.
         var usersWhoLeft: [String] = []
-        session.userLeft = { usersWhoLeft.append($0) }
+        session.userLeft = { userID, _ in usersWhoLeft.append(userID) }
 
         await #expect(throws: ClerkFailed.self) { try await session.signOut() }
 
         #expect(session.store == nil)
         try await eventually { store.isClosed }
         #expect(folderExists(store) == false)
-        #expect(usersWhoLeft.isEmpty)
+        #expect(usersWhoLeft == ["user_a"])
         #expect(callsEndingThePerson == [.capture("signed_out", [:]), .reset])
         // The next sign-in opens, so nothing of the failed one is left in the way.
         _ = try await signIn("user_a")
@@ -256,7 +258,7 @@ private final class RefusingTransport: ClientTransport {
         #expect(diagnostics.reports.count == (reason == .failedCheck ? 1 : 0))
     }
 
-    /// With no store, nothing checks the folder for unsent work.
+    /// A database the clear cannot read counts as holding unsent work.
     @Test func aSignOutThatFailsOnceSignedOutKeepsTheFolderOfAStoreThatNeverOpened() async throws {
         let folder = root.url.appending(path: "user_a")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -274,6 +276,33 @@ private final class RefusingTransport: ClientTransport {
         #expect(FileManager.default.fileExists(atPath: database.path(percentEncoded: false)))
     }
 
+    /// A folder a crash left without its database has no store to open, so only the clear checks it.
+    @Test(arguments: [true, false])
+    func aSignOutThatFailsOnceSignedOutWithNoStoreKeepsOnlyUnsentWork(holdsScan: Bool) async throws {
+        let folder = root.url.appending(path: "user_a")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A file where the store makes its audio folder stops the store from opening.
+        try Data().write(to: folder.appending(path: "audio"))
+        if holdsScan {
+            let scans = folder.appending(path: "scans")
+            try FileManager.default.createDirectory(at: scans, withIntermediateDirectories: true)
+            try Data("scan".utf8).write(to: scans.appending(path: "page.jpg"))
+        }
+        change(to: "user_a")
+        try await eventually { session.storeFailure != nil }
+        account.onSignOut = {
+            change(to: nil)
+            throw ClerkFailed()
+        }
+        var usersWhoLeft: [String] = []
+        session.userLeft = { userID, _ in usersWhoLeft.append(userID) }
+
+        await #expect(throws: ClerkFailed.self) { try await session.signOut() }
+
+        #expect(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) == holdsScan)
+        #expect(usersWhoLeft == ["user_a"])
+    }
+
     /// SwiftUI can also fold the two changes into none, so no phase change is reported.
     @Test(arguments: [true, false])
     func theSameUserSigningInBeforeLeavingEndsKeepsTheirFolder(reportsChanges: Bool) async throws {
@@ -282,7 +311,7 @@ private final class RefusingTransport: ClientTransport {
         try Data("audio".utf8).write(to: recording)
         account.onSignOut = { if reportsChanges { change(to: nil) } else { account.user = nil } }
         var usersWhoLeft: [String] = []
-        session.userLeft = { usersWhoLeft.append($0) }
+        session.userLeft = { userID, _ in usersWhoLeft.append(userID) }
         uploads.onCancelAll = {
             if reportsChanges {
                 change(to: "user_a")
@@ -400,7 +429,7 @@ private final class RefusingTransport: ClientTransport {
             second = Task.immediate { try await session.signOut() }
             // A second call that did not join reads the store a few times, then asks Clerk. These
             // reads give it the time to, while the user is still signed in.
-            for _ in 0..<200 where requests == 1 { _ = try await store.unsentWork() }
+            for _ in 0..<200 where requests == 1 { _ = try await store.pendingChangeCount() }
             guard succeeds else { throw ClerkFailed() }
             change(to: nil)
         }
@@ -455,13 +484,14 @@ private final class RefusingTransport: ClientTransport {
         await session.accountDeletedElsewhere("user_a")
 
         #expect(hookFailure == nil)
-        #expect(folderExists(store) == false)
+        // Kept for the account-deleted screen, which the signed-out page leads to.
+        #expect(folderExists(store))
         #expect(session.phase == .signedIn(userID: "user_b", confirmed: true))
         let open = try #require(session.store)
         #expect(open.userID == "user_b")
         #expect(open.isClosed == false)
         #expect(remembered.userID == "user_b")
-        #expect(session.showsDeletedNotice == false)
+        #expect(session.accountDeletedScreenUserID == nil)
         #expect(callsFromSecondUser.isEmpty == false)
         #expect(callsFromSecondUser.contains(.reset) == false)
         #expect(callsFromSecondUser.contains(.capture("account_deleted", [:])) == false)
@@ -516,7 +546,7 @@ private final class RefusingTransport: ClientTransport {
         await #expect(throws: ClerkFailed.self) { try await session.signOut() }
 
         #expect(requests == 2)
-        #expect(folderExists(store) == false)
+        #expect(folderExists(store))
         #expect(callsEndingThePerson == [.reset, .capture("account_deleted", [:])])
         #expect(diagnostics.reports.isEmpty)
     }
@@ -538,7 +568,7 @@ private final class RefusingTransport: ClientTransport {
         await #expect(throws: ClerkFailed.self) { try await session.signOut() }
         await (try #require(deletion)).value
 
-        #expect(folderExists(store) == false)
+        #expect(folderExists(store))
         #expect(callsEndingThePerson == [.reset, .capture("account_deleted", [:])])
         #expect(diagnostics.reports.isEmpty)
     }
@@ -559,25 +589,30 @@ private final class RefusingTransport: ClientTransport {
         #expect(folderExists(store))
         #expect(callsEndingThePerson == [.capture("signed_out", [:]), .reset])
         #expect(diagnostics.reports.isEmpty)
-        #expect(try await signIn("user_a").unsentWork() == .edits)
+        #expect(try await signIn("user_a").pendingChangeCount() > 0)
     }
 
-    @Test func aRefusedSignOutDuringADeletionLeavesTheResetToTheDeletion() async throws {
-        let store = try await signIn("user_a")
-        try await store.write { try $0.put(Tune(title: "Leather Britches")) }
-        var refusal: (any Error)?
+    @Test func aFailedSignOutDuringADeletionLeavesTheResetToTheDeletion() async throws {
+        _ = try await signIn("user_a")
+        var requests = 0
+        account.onSignOut = {
+            requests += 1
+            // Clerk keeps the user, so the sign-out ends nothing.
+            guard requests > 1 else { throw ClerkFailed() }
+            change(to: nil)
+        }
+        var failure: (any Error)?
         var hasSettled = false
         session.settleBeforeLeaving = {
             // The sign-out settles too.
             guard !hasSettled else { return }
             hasSettled = true
-            do { try await session.signOut() } catch { refusal = error }
-            change(to: nil)
+            do { try await session.signOut() } catch { failure = error }
         }
 
         await session.accountDeletedElsewhere("user_a")
 
-        #expect(refusal as? AccountSession.LeaveError == .unsyncedChanges)
+        #expect(failure is ClerkFailed)
         #expect(callsEndingThePerson == [.reset, .capture("account_deleted", [:])])
     }
 
@@ -697,29 +732,238 @@ private final class RefusingTransport: ClientTransport {
         #expect(session.phase == .signedIn(userID: "user_b", confirmed: true))
         #expect(second.isClosed == false)
         #expect(folderExists(second))
-        #expect(session.showsDeletedNotice == false)
+        #expect(session.accountDeletedScreenUserID == nil)
         #expect(callsEndingThePerson.contains(.capture("account_deleted", [:])) == false)
     }
 
-    @Test func aDeletedAccountAnswerAfterClerkLetGoOfTheUserShowsTheNotice() async throws {
+    @Test func aDeletedAccountAnswerAfterClerkLetGoOfTheUserEndsThePerson() async throws {
         _ = try await signIn("user_a")
         change(to: nil)
 
         await session.accountDeletedElsewhere("user_a")
 
-        #expect(session.showsDeletedNotice)
         #expect(callsEndingThePerson == [.reset, .capture("account_deleted", [:])])
     }
 
-    @Test func aRefusedSignOutKeepsTheStoreOpen() async throws {
-        let store = try await signIn("user_a")
-        try await store.write { try $0.put(Tune(title: "Leather Britches")) }
+    /// As a folder an older build kept: no saved token and no deleted marker name the account.
+    @Test func aSignInKeepsAnotherUsersFolderThatHoldsWorkTheServerLacks() async throws {
+        let kept = try root.open("user_c")
+        try await kept.write { writer in try RecordingFile(id: "r1", localState: .captured).insert(writer.db) }
+        try kept.close()
+        let stale = try root.open("user_d")
+        try stale.close()
 
-        await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await session.signOut() }
+        _ = try await signIn("user_b")
 
-        #expect(callsEndingThePerson.isEmpty)
-        #expect(session.store === store)
-        #expect(store.isClosed == false)
-        #expect(folderExists(store))
+        try await eventually { !folderExists(stale) }
+        #expect(folderExists(kept))
+    }
+
+    /// A cleared folder leaves nothing for the deleted check to ask about, so the session token
+    /// saved for it goes too. A kept folder keeps its token.
+    @Test func aSignInsCleanupRemovesTheSavedTokenOfEachFolderItClears() async throws {
+        let kept = try root.open("user_c")
+        try await kept.write { writer in try RecordingFile(id: "r1", localState: .captured).insert(writer.db) }
+        try kept.close()
+        try root.open("user_d").close()
+        try savedTokens.save("token-c", for: "user_c")
+        try savedTokens.save("token-d", for: "user_d")
+
+        _ = try await signIn("user_b")
+
+        try await eventually { try savedTokens.token(for: "user_d") == nil }
+        #expect(try savedTokens.token(for: "user_c") == "token-c")
+    }
+}
+
+/// Signs out with a recording that never uploaded, then signs the same account in again, with an
+/// account server that stores every change and refuses every upload.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct KeptFolderTests {
+    let root = TemporaryRoot()
+    let suite = TemporaryDefaults("kept-folder")
+    private let clerk = SettableClerk()
+    private let server = AccountServer()
+    private let savedTokens = InMemorySessionTokens()
+    let session: AccountSession
+
+    init() {
+        let server = server
+        session = AccountSession.forTesting(
+            services: SessionServices(
+                account: clerk, tokens: FixedToken(), savedTokens: savedTokens,
+                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: UnavailableTransport(),
+                watchesNetwork: false, removeExports: {}, syncAPI: { _ in server }),
+            remembered: RememberedUser(defaults: suite.defaults), root: root.url, uploads: HookedUploads())
+        session.sceneActivityChanged(isActive: true)
+    }
+
+    func signIn() async throws -> CrosstuneStore {
+        clerk.user = ClerkAccountUser(id: fakeUserID, createdAt: .distantPast)
+        session.clerkUserChanged()
+        session.phaseChanged()
+        try await eventually { session.store?.userID == fakeUserID }
+        return try #require(session.store)
+    }
+
+    /// A finished recording, filed under no tune, whose audio is only in `store`'s folder.
+    func record(in store: CrosstuneStore) async throws -> URL {
+        let audio = store.audioFolder.appending(path: "r1.m4a")
+        try Data("audio".utf8).write(to: audio)
+        try await store.write { writer in
+            try writer.put(
+                Recording(id: "r1", createdAt: noon, tuneID: nil, source: "microphone", addedAt: noon))
+            try RecordingFile(id: "r1", localState: .captured, fileName: "r1.m4a", bytes: 5).insert(writer.db)
+        }
+        return audio
+    }
+
+    func recording(in store: CrosstuneStore) async throws -> Recording? {
+        try await store.read { db in try Recording.fetchOne(db, key: "r1") }
+    }
+
+    /// Records what ``AccountSession/removeKeptData(of:)`` reports to the app.
+    final class RemovalLog {
+        var removed: [String] = []
+        var left: [String] = []
+    }
+
+    func logRemovals() -> RemovalLog {
+        let log = RemovalLog()
+        session.keptDataRemoved = { log.removed.append($0) }
+        session.userLeft = { userID, _ in log.left.append(userID) }
+        return log
+    }
+
+    /// The person confirmed on the account-deleted screen. What the app shows now is someone
+    /// else's, so only what was shared for the removed user goes, with the token kept for them.
+    @Test func removingKeptDataRemovesTheFolderWithItsUnsentWork() async throws {
+        let store = try await signIn()
+        _ = try await record(in: store)
+        try await session.signOut()
+        let log = logRemovals()
+        try savedTokens.save(sessionToken(fakeUserID), for: fakeUserID)
+
+        try await session.removeKeptData(of: fakeUserID)
+
+        #expect(!FileManager.default.fileExists(atPath: store.folder.path(percentEncoded: false)))
+        #expect(try savedTokens.token(for: fakeUserID) == nil)
+        #expect(log.removed == [fakeUserID])
+        #expect(log.left.isEmpty)
+    }
+
+    /// The signed-out page lists every kept folder that holds a file the server lacks, whether its
+    /// user just signed out, its account was deleted, or an older build kept it with no saved token
+    /// or mark. A folder that holds nothing unsent, or only unsent edits, is never listed.
+    @Test func keptAccountsListsEveryFolderHoldingFilesTheServerLacks() async throws {
+        let store = try await signIn()
+        _ = try await record(in: store)
+        try await session.signOut()
+        let olderBuild = try root.open("user_older")
+        _ = try await record(in: olderBuild)
+        try olderBuild.close()
+        try root.open("user_deleted").close()
+        #expect(try CrosstuneStore.markAccountDeleted(userID: "user_deleted", root: root.url) == .written)
+        try root.open("user_nothing_unsent").close()
+        let onlyEdits = try root.open("user_only_edits")
+        try await onlyEdits.write { try $0.put(Tune(title: "Leather Britches")) }
+        try onlyEdits.close()
+
+        let kept = await session.keptAccounts()
+
+        #expect(CrosstuneStore.holdsWorkServerLacks(userID: "user_only_edits", root: root.url))
+        #expect(
+            kept
+                == [
+                    .init(userID: fakeUserID, isDeleted: false), .init(userID: "user_deleted", isDeleted: true),
+                    .init(userID: "user_older", isDeleted: false),
+                ].sorted { $0.userID < $1.userID })
+    }
+
+    /// What was shared for a user and not yet added exists nowhere else, so the user counts as
+    /// kept while it waits, with or without a folder.
+    @Test func keptAccountsCountsAUserWithSharedItemsNotYetAdded() async throws {
+        try root.open("user_nothing_unsent").close()
+        session.sharedItemsNotYetAdded = SharedItemsNotYetAdded(
+            users: { ["user_nothing_unsent", "user_no_folder", CrosstuneStore.deviceStoreID] }, items: { _ in .empty })
+
+        let kept = await session.keptAccounts()
+
+        #expect(
+            kept == [
+                .init(userID: "user_no_folder", isDeleted: false),
+                .init(userID: "user_nothing_unsent", isDeleted: false),
+            ])
+    }
+
+    enum InUse: CaseIterable {
+        case signedIn, deviceCatalogOpen
+    }
+
+    @Test(arguments: InUse.allCases)
+    func removingKeptDataInUseIsRefused(_ inUse: InUse) async throws {
+        let (userID, refusal): (String, AccountSession.KeptDataInUse)
+        switch inUse {
+        case .signedIn:
+            _ = try await signIn()
+            (userID, refusal) = (fakeUserID, .signedIn(userID: fakeUserID))
+        case .deviceCatalogOpen:
+            session.start()
+            try await eventually { session.store?.userID == CrosstuneStore.deviceStoreID }
+            (userID, refusal) = (CrosstuneStore.deviceStoreID, .storeInUse(userID: CrosstuneStore.deviceStoreID))
+        }
+        let folder = try #require(session.store).folder
+        let log = logRemovals()
+
+        await #expect(throws: refusal) { try await session.removeKeptData(of: userID) }
+
+        #expect(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+        #expect(log.removed.isEmpty)
+    }
+
+    @Test func signOutWithAnUnsentRecordingKeepsItForTheNextSignIn() async throws {
+        let store = try await signIn()
+        let audio = try await record(in: store)
+
+        try await session.signOut()
+
+        #expect(clerk.user == nil)
+        #expect(session.phase == .signedOut)
+        #expect(FileManager.default.fileExists(atPath: audio.path(percentEncoded: false)))
+
+        let reopened = try await signIn()
+        #expect(try await recording(in: reopened)?.deletedAt == nil)
+        #expect(try await reopened.read { db in try RecordingFile.fetchOne(db, key: "r1") }?.fileName == "r1.m4a")
+    }
+
+    /// The server holds the recording's row but never got its audio, so a delete from another device
+    /// that the first pull after the sign-in brings must not take the only copy.
+    @Test func aDeletePulledAfterSignInKeepsARecordingWhoseAudioNeverUploaded() async throws {
+        let store = try await signIn()
+        let audio = try await record(in: store)
+        await session.syncNow()
+        try await session.signOut()
+        let deletedAt = later(3_600_000, than: .now)
+        server.rowsToPull = [
+            PulledRow(
+                table: .recordings,
+                row: [
+                    "id": .string("r1"), "created_at": .string(noon.iso), "updated_at": .string(deletedAt.iso),
+                    "deleted_at": .string(deletedAt.iso), "server_seq": .integer(5),
+                    "source": .string("microphone"), "added_at": .string(noon.iso), "position": .integer(0),
+                    "state": .string("pending_upload"),
+                ])
+        ]
+
+        let reopened = try await signIn()
+        try await eventually { server.rowsToPull.isEmpty }
+        await session.syncNow()
+
+        // Restored with a stamp past the delete's, so the server takes it over the delete.
+        try await eventually {
+            guard let row = try await recording(in: reopened) else { return false }
+            return row.deletedAt == nil && row.updatedAt > deletedAt
+        }
+        #expect(FileManager.default.fileExists(atPath: audio.path(percentEncoded: false)))
     }
 }

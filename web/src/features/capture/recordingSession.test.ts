@@ -97,7 +97,7 @@ function setup(overrides: Partial<RecordingSessionDeps<MediaStreamLike>> = {}) {
       createMediaStreamSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
     }),
     suspendAudioContext: vi.fn(),
-    persistStorage: vi.fn(),
+    askToKeepStorage: vi.fn(async () => true),
     clock: { now: () => clock.time, every: () => () => {} },
     tuneId: null,
     ...overrides,
@@ -162,7 +162,7 @@ describe('createRecordingSession start sequence', () => {
     expect(recorders[0]?.state).toBe('inactive')
     expect(track.stop).toHaveBeenCalled()
     expect(releaseLock).toHaveBeenCalledTimes(1)
-    expect(deps.persistStorage).not.toHaveBeenCalled()
+    expect(deps.askToKeepStorage).not.toHaveBeenCalled()
     expect(session.snapshot().phase).toBe('starting')
   })
 
@@ -176,10 +176,10 @@ describe('createRecordingSession start sequence', () => {
     expect(session.snapshot()).toMatchObject({ phase: 'denied' })
     expect(session.snapshot().error).toContain('microphone')
     expect(deps.acquireCaptureLock).not.toHaveBeenCalled()
-    expect(deps.persistStorage).not.toHaveBeenCalled()
+    expect(deps.askToKeepStorage).not.toHaveBeenCalled()
   })
 
-  it('takes the lock before the capture row and asks for storage once recording', async () => {
+  it('takes the lock before the capture row', async () => {
     const { session, deps, snapshots } = setup()
     const put = vi.spyOn(db.recording_files, 'put')
     await session.start()
@@ -193,7 +193,6 @@ describe('createRecordingSession start sequence', () => {
       tune_id: null,
       recorded_at: new Date(1_000).toISOString(),
     })
-    expect(deps.persistStorage).toHaveBeenCalledTimes(1)
   })
 
   it('claims a play-and-record audio session before asking for the microphone', async () => {
@@ -249,6 +248,14 @@ describe('createRecordingSession bitrate', () => {
 })
 
 describe('createRecordingSession finish and cancel', () => {
+  it('asks the browser to keep storage once a recording is saved, not before', async () => {
+    const { session, deps } = setup()
+    await session.start()
+    expect(deps.askToKeepStorage).not.toHaveBeenCalled()
+    await session.finish()
+    expect(deps.askToKeepStorage).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps a recording with a failed chunk write and warns about it', async () => {
     const { session, track, recorders, releaseLock, releaseWakeLock } = setup()
     await session.start()

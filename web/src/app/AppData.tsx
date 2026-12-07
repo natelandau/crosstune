@@ -3,7 +3,7 @@ import { AnalyticsIdentity } from '../usage/AnalyticsIdentity'
 import { useAuthSession } from '../auth/AuthContext'
 import { DbProvider } from '../db/DbProvider'
 import { useCloseOnSignOutElsewhere } from '../features/settings/useCloseOnSignOutElsewhere'
-import { useForgetAccountDeletedElsewhere } from '../features/settings/useForgetAccountDeletedElsewhere'
+import { useAccountDeletedElsewhere } from '../features/settings/useAccountDeletedElsewhere'
 import {
   NewAccountProvider,
   NewAccountSyncProvider,
@@ -12,15 +12,16 @@ import { TipProvider } from '../features/tips/TipProvider'
 import { WalkthroughGate } from '../features/walkthrough/WalkthroughGate'
 import { App } from './App'
 import type { AppRouter } from './router'
+import { UpdateRequired } from './UpdateRequired'
 
 export function AppData({ router }: { router: AppRouter }) {
   const { userId } = useAuthSession()
   return (
-    <DbProvider userId={userId}>
+    <DbProvider userId={userId} whenNewer={<UpdateRequired />}>
       <AnalyticsIdentity />
       <NewAccountProvider>
         <NewAccountSyncProvider>
-          <ForgetAccountDeletedElsewhere />
+          <AccountDeletedElsewhere />
           <CloseOnSignOutElsewhere />
           <WalkthroughGate>
             <TipProvider userId={userId}>
@@ -33,8 +34,8 @@ export function AppData({ router }: { router: AppRouter }) {
   )
 }
 
-function ForgetAccountDeletedElsewhere() {
-  useForgetAccountDeletedElsewhere(useAuth().signOut)
+function AccountDeletedElsewhere() {
+  useAccountDeletedElsewhere(useAuth().signOut)
   return null
 }
 

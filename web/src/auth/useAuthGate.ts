@@ -1,5 +1,6 @@
 import { useAuth, useSessionList } from '@clerk/react'
 import * as Sentry from '@sentry/react'
+import Dexie from 'dexie'
 import {
   useCallback,
   useEffect,
@@ -9,10 +10,13 @@ import {
   type RefObject,
 } from 'react'
 import { markedForDeletion, settleMarkedDeletion } from '../db/deletion'
+import { saveSessionToken } from '../db/meta'
+import { openDatabaseYieldingToDelete } from '../db/existingDatabase'
 import { clearSearchQueries } from '../ui/searchSession'
 import { useLatest } from '../ui/useLatest'
 import {
-  clearAccountDeletedNotice,
+  accountDeletedHere,
+  clearAccountDeletedHere,
   clearLocalSignOut,
   forgetUser,
   locallySignedOutUser,
@@ -62,6 +66,27 @@ function useGraceElapsed(active: boolean, clockRef: RefObject<GateClock>): boole
   return elapsed
 }
 
+/** The token last saved for each user, so a token Clerk hands out again is not written again. */
+const savedTokens = new Map<string, string>()
+
+/** Saves a session token in that user's database, through a connection of its own, since the
+ * gate sits above the session's database. */
+function saveSessionTokenFor(userId: string, token: string): void {
+  if (savedTokens.get(userId) === token) return
+  // A user forgotten or marked is signing out, and a write could recreate the deleted database.
+  if (rememberedUser() !== userId || markedForDeletion().includes(userId)) return
+  savedTokens.set(userId, token)
+  const db = openDatabaseYieldingToDelete(userId)
+  saveSessionToken(db, token)
+    .catch((error: unknown) => {
+      savedTokens.delete(userId)
+      // A delete closes this connection on purpose, so a write it cuts off is expected.
+      if (error instanceof Dexie.DatabaseClosedError) return
+      Sentry.captureException(error)
+    })
+    .finally(() => db.close())
+}
+
 /**
  * Every decision between Clerk's state and what the app shows. `clock` is injectable so a test
  * runs the grace period on fake time.
@@ -89,7 +114,9 @@ export function useAuthGate(clock: GateClock = REAL_CLOCK): AuthGateResult {
     if (!isSignedIn || userId !== signedOutUser) clearLocalSignOut()
     if (signedIn && userId) {
       rememberUser(userId)
-      clearAccountDeletedNotice()
+      // Another person may be at the keyboard, and must never see the deleted account's titles.
+      const deletedHere = accountDeletedHere()
+      if (deletedHere !== null && deletedHere !== userId) clearAccountDeletedHere()
     } else {
       forgetUser()
       clearSearchQueries()
@@ -128,10 +155,18 @@ export function useAuthGate(clock: GateClock = REAL_CLOCK): AuthGateResult {
     }
   }, [staleSession, signOut])
 
-  const tokenSource = useLatest<() => Promise<string | null>>(
-    signedIn ? () => getToken() : async () => null,
+  // Every token is saved as it arrives: Clerk can end a session without warning, and the token is
+  // what later shows whether the account was deleted.
+  const tokenSourceRef = useLatest<() => Promise<string | null>>(
+    signedIn && userId
+      ? async () => {
+          const token = await getToken()
+          if (token) saveSessionTokenFor(userId, token)
+          return token
+        }
+      : async () => null,
   )
-  const stableGetToken = useCallback(() => tokenSource.current(), [tokenSource])
+  const stableGetToken = useCallback(() => tokenSourceRef.current(), [tokenSourceRef])
 
   const common = { getToken: stableGetToken, staleSession }
   if (signedIn && userId) return { state: 'signedIn', userId, ...common }
