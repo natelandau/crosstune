@@ -5,7 +5,7 @@ import {
   Ellipsis,
   LayoutGrid,
   List,
-  Pencil,
+  SquarePen,
   Plus,
   RefreshCw,
   RotateCw,
@@ -996,7 +996,7 @@ function MenuDemo() {
         label="More actions"
         trigger={<IconButton label="More actions" icon={Ellipsis} />}
         items={[
-          action('edit', 'Edit', Pencil),
+          action('edit', 'Edit', SquarePen),
           action('duplicate', 'Duplicate', Copy),
           { ...action('archive', 'Archive', Archive), tone: 'warning' },
         ]}

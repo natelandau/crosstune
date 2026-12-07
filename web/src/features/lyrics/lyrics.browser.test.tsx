@@ -6,12 +6,12 @@ import type { CrosstuneDb } from '../../db/schema'
 import { LARGER_TEXT, lyricsTitle, SMALLER_TEXT } from './lyricsCopy'
 import { DEFAULT_LYRICS_STEP, LYRICS_STEPS, setLyricsStep } from './lyricsSize'
 import { EDIT_TUNE_TITLE, SAVE_TUNE } from '../tune/tuneFormCopy'
-import { EDIT_ALL_DETAILS, EDIT_LYRICS, LYRICS_SECTION, OPEN_LYRICS } from '../tune/tuneScreenCopy'
-import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { EDIT_LYRICS, LYRICS_SECTION, OPEN_LYRICS } from '../tune/tuneScreenCopy'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
 import { tuneRow, userTuneRow } from '../../test/rows'
 import { CLOSE, DONE } from '../../ui/confirmCopy'
+import { openTuneForm } from '../../test/tuneForm'
 import { renderWithProviders } from '../../test/render'
 import { renderApp } from '../../test/renderApp'
 import { LyricsReader } from './LyricsReader'
@@ -122,8 +122,7 @@ it('leaves the tune alone while the form edits its words, until the form saves',
   const db = openTestDb()
   await seedTune(db)
   await renderApp({ path: '/catalog/t1', db, frame: PHONE, density: 'touch' })
-  await page.getByRole('button', { name: MORE_ACTIONS }).click()
-  await page.getByRole('menuitem', { name: EDIT_ALL_DETAILS }).click()
+  await openTuneForm('touch')
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   const words = form.getByRole('textbox', { name: LYRICS_SECTION })
   await expect.element(words).toHaveValue(WORDS)

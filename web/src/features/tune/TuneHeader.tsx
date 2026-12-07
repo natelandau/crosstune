@@ -1,4 +1,4 @@
-import { Pencil, Plus } from 'lucide-react'
+import { Plus, SquarePen } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Key tile drawn in the key colors
 import { Button as AriaButton } from 'react-aria-components'
@@ -43,6 +43,7 @@ export function TuneHeader({
   title,
   active,
   actions,
+  renameButton = true,
   more,
   gutter,
 }: {
@@ -54,6 +55,8 @@ export function TuneHeader({
   title: string | undefined
   active: boolean
   actions: ReactNode
+  /** False leaves out the Rename button beside the title, where the actions carry Edit. */
+  renameButton?: boolean
   /** The page's More, where it sits on the title's row rather than in the pane bar. */
   more?: ReactNode
   /** Classes that set the header's content in line with the page's column below it. */
@@ -79,6 +82,7 @@ export function TuneHeader({
               tuneId={tuneId}
               title={attributes?.title ?? title}
               editable={attributes !== null}
+              renameButton={renameButton}
               active={active}
               onRename={(next) => write.write({ title: next })}
               trailing={more}
@@ -168,14 +172,15 @@ function KeyTile({
 
 /**
  * The page title, selectable. A click that selects nothing turns it into a field, as does the
- * Rename button beside it, which shows on hover and focus, and always on touch, which has no
- * hover. Enter or leaving saves, Escape restores, and an emptied title restores the stored one
- * rather than saving.
+ * Rename button beside it, when there is one, which shows on hover and focus, and always on
+ * touch, which has no hover. Enter or leaving saves, Escape restores, and an emptied title
+ * restores the stored one rather than saving.
  */
 function Title({
   tuneId,
   title,
   editable,
+  renameButton,
   active,
   onRename,
   trailing,
@@ -183,6 +188,7 @@ function Title({
   tuneId: string
   title: string | undefined
   editable: boolean
+  renameButton: boolean
   active: boolean
   onRename: (title: string) => void
   /** Set at the row's end, centered on the title's first line. */
@@ -194,7 +200,8 @@ function Title({
   const morphs = useFrame() !== 'wide'
   const [draft, setDraft] = useState<string | null>(null)
   const rename = useRef<HTMLButtonElement>(null)
-  // Set as Enter or Escape ends the edit, so focus returns to the title it renamed.
+  // Set as Enter or Escape ends the edit, so focus returns to the Rename button, or with none
+  // to the title it renamed.
   const refocus = useRef(false)
   // Enter ends the edit and unmounts the field, which can also fire its blur.
   const settled = useRef(false)
@@ -203,7 +210,8 @@ function Title({
   useEffect(() => {
     if (editing || !refocus.current) return
     refocus.current = false
-    rename.current?.focus()
+    const target = rename.current ?? heading.current
+    target?.focus()
   }, [editing])
 
   const finish = (save: boolean, returnFocus: boolean) => {
@@ -240,6 +248,8 @@ function Title({
       <div className="t-page-title grid min-w-0 flex-1">
         <h1
           ref={heading}
+          // Takes focus back from the field where no Rename button shows, without a tab stop.
+          tabIndex={renameButton ? undefined : -1}
           onClick={
             editable
               ? // A drag that selects the title's text is reading it, not renaming it.
@@ -279,12 +289,17 @@ function Title({
           />
         )}
       </div>
-      {editable && title && !editing && (
+      {editable && renameButton && title && !editing && (
         <span
           data-rename
           className="shrink-0 opacity-0 group-hover:opacity-100 in-[html[data-density=touch]]:opacity-100 has-focus-visible:opacity-100"
         >
-          <IconButton ref={rename} icon={Pencil} label={`${EDIT_TITLE} ${title}`} onPress={start} />
+          <IconButton
+            ref={rename}
+            icon={SquarePen}
+            label={`${EDIT_TITLE} ${title}`}
+            onPress={start}
+          />
         </span>
       )}
       {trailing && (

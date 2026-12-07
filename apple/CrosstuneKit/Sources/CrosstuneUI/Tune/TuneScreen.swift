@@ -275,7 +275,8 @@ private struct TuneContent: View {
         case .shown(let detail):
             TunePage(
                 model: model, detail: detail, draftLayout: draftLayout,
-                more: moreOnPage ? moreHandlers(detail) : nil, onAddLyrics: { addLyrics(detail) }
+                more: moreOnPage ? moreHandlers(detail) : nil,
+                onEdit: Self.editInActions ? { edit(detail) } : nil, onAddLyrics: { addLyrics(detail) }
             )
             .screenView(.tune, visit: $visited, stillShown: { model.phase.isShown })
             .modifier(RefreshesBySync(engine: engine))
@@ -311,15 +312,28 @@ private struct TuneContent: View {
         #endif
     }
 
+    /// Whether Edit sits in the action buttons, which then is the page's one way to the tune's
+    /// form: More drops Edit all details and the title drops its rename button. The Mac keeps both.
+    #if os(macOS)
+        private static let editInActions = false
+    #else
+        private static let editInActions = true
+    #endif
+
+    /// Edit all details for More, or nil where the action buttons carry Edit.
+    private func editAll(_ detail: TuneDetail) -> (() -> Void)? {
+        Self.editInActions ? nil : { edit(detail) }
+    }
+
     private func moreHandlers(_ detail: TuneDetail) -> TuneMoreHandlers {
-        TuneMoreHandlers(editAll: { edit(detail) }, confirmsDelete: $confirmsDelete, delete: delete)
+        TuneMoreHandlers(editAll: editAll(detail), confirmsDelete: $confirmsDelete, delete: delete)
     }
 
     #if os(iOS)
         @ToolbarContentBuilder private func toolbar(_ detail: TuneDetail) -> some ToolbarContent {
             ToolbarItem(placement: .primaryAction) {
                 TuneMoreMenu(
-                    model: model, detail: detail, onEditAll: { edit(detail) }, confirmsDelete: $confirmsDelete,
+                    model: model, detail: detail, onEditAll: editAll(detail), confirmsDelete: $confirmsDelete,
                     onDelete: delete
                 )
                 .disabled(leaving)
@@ -381,7 +395,8 @@ private struct TuneContent: View {
 struct TuneMoreMenu: View {
     let model: TuneModel
     let detail: TuneDetail
-    let onEditAll: () -> Void
+    /// Opens the tune's form; nil leaves Edit all details out.
+    let onEditAll: (() -> Void)?
     /// Whether the menu asks before deleting the tune. The question points at the menu.
     @Binding var confirmsDelete: Bool
     /// Deletes the tune once the person confirms, with its recordings when they chose that.
@@ -396,18 +411,26 @@ struct TuneMoreMenu: View {
         case delete
     }
 
-    /// The menu's items in order, leaving out Add to list where there is no list picker to open.
-    nonisolated static func entries(archived: Bool, canAddToList: Bool) -> [Entry] {
-        [.editAll] + (canAddToList ? [.addToList] : []) + [.archive(archived: archived), .delete]
+    /// The menu's items in order, leaving out Edit all details or Add to list where there is no
+    /// form or list picker to open.
+    nonisolated static func entries(archived: Bool, canEditAll: Bool, canAddToList: Bool) -> [Entry] {
+        (canEditAll ? [.editAll] : []) + (canAddToList ? [.addToList] : [])
+            + [.archive(archived: archived), .delete]
     }
 
     var body: some View {
         let archived = detail.isArchived
         Menu {
-            ForEach(Self.entries(archived: archived, canAddToList: actions.addToList != nil), id: \.self) { entry in
+            ForEach(
+                Self.entries(
+                    archived: archived, canEditAll: onEditAll != nil, canAddToList: actions.addToList != nil),
+                id: \.self
+            ) { entry in
                 switch entry {
                 case .editAll:
-                    Button(TuneScreen.editAllDetails, systemImage: "pencil", action: onEditAll)
+                    if let onEditAll {
+                        Button(TuneScreen.editAllDetails, systemImage: EditGlyph.systemImage, action: onEditAll)
+                    }
                 case .addToList:
                     Button(TuneScreen.addToListItem, systemImage: "text.badge.plus") {
                         actions.addToList?(detail.userTune.id)
@@ -447,7 +470,8 @@ struct TuneMoreMenu: View {
 
 /// More's items the screen carries out, for a More drawn on the page.
 struct TuneMoreHandlers {
-    let editAll: () -> Void
+    /// Opens the tune's form from Edit all details; nil leaves it out of More.
+    let editAll: (() -> Void)?
     /// Whether More asks before deleting the tune; the question points at More.
     let confirmsDelete: Binding<Bool>
     /// Deletes the tune once the person confirms, with its recordings when they chose that.

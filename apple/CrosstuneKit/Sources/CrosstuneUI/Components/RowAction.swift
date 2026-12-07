@@ -14,7 +14,7 @@ struct RowAction {
     var asksFirst = false
 
     static let edit = RowAction(
-        title: TuneRowActions.edit, systemImage: TuneRowActions.editSystemImage, swipeFill: .neutralFill)
+        title: TuneRowActions.edit, systemImage: EditGlyph.systemImage, swipeFill: .neutralFill)
     static let delete = RowAction(
         title: RowActionText.delete, systemImage: "trash", swipeFill: .dangerFillStrong, isDestructive: true,
         asksFirst: true)

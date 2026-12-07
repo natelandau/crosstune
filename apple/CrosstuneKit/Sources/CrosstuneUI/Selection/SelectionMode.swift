@@ -69,7 +69,7 @@ struct SelectionList {
         var systemImage: String {
             switch self {
             case .status: "tag"
-            case .edit: TuneRowActions.editSystemImage
+            case .edit: EditGlyph.systemImage
             case .addToList: "text.badge.plus"
             case .archive: TuneRowActions.archiveSystemImage(archived: false)
             case .unarchive: TuneRowActions.archiveSystemImage(archived: true)
@@ -163,7 +163,7 @@ private struct SelectionMode: ViewModifier {
             Button {
                 edit()
             } label: {
-                SelectionActionLabel(BulkActionText.edit, systemImage: TuneRowActions.editSystemImage)
+                SelectionActionLabel(BulkActionText.edit, systemImage: EditGlyph.systemImage)
             }
             .buttonStyle(.selectionAction)
             .disabled(count == 0)

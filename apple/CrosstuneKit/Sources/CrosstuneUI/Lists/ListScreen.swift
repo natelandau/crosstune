@@ -371,7 +371,7 @@ private struct ListTunes: View {
         if !rows.isEmpty {
             SelectButton { selection.enter() }
         }
-        Button(ListScreen.rename, systemImage: "pencil") {
+        Button(ListScreen.rename, systemImage: EditGlyph.systemImage) {
             listSheets?.name(.rename(listID: list.id, name: list.name))
         }
         .disabled(listSheets == nil)
@@ -531,8 +531,7 @@ private struct MoveActions<Buttons: View>: ViewModifier {
         var body: some View {
             Text(name)
                 .contentMask()
-                .font(PageStyle.pageTitle)
-                .tracking(PageStyle.pageTitleTracking)
+                .pageTitleFont()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

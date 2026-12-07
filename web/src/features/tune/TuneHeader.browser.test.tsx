@@ -24,7 +24,13 @@ afterEach(async () => {
   await page.viewport(390, 844)
 })
 
-function HeaderUnderTest({ tuneId }: { tuneId: string }) {
+function HeaderUnderTest({
+  tuneId,
+  renameButton = true,
+}: {
+  tuneId: string
+  renameButton?: boolean
+}) {
   const view = useTune(tuneId)
   if (!view) return null
   return (
@@ -43,6 +49,7 @@ function HeaderUnderTest({ tuneId }: { tuneId: string }) {
       active
       gutter="px-4"
       actions={null}
+      renameButton={renameButton}
     />
   )
 }
@@ -50,6 +57,7 @@ function HeaderUnderTest({ tuneId }: { tuneId: string }) {
 async function setup(
   tune: Parameters<typeof createTune>[1],
   density: 'pointer' | 'touch' = 'pointer',
+  renameButton = true,
 ) {
   const db = openTestDb()
   const analytics = recordingAnalytics()
@@ -57,7 +65,7 @@ async function setup(
   const Data = dataProviders({ db, analytics })
   renderWithProviders(
     <Data>
-      <HeaderUnderTest tuneId={tuneId} />
+      <HeaderUnderTest tuneId={tuneId} renameButton={renameButton} />
     </Data>,
     { density },
   )
@@ -104,15 +112,21 @@ it('an emptied title restores on blur', async () => {
   expect(await title()).toBe('Sally Goodin')
 })
 
-it('Escape restores the title', async () => {
-  const { title } = await setup({ title: 'Sally Goodin' })
-  await heading().click()
-  await field().fill('Sally Gooden')
-  await userEvent.keyboard('{Escape}')
-  await expect.element(field()).not.toBeInTheDocument()
-  await expect.element(rename('Sally Goodin')).toHaveFocus()
-  expect(await title()).toBe('Sally Goodin')
-})
+it.each([
+  ['the Rename button', true, () => rename('Sally Goodin')],
+  ['the title where no Rename button shows', false, heading],
+] as const)(
+  'Escape restores the title and returns focus to %s',
+  async (_, renameButton, target) => {
+    const { title } = await setup({ title: 'Sally Goodin' }, 'pointer', renameButton)
+    await heading().click()
+    await field().fill('Sally Gooden')
+    await userEvent.keyboard('{Escape}')
+    await expect.element(field()).not.toBeInTheDocument()
+    await expect.element(target()).toHaveFocus()
+    expect(await title()).toBe('Sally Goodin')
+  },
+)
 
 it('leaving the field saves what was typed', async () => {
   const { title } = await setup({ title: 'Sally Goodin' })

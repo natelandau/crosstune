@@ -62,8 +62,8 @@ export interface TuneScreenData {
   deletingName: string | null
   removeFromList: (itemId: string) => void
   /** Edit all details, Add to list, Archive or Unarchive, and Delete, in the order a menu
-   * shows them. */
-  menuFor: (handlers: { onAddToList: () => void; onEditAll: () => void }) => MenuItem[]
+   * shows them. A null `onEditAll` leaves Edit all details out. */
+  menuFor: (handlers: { onAddToList: () => void; onEditAll: (() => void) | null }) => MenuItem[]
 }
 
 /**
@@ -149,7 +149,7 @@ export function useTuneScreen(
     if (!view) return []
     const archived = view.userTune.archived_at !== null
     return [
-      { label: EDIT_ALL_DETAILS, onPress: onEditAll },
+      ...(onEditAll ? [{ label: EDIT_ALL_DETAILS, onPress: onEditAll }] : []),
       { label: ADD_TO_LIST, onPress: onAddToList },
       {
         label: archived ? UNARCHIVE : ARCHIVE,

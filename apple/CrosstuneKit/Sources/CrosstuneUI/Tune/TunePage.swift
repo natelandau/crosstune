@@ -10,6 +10,8 @@ struct TunePage: View {
     let detail: TuneDetail
     /// More's items the screen carries out, where More sits on the title's row.
     let more: TuneMoreHandlers?
+    /// Opens the whole tune form; nil leaves Edit out of the action buttons.
+    let onEdit: (() -> Void)?
     /// Opens the whole tune form on its lyrics field.
     let onAddLyrics: () -> Void
 
@@ -31,11 +33,12 @@ struct TunePage: View {
     ///   column, so the page shows on its first frame.
     init(
         model: TuneModel, detail: TuneDetail, draftLayout: AttributesLayout? = nil, more: TuneMoreHandlers? = nil,
-        onAddLyrics: @escaping () -> Void
+        onEdit: (() -> Void)? = nil, onAddLyrics: @escaping () -> Void
     ) {
         self.model = model
         self.detail = detail
         self.more = more
+        self.onEdit = onEdit
         self.onAddLyrics = onAddLyrics
         replacesDraft = draftLayout != nil
         _attributesLayout = State(initialValue: draftLayout)
@@ -47,7 +50,7 @@ struct TunePage: View {
                 model: model, detail: detail, layout: attributesLayout ?? .card,
                 columnWidth: columnWidth, pinnedTop: barInset + Self.columnPinGap,
                 addingScans: $addingScans,
-                more: more, onAddLyrics: onAddLyrics,
+                more: more, onEdit: onEdit, onAddLyrics: onAddLyrics,
                 // The title a draft became is already in its place.
                 titleRise: risen || reduceMotion || replacesDraft ? 0 : PageStyle.titleRise,
                 onTitleShows: { titleShows = $0 }
@@ -95,6 +98,8 @@ struct TunePageColumn: View {
     @Binding var addingScans: ScanAddChoice?
     /// More's items the screen carries out; nil leaves More off the title's row.
     var more: TuneMoreHandlers?
+    /// Opens the whole tune form; nil leaves Edit out of the action buttons.
+    var onEdit: (() -> Void)?
     /// Opens the whole tune form on its lyrics field, where lyrics are written and edited.
     var onAddLyrics: () -> Void = {}
     /// How far below its place the header sits, for the page's arrival.
@@ -156,7 +161,8 @@ struct TunePageColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TuneHeader(
-                model: model, detail: detail, more: more, onReadLyrics: readLyrics, onTitleShows: onTitleShows
+                model: model, detail: detail, more: more, onEdit: onEdit, onReadLyrics: readLyrics,
+                onTitleShows: onTitleShows
             )
             .offset(y: titleRise)
             .tuneHeaderPlacement(layout)
@@ -284,8 +290,8 @@ struct TunePageColumn: View {
     private var lyricsControls: some View {
         HStack(spacing: 4) {
             #if os(macOS)
-                // A glyph like the other headings' pencils, so a page has one edit idiom.
-                Button(LyricsReader.editLyrics, systemImage: "pencil", action: onAddLyrics)
+                // The other headings' edit glyph, so a page has one edit idiom.
+                Button(LyricsReader.editLyrics, systemImage: EditGlyph.systemImage, action: onAddLyrics)
                     .labelStyle(.iconOnly)
                     .help(LyricsReader.editLyrics)
             #else

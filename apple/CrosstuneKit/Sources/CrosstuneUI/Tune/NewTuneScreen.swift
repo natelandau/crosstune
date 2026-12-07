@@ -364,8 +364,12 @@ private struct NewTunePageFrame<Title: View>: View {
             } title: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     title()
-                    RenameButton(title: "", action: {})
-                        .hidden()
+                    // Holds the width of the page's rename button, which only the Mac shows,
+                    // so the title wraps the same once the draft becomes the tune's page.
+                    #if os(macOS)
+                        RenameButton(title: "", action: {})
+                            .hidden()
+                    #endif
                 }
             }
             .tuneHeaderPlacement(attributesLayout ?? .card)

@@ -822,11 +822,13 @@ struct TunePageTests {
 
     @Test func moreLeadsWithEditAllDetailsAndLeavesOutWhatCannotAct() {
         #expect(
-            TuneMoreMenu.entries(archived: false, canAddToList: true) == [
+            TuneMoreMenu.entries(archived: false, canEditAll: true, canAddToList: true) == [
                 .editAll, .addToList, .archive(archived: false), .delete,
             ])
         #expect(
-            TuneMoreMenu.entries(archived: true, canAddToList: false) == [.editAll, .archive(archived: true), .delete])
+            TuneMoreMenu.entries(archived: true, canEditAll: false, canAddToList: false) == [
+                .archive(archived: true), .delete,
+            ])
     }
 
     @MainActor @Test func pageWordsMatchTheWebClient() throws {

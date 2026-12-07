@@ -6,8 +6,8 @@ import { DAY_LABEL, MONTH_LABEL, MONTH_LABELS, YEAR_FORMAT, YEAR_LABEL } from '.
 import { ADD_PART_MODE, DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { EDIT_TUNE_TITLE, SAVE_TUNE, TITLE_FIELD } from './tuneFormCopy'
 import { LEARNED_ON_INCOMPLETE } from './tuneFormValues'
-import { ADD_LYRICS, ADD_TO_TUNE, EDIT_ALL_DETAILS, LYRICS_SECTION } from './tuneScreenCopy'
-import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { ADD_LYRICS, ADD_TO_TUNE, LYRICS_SECTION } from './tuneScreenCopy'
+import { openTuneForm } from '../../test/tuneForm'
 import { openTestDb } from '../../test/db'
 import { CANCEL } from '../../ui/confirmCopy'
 import { pressBackdrop } from '../../test/pressPage'
@@ -29,8 +29,7 @@ async function editTune(
 ) {
   const { tuneId } = await createTune(db, tune, { status: 'learning' })
   const app = await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density })
-  await page.getByRole('button', { name: MORE_ACTIONS }).click()
-  await page.getByRole('menuitem', { name: EDIT_ALL_DETAILS }).click()
+  await openTuneForm(density)
   await expect.element(titleField(EDIT_TUNE_TITLE)).toHaveValue(tune.title)
   return { ...app, tuneId }
 }

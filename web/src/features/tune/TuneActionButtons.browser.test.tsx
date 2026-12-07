@@ -9,6 +9,7 @@ import type { RecordingFile } from '../../db/recordings'
 import { openTestDb } from '../../test/db'
 import { dataProviders, fakePlayer } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
+import { EDIT } from '../../ui/confirmCopy'
 import {
   entitlementRow,
   linkRow,
@@ -61,6 +62,7 @@ async function setup({
   playable = true,
   recordingState = 'ready',
   lyrics = false,
+  edit = false,
   density = 'pointer',
   pinRecording = false,
 }: {
@@ -76,6 +78,8 @@ async function setup({
   recordingState?: RecordingState
   /** True gives the row a Lyrics button, as a tune with lyrics does. */
   lyrics?: boolean
+  /** True gives the row an Edit button, as the touch layout does. */
+  edit?: boolean
   density?: 'touch' | 'pointer'
   /** True pins the recording as the tune's Play source. */
   pinRecording?: boolean
@@ -106,6 +110,7 @@ async function setup({
   const player = fakePlayer()
   const open = vi.fn()
   const onLyrics = vi.fn()
+  const onEdit = vi.fn()
   const media = mediaFor(await readRecordingsWithFiles(db, { tuneId }), only)
   const Data = dataProviders({ db })
   renderWithProviders(
@@ -119,6 +124,7 @@ async function setup({
                   tuneId={tuneId}
                   media={media}
                   onLyrics={lyrics ? onLyrics : null}
+                  onEdit={edit ? onEdit : null}
                 />
               </div>
             </RecordLauncherContext.Provider>
@@ -128,7 +134,7 @@ async function setup({
     </Data>,
     { density },
   )
-  return { start, player, open, onLyrics, media, tuneId, db }
+  return { start, player, open, onLyrics, onEdit, media, tuneId, db }
 }
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -203,6 +209,20 @@ it('a tune with lyrics adds Lyrics last, which opens them', async () => {
   expect(shown()).toEqual([PLAY, PRACTICE, LYRICS_SECTION])
   await button(LYRICS_SECTION).click()
   await expect.poll(() => onLyrics.mock.calls).toHaveLength(1)
+})
+
+it('Edit comes last and opens the form', async () => {
+  const { onEdit } = await setup({ withRecording: true, lyrics: true, edit: true })
+  await expect.element(button(EDIT)).toBeVisible()
+  expect(shown()).toEqual([PLAY, PRACTICE, LYRICS_SECTION, EDIT])
+  await button(EDIT).click()
+  await expect.poll(() => onEdit.mock.calls).toHaveLength(1)
+})
+
+it('a tune with nothing else has a row of Edit alone', async () => {
+  await setup({ edit: true })
+  await expect.element(button(EDIT)).toBeVisible()
+  expect(shown()).toEqual([EDIT])
 })
 
 it('a tune with only lyrics has a row of Lyrics alone', async () => {

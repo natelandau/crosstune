@@ -610,7 +610,7 @@
                 }
                 GalleryItem(heading: "Menu") {
                     Menu {
-                        Button("Edit", systemImage: "pencil") {}
+                        Button("Edit", systemImage: EditGlyph.systemImage) {}
                         Button("Share", systemImage: "square.and.arrow.up") {}
                         Divider()
                         Button("Delete", systemImage: "trash", role: .destructive) {}

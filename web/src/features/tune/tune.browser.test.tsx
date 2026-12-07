@@ -22,6 +22,7 @@ import {
   ADDING_SCAN,
   ADD_TO_TUNE,
   EDIT_ALL_DETAILS,
+  EDIT_TITLE,
   EDIT_LYRICS,
   EDIT_TUNE,
   LYRICS_SECTION,
@@ -42,7 +43,7 @@ import {
 import { DETAIL_LABELS } from './detailFields'
 import { addedDay } from '../../text/format'
 import { DATE_ADDED } from '../../ui/attributes/attributesCopy'
-import { DONE } from '../../ui/confirmCopy'
+import { DONE, EDIT } from '../../ui/confirmCopy'
 import { lyricsTitle } from '../lyrics/lyricsCopy'
 import { openTestDb } from '../../test/db'
 import {
@@ -263,6 +264,23 @@ it('More offers Edit all details', async () => {
   await tunePage().getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('menuitem', { name: EDIT_ALL_DETAILS }).click()
   await expect.poll(() => launcher.open.mock.calls).toEqual([[{ tuneId: 't1' }]])
+})
+
+it('on touch, Edit in the action buttons opens the form, in place of Edit all details and Rename', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  const launcher = { open: vi.fn<TuneFormLauncher['open']>() }
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE, density: 'touch', launcher })
+  await tunePage().getByRole('button', { name: EDIT, exact: true }).click()
+  await expect.poll(() => launcher.open.mock.calls).toEqual([[{ tuneId: 't1' }]])
+  expect(
+    tunePage()
+      .getByRole('button', { name: `${EDIT_TITLE} Cluck Old Hen` })
+      .query(),
+  ).toBeNull()
+  await page.getByRole('button', { name: MORE_ACTIONS }).click()
+  await expect.element(page.getByRole('menuitem', { name: ADD_TO_LIST })).toBeVisible()
+  expect(page.getByRole('menuitem', { name: EDIT_ALL_DETAILS }).query()).toBeNull()
 })
 
 it('a new tune shows the start card, no action button row, and no empty-state blocks', async () => {

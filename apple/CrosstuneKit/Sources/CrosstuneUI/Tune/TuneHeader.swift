@@ -15,6 +15,8 @@ struct TuneHeader: View {
     let detail: TuneDetail
     /// More's items the screen carries out; nil leaves More off the title's row.
     var more: TuneMoreHandlers?
+    /// Opens the whole tune form; nil leaves Edit out of the action buttons.
+    var onEdit: (() -> Void)?
     /// Opens the lyrics reader; nil leaves Lyrics out of the action buttons.
     var onReadLyrics: (() -> Void)?
     /// Hears whether the title is on screen as the page scrolls.
@@ -82,7 +84,11 @@ struct TuneHeader: View {
                 KeyTile(model: model, detail: detail, size: size)
             } title: {
                 HStack(alignment: .top, spacing: 8) {
-                    HeaderTitle(model: model, title: detail.tune.title, onTitleShows: onTitleShows)
+                    // Edit in the action buttons replaces the rename button: beside the title it
+                    // wraps most tune names.
+                    HeaderTitle(
+                        model: model, title: detail.tune.title, showsRenameButton: onEdit == nil,
+                        onTitleShows: onTitleShows)
                     if let more, !compact {
                         Spacer(minLength: 0)
                         moreMenu(more)
@@ -103,8 +109,11 @@ struct TuneHeader: View {
             if let failure = model.failure(at: .screen) {
                 FailureText(failure)
             }
-            TuneActionButtons(detail: detail, playFirst: detail.playFirst, onReadLyrics: onReadLyrics)
-                .frame(maxWidth: compact ? .infinity : Self.actionRowMaxWidth, alignment: .leading)
+            TuneActionButtons(
+                detail: detail, playFirst: detail.playFirst, onReadLyrics: onReadLyrics,
+                onEdit: onEdit
+            )
+            .frame(maxWidth: compact ? .infinity : Self.actionRowMaxWidth, alignment: .leading)
         }
     }
 
@@ -265,12 +274,13 @@ private struct KeyTile: View {
     }
 }
 
-/// The page title, selectable. A tap or click on it turns it into a field, as does the Rename
-/// button beside it, which shows on hover or keyboard focus on the Mac and always on touch. Return or leaving
-/// saves, Escape restores, and an emptied title restores the stored one rather than saving.
+/// The page title, selectable. A tap or click on it turns it into a field. On the Mac so does
+/// the Rename button beside it, which shows on hover or keyboard focus. Return or leaving saves,
+/// Escape restores, and an emptied title restores the stored one rather than saving.
 private struct HeaderTitle: View {
     let model: TuneModel
     let title: String
+    let showsRenameButton: Bool
     let onTitleShows: (Bool) -> Void
 
     @Environment(\.tunePageLeaving) private var leaving
@@ -290,6 +300,8 @@ private struct HeaderTitle: View {
                     .onScrollVisibilityChange(threshold: 0.5, onTitleShows)
                     .opacity(draft == nil ? 1 : 0)
                     .onTapGesture { start() }
+                    // Where no Rename button shows, VoiceOver still reaches renaming from the title.
+                    .accessibilityAction(named: TuneHeader.rename) { start() }
                 if draft != nil {
                     HeaderTitleField(text: draftText, focused: $fieldFocused, onCommit: { finish(.commit) }) {
                         finish(.cancel)
@@ -298,11 +310,10 @@ private struct HeaderTitle: View {
                 }
             }
             // Absent while the page swaps tunes, since a rename would land on the tune being left.
-            if draft == nil, !leaving {
+            if showsRenameButton, draft == nil, !leaving {
                 RenameButton(title: title, action: start)
                     #if os(macOS)
-                        // A pointer finds it on the title and the keyboard by focus; touch has no
-                        // hover, so it always shows there.
+                        // A pointer finds it on the title and the keyboard by focus.
                         .macRevealedOnHoverOrFocus()
                     #endif
             }
@@ -355,8 +366,7 @@ struct HeaderTitleField: View {
                 .textFieldStyle(.macTitleField(.page))
             #else
                 .textFieldStyle(.plain)
-                .font(PageStyle.pageTitle)
-                .tracking(PageStyle.pageTitleTracking)
+                .pageTitleFont()
             #endif
             .characterLimit(Vocabulary.Limits.Tune.title, text: oneLine)
             .focused(focused)
@@ -388,14 +398,14 @@ struct HeaderTitleField: View {
     }
 }
 
-/// The pencil beside the header's title that turns it into a field.
+/// The edit glyph beside the header's title that turns it into a field.
 struct RenameButton: View {
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(TuneHeader.rename, systemImage: "pencil")
+            Label(TuneHeader.rename, systemImage: EditGlyph.systemImage)
                 .labelStyle(.iconOnly)
         }
         .iconButtonAppearance { $0.buttonStyle(.text) }
@@ -409,8 +419,7 @@ struct RenameButton: View {
 extension View {
     /// The header title's type and wrapping, shared by the heading and whatever takes its place.
     func headerTitleType() -> some View {
-        font(PageStyle.pageTitle)
-            .tracking(PageStyle.pageTitleTracking)
+        pageTitleFont()
             .fixedSize(horizontal: false, vertical: true)
     }
 }

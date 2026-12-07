@@ -11,14 +11,16 @@ public enum TuneActionText {
     public static let stop = "Stop"
 }
 
-/// The tune page's main actions under its title: play what the tune plays, practice it, or read
-/// its lyrics. A button shows only when it can act on this device now, and a tune with no such button
-/// has no row.
+/// The tune page's main actions under its title: play what the tune plays, practice it, read
+/// its lyrics, or edit it. A button shows only when it can act on this device now, and a tune with
+/// no such button has no row.
 struct TuneActionButtons: View {
     let detail: TuneDetail
     let playFirst: String
     /// Opens the lyrics reader; nil leaves Lyrics out.
     let onReadLyrics: (() -> Void)?
+    /// Opens the tune's form; nil leaves Edit out.
+    var onEdit: (() -> Void)?
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(AccountSession.self) private var session: AccountSession?
@@ -27,6 +29,7 @@ struct TuneActionButtons: View {
     @Environment(\.analytics) private var analytics
     @Environment(\.openURL) private var openURL
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
+    @Environment(\.tunePageLeaving) private var leaving
 
     /// The main button: what a press does, named for it.
     struct Primary: Hashable {
@@ -154,7 +157,7 @@ struct TuneActionButtons: View {
                 .hidden()
                 .accessibilityHidden(true)
         case .buttons(let buttons):
-            if !buttons.isEmpty { row(buttons) }
+            if !buttons.isEmpty || onEdit != nil { row(buttons) }
         }
     }
 
@@ -175,6 +178,11 @@ struct TuneActionButtons: View {
                             .lyricsZoomSource(tuneID: detail.tune.id, origin: .actionButton)
                     }
                 }
+            }
+            if let onEdit {
+                button(TuneRowActions.edit, EditGlyph.systemImage, prominent: false, action: onEdit)
+                    // Disabled while the page swaps tunes, since the form would open on the tune being left.
+                    .disabled(leaving)
             }
         }
     }

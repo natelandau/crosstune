@@ -46,6 +46,7 @@ import { FindRecordingsSheet } from '../links/FindRecordingsSheet'
 import { PasteLinkSheet } from '../links/PasteLinkSheet'
 import { LyricsReader } from '../lyrics/LyricsReader'
 import { useFrame } from '../../platform/frame'
+import { useStampedDensity } from '../../platform/density'
 import { ListPickerSheet } from '../selection/ListPickerSheet'
 import { useDetailPage } from '../../layout/Columns'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
@@ -240,7 +241,12 @@ function TuneDocument({
   const title = shownAttributes?.title ?? deletingName ?? knownTitle ?? undefined
   const editAll = () => form.open({ tuneId })
   const addToList = () => setPicking(true)
-  const more = menuEntries(screen.menuFor({ onAddToList: addToList, onEditAll: editAll }))
+  // On touch, Edit in the action buttons opens the form, so More and the title leave it out: a
+  // button beside the title wraps most tune names.
+  const editInActions = useStampedDensity() === 'touch'
+  const more = menuEntries(
+    screen.menuFor({ onAddToList: addToList, onEditAll: editInActions ? null : editAll }),
+  )
   const view = shownAttributes ? screen.tune : undefined
   const column = layout === 'column'
   // Off the phone More is the tune's own control on its title row, whichever way the attributes show.
@@ -312,11 +318,13 @@ function TuneDocument({
           active={!hidden}
           gutter={gutter}
           more={moreOnTitle ? moreMenu : undefined}
+          renameButton={!editInActions}
           actions={
             <TuneActionButtons
               tuneId={tuneId}
               media={media}
               onLyrics={shownAttributes?.hasLyrics ? readLyrics : null}
+              onEdit={editInActions ? editAll : null}
             />
           }
         />
