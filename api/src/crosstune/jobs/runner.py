@@ -126,8 +126,7 @@ class JobRunner:
     ) -> None:
         self._sessionmaker = sessionmaker
         self._settings = settings
-        # Without both, no account can be warned, so the inactivity pass never runs and
-        # nothing is ever deleted for inactivity.
+        # Without both, no account can be warned, so the inactivity pass never runs.
         self._warning_clients: tuple[Mailer, ClerkUsers] | None = (
             (mailer, clerk_users) if mailer is not None and clerk_users is not None else None
         )
@@ -382,7 +381,7 @@ class JobRunner:
         return self.inactivity_task is not None and not self.inactivity_task.done()
 
     async def _run_inactivity(self, mailer: Mailer, clerk_users: ClerkUsers, now: datetime) -> None:
-        """Run one claimed inactivity pass, then wake the loop to purge what it deleted."""
+        """Run one claimed inactivity pass, then wake the loop to read the next due time."""
         try:
             await run_inactivity(
                 self._sessionmaker, mailer, clerk_users, self._settings, now, clock=utc_now

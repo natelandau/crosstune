@@ -20,6 +20,9 @@ from typing import TYPE_CHECKING, Any, Literal, get_args
 from hypothesis import event
 from hypothesis import strategies as st
 
+from crosstune.db.base import utc_now
+from crosstune.inactivity.rules import FIRST_NOTICE, INACTIVE_AFTER
+from crosstune.inactivity.sweep import run_inactivity
 from crosstune.sync.tables import TABLES
 from crosstune.vocabulary import (
     LOOP_COLOR_COUNT,
@@ -30,13 +33,21 @@ from crosstune.vocabulary import (
     MIN_TRIM_MS,
 )
 from tests.helpers import T0
-from tests.sync_devices import parse_stamp, server_reader
+from tests.sync_devices import (
+    assert_devices_match_server,
+    parse_stamp,
+    server_reader,
+    server_rows,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import httpx2
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+    from crosstune.config import Settings
+    from tests.fakes import FakeClerkUsers, FakeMailer
     from tests.sync_devices import RowKey, SimulatedDevice
 
 Action = Literal[
@@ -1431,3 +1442,70 @@ async def settle(
         raise AssertionError(msg)
     for device in devices:
         await log.pull(device, client, headers)
+
+
+@dataclass(frozen=True)
+class InactivityClients:
+    """What the inactivity pass needs besides the API client: the database, mail, and Clerk."""
+
+    sessionmaker: async_sessionmaker[AsyncSession]
+    mailer: FakeMailer
+    clerk_users: FakeClerkUsers
+    settings: Settings
+
+
+# Days after the first warning for each pass: the first warning, the second, and well past both.
+_INACTIVITY_PASS_DAYS = (0, 23, 60)
+
+
+async def run_inactivity_over_lapsed_account(
+    devices: list[SimulatedDevice],
+    client: httpx2.AsyncClient,
+    headers: dict[str, str],
+    log: SyncLog,
+    clients: InactivityClients,
+) -> None:
+    """Run the inactivity pass over a Free account left a year without sync, then pull on every device.
+
+    Use it to show that the pass leaves devices nothing to pull: it sends both warnings and
+    keeps every row, so no device loses a recording or scan to it. The account must hold a
+    live recording or scan and have an address in `clients.clerk_users`.
+
+    Args:
+        devices: The account's devices.
+        client: The API client.
+        headers: The account's auth headers.
+        log: Records every pull, and holds the true time.
+        clients: The database, mail, and Clerk clients the pass uses.
+
+    Raises:
+        AssertionError: The pass sent other than two warnings, or a row changed.
+    """
+    before = await server_rows(client, headers)
+    sent_before = len(clients.mailer.sent)
+    # The last sync is no later than either clock, so a pass dated from both finds it inactive.
+    first = max(utc_now(), log.now) + INACTIVE_AFTER - FIRST_NOTICE
+    for days in _INACTIVITY_PASS_DAYS:
+        moment = first + timedelta(days=days)
+        await run_inactivity(
+            clients.sessionmaker,
+            clients.mailer,
+            clients.clerk_users,
+            clients.settings,
+            moment,
+            clock=lambda moment=moment: moment,
+        )
+    warnings = len(clients.mailer.sent) - sent_before
+    if warnings != 2:
+        msg = f"expected the pass to send 2 warnings, got {warnings}"
+        raise AssertionError(msg)
+    for device in devices:
+        await log.pull(device, client, headers)
+    after = await server_rows(client, headers)
+    changed = sorted(
+        key for key in before.keys() | after.keys() if before.get(key) != after.get(key)
+    )
+    if changed:
+        msg = f"expected the inactivity pass to change no row, got changes to {changed}"
+        raise AssertionError(msg)
+    assert_devices_match_server(devices, after)

@@ -1,10 +1,10 @@
-"""The daily pass that warns inactive accounts and then deletes their recordings and scans.
+"""The daily pass that warns inactive Free accounts twice and never deletes their files.
 
-The deletion is irreversible, so it runs only when both warnings were accepted by
-Resend and recorded, counts every date from those recorded sends, and decides again
-under the account's lock. An email goes out with no transaction open and no lock
-held; its record is written afterwards, and only when the account is still
-in the state it was in when the send was decided.
+It never tombstones a recording or scan: a tombstone reaches every device as a delete
+and removes the person's audio there. After the second warning the pass does nothing
+more until the account syncs, turns Premium, or holds no files. An email goes out
+with no transaction open and no lock held; its record is written afterwards, and only
+when the account is still in the state it was in when the send was decided.
 """
 
 from __future__ import annotations
@@ -12,12 +12,11 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from sqlalchemy import and_, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from crosstune.db.base import next_server_seq
 from crosstune.db.locks import lock_user
 from crosstune.email.resend import MailerRateLimitedError, MailerUnavailableError
 from crosstune.error_reports import account_scope
@@ -32,8 +31,6 @@ from crosstune.inactivity.rules import (
 )
 from crosstune.jobs.schedule import claim_run, next_run
 from crosstune.models import Grant, InactivityNotice, Recording, Scan, User
-from crosstune.sync.push import cascade_delete
-from crosstune.sync.tables import TABLES, scrub_values
 from crosstune.users.clerk import ClerkUnavailableError
 from crosstune.vocabulary import GrantKind
 
@@ -48,13 +45,11 @@ if TYPE_CHECKING:
     from crosstune.config import Settings
     from crosstune.email.resend import Mailer
     from crosstune.users.clerk import ClerkUsers
-    from crosstune.vocabulary import TableName
 
 log = logging.getLogger(__name__)
 
 INACTIVITY_RUN = "inactivity"
 RUN_EVERY = timedelta(days=1)
-_FILE_TABLES: tuple[TableName, ...] = ("recordings", "scans")
 
 
 @dataclass(frozen=True)
@@ -191,13 +186,13 @@ async def run_inactivity(
     *,
     clock: Callable[[], datetime],
 ) -> int:
-    """Take each inactive account one step: warn it, delete its files, or forget its warnings.
+    """Take each inactive account one step: warn it or forget its warnings.
 
     Every account is judged at `now`. A warning is recorded at the instant `clock`
     reads once Resend accepted it, so a send late in a long pass counts from when it
     actually went out. Once Resend rate limits a send, the rest of the pass sends no
-    warnings and still applies deletions and resets. One account's failure is logged and never stops the pass for
-    the others.
+    warnings and still applies resets. One account's failure is logged and never stops
+    the pass for the others.
 
     Returns:
         int: How many accounts changed.
@@ -225,22 +220,17 @@ async def _advance(run: _Pass, user_id: uuid.UUID) -> bool:
         if run.rate_limited:
             return False
         return await _warn(run, account, step)
-    if step in (Step.DELETE, Step.RESET):
-        return await _apply_under_lock(run.sessionmaker, user_id, step, run.now)
+    if step is Step.RESET:
+        return await _reset_under_lock(run.sessionmaker, user_id, run.now)
     return False
 
 
 async def _warn(run: _Pass, account: Account, step: Step) -> bool:
     """Send the warning due, then record it if the account has not moved meanwhile."""
-    # The printed date. The recorded one derives from the later send instant, and
-    # deletion_due never decreases as its instant grows, so it is never earlier.
-    deletion_on = deletion_due(
-        now=run.now, active_since=account.active_since, notice=account.notice
-    )
-    if not await _send_warning(run, account, step, deletion_on):
+    if not await _send_warning(run, account, step):
         return False
     # Never before the decision instant, so a clock that steps back cannot record a send
-    # earlier than the date the email printed.
+    # earlier than the pass decided to make it.
     sent_at = max(run.clock(), run.now)
     return await _record_warning(run.sessionmaker, account, step, sent_at)
 
@@ -249,7 +239,7 @@ class WarningNotSentError(Exception):
     """Sending a warning failed in a way neither Clerk nor Resend reported."""
 
 
-async def _send_warning(run: _Pass, account: Account, step: Step, deletion_on: datetime) -> bool:
+async def _send_warning(run: _Pass, account: Account, step: Step) -> bool:
     """Send the warning, returning only whether Resend accepted it.
 
     The address and the message exist only in `_deliver`'s frame, which has ended
@@ -261,14 +251,14 @@ async def _send_warning(run: _Pass, account: Account, step: Step, deletion_on: d
         WarningNotSentError: The lookup, the email, or the send failed unexpectedly.
     """
     try:
-        return await _deliver(run, account, step, deletion_on)
+        return await _deliver(run, account, step)
     except Exception as exc:  # noqa: BLE001 -- re-raised below without its frames
         failure = type(exc).__name__
     msg = f"sending an inactivity warning failed with {failure}"
     raise WarningNotSentError(msg)
 
 
-async def _deliver(run: _Pass, account: Account, step: Step, deletion_on: datetime) -> bool:
+async def _deliver(run: _Pass, account: Account, step: Step) -> bool:
     """Look up the account's address in Clerk and mail it the warning."""
     extra = {"user": str(account.user_id), "step": step.value}
     try:
@@ -282,7 +272,6 @@ async def _deliver(run: _Pass, account: Account, step: Step, deletion_on: dateti
     message = warning_email(
         to=clerk_user.email,
         step=step,
-        deletion_on=deletion_on,
         last_active=account.active_since,
         recordings=account.recordings,
         scans=account.scans,
@@ -308,15 +297,13 @@ async def _record_warning(
     step: Step,
     sent_at: datetime,
 ) -> bool:
-    """Record a warning Resend accepted at `sent_at`, with the deletion date that send sets.
+    """Record a warning Resend accepted at `sent_at`, with the due date that times the second.
 
     Records nothing when the account synced or its warnings changed since the read,
     which leaves the next pass to decide again: at worst the same warning goes out
     twice, and one that was not recorded never counts.
     """
-    deletion_on = deletion_due(
-        now=sent_at, active_since=account.active_since, notice=account.notice
-    )
+    due_at = deletion_due(now=sent_at, active_since=account.active_since, notice=account.notice)
     async with sessionmaker() as session, session.begin():
         await lock_user(session, account.user_id)
         current = await read_account(session, account.user_id, sent_at)
@@ -338,7 +325,7 @@ async def _record_warning(
                     active_since=account.active_since,
                     first_sent_at=sent_at,
                     second_sent_at=None,
-                    deletion_due_at=deletion_on,
+                    deletion_due_at=due_at,
                 )
                 .on_conflict_do_update(
                     index_elements=[InactivityNotice.user_id],
@@ -346,7 +333,7 @@ async def _record_warning(
                         "active_since": account.active_since,
                         "first_sent_at": sent_at,
                         "second_sent_at": None,
-                        "deletion_due_at": deletion_on,
+                        "deletion_due_at": due_at,
                     },
                 )
             )
@@ -354,55 +341,22 @@ async def _record_warning(
             await session.execute(
                 update(InactivityNotice)
                 .where(InactivityNotice.user_id == account.user_id)
-                .values(second_sent_at=sent_at, deletion_due_at=deletion_on)
+                .values(second_sent_at=sent_at, deletion_due_at=due_at)
             )
     return True
 
 
-async def _apply_under_lock(
-    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, step: Step, now: datetime
+async def _reset_under_lock(
+    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, now: datetime
 ) -> bool:
-    """Delete the account's files or forget its warnings, if the rule still says so under the lock."""
+    """Forget the account's warnings, if the rule still says so under the lock."""
     async with sessionmaker() as session, session.begin():
         await lock_user(session, user_id)
         current = await read_account(session, user_id, now)
-        if current is None or current.step(now) is not step:
+        if current is None or current.step(now) is not Step.RESET:
             return False
-        if step is Step.DELETE:
-            await _delete_files(session, user_id, now)
         await session.execute(delete(InactivityNotice).where(InactivityNotice.user_id == user_id))
-    if step is Step.DELETE:
-        log.info("deleted an inactive account's recordings and scans", extra={"user": str(user_id)})
     return True
-
-
-async def _delete_files(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
-    """Tombstone every live recording and scan, and what a client delete of each cascades to.
-
-    Each recording and scan takes the columns a pushed delete writes, except `updated_at`,
-    so devices pull the deletes like any other, and the runner's purge removes the files.
-    Its `updated_at` is the later of `now` and its last edit, so an older edit cannot
-    revive it and a replay of the last edit stays a no-op. Their dependents follow
-    `cascade_delete`.
-    """
-    for name in _FILE_TABLES:
-        spec = TABLES[name]
-        model: Any = spec.model
-        deleted = list(
-            await session.scalars(
-                update(model)
-                .where(spec.owned_by(user_id), model.deleted_at.is_(None))
-                .values(
-                    deleted_at=now,
-                    updated_at=func.greatest(model.updated_at, now),
-                    server_seq=next_server_seq(),
-                    **scrub_values(spec),
-                )
-                .returning(model.id)
-            )
-        )
-        if deleted:
-            await cascade_delete(session, spec, deleted, now, user_id)
 
 
 async def next_inactivity_run(session: AsyncSession) -> datetime | None:

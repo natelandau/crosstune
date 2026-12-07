@@ -1,8 +1,9 @@
 """The inactive-account rule, as pure functions of fixed instants.
 
-Deleting recordings and scans is irreversible, so deletion is only ever the
-step after both warnings were sent and recorded, at least `SECOND_NOTICE`
-after the second one, and never before the recorded deletion date.
+The pass warns an inactive Free account twice and never deletes its recordings or
+scans. After the second warning it does nothing more until the account syncs, turns
+Premium, or holds no files, which resets the warnings. `deletion_due_at` only times
+the second warning, which falls due `SECOND_NOTICE` before it.
 """
 
 from __future__ import annotations
@@ -22,7 +23,6 @@ class Step(StrEnum):
     NONE = "none"
     FIRST = "first"
     SECOND = "second"
-    DELETE = "delete"
     RESET = "reset"
 
 
@@ -44,7 +44,7 @@ def next_step(
     holds_files: bool,
     notice: NoticeState | None,
 ) -> Step:
-    """Return the step due for an account at `now`."""
+    """Return the step due for an account at `now`, which is `NONE` once both warnings are sent."""
     if notice is not None and (notice.active_since != active_since or premium or not holds_files):
         return Step.RESET
     if premium or not holds_files:
@@ -55,19 +55,16 @@ def next_step(
         return Step.FIRST if due_for_first else Step.NONE
 
     due = notice.deletion_due_at
-    if due is None:
+    if due is None or notice.second_sent_at is not None:
         return Step.NONE
-    if notice.second_sent_at is None:
-        return Step.SECOND if now >= due - SECOND_NOTICE else Step.NONE
-    deletable = now >= due and now >= notice.second_sent_at + SECOND_NOTICE
-    return Step.DELETE if deletable else Step.NONE
+    return Step.SECOND if now >= due - SECOND_NOTICE else Step.NONE
 
 
 def deletion_due(*, now: datetime, active_since: datetime, notice: NoticeState | None) -> datetime:
-    """Return the deletion date to record when sending the next warning at `now`.
+    """Return the due date to record with the warning sent at `now`, so the second warning has a time.
 
-    Also the date to print in that warning. Once both warnings are sent it is
-    the stored date, unchanged.
+    The first warning sets it at least `FIRST_NOTICE` ahead, and the second moves it to
+    at least `SECOND_NOTICE` after itself.
 
     Raises:
         ValueError: The first warning is recorded but the notice has no deletion date.
@@ -77,6 +74,4 @@ def deletion_due(*, now: datetime, active_since: datetime, notice: NoticeState |
     if notice.deletion_due_at is None:
         msg = "notice has a first warning but no deletion date"
         raise ValueError(msg)
-    if notice.second_sent_at is None:
-        return max(notice.deletion_due_at, now + SECOND_NOTICE)
-    return notice.deletion_due_at
+    return max(notice.deletion_due_at, now + SECOND_NOTICE)

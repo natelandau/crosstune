@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-04
+Last updated: 2026-12-07
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -252,7 +252,7 @@ Premium accounts hold 3 GB of recordings and scans together. Free accounts hold 
 
 ## Inactive accounts
 
-If an account is not on Premium and no device syncs it for 12 months, we delete its recordings and scans. We send two emails before we delete them, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
+If an account is not on Premium and no device syncs it for 12 months, we may delete its recordings and scans from our servers. Before we do, we send two emails, each with a link to export your data. A sync from any device stops the deletion. Your account, tunes, and lists stay.
 
 ## Your rights
 
