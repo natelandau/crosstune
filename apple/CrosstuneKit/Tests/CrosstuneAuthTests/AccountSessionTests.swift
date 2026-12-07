@@ -366,12 +366,13 @@ struct ClerkFailed: Error {}
     var folderExists: Bool { FileManager.default.fileExists(atPath: store.folder.path()) }
 
     func leave(
-        deleting leftovers: PlanLeftovers? = nil, endSession: () async throws -> Void = {},
+        deleting unsendableFiles: UnsendableFiles? = nil, endSession: () async throws -> Void = {},
         settle: () async -> Void = {}, refuseUnsettledCopy: () async throws -> Void = {}
     ) async throws {
         let log = log
         try await AccountSession.leave(
-            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client, leftovers: leftovers,
+            userID: "user_a", store: store, root: root.url, sync: log, analytics: sink.client,
+            unsendableFiles: unsendableFiles,
             settle: settle, refuseUnsettledCopy: refuseUnsettledCopy,
             removeExports: { log.removedExports = true },
             userLeft: { log.leftUserID = $0 },
@@ -467,7 +468,7 @@ struct ClerkFailed: Error {}
         #expect(folderExists == false)
     }
 
-    /// One blocked for the storage quota is a plan leftover, which sign-out asks about instead.
+    /// One blocked for the storage quota is an unsendable file, which sign-out asks about instead.
     @Test func signOutRefusesWhileARecordingIsNotUploaded() async throws {
         let states = LocalFileState.notUploaded.subtracting([.blockedQuota])
         for state in states {
@@ -524,21 +525,32 @@ struct ClerkFailed: Error {}
         }
     }
 
-    /// A recording or scan the plan has no room for: held for the free limit, or refused for the
-    /// storage quota.
-    enum PlanLeftover: CaseIterable {
-        case heldRecording, recordingOverQuota, heldScan, scanOverQuota
+    /// A recording or scan that cannot reach the account: held for the free limit, refused for the
+    /// storage quota, or refused by the server for good.
+    enum UnsendableFile: CaseIterable {
+        case heldRecording, recordingOverQuota, heldScan, scanOverQuota, refusedRecording, refusedScan
 
-        var leftovers: PlanLeftovers {
+        var unsendableFiles: UnsendableFiles {
             switch self {
-            case .heldRecording, .recordingOverQuota: PlanLeftovers(recordingIDs: ["r1"])
-            case .heldScan, .scanOverQuota: PlanLeftovers(scanIDs: ["p1"])
+            case .heldRecording, .recordingOverQuota: UnsendableFiles(recordingIDs: ["r1"])
+            case .heldScan, .scanOverQuota: UnsendableFiles(scanIDs: ["p1"])
+            case .refusedRecording: UnsendableFiles(recordingIDs: ["r1"], refusedIDs: ["r1"])
+            case .refusedScan: UnsendableFiles(scanIDs: ["p1"], refusedIDs: ["p1"])
             }
         }
     }
 
-    func put(_ leftover: PlanLeftover) async throws {
-        switch leftover {
+    /// A recording the server never stored, with no change queued, whose file the upload pass
+    /// marked failed: what a push the server refused leaves behind.
+    func putRefusedRecording() async throws {
+        try await store.write { writer in
+            try Recording(id: "r1", tuneID: nil, source: "recorded", state: "processing").insert(writer.db)
+            try RecordingFile(id: "r1", localState: .failedUpload).insert(writer.db)
+        }
+    }
+
+    func put(_ file: UnsendableFile) async throws {
+        switch file {
         case .heldRecording:
             try await holdRecording()
         case .recordingOverQuota:
@@ -555,19 +567,40 @@ struct ClerkFailed: Error {}
                 try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .captured, error: ScanFile.storageFullError)
                     .update(writer.db)
             }
+        case .refusedRecording:
+            try await putRefusedRecording()
+        case .refusedScan:
+            try await putScan(origin: .captured)
+            try await store.write { writer in
+                try ScanFile(scanID: "p1", fileName: "p1-a.jpg", origin: .captured, error: ScanFile.refusedError)
+                    .update(writer.db)
+            }
         }
     }
 
-    @Test(arguments: PlanLeftover.allCases)
-    func signOutWithOnlyPlanLeftoversAsks(_ leftover: PlanLeftover) async throws {
-        try await put(leftover)
+    /// Retry or an edit queues the refused recording again, so its file can upload once more and is
+    /// no longer one to delete.
+    @Test func aRefusedRecordingQueuedAgainBlocksSignOut() async throws {
+        try await putRefusedRecording()
+        try await store.write { writer in
+            try writer.put(Recording(id: "r1", tuneID: nil, source: "recorded", state: "processing"))
+        }
 
-        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(leftover.leftovers)) {
+        await #expect(throws: AccountSession.LeaveError.unuploadedRecordings) { try await leave() }
+
+        #expect(folderExists)
+    }
+
+    @Test(arguments: UnsendableFile.allCases)
+    func signOutWithOnlyUnsendableFilesAsks(_ file: UnsendableFile) async throws {
+        try await put(file)
+
+        await #expect(throws: AccountSession.LeaveError.onlyUnsendableFiles(file.unsendableFiles)) {
             try await leave()
         }
         #expect(folderExists)
 
-        try await leave(deleting: leftover.leftovers)
+        try await leave(deleting: file.unsendableFiles)
 
         #expect(log.steps.suffix(3) == ["stopped", "end session", "cancel uploads"])
         #expect(folderExists == false)
@@ -575,7 +608,7 @@ struct ClerkFailed: Error {}
 
     @Test func otherUnsentWorkStillBlocksSignOut() async throws {
         try await holdRecording(withEditBeside: true)
-        let agreed = PlanLeftovers(recordingIDs: ["r1"])
+        let agreed = UnsendableFiles(recordingIDs: ["r1"])
 
         await #expect(throws: AccountSession.LeaveError.unsyncedChanges) { try await leave(deleting: agreed) }
 
@@ -584,14 +617,14 @@ struct ClerkFailed: Error {}
 
     /// Consent covers the rows the ask named: another held recording, even one of the same count,
     /// is one the person was not told about.
-    @Test func signOutAsksAgainWhenTheLeftoversChanged() async throws {
+    @Test func signOutAsksAgainWhenTheUnsendableFilesChanged() async throws {
         try await store.write { writer in
             try writer.put(Recording(id: "r2", tuneID: nil, source: "link", state: "processing"))
             try writer.addLocalOnlyRows(["r2"])
         }
 
-        await #expect(throws: AccountSession.LeaveError.onlyPlanLeftovers(PlanLeftovers(recordingIDs: ["r2"]))) {
-            try await leave(deleting: PlanLeftovers(recordingIDs: ["r1"]))
+        await #expect(throws: AccountSession.LeaveError.onlyUnsendableFiles(UnsendableFiles(recordingIDs: ["r2"]))) {
+            try await leave(deleting: UnsendableFiles(recordingIDs: ["r1"]))
         }
 
         #expect(folderExists)
@@ -601,7 +634,7 @@ struct ClerkFailed: Error {}
         try await holdRecording()
 
         await #expect(throws: AccountSession.LeaveError.unsyncedChanges) {
-            try await leave(deleting: PlanLeftovers(recordingIDs: ["r1"])) {
+            try await leave(deleting: UnsendableFiles(recordingIDs: ["r1"])) {
             } refuseUnsettledCopy: {
                 throw AccountSession.LeaveError.unsyncedChanges
             }
