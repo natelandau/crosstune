@@ -442,7 +442,7 @@
   places on the device, in English, by the rule in `fixtures/place-names`,
   so a point gets the same name on both.
 - The Apple app names only recordings whose location it set: a capture,
-  a late fix, or Use current location. Imported files' own locations stay
+  a late fix, or Use Current Location. Imported files' own locations stay
   with the API. It never holds back a sync to wait for a name.
 
 ## Delivery

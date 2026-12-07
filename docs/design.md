@@ -171,7 +171,7 @@ Decide any case the rules below do not name.
 ## Lists
 
 - A search field's placeholder says what it searches, such as
-  `Search tunes`.
+  `Search Tunes`.
 - Every list can be filtered by every property its items have. The
   filter sheet holds all of them. The filter row above the list offers
   shortcuts to the same filters.
