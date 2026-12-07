@@ -71,10 +71,14 @@ Decide any case the rules below do not name.
 
 ## Words
 
-- Sentence case. Proper nouns keep capitals.
+- Control labels and titles use title case, in the style of Apple's
+  style guide (Add to List, Play List from Tune). Break from it when
+  title case would be wrong, such as a full sentence or question
+  (Delete your account?) or words another company owns (Sign up with
+  Apple).
 - Button: bare imperative verb (Edit, Save, Delete). Object only when the
-  target is ambiguous (Add tune, Add to list).
-- Acts on several items: carry the count ("Archive 3 tunes").
+  target is ambiguous (Add Tune, Add to List).
+- Acts on several items: carry the count ("Archive 3 Tunes").
 - Title inside a message: straight double quotes, `Delete "Soldier's Joy"?`
 - Help text: one or two sentences, with a period. Label: no period.
 - Example placeholder: lowercase, ends in an ellipsis character

@@ -1,6 +1,6 @@
 /** The player's transport labels, shared by every screen that drives the one engine. */
 
-export const CLOSE_PLAYER = 'Close player'
+export const CLOSE_PLAYER = 'Close Player'
 export const PLAY = 'Play'
 export const PAUSE = 'Pause'
 export const PITCH_UNAVAILABLE = "Pitch shift isn't available here"

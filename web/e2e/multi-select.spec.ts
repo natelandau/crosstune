@@ -14,6 +14,7 @@ import {
   unique,
 } from './helpers'
 import { tabLabel } from '../src/layout/tabs'
+import { tuningLabel } from '../src/domain/instruments'
 import {
   ADD_LIST,
   ADD_TUNES,
@@ -124,7 +125,7 @@ test('select tunes in a search, set their violin tuning, and undo', async ({ pag
 
   await edit.click()
   await expect(sheet).toBeVisible()
-  const tuning = sheet.getByRole('combobox', { name: 'Violin tuning' })
+  const tuning = sheet.getByRole('combobox', { name: tuningLabel('violin') })
   // Clicking while the sheet still rises scrolls its body to reach the field, and that scroll
   // event lands after the click opens the list, which closes on any scroll around it.
   await expectSettled(tuning)

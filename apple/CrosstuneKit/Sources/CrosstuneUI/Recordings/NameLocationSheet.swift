@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The words the Name this location sheet shows.
 public enum NameLocationText {
-    public static let title = "Name this location"
+    public static let title = "Name This Location"
     public static let savedHere = "Saved here"
     public static let nameLabel = "Location name"
     public static let help = "Recordings made here show this name."

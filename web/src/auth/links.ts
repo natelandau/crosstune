@@ -15,7 +15,7 @@ export const SPLASH_LABEL = 'Loading'
 export const WELCOME_REASON =
   'Free to use, no card needed. Your account syncs your tunes to your phone, iPad, Mac, and any browser.'
 
-export const SIGN_UP_TITLE = 'Create your free account'
+export const SIGN_UP_TITLE = 'Create Your Free Account'
 
 export const WHY_ACCOUNT_LINK = 'Why do I need an account?'
 export const WHY_ACCOUNT_TITLE = 'Why an account?'

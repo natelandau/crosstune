@@ -59,11 +59,11 @@ struct TuningTextTests {
         #expect(TuningText.row(tunings, instruments: ["mandolin"]) == "Cross A (AEAE)")
         #expect(
             TuningText.row(tunings, instruments: ["mandolin", "five_string_banjo", "violin"])
-                == "5-string banjo: Open G (gDGBD), capo 2 · Mandolin: Cross A (AEAE)")
+                == "5-String Banjo: Open G (gDGBD), capo 2 · Mandolin: Cross A (AEAE)")
         #expect(TuningText.row(tunings, instruments: ["violin"]) == nil)
         #expect(
             TuningText.rowParts(tunings, instruments: ["mandolin", "five_string_banjo", "violin"])
-                == ["5-string banjo: Open G (gDGBD), capo 2", "Mandolin: Cross A (AEAE)"])
+                == ["5-String Banjo: Open G (gDGBD), capo 2", "Mandolin: Cross A (AEAE)"])
         #expect(TuningText.rowParts(tunings, instruments: []).isEmpty)
         #expect(TuningText.row(tunings, instruments: []) == nil)
     }
@@ -75,7 +75,7 @@ struct TuningTextTests {
         ]
         #expect(
             TuningText.rowLines(typed, instruments: ["five_string_banjo", "mandolin"]) == [
-                .init(text: "5-string banjo: Open G (gDGBD), capo 2", isTyped: false),
+                .init(text: "5-String Banjo: Open G (gDGBD), capo 2", isTyped: false),
                 .init(text: "Mandolin: My own", isTyped: true),
                 .init(text: "Capo 3", isTyped: false),
             ])

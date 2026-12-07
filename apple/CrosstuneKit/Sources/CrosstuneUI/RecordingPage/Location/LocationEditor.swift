@@ -7,18 +7,18 @@ import SwiftUI
 /// The words the location editor shows.
 public enum PlaceSearchText {
     public static let findAPlace = "Find a place or address"
-    public static let useCurrentLocation = "Use current location"
+    public static let useCurrentLocation = "Use Current Location"
     public static let dropAPin = "Can’t find it? Drop a pin on the map"
     public static let current = "Current"
     public static let nearby = "Nearby"
-    public static let saved = "Saved locations"
-    public static let nameThisLocation = "Name this location…"
-    public static let renameThisLocation = "Rename this location"
+    public static let saved = "Saved Locations"
+    public static let nameThisLocation = "Name This Location…"
+    public static let renameThisLocation = "Rename This Location"
     public static let openInMaps = "Open in Maps"
-    public static let recent = "Recent locations"
+    public static let recent = "Recent Locations"
     public static let pickFailed = "Couldn’t find that location. Try another."
     public static let noCurrentLocation = "Couldn’t find your location."
-    public static let clearPlace = "Clear location"
+    public static let clearPlace = "Clear Location"
 
     /// A location row's accessible name, `Use <name>, <detail>`, the action first as the web's
     /// `pickLocationName` says it.

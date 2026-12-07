@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 public enum RecordingImport {
     /// The toolbar control that picks a file.
     public static let importAction = "Import"
-    public static let importAudio = "Import audio files"
+    public static let importAudio = "Import Audio Files"
 
     /// Copies the file at `url` into the user's audio folder and adds it as a recording, named
     /// for the file unless a `label` is given, filed under `tuneID` or unfiled. Returns the new

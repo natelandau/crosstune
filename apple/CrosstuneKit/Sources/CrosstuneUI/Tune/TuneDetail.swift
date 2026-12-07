@@ -185,6 +185,8 @@ public struct TuneDetail: Hashable, Sendable {
 public enum DeleteTuneMessage {
     /// The title of one tune's confirmation: `Delete "Soldier's Joy"?`, the tune as stored.
     public static func title(for tune: String) -> String { "Delete \"\(tune)\"?" }
+    /// The title of a bulk confirmation, which counts the tunes: `Delete 3 tunes?`.
+    public static func title(tuneCount: Int) -> String { "Delete \(CatalogSearch.tunes(tuneCount))?" }
     /// The menu item that asks the question.
     public static let delete = "Delete"
     public static let deleting = "Deleting…"
@@ -207,15 +209,15 @@ public enum DeleteTuneMessage {
             ? "\(text) \(notUploaded)" : text
     }
 
-    /// The button that deletes the tunes and keeps their recordings: `Delete tune`.
+    /// The button that deletes the tunes and keeps their recordings: `Delete Tune`.
     public static func keepButton(tuneCount: Int) -> String {
-        tuneCount == 1 ? "Delete tune" : "Delete \(tuneCount) tunes"
+        tuneCount == 1 ? "Delete Tune" : "Delete \(CatalogSearch.tunesTitleCase(tuneCount))"
     }
 
     /// The button that also deletes the recordings, nil when the delete can remove none.
     public static func deleteRecordingsButton(tuneCount: Int, recordingCount: Int) -> String? {
         guard recordingCount > 0 else { return nil }
-        let recordings = recordingCount == 1 ? "recording" : "\(recordingCount) recordings"
+        let recordings = recordingCount == 1 ? "Recording" : "\(recordingCount) Recordings"
         return "\(keepButton(tuneCount: tuneCount)) and \(recordings)"
     }
 }

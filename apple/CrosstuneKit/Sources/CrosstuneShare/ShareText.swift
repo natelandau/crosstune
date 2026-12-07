@@ -3,7 +3,7 @@ public enum ShareText {
     public static let title = "Add to Crosstune"
     public static let save = "Save"
     public static let cancel = "Cancel"
-    public static let searchPrompt = "Search tunes"
+    public static let searchPrompt = "Search Tunes"
     public static let signedOut = "Open Crosstune to add links and recordings."
     public static let savedLink = "Link saved. It's added to the tune the next time Crosstune opens."
     public static let nothingToShare = "Crosstune can add a link or an audio file."
@@ -12,7 +12,7 @@ public enum ShareText {
 
     /// The row that makes a tune named `title`.
     public static func newTune(_ title: String) -> String {
-        "New tune \"\(title)\""
+        "New Tune \"\(title)\""
     }
 
     public static func savedRecordings(_ count: Int) -> String {

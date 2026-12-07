@@ -24,7 +24,7 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_tunes_search() throws {
         let app = launchMarketing()
-        let search = shown(app.searchFields["Search tunes"])
+        let search = shown(app.searchFields["Search Tunes"])
         // The keyboard is up before the scene, so the clip opens on the field ready for typing.
         search.tap()
         shown(app.keyboards.firstMatch.keys["w"])
@@ -53,7 +53,7 @@ final class FeatureCaptures: CaptureTestCase {
     func test_tune_scans() throws {
         let app = launchMarketing()
         // Scrolled on to the Lyrics heading, just above the scans, so the clip's zoom keeps them whole.
-        openSailAway(app, scrolledTo: app.buttons["Open lyrics"])
+        openSailAway(app, scrolledTo: app.buttons["Open Lyrics"])
         let scan = app.buttons["Open scan 1"]
         XCTAssertTrue(scan.isHittable, "the first scan scrolled off screen")
         let timeline = sceneStart()
@@ -64,7 +64,7 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_tune_lyrics() throws {
         let app = launchMarketing()
-        let lyrics = openSailAway(app, scrolledTo: app.buttons["Open lyrics"])
+        let lyrics = openSailAway(app, scrolledTo: app.buttons["Open Lyrics"])
         let timeline = sceneStart()
         timeline.tap(lyrics)
         shown(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sail away, ladies'")).firstMatch)
@@ -74,7 +74,7 @@ final class FeatureCaptures: CaptureTestCase {
     func test_tune_learned() throws {
         let app = launchMarketing()
         let learned = button(app, startingWith: "Learned from, Joe at Clifftop")
-        let more = openSailAway(app, scrolledTo: app.buttons["More details"])
+        let more = openSailAway(app, scrolledTo: app.buttons["More Details"])
         // The attributes card opens its Learned group, and the scene scrolls down to it.
         let timeline = sceneStart()
         timeline.tap(more)
@@ -111,10 +111,10 @@ final class FeatureCaptures: CaptureTestCase {
         let app = launchMarketing()
         openPractice(app)
         app.buttons["Loops"].tap()
-        let next = shown(app.buttons["Next loop"])
+        let next = shown(app.buttons["Next Loop"])
         let timeline = sceneStart()
         timeline.tap(next)
-        timeline.tap(app.buttons["Previous loop"])
+        timeline.tap(app.buttons["Previous Loop"])
         sceneEnd(timeline)
     }
 
@@ -134,7 +134,7 @@ final class FeatureCaptures: CaptureTestCase {
         Thread.sleep(forTimeInterval: CaptureTimeline.pause)
         timeline.tap(row(app, "Saturday session"))
         timeline.tap(shown(app.buttons["Play"].firstMatch))
-        let next = shown(app.buttons["Next tune"])
+        let next = shown(app.buttons["Next Tune"])
         Thread.sleep(forTimeInterval: 1)
         timeline.tap(next)
         let second = NSPredicate(format: "label BEGINSWITH 'Show player' AND label ENDSWITH '2 of 3'")
@@ -148,7 +148,7 @@ final class FeatureCaptures: CaptureTestCase {
         let app = launchMarketing()
         row(app, "Forked Deer").tap()
         shown(button(app, startingWith: "Play Forked Deer (field recording)")).press(forDuration: 1)
-        shown(app.buttons["Add to recordings"])
+        shown(app.buttons["Add to Recordings"])
         captureStill()
     }
 

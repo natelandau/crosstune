@@ -98,10 +98,10 @@ enum MovePlace: CaseIterable {
     case down
     case bottom
 
-    static let moveToTop = "Move to top"
-    static let moveUp = "Move up"
-    static let moveDown = "Move down"
-    static let moveToBottom = "Move to bottom"
+    static let moveToTop = "Move to Top"
+    static let moveUp = "Move Up"
+    static let moveDown = "Move Down"
+    static let moveToBottom = "Move to Bottom"
 
     var label: String {
         switch self {

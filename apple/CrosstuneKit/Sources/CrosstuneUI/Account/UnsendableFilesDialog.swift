@@ -8,8 +8,8 @@ import SwiftUI
 /// The words of the ask before sign-out deletes recordings and scans that cannot reach the
 /// account. `device` is the device's own name, such as iPhone.
 public enum UnsendableFilesText {
-    public static let exportFirst = "Export first"
-    public static let deleteAndSignOut = "Delete and sign out"
+    public static let exportFirst = "Export First"
+    public static let deleteAndSignOut = "Delete and Sign Out"
     public static let cancel = "Cancel"
 
     /// Names only the kinds present, singular for one: "Delete 3 recordings and 2 scans from this

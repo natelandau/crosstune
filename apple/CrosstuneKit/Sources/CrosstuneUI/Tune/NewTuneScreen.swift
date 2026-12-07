@@ -205,7 +205,7 @@ struct HeldDraft: Equatable {
 /// else, since a tune not made yet has no attributes, action buttons, or content to act on. The catalog's Add
 /// button and the menu's New tune open it.
 struct NewTuneScreen: View {
-    nonisolated static let title = "New tune"
+    nonisolated static let title = "New Tune"
 
     let source: ActionSource
     /// Told the tune the draft made, before the draft's place moves to it.

@@ -5,7 +5,7 @@ import { useSettingsRow } from './useSettingsRow'
 
 export { SEARCHABLE_PROVIDERS }
 
-export const MUSIC_SERVICES = 'Music services'
+export const MUSIC_SERVICES = 'Music Services'
 
 /** The footer under the music services setting, wherever it is asked. */
 export const MUSIC_SERVICES_HELP =

@@ -36,7 +36,7 @@ function Harness({
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button label="Edit tune" onPress={() => setOpen(true)} />
+      <Button label="Edit Tune" onPress={() => setOpen(true)} />
       <Sheet
         isOpen={open}
         onOpenChange={(next) => {
@@ -44,7 +44,7 @@ function Harness({
           setOpen(next)
         }}
         onClosed={onClosed}
-        title="Edit tune"
+        title="Edit Tune"
         height={height}
         locked={locked}
         primary={primary ? { label: 'Save', onPress: () => setOpen(false) } : undefined}
@@ -55,7 +55,7 @@ function Harness({
   )
 }
 
-const dialog = () => page.getByRole('dialog', { name: 'Edit tune' })
+const dialog = () => page.getByRole('dialog', { name: 'Edit Tune' })
 
 /** Where a part-height sheet's top rests in the phone viewport. */
 const PART_TOP = 844 * (1 - SHEET.partRatio)
@@ -66,7 +66,7 @@ function sheetTop(): number {
 }
 
 async function open(): Promise<void> {
-  await page.getByRole('button', { name: 'Edit tune' }).click()
+  await page.getByRole('button', { name: 'Edit Tune' }).click()
   await expect.element(dialog()).toBeVisible()
 }
 
@@ -131,7 +131,7 @@ it.each(['touch', 'pointer'] as const)(
   async (density) => {
     const onClosed = vi.fn()
     renderWithProviders(<Harness onClosed={onClosed} />, { density })
-    await expect.element(page.getByRole('button', { name: 'Edit tune' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toBeVisible()
     expect(onClosed).not.toHaveBeenCalled()
     await open()
     expect(onClosed).not.toHaveBeenCalled()
@@ -163,8 +163,8 @@ it('a locked touch sheet refuses a drag down', async () => {
   const onOpenChange = vi.fn()
   renderWithProviders(<Harness locked onOpenChange={onOpenChange} />, { density: 'touch' })
   await openSettled()
-  await dragDown(page.getByRole('dialog', { name: 'Edit tune' }), 400)
-  await expect.element(page.getByRole('dialog', { name: 'Edit tune' })).toBeVisible()
+  await dragDown(page.getByRole('dialog', { name: 'Edit Tune' }), 400)
+  await expect.element(page.getByRole('dialog', { name: 'Edit Tune' })).toBeVisible()
   // Settling back at part height proves the release ran and chose to stay.
   await expect.poll(sheetTop).toBe(PART_TOP)
   expect(onOpenChange).not.toHaveBeenCalledWith(false)
@@ -180,7 +180,7 @@ it('an open touch sheet closes on a drag down', async () => {
 it('a part-height sheet opens to part height and drags up to full', async () => {
   renderWithProviders(<Harness />, { density: 'touch' })
   await openSettled()
-  await drag(page.getByRole('heading', { name: 'Edit tune' }), 0, -300)
+  await drag(page.getByRole('heading', { name: 'Edit Tune' }), 0, -300)
   await expect.poll(sheetTop).toBe(SHEET.topMargin)
 })
 
@@ -202,13 +202,13 @@ it('a fitted sheet rests at its content height, its footer at the window foot', 
 
 it('a fitted sheet taller than part height rests there and drags to full', async () => {
   renderWithProviders(
-    <Sheet isOpen onOpenChange={() => {}} title="Edit tune" height="fit">
+    <Sheet isOpen onOpenChange={() => {}} title="Edit Tune" height="fit">
       <div style={{ height: 600 }} />
     </Sheet>,
     { density: 'touch' },
   )
   await expect.poll(sheetTop).toBe(PART_TOP)
-  await drag(page.getByRole('heading', { name: 'Edit tune' }), 0, -300)
+  await drag(page.getByRole('heading', { name: 'Edit Tune' }), 0, -300)
   await expect.poll(sheetTop).toBe(SHEET.topMargin)
 })
 
@@ -222,10 +222,10 @@ it("keeps a part-height sheet's footer at the window foot", async () => {
 
 it('Cancel closes and returns focus to the opener', async () => {
   renderWithProviders(<Harness locked />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Edit tune' }).click()
+  await page.getByRole('button', { name: 'Edit Tune' }).click()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-  await expect.element(page.getByRole('button', { name: 'Edit tune' })).toHaveFocus()
+  await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
 })
 
 it('Cancel closes a locked touch sheet', async () => {
@@ -233,13 +233,13 @@ it('Cancel closes a locked touch sheet', async () => {
   await open()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-  await expect.element(page.getByRole('button', { name: 'Edit tune' })).toHaveFocus()
+  await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
 })
 
 it('runs the primary from the footer, after Cancel, and shows Cancel alone without one', async () => {
   const onPress = vi.fn()
   const { rerender } = renderWithProviders(
-    <Sheet isOpen onOpenChange={() => {}} title="Edit tune" primary={{ label: 'Save', onPress }}>
+    <Sheet isOpen onOpenChange={() => {}} title="Edit Tune" primary={{ label: 'Save', onPress }}>
       <p>Body</p>
     </Sheet>,
     { density: 'pointer' },
@@ -253,7 +253,7 @@ it('runs the primary from the footer, after Cancel, and shows Cancel alone witho
   )
   expect(save.element().closest('footer')).not.toBeNull()
   rerender(
-    <Sheet isOpen onOpenChange={() => {}} title="Edit tune" cancel={{ label: 'Close' }}>
+    <Sheet isOpen onOpenChange={() => {}} title="Edit Tune" cancel={{ label: 'Close' }}>
       <p>Body</p>
     </Sheet>,
   )
@@ -413,7 +413,7 @@ it('moves the scaled-back page without changing its clip as the sheet rises', as
 it('restores the scaled-back page when the sheet unmounts open', async () => {
   const { rerender } = renderWithProviders(
     <div data-sheet-root>
-      <Sheet isOpen onOpenChange={() => {}} title="Edit tune">
+      <Sheet isOpen onOpenChange={() => {}} title="Edit Tune">
         <p>Body</p>
       </Sheet>
     </div>,
@@ -446,7 +446,7 @@ it('never releases a locked sheet past its lowest detent', () => {
 
 it('scrolls long content instead of dragging the sheet', async () => {
   renderWithProviders(
-    <Sheet isOpen onOpenChange={() => {}} title="Edit tune" height="full">
+    <Sheet isOpen onOpenChange={() => {}} title="Edit Tune" height="full">
       {Array.from({ length: 60 }, (_, line) => (
         <p key={line}>Line {line + 1}</p>
       ))}
@@ -518,7 +518,7 @@ it('opens a touch sheet in place under reduced motion', async () => {
   const tops = await everyFrame(
     () => dialog().query()?.getBoundingClientRect().top,
     async () => {
-      await page.getByRole('button', { name: 'Edit tune' }).click()
+      await page.getByRole('button', { name: 'Edit Tune' }).click()
       await expect.poll(sheetTop).toBe(PART_TOP)
     },
   )
@@ -539,7 +539,7 @@ it('opens a pointer dialog without scaling under reduced motion', async () => {
       return element && getComputedStyle(element).transform
     },
     async () => {
-      await page.getByRole('button', { name: 'Edit tune' }).click()
+      await page.getByRole('button', { name: 'Edit Tune' }).click()
       await expect.poll(() => getComputedStyle(surface()!.firstElementChild!).opacity).toBe('1')
       await expect.poll(() => getComputedStyle(surface()!).opacity).toBe('1')
     },
@@ -559,7 +559,7 @@ it('settles a released touch sheet without a spring under reduced motion', async
   const tops: number[] = []
   const observer = new MutationObserver(() => tops.push(sheetTop()))
   try {
-    await drag(page.getByRole('heading', { name: 'Edit tune' }), 0, -300)
+    await drag(page.getByRole('heading', { name: 'Edit Tune' }), 0, -300)
     // Released above part height: every frame from here on is the settle, not the drag.
     observer.observe(modal, { attributes: true, attributeFilter: ['style'] })
     await expect.poll(sheetTop).toBe(SHEET.topMargin)
@@ -572,7 +572,7 @@ it('settles a released touch sheet without a spring under reduced motion', async
 it('goes back up when its parent refuses a closing drag', async () => {
   const onOpenChange = vi.fn()
   renderWithProviders(
-    <Sheet isOpen onOpenChange={onOpenChange} title="Edit tune">
+    <Sheet isOpen onOpenChange={onOpenChange} title="Edit Tune">
       <p>Body</p>
     </Sheet>,
     { density: 'touch' },
@@ -609,7 +609,7 @@ it('never springs back when its parent closes after the close window opens', asy
           asked(next)
           void answered.then(() => setOpen(false))
         }}
-        title="Edit tune"
+        title="Edit Tune"
       >
         <p>Body</p>
       </Sheet>
@@ -648,7 +648,7 @@ it('never springs back when its parent closes after the close window opens', asy
 it('goes back up once the close window passes with no answer', async () => {
   const onOpenChange = vi.fn()
   renderWithProviders(
-    <Sheet isOpen onOpenChange={onOpenChange} title="Edit tune">
+    <Sheet isOpen onOpenChange={onOpenChange} title="Edit Tune">
       <p>Body</p>
     </Sheet>,
     { density: 'touch' },
@@ -689,7 +689,7 @@ it("keeps a touch sheet's header and content clear of the side safe areas", asyn
 it('stays at full height when the window turns', async () => {
   renderWithProviders(<Harness />, { density: 'touch' })
   await openSettled()
-  await drag(page.getByRole('heading', { name: 'Edit tune' }), 0, -300)
+  await drag(page.getByRole('heading', { name: 'Edit Tune' }), 0, -300)
   await expect.poll(sheetTop).toBe(SHEET.topMargin)
   await page.viewport(844, 390)
   await expect.poll(() => window.innerHeight).toBe(390)
@@ -772,7 +772,7 @@ it.each(['pointer', 'touch'] as const)(
       <Sheet
         isOpen
         onOpenChange={() => {}}
-        title="Edit tune"
+        title="Edit Tune"
         primary={{ label: 'Save', onPress: () => {} }}
         footnote={<p>Below</p>}
       >
@@ -784,7 +784,7 @@ it.each(['pointer', 'touch'] as const)(
     await expect.element(save).toBeVisible()
     await settled(dialog().element())
     const header = dialog().element().querySelector('header')!
-    expect(header.querySelector('h2')?.textContent).toBe('Edit tune')
+    expect(header.querySelector('h2')?.textContent).toBe('Edit Tune')
     expect(dialog().getByRole('button', { name: 'Close' }).query()).toBeNull()
     const cancel = dialog().getByRole('button', { name: 'Cancel' }).element()
     const footer = save.element().closest('footer')!
@@ -830,7 +830,7 @@ it.each(['pointer', 'touch'] as const)(
       <Sheet
         isOpen
         onOpenChange={() => {}}
-        title="Edit tune"
+        title="Edit Tune"
         cancel={null}
         closeButton
         primaryLarge={primaryLarge}
@@ -857,7 +857,7 @@ it.each(['pointer', 'touch'] as const)(
       <Sheet
         isOpen
         onOpenChange={() => {}}
-        title="Edit tune"
+        title="Edit Tune"
         cancel={null}
         closeButton
         inlineActions
@@ -892,7 +892,7 @@ it.each(['pointer', 'touch'] as const)(
       <Sheet
         isOpen
         onOpenChange={() => {}}
-        title="Edit tune"
+        title="Edit Tune"
         cancel={null}
         closeButton={closeButton}
         inlineActions={inlineActions}

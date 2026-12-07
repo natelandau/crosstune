@@ -29,9 +29,9 @@ const RECORDINGS_LABEL = 'Recordings'
 const LINKS_LABEL = 'Links'
 export const LEARNING_LABEL = STATUS_LABELS.learning
 
-const TUNES_ADDED_LABEL = 'Tunes added'
+const TUNES_ADDED_LABEL = 'Tunes Added'
 /** The period that covers every year with data. */
-export const ALL_TIME = 'All time'
+export const ALL_TIME = 'All Time'
 
 /** A count as every stats line writes it: `1,204`. */
 export function formatCount(n: number): string {
@@ -226,9 +226,9 @@ export const KEYS_HEADER = 'Keys'
 
 export const MEASURE_LABELS: Record<Measure, string> = {
   tunes_added: TUNES_ADDED_LABEL,
-  tunes_learned: 'Tunes learned',
+  tunes_learned: 'Tunes Learned',
   recordings: RECORDINGS_LABEL,
-  time_playing: 'Time playing recordings',
+  time_playing: 'Time Playing Recordings',
 }
 
 /** The label of every highlight card but a rarity's, which is its rarity line. */
@@ -240,8 +240,8 @@ export const HIGHLIGHT_LABELS: Record<Exclude<Highlight['kind'], 'rarity'>, stri
   on_this_day: ON_THIS_DAY_HEADER,
 }
 
-export const SHOW_ALL = 'Show all'
-export const SHOW_LESS = 'Show less'
+export const SHOW_ALL = 'Show All'
+export const SHOW_LESS = 'Show Less'
 export const LAST_12_MONTHS = 'Last 12 months'
 /** The scope line of the cards that describe today's catalog in every period. */
 export const TODAY = 'Today'
@@ -310,8 +310,8 @@ export function periodScope(period: Period, firstMonth: string | null, today: st
 }
 
 /** The period header's arrows, named for assistive technology and the pointer tooltip. */
-export const PREVIOUS_YEAR = 'Previous year'
-export const NEXT_YEAR = 'Next year'
+export const PREVIOUS_YEAR = 'Previous Year'
+export const NEXT_YEAR = 'Next Year'
 
 /** The summary sentence's lead: `In 2026`, or `Since August 2024` for All time. */
 export function summaryLead(period: Period, firstMonth: string | null, today: string): string {

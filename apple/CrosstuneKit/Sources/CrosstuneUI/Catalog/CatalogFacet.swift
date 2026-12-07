@@ -48,7 +48,7 @@ public enum CatalogFacet: Hashable, Sendable {
         case .key: "Key"
         case .tuneType: "Type"
         case .mode: "Mode"
-        case .tuning(let instrument): "\(Vocabulary.instrumentLabel(instrument)) tuning"
+        case .tuning(let instrument): "\(Vocabulary.instrumentLabel(instrument)) Tuning"
         case .genre: "Genre"
         case .timeSignature: TuneFieldLabels.timeSignature
         case .composer: TuneFieldLabels.composer

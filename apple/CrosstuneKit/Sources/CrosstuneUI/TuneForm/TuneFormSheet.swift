@@ -27,7 +27,7 @@ public struct TuneFormTarget: Hashable, Identifiable, Sendable {
 ///
 /// Reads the store from the environment.
 public struct TuneFormSheet: View {
-    public static let title = "Edit tune"
+    public static let title = "Edit Tune"
     public static let cancel = "Cancel"
     public static let save = "Save"
 

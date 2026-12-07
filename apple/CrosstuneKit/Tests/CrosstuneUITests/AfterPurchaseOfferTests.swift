@@ -112,7 +112,7 @@ private final class SuspendingClerkCalls: ClerkSignUpCalls, @unchecked Sendable 
     @Test func everySignUpTitleStacksAfterSignUp() {
         #expect(
             SignUpButton.allCases.map { SignUpButton.stackedLabel($0.label) } == [
-                "Sign up\nwith Apple", "Sign up\nwith Google", "Sign up\nwith email",
+                "Sign up\nwith Apple", "Sign up\nwith Google", "Sign Up\nwith Email",
             ])
         #expect(SignUpButton.stackedLabel("Done") == "Done")
     }

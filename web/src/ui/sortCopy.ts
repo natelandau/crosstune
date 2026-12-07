@@ -3,11 +3,13 @@ import type { SortOptions } from './sortTypes'
 
 /** The name of every screen's sort menu. */
 export const SORT = 'Sort'
-/** Leads the sort button's spoken name, before the current sort. */
-export const SORT_BY = 'Sort by'
+/** The command that opens a screen's sorts. */
+export const SORT_BY = 'Sort By'
+/** Leads the sort button's spoken name, before the current sort: "Sort by Title, A to Z". */
+export const SORT_CONTROL_LEAD = 'Sort by'
 
-const NEWEST_FIRST = 'Newest first'
-const OLDEST_FIRST = 'Oldest first'
+const NEWEST_FIRST = 'Newest First'
+const OLDEST_FIRST = 'Oldest First'
 export const A_TO_Z = 'A to Z'
 export const Z_TO_A = 'Z to A'
 
@@ -25,7 +27,7 @@ export function sortControlName<S extends string>(
   options: SortOptions<S>,
   choice: SortChoice<S>,
 ): string {
-  return `${SORT_BY} ${options.labels[choice.sort]}, ${sortDirection(choice, options.isDate)}`
+  return `${SORT_CONTROL_LEAD} ${options.labels[choice.sort]}, ${sortDirection(choice, options.isDate)}`
 }
 
 export interface SortMenuChoice<S extends string> {

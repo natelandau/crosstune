@@ -102,7 +102,7 @@ describe('useBulkActionsWith', () => {
     press(result.current.more, deleteTunesLabel(3))
     await expect.poll(() => onExit.mock.calls.length).toBe(1)
     expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ title: `${deleteTunesLabel(3)}?`, action: DELETE }),
+      expect.objectContaining({ title: 'Delete 3 tunes?', action: DELETE }),
     )
     expect(toast).not.toHaveBeenCalled()
     expect((await db.tunes.get(entries[0]!.tune.id))!.deleted_at).not.toBeNull()

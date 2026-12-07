@@ -110,6 +110,6 @@ it('shows the size guides from one toggle', async () => {
 
 it('shows a button working, then done', async () => {
   renderWithProviders(<ComponentGallery />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Sync now' }).click()
-  await expect.element(page.getByRole('button', { name: 'Sync now' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Sync Now' }).click()
+  await expect.element(page.getByRole('button', { name: 'Sync Now' })).toBeEnabled()
 })

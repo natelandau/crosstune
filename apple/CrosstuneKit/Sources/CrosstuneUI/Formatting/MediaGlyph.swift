@@ -30,7 +30,7 @@ public enum MediaGlyph: Hashable, Sendable {
 public enum MediaText {
     public static let play = PlaybackLabels.play
     public static let pause = PlaybackLabels.pause
-    public static let closePlayer = "Close player"
+    public static let closePlayer = "Close Player"
     public static let open = "Open"
     public static let retry = "Retry"
     /// Why a play tap does nothing while a recording is being recorded.

@@ -10,7 +10,7 @@ public enum RecordingExportText {
     nonisolated public static let offline = "Not on this device. Go online to download it."
 
     /// Runs a failed export again from the start.
-    nonisolated public static let tryAgain = "Try again"
+    nonisolated public static let tryAgain = "Try Again"
 
     /// Before a bulk export starts: how many of the `selected` recordings it leaves out, and why.
     nonisolated public static func skipped(_ count: Int, of selected: Int) -> String {

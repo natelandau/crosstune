@@ -9,7 +9,7 @@ import SwiftUI
 /// Held open until the request settles: there is no state to return to partway through erasing
 /// an account.
 public struct DeleteAccountSheet: View {
-    nonisolated public static let title = "Delete account"
+    nonisolated public static let title = "Delete Account"
     public static let heading = "Delete your account?"
     public static let lead = "This permanently deletes everything in your account, on every device:"
     public static let settingsLine = "Your settings and instruments"

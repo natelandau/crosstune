@@ -3,14 +3,14 @@ import { SCAN_REFUSED_ERROR, SCAN_STORAGE_FULL_ERROR, type ScanFile } from '../.
 
 /** The section on the tune screen, the row action that opens the viewer, and the viewer's name. */
 export const SCANS = 'Scans'
-export const ADD_SCANS = 'Add scans'
+export const ADD_SCANS = 'Add Scans'
 /** The hidden file input's own name, for anyone reading the tree. */
 export const CHOOSE_SCAN_FILES = 'Choose scan images'
 export const SCAN_LIMIT_NOTE = `A tune holds up to ${MAX_SCANS} scans.`
 export const INVERT = 'Invert'
 export const ZOOM = 'Zoom'
-export const PREVIOUS_SCAN = 'Previous scan'
-export const NEXT_SCAN = 'Next scan'
+export const PREVIOUS_SCAN = 'Previous Scan'
+export const NEXT_SCAN = 'Next Scan'
 export const EDIT = 'Edit'
 // The screen's toolbar carries its own Edit, for the tune, so this one names what it edits.
 export const EDIT_SCANS = 'Edit scans'
@@ -42,12 +42,12 @@ export function openScanName(index: number): string {
 }
 
 export function deleteScanName(index: number): string {
-  return `Delete scan ${index + 1}`
+  return `Delete Scan ${index + 1}`
 }
 
 /** The move menu's header for the scan at `index`. */
 export function moveScanName(index: number): string {
-  return `Move scan ${index + 1}`
+  return `Move Scan ${index + 1}`
 }
 
 /** What a status line says once the scan at `from` has gone to `to` of `count`. */

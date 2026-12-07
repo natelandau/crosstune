@@ -82,7 +82,7 @@ private func rows(_ store: CrosstuneStore) async throws -> AccountOfferRows {
     @Test func recordingsOnDeviceNoteSaysOnlyOnThisDevice() throws {
         var opened: AccountOffer?
         let note = try #require(RecordingsScreen.countNote(isDevice: true, device: .phone) { opened = $0 })
-        #expect(note.label == "Only on this iPhone")
+        #expect(note.label == "Only on This iPhone")
 
         note.action()
         #expect(opened?.title == AccountOffer.recordingsTitle)

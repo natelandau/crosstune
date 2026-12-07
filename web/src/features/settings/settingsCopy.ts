@@ -1,10 +1,10 @@
 import { formatBytes } from '../../text/format'
 import { NAME_LOCATION_TITLE } from '../recordings/recordingsCopy'
 
-export const SIGN_OUT = 'Sign out'
+export const SIGN_OUT = 'Sign Out'
 export const ACCOUNT_OFFLINE = 'Signing out and deleting your account need a connection.'
 export const SIGNED_IN_OFFLINE = 'Signed in (offline)'
-export const TEXT_SIZE_LABEL = 'Text size'
+export const TEXT_SIZE_LABEL = 'Text Size'
 export const THEME_LABEL = 'Theme'
 export const QUALITY_LABEL = 'Quality'
 /** The Sync group's row for the recording transfers. */
@@ -12,7 +12,7 @@ export const TRANSFERS_LABEL = 'Recordings'
 export const APPEARANCE_HELP =
   'These apply to this device only. System follows the phone when it switches.'
 export const QUALITY_HELP = 'Higher quality makes larger files.'
-export const REMOVE_DOWNLOADS = 'Remove downloaded audio'
+export const REMOVE_DOWNLOADS = 'Remove Downloaded Audio'
 export const REMOVE_DOWNLOADS_HELP =
   'Frees up space on this device. Your recordings stay in your account and download again when you play them. Anything not yet saved to your account is kept.'
 export const ONE_REJECTED = '1 change was rejected by the server and is only on this device.'
@@ -20,7 +20,7 @@ export const rejectedChanges = (count: number) =>
   count === 1
     ? ONE_REJECTED
     : `${count} changes were rejected by the server and are only on this device.`
-export const SYNC_NOW = 'Sync now'
+export const SYNC_NOW = 'Sync Now'
 export const audioOnDevice = (bytes: number) => `${formatBytes(bytes)} of audio on this device`
 export const DOWNLOADS_HELD_FOR_SPACE =
   'Some recordings were not downloaded because this device is low on storage.'
@@ -38,18 +38,18 @@ export const DOWNLOADS = 'Downloads'
 export const APPEARANCE = 'Appearance'
 export const TUNER_SETTINGS_TITLE = 'Tuner'
 export const REFERENCE_PITCH = 'Reference A4 pitch'
-export const LOWER_REFERENCE_PITCH = 'Lower reference pitch'
-export const RAISE_REFERENCE_PITCH = 'Raise reference pitch'
+export const LOWER_REFERENCE_PITCH = 'Lower Reference Pitch'
+export const RAISE_REFERENCE_PITCH = 'Raise Reference Pitch'
 
 /** How the reference pitch reads on its own, such as A4 = 442 Hz. */
 export const a4Label = (hz: number) => `A4 = ${hz} Hz`
 /** The reference pitch beside a label that already names A4, such as 442 Hz. */
 export const a4Value = (hz: number) => `${hz} Hz`
 export const SYNC = 'Sync'
-export const SYNC_AND_STORAGE = 'Sync and storage'
-export const IMPORT_AND_EXPORT = 'Import and export'
+export const SYNC_AND_STORAGE = 'Sync and Storage'
+export const IMPORT_AND_EXPORT = 'Import and Export'
 /** The Settings root's ways to get the app: the App Store and the browser's install prompt. */
-export const GET_THE_APP = 'Get the app'
+export const GET_THE_APP = 'Get the App'
 export const APP_STORE = 'App Store'
 export const INSTALL_CROSSTUNE = 'Install Crosstune'
 export const DOWNLOAD_ON_APP_STORE = 'Download on the App Store'
@@ -61,12 +61,12 @@ export const APP_STORE_QR = 'QR code for Crosstune on the App Store'
 export const IMPORT_HEADER = 'Import'
 export const IMPORT_HELP =
   'Add many tunes at once. You will get a chance to review before Crosstune adds them.'
-export const MORE_INFO = 'More info'
+export const MORE_INFO = 'More Info'
 export const EXPORT_HEADER = 'Export'
 export const EXPORT_HELP =
   'Save your tunes, recordings, and scans to your device in a single zip file.'
 
-export const USAGE_DATA_TITLE = 'Share usage data'
+export const USAGE_DATA_TITLE = 'Share Usage Data'
 export const USAGE_DATA_HELP =
   'Sends which features you use, never your tunes, notes, or recordings.'
 
@@ -80,7 +80,7 @@ export const SAVED_LOCATIONS_EMPTY_HINT = `Open a recording's location and choos
 export const SAVED_LOCATION_NAME_LABEL = 'Name'
 export const SAVED_LOCATION_NAME_HELP = 'Recordings at this location show this name.'
 export const SAVED_LOCATION_RECORDINGS = 'Recordings'
-export const DELETE_LOCATION = 'Delete location'
+export const DELETE_LOCATION = 'Delete Location'
 export const DELETE_LOCATION_MESSAGE =
   'Its recordings keep their location and show their street address.'
 export const LOCATION_GONE = 'Location not found'

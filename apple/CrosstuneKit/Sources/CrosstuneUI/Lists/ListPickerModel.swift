@@ -127,9 +127,9 @@ public final class ListPickerModel {
         counts = LiveQuery(store, initial: nil) { db in try Self.membership(db, userTuneIDs: ids) }
     }
 
-    /// `Add 3 tunes to a list`, the picker's title unless the caller fixes one.
+    /// `Add 3 Tunes to a List`, the picker's title unless the caller fixes one.
     public static func title(count: Int) -> String {
-        "Add \(CatalogSearch.tunes(count)) to a list"
+        "Add \(CatalogSearch.tunesTitleCase(count)) to a List"
     }
 
     /// How much of a selection of `total` tunes a list holding `inList` of them already has, or nil when none.

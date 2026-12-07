@@ -142,7 +142,7 @@ struct AttributeRowsTests {
             createdAt: noon, title: "T",
             tunings: ["five_string_banjo": .object(["tuning": .string("gDGBD")])])
         let banjo = row(.tuning("five_string_banjo"), in: detail(tune))
-        #expect(banjo?.label == "5-string banjo tuning")
+        #expect(banjo?.label == "5-String Banjo Tuning")
         #expect(banjo?.text == "gDGBD")
     }
 

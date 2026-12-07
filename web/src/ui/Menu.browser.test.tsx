@@ -437,7 +437,7 @@ it('names a menu by its own label, not by its trigger', async () => {
 })
 
 const TIPPED = [
-  ['an icon button', () => <IconButton label="Add tune" icon={Pencil} />, 'Add tune'],
+  ['an icon button', () => <IconButton label="Add Tune" icon={Pencil} />, 'Add Tune'],
   ['a status glyph', () => <StatusGlyph status="known" />, STATUS_LABELS.known],
 ] as const
 
@@ -458,7 +458,7 @@ it.each(TIPPED)(
       )
     }
     const { rerender } = renderWithProviders(<Host at={null} />, { density: 'pointer' })
-    const target = page.getByRole(name === 'Add tune' ? 'button' : 'img', { name })
+    const target = page.getByRole(name === 'Add Tune' ? 'button' : 'img', { name })
     const menu = page.getByRole('menu', { name: MORE_ACTIONS })
     await expect.element(target).toBeVisible()
     // React Aria shows no hover tooltip until the page has seen a pointer move, which the

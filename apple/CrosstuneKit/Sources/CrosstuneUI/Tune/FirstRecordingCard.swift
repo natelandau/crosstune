@@ -12,7 +12,7 @@ struct FirstRecordingCard: View {
     static let record = RecordControl.shortLabel
     static let pasteLink = LinkSheet.pasteTitle
     /// Generic, whatever services the musician searches.
-    static let findARecording = "Find a recording"
+    static let findARecording = "Find a Recording"
 
     let model: TuneModel
     let detail: TuneDetail

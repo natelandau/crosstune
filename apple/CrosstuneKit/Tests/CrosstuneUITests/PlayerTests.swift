@@ -695,9 +695,9 @@ private final class QuietTrackCommands: TrackCommands {
     }
 
     @Test func namesEachRepeatMode() {
-        #expect(PlaylistControlText.repeatLabel(.off) == "Repeat off")
-        #expect(PlaylistControlText.repeatLabel(.list) == "Repeat list")
-        #expect(PlaylistControlText.repeatLabel(.one) == "Repeat tune")
+        #expect(PlaylistControlText.repeatLabel(.off) == "Repeat Off")
+        #expect(PlaylistControlText.repeatLabel(.list) == "Repeat List")
+        #expect(PlaylistControlText.repeatLabel(.one) == "Repeat Tune")
         #expect(PlaylistControlText.repeatSymbol(.one) != PlaylistControlText.repeatSymbol(.list))
     }
 

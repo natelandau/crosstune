@@ -6,7 +6,7 @@ import SwiftUI
 public enum TextSize {
     /// The `UserDefaults` key the step offset is stored under, as an integer.
     public static let storageKey = "crosstune.textSize"
-    public static let title = "Text size"
+    public static let title = "Text Size"
     /// The value the setting reads while no shift applies.
     public static let system = "System"
 

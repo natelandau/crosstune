@@ -18,7 +18,7 @@ import { RecordControl } from './RecordControl'
 import { SyncBadge } from '../layout/SyncBadge'
 import { ROW_PRESS } from '../ui/press'
 
-export const NEW_LIST = 'New list…'
+export const NEW_LIST = 'New List…'
 export const SIDEBAR = 'Sidebar'
 
 const STATUS_ROWS: TuneStatus[] = ['known', 'learning', 'want_to_learn']

@@ -8,9 +8,9 @@ import SwiftUI
 /// the zoom-out icon button, the readouts, and the zoom-in icon button, with no Fit and no
 /// backing.
 package struct ZoomControl: View {
-    nonisolated package static let zoomOut = "Zoom out"
+    nonisolated package static let zoomOut = "Zoom Out"
     nonisolated package static let fit = "Fit"
-    nonisolated package static let zoomIn = "Zoom in"
+    nonisolated package static let zoomIn = "Zoom In"
 
     private let canZoomOut: Bool
     private let canZoomIn: Bool

@@ -23,22 +23,22 @@ export type DetailField =
 
 /** What each detail field is called, on the tune form and in the bulk edit sheet alike. */
 export const DETAIL_LABELS = {
-  alternate_titles: 'Also known as',
+  alternate_titles: 'Also Known As',
   composer: 'Composer',
   mode: 'Mode',
   genre: 'Genre',
-  time_signature: 'Time signature',
+  time_signature: 'Time Signature',
   tune_type: 'Type',
   part_structure: 'Parts',
   is_crooked: 'Crooked',
-  learned_from: 'Learned from',
-  learned_on: 'Learned on',
+  learned_from: 'Learned From',
+  learned_on: 'Learned On',
 } as const
 
 /** Each part's mode row, in part order. The first covers the whole tune when it has one mode. */
-export const PART_MODE_LABELS = ['Mode', 'B part mode', 'C part mode', 'D part mode'] as const
+export const PART_MODE_LABELS = ['Mode', 'B Part Mode', 'C Part Mode', 'D Part Mode'] as const
 
-export const ADD_PART_MODE = 'Add mode for another part'
+export const ADD_PART_MODE = 'Add Mode for Another Part'
 
 const CROOKED_HELP = 'An odd number of beats or bars in a part.'
 

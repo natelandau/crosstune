@@ -10,29 +10,29 @@ import os
 /// The words of the actions a selection offers.
 public enum BulkActionText {
     public static let status = TuneFieldLabels.status
-    public static let setStatus = "Set status"
+    public static let setStatus = "Set Status"
     public static let edit = TuneRowActions.edit
     @MainActor public static let addToList = TuneScreen.addToList
     public static let more = "More"
 
-    /// The bulk edit sheet's title: "Edit 3 tunes".
+    /// The bulk edit sheet's title: "Edit 3 Tunes".
     public static func editTitle(_ count: Int) -> String {
-        "Edit \(CatalogSearch.tunes(count))"
+        "Edit \(CatalogSearch.tunesTitleCase(count))"
     }
 
-    /// "Archive 3 tunes" or "Unarchive 3 tunes".
+    /// "Archive 3 Tunes" or "Unarchive 3 Tunes".
     public static func archive(_ archived: Bool, count: Int) -> String {
-        "\(TuneRowActions.archiveLabel(archived: !archived)) \(CatalogSearch.tunes(count))"
+        "\(TuneRowActions.archiveLabel(archived: !archived)) \(CatalogSearch.tunesTitleCase(count))"
     }
 
-    /// "Remove 3 from list".
+    /// "Remove 3 from List".
     public static func remove(_ count: Int) -> String {
-        "Remove \(count) from list"
+        "Remove \(count) from List"
     }
 
-    /// "Delete 3 tunes".
+    /// "Delete 3 Tunes".
     public static func delete(_ count: Int) -> String {
-        "Delete \(CatalogSearch.tunes(count))"
+        "Delete \(CatalogSearch.tunesTitleCase(count))"
     }
 
     // MARK: What happened, for the undo banner
@@ -249,7 +249,7 @@ public final class BulkActions: BulkActionRunner {
         let only = entries.count == 1 ? entries.first : nil
         return BulkDeleteQuestion(
             title: only.map { DeleteTuneMessage.title(for: $0.tune.title) }
-                ?? "\(BulkActionText.delete(entries.count))?",
+                ?? DeleteTuneMessage.title(tuneCount: entries.count),
             message: DeleteTuneMessage.message(tuneCount: entries.count, recordingFiles: files),
             button: DeleteTuneMessage.keepButton(tuneCount: entries.count), deletableRecordings: files.count,
             optionButton: DeleteTuneMessage.deleteRecordingsButton(

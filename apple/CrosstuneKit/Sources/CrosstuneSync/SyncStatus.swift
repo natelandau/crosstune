@@ -15,7 +15,7 @@ public enum SyncStatus: String, CaseIterable, Sendable {
 
     /// The label both loops show when there is no connection.
     public static let offlineLabel = "Offline"
-    public static let updateRequiredLabel = "Update required"
+    public static let updateRequiredLabel = "Update Required"
 
     /// What this state is called wherever it is shown.
     public var label: String {
@@ -23,7 +23,7 @@ public enum SyncStatus: String, CaseIterable, Sendable {
         case .idle: "Synced"
         case .syncing: "Syncing"
         case .offline: Self.offlineLabel
-        case .unauthorized: "Sign in again"
+        case .unauthorized: "Sign In Again"
         case .error: "Sync failed"
         case .updateRequired: Self.updateRequiredLabel
         }

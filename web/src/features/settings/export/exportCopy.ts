@@ -1,6 +1,6 @@
 import { formatBytes } from '../../../text/format'
-export const EXPORT_DATA = 'Export data'
-export const EXPORT_TITLE = 'Export data'
+export const EXPORT_DATA = 'Export Data'
+export const EXPORT_TITLE = 'Export Data'
 export const EXPORT_ACTION = 'Export'
 export const exportNeedsConnection = (missing: number) =>
   `Connect to the internet to export ${missing} ${missing === 1 ? 'file that is' : 'files that are'} not on this device.`

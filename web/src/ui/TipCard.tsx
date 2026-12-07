@@ -7,7 +7,7 @@ import { ROW_SELECTOR } from './reorder'
 import { TAP_AREA } from './tapArea'
 
 /** The accessible name of a tip's close button. */
-export const CLOSE_TIP = 'Close tip'
+export const CLOSE_TIP = 'Close Tip'
 
 const ARRIVAL = { duration: WALKTHROUGH_MOTION.arrival, ease: WALKTHROUGH_MOTION.arrivalEase }
 const DEPARTURE = { duration: WALKTHROUGH_MOTION.departure, ease: WALKTHROUGH_MOTION.departureEase }

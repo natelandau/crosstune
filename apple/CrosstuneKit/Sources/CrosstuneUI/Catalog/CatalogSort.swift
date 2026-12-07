@@ -13,9 +13,9 @@ public enum CatalogSort: String, SortKind {
     public var label: String {
         switch self {
         case .title: "Title"
-        case .added: "Date added"
-        case .modified: "Date modified"
-        case .played: "Last played"
+        case .added: "Date Added"
+        case .modified: "Date Modified"
+        case .played: "Last Played"
         }
     }
 }

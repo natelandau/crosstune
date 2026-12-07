@@ -79,7 +79,7 @@ struct BatchEditSummaryTests {
 
     @Test func labelsEachFieldAsTheTuneFormDoes() {
         #expect(EditField.partStructure.label == TuneFieldLabels.partStructure)
-        #expect(EditField.tuning("violin").label == "Violin tuning")
+        #expect(EditField.tuning("violin").label == "Violin Tuning")
     }
 
     @Test(arguments: [
@@ -168,7 +168,7 @@ struct BulkEditFormTests {
     @Test func showsTheSharedValueNotSetOrMixed() {
         let form = BulkEditForm(entries: [a, b], instruments: ["violin"])
         #expect(form.shown(.key) == "A")
-        #expect(form.shown(.genre) == "Not set")
+        #expect(form.shown(.genre) == "Not Set")
         #expect(form.shown(.tuning("violin")) == "Mixed")
         #expect(form.shown(.status) == "Mixed")
         #expect(form.shown(.isCrooked) == "No")
@@ -192,7 +192,7 @@ struct BulkEditFormTests {
     @Test func clearsAMixedRowAndKeepsAYesOrNoRow() {
         var form = BulkEditForm(entries: [a, b], instruments: ["violin"])
         form.touch(.tuning("violin"), .clear)
-        #expect(form.shown(.tuning("violin")) == "Not set")
+        #expect(form.shown(.tuning("violin")) == "Not Set")
         #expect(form.isMixed(.tuning("violin")) == false)
         #expect(form.patch.tunings == ["violin": .value(nil)])
         form.touch(.isCrooked, .flag(true))
@@ -323,7 +323,7 @@ struct TuneSelectionTests {
     @Test func countsTheSelectionInTheTitle() {
         #expect(TuneSelection.title(1) == "1 tune")
         #expect(TuneSelection.title(3) == "3 tunes")
-        #expect(TuneSelection.selectedTitle(3) == "3 selected")
+        #expect(TuneSelection.selectedTitle(3) == "3 Selected")
     }
 
     @Test func togglesOneRowFromItsCheckbox() {
@@ -427,16 +427,16 @@ struct TuneSelectionTests {
 
 struct BulkActionTextTests {
     @Test func carriesTheCountInEveryLabelAndMessage() {
-        #expect(BulkActionText.archive(true, count: 3) == "Archive 3 tunes")
-        #expect(BulkActionText.archive(false, count: 1) == "Unarchive 1 tune")
+        #expect(BulkActionText.archive(true, count: 3) == "Archive 3 Tunes")
+        #expect(BulkActionText.archive(false, count: 1) == "Unarchive 1 Tune")
         #expect(BulkActionText.archived(true, count: 3) == "Archived 3 tunes")
         #expect(BulkActionText.archived(false, count: 2) == "Unarchived 2 tunes")
-        #expect(BulkActionText.remove(2) == "Remove 2 from list")
+        #expect(BulkActionText.remove(2) == "Remove 2 from List")
         #expect(BulkActionText.removed(2, from: "Waltzes") == "Removed 2 tunes from Waltzes")
-        #expect(BulkActionText.delete(4) == "Delete 4 tunes")
+        #expect(BulkActionText.delete(4) == "Delete 4 Tunes")
         #expect(BulkActionText.statusSet("want_to_learn", count: 2) == "Set 2 tunes to Unknown")
         #expect(BulkActionText.edited(1) == "Edited 1 tune")
-        #expect(BulkActionText.editTitle(3) == "Edit 3 tunes")
+        #expect(BulkActionText.editTitle(3) == "Edit 3 Tunes")
     }
 }
 

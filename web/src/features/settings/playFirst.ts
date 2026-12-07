@@ -3,7 +3,7 @@ import type { PlayFirst } from '../../api/vocabulary'
 
 export { PLAY_FIRST }
 
-export const PLAY_FIRST_LABEL = 'Play first'
+export const PLAY_FIRST_LABEL = 'Play First'
 
 export const PLAY_FIRST_LABELS: Record<PlayFirst, string> = {
   recordings: 'Recordings',

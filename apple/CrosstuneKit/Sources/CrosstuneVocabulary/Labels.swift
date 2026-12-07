@@ -6,12 +6,12 @@
 extension Vocabulary {
     public static let instrumentLabels: [String: String] = [
         "violin": "Violin",
-        "five_string_banjo": "5-string banjo",
-        "tenor_banjo": "Tenor banjo",
+        "five_string_banjo": "5-String Banjo",
+        "tenor_banjo": "Tenor Banjo",
         "guitar": "Guitar",
         "mandolin": "Mandolin",
         "bouzouki": "Bouzouki",
-        "mountain_dulcimer": "Mountain dulcimer",
+        "mountain_dulcimer": "Mountain Dulcimer",
     ]
 
     /// The instrument's display name, or its raw value for one this build does not know.

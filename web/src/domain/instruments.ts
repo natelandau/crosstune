@@ -52,9 +52,9 @@ export function byTuningKey<T>(value: (instrument: Instrument) => T): Record<Tun
   )
 }
 
-export const tuningLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} tuning`
+export const tuningLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Tuning`
 
-export const capoLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} capo`
+export const capoLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Capo`
 
 /** The capo picker's empty choice. */
 export const NO_CAPO = 'None'

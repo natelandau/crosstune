@@ -7,7 +7,7 @@ export const MONTH_LABEL = 'Month'
 export const DAY_LABEL = 'Day'
 /** A month or day picker's empty choice: the date stops at the part before it. */
 export const ANY_LABEL = 'Any'
-export const CLEAR_DATE = 'Clear date'
+export const CLEAR_DATE = 'Clear Date'
 
 /** Each month's number as the parts hold it, January first. */
 export const MONTHS = Array.from({ length: 12 }, (_, index) => String(index + 1))

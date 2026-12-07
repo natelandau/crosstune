@@ -110,13 +110,13 @@ describe('renewalTerms', () => {
     ['monthly', 'month'],
   ] as const)('states the price, renewal, cancellation, and withdrawal for %s', (period, unit) => {
     expect(renewalTerms('$9.99', period, true)).toBe(
-      `$9.99 a ${unit}, renewing automatically until you cancel. Cancel anytime with Manage subscription, before the renewal date. You can withdraw within 14 days for a full refund.`,
+      `$9.99 a ${unit}, renewing automatically until you cancel. Cancel anytime with Manage Subscription, before the renewal date. You can withdraw within 14 days for a full refund.`,
     )
   })
 
   it('leaves out the withdrawal once the account has used it', () => {
     expect(renewalTerms('$9.99', 'monthly', false)).toBe(
-      '$9.99 a month, renewing automatically until you cancel. Cancel anytime with Manage subscription, before the renewal date.',
+      '$9.99 a month, renewing automatically until you cancel. Cancel anytime with Manage Subscription, before the renewal date.',
     )
   })
 })

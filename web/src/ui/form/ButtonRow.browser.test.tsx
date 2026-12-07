@@ -11,7 +11,7 @@ function mount(density: 'touch' | 'pointer', onPress = vi.fn()) {
         <ButtonRow
           title="Synced"
           description="Last synced 2 min ago"
-          button={{ label: 'Sync now', onPress }}
+          button={{ label: 'Sync Now', onPress }}
         />
       </Group>
     </div>,
@@ -22,7 +22,7 @@ function mount(density: 'touch' | 'pointer', onPress = vi.fn()) {
     title: () => page.getByText('Synced', { exact: true }).element().getBoundingClientRect(),
     text: () =>
       page.getByText('Last synced 2 min ago').element().parentElement!.getBoundingClientRect(),
-    button: () => page.getByRole('button', { name: 'Sync now' }).element().getBoundingClientRect(),
+    button: () => page.getByRole('button', { name: 'Sync Now' }).element().getBoundingClientRect(),
   }
 }
 
@@ -30,7 +30,7 @@ it.each(['pointer', 'touch'] as const)(
   'puts the button at the end on pointer and below on touch, on %s',
   async (density) => {
     const { title, text, button, onPress } = mount(density)
-    await expect.element(page.getByRole('button', { name: 'Sync now' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Sync Now' })).toBeVisible()
     if (density === 'pointer') {
       expect(button().left).toBeGreaterThan(title().right)
       // Centered on the text beside it.
@@ -38,7 +38,7 @@ it.each(['pointer', 'touch'] as const)(
     } else {
       expect(button().top).toBeGreaterThanOrEqual(title().bottom)
     }
-    await page.getByRole('button', { name: 'Sync now' }).click()
+    await page.getByRole('button', { name: 'Sync Now' }).click()
     await expect.poll(() => onPress).toHaveBeenCalledOnce()
   },
 )
@@ -62,7 +62,7 @@ it("reads its description as the button's description", async () => {
       <ButtonRow
         description={
           <>
-            Save a copy. <a href="https://example.com">More info</a>
+            Save a copy. <a href="https://example.com">More Info</a>
           </>
         }
         button={{ label: 'Export', onPress: () => {} }}
@@ -70,9 +70,9 @@ it("reads its description as the button's description", async () => {
     </Group>,
   )
   const button = page.getByRole('button', { name: 'Export' })
-  await expect.element(button).toHaveAccessibleDescription('Save a copy. More info')
+  await expect.element(button).toHaveAccessibleDescription('Save a copy. More Info')
   // The link inside the description stays its own control.
-  await expect.element(page.getByRole('link', { name: 'More info' })).toBeVisible()
+  await expect.element(page.getByRole('link', { name: 'More Info' })).toBeVisible()
 })
 
 it("puts a title-only row's label at the start and its button at the end on pointer", async () => {
@@ -81,13 +81,13 @@ it("puts a title-only row's label at the start and its button at the end on poin
       <Group>
         <ButtonRow
           title="Location"
-          button={{ label: 'Clear location', variant: 'destructive', onPress: () => {} }}
+          button={{ label: 'Clear Location', variant: 'destructive', onPress: () => {} }}
         />
       </Group>
     </div>,
     { density: 'pointer' },
   )
-  const button = page.getByRole('button', { name: 'Clear location' })
+  const button = page.getByRole('button', { name: 'Clear Location' })
   await expect.element(button).toBeVisible()
   const label = page.getByText('Location', { exact: true }).element().getBoundingClientRect()
   const box = button.element().getBoundingClientRect()
@@ -101,11 +101,11 @@ it("reads its title before its description as the button's description", async (
       <ButtonRow
         title="Synced"
         description="Last synced 2 min ago"
-        button={{ label: 'Sync now', onPress: () => {} }}
+        button={{ label: 'Sync Now', onPress: () => {} }}
       />
     </Group>,
   )
   await expect
-    .element(page.getByRole('button', { name: 'Sync now' }))
+    .element(page.getByRole('button', { name: 'Sync Now' }))
     .toHaveAccessibleDescription('Synced Last synced 2 min ago')
 })

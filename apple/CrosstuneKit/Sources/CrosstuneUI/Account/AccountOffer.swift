@@ -20,10 +20,10 @@ struct AccountOffer: Identifiable, Equatable {
     /// The body, then the detail when there is one.
     var paragraphs: [String] { [body] + (detail.map { [$0] } ?? []) }
 
-    static let createAccount = "Create account"
-    static let notNow = "Not now"
+    static let createAccount = "Create Account"
+    static let notNow = "Not Now"
 
-    static let saveArchiveRecordingTitle = "Save audio with a free account"
+    static let saveArchiveRecordingTitle = "Save Audio with a Free Account"
     static let saveArchiveRecordingBody =
         "The audio is downloaded and kept by Crosstune's server, so saving it needs an account."
 
@@ -31,8 +31,8 @@ struct AccountOffer: Identifiable, Equatable {
     static let saveArchiveRecording = AccountOffer(
         place: .saveArchiveRecording, title: saveArchiveRecordingTitle, body: saveArchiveRecordingBody)
 
-    static let catalogTitle = "Your tunes on every device"
-    static let recordingsTitle = "Your recordings on every device"
+    static let catalogTitle = "Your Tunes on Every Device"
+    static let recordingsTitle = "Your Recordings on Every Device"
     static let syncBody = "Create a free account to sync your tunes and recordings across all your devices and the web."
 
     /// The catalog row's body, naming the devices other than `device`.
@@ -51,7 +51,7 @@ struct AccountOffer: Identifiable, Equatable {
 
     /// Beside the Recordings count with no account, which opens ``recordingsOnDevice(for:)``.
     static func onlyOnThisDevice(_ device: DeviceFamily) -> String {
-        "Only on this \(device.name)"
+        "Only on This \(device.name)"
     }
 
     /// The row in the catalog, once it holds enough tunes to be worth having everywhere.

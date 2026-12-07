@@ -1,9 +1,9 @@
 import type { MenuItem } from './menuTypes'
 
-export const MOVE_DOWN = 'Move down'
-export const MOVE_TO_BOTTOM = 'Move to bottom'
-export const MOVE_TO_TOP = 'Move to top'
-export const MOVE_UP = 'Move up'
+export const MOVE_DOWN = 'Move Down'
+export const MOVE_TO_BOTTOM = 'Move to Bottom'
+export const MOVE_TO_TOP = 'Move to Top'
+export const MOVE_UP = 'Move Up'
 
 /** Where a move sends a row, read against the rows on screen when the item is pressed. */
 export type Place = (index: number, last: number) => number

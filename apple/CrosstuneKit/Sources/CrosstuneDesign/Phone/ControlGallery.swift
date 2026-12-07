@@ -109,7 +109,7 @@
                     Text("Dark").tag(ColorScheme?.some(.dark))
                 }
                 .pickerStyle(.segmented)
-                Picker("Text size", selection: $textSize) {
+                Picker("Text Size", selection: $textSize) {
                     Text("System").tag(DynamicTypeSize?.none)
                     ForEach(DynamicTypeSize.allCases, id: \.self) { size in
                         Text(verbatim: "\(size)").tag(DynamicTypeSize?.some(size))
@@ -162,12 +162,12 @@
                 }
                 GalleryItem(heading: "Working, then done: AsyncButton") {
                     FlowLayout(spacing: 12) {
-                        AsyncButton("Sync now", action: { try await Task.sleep(for: .milliseconds(1800)) }) { _ in }
+                        AsyncButton("Sync Now", action: { try await Task.sleep(for: .milliseconds(1800)) }) { _ in }
                             .buttonStyle(.tinted)
                         AsyncButton("Save", action: { try await Task.sleep(for: .milliseconds(150)) }) { _ in }
                             .buttonStyle(.filled)
                         AsyncButton(
-                            "Restore purchases",
+                            "Restore Purchases",
                             action: {
                                 failure = nil
                                 try await Task.sleep(for: .milliseconds(2400))
@@ -772,7 +772,7 @@
                     GroupedForm {
                         Section {
                             LabeledContent("Name") {
-                                TextField("Name", text: $text, prompt: Text("Not set"))
+                                TextField("Name", text: $text, prompt: Text("Not Set"))
                                     .contentMask()
                                     .textEntry(.name)
                                     .labelsHidden()
@@ -809,7 +809,7 @@
                             Text("Help for the group: one or two sentences.")
                         }
                         Section {
-                            AsyncButton("Sync now", action: { try await Task.sleep(for: .milliseconds(1800)) }) { _ in }
+                            AsyncButton("Sync Now", action: { try await Task.sleep(for: .milliseconds(1800)) }) { _ in }
                         } footer: {
                             Text("Last synced 5 minutes ago.")
                         }
@@ -937,12 +937,12 @@
                         span = (70, 130)
                         loopID = (loopID ?? 0) + 1
                     } label: {
-                        Label("New loop", systemImage: "plus")
+                        Label("New Loop", systemImage: "plus")
                     }
                     .buttonStyle(.tinted)
                     .controlSize(.small)
                     .disabled(loopID != nil)
-                    Button("Delete loop", role: .destructive) { loopID = nil }
+                    Button("Delete Loop", role: .destructive) { loopID = nil }
                         .buttonStyle(.tinted)
                         .controlSize(.small)
                         .disabled(loopID == nil)
@@ -1153,7 +1153,7 @@
                     GalleryItem(heading: "Inline pop-up: MacInlinePopUpStyle") {
                         MacStates {
                             MacPopUpMenu(style: .macInlinePopUp) {
-                                ForEach(["Name", "Date added", "Last played"], id: \.self) { choice in
+                                ForEach(["Name", "Date Added", "Last Played"], id: \.self) { choice in
                                     Toggle(
                                         choice,
                                         isOn: Binding {

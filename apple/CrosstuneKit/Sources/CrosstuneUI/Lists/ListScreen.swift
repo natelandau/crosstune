@@ -16,7 +16,7 @@ public struct ListScreen: View {
     public static let addTunes = TunePickerSheet.title
     public static let rename = "Rename"
     public static let showArchived = CatalogFilterSheet.showArchived
-    public static let deleteList = "Delete list"
+    public static let deleteList = "Delete List"
     public static let emptyTitle = "Nothing in this list"
     public static let emptyHint = "Add tunes to start this list."
     public static let allArchivedTitle = "Every tune here is archived"

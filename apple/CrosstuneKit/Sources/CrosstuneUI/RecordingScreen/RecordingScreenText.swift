@@ -9,7 +9,7 @@ public enum RecordingScreenText {
     public static let trim = "Trim"
     public static let speed = "Speed"
     /// The Mac's segmented speed presets, for VoiceOver.
-    public static let speedPresets = "Speed presets"
+    public static let speedPresets = "Speed Presets"
     public static let pitch = "Pitch"
     public static let reset = ValueSlider.resetName
     public static let semitones = "Semitones"
@@ -54,8 +54,8 @@ public enum RecordingScreenText {
     public static let stereoEverything = "Everything"
     public static let cancel = "Cancel"
     public static let save = "Save"
-    public static let playSelection = "Play selection"
-    public static let previewEnd = "Preview end"
+    public static let playSelection = "Play Selection"
+    public static let previewEnd = "Preview End"
     public static let startHandle = RangeHandles.startName
     public static let endHandle = RangeHandles.endName
     public static let length = "Length"
@@ -65,11 +65,11 @@ public enum RecordingScreenText {
     public static let trimConfirmAction = "Trim"
 
     public static let split = "Split"
-    public static let removeCut = "Remove cut"
+    public static let removeCut = "Remove Cut"
     public static let pieceMinHint = "Each piece must be at least 1 second long"
     public static let pieceMaxHint = "This piece is too long to upload. Add a cut to shorten it."
-    public static let previousCut = "Previous cut"
-    public static let nextCut = "Next cut"
+    public static let previousCut = "Previous Cut"
+    public static let nextCut = "Next Cut"
     public static let splitConfirmMessage = "This can't be undone."
     public static let splitConfirmAction = "Split"
     public static let splitBusy = "Still processing"

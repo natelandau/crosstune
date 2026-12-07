@@ -98,8 +98,8 @@ public final class ListNameModel {
 /// Names a new list or renames one, over whatever screen asked. Reads the store from the
 /// environment.
 public struct ListNameSheet: View {
-    public static let newTitle = "New list"
-    public static let renameTitle = "Rename list"
+    public static let newTitle = "New List"
+    public static let renameTitle = "Rename List"
     public static let nameLabel = "List name"
     public static let placeholder = "Tuesday jam, square dance set, …"
     public static let create = "Create"

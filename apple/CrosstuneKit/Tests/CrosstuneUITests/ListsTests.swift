@@ -443,7 +443,7 @@ struct PendingMovesTests {
         model.query = "tam lin"
         let results = try #require(model.results)
         #expect(results.noTuneCalled == nil)
-        #expect(results.outcome.addTypedTitleLabel == "Add another \"tam lin\"")
+        #expect(results.outcome.addTypedTitleLabel == "Add Another \"tam lin\"")
     }
 
     @Test func returnAddsTheOnlyMatchAndDoesNothingForALoneTakenOne() async throws {
@@ -511,8 +511,8 @@ struct PendingMovesTests {
     }
 
     @Test func titlesItselfByTheNumberOfTunes() {
-        #expect(ListPickerModel.title(count: 1) == "Add 1 tune to a list")
-        #expect(ListPickerModel.title(count: 3) == "Add 3 tunes to a list")
+        #expect(ListPickerModel.title(count: 1) == "Add 1 Tune to a List")
+        #expect(ListPickerModel.title(count: 3) == "Add 3 Tunes to a List")
     }
 
     @Test func readsHowMuchOfTheSelectionEachListHolds() {

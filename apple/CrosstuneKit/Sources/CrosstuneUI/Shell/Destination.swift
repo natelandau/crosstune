@@ -48,7 +48,7 @@ public enum SidebarItem: Hashable, Sendable {
     case tuner
     case list(id: String)
 
-    public static let newList = "New list…"
+    public static let newList = "New List…"
 
     /// The catalog row that shows the catalog filtered by `status`, or every status for nil.
     public static func catalogRow(status: String?) -> SidebarItem {

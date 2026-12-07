@@ -3,7 +3,7 @@
 /** The text a musician types to confirm they mean to delete their account. */
 export const DELETE_CONFIRMATION_TEXT = 'DELETE'
 
-export const DELETE_ACCOUNT = 'Delete account'
+export const DELETE_ACCOUNT = 'Delete Account'
 export const DELETE_ACCOUNT_TITLE = 'Delete your account?'
 export const DELETE_ACCOUNT_LEAD =
   'This permanently deletes everything in your account, on every device:'

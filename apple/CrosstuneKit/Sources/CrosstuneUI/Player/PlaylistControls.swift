@@ -8,9 +8,9 @@ public enum PlaylistControlText {
     public static let shuffle = ListPlayText.shuffle
     public static let previous = Transport.previousName
     public static let next = Transport.nextName
-    public static let repeatOff = "Repeat off"
-    public static let repeatList = "Repeat list"
-    public static let repeatOne = "Repeat tune"
+    public static let repeatOff = "Repeat Off"
+    public static let repeatList = "Repeat List"
+    public static let repeatOne = "Repeat Tune"
 
     /// Under the tune's title in the bar: "Session set · 2 of 5".
     public static func subtitle(listName: String, position: Int, count: Int) -> String {

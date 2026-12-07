@@ -7,13 +7,13 @@ public enum PlanText {
     nonisolated public static let group = "Plan"
     nonisolated public static let free = "Free"
     nonisolated public static let premium = "Premium"
-    nonisolated public static let premiumRecordingsTitle = "Keep every recording with its tune"
-    nonisolated public static let seePlan = "See your plan"
+    nonisolated public static let premiumRecordingsTitle = "Keep Every Recording with Its Tune"
+    nonisolated public static let seePlan = "See Your Plan"
     nonisolated public static let premiumPlanTitle = "Crosstune Premium"
     nonisolated public static let subscribe = "Subscribe"
     nonisolated public static let periodAnnual = "Annual"
     nonisolated public static let periodMonthly = "Monthly"
-    nonisolated public static let billingPeriod = "Billing period"
+    nonisolated public static let billingPeriod = "Billing Period"
     nonisolated public static let subscribeOffline = "Subscribing needs a connection."
     nonisolated public static let subscribeUnavailableTitle = "Subscribing is unavailable"
     nonisolated public static let subscribeUnavailableMessage = "Try again later."
@@ -22,7 +22,7 @@ public enum PlanText {
     nonisolated public static let subscribeFailedMessage = "Try again in a moment."
     nonisolated public static let subscribePending =
         "Your purchase is waiting for approval. Premium starts once it goes through."
-    nonisolated public static let restorePurchases = "Restore purchases"
+    nonisolated public static let restorePurchases = "Restore Purchases"
     nonisolated public static let restored = "Your App Store subscription is restored."
     nonisolated public static let nothingToRestore = "This Apple Account has no Crosstune subscription to restore."
     nonisolated public static let otherAccount =
@@ -31,8 +31,8 @@ public enum PlanText {
         "This subscription belongs to a Crosstune account. Sign in to use Premium."
     nonisolated public static let restoreFailedTitle = "Restoring didn't finish"
     nonisolated public static let restoreFailedMessage = "Try again in a moment."
-    nonisolated public static let manageAppStore = "Manage in App Store settings"
-    nonisolated public static let manageOnTheWeb = "Manage on the web"
+    nonisolated public static let manageAppStore = "Manage in App Store Settings"
+    nonisolated public static let manageOnTheWeb = "Manage on the Web"
     nonisolated public static let manageAtWebsite = "Manage your subscription at my.crosstune.app."
     nonisolated public static let termsOfUse = "Terms of Use"
     nonisolated public static let privacyPolicy = "Privacy Policy"
@@ -65,8 +65,8 @@ public enum PlanText {
     nonisolated public static let includedEveryDevice = "Recordings on every device"
     nonisolated public static let includedEveryDeviceDetail = "Stored on our servers, 3\u{00A0}GB"
     nonisolated public static let lapsedPremiumTitle = "Your Premium has ended"
-    nonisolated public static let exportThisRecording = "Export this recording"
-    nonisolated public static let exportEverything = "Export everything"
+    nonisolated public static let exportThisRecording = "Export This Recording"
+    nonisolated public static let exportEverything = "Export Everything"
 
     /// The line above Subscribe on a device with no account, naming the device.
     nonisolated public static func noAccountNeeded(device: String) -> String {

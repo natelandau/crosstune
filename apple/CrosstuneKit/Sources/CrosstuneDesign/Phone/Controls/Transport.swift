@@ -13,10 +13,10 @@ package struct Transport: View {
     package static let pauseName = "Pause"
     package static let backName = "Back 15 seconds"
     package static let forwardName = "Forward 15 seconds"
-    package static let startName = "Go to start"
-    package static let endName = "Go to end"
-    nonisolated package static let previousName = "Previous tune"
-    nonisolated package static let nextName = "Next tune"
+    package static let startName = "Go to Start"
+    package static let endName = "Go to End"
+    nonisolated package static let previousName = "Previous Tune"
+    nonisolated package static let nextName = "Next Tune"
     package static let defaultPlayGlyph = "play.fill"
 
     package let isPlaying: Bool

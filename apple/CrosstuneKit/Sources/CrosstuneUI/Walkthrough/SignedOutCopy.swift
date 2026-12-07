@@ -11,7 +11,7 @@ enum SignedOutCopy {
     static let returningBody =
         "Sign in to get your tunes, lists, and recordings, or use Crosstune on this device without an account."
 
-    static let useWithoutAccount = "Use without an account"
+    static let useWithoutAccount = "Use Without an Account"
 
     static func headline(for reason: SignedOutReason) -> String {
         switch reason {

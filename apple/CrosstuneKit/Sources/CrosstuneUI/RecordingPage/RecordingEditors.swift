@@ -13,7 +13,7 @@ public enum RecordingEditorText {
     public static let month = "Month"
     public static let day = "Day"
     public static let any = "Any"
-    public static let clearDate = "Clear date"
+    public static let clearDate = "Clear Date"
     public static let notesPlaceholder = "Tuning, who it came from, what to work on…"
 
     /// `Recorded at <time>`: the exact time of a recording, which its date parts cannot show.

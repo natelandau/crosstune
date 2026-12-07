@@ -16,8 +16,8 @@ function Opener() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button label="Edit tune" onPress={() => setOpen(true)} />
-      <Sheet isOpen={open} onOpenChange={setOpen} title="Edit tune">
+      <Button label="Edit Tune" onPress={() => setOpen(true)} />
+      <Sheet isOpen={open} onOpenChange={setOpen} title="Edit Tune">
         <p>Body</p>
       </Sheet>
     </>
@@ -29,10 +29,10 @@ it.each(['touch', 'pointer'] as const)(
   async (density) => {
     renderWithProviders(<Opener />, { density })
     await userEvent.keyboard('{Tab}')
-    await expect.element(page.getByRole('button', { name: 'Edit tune' })).toHaveFocus()
+    await expect.element(page.getByRole('button', { name: 'Edit Tune' })).toHaveFocus()
     await expect.poll(() => outline(document.activeElement!)).toBe('solid')
     await userEvent.keyboard('{Enter}')
-    const dialog = page.getByRole('dialog', { name: 'Edit tune' })
+    const dialog = page.getByRole('dialog', { name: 'Edit Tune' })
     await expect.element(dialog).toHaveFocus()
     expect(outline(dialog.element())).toBe('none')
   },

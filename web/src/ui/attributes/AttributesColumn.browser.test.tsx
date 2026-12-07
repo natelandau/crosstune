@@ -52,7 +52,7 @@ it.each(LAYOUTS)("renders a row's below content under it in the %s", async (layo
 it('opens a popover on a wide frame', async () => {
   await page.viewport(WIDE.width, WIDE.height)
   renderColumn([{ id: 'where', label: 'Location', text: null, group: 'main' }])
-  await page.getByRole('button', { name: 'Location, Not set' }).click()
+  await page.getByRole('button', { name: `Location, ${NOT_SET}` }).click()
   await expect.element(page.getByRole('dialog', { name: 'Location' })).toBeVisible()
   await expect.element(page.getByRole('button', { name: DONE })).not.toBeInTheDocument()
 })
@@ -79,7 +79,7 @@ it('leaves out the heading of a group that has none, keeping the others', async 
     />,
     { density: WIDE.density },
   )
-  await expect.element(page.getByRole('button', { name: 'Notes, Not set' })).toBeVisible()
+  await expect.element(page.getByRole('button', { name: `Notes, ${NOT_SET}` })).toBeVisible()
   expect(
     page
       .getByRole('heading')
@@ -125,12 +125,12 @@ function RefusingCard() {
 it('shows a refusal in the card of the row that saved, with nothing folded', async () => {
   await page.viewport(WIDE.width, WIDE.height)
   renderWithProviders(<RefusingCard />, { density: WIDE.density })
-  await page.getByRole('button', { name: 'Beta, Not set' }).click()
+  await page.getByRole('button', { name: `Beta, ${NOT_SET}` }).click()
   await userEvent.click(page.getByRole('button', { name: 'Save now' }))
   const alert = page.getByText('Refused')
   await expect.element(alert).toBeVisible()
-  const beta = page.getByRole('button', { name: 'Beta, Not set' }).element()
-  const alpha = page.getByRole('button', { name: 'Alpha, Not set' }).element()
+  const beta = page.getByRole('button', { name: `Beta, ${NOT_SET}` }).element()
+  const alpha = page.getByRole('button', { name: `Alpha, ${NOT_SET}` }).element()
   expect(beta.closest('section')?.contains(alert.element())).toBe(true)
   expect(alpha.closest('section')?.contains(alert.element())).toBe(false)
 })
@@ -194,12 +194,12 @@ function OwnEditorCard() {
 it("shows a refusal from a row's own editor in that row's card", async () => {
   await page.viewport(WIDE.width, WIDE.height)
   renderWithProviders(<OwnEditorCard />, { density: WIDE.density })
-  await page.getByRole('button', { name: 'Beta, Not set' }).click()
+  await page.getByRole('button', { name: `Beta, ${NOT_SET}` }).click()
   await page.getByRole('button', { name: 'Write now' }).click()
   const alert = page.getByText('Refused')
   await expect.element(alert).toBeVisible()
   await expect.element(page.getByRole('button', { name: 'Write now' })).not.toBeInTheDocument()
-  const beta = page.getByRole('button', { name: 'Beta, Not set' }).element()
+  const beta = page.getByRole('button', { name: `Beta, ${NOT_SET}` }).element()
   expect(beta.closest('section')?.contains(alert.element())).toBe(true)
 })
 

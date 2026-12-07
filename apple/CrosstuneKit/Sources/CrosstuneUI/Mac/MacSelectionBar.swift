@@ -37,7 +37,7 @@ import CrosstuneDesign
 
         var body: some View {
             HStack(spacing: 8) {
-                Button(allSelected ? TuneSelection.deselectAllItem : TuneSelection.selectAllItem, action: onSelectAll)
+                Button(allSelected ? TuneSelection.deselectAll : TuneSelection.selectAll, action: onSelectAll)
                     .buttonStyle(.macPlain)
                     .disabled(!canSelectAll)
                 Spacer(minLength: 8)

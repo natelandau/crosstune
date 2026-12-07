@@ -9,7 +9,7 @@ struct TuneHeader: View {
     /// The title's control, named with the title it renames.
     static let rename = "Rename"
     /// The key tile of a tune with no key.
-    nonisolated static let addKey = "Add key"
+    nonisolated static let addKey = "Add Key"
 
     let model: TuneModel
     let detail: TuneDetail

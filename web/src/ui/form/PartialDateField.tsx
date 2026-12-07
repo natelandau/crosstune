@@ -25,7 +25,7 @@ const MONTH_OPTIONS = MONTHS.map((month, index) => ({ id: month, label: MONTH_LA
 /**
  * A date entered a part at a time: a year, then a month, then a day, with Clear date. Each part
  * waits on the one before it, holding its value while it waits. A `whole` date needs all three,
- * so its month and day read "Not set" rather than "Any" while empty.
+ * so its month and day read "Not Set" rather than "Any" while empty.
  */
 export function PartialDateField({
   value,

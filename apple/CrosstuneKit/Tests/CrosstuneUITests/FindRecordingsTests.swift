@@ -348,7 +348,7 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
     }
 
     @Test func titlesTheListAndEachServicesResults() {
-        #expect(FindRecordingsSheet.title(shown: nil) == "Find recordings")
+        #expect(FindRecordingsSheet.title(shown: nil) == "Find Recordings")
         #expect(FindRecordingsSheet.title(shown: "tidal") == "TIDAL")
         #expect(FindRecordingsSheet.title(shown: "internet_archive") == "Internet Archive")
     }
@@ -507,11 +507,11 @@ private let otherAppleTrack = result("https://music.apple.com/us/album/soldiers-
     }
 
     @Test(arguments: [
-        ([String](), FindRecordingsEntry.sheet(service: nil), "Find recordings…"),
+        ([String](), FindRecordingsEntry.sheet(service: nil), "Find Recordings…"),
         (["tidal"], .sheet(service: "tidal"), "Search TIDAL…"),
         (["apple_music"], .sheet(service: "apple_music"), "Search Apple Music…"),
         (["spotify"], .searchPage("spotify"), "Search Spotify…"),
-        (["internet_archive", "youtube"], .sheet(service: nil), "Find recordings…"),
+        (["internet_archive", "youtube"], .sheet(service: nil), "Find Recordings…"),
     ])
     func namesTheMenuItemForTheChosenServices(providers: [String], entry: FindRecordingsEntry, label: String) {
         #expect(FindRecordingsEntry(providers: providers) == entry)

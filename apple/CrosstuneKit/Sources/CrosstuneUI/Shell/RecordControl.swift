@@ -9,7 +9,7 @@ public enum RecordControl {
     /// What a record control is called for VoiceOver and in help tags.
     public static let label = "Start a new recording"
     /// The short name, for menus and toolbars. It says the press starts recording at once.
-    public static let title = "Start recording"
+    public static let title = "Start Recording"
     /// The shortest name, for the Mac sidebar's record button, the iPad's Record tab, and the
     /// iPadOS 26 bottom bar, whose help tag or VoiceOver name gives the full one.
     public static let shortLabel = RecordingLabels.record

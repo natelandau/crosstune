@@ -165,6 +165,6 @@ import Testing
         let shown = RecordingPageRows.rows(rows(recording()))
         let players = try #require(shown.first { $0.id == .players })
         #expect(players.text == nil)
-        #expect(players.value(emptyText: RecordingPageCopy.notSet) == "Not set")
+        #expect(players.value(emptyText: RecordingPageCopy.notSet) == "Not Set")
     }
 }

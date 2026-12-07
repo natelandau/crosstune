@@ -167,6 +167,12 @@ export function fileStateLabel(
   return SERVER_LABELS[row.state] ?? ''
 }
 
+/** A number of tunes in running text, such as a message or a row: "3 tunes". */
 export function countTunes(n: number): string {
   return n === 1 ? '1 tune' : `${n} tunes`
+}
+
+/** A number of tunes inside a control label, which takes title case: "3 Tunes". */
+export function countTunesTitleCase(n: number): string {
+  return n === 1 ? '1 Tune' : `${n} Tunes`
 }

@@ -22,7 +22,7 @@ struct SuggestionPicker: View {
     ///   - label: The field's full name, which is its accessible name.
     ///   - rowLabel: The row's visible label, for a row under a header that already carries half
     ///     the name. Defaults to `label`.
-    ///   - emptyLabel: The empty choice, "Not set" unless the field names its own.
+    ///   - emptyLabel: The empty choice, "Not Set" unless the field names its own.
     ///   - reportsRepicks: On iPhone and iPad, writes `value` even when the choice already shown
     ///     is picked again, for a field where picking a value is itself the musician's decision.
     ///     A system picker skips that write, so the choices become a menu of buttons instead. The

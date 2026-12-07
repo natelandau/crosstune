@@ -5,10 +5,10 @@ import { UNDO } from '../../ui/toastCopy'
 
 export const QUICK_FIND = 'Quick Find'
 /** The shortcut, and Quick Find's command, that opens a new tune's page. */
-export const NEW_TUNE_TITLE = 'New tune'
-export const SHORTCUTS_TITLE = 'Keyboard shortcuts'
-const PLAY_OR_PAUSE = 'Play or pause'
-const STEP_OUT = 'Step out'
+export const NEW_TUNE_TITLE = 'New Tune'
+export const SHORTCUTS_TITLE = 'Keyboard Shortcuts'
+const PLAY_OR_PAUSE = 'Play or Pause'
+const STEP_OUT = 'Step Out'
 /** The group of shortcuts that go to a destination, and the words before each one's name. */
 export const GO_TO = 'Go to'
 

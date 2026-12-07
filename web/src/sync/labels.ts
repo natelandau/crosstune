@@ -7,7 +7,7 @@ export const SYNC_STATUS_LABELS: Record<SyncStatus, string> = {
   idle: 'Synced',
   syncing: 'Syncing',
   offline: OFFLINE,
-  unauthorized: 'Sign in again',
+  unauthorized: 'Sign In Again',
   error: 'Sync failed',
 }
 

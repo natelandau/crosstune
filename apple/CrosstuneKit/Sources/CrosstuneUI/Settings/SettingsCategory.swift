@@ -12,7 +12,7 @@ enum SettingsCategory: String, CaseIterable, Hashable {
     case importExport
     case about
 
-    nonisolated static let syncAndStorageTitle = "Sync and storage"
+    nonisolated static let syncAndStorageTitle = "Sync and Storage"
 
     var title: String {
         switch self {

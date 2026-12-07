@@ -371,7 +371,7 @@ export function ActionsSection({ components }: { components: Record<string, { na
           <Button
             variant="secondary"
             icon={RefreshCw}
-            label="Sync now"
+            label="Sync Now"
             onPress={() => wait(1400)}
           />
           <Button variant="primary" label="Save changes" onPress={() => wait(150)} />
@@ -808,8 +808,8 @@ export function ValuesSection({ components }: { components: Record<string, { nam
               max={200}
               step={25}
               format={(value) => `${value}%`}
-              decrementLabel="Zoom out"
-              incrementLabel="Zoom in"
+              decrementLabel="Zoom Out"
+              incrementLabel="Zoom In"
               onChange={setZoom}
             />
           </ToolPopover>
@@ -866,7 +866,7 @@ export function FormsSection({ components }: { components: Record<string, { name
       >
         <Group header="Details">
           <TextField label="Name" value={name} onChange={setName} />
-          <TextField label="Description" value={notes} onChange={setNotes} placeholder="Not set" />
+          <TextField label="Description" value={notes} onChange={setNotes} placeholder="Not Set" />
         </Group>
       </ControlSection>
       <ControlSection
@@ -993,8 +993,8 @@ function MenuDemo() {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Menu
-        label="More actions"
-        trigger={<IconButton label="More actions" icon={Ellipsis} />}
+        label="More Actions"
+        trigger={<IconButton label="More Actions" icon={Ellipsis} />}
         items={[
           action('edit', 'Edit', SquarePen),
           action('duplicate', 'Duplicate', Copy),
@@ -1003,9 +1003,9 @@ function MenuDemo() {
         destructive={[action('delete', 'Delete', Trash2)]}
       />
       <Menu
-        label="Sort by"
+        label="Sort By"
         choiceMode="single"
-        trigger={<Button variant="secondary" label="Sort by" />}
+        trigger={<Button variant="secondary" label="Sort By" />}
         items={[choice('name', 'Name'), choice('date', 'Date'), choice('size', 'Size')]}
       />
       <Button variant="secondary" label="Confirm delete" onPress={() => void ask(DELETE_ITEM)} />

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The words of Settings > Saved locations.
 enum SavedLocationsText {
-    static let title = "Saved locations"
+    static let title = "Saved Locations"
     static let help = "Locations you have named. A recording made at one shows its name instead of its address."
     /// The glyph of a saved location where none is drawn on a map.
     static let systemImage = "map"
@@ -16,7 +16,7 @@ enum SavedLocationsText {
     static let nameLabel = "Name"
     static let nameHelp = "Recordings at this location show this name."
     static let delete = "Delete"
-    static let deleteLocation = "Delete location"
+    static let deleteLocation = "Delete Location"
     static let deleteMessage = "Its recordings keep their location and show their street address."
     static let gone = "Location not found"
     static let address = "Address"

@@ -56,7 +56,7 @@ public final class AddedTuneUndo {
     }
 
     /// The Edit menu's name for the Undo.
-    nonisolated public static let undoActionName = "Add tune"
+    nonisolated public static let undoActionName = "Add Tune"
 
     /// What the banner shows, nil when nothing.
     public var undoBannerItem: UndoBannerItem?

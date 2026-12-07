@@ -8,12 +8,12 @@ public enum ScanCopy {
     /// The section on the tune screen, the row action that opens the viewer, and the viewer's name.
     public static let scans = "Scans"
     /// The section header's add control, a glyph named in words.
-    public static let addScans = "Add scans"
+    public static let addScans = "Add Scans"
     public static let limitNote = "A tune holds up to \(maxScansPerTune) scans."
     public static let invert = "Invert"
     public static let zoom = "Zoom"
-    public static let previousScan = "Previous scan"
-    public static let nextScan = "Next scan"
+    public static let previousScan = "Previous Scan"
+    public static let nextScan = "Next Scan"
     public static let delete = "Delete"
     public static let deleteTitle = "Delete this scan?"
     public static let unreadableScan = "This scan cannot be shown"
@@ -36,9 +36,9 @@ public enum ScanCopy {
 
     public static func scan(_ index: Int) -> String { "Scan \(index + 1)" }
     public static func openScan(_ index: Int) -> String { "Open scan \(index + 1)" }
-    public static func deleteScan(_ index: Int) -> String { "Delete scan \(index + 1)" }
+    public static func deleteScan(_ index: Int) -> String { "Delete Scan \(index + 1)" }
     public static func reorderScan(_ index: Int) -> String { "Reorder scan \(index + 1)" }
-    public static func moveScan(_ index: Int) -> String { "Move scan \(index + 1)" }
+    public static func moveScan(_ index: Int) -> String { "Move Scan \(index + 1)" }
     public static func downloadingScan(_ index: Int) -> String { "Downloading scan \(index + 1)" }
     public static func scanCount(index: Int, total: Int) -> String { "\(index + 1) of \(total)" }
     public static func moved(from: Int, to: Int, total: Int) -> String {

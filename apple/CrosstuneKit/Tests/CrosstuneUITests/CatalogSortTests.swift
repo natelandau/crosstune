@@ -25,15 +25,15 @@ private func choice(_ sort: CatalogSort, _ descending: Bool) -> CatalogSortChoic
 struct CatalogSortChoiceTests {
     @Test func offersTitleThenTheThreeDatesWithTitleCheckedAToZ() {
         let items = SortChoices<CatalogSort>.items(for: .default)
-        #expect(items.map(\.label) == ["Title", "Date added", "Date modified", "Last played"])
+        #expect(items.map(\.label) == ["Title", "Date Added", "Date Modified", "Last Played"])
         #expect(items.map(\.isChecked) == [true, false, false, false])
         #expect(items.map(\.direction) == [SortText.aToZ, nil, nil, nil])
     }
 
     @Test func namesTheListHeaderButtonForItsSortAndDirection() {
         #expect(SortText.buttonLabel(CatalogSortChoice.default) == "Sort by Title, A to Z")
-        #expect(SortText.buttonLabel(choice(.added, true)) == "Sort by Date added, Newest first")
-        #expect(SortText.buttonLabel(choice(.played, false)) == "Sort by Last played, Oldest first")
+        #expect(SortText.buttonLabel(choice(.added, true)) == "Sort by Date Added, Newest First")
+        #expect(SortText.buttonLabel(choice(.played, false)) == "Sort by Last Played, Oldest First")
     }
 
     @Test func keepsItsChoiceApartFromTheRecordingsScreen() {
