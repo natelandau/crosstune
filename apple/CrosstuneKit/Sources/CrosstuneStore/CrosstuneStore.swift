@@ -237,13 +237,13 @@ public final class CrosstuneStore: Sendable {
     /// device, and says whether it locked them. One write transaction checks and locks, and writes
     /// run one at a time, so no write can land between the check and the lock.
     ///
-    /// - Parameter leftovers: Plan leftovers the person agreed to lose. The store locks when they
+    /// - Parameter unsendableFiles: Unsendable files the person agreed to lose. The store locks when they
     ///   are all it holds, and exactly these rows, so a recording held since the ask keeps the store.
-    public func lockWritesUnlessUnsent(allowing leftovers: PlanLeftovers? = nil) async throws -> Bool {
+    public func lockWritesUnlessUnsent(allowing unsendableFiles: UnsendableFiles? = nil) async throws -> Bool {
         try await database.write { [self] db in
             switch try UnsentWork.first(in: db) {
             case nil: break
-            case .onlyPlanLeftovers(let found) where found == leftovers: break
+            case .onlyUnsendableFiles(let found) where found == unsendableFiles: break
             default: return false
             }
             writesLocked.withLock { $0 = true }

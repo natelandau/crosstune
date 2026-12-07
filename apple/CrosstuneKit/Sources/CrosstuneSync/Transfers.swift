@@ -111,17 +111,12 @@ struct Transfers {
         for row in refused { analytics.send(.uploadFailed(reason: .other, origin: RecordingOrigin(row))) }
     }
 
-    /// The live recordings with a file waiting to upload that the server has not accepted and that
-    /// have no change queued.
+    /// The recordings the server refused for good whose file still waits to upload.
     nonisolated private static func refusedRecordings(_ db: Database) throws -> [Recording] {
         let waiting = RecordingFile.filter(waitingStates.contains(RecordingFile.CodingKeys.localState))
             .select(RecordingFile.CodingKeys.id)
-        let queued = OutboxEntry.filter(OutboxEntry.CodingKeys.tableName == SyncTable.recordings.rawValue)
-            .select(OutboxEntry.CodingKeys.rowID)
-        return try Recording.filter(
-            Recording.CodingKeys.deletedAt == nil && Recording.CodingKeys.serverSeq == 0
-                && waiting.contains(Recording.CodingKeys.id) && !queued.contains(Recording.CodingKeys.id)
-        ).fetchAll(db)
+        return try Recording.filter(keys: SyncTable.recordings.refusedRowIDs(in: db))
+            .filter(waiting.contains(Recording.CodingKeys.id)).fetchAll(db)
     }
 
     /// Start again, or take back, a file the pass finds handed off. The pass has already

@@ -6,9 +6,13 @@ import logging
 import re
 import sys
 from types import TracebackType
+from typing import TYPE_CHECKING
 
 import httpx2
 from pythonjsonlogger.json import JsonFormatter
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _HANDLER_NAME = "crosstune"
 # Uvicorn installs plain handlers on these and stops propagation, which would keep its
@@ -73,13 +77,30 @@ class _RedactingJsonFormatter(JsonFormatter):
         return [redact_error_values(line) for line in formatted]
 
 
-class StripQueryFilter(logging.Filter):
-    """Drop the query string from request lines, which can carry search text and coordinates."""
+def _without_query(url: str) -> str:
+    """Cut the query string, which can carry search text and coordinates."""
+    return url.split("?", 1)[0]
 
-    def __init__(self, url_index: int) -> None:
-        """Strip the argument at `url_index` of a five-argument request record."""
+
+def _origin(url: str) -> str:
+    """Keep the scheme, host, and port, since the path of a pasted link can act as a secret."""
+    parsed = httpx2.URL(url)
+    return f"{parsed.scheme}://{parsed.netloc.decode('ascii')}"
+
+
+class RequestUrlFilter(logging.Filter):
+    """Shorten the URL in request lines so a log line carries no private part of it."""
+
+    def __init__(self, url_index: int, shorten: Callable[[str], str]) -> None:
+        """Rewrite the argument at `url_index` of a five-argument request record with `shorten`.
+
+        Args:
+            url_index: The position of the URL among the record's five arguments.
+            shorten: Returns the part of the URL a log line may carry.
+        """
         super().__init__()
         self.url_index = url_index
+        self.shorten = shorten
 
     def filter(self, record: logging.LogRecord) -> bool:
         """Rewrite the URL argument in place and keep the record."""
@@ -88,7 +109,7 @@ class StripQueryFilter(logging.Filter):
         if isinstance(args, tuple) and len(args) == _REQUEST_ARGS:
             url = args[i]
             if isinstance(url, str | httpx2.URL):
-                record.args = (*args[:i], str(url).split("?", 1)[0], *args[i + 1 :])
+                record.args = (*args[:i], self.shorten(str(url)), *args[i + 1 :])
         return True
 
 
@@ -124,5 +145,10 @@ def configure_logging(*, debug: bool) -> None:
         logger.disabled = False
         # Unset, so these follow the root level rather than uvicorn's own.
         logger.setLevel(logging.NOTSET)
-    logging.getLogger("uvicorn.access").addFilter(StripQueryFilter(_ACCESS_URL_INDEX))
-    logging.getLogger("httpx2").addFilter(StripQueryFilter(_OUTBOUND_URL_INDEX))
+    # The API's own paths name no secret and help trace a request, so access lines keep them.
+    logging.getLogger("uvicorn.access").addFilter(
+        RequestUrlFilter(url_index=_ACCESS_URL_INDEX, shorten=_without_query)
+    )
+    logging.getLogger("httpx2").addFilter(
+        RequestUrlFilter(url_index=_OUTBOUND_URL_INDEX, shorten=_origin)
+    )

@@ -175,19 +175,15 @@ export function TunePickerSheet({
         >
           {shown.map((entry) => {
             const inList = isTaken(entry)
+            const chosen = entry.tune.id === chosenTuneId
             return (
               <TuneRowView
                 key={entry.userTune.id}
                 id={entry.userTune.id}
                 entry={entry}
                 instruments={instruments}
-                end={
-                  multiple ? (
-                    <PickGlyph added={inList} />
-                  ) : entry.tune.id === chosenTuneId ? (
-                    <ChosenMark />
-                  ) : null
-                }
+                end={multiple ? <PickGlyph added={inList} /> : chosen ? <ChosenMark /> : null}
+                chosen={chosen}
                 showsStatus={!multiple}
                 name={pickRowName(
                   rowName(entry.tune.title, inList),

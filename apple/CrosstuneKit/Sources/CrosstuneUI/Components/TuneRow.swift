@@ -6,7 +6,7 @@ import SwiftUI
 /// The one tune row, wherever tunes are listed. On iPhone and iPad it is one line: status glyph,
 /// title, and the key at the trailing edge, with a second line only for tunings, capos,
 /// archived, or a note from its screen. At the accessibility text sizes the key moves under the
-/// title so nothing clips. An archived row is dimmed as a whole. In a list the row speaks its position but never draws it.
+/// title so nothing clips. An archived row's title is in secondary text. In a list the row speaks its position but never draws it.
 /// The Mac shows the same row on one line, as ``MacTuneRow``.
 public struct TuneRow: View {
     private let text: TuneRowText
@@ -60,7 +60,6 @@ public struct TuneRow: View {
                 keyPill
             }
         }
-        .opacity(text.isArchived ? 0.6 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text.accessibilityLabel(position: position))
     }
@@ -72,6 +71,7 @@ public struct TuneRow: View {
                 Text(text.title)
                     .contentMask()
                     .font(.platform(.body))
+                    .foregroundStyle(text.isArchived ? .textSecondary : .textPrimary)
                     .rowLineLimit()
                 if !dynamicTypeSize.isAccessibilitySize { secondLine }
             }

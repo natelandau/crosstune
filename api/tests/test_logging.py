@@ -74,7 +74,7 @@ def test_access_logs_with_another_shape_pass_through(fresh_logging) -> None:
     assert json.loads(stream.getvalue())["message"] == "plain text?x"
 
 
-def test_outbound_request_logs_drop_the_query_string(fresh_logging) -> None:
+def test_outbound_request_logs_keep_only_the_host(fresh_logging) -> None:
     root, _ = fresh_logging
     configure_logging(debug=False)
     stream = io.StringIO()
@@ -82,14 +82,15 @@ def test_outbound_request_logs_drop_the_query_string(fresh_logging) -> None:
     logging.getLogger("httpx2").info(
         'HTTP Request: %s %s "%s %d %s"',
         "GET",
-        httpx2.URL("https://maps-api.apple.com/v1/reverseGeocode?loc=36.66,-80.92"),
+        httpx2.URL("https://user:pw@www.dropbox.com:8443/s/abc123token/reel.mp3?dl=0"),
         "HTTP/1.1",
         200,
         "OK",
     )
     message = json.loads(stream.getvalue())["message"]
-    assert "36.66" not in message
-    assert "GET https://maps-api.apple.com/v1/reverseGeocode " in message
+    for private in ("abc123token", "reel", "dl=0", "pw"):
+        assert private not in message
+    assert 'GET https://www.dropbox.com:8443 "HTTP/1.1 200 OK"' in message
 
 
 _DRIVER_ERROR = (

@@ -53,7 +53,7 @@ from crosstune.recordings.split_rules import (
     later_split,
     latest_split_pieces,
     split_first_cut,
-    unfinished_pieces,
+    uncut_pieces,
     waiting_pieces,
 )
 from crosstune.recordings.trim_rules import clamp_trim, original_range
@@ -743,11 +743,14 @@ class RecordingRules(RowRules):
             and not self._made_after_parent_split(created_by, parent)
         ):
             return await self._replaced_piece_parent(parent)
-        held, unfinished = (
+        # A failed parent stores every new piece failed, so its failed pieces count too:
+        # nothing else bounds them.
+        counted = uncut_pieces(parent.id) if parent.state == "failed" else waiting_pieces(parent.id)
+        held, uncut = (
             await self.session.execute(
                 select(
                     func.count().filter(latest_split_pieces(parent.id, created_by)),
-                    func.count().filter(unfinished_pieces(parent.id)),
+                    func.count().filter(counted),
                 ).where(Recording.split_from_id == parent.id)
             )
         ).one()
@@ -755,10 +758,12 @@ class RecordingRules(RowRules):
         size = parent.split_size if parent.split_id == created_by else None
         if size is not None and held >= size - 1:
             return SPLIT_FULL
-        # Every piece is cut from the parent's original, so the parent's unfinished pieces,
-        # of every split, are held to one split's worth. This also holds a piece that
-        # arrives before its parent's split.
-        if unfinished >= MAX_SPLIT_PIECES - 1:
+        # Every piece is cut from the parent's original, so the parent's pieces waiting for
+        # a cut, of every split, are held to one split's worth. This also holds a piece that
+        # arrives before its parent's split. Under a parent that has not failed, failed
+        # pieces never count, so a split that failed never stops the person from splitting
+        # the recording again.
+        if uncut >= MAX_SPLIT_PIECES - 1:
             return SPLIT_FULL
         self.parent = parent
         return parent
@@ -783,7 +788,7 @@ class RecordingRules(RowRules):
     async def _replaced_piece_parent(self, parent: Recording) -> Recording | str:
         """Accept a piece of a split the parent no longer carries, to be stored failed.
 
-        Replaced pieces are finished, so the unfinished ceiling never counts them, and a
+        Replaced pieces are failed, so the ceiling on waiting pieces never counts them, and a
         cap on the parent's live pieces failed as replaced bounds them instead. Pieces cut
         from earlier splits and deleted pieces never count, so splitting a recording again
         and again in normal use never reaches the cap.

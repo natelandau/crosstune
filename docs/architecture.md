@@ -229,7 +229,8 @@
 - Sign-in never loses device data.
 - Sign-out deletes the account's local database. It refuses while unsent
   changes (other than history) or unuploaded files remain, except
-  recordings and scans the plan has no room for.
+  recordings and scans that cannot reach the account: the plan has no
+  room for them, or the server refused them.
 - The API verifies Clerk tokens offline against the issuer's cached JWKS.
   Only session tokens pass.
 - A failed JWKS fetch for an uncached key, or for cached keys past their

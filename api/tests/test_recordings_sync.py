@@ -1820,7 +1820,7 @@ async def _push_piece(client, headers, parent: str, split: str) -> str:
         pytest.param(False, True, "applied", id="replaced-splits"),
     ],
 )
-async def test_a_parent_holds_at_most_one_split_of_unfinished_pieces(
+async def test_a_parent_holds_at_most_one_split_of_waiting_pieces(
     client, premium_headers, verify_session, monkeypatch, one_split, parent_has_split, third
 ) -> None:
     monkeypatch.setattr(rules, "MAX_SPLIT_PIECES", 3)
@@ -1852,8 +1852,9 @@ async def test_a_parent_holds_a_bounded_number_of_replaced_pieces(
     assert reasons == ["applied", "applied", SPLIT_FULL]
 
 
-async def test_cut_pieces_leave_room_for_another_split(
-    client, premium_headers, verify_session, monkeypatch
+@pytest.mark.parametrize("finished_state", ["ready", "failed"])
+async def test_finished_pieces_leave_room_for_another_split(
+    client, premium_headers, verify_session, monkeypatch, finished_state
 ) -> None:
     monkeypatch.setattr(rules, "MAX_SPLIT_PIECES", 3)
     parent = uid()
@@ -1862,10 +1863,21 @@ async def test_cut_pieces_leave_room_for_another_split(
     for _ in range(2):
         await _push_piece(client, headers, parent, uid())
     await verify_session.execute(
-        update(Recording).where(Recording.split_from_id == parent).values(state="ready")
+        update(Recording).where(Recording.split_from_id == parent).values(state=finished_state)
     )
     await verify_session.commit()
     assert await _push_piece(client, headers, parent, uid()) == "applied"
+
+
+async def test_a_failed_parent_holds_a_bounded_number_of_pieces(
+    client, premium_headers, verify_session, monkeypatch
+) -> None:
+    monkeypatch.setattr(rules, "MAX_SPLIT_PIECES", 3)
+    parent = uid()
+    headers = await premium_headers("user_a")
+    await _ready_parent(client, headers, verify_session, parent, state="failed", error="bad")
+    reasons = [await _push_piece(client, headers, parent, uid()) for _ in range(3)]
+    assert reasons == ["applied", "applied", SPLIT_FULL]
 
 
 async def test_deleting_a_failed_piece_lets_the_sweep_queue_the_parent_split_job(

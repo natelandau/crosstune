@@ -54,9 +54,9 @@ public final class AccountSession {
         case unuploadedRecordings
         /// A scan's image exists only on this device.
         case unuploadedScans
-        /// The only unsent work is recordings and scans the plan has no room for. Signing out with
-        /// ``AccountSession/signOut(deleting:)`` and these leftovers deletes them.
-        case onlyPlanLeftovers(PlanLeftovers)
+        /// The only unsent work is recordings and scans that cannot reach the account. Signing out with
+        /// ``AccountSession/signOut(deleting:)`` and these files deletes them.
+        case onlyUnsendableFiles(UnsendableFiles)
         /// Deleting the account failed before the API confirmed it, so nothing changed.
         case deleteFailed
         /// No answer from the API says whether the delete went through.
@@ -85,8 +85,8 @@ public final class AccountSession {
             case .unuploadedRecordings: Self.unuploadedRecordingsMessage
             case .unuploadedScans: Self.unuploadedScansMessage
             // Sign-out asks about these itself. Any other caller, such as Cancel sign-in, refuses.
-            case .onlyPlanLeftovers(let leftovers):
-                leftovers.recordings > 0 ? Self.unuploadedRecordingsMessage : Self.unuploadedScansMessage
+            case .onlyUnsendableFiles(let unsendableFiles):
+                unsendableFiles.recordings > 0 ? Self.unuploadedRecordingsMessage : Self.unuploadedScansMessage
             case .deleteFailed: Self.deleteFailedMessage
             case .deleteUnconfirmed: Self.deleteUnconfirmedMessage
             case .appleNotConfirmed: Self.appleNotConfirmedMessage
@@ -723,13 +723,13 @@ public final class AccountSession {
     /// since it would go with the catalog, and while the device catalog's copy into the account has
     /// not settled.
     ///
-    /// When the only unsent work is recordings and scans the plan has no room for, it throws
-    /// ``LeaveError/onlyPlanLeftovers(_:)`` so the person can be asked. A call that passes those
-    /// same leftovers deletes them with the catalog.
+    /// When the only unsent work is recordings and scans that cannot reach the account, it throws
+    /// ``LeaveError/onlyUnsendableFiles(_:)`` so the person can be asked. A call that passes those
+    /// same files deletes them with the catalog.
     ///
     /// A second call for the same session, as from another window, ends as the first does. One for
     /// someone who signed in before the first call is done waits for it, then signs them out.
-    public func signOut(deleting leftovers: PlanLeftovers? = nil) async throws {
+    public func signOut(deleting unsendableFiles: UnsendableFiles? = nil) async throws {
         let userID = try confirmedUserID()
         while let running = signingOut {
             if running.userID == userID, !running.hasEndedSession { return try await running.task.value }
@@ -740,13 +740,15 @@ public final class AccountSession {
         }
         // Before the task starts, so a sign-in reported first still takes the person over.
         let person = holdLeavingPerson(of: userID)
-        let task = Task { try await signOut(userID, person: person, deleting: leftovers) }
+        let task = Task { try await signOut(userID, person: person, deleting: unsendableFiles) }
         signingOut = (userID, false, task)
         try await task.value
     }
 
     /// Call with `person`, that of `userID`, held.
-    private func signOut(_ userID: String, person: LeavingPerson, deleting leftovers: PlanLeftovers?) async throws {
+    private func signOut(_ userID: String, person: LeavingPerson, deleting unsendableFiles: UnsendableFiles?)
+        async throws
+    {
         defer {
             stopLeavingPerson(person)
             signingOut = nil
@@ -760,7 +762,7 @@ public final class AccountSession {
             var endsPerson = false
             try await Self.leave(
                 userID: userID, store: store, root: storeRoot, sync: sync, analytics: analytics,
-                diagnostics: diagnostics, leftovers: leftovers,
+                diagnostics: diagnostics, unsendableFiles: unsendableFiles,
                 settle: { await self.settleBeforeLeaving?() },
                 refuseUnsettledCopy: { try await self.refuseUnsettledDeviceCopy(into: userID) },
                 removeExports: services.removeExports,
@@ -1100,13 +1102,13 @@ public final class AccountSession {
     /// `isAccountDeleted` says whether a deletion of the same account may have closed the store. A
     /// check that fails then still keeps the folder, but is no failure to report.
     ///
-    /// `leftovers` are the plan leftovers the person agreed to lose, nil when none was asked about.
+    /// `unsendableFiles` are the files the person agreed to lose, nil when none was asked about.
     /// `refuseUnsettledCopy` throws while a copy of the device catalog into the account still sends
     /// or uploads what it gave the account: deleting the account's catalog would send those rows a
     /// second time when the copy continues. It runs once, after sync stops, since it can report.
     static func leave(
         userID: String, store: CrosstuneStore?, root: URL, sync: (any LeavingSync)?, analytics: AnalyticsClient,
-        diagnostics: DiagnosticsClient = .noop, leftovers: PlanLeftovers? = nil, settle: () async -> Void = {},
+        diagnostics: DiagnosticsClient = .noop, unsendableFiles: UnsendableFiles? = nil, settle: () async -> Void = {},
         refuseUnsettledCopy: () async throws -> Void = {},
         removeExports: () -> Void = ExportWorkFolder.removeLeftovers,
         userLeft: (String) -> Void = { _ in }, hasSignedInAgain: () -> Bool = { false },
@@ -1116,13 +1118,13 @@ public final class AccountSession {
         await settle()
         if let store {
             await sync?.sync()
-            try await refuseUnsent(in: store, allowing: leftovers)
+            try await refuseUnsent(in: store, allowing: unsendableFiles)
         }
         // Stopped, no trigger can start a sync against the folder being deleted.
         await sync?.stop()
         do {
             if let store {
-                try await refuseUnsent(in: store, allowing: leftovers)
+                try await refuseUnsent(in: store, allowing: unsendableFiles)
                 try await refuseUnsettledCopy()
             }
             try await endSession()
@@ -1142,7 +1144,7 @@ public final class AccountSession {
         var keepsFolder = false
         if let store {
             do {
-                keepsFolder = try await !store.lockWritesUnlessUnsent(allowing: leftovers)
+                keepsFolder = try await !store.lockWritesUnlessUnsent(allowing: unsendableFiles)
             } catch {
                 keepsFolder = true
                 if !isAccountDeleted() { diagnostics.report(FolderCheckFailure(error), area: .account) }
@@ -1167,16 +1169,17 @@ public final class AccountSession {
 
     /// Throws the ``LeaveError`` for the first kind of work still only on this device.
     ///
-    /// - Parameter leftovers: Plan leftovers the person agreed to lose. Others, such as a
+    /// - Parameter unsendableFiles: Unsendable files the person agreed to lose. Others, such as a
     ///   recording held since the ask, throw so the person is asked again.
-    private static func refuseUnsent(in store: CrosstuneStore, allowing leftovers: PlanLeftovers? = nil)
+    private static func refuseUnsent(in store: CrosstuneStore, allowing unsendableFiles: UnsendableFiles? = nil)
         async throws
     {
         switch try await store.unsentWork() {
         case .recordings: throw LeaveError.unuploadedRecordings
         case .scans: throw LeaveError.unuploadedScans
         case .edits: throw LeaveError.unsyncedChanges
-        case .onlyPlanLeftovers(let found): if found != leftovers { throw LeaveError.onlyPlanLeftovers(found) }
+        case .onlyUnsendableFiles(let found):
+            if found != unsendableFiles { throw LeaveError.onlyUnsendableFiles(found) }
         case nil: return
         }
     }
