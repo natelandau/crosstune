@@ -1,9 +1,10 @@
-import { render, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import Dexie from 'dexie'
 import { StrictMode, useEffect, useState } from 'react'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { DbProvider, useDb } from './DbProvider'
 import type { CrosstuneDb } from './schema'
-import { deleteDatabase } from './schema'
+import { databaseName, deleteDatabase } from './schema'
 
 function Probe() {
   const db = useDb()
@@ -62,5 +63,31 @@ describe('DbProvider', () => {
       </StrictMode>,
     )
     await waitFor(() => expect(getByTestId('probe')).toHaveTextContent('ok:0'))
+  })
+})
+
+describe('DbProvider with a newer database', () => {
+  it('shows its fallback instead of the app and keeps the rows', async () => {
+    const userId = testUser()
+    const newer = new Dexie(databaseName(userId))
+    newer.version(27).stores({ tunes: 'id', meta: 'key' })
+    await newer.table('tunes').put({ id: 't1' })
+    newer.close()
+
+    render(
+      <DbProvider userId={userId} whenNewer={<p>newer database</p>}>
+        <Probe />
+      </DbProvider>,
+    )
+
+    expect(await screen.findByText('newer database')).toBeTruthy()
+    expect(screen.queryByTestId('probe')).toBeNull()
+    const survivor = new Dexie(databaseName(userId))
+    try {
+      await survivor.open()
+      expect(await survivor.table('tunes').count()).toBe(1)
+    } finally {
+      survivor.close()
+    }
   })
 })

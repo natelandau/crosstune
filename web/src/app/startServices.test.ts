@@ -7,11 +7,13 @@ const init = vi.fn()
 const startAnalytics = vi.fn()
 const startInstallOffer = vi.fn()
 const sweepExportStaging = vi.fn(async () => {})
+const checkKeptAccountsAtLaunch = vi.fn(async () => {})
 vi.mock('virtual:pwa-register', () => ({ registerSW }))
 vi.mock('@sentry/react', () => ({ init, breadcrumbsIntegration: vi.fn() }))
 vi.mock('../usage/client', () => ({ startAnalytics }))
 vi.mock('../platform/installOffer', () => ({ startInstallOffer }))
 vi.mock('../features/settings/export/staging', () => ({ sweepExportStaging }))
+vi.mock('../features/account/keptAccounts', () => ({ checkKeptAccountsAtLaunch }))
 
 beforeEach(() => {
   registerSW.mockReset()
@@ -19,19 +21,21 @@ beforeEach(() => {
   startAnalytics.mockReset()
   startInstallOffer.mockReset()
   sweepExportStaging.mockReset()
+  checkKeptAccountsAtLaunch.mockReset()
 })
 
 afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('registers the service worker at once, listens for the install prompt, clears staged exports from closed pages, and starts error reporting when a DSN is set', async () => {
+it('registers the service worker at once, listens for the install prompt, clears staged exports from closed pages, checks kept accounts, and starts error reporting when a DSN is set', async () => {
   vi.stubEnv('VITE_SENTRY_DSN', 'https://key@o1.ingest.sentry.io/1')
   const { startServices } = await import('./startServices')
   startServices()
   expect(registerSW).toHaveBeenCalledWith({ immediate: true })
   expect(startInstallOffer).toHaveBeenCalledOnce()
   expect(sweepExportStaging).toHaveBeenCalledOnce()
+  expect(checkKeptAccountsAtLaunch).toHaveBeenCalledOnce()
   expect(init).toHaveBeenCalledOnce()
 })
 

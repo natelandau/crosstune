@@ -8,20 +8,16 @@ import { addUploadedFile, deleteRecording, setFileState } from '../../commands/r
 import { createTune, deleteTune } from '../../commands/tunes'
 import { deleteMarkedDatabase, markedForDeletion } from '../../db/deletion'
 import { addLocalOnlyRows } from '../../db/meta'
+import { readLocalAudio } from '../../db/recordings'
 import { enqueue } from '../../db/outbox'
 import { databaseName, openDatabase, type CrosstuneDb } from '../../db/schema'
 import { readSearchQuery, writeSearchQuery } from '../../ui/searchSession'
-import { serverRecording, serverTune } from '../../test/fakeApi'
+import { createFakeApi, serverRecording, serverTune } from '../../test/fakeApi'
 import { fakeEngine } from '../../test/providers'
 import { applyPullPage, applyPushResults } from '../../sync/apply'
+import { createUploadReports, uploadPass } from '../../sync/transfers'
 import { playEventRow, recordingRow, scanViewRow } from '../../test/rows'
-import {
-  forgetLocalData,
-  signOutAndForget,
-  UNSYNCED_CHANGES_ERROR,
-  UNSYNCED_SCANS_ERROR,
-  UNSYNCED_RECORDINGS_ERROR,
-} from './signOut'
+import { deleteConfirmedData, signOutAndForget } from './signOut'
 
 vi.mock('../../db/deletion', { spy: true })
 
@@ -72,25 +68,126 @@ describe('signOutAndForget', () => {
     expect(readSearchQuery('recordings')).toBe('')
   })
 
-  it('refuses while edits are still queued so the deletion cannot take them', async () => {
+  const audio = () => new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })
+  const NO_TUNE = { tuneId: null, label: null, durationMs: null }
+  const addTune = async (db: CrosstuneDb) =>
+    (await createTune(db, { title: 'X' }, { status: 'known' })).tuneId
+  /** A server row newer than any delete made now. */
+  const newerThanNow = () => new Date(Date.now() + 60_000).toISOString()
+
+  /** A recording whose row reached the server and whose audio did not: the plan blocked it. */
+  const addUnuploadedRecording = async (db: CrosstuneDb) => {
+    const id = await addUploadedFile(db, audio(), NO_TUNE)
+    await setFileState(db, id, 'blocked_quota')
+    await db.outbox.clear()
+    await db.recordings.update(id, { server_seq: 1 })
+    return id
+  }
+
+  it.each<[string, (db: CrosstuneDb) => Promise<unknown>]>([
+    ['a queued edit', addTune],
+    ['an unuploaded recording', addUnuploadedRecording],
+    [
+      'a recording held for the free plan',
+      async (db) => {
+        const row = recordingRow('rec-1', { server_seq: 0 })
+        await db.recordings.put(row)
+        await enqueue(db, {
+          table: 'recordings',
+          row_id: 'rec-1',
+          op: 'upsert',
+          updated_at: row.updated_at,
+          data: {},
+        })
+        await addLocalOnlyRows(db, ['rec-1'])
+      },
+    ],
+    [
+      'an unuploaded scan',
+      async (db) => {
+        await addScans(db, await addTune(db), [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
+        await db.outbox.clear()
+      },
+    ],
+    [
+      'a scan image whose tune delete the server refused',
+      async (db) => {
+        const tuneId = await addTune(db)
+        await addScans(db, tuneId, [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
+        await db.outbox.clear()
+        await db.scans.toCollection().modify({ server_seq: 1 })
+        await deleteTune(db, tuneId, { deleteRecordings: false })
+        // The scan comes back only with the next pull.
+        await applyPushResults(db, await db.outbox.toArray(), [
+          {
+            table: 'tunes',
+            id: tuneId,
+            status: 'stale',
+            row: serverTune({ id: tuneId, updated_at: newerThanNow(), server_seq: 8 }),
+          },
+        ])
+      },
+    ],
+    [
+      'recording audio whose delete the server refused',
+      async (db) => {
+        const id = await addUploadedFile(db, audio(), NO_TUNE)
+        await db.outbox.clear()
+        await db.recordings.update(id, { server_seq: 1 })
+        await deleteRecording(db, id)
+        await applyPushResults(db, await db.outbox.toArray(), [
+          {
+            table: 'recordings',
+            id,
+            status: 'stale',
+            row: serverRecording({ id, updated_at: newerThanNow(), server_seq: 8 }),
+          },
+        ])
+      },
+    ],
+  ])('signs out and keeps the database while it holds %s', async (_case, addUnsent) => {
     const { userId, db } = freshUser()
-    await createTune(db, { title: 'X' }, { status: 'known' })
-    const stop = vi.fn()
+    await addUnsent(db)
     const signOut = vi.fn(async () => {})
-    await expect(
-      signOutAndForget({
-        db,
-        userId,
-        engine: fakeEngine({ stop }),
-        signOut,
-        analytics: noopAnalytics,
-      }),
-    ).rejects.toThrow(UNSYNCED_CHANGES_ERROR)
-    expect(stop).not.toHaveBeenCalled()
-    expect(signOut).not.toHaveBeenCalled()
-    expect(await db.tunes.count()).toBe(1)
-    expect(rememberedUser()).toBe(userId)
-    await db.delete()
+    await signOutAndForget({ db, userId, engine: fakeEngine(), signOut, analytics: noopAnalytics })
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(await Dexie.exists(databaseName(userId))).toBe(true)
+    expect(rememberedUser()).toBeNull()
+    expect(markedForDeletion()).toEqual([])
+  })
+
+  it('keeps an unuploaded recording for the next sign-in, past a tombstone pulled then', async () => {
+    const { userId, db } = freshUser()
+    const id = await addUnuploadedRecording(db)
+    // Another tab of this user holds the database open through the sign-out.
+    const otherTab = openDatabase(userId)
+    await otherTab.open()
+    onTestFinished(() => otherTab.close())
+    await signOutAndForget({
+      db,
+      userId,
+      engine: fakeEngine(),
+      signOut: async () => {},
+      analytics: noopAnalytics,
+    })
+
+    const next = openDatabase(userId)
+    onTestFinished(() => next.close())
+    const deletedAt = newerThanNow()
+    await applyPullPage(
+      next,
+      [
+        {
+          table: 'recordings',
+          row: serverRecording({ id, deleted_at: deletedAt, updated_at: deletedAt, server_seq: 9 }),
+        },
+      ],
+      9,
+    )
+    await uploadPass(next, createFakeApi().api, createUploadReports(noopAnalytics))
+    expect((await next.recordings.get(id))?.deleted_at).toBeNull()
+    const file = await next.recording_files.get(id)
+    expect(await (await readLocalAudio(next, file))?.text()).toBe('abc')
   })
 
   it('sign-out ignores event rows when counting unsent changes', async () => {
@@ -100,138 +197,6 @@ describe('signOutAndForget', () => {
     const signOut = vi.fn(async () => {})
     await signOutAndForget({ db, userId, engine: fakeEngine(), signOut, analytics: noopAnalytics })
     expect(signOut).toHaveBeenCalled()
-    expect(await Dexie.exists(databaseName(userId))).toBe(false)
-  })
-
-  it('still refuses a real edit queued beside an event', async () => {
-    const { userId, db } = freshUser()
-    await recordEvent(db, 'play_events', playEventRow('play-1'))
-    await createTune(db, { title: 'X' }, { status: 'known' })
-    const signOut = vi.fn(async () => {})
-    await expect(
-      signOutAndForget({ db, userId, engine: fakeEngine(), signOut, analytics: noopAnalytics }),
-    ).rejects.toThrow(UNSYNCED_CHANGES_ERROR)
-    expect(signOut).not.toHaveBeenCalled()
-    await db.delete()
-  })
-
-  it('refuses while a recording has not uploaded so the deletion cannot take it', async () => {
-    const { userId, db } = freshUser()
-    const id = await addUploadedFile(db, new File(['abc'], 'jam.m4a', { type: 'audio/mp4' }), {
-      tuneId: null,
-      label: null,
-      durationMs: null,
-    })
-    await setFileState(db, id, 'blocked_quota')
-    await db.outbox.clear()
-    const stop = vi.fn()
-    const signOut = vi.fn(async () => {})
-    await expect(
-      signOutAndForget({
-        db,
-        userId,
-        engine: fakeEngine({ stop }),
-        signOut,
-        analytics: noopAnalytics,
-      }),
-    ).rejects.toThrow(UNSYNCED_RECORDINGS_ERROR)
-    expect(stop).not.toHaveBeenCalled()
-    expect(signOut).not.toHaveBeenCalled()
-    expect(await Dexie.exists(databaseName(userId))).toBe(true)
-    expect(await db.recording_files.count()).toBe(1)
-    await db.delete()
-  })
-
-  /** A recording refused for the free limit, with no file here, such as one added from a link. */
-  const holdRecording = async (db: CrosstuneDb) => {
-    const row = recordingRow('rec-1', { server_seq: 0 })
-    const updated_at = row.updated_at
-    await db.recordings.put(row)
-    await enqueue(db, { table: 'recordings', row_id: 'rec-1', op: 'upsert', updated_at, data: {} })
-    await enqueue(db, {
-      table: 'recording_loops',
-      row_id: 'loop-1',
-      op: 'upsert',
-      updated_at,
-      data: { recording_id: 'rec-1' },
-    })
-    await addLocalOnlyRows(db, ['rec-1'])
-  }
-  const addTune = async (db: CrosstuneDb) =>
-    (await createTune(db, { title: 'X' }, { status: 'known' })).tuneId
-
-  it.each([
-    ['recordings, when every edit waits for a held one', UNSYNCED_RECORDINGS_ERROR, holdRecording],
-    [
-      'edits, when one does not wait for a held recording',
-      UNSYNCED_CHANGES_ERROR,
-      async (db: CrosstuneDb) => {
-        await holdRecording(db)
-        await addTune(db)
-      },
-    ],
-    [
-      'recordings before edits',
-      UNSYNCED_RECORDINGS_ERROR,
-      async (db: CrosstuneDb) => {
-        await addTune(db)
-        await addUploadedFile(db, new File(['abc'], 'jam.m4a', { type: 'audio/mp4' }), {
-          tuneId: null,
-          label: null,
-          durationMs: null,
-        })
-      },
-    ],
-    [
-      'scans before edits',
-      UNSYNCED_SCANS_ERROR,
-      async (db: CrosstuneDb) => {
-        await addScans(db, await addTune(db), [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
-      },
-    ],
-  ])('a refused sign-out names %s', async (_case, error, queue) => {
-    const { userId, db } = freshUser()
-    await queue(db)
-    const signOut = vi.fn(async () => {})
-    await expect(
-      signOutAndForget({ db, userId, engine: fakeEngine(), signOut, analytics: noopAnalytics }),
-    ).rejects.toThrow(error)
-    expect(signOut).not.toHaveBeenCalled()
-    await db.delete()
-  })
-
-  it('refuses sign-out while a captured scan is not uploaded', async () => {
-    const { userId, db } = freshUser()
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-    const [scanId] = await addScans(db, tuneId, [
-      { blob: new Blob(['jpeg']), width: 10, height: 20 },
-    ])
-    await db.outbox.clear()
-    const stop = vi.fn()
-    const signOut = vi.fn(async () => {})
-    await expect(
-      signOutAndForget({
-        db,
-        userId,
-        engine: fakeEngine({ stop }),
-        signOut,
-        analytics: noopAnalytics,
-      }),
-    ).rejects.toThrow(UNSYNCED_SCANS_ERROR)
-    expect(stop).not.toHaveBeenCalled()
-    expect(signOut).not.toHaveBeenCalled()
-    expect(await db.scan_files.count()).toBe(1)
-
-    // Once uploaded, the file is only a cache of what the server holds.
-    await db.scan_files.update(scanId!, { origin: 'downloaded' })
-    await signOutAndForget({
-      db,
-      userId,
-      engine: fakeEngine({ stop }),
-      signOut,
-      analytics: noopAnalytics,
-    })
-    expect(signOut).toHaveBeenCalledOnce()
     expect(await Dexie.exists(databaseName(userId))).toBe(false)
   })
 
@@ -284,67 +249,6 @@ describe('signOutAndForget', () => {
     })
     expect(signOut).toHaveBeenCalledOnce()
     expect(await Dexie.exists(databaseName(userId))).toBe(false)
-  })
-
-  /** A server row newer than any delete made now. */
-  const newerThanNow = () => new Date(Date.now() + 60_000).toISOString()
-
-  it.each([
-    {
-      kept: 'a scan image whose tune delete the server refused',
-      error: UNSYNCED_SCANS_ERROR,
-      refuseDelete: async (db: CrosstuneDb) => {
-        const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
-        await addScans(db, tuneId, [{ blob: new Blob(['jpeg']), width: 10, height: 20 }])
-        await db.outbox.clear()
-        await db.scans.toCollection().modify({ server_seq: 1 })
-        await deleteTune(db, tuneId, { deleteRecordings: false })
-        // The scan comes back only with the next pull.
-        await applyPushResults(db, await db.outbox.toArray(), [
-          {
-            table: 'tunes',
-            id: tuneId,
-            status: 'stale',
-            row: serverTune({ id: tuneId, updated_at: newerThanNow(), server_seq: 8 }),
-          },
-        ])
-      },
-    },
-    {
-      kept: 'recording audio whose delete the server refused',
-      error: UNSYNCED_RECORDINGS_ERROR,
-      refuseDelete: async (db: CrosstuneDb) => {
-        const file = new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })
-        const id = await addUploadedFile(db, file, { tuneId: null, label: null, durationMs: null })
-        await db.outbox.clear()
-        await db.recordings.update(id, { server_seq: 1 })
-        await deleteRecording(db, id)
-        await applyPushResults(db, await db.outbox.toArray(), [
-          {
-            table: 'recordings',
-            id,
-            status: 'stale',
-            row: serverRecording({ id, updated_at: newerThanNow(), server_seq: 8 }),
-          },
-        ])
-      },
-    },
-  ])('refuses sign-out while it keeps $kept', async ({ error, refuseDelete }) => {
-    const { userId, db } = freshUser()
-    await refuseDelete(db)
-    const signOut = vi.fn(async () => {})
-    await expect(
-      signOutAndForget({
-        db,
-        userId,
-        engine: fakeEngine({}),
-        signOut,
-        analytics: noopAnalytics,
-      }),
-    ).rejects.toThrow(error)
-    expect(signOut).not.toHaveBeenCalled()
-    expect(await Dexie.exists(databaseName(userId))).toBe(true)
-    await db.delete()
   })
 
   it('signs out past the unsent image of a scan deleted elsewhere and again here', async () => {
@@ -416,11 +320,11 @@ describe('signOutAndForget', () => {
   })
 })
 
-describe('forgetLocalData', () => {
+describe('deleteConfirmedData', () => {
   it('deletes the staged export files with the database', async () => {
     const { userId, db } = freshUser()
     const clearStaging = vi.fn(async () => {})
-    await forgetLocalData({ db, userId, analytics: noopAnalytics, clearStaging })
+    await deleteConfirmedData({ db, userId, analytics: noopAnalytics, clearStaging })
     expect(clearStaging).toHaveBeenCalledOnce()
     expect(await Dexie.exists(databaseName(userId))).toBe(false)
   })
@@ -430,7 +334,7 @@ describe('forgetLocalData', () => {
     vi.mocked(deleteMarkedDatabase).mockRejectedValueOnce(new Error('blocked'))
     const clearStaging = vi.fn(async () => {})
     await expect(
-      forgetLocalData({ db, userId, analytics: noopAnalytics, clearStaging }),
+      deleteConfirmedData({ db, userId, analytics: noopAnalytics, clearStaging }),
     ).rejects.toThrow('blocked')
     expect(clearStaging).toHaveBeenCalledOnce()
   })
@@ -441,7 +345,7 @@ describe('forgetLocalData', () => {
       throw new DOMException('busy', 'NoModificationAllowedError')
     })
     await expect(
-      forgetLocalData({ db, userId, analytics: noopAnalytics, clearStaging }),
+      deleteConfirmedData({ db, userId, analytics: noopAnalytics, clearStaging }),
     ).resolves.toBeUndefined()
     expect(rememberedUser()).toBeNull()
   })

@@ -1,10 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMeta, addLocalOnlyRows, META_LOCAL_ONLY_ROWS } from '../db/meta'
 import { pendingFor } from '../db/outbox'
 import { sortScans } from '../db/scans'
 import type { CrosstuneDb } from '../db/schema'
+import type * as StorageModule from '../platform/storage'
+import { askToKeepStorage } from '../platform/storage'
 import { openTestDb } from '../test/db'
 import { addScans, deleteScan, moveScan, ScanLimitError } from './scans'
+
+vi.mock('../platform/storage', async (importOriginal) => ({
+  ...(await importOriginal<typeof StorageModule>()),
+  askToKeepStorage: vi.fn(async () => true),
+}))
 
 let db: CrosstuneDb
 
@@ -39,6 +46,12 @@ describe('scan commands', () => {
     const file = await db.scan_files.get(first[0]!)
     expect(file).toMatchObject({ origin: 'captured', error: null, upload_attempts: 0 })
     expect(await pendingFor(db, 'scans', first[0]!)).toMatchObject({ op: 'upsert' })
+  })
+
+  it('asks the browser to keep storage once scans are saved', async () => {
+    vi.mocked(askToKeepStorage).mockClear()
+    await addScans(db, TUNE, scans(2))
+    expect(askToKeepStorage).toHaveBeenCalledTimes(1)
   })
 
   it('refuses a 21st live scan and writes nothing', async () => {

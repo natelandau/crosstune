@@ -150,6 +150,9 @@ export function createFakeApi() {
     async region() {
       return { country: null, consent_required: null }
     },
+    async accountStatus() {
+      return { deleted: false }
+    },
     async me() {
       return {
         id: 'server-user',

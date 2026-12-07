@@ -5,13 +5,14 @@ import { APP_VERSION } from '../version'
 import { startAnalytics, type AnalyticsClient } from '../usage/client'
 import { startErrorReporting } from '../errorReporting'
 import { startInstallOffer } from '../platform/installOffer'
+import { checkKeptAccountsAtLaunch } from '../features/account/keptAccounts'
 import { sweepExportStaging } from '../features/settings/export/staging'
 
 /**
  * Starts what runs beside the app for the life of the page: error reporting, analytics, the
  * service worker, and the install prompt listener. Also frees the files that exports in closed
- * pages staged on disk. Returns the analytics client for the app to
- * provide.
+ * pages staged on disk, and asks whether the accounts whose data this browser kept were deleted.
+ * Returns the analytics client for the app to provide.
  */
 export function startServices(): AnalyticsClient {
   startErrorReporting()
@@ -28,5 +29,6 @@ export function startServices(): AnalyticsClient {
   registerSW({ immediate: true })
   startInstallOffer()
   void sweepExportStaging()
+  void checkKeptAccountsAtLaunch()
   return analytics
 }

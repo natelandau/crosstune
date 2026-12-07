@@ -126,8 +126,10 @@ required field, and that edit is lost. A shape change goes out in stages:
 - Roll forward, never back, past:
   - An API release that accepts a new shape. The API would refuse pushes
     from App Store builds that send it, and those edits are lost.
-  - A release that changed a local database. Every device deletes it and
-    pulls again, and loses unsent edits and unuploaded files.
+  - A release that changed a local database. Every device refuses to
+    open it until it updates.
+- A web rollback across a local database change leaves the web app asking
+  to reload until a roll-forward.
 - A rollback across a migration fails the pre-deploy command. Roll
   forward, or downgrade the schema first.
 

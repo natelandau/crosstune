@@ -45,7 +45,8 @@ function count(n: number, one: string, many: string): string {
 const countTunes = (n: number) => count(n, 'tune', 'tunes')
 /** A count of recordings: `7 recordings`, as the Most recorded detail and a Played with row show it. */
 export const countRecordings = (n: number) => count(n, 'recording', 'recordings')
-const countScans = (n: number) => count(n, 'scan', 'scans')
+/** A count of scans: `3 scans`. */
+export const countScans = (n: number) => count(n, 'scan', 'scans')
 
 /** What separates the parts of a stats line. */
 export const SUMMARY_SEPARATOR = ' · '

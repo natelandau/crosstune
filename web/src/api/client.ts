@@ -223,6 +223,9 @@ export function createApiClient(options: ApiClientOptions): SyncApi {
     async region() {
       return unwrap(client.GET(REGION_PATH))
     },
+    async accountStatus() {
+      return unwrap(client.POST('/v1/account-status'))
+    },
     async deleteAccount({ appleAuthorizationCode } = {}) {
       return unwrapEmpty(
         appleAuthorizationCode

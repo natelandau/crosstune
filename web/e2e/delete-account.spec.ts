@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { ACCOUNT_DELETED } from '../src/auth/session'
+import { WELCOME_REASON } from '../src/auth/links'
 import {
   CONFIRM_LABEL,
   DELETE_ACCOUNT,
@@ -15,7 +15,7 @@ import {
   unique,
 } from './helpers'
 
-test('deletes the account and lands on sign-in with the notice', async ({ page }) => {
+test('deletes the account and lands on sign-in', async ({ page }) => {
   const { id, emailAddress } = await createThrowawayUser()
   try {
     await signInAs(page, emailAddress, { newAccount: true })
@@ -33,7 +33,7 @@ test('deletes the account and lands on sign-in with the notice', async ({ page }
       .fill(DELETE_CONFIRMATION_TEXT)
     await sheet.getByRole('button', { name: DELETE_ACCOUNT }).click()
 
-    await expect(page.getByText(ACCOUNT_DELETED)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(WELCOME_REASON)).toBeVisible({ timeout: 30_000 })
   } finally {
     await removeClerkUser(id)
   }

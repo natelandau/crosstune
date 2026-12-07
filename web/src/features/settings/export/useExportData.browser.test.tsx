@@ -142,7 +142,7 @@ describe('useExportData', () => {
     act(() => void result.current.run())
     await expect.poll(() => result.current.closing).toBe(true)
     const { fetchMissing } = vi.mocked(createExport).mock.calls[0]![2]
-    await expect(fetchMissing('scan', 'p1')).resolves.toBe(fetched)
+    await expect(fetchMissing?.('scan', 'p1')).resolves.toBe(fetched)
     expect(fetchFile).toHaveBeenCalledExactlyOnceWith('scan', 'p1')
   })
 

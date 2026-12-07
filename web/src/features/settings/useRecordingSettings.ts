@@ -8,7 +8,6 @@ import { setAudioQuality, settingsId } from '../../commands/settings'
 import { useDb } from '../../db/DbProvider'
 import { getDownloadsHeldForSpace, getKeepOffline, setKeepOffline } from '../../db/meta'
 import { DEFAULT_AUDIO_QUALITY, storedAudioQuality } from '../../db/recordings'
-import { persistStorage } from '../../platform/storage'
 import { useSyncEngine } from '../../sync/SyncProvider'
 import { useAction } from '../../ui/useAction'
 import { usePendingWrite } from '../../ui/usePendingWrite'
@@ -58,8 +57,6 @@ export function useRecordingSettings(): RecordingSettings {
       await setKeepOffline(db, on)
       if (on) {
         void engine.transfer()
-        // Asked only once there is something worth protecting from storage eviction.
-        persistStorage()
       }
     },
   )

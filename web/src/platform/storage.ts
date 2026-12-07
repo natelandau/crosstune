@@ -1,7 +1,4 @@
-/** Ask the browser to keep this origin's storage out of eviction. A refusal is silent: nothing the app can do about it. */
-export function persistStorage(): void {
-  void navigator.storage?.persist?.().catch(() => {})
-}
+import { runsStandalone } from './installOffer'
 
 /** Bytes this origin can still store, or null when the browser does not say. */
 export async function storageHeadroom(): Promise<number | null> {
@@ -231,4 +228,66 @@ export function onOtherTabWrite(keys: readonly string[], onWrite: () => void): (
   }
   window.addEventListener('storage', listener)
   return () => window.removeEventListener('storage', listener)
+}
+
+const PERSIST_DECLINED_KEY = 'crosstune.persistDeclined'
+// Installing the app is a new choice for the person, so the installed app keeps its own refusal
+// and asks once even after a refusal in a browser tab.
+const PERSIST_DECLINED_INSTALLED_KEY = 'crosstune.persistDeclinedInstalled'
+const askListeners = new Set<() => void>()
+let declinedThisPageLoad = false
+
+/**
+ * Whether the browser asks the person before it keeps storage. Firefox shows a prompt; every
+ * other browser decides alone, from how the person uses the site. Firefox on iOS is WebKit and
+ * does not say Firefox/.
+ */
+function promptsToKeepStorage(): boolean {
+  return /\bFirefox\//.test(navigator.userAgent)
+}
+
+/**
+ * Ask the browser to keep this origin's storage out of eviction, once a recording or import is
+ * saved and there is something to protect. Never call it at page load: Firefox prompts the
+ * person. A Firefox refusal is the person's, so it is saved and that context, a browser tab or
+ * the installed app, is never asked again. Any other browser refuses without asking anyone and
+ * may agree later, so it is asked again on a save in a later page load, at most once per load.
+ * Returns whether the browser keeps the storage.
+ */
+export async function askToKeepStorage(): Promise<boolean> {
+  const prompts = promptsToKeepStorage()
+  const declinedKey = runsStandalone() ? PERSIST_DECLINED_INSTALLED_KEY : PERSIST_DECLINED_KEY
+  if (prompts ? readStored(declinedKey) !== null : declinedThisPageLoad) return false
+  let kept: boolean
+  try {
+    kept = (await navigator.storage?.persist?.()) ?? false
+  } catch (caught) {
+    console.warn('storage: could not ask the browser to keep storage, expected an answer', caught)
+    return false
+  }
+  if (!kept) {
+    if (prompts) writeStored(declinedKey, '1')
+    else declinedThisPageLoad = true
+  }
+  for (const listener of askListeners) listener()
+  return kept
+}
+
+/** Hears each answer the browser gives to `askToKeepStorage`. Returns the unsubscribe. */
+export function onStorageAsked(listener: () => void): () => void {
+  askListeners.add(listener)
+  return () => void askListeners.delete(listener)
+}
+
+/** Whether the browser keeps this origin's storage, or null where it does not say. */
+export async function storageIsKept(): Promise<boolean | null> {
+  try {
+    return (await navigator.storage?.persisted?.()) ?? null
+  } catch (caught) {
+    console.warn(
+      'storage: could not read whether the browser keeps storage, expected an answer',
+      caught,
+    )
+    return null
+  }
 }

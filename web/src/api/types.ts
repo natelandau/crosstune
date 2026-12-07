@@ -48,6 +48,7 @@ export type PeaksUrl = Schemas['PeaksUrl']
 export type UploadSlotRequest = Schemas['UploadSlotRequest']
 export type ScanUploadSlotRequest = Schemas['ScanUploadSlotRequest']
 export type RegionResponse = Schemas['RegionResponse']
+export type AccountStatus = Schemas['AccountStatus']
 
 export type SnapshotQuery = {
   lat: number
@@ -75,6 +76,9 @@ export interface SyncApi {
   /** A signed map image URL for a point, with a circle when `accuracy_m` is set. */
   placeSnapshot(query: SnapshotQuery): Promise<SnapshotResponse>
   me(): Promise<MeResponse>
+  /** Whether the server deleted the account the token names. Accepts an expired token, so a
+   * signed-out device can ask about the kept data it holds. */
+  accountStatus(): Promise<AccountStatus>
   /** Which privacy rules apply to the caller. Needs no session, so it works before sign-in. */
   region(): Promise<RegionResponse>
   /** With an Apple code from the web's Apple popup, the API also revokes Sign in with Apple. */

@@ -209,7 +209,8 @@ export function rowControl(
 export function retryKind(view: RecordingView): 'upload' | 'transcode' | null {
   const { recording, file } = view
   const attempts = file?.upload_attempts ?? 0
-  // A refused upload, or one the loop keeps failing to send, is stuck until the musician acts.
+  // A refused upload waits for the musician. One the loop keeps failing to send still retries on
+  // its backoff, and Retry lets the musician try again now.
   const uploadStuck =
     file?.local_state === 'failed_upload' || (file?.local_state === 'captured' && attempts > 0)
   if (uploadStuck) return 'upload'

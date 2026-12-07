@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
@@ -10,10 +11,12 @@ import { usePlanOrUnknown } from '../../billing/usePlan'
 import { renderWithProviders } from '../../test/render'
 import { APP_STORE_SUBSCRIPTIONS_URL, MANAGE_APP_STORE } from '../plan/planCopy'
 import { DeleteAccountSheet } from './pages/DeleteAccountSheet'
-import { entitlementRow } from '../../test/rows'
+import { entitlementRow, recordingFile, recordingRow } from '../../test/rows'
+import { exportItemsLabel } from '../account/keptDataCopy'
 import type * as AppleSignInModule from './appleSignIn'
 import type { AppleIDAuth } from './appleSignIn'
 import type { TrackWork } from '../../ui/useWorking'
+import { SOMETHING_WENT_WRONG } from '../../ui/useAction'
 import {
   APPLE_CONFIRM_LINE,
   APPLE_SUBSCRIPTION_LINE,
@@ -28,6 +31,8 @@ const clerk = vi.hoisted(() => ({
   signOut: vi.fn(async () => {}),
   user: null as { externalAccounts: { provider: string }[] } | null,
 }))
+
+vi.mock('@sentry/react', { spy: true })
 
 vi.mock('@clerk/react', () => ({
   useAuth: () => ({ signOut: clerk.signOut }),
@@ -132,6 +137,45 @@ describe('useDeleteAccount', () => {
       </Providers>,
     )
     await expect.element(page.getByRole('dialog')).toHaveTextContent(APPLE_CONFIRM_LINE)
+  })
+})
+
+describe('the delete sheet lists what is on this device', () => {
+  it('names each recording whose audio is here, with Export, which calls no network', async () => {
+    await db.recordings.bulkPut([
+      recordingRow('r-here', { label: 'Reel practice' }),
+      recordingRow('r-away', { label: 'Only on the server' }),
+    ])
+    await db.recording_files.put(
+      recordingFile('r-here', { blob: new Blob([new Uint8Array([1])]), local_state: 'uploaded' }),
+    )
+    const network = vi.spyOn(globalThis, 'fetch')
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const Providers = dataProviders({ db })
+    renderWithProviders(
+      <Providers>
+        <DeleteAccountSheet open onClosed={() => {}} />
+      </Providers>,
+    )
+    const sheet = page.getByRole('dialog')
+    await expect.element(sheet.getByText('Reel practice')).toBeVisible()
+    expect(sheet.getByText('Only on the server').query()).toBeNull()
+    await sheet.getByRole('button', { name: exportItemsLabel(1) }).click()
+    await expect.poll(() => download.mock.calls.length).toBe(1)
+    expect(network).not.toHaveBeenCalled()
+  })
+
+  it('reports a list that cannot be read and says so, rather than list nothing', async () => {
+    const failure = new Error('recording_files could not be read')
+    vi.spyOn(db.recording_files, 'toArray').mockRejectedValue(failure)
+    const Providers = dataProviders({ db })
+    renderWithProviders(
+      <Providers>
+        <DeleteAccountSheet open onClosed={() => {}} />
+      </Providers>,
+    )
+    await expect.element(page.getByRole('alert')).toHaveTextContent(SOMETHING_WENT_WRONG)
+    expect(Sentry.captureException).toHaveBeenCalledWith(failure)
   })
 })
 

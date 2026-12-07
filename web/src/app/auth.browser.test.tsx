@@ -2,7 +2,7 @@ import { act, renderHook, screen } from '@testing-library/react'
 import type { CSSProperties } from 'react'
 import Dexie from 'dexie'
 import { page } from 'vitest/browser'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useAuthSession } from '../auth/AuthContext'
 import {
   SIGN_IN_PATH,
@@ -12,21 +12,29 @@ import {
   WHY_ACCOUNT_LINK,
 } from '../auth/links'
 import {
-  ACCOUNT_DELETED,
-  clearAccountDeletedNotice,
+  accountDeletedHere,
+  clearAccountDeletedHere,
   clearLocalSignOut,
-  hasAccountDeletedNotice,
-  markAccountDeleted,
+  markAccountDeletedHere,
   markSignedOutLocally,
   rememberedUser,
   rememberUser,
 } from '../auth/session'
 import { markedForDeletion, markForDeletion } from '../db/deletion'
-import { databaseName } from '../db/schema'
+import { readSessionToken, saveAccountDeletedAt } from '../db/meta'
+import { databaseName, openDatabase } from '../db/schema'
 import { createUserDb } from '../test/db'
+import { CLOSE, DELETE } from '../ui/confirmCopy'
 import { readSearchQuery, writeSearchQuery } from '../ui/searchSession'
 import { CLERK_LOAD_GRACE_MS, useAuthGate, type GateClock } from '../auth/useAuthGate'
 import { renderWithProviders } from '../test/render'
+import {
+  ACCOUNT_DELETED_TITLE,
+  DELETE_EVERYTHING_FROM_DEVICE,
+  DELETED_ACCOUNT_NOTICE,
+  KEPT_WORK_NOTICE,
+  REVIEW,
+} from '../features/account/keptDataCopy'
 import { AuthGate } from './AuthGate'
 
 const clerk = vi.hoisted(() => ({
@@ -125,7 +133,7 @@ beforeEach(() => {
 afterEach(() => {
   // The mark lives in module memory as well as storage, so the setup's storage reset misses it.
   clearLocalSignOut()
-  clearAccountDeletedNotice()
+  clearAccountDeletedHere()
   history.replaceState(null, '', START_URL)
   vi.restoreAllMocks()
 })
@@ -259,15 +267,43 @@ describe('useAuthGate', () => {
   })
 
   it('hands out one token getter that follows the Clerk state', async () => {
-    clerk.userId = 'user_1'
+    const userId = await createUserDb()
+    clerk.userId = userId
     clerk.token = 'live'
     const { result, rerender } = renderHook(() => useAuthGate(fakeClock().clock))
     const getToken = result.current.getToken
     await expect(getToken()).resolves.toBe('live')
+    // The token is saved in the background; the database delete must wait for that write.
+    const db = openDatabase(userId)
+    onTestFinished(() => db.close())
+    await expect.poll(() => readSessionToken(db)).toBe('live')
     clerk.userId = null
     rerender()
     expect(result.current.getToken).toBe(getToken)
     await expect(getToken()).resolves.toBeNull()
+  })
+
+  it('keeps the database when the session ends through Clerk', async () => {
+    const userId = await createUserDb()
+    clerk.userId = userId
+    const { rerender } = renderHook(() => useAuthGate(fakeClock().clock))
+    clerk.userId = null
+    rerender()
+    expect(rememberedUser()).toBeNull()
+    expect(await Dexie.exists(databaseName(userId))).toBe(true)
+  })
+
+  it('saves every token Clerk hands out in the signed-in user database', async () => {
+    const userId = await createUserDb()
+    clerk.userId = userId
+    const { result } = renderHook(() => useAuthGate(fakeClock().clock))
+    const db = openDatabase(userId)
+    onTestFinished(() => db.close())
+    for (const token of ['first', 'second']) {
+      clerk.token = token
+      await expect(result.current.getToken()).resolves.toBe(token)
+      await expect.poll(() => readSessionToken(db)).toBe(token)
+    }
   })
 })
 
@@ -359,14 +395,13 @@ describe('AuthGate', () => {
     const signOut = vi.fn(async () => {})
     clerk.signOut = signOut
     clerk.userId = 'user_gone'
-    markAccountDeleted()
     markSignedOutLocally('user_gone')
     renderWithProviders(
       <AuthGate>
         <p>signed in</p>
       </AuthGate>,
     )
-    await expect.element(page.getByText(ACCOUNT_DELETED)).toBeVisible()
+    await expect.element(page.getByText(WELCOME_REASON)).toBeVisible()
     await expect.poll(() => signOut.mock.calls.length).toBe(1)
     expect(screen.queryByText('signed in')).toBeNull()
     expect(screen.queryByText('Clerk sign-in form')).toBeNull()
@@ -384,28 +419,98 @@ describe('AuthGate', () => {
     await expect.element(page.getByText('signed in')).not.toBeInTheDocument()
   })
 
-  it('keeps the account-deleted notice across remounts until someone signs in', async () => {
-    markAccountDeleted()
+  it('shows the account-deleted screen in place of sign-in across reloads until Delete', async () => {
+    const userId = `user_${crypto.randomUUID()}`
+    onTestFinished(() => Dexie.delete(databaseName(userId)))
+    const db = openDatabase(userId)
+    await saveAccountDeletedAt(db, new Date('2026-12-01T00:00:00Z'))
+    db.close()
+    markAccountDeletedHere(userId)
     const gate = (
       <AuthGate>
         <p>signed in</p>
       </AuthGate>
     )
     const first = renderWithProviders(gate)
-    await expect
-      .element(page.getByRole('status').filter({ hasText: ACCOUNT_DELETED }))
-      .toBeVisible()
+    await expect.element(page.getByRole('heading', { name: ACCOUNT_DELETED_TITLE })).toBeVisible()
+    expect(screen.queryByText('Clerk sign-in form')).toBeNull()
     first.unmount()
-    // A reload lands on the sign-in screen again, and the notice with it.
-    const second = renderWithProviders(gate)
-    await expect
-      .element(page.getByRole('status').filter({ hasText: ACCOUNT_DELETED }))
-      .toBeVisible()
-    second.unmount()
-    clerk.userId = 'user_next'
+    // A reload lands on the screen again.
     renderWithProviders(gate)
+    await page.getByRole('button', { name: DELETE_EVERYTHING_FROM_DEVICE }).click()
+    await page.getByRole('button', { name: DELETE, exact: true }).click()
+    await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
+    expect(accountDeletedHere()).toBeNull()
+    expect(await Dexie.exists(databaseName(userId))).toBe(false)
+  })
+
+  it('closes the account-deleted screen to sign-in, keeping the database', async () => {
+    const userId = `user_${crypto.randomUUID()}`
+    onTestFinished(() => Dexie.delete(databaseName(userId)))
+    const db = openDatabase(userId)
+    await saveAccountDeletedAt(db, new Date('2026-12-01T00:00:00Z'))
+    db.close()
+    markAccountDeletedHere(userId)
+    renderWithProviders(
+      <AuthGate>
+        <p>signed in</p>
+      </AuthGate>,
+    )
+    await page.getByRole('button', { name: CLOSE }).click()
+    await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
+    expect(await Dexie.exists(databaseName(userId))).toBe(true)
+    expect(accountDeletedHere()).toBe(userId)
+  })
+
+  it("hides a deleted account's screen after another user signs in and out", async () => {
+    const userId = `user_${crypto.randomUUID()}`
+    onTestFinished(() => Dexie.delete(databaseName(userId)))
+    const db = openDatabase(userId)
+    await saveAccountDeletedAt(db, new Date('2026-12-01T00:00:00Z'))
+    db.close()
+    markAccountDeletedHere(userId)
+    clerk.userId = 'user_other'
+    const gate = (
+      <AuthGate>
+        <p>signed in</p>
+      </AuthGate>
+    )
+    const signedIn = renderWithProviders(gate)
     await expect.element(page.getByText('signed in')).toBeVisible()
-    expect(hasAccountDeletedNotice()).toBe(false)
+    signedIn.unmount()
+    clerk.userId = null
+    // A reload after the other user signs out.
+    renderWithProviders(gate)
+    await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
+    expect(page.getByRole('heading', { name: ACCOUNT_DELETED_TITLE }).query()).toBeNull()
+  })
+
+  it("never shows another account's kept-data notice inside the app", async () => {
+    const userId = `user_${crypto.randomUUID()}`
+    onTestFinished(() => Dexie.delete(databaseName(userId)))
+    const db = openDatabase(userId)
+    await saveAccountDeletedAt(db, new Date('2026-12-01T00:00:00Z'))
+    db.close()
+    clerk.userId = 'user_other'
+    renderWithProviders(
+      <AuthGate>
+        <p>signed in</p>
+      </AuthGate>,
+    )
+    await expect.element(page.getByText('signed in')).toBeVisible()
+    expect(page.getByText(DELETED_ACCOUNT_NOTICE).query()).toBeNull()
+    expect(page.getByText(KEPT_WORK_NOTICE).query()).toBeNull()
+    expect(page.getByRole('button', { name: REVIEW }).query()).toBeNull()
+  })
+
+  it('shows sign-in when the database the mark names is gone', async () => {
+    markAccountDeletedHere(`user_${crypto.randomUUID()}`)
+    renderWithProviders(
+      <AuthGate>
+        <p>signed in</p>
+      </AuthGate>,
+    )
+    await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
   })
 
   it.each([SIGN_UP_PATH, `${SIGN_UP_PATH}/`])(
@@ -511,22 +616,6 @@ describe('the sign-in layout', () => {
     await expect
       .poll(() => Math.max(...lines().map((line) => Math.abs(centerX(line) - columnCenter()))))
       .toBeLessThanOrEqual(2)
-  })
-
-  it('sets the account-deleted notice between the mark and the form', async () => {
-    markAccountDeleted()
-    const { mark, form } = await renderAt(1200)
-    const notice = page.getByRole('status').filter({ hasText: ACCOUNT_DELETED })
-    await expect.element(notice).toBeVisible()
-    await expect
-      .poll(() => {
-        const box = notice.element().getBoundingClientRect()
-        return (
-          box.top >= mark.getBoundingClientRect().bottom &&
-          box.bottom <= form.getBoundingClientRect().top
-        )
-      })
-      .toBe(true)
   })
 
   it.each([

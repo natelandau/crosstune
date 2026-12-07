@@ -3,6 +3,7 @@ import { moveBeside } from '../domain/order'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalScan } from '../db/types'
 import { deleteCascading } from './cascade'
+import { askToKeepStorage } from '../platform/storage'
 import { newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 /** The most live scans one tune can hold; the API refuses more. */
@@ -37,7 +38,7 @@ export async function addScans(
   scans: NewScan[],
 ): Promise<string[]> {
   const at = now()
-  return scansTx(db, async () => {
+  const ids = await scansTx(db, async () => {
     const live = await liveScans(db, tuneId)
     if (live.length + scans.length > MAX_SCANS) throw new ScanLimitError()
     const start = nextPosition(live)
@@ -69,6 +70,8 @@ export async function addScans(
     }
     return ids
   })
+  void askToKeepStorage()
+  return ids
 }
 
 async function writePositions(db: CrosstuneDb, ordered: readonly LocalScan[]): Promise<void> {

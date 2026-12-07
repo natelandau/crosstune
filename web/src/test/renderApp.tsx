@@ -1,6 +1,6 @@
 import { render, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { expect, onTestFinished } from 'vitest'
+import { expect, onTestFinished, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import type { Store } from '../billing/store'
 import type { CrosstuneDb } from '../db/schema'
@@ -61,6 +61,8 @@ export async function renderApp({
   await page.viewport(frame.width, frame.height)
   onTestFinished(() => page.viewport(PHONE.width, PHONE.height))
   stampAxes({ density })
+  // A browser that keeps storage shows no storage warning, which would push every screen down.
+  vi.spyOn(navigator.storage, 'persisted').mockResolvedValue(true)
   const router = createAppRouter({ initialEntries: [path] })
   const result = render(
     wrap(

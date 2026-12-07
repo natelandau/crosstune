@@ -1,8 +1,12 @@
 import { useUser } from '@clerk/react'
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AuthProvider } from '../auth/AuthContext'
-import { useAuthGate } from '../auth/useAuthGate'
+import { accountDeletedHere, subscribeAccountDeletedHere } from '../auth/session'
+import { AccountDeletedScreen } from '../features/account/AccountDeletedScreen'
+import { useAuthGate, type AuthGateResult } from '../auth/useAuthGate'
 import { SIGN_UP_PATH } from '../auth/links'
+import { AppMotion } from '../theme/motion'
+import { ConfirmProvider } from '../ui/Confirm'
 import { SignIn } from './SignIn'
 import { SignUp } from './SignUp'
 import { Splash } from './Splash'
@@ -15,6 +19,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // Held as a number so a fresh Date for the same moment keeps the session unchanged.
   const createdAtMs = user?.createdAt?.getTime() ?? null
   const offline = state === 'offline'
+  const deletedHere = useSyncExternalStore(subscribeAccountDeletedHere, accountDeletedHere)
+  // Closing keeps everything and the mark, so the sign-in screen can lead back to it; only a
+  // reload opens it here again.
+  const [closedFor, setClosedFor] = useState<string | null>(null)
   // Held across renders, so the app under it re-renders only when the session changes.
   const session = useMemo(
     () =>
@@ -31,6 +39,42 @@ export function AuthGate({ children }: { children: ReactNode }) {
   )
   if ((state === 'signedIn' || offline) && session) {
     return <AuthProvider value={session}>{children}</AuthProvider>
+  }
+  // The signed-in app brings its own providers; the screens before it ask before deleting too.
+  return (
+    <AppMotion>
+      <ConfirmProvider>
+        <SignedOutScreen
+          state={state}
+          deletedHere={closedFor === deletedHere ? null : deletedHere}
+          staleSession={staleSession}
+          onCloseDeleted={() => setClosedFor(deletedHere)}
+        />
+      </ConfirmProvider>
+    </AppMotion>
+  )
+}
+
+function SignedOutScreen({
+  state,
+  deletedHere,
+  staleSession,
+  onCloseDeleted,
+}: {
+  state: AuthGateResult['state']
+  deletedHere: string | null
+  staleSession: boolean
+  onCloseDeleted: () => void
+}) {
+  if (state === 'signIn' && deletedHere) {
+    return (
+      <AccountDeletedScreen
+        key={deletedHere}
+        userId={deletedHere}
+        showTitles
+        onClose={onCloseDeleted}
+      />
+    )
   }
   if (state === 'signIn') {
     // Clerk's footer links leave by a full page load, so the address read here stays current.

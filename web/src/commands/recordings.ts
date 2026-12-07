@@ -17,7 +17,7 @@ import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
 import type { Undo } from './bulk'
 import { holdsSplitAudio, waitsForCut } from '../domain/recordingLimits'
-import { isQuotaError } from '../platform/storage'
+import { askToKeepStorage, isQuotaError } from '../platform/storage'
 import { localIsoDate, localIsoTime } from '../text/localDate'
 import {
   LINK_NOT_FOUND,
@@ -295,6 +295,7 @@ export async function addUploadedFile(
       recordedAt: null,
     })
   })
+  void askToKeepStorage()
   return id
 }
 
