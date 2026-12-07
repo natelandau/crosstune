@@ -1,3 +1,47 @@
+## v1.9.0 (2026-12-07)
+
+### Feat
+
+- keep recordings until the person deletes them (#414)
+- **widgets**: simplify the recording and tune rows (#413)
+- use title case for buttons, menus, and titles (#412)
+- move tune editing into the action buttons on touch (#409)
+- **web**: add the first-run walkthrough and tips (#408)
+- **apple**: bring the first-run walkthrough to the mac (#407)
+- **apple**: add an iOS first-run walkthrough and tips (#406)
+- **stats**: redesign the stats page (#405)
+- **apple**: use the app without an account (#398)
+- **apple**: look up links and name places on the device (#397)
+- **plan**: replace the trial with a free plan (#395)
+- **api**: move error reporting to Sentry SDK 3 (#392)
+- link client and API errors in Sentry (#388)
+- **sync**: keep tune recordings and restore revived tunes (#370)
+- **apple**: finish recording uploads in the background
+
+### Fix
+
+- close pre-release gaps in logs, splits, and sign-out (#411)
+- **search**: wait briefly for TIDAL instead of failing (#403)
+- **billing**: refuse withdrawal when nothing was charged (#402)
+- **sync**: keep a newer split of a recording deleted twice (#396)
+- **sync**: keep a removed tune out of the library
+- **sync**: keep recordings of tunes deleted before syncing (#389)
+- **sync**: keep the later of two recording splits (#383)
+- **sync**: make offline edits converge on every device (#369)
+- **sync**: cap client timestamps that run past server time
+- **web**: retry only the confirm when an upload landed
+- **sync**: align web and Apple holds and stops
+- **billing**: skip trial instants for paid plans on Apple
+
+### Refactor
+
+- **analytics**: name analytics values by intent (#404)
+- **api**: split the mono decision from its reader
+
+### Perf
+
+- **api**: gzip large responses (#368)
+
 ## v1.8.1 (2026-11-26)
 
 ### Fix
