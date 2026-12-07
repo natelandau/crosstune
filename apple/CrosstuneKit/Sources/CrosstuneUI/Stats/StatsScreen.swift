@@ -209,8 +209,7 @@ struct StatsDocument: View {
         VStack(alignment: .leading, spacing: PageStyle.sectionGap) {
             if headsItself {
                 Text(StatsCopy.title)
-                    .font(PageStyle.pageTitle)
-                    .tracking(PageStyle.pageTitleTracking)
+                    .pageTitleFont()
                     .accessibilityAddTraits(.isHeader)
             }
             if let periodStats = model.periodStats, let periodStatsID = model.periodStatsID {

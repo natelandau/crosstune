@@ -38,9 +38,10 @@ struct ScanHeaderControls: View {
         HStack(spacing: spacing(4)) {
             if layout.showsEdit {
                 #if os(macOS)
-                    // A glyph like the Notes heading's pencil, so a page has one edit idiom.
+                    // The other headings' edit glyph, so a page has one edit idiom.
                     let name = editing ? ScanCopy.doneEditingScans : ScanCopy.editScans
-                    Button(name, systemImage: editing ? "checkmark" : "pencil") { editing.toggle() }
+                    let glyph = editing ? "checkmark" : EditGlyph.systemImage
+                    Button(name, systemImage: glyph) { editing.toggle() }
                         .labelStyle(.iconOnly)
                         .help(name)
                 #else

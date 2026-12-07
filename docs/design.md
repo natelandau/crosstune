@@ -231,8 +231,6 @@ Decide any case the rules below do not name.
 ## Pages
 
 - An empty section says it is empty and offers a way to add to it.
-- The buttons under a page's title are things to do with the tune, list,
-  or recording, such as Play. Editing is never one of them.
 - Every page of one kind shows the same fields in the same order, so
   nothing moves from one tune to the next.
 

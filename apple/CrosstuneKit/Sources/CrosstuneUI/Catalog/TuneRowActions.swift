@@ -9,7 +9,6 @@ public enum TuneRowActions {
     public static let archive = "Archive"
     public static let unarchive = "Unarchive"
     public static let select = "Select"
-    public static let editSystemImage = "square.and.pencil"
     public static let scans = ScanCopy.scans
     public static let scansSystemImage = "music.quarternote.3"
 

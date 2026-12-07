@@ -9,7 +9,8 @@ package enum PageStyle {
         package static let sectionHeading = MacStyle.sectionHeading
         /// The space above a group's heading in a list of recordings.
         package static let groupHeadingTop: CGFloat = 8
-        package static let pageTitle = MacStyle.pageTitle
+        /// Read only through `pageTitleFont()`, which shrinks it in a compact width.
+        fileprivate static let pageTitle = MacStyle.pageTitle
         package static let pageTitleTracking = MacStyle.pageTitleTracking
         package static let sectionGap = MacStyle.sectionGap
         package static let headingGap = MacStyle.headingGap
@@ -59,7 +60,8 @@ package enum PageStyle {
         package static let secondary = Font.subheadline
         package static let sectionHeading = Font.title3.weight(.semibold)
         package static let groupHeadingTop: CGFloat = 0
-        package static let pageTitle = Font.largeTitle.bold()
+        /// Read only through `pageTitleFont()`, which shrinks it in a compact width.
+        fileprivate static let pageTitle = Font.largeTitle.bold()
         package static let pageTitleTracking: CGFloat = 0
         package static let sectionGap: CGFloat = 28
         package static let headingGap: CGFloat = 8
@@ -124,5 +126,33 @@ package enum PageStyle {
     /// enough that their hit areas, reaching to ``minTarget``, meet without overlapping.
     package static func tokenLineGap(_ base: CGFloat) -> CGFloat {
         max(base, minTarget - smallControlHeight)
+    }
+}
+
+extension View {
+    /// The page title's font and tracking. Use it for every title that heads a page, so they
+    /// all share one size.
+    package func pageTitleFont() -> some View {
+        modifier(PageTitleFont())
+    }
+}
+
+/// The page title, a size smaller in a compact width, where the large title wraps most tune
+/// and list names beside a page's other header content.
+private struct PageTitleFont: ViewModifier {
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    func body(content: Content) -> some View {
+        content.font(font).tracking(PageStyle.pageTitleTracking)
+    }
+
+    private var font: Font {
+        #if os(iOS)
+            sizeClass == .compact ? Font.title.bold() : PageStyle.pageTitle
+        #else
+            PageStyle.pageTitle
+        #endif
     }
 }
