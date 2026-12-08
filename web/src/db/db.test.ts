@@ -1612,6 +1612,24 @@ describe('meta', () => {
   })
 })
 
+describe('transaction errors', () => {
+  it('keep their Dexie type and carry the stack of the code that started the transaction', async () => {
+    async function waitPastCommit() {
+      await db.transaction('rw', db.meta, async (tx) => {
+        // Waiting on anything but a database request lets the transaction commit first.
+        await new Promise((resolve) => tx.idbtrans.addEventListener('complete', resolve))
+      })
+    }
+    const error = await waitPastCommit().then(
+      () => null,
+      (rejection: unknown) => rejection,
+    )
+    expect(error).toBeInstanceOf(Dexie.PrematureCommitError)
+    // The first frame, after the name and message, is the caller's.
+    expect((error as Error).stack?.split('\n')[1]).toContain('waitPastCommit')
+  })
+})
+
 describe('table helpers', () => {
   it('rowsTable resolves the right table for a name', async () => {
     const list: LocalList = {

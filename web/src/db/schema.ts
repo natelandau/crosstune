@@ -127,6 +127,51 @@ const ISOLATE_KEYS = {
   isolate_high_hz: 16000,
 } as const
 
+/**
+ * Give a Dexie error the stack of the code that started its transaction, so an error report
+ * names that code. Dexie builds most of its errors with no stack, and one raised after a
+ * transaction ends would show only Dexie's own frames. Returns a copy of the error with the same
+ * type, since callers check it: a failed open rejects every waiting transaction with one error
+ * object, and each caller's report must show its own stack.
+ */
+function withCallerStack(error: unknown, calledFrom: Error): unknown {
+  if (!(error instanceof Dexie.DexieError) || error.stack || !calledFrom.stack) return error
+  // V8 starts a stack with a header line, "Error" or "Error: "; WebKit and Gecko list only
+  // frames. The first frame is the transaction() wrapper, which would head every report.
+  const frames = calledFrom.stack
+    .replace(/^Error(: )?\n/, '')
+    .split('\n')
+    .slice(1)
+    .join('\n')
+  const copy = Object.assign(Object.create(Object.getPrototypeOf(error) as object) as object, error)
+  Object.defineProperty(copy, 'stack', {
+    value: `${error.name}: ${error.message}\n${frames}`,
+    configurable: true,
+    writable: true,
+  })
+  return copy
+}
+
+/**
+ * Make every `db.transaction()` call reject with `withCallerStack`'s error. A table call made
+ * outside one, and a live query, start their own transaction inside Dexie, so their errors still
+ * have no stack.
+ */
+function addCallerStacksToTransactionErrors(db: Dexie): void {
+  const startTransaction = db.transaction as (this: Dexie, ...args: unknown[]) => Promise<unknown>
+  // Called with its own `this`, not bound to `db`, so Dexie's `db.vip` proxy keeps its access to
+  // a database that is still opening.
+  function transaction(this: Dexie, ...args: unknown[]): Promise<unknown> {
+    // Created now, while the code that starts the transaction is still on the stack.
+    const calledFrom = new Error()
+    return startTransaction.apply(this, args).catch((error: unknown) => {
+      throw withCallerStack(error, calledFrom)
+    })
+  }
+  // An own property, since Dexie's overloads of transaction() cannot be overridden one by one.
+  Object.assign(db, { transaction })
+}
+
 export class CrosstuneDb extends Dexie {
   // EntityTable<T, K> makes the key property K optional on insert, Dexie's convention for
   // autoincrement keys. These tables use app-supplied ids, so Table<T, string> keeps inserts
@@ -161,6 +206,7 @@ export class CrosstuneDb extends Dexie {
 
   constructor(name: string) {
     super(name)
+    addCallerStacksToTransactionErrors(this)
     // Only keys used in where() clauses are indexed. Null is not indexable, so an index on
     // deleted_at holds only tombstones, and archived_at is filtered in memory.
     this.version(5)
