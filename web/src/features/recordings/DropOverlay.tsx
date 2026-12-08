@@ -24,7 +24,7 @@ export function DropOverlay({ shown }: { shown: boolean }) {
     const barElement = pane?.bar.current
     const measure = () => {
       if (!anchor.current || !box.current) return
-      // A phone root bar pins with a negative top, which hides that much of it.
+      // The bar pins at its own top, so the area it covers ends at its bottom edge.
       const bar = barElement
         ? barElement.offsetHeight + (parseFloat(getComputedStyle(barElement).top) || 0)
         : 0

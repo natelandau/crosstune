@@ -50,7 +50,7 @@ async function scrollList(top: number) {
   await delivered
 }
 
-it('puts the title, the buttons, then the account button in one row on each phone root', async () => {
+it('puts the buttons and the account button in a row over the title on each phone root', async () => {
   const { router } = await renderApp({
     path: '/catalog',
     db: openTestDb(),
@@ -69,6 +69,9 @@ it('puts the title, the buttons, then the account button in one row on each phon
     expect(controls.at(-1)?.getAttribute('aria-label') ?? controls.at(-1)?.textContent).toBe(
       ACCOUNT_BUTTON,
     )
+    const row = rootBar()!.querySelector('[data-root-row]')!.getBoundingClientRect()
+    const heading = rootBar()!.querySelector('h1')!.getBoundingClientRect()
+    expect(heading.top).toBeGreaterThanOrEqual(row.bottom)
     expect(main.element().querySelector('[data-pane-bar]')).toBeNull()
     expect(main.element().querySelector('[data-column-title]')).toBeNull()
   }
@@ -124,7 +127,11 @@ it('keeps the sync badge beside the small title once collapsed', async () => {
   await expect.element(badge).toHaveTextContent(OFFLINE)
   await scrollList(600)
   await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'true')
-  const title = rootBar()!.querySelector('h1')!
+  const row = rootBar()!.querySelector<HTMLElement>('[data-root-row]')!
+  await expect.poll(() => row.contains(badge.element())).toBe(true)
+  const title = [...row.querySelectorAll('span')].find(
+    (span) => span.textContent === CATALOG.label,
+  )!
   const gap = () =>
     badge.element().getBoundingClientRect().left - title.getBoundingClientRect().right
   await expect.poll(gap).toBeGreaterThanOrEqual(0)
@@ -181,7 +188,7 @@ it('replaces the row with the selection controls and keeps search', async () => 
   await expect.element(account()).toBeVisible()
 })
 
-it('truncates a long title before the controls at the large size on a 280px phone', async () => {
+it('keeps the title and every control inside a 280px phone at the large size', async () => {
   const html = document.documentElement
   html.dataset.textSize = 'large'
   onTestFinished(() => {
@@ -193,7 +200,7 @@ it('truncates a long title before the controls at the large size on a 280px phon
   const title = () => rootBar()!.querySelector<HTMLElement>('h1')!
   await expect.poll(rootBar).not.toBeNull()
   await expect.element(account()).toBeVisible()
-  await expect.poll(() => title().scrollWidth > title().clientWidth).toBe(true)
+  expect(title().getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
   const box = account().element().getBoundingClientRect()
   expect(box.left).toBeGreaterThanOrEqual(0)
   expect(box.right).toBeLessThanOrEqual(window.innerWidth)

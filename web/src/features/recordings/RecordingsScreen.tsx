@@ -51,7 +51,6 @@ import { sortCommand, useScreenCommand } from '../../app/screenCommands'
 import { useStampedDensity } from '../../platform/density'
 import { useFrame } from '../../platform/frame'
 import { RootBar } from '../../layout/RootBar'
-import { useCrowdedRootTitle } from '../../layout/useCrowdedRootTitle'
 import { MediaList, RecordingRow } from '../tune/MediaRow'
 import { tunePick } from '../tune/tunePick'
 import { IconButton } from '../../ui/IconButton'
@@ -146,20 +145,8 @@ export function RecordingsScreen() {
     sortCommand(RECORDING_SORT_OPTIONS, sort, screen.setSort),
     listShown && !selecting && ready && screen.listed > 0,
   )
-  // A narrow phone keeps the title whole by moving Filters into More.
   const filtersShown = phone && screen.showsFilters
-  const filtersInMore = useCrowdedRootTitle(titleRef, filtersShown && !selecting)
   const more: MenuEntry[] = [
-    ...(filtersInMore
-      ? [
-          {
-            id: 'filters',
-            label: filtersLabel(setCount),
-            icon: SlidersHorizontal,
-            onAction: () => setFiltersOpen(true),
-          },
-        ]
-      : []),
     { id: 'select', label: SELECT_RECORDINGS, icon: ListChecks, onAction: fromMore },
   ]
   const refuseAtLimit = useRecordingLimitGate()
@@ -219,7 +206,7 @@ export function RecordingsScreen() {
         actions={
           <>
             <IconButton icon={FileDown} label={IMPORT_AUDIO} onPress={audioPicker.open} />
-            {filtersShown && !filtersInMore && (
+            {filtersShown && (
               <FiltersBarButton count={setCount} onPress={() => setFiltersOpen(true)} />
             )}
             <Menu

@@ -68,7 +68,7 @@ function Cell({
 function fadeInBar(pane: Element | null) {
   // A phone root bar keeps its search under the row, so only the row swaps.
   const bar = pane?.querySelector(
-    ':scope > [data-pane-bar], :scope > [data-root-bar] > [data-root-row]',
+    ':scope > [data-pane-bar], :scope > [data-root-bar] [data-root-row]',
   )
   if (!bar) return
   // Its controls and title, never the bar's own background, which hides the rows scrolling under it.
