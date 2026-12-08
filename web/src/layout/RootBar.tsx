@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, type ReactNode, type Ref } from 'react'
 import { useFrame } from '../platform/frame'
 import { AccountButton } from './AccountButton'
-import { ColumnTitle } from './ColumnTitle'
+import { ColumnTitle, usePaneTitleLine } from './ColumnTitle'
 import { usePane, usePinnedBarClearance } from './pane'
 import { PaneBar } from './PaneBar'
 import { ScreenSyncBadge } from './SyncBadge'
@@ -14,7 +14,7 @@ interface RootBarProps {
   actions?: ReactNode
   /** The screen's search field, pinned under the row on the phone. */
   search?: ReactNode
-  /** Selection's controls, which take the place of the title row and the actions. */
+  /** Selection's controls, which replace the row of actions and hide the title line. */
   selection?: ReactNode
 }
 
@@ -49,32 +49,12 @@ export function RootBar({ title, titleRef, actions, search, selection }: RootBar
 function PhoneRootBar({ title, titleRef, actions, search, selection }: RootBarProps) {
   const pane = usePane()
   const bar = pane?.bar
-  const setTitleOut = pane?.setTitleOut
   const row = useRef<HTMLDivElement>(null)
   const titleLine = useRef<HTMLDivElement>(null)
-  const [collapsed, setCollapsed] = useState(false)
   const selecting = selection !== undefined
   usePinnedBarClearance(bar)
-
-  // The title line is the only place the title shows, so no other bar repeats it.
-  useLayoutEffect(() => {
-    if (!setTitleOut) return
-    setTitleOut(false)
-    return () => setTitleOut(null)
-  }, [setTitleOut])
-
-  // Read before paint as well as on scroll, so a pane that opens scrolled starts collapsed.
-  useLayoutEffect(() => {
-    const pinned = row.current
-    const line = titleLine.current
-    const root = pinned?.closest<HTMLElement>('[data-pane-scroller]')
-    if (!root || !pinned || !line) return
-    const update = () =>
-      setCollapsed(line.getBoundingClientRect().bottom <= pinned.getBoundingClientRect().bottom)
-    update()
-    root.addEventListener('scroll', update, { passive: true })
-    return () => root.removeEventListener('scroll', update)
-  }, [selecting])
+  usePaneTitleLine(titleLine, !selecting, row)
+  const collapsed = !selecting && pane?.titleOut === true
 
   // `contents`, so the row and the search field each pin against the whole scroll and the title
   // line between them scrolls under the row.

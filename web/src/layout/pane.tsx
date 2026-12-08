@@ -76,6 +76,12 @@ export function PaneScroller({
   )
 }
 
+/** How far down the pane `element`, a pinned part of its top bar, covers: its pinned top plus its height. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function pinnedBottom(element: HTMLElement): number {
+  return element.offsetHeight + (parseFloat(getComputedStyle(element).top) || 0)
+}
+
 /**
  * Holds the pane's top scroll padding at the bottom edge of `bar` while pinned, so a control
  * that takes focus never scrolls under the bar.
@@ -90,10 +96,7 @@ export function usePinnedBarClearance(
     const scroller = element?.closest<HTMLElement>('[data-pane-scroller]')
     if (!active || !element || !scroller) return
     const measure = () => {
-      // The bar's pinned top: negative hides that much of it above the pane, positive leaves room
-      // for a row pinned over it.
-      const top = parseFloat(getComputedStyle(element).top) || 0
-      scroller.style.setProperty('--pane-bar-clearance', `${element.offsetHeight + top}px`)
+      scroller.style.setProperty('--pane-bar-clearance', `${pinnedBottom(element)}px`)
     }
     measure()
     const observer = new ResizeObserver(measure)

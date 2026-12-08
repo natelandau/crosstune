@@ -158,15 +158,13 @@ export function CatalogScreen() {
 
   const phone = frame === 'phone'
   const [sheetOpen, setSheetOpen] = useState(false)
-  const filtersShown = phone && catalogFiltersShown(ready, counts, sheet.count)
-  const barFilters = filtersShown
-  const filtersButtonShown = phone ? barFilters : catalogFiltersShown(ready, counts, sheet.count)
+  const filtersShown = catalogFiltersShown(ready, counts, sheet.count)
   const filtersRef = useRef<HTMLButtonElement>(null)
 
   const tuneActionsTip = useTip('tune_actions', {
     ready: ready && tunes.length > 0 && !selecting,
   })
-  const archivedTip = useTip('archived_tunes', { ready: filtersButtonShown && !selecting })
+  const archivedTip = useTip('archived_tunes', { ready: filtersShown && !selecting })
   // The slide shows what a swipe does, so only a finger gets it.
   const revealsFirstRowActions = tuneActionsTip.show && tuneActionsTip.input === 'touch'
 
@@ -292,7 +290,7 @@ export function CatalogScreen() {
         actions={
           <>
             <IconButton icon={Plus} label={ADD_TUNE} onPress={addNewTune} />
-            {barFilters && (
+            {phone && filtersShown && (
               <AttentionRing
                 active={archivedTip.show}
                 repeats={FIRST_RUN_MOTION.filtersPulseRepeats}
