@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import optimizeLocales from '@react-aria/optimize-locales-plugin'
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
@@ -36,6 +37,31 @@ const allowedHosts = (env: Record<string, string>) =>
     .map((entry) => entry.trim())
     .filter(Boolean)
 
+// Only the production build sets the token (scripts/hosted-build.sh). Its source maps go to
+// Sentry and are deleted from the build, so the site never serves them. The environment check
+// keeps a token left in a developer's shell from uploading a local build under the release.
+const uploadsSourceMaps = (env: Record<string, string>) =>
+  Boolean(env.SENTRY_AUTH_TOKEN) && env.VITE_SENTRY_ENVIRONMENT === 'production'
+
+const sentrySourceMaps = (env: Record<string, string>) =>
+  uploadsSourceMaps(env)
+    ? [
+        sentryVitePlugin({
+          org: 'crosstune',
+          project: 'crosstune-web',
+          authToken: env.SENTRY_AUTH_TOKEN,
+          release: { name: pkg.version },
+          sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
+          telemetry: false,
+          // A failed upload logs a warning instead of failing the build, so Sentry never blocks
+          // a release.
+          errorHandler: (error) => {
+            console.warn(`Sentry source map upload failed: ${error.message}`)
+          },
+        }),
+      ]
+    : []
+
 export default defineConfig(({ mode }) => {
   // An empty prefix takes the process environment too, which is how a recipe hands the
   // end-to-end suite's API origin down to the preview server Playwright starts.
@@ -49,7 +75,11 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA(pwaOptions),
+      // Last, as Sentry requires, so it sees the final bundle.
+      ...sentrySourceMaps(env),
     ],
+    // Hidden: the bundle names no map, so a browser never asks for one.
+    build: { sourcemap: uploadsSourceMaps(env) ? 'hidden' : false },
     define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     // A dev server that drifted off 5173 would lose the Clerk origin and the Apple app's
     // storage origin, so a taken port is an error instead.

@@ -23,6 +23,13 @@ if [[ "$branch" == "production" ]]; then
   # Purchasing is optional: an empty value hides it instead of failing the build.
   export VITE_REVENUECAT_WEB_KEY="${REVENUECAT_WEB_KEY_PRODUCTION:-}"
   export VITE_STRIPE_PORTAL_URL="${STRIPE_PORTAL_URL_PRODUCTION:-}"
+  # Uploads the build's source maps to Sentry, so a production error shows source lines.
+  # Optional, so a missing token never blocks a release; its errors stay minified.
+  if [[ -n "${SENTRY_AUTH_TOKEN_WEB:-}" ]]; then
+    export SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN_WEB"
+  else
+    printf '%s\n' "SENTRY_AUTH_TOKEN_WEB is not set; source maps are not uploaded" >&2
+  fi
 else
   export VITE_CLERK_PUBLISHABLE_KEY="${CLERK_PUBLISHABLE_KEY_DEVELOPMENT:?CLERK_PUBLISHABLE_KEY_DEVELOPMENT is not set}"
   export VITE_SENTRY_ENVIRONMENT=development
