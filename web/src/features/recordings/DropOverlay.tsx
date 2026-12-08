@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useLayoutEffect, useRef } from 'react'
-import { usePane } from '../../layout/pane'
+import { pinnedBottom, usePane } from '../../layout/pane'
 import { DURATION, EASE } from '../../theme/motion'
 
 export const DROP_TO_IMPORT = 'Drop to import'
@@ -24,10 +24,7 @@ export function DropOverlay({ shown }: { shown: boolean }) {
     const barElement = pane?.bar.current
     const measure = () => {
       if (!anchor.current || !box.current) return
-      // A phone root bar pins with a negative top, which hides that much of it.
-      const bar = barElement
-        ? barElement.offsetHeight + (parseFloat(getComputedStyle(barElement).top) || 0)
-        : 0
+      const bar = barElement ? pinnedBottom(barElement) : 0
       const visible = scroller?.clientHeight ?? 0
       anchor.current.style.top = `${bar}px`
       box.current.style.height = `${Math.max(0, visible - bar - 16)}px`

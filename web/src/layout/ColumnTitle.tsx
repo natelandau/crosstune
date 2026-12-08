@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from 'react'
-import { usePane } from './pane'
+import { pinnedBottom, usePane } from './pane'
 import { ScreenSyncBadge } from './SyncBadge'
 
 /**
@@ -39,34 +39,64 @@ export function ColumnTitle({
 
 /**
  * Makes `line` the pane's title line: the pane bar hides its own small title while the line
- * shows, and shows it once the line has scrolled under the bar. Only an `active` line claims
- * the bar, so a page held off screen leaves it to the one on screen.
+ * shows, and shows it once the line has scrolled under `cover`, the pinned part of the bar it
+ * passes under, which is the whole bar unless given. Only an `active` line claims the bar, so a
+ * page held off screen leaves it to the one on screen.
  */
 // eslint-disable-next-line react-refresh/only-export-components
-export function usePaneTitleLine(line: RefObject<HTMLElement | null>, active = true) {
+export function usePaneTitleLine(
+  line: RefObject<HTMLElement | null>,
+  active = true,
+  cover?: RefObject<HTMLElement | null>,
+) {
   const pane = usePane()
   const scroller = pane?.scroller
-  const bar = pane?.bar
+  const bar = cover ?? pane?.bar
   const setTitleOut = active ? pane?.setTitleOut : undefined
 
-  // Claims the title before paint, so the bar never flashes it while this line shows it.
+  // Claims the title before paint, so the bar never flashes the wrong title, even in a pane that
+  // opens scrolled.
   useLayoutEffect(() => {
     if (!setTitleOut) return
-    setTitleOut(false)
+    const target = line.current
+    const root = scroller?.current
+    const covered = bar?.current ? pinnedBottom(bar.current) : 0
+    // Strictly above, as the observer counts a line touching the edge as still showing.
+    setTitleOut(
+      !!target &&
+        !!root &&
+        target.getBoundingClientRect().bottom < root.getBoundingClientRect().top + covered,
+    )
     return () => setTitleOut(null)
-  }, [setTitleOut])
+  }, [line, scroller, bar, setTitleOut])
 
   useEffect(() => {
     const target = line.current
     const root = scroller?.current
     if (!target || !root || !setTitleOut) return
+    const cover = bar?.current
     // The bar sticks over the top of the scroll, so the title is gone once it passes under it.
-    const barHeight = bar?.current?.offsetHeight ?? 0
-    const observer = new IntersectionObserver(
-      ([entry]) => setTitleOut(entry ? !entry.isIntersecting : false),
-      { root, rootMargin: `-${barHeight}px 0px 0px 0px` },
-    )
-    observer.observe(target)
-    return () => observer.disconnect()
+    let covered = -1
+    let observer: IntersectionObserver | undefined
+    // A margin is fixed at creation, so a bar that grows, as with a larger text size, needs a
+    // new observer.
+    const observe = () => {
+      const next = cover ? pinnedBottom(cover) : 0
+      if (next === covered) return
+      covered = next
+      observer?.disconnect()
+      observer = new IntersectionObserver(
+        ([entry]) => setTitleOut(entry ? !entry.isIntersecting : false),
+        { root, rootMargin: `-${covered}px 0px 0px 0px` },
+      )
+      observer.observe(target)
+    }
+    observe()
+    const sizes = new ResizeObserver(observe)
+    if (cover) sizes.observe(cover)
+    return () => {
+      sizes.disconnect()
+      observer?.disconnect()
+    }
   }, [line, scroller, bar, setTitleOut])
 }

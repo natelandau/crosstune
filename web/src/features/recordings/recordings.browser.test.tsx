@@ -501,7 +501,7 @@ it('outlines the column right under the pinned phone bar once the list has scrol
   await show(PHONE)
   await expect.element(row('Recording 29')).toBeInTheDocument()
   const scroller = document.querySelector<HTMLElement>('[data-column="list"]')!
-  const bar = document.querySelector<HTMLElement>('[data-root-bar]')!
+  const bar = document.querySelector<HTMLElement>('[data-root-search]')!
   const scrolled = new Promise((resolve) =>
     scroller.addEventListener('scroll', resolve, { once: true }),
   )
