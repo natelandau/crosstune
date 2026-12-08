@@ -135,7 +135,12 @@ developer: `CLAUDE.md`, Apple app.
   - Wait: `verify`.
   - Screenshot behind other windows:
     `peekaboo see --pid <pid> --no-elements --path <file>`.
-- Maestro: `--udid`, from `xcrun simctl list devices booted`.
+- Maestro: `--udid`, from `xcrun simctl list devices booted`, and
+  `--test-output-dir` set to a folder the check reads. Without it,
+  screenshots go to Maestro's folder in the home folder.
+- Before a tap near a Record button, read the accessibility tree and
+  tap by ID. Stop an unplanned recording at once. Make no recording the
+  plan does not call for, and never open or play an earlier recording.
 
 ## Review shots
 
