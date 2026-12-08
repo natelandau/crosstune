@@ -51,13 +51,10 @@ git push --follow-tags origin main
   squash merge never puts on `main`, and the workflow refuses it.
 - The tag push runs `Repo`, `API`, and `Web` on the tagged commit, then
   force-pushes `production`.
-- The Apple app builds only when `apple/` changed since the previous
-  version tag. Changes to developer docs, tests, screenshot captures, and
-  developer tooling do not count. When it builds, the `Apple` check (lint
-  or contract, not the tests) and "Archive the Apple app", one per
-  platform, also gate `production`, and a failure stops the whole release.
-- A release with no Apple build still raises `MARKETING_VERSION`, so App
-  Store versions skip numbers.
+- The Apple app builds only when `apple/` changed since the commit
+  `production` points at. When it builds, the `Apple` check (lint or contract, not
+  the tests) and "Archive the Apple app", one per platform, also gate
+  `production`, and a failure stops the whole release.
 - After `production` moves, "Upload to TestFlight" uploads the archives,
   built as `<run number>.<attempt>`.
 - A failed upload does not undo production.

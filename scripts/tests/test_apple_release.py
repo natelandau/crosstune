@@ -35,35 +35,23 @@ def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return checkout
 
 
-def commit(checkout: Path, path: str, text: str, *, tag: str) -> None:
+def commit(checkout: Path, path: str, text: str) -> None:
     file = checkout / path
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text)
     git(checkout, "add", "--all")
     git(checkout, "commit", "-q", "-m", f"change {path}")
-    git(checkout, "tag", "-a", tag, "-m", tag)
 
 
 def test_release_counts_a_file_moved_out_of_the_app(
     repository: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    commit(repository, "apple/Crosstune/Tuner.swift", "struct Tuner {}\n", tag="v1.0.0")
+    commit(repository, "apple/Crosstune/Tuner.swift", "struct Tuner {}\n")
     (repository / "apple/Crosstune/Tuner.swift").unlink()
-    commit(repository, "apple/Tools/Tuner.swift", "struct Tuner {}\n", tag="v1.0.1")
+    commit(repository, "apple/Tools/Tuner.swift", "struct Tuner {}\n")
 
-    assert main(["v1.0.1"]) == 0
+    assert main(["HEAD^", "HEAD"]) == 0
     assert capsys.readouterr().out == "true\n"
-
-
-def test_release_compares_with_the_nearest_tag_not_the_highest_version(
-    repository: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    commit(repository, "web/src/App.tsx", "1\n", tag="v2.0.0a0")
-    commit(repository, "apple/Crosstune/Tuner.swift", "struct Tuner {}\n", tag="v2.0.0")
-    commit(repository, "web/src/App.tsx", "2\n", tag="v2.0.1")
-
-    assert main(["v2.0.1"]) == 0
-    assert capsys.readouterr().out == "false\n"
 
 
 @pytest.mark.parametrize(
@@ -89,7 +77,6 @@ def test_release_compares_with_the_nearest_tag_not_the_highest_version(
         pytest.param(
             [
                 "apple/Tools/Sources/GenerateVocabulary/main.swift",
-                "apple/justfile",
                 "apple/scripts/ios-shots.sh",
             ],
             False,
@@ -111,6 +98,7 @@ def test_release_compares_with_the_nearest_tag_not_the_highest_version(
         pytest.param(["apple/Crosstune.xcodeproj/project.pbxproj"], True, id="project"),
         pytest.param(["apple/CrosstuneKit/Package.resolved"], True, id="package versions"),
         pytest.param(["apple/scripts/archive.sh"], True, id="archive script"),
+        pytest.param(["apple/justfile"], True, id="release recipes"),
         pytest.param(["apple/scripts/source_packages.py"], True, id="package source script"),
         pytest.param(["apple/Config/ExportOptions.plist"], True, id="export options"),
         pytest.param(

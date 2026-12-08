@@ -5,7 +5,7 @@ name: Release
 # and neither host can trigger on a tag. Pushing a version tag moves that
 # branch to the tagged commit, so a tag is the only thing that reaches
 # production. The branch moves only after the Repo, API, and Web workflows pass
-# on that commit. When the Apple app changed since the previous version tag, the
+# on that commit. When the Apple app changed since the commit production holds, the
 # Apple workflow and the Apple release builds also gate the branch, and the
 # archives then go to TestFlight. A manual run started from a tag, under "Use
 # workflow from", moves the branch to that tag, which is how an older version is
@@ -61,7 +61,9 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         if: github.event_name != 'workflow_dispatch'
       # Every bump rewrites the Apple version file, so a release whose other Apple files
-      # did not change would upload a build that matches the last one.
+      # did not change would upload a build that matches the last one. The comparison is
+      # with production, not the previous tag, so a release that failed before production
+      # moved never drops its Apple changes.
       - name: decide whether the Apple app builds
         id: apple
         env:
@@ -71,7 +73,7 @@ jobs:
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             build="$BUILD_APPLE"
           else
-            build="$(uv run --no-project python scripts/apple_release.py "$GITHUB_REF_NAME")"
+            build="$(uv run --no-project python scripts/apple_release.py origin/production "$GITHUB_REF_NAME")"
           fi
           printf 'build=%s\n' "$build" >> "$GITHUB_OUTPUT"
   repo:
