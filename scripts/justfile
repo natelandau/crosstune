@@ -7,6 +7,8 @@ import 'settings.just'
 # Runs the tests through gate-cache when it is installed. Ruff and ty run directly: each finishes
 # faster than a gate check.
 gate := "./gate-cache.sh"
+paths := "--path scripts/ " + notes_exclusion_paths
+uv_paths := "--path pyproject.toml --path uv.lock --path .python-version"
 # Ruff and ty skip what .gitignore lists, so a new folder of scripts is linted without a change here.
 # A bare `api` would also skip every nested folder named api; ty.toml excludes api/ for ty.
 ruff_src := "--extend-exclude ../api .."
@@ -44,4 +46,4 @@ fix:
 [group('test')]
 [arg("args", help="Arguments for pytest; any narrows the run")]
 test *args:
-    {{ gate }} scripts-test --path fixtures/ {{ notes_exclusion_paths }} --path web/src --path apple/CrosstuneKit/Tests --path apple/CrosstuneKit/Sources --path api/ --path ':(glob)**/justfile' --path ':(glob)**/*.just' --argc "$#" --junit .cache/junit/scripts-test uv run --project .. pytest -c pytest.ini --junitxml=.cache/junit/scripts-test/pytest.xml "$@"
+    {{ gate }} scripts-test {{ paths }} {{ uv_paths }} --path apple/scripts/ --path .github/workflows/ --path .github/actions/ --path .pre-commit-config.yaml --path fixtures/ --path web/src --path apple/CrosstuneKit/Tests --path apple/CrosstuneKit/Sources --path api/ --path ':(glob)**/justfile' --path ':(glob)**/*.just' --argc "$#" --junit .cache/junit/scripts-test uv run --project .. pytest -c pytest.ini --junitxml=.cache/junit/scripts-test/pytest.xml "$@"

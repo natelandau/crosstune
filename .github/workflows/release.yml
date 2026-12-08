@@ -4,16 +4,23 @@ name: Release
 # Railway and Workers Builds deploy production from the `production` branch,
 # and neither host can trigger on a tag. Pushing a version tag moves that
 # branch to the tagged commit, so a tag is the only thing that reaches
-# production. The branch moves only after the Repo, API, Web, and Apple workflows
-# pass and the Apple release builds archive on that commit, which gates every
-# client in one place. Those archives then go to TestFlight. A manual run
-# started from a tag, under "Use workflow from", moves the branch to that tag
-# and uploads that version again, which is how an older version is put back.
+# production. The branch moves only after the Repo, API, and Web workflows pass
+# on that commit. When the Apple app changed since the commit production holds, the
+# Apple workflow and the Apple release builds also gate the branch, and the
+# archives then go to TestFlight. A manual run started from a tag, under "Use
+# workflow from", moves the branch to that tag, which is how an older version is
+# put back. It builds the Apple app only when its "Build the Apple app" box is
+# checked.
 # The site has its own release: `site-*` tags and the Site release workflow.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      build_apple:
+        description: Build the Apple app and upload it to TestFlight
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +40,8 @@ jobs:
     name: Require a version tag on main
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      build_apple: ${{ steps.apple.outputs.build }}
     steps:
       - name: require a version tag
         run: |
@@ -43,11 +52,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       # The repository squash-merges, so a tag made on a pull request branch
       # points at a commit that never reaches `main`. Refuse it.
       - name: require the tagged commit to be on main
         run: git merge-base --is-ancestor HEAD origin/main
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        if: github.event_name != 'workflow_dispatch'
+      # Every bump rewrites the Apple version file, so a release whose other Apple files
+      # did not change would upload a build that matches the last one. The comparison is
+      # with production, not the previous tag, so a release that failed before production
+      # moved never drops its Apple changes.
+      - name: decide whether the Apple app builds
+        id: apple
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BUILD_APPLE: ${{ inputs.build_apple }}
+        run: |
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            build="$BUILD_APPLE"
+          else
+            build="$(uv run --no-project python scripts/apple_release.py origin/production "$GITHUB_REF_NAME")"
+          fi
+          printf 'build=%s\n' "$build" >> "$GITHUB_OUTPUT"
   repo:
     name: Repo
     needs: guard
@@ -64,6 +92,7 @@ jobs:
   apple:
     name: Apple
     needs: guard
+    if: needs.guard.outputs.build_apple == 'true'
     # A called workflow holds no permission its caller lacks, and the Apple workflow's cache
     # prune job asks for actions: write. That job runs only for pushes to `main`, never here.
     permissions:
@@ -74,7 +103,13 @@ jobs:
       skip_build: true
   promote:
     name: Move the production branch to the tag
-    needs: [repo, api, web, apple, archive]
+    needs: [guard, repo, api, web, apple, archive]
+    # The Apple jobs skip when the app did not change. A skipped job passes here, but a
+    # failed or canceled one still holds production.
+    if: >-
+      !cancelled()
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -91,6 +126,7 @@ jobs:
   archive:
     name: Archive the Apple app (${{ matrix.platform }})
     needs: guard
+    if: needs.guard.outputs.build_apple == 'true'
     runs-on: xcode-27
     environment: app-store
     timeout-minutes: 40
@@ -204,7 +240,7 @@ jobs:
   # main and production is deploying the API it calls.
   testflight:
     name: Upload to TestFlight
-    needs: [promote]
+    needs: [archive, promote]
     runs-on: xcode-27
     environment: app-store
     timeout-minutes: 20

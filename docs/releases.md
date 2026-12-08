@@ -49,10 +49,12 @@ git push --follow-tags origin main
   `v<version>`. `just bump --dry-run` shows the plan.
 - Bump on `main` only. A tag on a PR branch points at a commit that the
   squash merge never puts on `main`, and the workflow refuses it.
-- The tag push runs `Repo`, `API`, `Web`, and `Apple` on the tagged
-  commit, then force-pushes `production`. A failing `Apple` check (lint
-  or contract, not the tests) or
-  "Archive the Apple app" job, one per platform, stops the whole release.
+- The tag push runs `Repo`, `API`, and `Web` on the tagged commit, then
+  force-pushes `production`.
+- The Apple app builds only when `apple/` changed since the commit
+  `production` points at. When it builds, the `Apple` check (lint or contract, not
+  the tests) and "Archive the Apple app", one per platform, also gate
+  `production`, and a failure stops the whole release.
 - After `production` moves, "Upload to TestFlight" uploads the archives,
   built as `<run number>.<attempt>`.
 - A failed upload does not undo production.
@@ -121,8 +123,9 @@ required field, and that edit is lost. A shape change goes out in stages:
   `crosstune-site` Worker's Deployments tab, which the next site release
   replaces.
 - Both hosts: Actions tab, `Release` workflow, "Run workflow", the older
-  tag under "Use workflow from". It also uploads that version to
-  TestFlight with a new build number. App Store installs keep their build.
+  tag under "Use workflow from". The Apple app builds and goes to
+  TestFlight only when "Build the Apple app" is checked. App Store
+  installs keep their build.
 - Roll forward, never back, past:
   - An API release that accepts a new shape. The API would refuse pushes
     from App Store builds that send it, and those edits are lost.
