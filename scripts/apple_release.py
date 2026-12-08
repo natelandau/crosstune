@@ -71,8 +71,11 @@ def _git(*args: str) -> str:
 
 
 def _previous_version_tag(tag: str) -> str | None:
-    earlier = _git("tag", "--merged", f"{tag}^", "--list", "v*", "--sort=-v:refname").split()
-    return earlier[0] if earlier else None
+    # The nearest tag in history, not the highest version: a version sort ranks a prerelease
+    # such as v2.0.0a0 above v2.0.0.
+    if not _git("tag", "--merged", f"{tag}^", "--list", "v*").strip():
+        return None
+    return _git("describe", "--tags", "--abbrev=0", "--match", "v*", f"{tag}^").strip()
 
 
 def main(argv: list[str]) -> int:
@@ -93,7 +96,10 @@ def main(argv: list[str]) -> int:
         build = True
         print(f"no version tag before {tag}: building the Apple app", file=sys.stderr)
     else:
-        build = needs_apple_build(_git("diff", "--name-only", previous, tag).splitlines())
+        # Rename detection lists only a renamed file's new path, so a file moved out of the app
+        # would not count.
+        changed = _git("diff", "--name-only", "--no-renames", previous, tag).splitlines()
+        build = needs_apple_build(changed)
         print(f"Apple app changed since {previous}: {build}", file=sys.stderr)
     print("true" if build else "false")
     return 0
