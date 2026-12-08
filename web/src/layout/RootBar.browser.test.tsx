@@ -186,6 +186,36 @@ it('replaces the row with the selection controls and keeps search', async () => 
     .element(rootBarLocator().getByRole('heading', { level: 1, name: CATALOG.label }))
     .toBeVisible()
   await expect.element(account()).toBeVisible()
+  // The row's small title stays hidden once the bar's fade in ends, while the large one shows.
+  await expect.poll(() => document.getAnimations().length).toBe(0)
+  const row = rootBar()!.querySelector<HTMLElement>('[data-root-row]')!
+  const smallTitle = [...row.querySelectorAll('span')].find(
+    (span) => span.textContent === CATALOG.label,
+  )!
+  expect(getComputedStyle(smallTitle.parentElement!).opacity).toBe('0')
+})
+
+it('shows the large title on return from a page pushed over the list', async () => {
+  const db = openTestDb()
+  await seedTunes(db, 5)
+  const { router } = await renderApp({ path: '/catalog', db, frame: PHONE })
+  await expect.element(page.getByRole('row', { name: /^Tune 004\b/ })).toBeInTheDocument()
+  await router.navigate(`${CATALOG.root}/t004`)
+  await expect.poll(() => listColumn().hidden).toBe(true)
+  // Long enough for an observer to report the hidden title line.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  // What the bar holds as the list shows again is what paints first.
+  const firstState = new Promise<string | null>((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (listColumn().hidden) return
+      observer.disconnect()
+      resolve(rootBar()!.getAttribute('data-collapsed'))
+    })
+    observer.observe(listColumn(), { attributes: true, attributeFilter: ['hidden'] })
+    onTestFinished(() => observer.disconnect())
+  })
+  await router.navigate(-1)
+  expect(await firstState).toBe('false')
 })
 
 it('keeps the title and every control inside a 280px phone at the large size', async () => {

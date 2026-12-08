@@ -73,7 +73,13 @@ function fadeInBar(pane: Element | null) {
   if (!bar) return
   // Its controls and title, never the bar's own background, which hides the rows scrolling under it.
   for (const part of bar.children) {
-    void animate(part, { opacity: [0, 1] }, { duration: DURATION.short, ease: EASE })
+    if (!(part instanceof HTMLElement)) continue
+    // A small title hidden while the large one shows stays hidden.
+    if (getComputedStyle(part).opacity === '0') continue
+    // Motion leaves the last frame as an inline style, which would pin a title that later hides.
+    void animate(part, { opacity: [0, 1] }, { duration: DURATION.short, ease: EASE }).then(() =>
+      part.style.removeProperty('opacity'),
+    )
   }
 }
 

@@ -61,10 +61,11 @@ export function usePaneTitleLine(
     const target = line.current
     const root = scroller?.current
     const covered = bar?.current ? pinnedBottom(bar.current) : 0
+    // Strictly above, as the observer counts a line touching the edge as still showing.
     setTitleOut(
       !!target &&
         !!root &&
-        target.getBoundingClientRect().bottom <= root.getBoundingClientRect().top + covered,
+        target.getBoundingClientRect().bottom < root.getBoundingClientRect().top + covered,
     )
     return () => setTitleOut(null)
   }, [line, scroller, bar, setTitleOut])
@@ -73,13 +74,29 @@ export function usePaneTitleLine(
     const target = line.current
     const root = scroller?.current
     if (!target || !root || !setTitleOut) return
+    const cover = bar?.current
     // The bar sticks over the top of the scroll, so the title is gone once it passes under it.
-    const covered = bar?.current ? pinnedBottom(bar.current) : 0
-    const observer = new IntersectionObserver(
-      ([entry]) => setTitleOut(entry ? !entry.isIntersecting : false),
-      { root, rootMargin: `-${covered}px 0px 0px 0px` },
-    )
-    observer.observe(target)
-    return () => observer.disconnect()
+    let covered = -1
+    let observer: IntersectionObserver | undefined
+    // A margin is fixed at creation, so a bar that grows, as with a larger text size, needs a
+    // new observer.
+    const observe = () => {
+      const next = cover ? pinnedBottom(cover) : 0
+      if (next === covered) return
+      covered = next
+      observer?.disconnect()
+      observer = new IntersectionObserver(
+        ([entry]) => setTitleOut(entry ? !entry.isIntersecting : false),
+        { root, rootMargin: `-${covered}px 0px 0px 0px` },
+      )
+      observer.observe(target)
+    }
+    observe()
+    const sizes = new ResizeObserver(observe)
+    if (cover) sizes.observe(cover)
+    return () => {
+      sizes.disconnect()
+      observer?.disconnect()
+    }
   }, [line, scroller, bar, setTitleOut])
 }

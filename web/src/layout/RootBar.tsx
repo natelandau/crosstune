@@ -6,6 +6,7 @@ import { usePane, usePinnedBarClearance } from './pane'
 import { PaneBar } from './PaneBar'
 import { ScreenSyncBadge } from './SyncBadge'
 import { InBar } from '../ui/inBar'
+import { useScopeShown } from '../ui/ShownScope'
 
 interface RootBarProps {
   title: string
@@ -52,8 +53,10 @@ function PhoneRootBar({ title, titleRef, actions, search, selection }: RootBarPr
   const row = useRef<HTMLDivElement>(null)
   const titleLine = useRef<HTMLDivElement>(null)
   const selecting = selection !== undefined
+  // A list hidden under a pushed page reads as scrolled away, so it would come back collapsed.
+  const shown = useScopeShown()
   usePinnedBarClearance(bar)
-  usePaneTitleLine(titleLine, !selecting, row)
+  usePaneTitleLine(titleLine, !selecting && shown, row)
   const collapsed = !selecting && pane?.titleOut === true
 
   // `contents`, so the row and the search field each pin against the whole scroll and the title
