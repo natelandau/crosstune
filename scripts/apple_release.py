@@ -13,29 +13,27 @@ import sys
 from collections.abc import Iterable
 from pathlib import PurePosixPath
 
-USAGE = "usage: apple_release.py <tag>"
-
-# Paths under apple/ that never reach the app. Anything not listed builds, so a new
-# target or folder ships unless it is added here on purpose. The release scripts,
-# export options, and app scheme stay out of this list: nothing on main runs a signed
-# archive, so a change to them must run at the release that carries it.
-DEVELOPER_ONLY = (
-    "apple/Config/Version.xcconfig",
-    "apple/**/*.md",
-    "apple/CrosstuneKit/Tests/**",
-    "apple/CrosstuneMarketingUITests/**",
-    "apple/Marketing/**",
-    "apple/Marketing.xctestplan",
-    "apple/Crosstune.xcodeproj/xcshareddata/xcschemes/Marketing.xcscheme",
-    "apple/Tools/**",
-    "apple/justfile",
-    "apple/.swift-format",
-    "apple/CrosstuneKit/.periphery.yml",
-    "apple/.env.example",
-    "apple/Config/Secrets.xcconfig.example",
-)
-DEVELOPER_SCRIPTS = "apple/scripts/**"
-RELEASE_SCRIPTS = (
+# Globs over changed paths, applied in order like a workflow's `paths` filter: the last one
+# that matches decides, and `!` marks a path that never reaches the app. Anything under apple/
+# that no exclusion names builds, so a new target or folder ships unless excluded on purpose.
+# The release scripts come back in last: nothing on main runs a signed archive, so a change to
+# them must run at the release that carries it.
+APPLE_RELEASE_GLOBS = (
+    "apple/**",
+    "!apple/Config/Version.xcconfig",
+    "!apple/**/*.md",
+    "!apple/CrosstuneKit/Tests/**",
+    "!apple/CrosstuneMarketingUITests/**",
+    "!apple/Marketing/**",
+    "!apple/Marketing.xctestplan",
+    "!apple/Crosstune.xcodeproj/xcshareddata/xcschemes/Marketing.xcscheme",
+    "!apple/Tools/**",
+    "!apple/justfile",
+    "!apple/scripts/**",
+    "!apple/.swift-format",
+    "!apple/CrosstuneKit/.periphery.yml",
+    "!apple/.env.example",
+    "!apple/Config/Secrets.xcconfig.example",
     "apple/scripts/archive.sh",
     "apple/scripts/xcodebuild.sh",
     "apple/scripts/scrub-env.sh",
@@ -44,14 +42,12 @@ RELEASE_SCRIPTS = (
 
 
 def _ships_in_release(path: str) -> bool:
-    if not path.startswith("apple/"):
-        return False
-    if path in RELEASE_SCRIPTS:
-        return True
     posix = PurePosixPath(path)
-    if posix.full_match(DEVELOPER_SCRIPTS):
-        return False
-    return not any(posix.full_match(pattern) for pattern in DEVELOPER_ONLY)
+    ships = False
+    for glob in APPLE_RELEASE_GLOBS:
+        if posix.full_match(glob.removeprefix("!")):
+            ships = not glob.startswith("!")
+    return ships
 
 
 def needs_apple_build(changed_paths: Iterable[str]) -> bool:
@@ -89,17 +85,16 @@ def main(argv: list[str]) -> int:
         int: The exit status: 0 on success, 2 on a usage error.
     """
     if len(argv) != 1:
-        print(USAGE, file=sys.stderr)
+        print("usage: apple_release.py <tag>", file=sys.stderr)
         return 2
     tag = argv[0]
     previous = _previous_version_tag(tag)
     if previous is None:
+        build = True
         print(f"no version tag before {tag}: building the Apple app", file=sys.stderr)
-        print("true")
-        return 0
-    changed = _git("diff", "--name-only", previous, tag).splitlines()
-    build = needs_apple_build(changed)
-    print(f"Apple app changed since {previous}: {build}", file=sys.stderr)
+    else:
+        build = needs_apple_build(_git("diff", "--name-only", previous, tag).splitlines())
+        print(f"Apple app changed since {previous}: {build}", file=sys.stderr)
     print("true" if build else "false")
     return 0
 

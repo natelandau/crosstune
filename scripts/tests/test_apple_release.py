@@ -1,8 +1,13 @@
 """Tests for the choice of whether a version release builds the Apple app."""
 
-import pytest
+from pathlib import Path
 
-from apple_release import needs_apple_build
+import pytest
+import yaml
+
+from apple_release import APPLE_RELEASE_GLOBS, needs_apple_build
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize(
@@ -63,3 +68,12 @@ from apple_release import needs_apple_build
 )
 def test_needs_apple_build(paths: list[str], *, expected: bool) -> None:
     assert needs_apple_build(paths) is expected
+
+
+def test_release_builds_for_every_script_the_apple_checks_read() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/apple.yml").read_text())
+    # PyYAML reads the `on` key as True.
+    paths = workflow[True]["pull_request"]["paths"]
+    scripts = [path for path in paths if path.startswith("apple/scripts/") and "*" not in path]
+    assert scripts
+    assert [path for path in scripts if path not in APPLE_RELEASE_GLOBS] == []
