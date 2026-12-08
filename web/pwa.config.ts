@@ -28,6 +28,9 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     ],
   },
   injectManifest: {
+    // The worker is built after Sentry uploads and deletes the app's source maps, so a map of
+    // it would be served. The worker reports no errors, so it needs none.
+    sourcemap: false,
     globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
   },
 }
