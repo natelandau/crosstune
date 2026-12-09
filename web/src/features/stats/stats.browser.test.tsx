@@ -373,6 +373,26 @@ it('shows Played with from the names on the period’s recordings', async () => 
   await expect.element(playedWith.getByText(countRecordings(2), { exact: true })).toBeVisible()
 })
 
+it('counts only recordings made in Crosstune, never an uploaded or imported one', async () => {
+  const players = 'Ruth Adams'
+  const added_at = '2026-03-14T18:00:00.000Z'
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await db.recordings.put(recordingRow('r1', { added_at, players }))
+    await db.recordings.put(recordingRow('r2', { added_at, players, source: 'upload' }))
+    await db.recordings.put(
+      recordingRow('r3', {
+        added_at,
+        players,
+        source: 'import',
+        origin: 'slippery_hill',
+        origin_url: 'https://www.slippery-hill.com/x',
+      }),
+    )
+  })
+  const playedWith = page.getByRole('region', { name: PLAYED_WITH_HEADER })
+  await expect.element(playedWith.getByText(countRecordings(1), { exact: true })).toBeVisible()
+})
+
 it('leaves out Played with and Places with no players or places', async () => {
   await mount(SETTINGS_STATS_PATH, PHONE, (db) =>
     db.recordings.put(recordingRow('r1', { added_at: '2026-03-14T18:00:00.000Z' })),
