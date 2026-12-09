@@ -456,4 +456,5 @@ export interface PersonProperties {
   setting_download_all?: boolean
   setting_new_tune_status?: TuneStatus
   setting_new_tune_genre_set?: boolean
+  test_account?: boolean
 }

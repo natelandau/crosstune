@@ -7,6 +7,7 @@ import { useStorage } from '../db/useStorage'
 import { useAnalytics } from './AnalyticsProvider'
 import type { PersonProperties } from './events'
 import { personProperties, readWebSettings } from './personProperties'
+import { isTestAccountEmail } from './testAccount'
 
 /**
  * Identifies the admitted musician to analytics. Mounted inside the gate and the database, it
@@ -20,6 +21,9 @@ export function AnalyticsIdentity() {
   // Clerk has no user in an offline session; the ISO string keeps the effect from re-running
   // on a new Date instance for the same moment.
   const signedUpAt = user?.createdAt?.toISOString()
+  const email = user?.primaryEmailAddress?.emailAddress
+  // Left out while the email is unknown, so an offline session never marks a test account false.
+  const testAccount = email === undefined ? undefined : isTestAccountEmail(email)
   const missedUsage = useRef(false)
 
   useEffect(() => {
@@ -43,12 +47,15 @@ export function AnalyticsIdentity() {
         if (previous !== null && previous !== userId) analytics.reset()
         if (previous !== userId) analytics.send('signed_in', {})
       }
-      analytics.identify(userId, person, signedUpAt)
+      // `$set` keeps test_account on the person, so the later `setPerson` need not repeat it.
+      const identified =
+        testAccount === undefined ? person : { ...person, test_account: testAccount }
+      analytics.identify(userId, identified, signedUpAt)
     })()
     return () => {
       cancelled = true
     }
-  }, [analytics, db, userId, offline, signedUpAt])
+  }, [analytics, db, userId, offline, signedUpAt, testAccount])
 
   // The first sync that brings the account's storage usage completes the person. A store that
   // already held it was covered by the identify above. Until the person is set, each change

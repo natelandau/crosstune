@@ -588,6 +588,15 @@
         "accessibility_reach"
       ],
       "description": "Assistive features on. Empty when none is."
+    },
+    "test_account": {
+      "type": "bool",
+      "set": "always",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "description": "True when the signed-in email is a Clerk test address, so charts can leave test accounts out. Left out when the email is not known. The email itself is never sent."
     }
   },
   "settings": {

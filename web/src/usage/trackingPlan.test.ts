@@ -265,6 +265,7 @@ const FULL_PERSON: Required<PersonProperties> = {
   setting_download_all: true,
   setting_new_tune_status: 'known',
   setting_new_tune_genre_set: false,
+  test_account: false,
 }
 
 const webOnly = <T extends { clients: string[] }>(record: Record<string, T>) =>

@@ -65,6 +65,9 @@ struct RootView: View {
         .onChange(of: session.clerkUserID, initial: true) {
             session.clerkUserChanged()
         }
+        .onChange(of: session.clerkTestAccount) {
+            session.clerkTestAccountChanged()
+        }
         .onChange(of: session.phase, initial: true) {
             session.phaseChanged()
             walkthroughHistory.sessionPhaseChanged(session.phase)

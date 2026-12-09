@@ -427,6 +427,17 @@ public final class AccountSession {
     /// The signed-in Clerk user, for views that watch it change.
     public var clerkUserID: String? { services.account.user?.id }
 
+    /// Whether the signed-in Clerk user is a test account, for views that watch it change.
+    public var clerkTestAccount: Bool? { services.account.user?.isTestAccount }
+
+    /// Call when ``clerkTestAccount`` changes. A change that comes with a new user is left to
+    /// ``clerkUserChanged()``, which identifies that user.
+    public func clerkTestAccountChanged() {
+        guard let user = services.account.user, user.id == remembered.userID, let testAccount = user.isTestAccount
+        else { return }
+        identity.testAccountChanged(userID: user.id, to: testAccount)
+    }
+
     /// The signed-in user's email, from Clerk's cache when offline. Nil until Clerk loads.
     public var email: String? { Clerk.shared.user?.primaryEmailAddress?.emailAddress }
 
@@ -455,8 +466,9 @@ public final class AccountSession {
         let user = services.account.user
         if let signedInID = user?.id, signedInID != signedOutUserID { releaseLeavingPerson(to: signedInID) }
         let userID = Self.follow(
-            clerkUserID: user?.id, signedUpAt: user?.createdAt, isLeaving: leavingPerson != nil,
-            signedOutUserID: &signedOutUserID, remembered: remembered, identity: &identity)
+            clerkUserID: user?.id, signedUpAt: user?.createdAt, testAccount: user?.isTestAccount,
+            isLeaving: leavingPerson != nil, signedOutUserID: &signedOutUserID, remembered: remembered,
+            identity: &identity)
         identifyWithStorageUsage()
         if userID == nil {
             needsSignIn = false
@@ -532,13 +544,15 @@ public final class AccountSession {
     ///
     /// - Returns: The user the app is open for, nil for none or a masked one.
     static func follow(
-        clerkUserID: String?, signedUpAt: Date?, isLeaving: Bool, signedOutUserID: inout String?,
-        remembered: RememberedUser, identity: inout AnalyticsIdentity
+        clerkUserID: String?, signedUpAt: Date?, testAccount: Bool?, isLeaving: Bool,
+        signedOutUserID: inout String?, remembered: RememberedUser, identity: inout AnalyticsIdentity
     ) -> String? {
         // Once Clerk has let go of the deleted user too, the local sign-out has nothing to cover.
         if clerkUserID != signedOutUserID { signedOutUserID = nil }
         let userID = clerkUserID == signedOutUserID ? nil : clerkUserID
-        identity.userChanged(to: userID, from: remembered.userID, isLeaving: isLeaving, signedUpAt: signedUpAt)
+        identity.userChanged(
+            to: userID, from: remembered.userID, isLeaving: isLeaving, signedUpAt: signedUpAt,
+            testAccount: testAccount)
         remembered.userID = userID
         return userID
     }

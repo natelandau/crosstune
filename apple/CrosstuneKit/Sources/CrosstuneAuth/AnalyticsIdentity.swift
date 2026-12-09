@@ -26,8 +26,12 @@ struct AnalyticsIdentity {
     }
 
     /// Call when Clerk's user changes, with the user remembered before the change. `isLeaving`
-    /// holds the reset back for leaving, which sends its event first.
-    mutating func userChanged(to userID: String?, from rememberedUserID: String?, isLeaving: Bool, signedUpAt: Date?) {
+    /// holds the reset back for leaving, which sends its event first. `testAccount` is nil when
+    /// Clerk has no email for the user.
+    mutating func userChanged(
+        to userID: String?, from rememberedUserID: String?, isLeaving: Bool, signedUpAt: Date?,
+        testAccount: Bool? = nil
+    ) {
         guard let userID else {
             // Clerk let go of the user without the app's sign-out, such as an expired session.
             if let rememberedUserID, !isLeaving {
@@ -42,8 +46,15 @@ struct AnalyticsIdentity {
         // what the device itself knows goes now.
         analytics.identify(
             userID: userID, signedUpAt: signedUpAt, catalogSize: nil, storageUsed: nil, fieldsUsed: nil,
-            settings: deviceSettings(), assistiveTech: assistiveTech())
+            settings: deviceSettings(), assistiveTech: assistiveTech(), testAccount: testAccount)
         if userID != rememberedUserID { analytics.send(.signedIn) }
+    }
+
+    /// Call when the signed-in user's email changes whether the account is a test account.
+    func testAccountChanged(userID: String, to testAccount: Bool) {
+        analytics.identify(
+            userID: userID, signedUpAt: nil, catalogSize: nil, storageUsed: nil, fieldsUsed: nil, settings: [],
+            testAccount: testAccount)
     }
 
     /// Identifies `userID` with the usage in `store` and what the device knows, unless
