@@ -51,6 +51,29 @@
         "CrosstuneAudioTests/IsolateMaskTests"
       ]
     },
+    "player": {
+      "sources": [
+        "web/src/ui/player/toolCaption.ts",
+        "web/src/ui/player/loopMarks.ts",
+        "web/src/ui/player/escapeOrder.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneDesign/Phone/Player/ToolCaption.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneDesign/Phone/Player/LoopMarks.swift",
+        "apple/CrosstuneKit/Sources/CrosstuneDesign/Phone/Player/EscapeOrder.swift"
+      ],
+      "readers": [
+        "web/src/ui/player/toolCaption.test.ts",
+        "web/src/ui/player/loopMarks.test.ts",
+        "web/src/ui/player/escapeOrder.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneUITests/ToolCaptionTests.swift",
+        "apple/CrosstuneKit/Tests/CrosstuneUITests/LoopMarksTests.swift",
+        "apple/CrosstuneKit/Tests/CrosstuneUITests/EscapeOrderTests.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneUITests/ToolCaptionTests",
+        "CrosstuneUITests/LoopMarksTests",
+        "CrosstuneUITests/EscapeOrderTests"
+      ]
+    },
     "stats": {
       "sources": [
         "web/src/features/stats/computeStats.ts",

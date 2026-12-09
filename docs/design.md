@@ -59,6 +59,8 @@ Decide any case the rules below do not name.
   both screens.
 - One action reached from several places opens one component, over the
   current screen. Finishing returns the user where they were.
+- Every waveform and play control comes from the shared player
+  components.
 
 ## Tokens
 

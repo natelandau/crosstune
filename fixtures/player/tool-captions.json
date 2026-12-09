@@ -1,0 +1,167 @@
+[
+  {
+    "tool": "speed",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Speed",
+      "state": "default"
+    }
+  },
+  {
+    "tool": "speed",
+    "speedPercent": 75,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "75%",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "speed",
+    "speedPercent": 125,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "125%",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "pitch",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Pitch",
+      "state": "default"
+    }
+  },
+  {
+    "tool": "pitch",
+    "speedPercent": 100,
+    "pitchCents": 200,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "+2",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "pitch",
+    "speedPercent": 100,
+    "pitchCents": -100,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "−1",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "pitch",
+    "speedPercent": 100,
+    "pitchCents": 210,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "+2.1",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "pitch",
+    "speedPercent": 100,
+    "pitchCents": -150,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "−1.5",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "isolate",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Isolate",
+      "state": "default"
+    }
+  },
+  {
+    "tool": "isolate",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "solo",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Solo",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "isolate",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "mute",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Mute",
+      "state": "changed"
+    }
+  },
+  {
+    "tool": "loops",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Loops",
+      "state": "default"
+    }
+  },
+  {
+    "tool": "loops",
+    "speedPercent": 100,
+    "pitchCents": 0,
+    "isolate": "off",
+    "repeatingLoopName": "B part",
+    "expect": {
+      "caption": "B part",
+      "state": "loop"
+    }
+  },
+  {
+    "tool": "speed",
+    "speedPercent": 100,
+    "pitchCents": 300,
+    "isolate": "mute",
+    "repeatingLoopName": "A",
+    "expect": {
+      "caption": "Speed",
+      "state": "default"
+    }
+  },
+  {
+    "tool": "loops",
+    "speedPercent": 75,
+    "pitchCents": 200,
+    "isolate": "solo",
+    "repeatingLoopName": null,
+    "expect": {
+      "caption": "Loops",
+      "state": "default"
+    }
+  }
+]
