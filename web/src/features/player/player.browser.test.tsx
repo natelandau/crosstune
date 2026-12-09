@@ -1,3 +1,4 @@
+import { SPEED_BADGE } from '../../ui/player/playerToolCopy'
 import { act } from 'react'
 import { page } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
@@ -5,15 +6,8 @@ import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem, LocalRecording } from '../../db/types'
 import { REMOVE } from '../lists/listsCopy'
 import { PLAYER_REGION } from './playerCopy'
-import {
-  CLOSE_PLAYER,
-  ELAPSED,
-  OPEN_RECORDING,
-  PAUSE,
-  PLAY,
-  PROGRESS,
-  SPEED_BADGE,
-} from './transportCopy'
+import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, PROGRESS } from './transportCopy'
+import { ELAPSED } from '../../ui/player/PlayerTimes'
 import { formatDuration } from '../../text/format'
 import { playName } from '../recordings/recordingNames'
 import { openTestDb } from '../../test/db'

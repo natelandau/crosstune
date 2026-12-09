@@ -107,7 +107,6 @@ export function EverythingIllustration() {
             title={SAMPLE_RECORDING.title}
             detail={SAMPLE_RECORDING.meta}
             length={formatDuration(SAMPLE_RECORDING.ms)}
-            isFilled
           />
         </FlyIn>
         <div className="grid grid-cols-2 items-start gap-2.5">

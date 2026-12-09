@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { recordingFile, recordingRow } from '../../test/rows'
-import { encodePeaks } from '../waveform/peaks'
+import { encodePeaks } from '../../ui/player/peaks'
 import { shownPeaks, trimmedLengthMs, trimPending } from './recordingRange'
 
 /** Ten seconds of peaks whose byte at each point is its own index mod 256. */

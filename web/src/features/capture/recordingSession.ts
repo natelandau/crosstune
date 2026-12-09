@@ -15,7 +15,7 @@ import { CHUNK_MS, pickMimeType, storedAudioQuality } from '../../db/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import { setAudioSessionType } from '../../platform/audioSession'
 import { isQuotaError } from '../../platform/storage'
-import { encodePeaks, fitPeaks, peakByte } from '../waveform/peaks'
+import { encodePeaks, fitPeaks, peakByte } from '../../ui/player/peaks'
 import { createCapture, type Capture, type RecorderLike, type TrackLike } from './capture'
 
 export type RecordingPhase =

@@ -8,7 +8,6 @@ import {
   SquarePen,
   Plus,
   RefreshCw,
-  RotateCw,
   Settings,
   Share,
   Star,
@@ -420,7 +419,7 @@ export function ActionsSection({ components }: { components: Record<string, { na
           <IconButton icon={Plus} label="Add regular" variant="neutral" />
           <IconButton icon={Plus} label="Add in a sheet" size="large" variant="neutral" />
           <IconButton icon={Plus} label="Add large" size="large44" variant="neutral" />
-          <IconButton icon={RotateCw} label="Skip forward" size="transport" />
+          <IconButton icon={RefreshCw} label="Refresh transport" size="transport" />
           <IconButton icon={Plus} label="Add feature" size="feature" variant="feature" />
         </Demo>
       </ControlSection>

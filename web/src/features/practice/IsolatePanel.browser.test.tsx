@@ -1,3 +1,4 @@
+import { MUTE, SOLO } from '../../ui/player/playerToolCopy'
 import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -12,8 +13,6 @@ import {
   ISOLATE_PAUSES_ON_LOCK,
   ISOLATE_UNAVAILABLE,
   MONO_NOTICE,
-  MUTE,
-  SOLO,
   STEREO,
   STEREO_START,
 } from './practiceCopy'

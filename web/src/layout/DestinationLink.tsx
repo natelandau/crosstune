@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import type { DOMAttributes, MouseEvent, ReactNode, Ref } from 'react'
+import { mergeProps } from 'react-aria'
 import { Link } from 'react-router'
 import { useDestination } from './useDestination'
 import type { Destination } from './destinations'
@@ -16,6 +17,8 @@ export function DestinationLink({
   onChoose,
   describedBy,
   label,
+  ref,
+  triggerProps,
   children,
 }: {
   to: Destination
@@ -27,25 +30,31 @@ export function DestinationLink({
   describedBy?: string
   /** The accessible name, where the children do not say where the link goes. */
   label?: string
+  ref?: Ref<HTMLAnchorElement>
+  /** Focus and hover wiring from a tooltip trigger around the link. */
+  triggerProps?: DOMAttributes<HTMLAnchorElement>
   children: ReactNode
 }) {
   const { go } = useDestination()
   return (
     <Link
+      ref={ref}
       to={href}
       aria-current={current ? 'page' : undefined}
       aria-describedby={describedBy}
       aria-label={label}
       className={className}
-      onClick={(event) => {
-        if (event.defaultPrevented || event.button !== 0) return
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
-        // A failed write is already surfaced by its owner; navigation still proceeds.
-        void Promise.resolve(onChoose?.())
-          .catch(() => {})
-          .then(() => go(to))
-      }}
+      {...mergeProps(triggerProps, {
+        onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+          if (event.defaultPrevented || event.button !== 0) return
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          // A failed write is already surfaced by its owner; navigation still proceeds.
+          void Promise.resolve(onChoose?.())
+            .catch(() => {})
+            .then(() => go(to))
+        },
+      })}
     >
       {children}
     </Link>

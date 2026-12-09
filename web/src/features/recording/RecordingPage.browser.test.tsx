@@ -1,3 +1,4 @@
+import { LOOPS_LABEL } from '../../ui/player/playerToolCopy'
 import { act } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -23,7 +24,7 @@ import { recordingAnalytics } from '../../usage/testing'
 import { NEXT_TUNE, PLAYER_REGION } from '../player/playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, REPEAT_LOOP } from '../player/transportCopy'
 import { loopName } from '../../domain/loopModel'
-import { LOOPS_LABEL, MODES_LABEL, WAVEFORM_LABEL } from '../practice/practiceCopy'
+import { WAVEFORM_LABEL } from '../practice/practiceCopy'
 import { WAVEFORM_SLOT_PX } from '../practice/PracticeSurface'
 import { DOWNLOAD, GO_TO_TUNE } from '../recordings/recordingNames'
 import { SHARE } from '../recordings/export/exportCopy'
@@ -38,6 +39,7 @@ import {
 } from '../plan/planCopy'
 import type { Store } from '../../billing/store'
 import type { SyncEngine } from '../../sync/types'
+import type { Density } from '../../platform/density'
 import { fakeStore } from '../../test/fakeStore'
 import { SPLIT } from '../practice/splitCopy'
 import { DELETE } from '../../ui/confirmCopy'
@@ -52,7 +54,7 @@ import { TRIM } from '../practice/trimCopy'
 import { START_HANDLE } from '../practice/TrimStrip'
 import { CANCEL } from '../../ui/confirmCopy'
 import { PRACTICE as PRACTICE_BUTTON } from '../tune/tuneActionsCopy'
-import { DETAILS, PRACTICE } from './recordingPageCopy'
+import { DETAILS, LISTEN } from './recordingPageCopy'
 import { entryOf } from './recordingPageState'
 import { OFFLINE } from '../../sync/labels'
 import { countRecordings, PLAYERS_LABEL } from '../recordings/recordingsCopy'
@@ -98,8 +100,10 @@ async function mount(
     before,
     store,
     sync,
+    density,
   }: {
     lapsed?: boolean
+    density?: Density
     analytics?: ReturnType<typeof recordingAnalytics>
     store?: Store
     sync?: Partial<SyncEngine>
@@ -124,14 +128,15 @@ async function mount(
     playbackEngine: engine,
     store,
     sync,
+    density,
     wrap: (app) => <AnalyticsProvider client={analytics}>{app}</AnalyticsProvider>,
   })
   return { db, engine, router, analytics }
 }
 
 const more = () => page.getByRole('main').getByRole('button', { name: MORE_ACTIONS })
-/** The page's Practice and Details tabs, not the practice modes' own. */
-const PAGE_TABLIST = '[role="tablist"]:not([data-mode-selector])'
+/** The page's Listen and Details tabs. */
+const PAGE_TABLIST = '[role="tablist"]'
 const tab = (name: string) => page.getByRole('tab', { name, exact: true })
 const showDetails = async () => {
   await tab(DETAILS).click()
@@ -160,7 +165,7 @@ function watchDockGhosts(): () => number {
   onTestFinished(() => observer.disconnect())
   return () => ghosts
 }
-const practicePanel = () => page.getByRole('tabpanel', { name: PRACTICE })
+const practicePanel = () => page.getByRole('tabpanel', { name: LISTEN })
 const practicePause = () => practicePanel().getByRole('button', { name: PAUSE, exact: true })
 /** Presses practice's Play once its audio is ready. */
 async function playFromPractice() {
@@ -187,27 +192,27 @@ async function playFromRow(label: string) {
   await expect.element(dock()).toBeVisible()
 }
 
-it('compact: lists Practice first and opens on it, never on the tab used last', async () => {
+it('compact: lists Listen first and opens on it, never on the tab used last', async () => {
   const { router } = await mount(recordingPath(TUNE_PATH, 'rA'))
-  await expect.element(tab(PRACTICE)).toHaveAttribute('aria-selected', 'true')
+  await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
   const names = () =>
     [...document.querySelectorAll(`${PAGE_TABLIST} [role="tab"]`)].map(
       (element) => element.textContent,
     )
-  await expect.poll(names).toEqual([PRACTICE, DETAILS])
+  await expect.poll(names).toEqual([LISTEN, DETAILS])
   await showDetails()
 
   await act(() => router.navigate(TUNE_PATH))
-  await expect.element(tab(PRACTICE)).not.toBeInTheDocument()
+  await expect.element(tab(LISTEN)).not.toBeInTheDocument()
   await act(() => router.navigate(recordingPath(TUNE_PATH, 'rA')))
-  await expect.element(tab(PRACTICE)).toHaveAttribute('aria-selected', 'true')
+  await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
 })
 
 it('wide: shows practice with the attributes column and no tabs', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
   await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
   await expect.poll(() => document.querySelector(PAGE_TABLIST)).toBeNull()
-  await expect.poll(() => document.querySelector('[data-practice-waveform]')).not.toBeNull()
+  await expect.poll(() => document.querySelector('[data-player-layout]')).not.toBeNull()
 })
 
 it('folds to tabs when its column is narrow', async () => {
@@ -239,7 +244,7 @@ it("writes the play of what plays while another recording's wide page shows", as
   await expect.poll(() => engine.getState().playing).toBe(true)
 
   await act(() => router.navigate(recordingPath(TUNE_PATH, 'rB')))
-  await waveformScaled()
+  await playerShown()
   aheadMs += 20_000
   await dock().getByRole('button', { name: CLOSE_PLAYER }).click()
 
@@ -302,7 +307,7 @@ it('keeps its playback with no dock across a tab switch, Trim, and the fold', as
   // The widest content column folds the page at 1100 px and leaves it wide at 1600 px.
   localStorage.setItem('crosstune.columnWidth', '480')
   const { engine } = await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1100, height: 800 })
-  await tab(PRACTICE).click()
+  await tab(LISTEN).click()
   await playFromPractice()
   await expect.poll(() => engine.getState().playing).toBe(true)
   await expect.element(dock()).not.toBeInTheDocument()
@@ -311,7 +316,7 @@ it('keeps its playback with no dock across a tab switch, Trim, and the fold', as
 
   await showDetails()
   await expect.element(dock()).not.toBeInTheDocument()
-  await tab(PRACTICE).click()
+  await tab(LISTEN).click()
   await expect.element(practicePause()).toBeVisible()
 
   await more().click()
@@ -349,14 +354,14 @@ it("hides the dock on the page of a row's playback, and plays on with the dock a
   await expect.poll(() => engine.getState().playing).toBe(true)
 })
 
-it("expand opens the loaded recording's page on Practice", async () => {
+it("expand opens the loaded recording's page on Listen", async () => {
   const { router } = await mount(TUNE_PATH)
   await playFromRow(SLOW)
   await dock()
     .getByRole('button', { name: OPEN_RECORDING(SLOW) })
     .click()
   await expect.poll(() => router.state.location.pathname).toBe(recordingPath(TUNE_PATH, 'rB'))
-  await expect.element(tab(PRACTICE)).toHaveAttribute('aria-selected', 'true')
+  await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
 })
 
 it('leaves when the recording is deleted', async () => {
@@ -381,7 +386,7 @@ it('offline, with no audio on this device, edits but shows why it cannot play', 
   await userEvent.keyboard('{Enter}')
   await expect.poll(async () => (await db.recordings.get('rA'))?.players).toBe('Offline player')
 
-  await tab(PRACTICE).click()
+  await tab(LISTEN).click()
   const practice = practicePanel()
   await expect
     .element(practice.getByRole('button', { name: PLAY, exact: true }))
@@ -429,12 +434,15 @@ it("trims another recording's page without touching what plays", async () => {
   await more().click()
   await page.getByRole('menuitem', { name: TRIM }).click()
   await expect.element(page.getByRole('slider', { name: START_HANDLE })).toBeVisible()
-  await expect.element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) })).toBeVisible()
+  await expect
+    .element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) }))
+    .not.toBeInTheDocument()
   await expect.poll(() => engine.getState().speedPercent).toBe(80)
   await expect.poll(() => engine.getState().pitchCents).toBe(-200)
 
   await page.getByRole('dialog', { name: TRIM }).getByRole('button', { name: CANCEL }).click()
   await expect.element(heading(SLOW)).toBeVisible()
+  await expect.element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) })).toBeVisible()
   await expect.poll(() => engine.getState().speedPercent).toBe(80)
   await expect.poll(() => engine.getState().pitchCents).toBe(-200)
   await expect.poll(() => engine.getState().playing).toBe(true)
@@ -457,9 +465,7 @@ async function focusCatalogRow() {
 
 it('leaves a key pressed in the list beside it to the list', async () => {
   const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
-  await expect
-    .poll(() => document.querySelector<HTMLElement>('[data-practice-waveform]')?.dataset.pxPerS)
-    .toBeTruthy()
+  await playerShown()
   press('n')
   await expect.poll(async () => (await liveLoops(db, 'rA')).length).toBe(1)
   await focusCatalogRow()
@@ -470,7 +476,7 @@ it('leaves a key pressed in the list beside it to the list', async () => {
 
 it('leaves Delete and digits pressed on an attribute row to the row', async () => {
   const { db } = await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
-  await waveformScaled()
+  await playerShown()
   press('n')
   // Shows once the new loop is selected and read, which Delete and the digits act on.
   await expect
@@ -494,7 +500,7 @@ it('leaves Delete and digits pressed on an attribute row to the row', async () =
 
 it("lets N from the list beside it reach the app's new tune", async () => {
   const { db, router } = await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
-  await expect.poll(() => document.querySelector('[data-practice-waveform]')).not.toBeNull()
+  await expect.poll(() => document.querySelector('[data-player-layout]')).not.toBeNull()
   await focusCatalogRow()
   await userEvent.keyboard('n')
   await expect.poll(() => router.state.location.pathname).toBe(NEW_TUNE_PATH)
@@ -529,12 +535,25 @@ const waveformScaled = () =>
     .poll(() => document.querySelector<HTMLElement>('[data-practice-waveform]')?.dataset.pxPerS)
     .toBeTruthy()
 
+/** Waits for Listen's scrubber to know the recording's length. */
+const playerShown = () =>
+  expect
+    .poll(() =>
+      Number(
+        document
+          .querySelector(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
+          ?.getAttribute('aria-valuemax'),
+      ),
+    )
+    .toBeGreaterThan(0)
+
 const pxPerS = () => document.querySelector<HTMLElement>('[data-practice-waveform]')?.dataset.pxPerS
 const repeatNewLoop = () =>
   page.getByRole('button', { name: REPEAT_LOOP(loopName(null, 0, 0)), exact: true })
 
-const modeRadio = (name: string) =>
-  page.getByRole('tablist', { name: MODES_LABEL }).getByRole('tab', { name, exact: true })
+/** The Loops tool, which opens and closes loop editing. */
+const loopsTool = () =>
+  page.getByRole('main').getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) })
 
 /** Zooms practice in and selects a new loop, and returns the zoomed scale. */
 async function zoomAndSelectLoop(): Promise<string | undefined> {
@@ -547,26 +566,26 @@ async function zoomAndSelectLoop(): Promise<string | undefined> {
   return pxPerS()
 }
 
-it('keeps the zoom and the selected loop from Practice to Details and back', async () => {
+it('keeps the zoom and the selected loop from Listen to Details and back', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'))
-  await tab(PRACTICE).click()
-  await modeRadio(LOOPS_LABEL).click()
+  await tab(LISTEN).click()
+  await loopsTool().click()
   const zoomed = await zoomAndSelectLoop()
   await tab(DETAILS).click()
   await expect.element(tab(DETAILS)).toHaveAttribute('aria-selected', 'true')
-  await tab(PRACTICE).click()
+  await tab(LISTEN).click()
   await expect.element(repeatNewLoop()).toBeVisible()
   await expect.poll(pxPerS).toBe(zoomed)
-  await expect.element(modeRadio(LOOPS_LABEL)).toHaveAttribute('aria-selected', 'true')
+  await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'true')
 })
 
 it("leaves practice's keys alone while Details shows", async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'))
-  await tab(PRACTICE).click()
-  await waveformScaled()
+  await tab(LISTEN).click()
+  await playerShown()
   await showDetails()
   expect(press('ArrowRight').defaultPrevented).toBe(false)
-  await tab(PRACTICE).click()
+  await tab(LISTEN).click()
   await expect
     .element(page.getByRole('slider', { name: WAVEFORM_LABEL }))
     .toHaveAttribute('aria-valuenow', '0')
@@ -576,8 +595,8 @@ it('keeps the zoom, the selected loop, and the playhead across the fold', async 
   // The widest content column folds the page at 1100 px and leaves it wide at 1600 px.
   localStorage.setItem('crosstune.columnWidth', '480')
   await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1100, height: 800 })
-  await tab(PRACTICE).click()
-  await modeRadio(LOOPS_LABEL).click()
+  await tab(LISTEN).click()
+  await loopsTool().click()
   const zoomed = await zoomAndSelectLoop()
   const playhead = page.getByRole('slider', { name: WAVEFORM_LABEL })
   press('ArrowRight')
@@ -590,11 +609,11 @@ it('keeps the zoom, the selected loop, and the playhead across the fold', async 
   await expect.element(playhead).toHaveAttribute('aria-valuenow', at)
 
   await page.viewport(1100, 800)
-  await expect.element(tab(PRACTICE)).toHaveAttribute('aria-selected', 'true')
+  await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
   await expect.element(repeatNewLoop()).toBeVisible()
   await expect.element(playhead).toHaveAttribute('aria-valuenow', at)
   await expect.poll(pxPerS).toBe(zoomed)
-  await expect.element(modeRadio(LOOPS_LABEL)).toHaveAttribute('aria-selected', 'true')
+  await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'true')
 })
 
 it("hears practice's keys at once after the dock's Expand opens it", async () => {
@@ -603,16 +622,16 @@ it("hears practice's keys at once after the dock's Expand opens it", async () =>
   await dock()
     .getByRole('button', { name: OPEN_RECORDING(SLOW) })
     .click()
-  await waveformScaled()
+  await playerShown()
   await userEvent.keyboard('n')
   await expect.poll(async () => (await liveLoops(db, 'rB')).length).toBe(1)
   expect(router.state.location.pathname).toBe(recordingPath(TUNE_PATH, 'rB'))
 })
 
-it("hears practice's keys after a press on the Practice tab", async () => {
+it("hears practice's keys after a press on the Listen tab", async () => {
   const { db, router } = await mount(recordingPath(TUNE_PATH, 'rA'))
-  await tab(PRACTICE).click()
-  await waveformScaled()
+  await tab(LISTEN).click()
+  await playerShown()
   await userEvent.keyboard('n')
   await expect.poll(async () => (await liveLoops(db, 'rA')).length).toBe(1)
   expect(router.state.location.pathname).toBe(recordingPath(TUNE_PATH, 'rA'))
@@ -924,11 +943,11 @@ it('opens wide straight into its layout, never drawing the tabs first', async ()
   onTestFinished(() => observer.disconnect())
   await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
   await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
-  await waveformScaled()
-  const shown = document.querySelector('[data-practice-waveform]')
+  await playerShown()
+  const shown = document.querySelector('[data-player-layout]')
   await expect.element(page.getByRole('heading', { level: 1, name: FAST })).toBeVisible()
   expect(tabsDrawn).toBe(false)
-  expect(document.querySelector('[data-practice-waveform]')).toBe(shown)
+  expect(document.querySelector('[data-player-layout]')).toBe(shown)
 })
 
 /** How far practice stops above the bottom of the pane area it shows in. */
@@ -945,6 +964,7 @@ const waveformHeight = () => waveform()?.getBoundingClientRect().height
 
 it('wide: fills the page down to its bottom with the waveform at one height', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1440, height: 900 })
+  await loopsTool().click()
   await waveformScaled()
   await expect.poll(gapUnderPractice).toBe(0)
   await expect.poll(waveformHeight).toBe(WAVEFORM_SLOT_PX)
@@ -954,10 +974,27 @@ it('wide: fills the page down to its bottom with the waveform at one height', as
   await expect.poll(waveformHeight).toBe(WAVEFORM_SLOT_PX)
 })
 
-it('compact: fills the Practice tab down to the page bottom', async () => {
+it('compact: fills the Listen tab down to the page bottom', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), { width: 390, height: 1200 })
-  await tab(PRACTICE).click()
+  await tab(LISTEN).click()
+  await loopsTool().click()
   await waveformScaled()
   await expect.poll(gapUnderPractice).toBe(0)
   await expect.poll(waveformHeight).toBe(WAVEFORM_SLOT_PX)
+})
+
+it('shortens a long back label instead of scrolling sideways on a phone zoomed to 200%', async () => {
+  // A 390 px wide phone at 200% browser zoom lays out at half the width.
+  const zoomed = { width: 195, height: 422 }
+  const longName = 'The Old Joe Clark Breakdown in the Key of A, Second Setting'
+  await mount(recordingPath(TUNE_PATH, 'rA'), zoomed, {
+    density: 'touch',
+    before: (db) => db.tunes.put(tuneRow('t1', longName)),
+  })
+  const back = page.getByRole('link', { name: longName, exact: true })
+  await expect.element(back).toBeVisible()
+  const scroller = back.element().closest<HTMLElement>('[data-pane-scroller]')!
+  await expect.poll(() => scroller.scrollWidth <= scroller.clientWidth).toBe(true)
+  await expect.element(more()).toBeVisible()
+  expect(more().element().getBoundingClientRect().right).toBeLessThanOrEqual(zoomed.width)
 })

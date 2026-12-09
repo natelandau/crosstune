@@ -5,9 +5,6 @@ import { clamp } from '../../math'
 
 export const RESET = 'Reset'
 
-export const ZOOM_IN = 'Zoom In'
-export const ZOOM_OUT = 'Zoom Out'
-
 /** How far an arrow key moves a handle or the line, and with Shift. */
 export const NUDGE_MS = 100
 export const NUDGE_LARGE_MS = 1000

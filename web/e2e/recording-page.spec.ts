@@ -5,7 +5,7 @@ import {
   playRecording,
   recordingAttribute,
   showDetails,
-  showPractice,
+  showListen,
   recordingPage,
   recordUnfiled,
   renameRecording,
@@ -133,7 +133,7 @@ test('opens a recording page from its row, edits it there, and plays from the sl
   await openRecordingPage(row, name)
   await expect(recordingPage(page).getByRole('heading', { name, level: 1 })).toBeVisible()
   await expect(player).toHaveCount(0)
-  const playhead = (await showPractice(page)).getByRole('slider', {
+  const playhead = (await showListen(page)).getByRole('slider', {
     name: WAVEFORM_LABEL,
     exact: true,
   })

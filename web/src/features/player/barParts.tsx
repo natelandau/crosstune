@@ -1,9 +1,10 @@
+import { PITCH_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 import { X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { DURATION, EASE } from '../../theme/motion'
-import { TransportMark } from '../../ui/rowGlyphs'
+import { PlayToggle as SmallPlayToggle } from '../../ui/player/PlayToggle'
 import { RETRY } from './playerCopy'
-import { CLOSE_PLAYER, PAUSE, PITCH_LABEL, PLAY, SPEED_LABEL } from './transportCopy'
+import { CLOSE_PLAYER, PAUSE, PLAY } from './transportCopy'
 import type { RecordingTransport } from './useRecordingTransport'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
@@ -52,12 +53,12 @@ export function TrackTitle({
   )
 }
 
-/** Play and Pause swap in one place, so the control under the finger never moves. */
+/** The bar's play and pause, for its recording's transport. */
 export function PlayToggle({ transport }: { transport: RecordingTransport }) {
   const playing = transport.state.playing
   return (
-    <IconButton
-      glyph={<TransportMark shape={playing ? 'pause' : 'play'} className="size-4" />}
+    <SmallPlayToggle
+      playing={playing}
       label={playing ? PAUSE : PLAY}
       // Nothing is loaded to play until the audio is here.
       isDisabled={transport.status !== null}

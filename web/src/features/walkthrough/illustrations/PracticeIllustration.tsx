@@ -17,7 +17,7 @@ import { SamplePitchControl } from './SamplePitchControl'
 import { SamplePracticeWaveform } from './SamplePracticeWaveform'
 import { SampleRise } from './SampleRise'
 import { SampleSpeedControl } from './SampleSpeedControl'
-import { SampleTransportDisc } from './SampleTransportDisc'
+import { SampleTransportMark } from './SampleTransportMark'
 import { TuneCard } from './TuneCard'
 import { CONTROL_PANEL } from './tuneCardLayout'
 import { performanceClock } from '../timeline'
@@ -59,7 +59,7 @@ function Player({ progress, clock }: { progress: PracticeProgress; clock: () => 
   return (
     <div className={`${CONTROL_PANEL} flex flex-col gap-3`}>
       <div className="flex items-center gap-2.5">
-        <SampleTransportDisc shape="pause" />
+        <SampleTransportMark shape="pause" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="t-secondary text-primary truncate font-bold">{FEATURED_TUNE.name}</span>
           <span className="t-caption text-secondary truncate">{SAMPLE_PRACTICE.title}</span>

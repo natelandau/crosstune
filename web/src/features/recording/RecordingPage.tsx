@@ -54,6 +54,7 @@ import { isPlaying, usePlayer } from '../player/usePlayer'
 import { useRecordingEngine } from '../practice/useRecordingEngine'
 import { PracticeView, type SavedFocus } from '../practice/PracticeView'
 import { SplitPanel } from '../practice/SplitPanel'
+import { useHoldShellBars } from '../../layout/shellBars'
 import { TrimPanel } from '../practice/TrimPanel'
 import { inPractice, type PracticeKeyScope } from '../practice/usePracticeKeys'
 import { usePracticeLog } from '../practice/usePracticeLog'
@@ -65,7 +66,7 @@ import { useRecordingActionsWith } from '../recordings/useRecordingActionsWith'
 import type { RecordingView } from '../recordings/useRecordings'
 import { useUploadLimits } from '../recordings/useUploadLimits'
 import { useUserTune } from '../tune/useUserTune'
-import { DETAILS, PRACTICE } from './recordingPageCopy'
+import { DETAILS, LISTEN } from './recordingPageCopy'
 import { RecordingAttributes } from './recordingEditors'
 import { entryOf, reportedEntry } from './recordingPageState'
 import { useRecordingPageView, type RecordingPageView } from './useRecordingPageView'
@@ -80,8 +81,8 @@ const NO_SAVED_FOCUS: SavedFocus = { peek: () => null, keep: () => {} }
 
 /**
  * One recording as a page, in the detail of the tab it opened from. At compact widths, and
- * wherever its column is too narrow for practice beside the attributes, it shows Details and
- * Practice as tabs; wider, practice fills the page beside the attributes column. The page
+ * wherever its column is too narrow for the player beside the attributes, it shows Details and
+ * Listen as tabs; wider, the player fills the page beside the attributes column. The page
  * belongs to its recording, never to the player: opening it leaves playback alone, and Play
  * loads it. Playback its Play loads is the page's own, with no dock, and stops when the page
  * goes; while it shows the loaded recording, its controls are the only player. Back returns
@@ -115,7 +116,8 @@ export function RecordingPage({
   // Practice's keys reach the whole page, its tabs and header included, but its attribute rows.
   const attributes = useRef<HTMLElement>(null)
   const [keyScope] = useState<PracticeKeyScope>(() => ({ root, outside: [attributes] }))
-  // Every page opens on Practice. Nothing carries the tab from one page to the next.
+  // Every page opens on Listen, the common case. Nothing carries the tab from one page to the
+  // next.
   const [tab, chooseTab] = useState<RecordingPageTab>('practice')
   const editing = shows !== 'main'
   const practiceShown = !editing && (wide || tab === 'practice')
@@ -279,7 +281,7 @@ export function RecordingPage({
                     <Tabs
                       label={state.title}
                       tabs={[
-                        { id: 'practice', label: PRACTICE, icon: Play },
+                        { id: 'practice', label: LISTEN, icon: Play },
                         { id: 'details', label: DETAILS, icon: Info },
                       ]}
                       selected={tab}
@@ -316,7 +318,6 @@ export function RecordingPage({
                       engine={recordingEngine}
                       blocked={blocked}
                       keyScope={keyScope}
-                      modeLayout={wide ? 'toolbar' : 'tabs'}
                       shownRef={practiceShownRef}
                     />,
                     practiceHost,
@@ -368,7 +369,11 @@ function PageHeader({
       />
       <header className="flex items-center gap-2 px-4 pt-2 pb-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 tabIndex={-1} data-pane-focus className="t-page-title truncate">
+          <h1
+            tabIndex={-1}
+            data-pane-focus
+            className="t-page-title overflow-x-hidden text-ellipsis"
+          >
             {title}
           </h1>
           <p data-recording-subtitle className="t-secondary text-secondary">
@@ -381,7 +386,7 @@ function PageHeader({
   )
 }
 
-/** Practice: the overview, waveform, transport, and modes. */
+/** The player: Listen, its tools, and loop editing. */
 function PracticeArea({
   state,
   view,
@@ -389,7 +394,6 @@ function PracticeArea({
   engine,
   blocked,
   keyScope,
-  modeLayout,
   shownRef,
 }: {
   state: RecordingPageView
@@ -397,7 +401,6 @@ function PracticeArea({
   error: string | null
   engine: ReturnType<typeof useRecordingEngine>
   keyScope: PracticeKeyScope
-  modeLayout: 'tabs' | 'toolbar'
   /** Whether practice shows now; hidden behind Details it hears no keys. */
   shownRef: RefObject<boolean>
   /** Why practice cannot play the recording yet. */
@@ -408,9 +411,12 @@ function PracticeArea({
   const isTop = () => shownRef.current && !isOverlayOpen()
   useStepOutOfPractice(escapeRef, keyScope, isTop)
   return (
+    // Clipped sideways: a loop handle's touch target reaches past the waveform's edge, and must
+    // not make the pane scroll sideways. The clip also keeps that target on screen, which loses
+    // nothing a finger could reach.
     <div
       data-practice
-      className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3 pb-4"
+      className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-clip px-4 pt-3 pb-4"
       style={PRACTICE_STYLE}
     >
       <ErrorLine error={error} place="stack" />
@@ -429,7 +435,6 @@ function PracticeArea({
         savedFocus={NO_SAVED_FOCUS}
         isTop={isTop}
         keyScope={keyScope}
-        modeLayout={modeLayout}
         onError={state.setError}
       />
     </div>
@@ -449,9 +454,9 @@ function useStepOutOfPractice(
 }
 
 /**
- * The trim or split view in place of the page, claiming back and Escape as an overlay does. It
- * drives the page's own engine, so editing a recording the player has not loaded never touches
- * what plays.
+ * The trim or split view in place of the page, claiming back and Escape as an overlay does, with
+ * the tab bar hidden, since it edits the recording itself. It drives the page's own engine, so
+ * editing a recording the player has not loaded never touches what plays.
  */
 function Editor({
   state,
@@ -473,6 +478,7 @@ function EditorPanel({ state, view }: { state: RecordingPageView; view: Recordin
   // A device back steps out as Escape does, through whichever editor is showing.
   const stepOutRef = useRef<(() => void) | null>(null)
   const isTop = useOverlayClaim({ coversShell: true, close: () => stepOutRef.current?.() })
+  useHoldShellBars('none')
   const { recording } = view
   useTrimHold(recording.id, true, {
     speed: recording.speed_percent,

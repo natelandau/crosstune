@@ -31,6 +31,10 @@ function setup(overrides: Partial<PracticeKeyActions> = {}) {
     endRename: vi.fn(),
     deselect: vi.fn(),
     zoom: vi.fn(),
+    editingLoops: false,
+    openLoopEditing: vi.fn(),
+    leaveLoopEditing: vi.fn(),
+    toolPanelOpen: false,
     ...overrides,
   }
   const wrapper = ({ children }: { children: ReactNode }) => (

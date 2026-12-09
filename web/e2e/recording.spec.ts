@@ -12,13 +12,14 @@ import {
   recordingPage,
   recordUnfiled,
   renameRecording,
-  showPractice,
+  showListen,
   signIn,
   tunePage,
   unique,
   waitForReady,
 } from './helpers'
-import { ELAPSED_LABEL, PAUSE, PLAY } from '../src/features/player/transportCopy'
+import { PAUSE, PLAY } from '../src/features/player/transportCopy'
+import { ELAPSED_LABEL } from '../src/ui/player/PlayerTimes'
 import {
   REMOVE_CUT,
   SAVE_SPLIT,
@@ -34,7 +35,8 @@ import {
   TRIM_CONFIRM_ACTION,
   TRIM_CONFIRM_MESSAGE,
 } from '../src/features/practice/trimViewCopy'
-import { PLAYER_REGION, SKIP_FORWARD } from '../src/features/player/playerCopy'
+import { PLAYER_REGION } from '../src/features/player/playerCopy'
+import { SKIP_FORWARD } from '../src/ui/player/Transport'
 import {
   linkToTuneName,
   FILED_HEADER,
@@ -184,7 +186,7 @@ test('trims a recording and another device sees it', async ({ page, browser }) =
   await openRecordingPage(unfiled)
   const label = unique('Trimmed recording')
   await renameRecording(page, label)
-  const practice = await showPractice(page)
+  const practice = await showListen(page)
   // Opening a recording's page leaves it stopped, so the playhead holds still for the trim.
   await expect(practice.getByRole('button', { name: PLAY, exact: true })).toBeVisible({
     timeout: 15_000,
@@ -262,7 +264,7 @@ test('splits a recording and another device sees the pieces', async ({ page, bro
   await openRecordingPage(unfiled)
   const label = unique('Split recording')
   await renameRecording(page, label)
-  const practice = await showPractice(page)
+  const practice = await showListen(page)
   // Opening a recording's page leaves it stopped at the start, where the split view opens its
   // cut line.
   await expect(practice.getByRole('button', { name: PLAY, exact: true })).toBeVisible({

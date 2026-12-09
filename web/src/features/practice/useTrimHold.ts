@@ -1,3 +1,4 @@
+import { DEFAULT_PITCH_CENTS, DEFAULT_SPEED_PERCENT } from '../../ui/player/playerToolCopy'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useLayoutEffect } from 'react'
 import { useDb } from '../../db/DbProvider'
@@ -49,8 +50,8 @@ export function useTrimHold(id: string, trimming: boolean, settings?: TrimHoldSe
   useLayoutEffect(() => {
     if (!trimming) return
     holds.hold(id, {
-      speedPercent: 100,
-      pitchCents: 0,
+      speedPercent: DEFAULT_SPEED_PERCENT,
+      pitchCents: DEFAULT_PITCH_CENTS,
       isolate: DEFAULT_ISOLATE,
       trimming: true,
     })

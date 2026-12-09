@@ -2,7 +2,10 @@ import { render } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { LiveWaveform } from './LiveWaveform'
 
-it('draws in the new palette after the scheme changes', async () => {
+it.each([
+  { paused: false, when: 'while levels arrive' },
+  { paused: true, when: 'while held, with no level arriving' },
+])('draws in the new palette after the scheme changes $when', async ({ paused }) => {
   const root = document.documentElement
   const before = root.dataset.scheme
   root.dataset.scheme = 'light'
@@ -11,9 +14,7 @@ it('draws in the new palette after the scheme changes', async () => {
       fftSize: 32,
       getByteTimeDomainData: (data: Uint8Array) => data.fill(128),
     } as unknown as AnalyserNode
-    const { container } = render(
-      <LiveWaveform analyser={analyser} paused={false} active className="text-primary" />,
-    )
+    const { container } = render(<LiveWaveform analyser={analyser} paused={paused} active />)
     const canvas = container.querySelector('canvas')!
     const context = canvas.getContext('2d')!
     const light = getComputedStyle(canvas).color

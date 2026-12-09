@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react'
+import { useMemo, useRef, useState, type RefObject } from 'react'
 import { useElementSize } from '../../ui/useElementSize'
 import type { PlaybackEngine } from '../player/playbackEngine'
 import { useZoomGestures } from './useZoomGestures'
@@ -11,8 +11,11 @@ import { usePracticeTimeline, type PracticeTimeline } from './usePracticeTimelin
 export interface PracticeCore {
   /** On the view's root, which the focus fallbacks search. */
   content: RefObject<HTMLDivElement | null>
-  /** On the waveform's slot, whose measured size sets the scale. */
-  slot: RefObject<HTMLDivElement | null>
+  /**
+   * Set on the waveform's slot, whose measured size sets the scale. A callback, since loop
+   * editing mounts the slot after this hook first runs.
+   */
+  setSlot: (element: HTMLDivElement | null) => void
   size: { width: number; height: number }
   timeline: PracticeTimeline
   loops: PracticeLoops
@@ -40,7 +43,9 @@ export function usePracticeCore({
   focusAdrift: (focused: Element) => boolean
 }): PracticeCore {
   // The zoom is a scale only: the playhead is always the view's center.
-  const slot = useRef<HTMLDivElement>(null)
+  const [slotElement, setSlot] = useState<HTMLDivElement | null>(null)
+  // A new object each time the slot mounts, so the size and the gestures attach to it then.
+  const slot = useMemo(() => ({ current: slotElement }), [slotElement])
   const size = useElementSize(slot)
   const timeline = usePracticeTimeline({ view, engine, size })
 
@@ -54,8 +59,9 @@ export function usePracticeCore({
     timeline,
     announce: timeline.announce,
     onError,
-    // Delete goes disabled with the loop, which would drop focus onto the page.
-    onRemoved: focusWaveform,
+    // A Delete key in Listen opens loop editing in the same press, so the waveform to focus is
+    // the detail one, which mounts with that update rather than the scrubber it replaces.
+    onRemoved: () => requestAnimationFrame(focusWaveform),
     // Focus a closed name field left on nothing goes back to the loop's name tab.
     onRenameEnd: (id) =>
       requestAnimationFrame(() => {
@@ -76,7 +82,7 @@ export function usePracticeCore({
     onPinchEnd: timeline.endPinch,
   })
 
-  return { content, slot, size, timeline, loops, pinches, pinch, focusWaveform }
+  return { content, setSlot, size, timeline, loops, pinches, pinch, focusWaveform }
 }
 
 /** What `PracticeWaveformSlot` takes from the core, its slot ref under the name the prop uses. */
@@ -85,7 +91,7 @@ export function slotProps(core: PracticeCore) {
     timeline: core.timeline,
     loops: core.loops,
     size: core.size,
-    slotRef: core.slot,
+    slotRef: core.setSlot,
     pinch: core.pinch,
     pinches: core.pinches,
   }

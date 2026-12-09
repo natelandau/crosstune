@@ -11,7 +11,7 @@ import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { recordingFile, recordingRow } from '../../test/rows'
 import { FakeRecorder, FakeTrack, fakeStream, LAST_CHUNK } from '../../test/fakeMedia'
-import { parsePeaks } from '../waveform/peaks'
+import { parsePeaks } from '../../ui/player/peaks'
 import {
   captureBitrate,
   createRecordingSession,

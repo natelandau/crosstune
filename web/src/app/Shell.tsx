@@ -4,12 +4,12 @@ import { Outlet } from 'react-router'
 import { useFrame } from '../platform/frame'
 import { StorageWarning } from '../features/account/StorageWarning'
 import { NowPlaying } from '../features/player/NowPlaying'
-import { useShellSelecting } from '../features/selection/useScreenSelection'
 import { NowPlayingProvider, NowPlayingSlot } from '../layout/NowPlayingSlot'
 import { SelectionSlot } from '../layout/selectionSlot'
 import { Sidebar } from './Sidebar'
 import { TabBar } from './TabBar'
 import { useElementSize } from '../ui/useElementSize'
+import { useShellBars } from '../layout/shellBars'
 
 const TOAST_GAP_PX = 8
 
@@ -33,12 +33,12 @@ export function Shell({ children }: { children?: ReactNode }) {
  * the tab bar and now playing float over the foot of the content, which runs to the bottom of
  * the screen and scrolls beneath them. Their height is `--float-clearance`, which the panes pad
  * their ends by so a last row can scroll clear. While a screen selects, its selection bar takes
- * the tab bar's place.
+ * the tab bar's place; while an edit mode takes the whole screen, nothing does.
  */
 function Frame({ children }: { children: ReactNode }) {
   const frame = useFrame()
   const phone = frame === 'phone'
-  const selecting = useShellSelecting()
+  const bars = useShellBars()
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const floatRef = useRef<HTMLDivElement>(null)
   const { height: floatHeight } = useElementSize(floatRef)
@@ -70,14 +70,18 @@ function Frame({ children }: { children: ReactNode }) {
             <div
               ref={floatRef}
               hidden={!phone}
-              className={`pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-[21px] *:pointer-events-auto ${
-                selecting ? 'pb-2' : 'pb-[max(21px,calc(env(safe-area-inset-bottom)-13px))]'
+              // The side inset narrows while the tab bar shows only icons, the one way four tabs
+              // and Record fit side by side in the narrowest windows.
+              className={`pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-(--tab-bar-inset) [--tab-bar-inset:1.3125rem] *:pointer-events-auto has-[[data-tab-icons-only]]:px-1 ${
+                bars === 'selection'
+                  ? 'pb-2'
+                  : 'pb-[max(21px,calc(env(safe-area-inset-bottom)-13px))]'
               }`}
             >
               {phone && <NowPlayingSlot floating />}
-              {/* Not on load: only a selection starting or ending moves the tab bar. */}
+              {/* Not on load: only a selection or an edit mode starting or ending moves the tab bar. */}
               <AnimatePresence initial={false}>
-                {phone && !selecting && <TabBar key="tabs" />}
+                {phone && bars === 'tabs' && <TabBar key="tabs" />}
               </AnimatePresence>
             </div>
           </div>

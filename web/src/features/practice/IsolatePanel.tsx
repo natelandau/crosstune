@@ -1,3 +1,4 @@
+import { MUTE, SOLO } from '../../ui/player/playerToolCopy'
 import { RECORDING_RANGES } from '../../api/vocabulary'
 import {
   DEFAULT_ISOLATE,
@@ -17,8 +18,6 @@ import {
   ISOLATE_PAUSES_ON_LOCK,
   ISOLATE_UNAVAILABLE,
   MONO_NOTICE,
-  MUTE,
-  SOLO,
   STEREO,
   STEREO_END,
   STEREO_START,
@@ -80,17 +79,19 @@ export function IsolatePanel({
       {/* One line in place of every control, since none of them would be heard. */}
       {unavailable ? null : (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <SegmentedChoice
               label={ISOLATE_EFFECT_LABEL}
               segments={EFFECTS}
               selected={value.effect}
               onChange={(effect) => onChange({ ...value, effect })}
             />
-            <ResetButton
-              atDefault={isIsolateOff(value, isMono)}
-              onReset={() => onChange(DEFAULT_ISOLATE)}
-            />
+            <div className="ms-auto">
+              <ResetButton
+                atDefault={isIsolateOff(value, isMono)}
+                onReset={() => onChange(DEFAULT_ISOLATE)}
+              />
+            </div>
           </div>
           {isMono ? (
             <p className="t-secondary m-0">{MONO_NOTICE}</p>

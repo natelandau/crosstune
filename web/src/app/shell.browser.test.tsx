@@ -59,6 +59,13 @@ it('holds Catalog, Recordings, Lists, Tuner, then Record on the phone', async ()
   await expect
     .poll(() => controls.elements().map((e) => e.textContent || e.ariaLabel))
     .toEqual([...PHONE_TABS.map(tabLabel), RECORD_LABEL])
+  // The labels show in words at a phone's normal size, not only to a screen reader.
+  const shownLabelWidths = () =>
+    tabs
+      .getByRole('link')
+      .elements()
+      .map((link) => link.lastElementChild!.getBoundingClientRect().width)
+  await expect.poll(() => Math.min(...shownLabelWidths())).toBeGreaterThan(8)
   await expect
     .element(tabs.getByRole('link', { name: CATALOG.label, exact: true }))
     .toHaveAttribute('aria-current', 'page')
@@ -85,6 +92,35 @@ it.each(['regular', 'large'] as const)(
           return Math.max(cell.left - label.left, label.right - cell.right)
         })
     await expect.poll(() => Math.max(...spill())).toBeLessThanOrEqual(0)
+  },
+)
+
+it.each(['touch', 'pointer'] as const)(
+  'fits every tab and Record on a phone at double zoom with %s input, each tab still named',
+  async (density) => {
+    // A 390 px wide phone at 200% browser zoom lays out at half the width.
+    const zoomed = { width: 195, height: 422 }
+    await renderApp({ path: '/catalog', db: openTestDb(), frame: zoomed, density })
+    const tabs = page.getByRole('navigation', { name: TAB_BAR })
+    await expect.element(tabs).toBeVisible()
+    for (const id of PHONE_TABS) {
+      await expect
+        .element(tabs.getByRole('link', { name: tabLabel(id), exact: true }))
+        .toBeVisible()
+    }
+    const controls = [
+      ...tabs.getByRole('link').elements(),
+      tabs.getByRole('button', { name: RECORD_LABEL }).element(),
+    ].map((control) => control.getBoundingClientRect())
+    for (const rect of controls) {
+      expect(rect.left).toBeGreaterThanOrEqual(-0.5)
+      expect(rect.right).toBeLessThanOrEqual(zoomed.width + 0.5)
+    }
+    for (const [index, rect] of controls.entries()) {
+      const next = controls[index + 1]
+      if (next) expect(rect.right).toBeLessThanOrEqual(next.left + 0.5)
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(zoomed.width)
   },
 )
 

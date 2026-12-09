@@ -17,7 +17,8 @@ import { useLatest } from '../../ui/useLatest'
 import type { TrackWork } from '../../ui/useWorking'
 import { TICK_MS, type PlaybackEngine } from '../player/playbackEngine'
 import { useEngineState } from '../player/PlaybackEngineProvider'
-import { usePlayheadClock, type FrameSource, type Moving } from '../player/playheadClock'
+import type { Moving } from '../../ui/moving'
+import { usePlayheadClock, type FrameSource } from '../player/playheadClock'
 import type { RecordingView } from '../recordings/useRecordings'
 import { ZOOM_STEP } from './panel'
 import {
@@ -89,6 +90,8 @@ export interface TrimEditor {
   /** Plays the last few seconds of the selection. */
   previewEnd: () => void
   zoom: (direction: 'in' | 'out') => void
+  /** Zooms the detail out to the whole recording, as Fit does in loop editing with no loop. */
+  fit: () => void
   canZoomIn: boolean
   canZoomOut: boolean
   /** Asks first, then writes the trim, handing the write to `track`. */
@@ -272,6 +275,7 @@ export function useTrimEditor({
     previewEnd,
     zoom: (direction) =>
       dispatch({ type: 'zoom', factor: direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP }),
+    fit: () => dispatch({ type: 'zoom', factor: 1 / trim.zoom }),
     canZoomIn: trimReducer(trim, { type: 'zoom', factor: ZOOM_STEP }).zoom > trim.zoom,
     canZoomOut: trim.zoom > 1,
     save,

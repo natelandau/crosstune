@@ -61,3 +61,14 @@ export function useAutoPan({
   useEffect(() => controls.stop, [controls])
   return controls
 }
+
+/**
+ * How far to move the view's center so a time `offMs` from it, which the keyboard reached, sits
+ * just inside the auto-pan zone; 0 when it is already there. `halfSpanMs` is half the view.
+ */
+export function revealPanMs(offMs: number, halfSpanMs: number, pxPerS: number): number {
+  const reach = halfSpanMs - (AUTO_PAN_ZONE_PX / pxPerS) * 1000
+  if (offMs > reach) return offMs - reach
+  if (offMs < -reach) return offMs + reach
+  return 0
+}

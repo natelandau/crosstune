@@ -1,7 +1,7 @@
+import { SPEED_BADGE, SPEED_LABEL } from '../../../ui/player/playerToolCopy'
 import { motion, useReducedMotionConfig } from 'motion/react'
 import { RECORDING_RANGES } from '../../../api/vocabulary'
 import { WALKTHROUGH_MOTION } from '../../../theme/motion'
-import { SPEED_BADGE, SPEED_LABEL } from '../../player/transportCopy'
 import { RollingText } from './RollingText'
 import { SampleControlTitle } from './SampleControlTitle'
 import { CONTROL_PANEL } from './tuneCardLayout'

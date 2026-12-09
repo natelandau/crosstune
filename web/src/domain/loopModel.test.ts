@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   LOOP_COLOR_COUNT,
   LOOP_COLOR_ORDER,
-  adjacent,
   freeGap,
   loopAt,
   loopName,
@@ -13,6 +12,7 @@ import {
   resizeSpan,
   snapMs,
   roomAround,
+  steppedLoop,
   type Bounds,
   type PlacedLoop,
 } from './loopModel'
@@ -205,15 +205,21 @@ describe('newLoop', () => {
   })
 })
 
-describe('adjacent', () => {
+describe('steppedLoop', () => {
   it.each([
-    ['next', 25000, null, 'b'],
-    ['previous', 25000, null, 'a'],
-    ['previous', 10000, 'a', null],
-    ['previous', 15000, 'a', null],
-    ['next', 10000, 'a', 'b'],
-  ] as const)('%s from %i, selected %s -> %s', (direction, playhead, selected, id) => {
-    expect(adjacent(direction, playhead, loops, selected)?.id ?? null).toBe(id)
+    ['next', null, 'a'],
+    ['next', 'a', 'b'],
+    ['next', 'b', null],
+    ['previous', null, 'b'],
+    ['previous', 'b', 'a'],
+    ['previous', 'a', null],
+    ['next', 'gone', 'a'],
+  ] as const)('%s from %s -> %s', (direction, selected, id) => {
+    expect(steppedLoop(direction, loops, selected)).toBe(id)
+  })
+
+  it('stays on no loop with no loops', () => {
+    expect(steppedLoop('next', [], null)).toBeNull()
   })
 })
 

@@ -1,6 +1,6 @@
+import { PITCH_LABEL } from '../../../ui/player/playerToolCopy'
 import { Minus, Plus } from 'lucide-react'
 import { WALKTHROUGH_MOTION } from '../../../theme/motion'
-import { PITCH_LABEL } from '../../player/transportCopy'
 import { SAMPLE_PRACTICE } from '../samplePractice'
 import { semitonesRaised } from '../walkthroughCopy'
 import { RollingText } from './RollingText'

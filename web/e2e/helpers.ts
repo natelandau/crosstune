@@ -6,7 +6,7 @@ import { ADD_TUNE, TUNE_LIST } from '../src/features/catalog/catalogCopy'
 import { NEW_RECORDING, STOP } from '../src/features/capture/recordCopy'
 import { RECORDING_NAME_LABEL } from '../src/features/recordings/recordingCopy'
 import { NAME_LABEL, UNFILED_HEADER } from '../src/features/recordings/recordingsCopy'
-import { DETAILS, PRACTICE } from '../src/features/recording/recordingPageCopy'
+import { DETAILS, LISTEN } from '../src/features/recording/recordingPageCopy'
 import { RECORDING } from '../src/text/format'
 import {
   ACCOUNT,
@@ -567,7 +567,7 @@ export async function openRecordingPage(
 }
 
 /**
- * Show one of the recording page's tabs. A wide page shows practice beside the details and has
+ * Show one of the recording page's tabs. A wide page shows Listen beside the details and has
  * no tabs, so there it does nothing.
  */
 async function showTab(page: Page, name: string, wideContent: Locator): Promise<void> {
@@ -584,21 +584,21 @@ export async function showDetails(page: Page): Promise<void> {
   await showTab(page, DETAILS, recordingAttribute(page, NAME_LABEL))
 }
 
-/** Show practice on the open recording page, and return it. */
-export async function showPractice(page: Page): Promise<Locator> {
-  await showTab(page, PRACTICE, page.locator('[data-practice]'))
-  const practice = page.locator('[data-practice]')
-  await expect(practice).toBeVisible()
-  return practice
+/** Show Listen on the open recording page, and return the player it holds. */
+export async function showListen(page: Page): Promise<Locator> {
+  await showTab(page, LISTEN, page.locator('[data-practice]'))
+  const listen = page.locator('[data-practice]')
+  await expect(listen).toBeVisible()
+  return listen
 }
 
-/** Open the page of the recording on `row`, then its practice. */
-export async function openPractice(
+/** Open the page of the recording on `row`, then its Listen player. */
+export async function openListen(
   row: Locator,
   label: string | RegExp = DEFAULT_LABEL,
 ): Promise<Locator> {
   await openRecordingPage(row, label)
-  return showPractice(row.page())
+  return showListen(row.page())
 }
 
 /**

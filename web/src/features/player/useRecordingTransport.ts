@@ -1,4 +1,10 @@
 import {
+  DEFAULT_PITCH_CENTS,
+  DEFAULT_SPEED_PERCENT,
+  PITCH_BADGE,
+  SPEED_BADGE,
+} from '../../ui/player/playerToolCopy'
+import {
   useCallback,
   useContext,
   useEffect,
@@ -21,9 +27,9 @@ import type { HeldSettings } from '../practice/practiceHolds'
 import { useRowIsolate } from './isolate/useRowIsolate'
 import type { PlaybackState } from './playbackEngine'
 import { useEngineState, usePlaybackEngine } from './PlaybackEngineProvider'
-import { usePlayheadClock, type FrameSource, type Moving } from './playheadClock'
+import type { Moving } from '../../ui/moving'
+import { usePlayheadClock, type FrameSource } from './playheadClock'
 import { playbackWindow, type PlaybackWindow } from './playbackWindow'
-import { PITCH_BADGE, SPEED_BADGE } from './transportCopy'
 import { useCurrentAudio } from './useCurrentAudio'
 import { FROM_THE_START, type PlayStart } from './usePlayer'
 import { LoadFailedContext } from './useListPlayback'
@@ -291,9 +297,13 @@ export function useRecordingTransport({
     playhead,
     toggle,
     seek,
-    speedText: recording.speed_percent !== 100 ? SPEED_BADGE(recording.speed_percent) : null,
-    pitchText: recording.pitch_cents !== 0 ? PITCH_BADGE(recording.pitch_cents) : null,
-    pitchUnavailable: stageUnavailable && recording.pitch_cents !== 0,
+    speedText:
+      recording.speed_percent !== DEFAULT_SPEED_PERCENT
+        ? SPEED_BADGE(recording.speed_percent)
+        : null,
+    pitchText:
+      recording.pitch_cents !== DEFAULT_PITCH_CENTS ? PITCH_BADGE(recording.pitch_cents) : null,
+    pitchUnavailable: stageUnavailable && recording.pitch_cents !== DEFAULT_PITCH_CENTS,
     status,
     // Offline refuses the tap by not offering it, rather than leaving a control that cannot work.
     canRetry: !src && failed && online,

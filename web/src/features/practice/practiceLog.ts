@@ -1,9 +1,8 @@
+import { DEFAULT_PITCH_CENTS, DEFAULT_SPEED_PERCENT } from '../../ui/player/playerToolCopy'
 import { AudibleSpan } from '../player/activity'
 
 /** Audio a practice session needs before it is written. */
 const PRACTICE_THRESHOLD_MS = 10_000
-const DEFAULT_SPEED_PERCENT = 100
-const DEFAULT_PITCH_CENTS = 0
 
 export interface PracticeSettings {
   speedPercent: number

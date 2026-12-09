@@ -1,21 +1,20 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { LocalRecordingLoop } from '../../db/types'
-import { adjacent, loopName, placedLoop, type PlacedLoop, type Span } from '../../domain/loopModel'
-import { LOOP_SELECTED, NEXT_LOOP, NO_LOOP, PREVIOUS_LOOP } from './practiceCopy'
+import { rowSpan, steppedLoop, type Span } from '../../domain/loopModel'
+import { NEXT_LOOP, NO_LOOP, PREVIOUS_LOOP } from './practiceCopy'
+import { selectAnnouncing } from './selectAnnouncing'
 import { IconButton } from '../../ui/IconButton'
 import type { LoopPlayback } from './useLoopPlayback'
 
 /**
- * The selected loop's name between Previous and Next, under the play button. With no loop
- * selected the arrows reach the nearest loop each way from the playhead. With no loops it is
- * hidden but keeps its room, so a first loop never moves the controls around it.
- * Times are on the source timeline; `loops` is sorted by start.
+ * The selected loop's name between Previous and Next, which step through the loops in timeline
+ * order and No loop. With no loops it is hidden but keeps its room, so a first loop never moves
+ * the controls around it. Times are on the source timeline; `loops` is sorted by start.
  */
 export function LoopSwitcher({
   loops,
   playback,
-  playheadMs,
-  trimStartMs,
+  nameOf,
   disabled = false,
   onCommand,
   onReveal,
@@ -23,8 +22,8 @@ export function LoopSwitcher({
 }: {
   loops: readonly LocalRecordingLoop[]
   playback: LoopPlayback
-  playheadMs: number
-  trimStartMs: number
+  /** A loop's name as practice shows it. */
+  nameOf: (row: LocalRecordingLoop) => string
   /** Turns both arrows off, such as while the audio is not loaded. */
   disabled?: boolean
   /** Runs ahead of a step, so it acts where the playhead shows. */
@@ -34,21 +33,14 @@ export function LoopSwitcher({
   announce: (text: string) => void
 }) {
   const empty = loops.length === 0
-  const placed = loops.map(placedLoop)
-  const nameById = (id: string) => {
-    const row = loops.find((loop) => loop.id === id)
-    return row ? loopName(row.label ?? null, row.start_ms, trimStartMs) : ''
-  }
-  const selected = playback.selectedId ? nameById(playback.selectedId) : ''
-  const previous = adjacent('previous', playheadMs, placed, playback.selectedId)
-  const next = adjacent('next', playheadMs, placed, playback.selectedId)
+  const selectedRow = loops.find((loop) => loop.id === playback.selectedId)
 
-  const step = (target: PlacedLoop | null) => {
-    if (!target) return
+  const step = (direction: 'previous' | 'next') => {
     onCommand()
-    playback.select(target.id)
-    onReveal({ startMs: target.startMs, endMs: target.endMs })
-    announce(LOOP_SELECTED(nameById(target.id)))
+    const id = steppedLoop(direction, loops, playback.selectedId)
+    const row = selectAnnouncing({ rows: loops, playback, nameOf, announce }, id)
+    if (row) onReveal(rowSpan(row))
+    else announce(NO_LOOP)
   }
 
   return (
@@ -56,22 +48,23 @@ export function LoopSwitcher({
       data-loop-switcher
       inert={empty}
       aria-hidden={empty ? 'true' : undefined}
-      className={`flex items-center justify-center gap-1 ${empty ? 'invisible' : ''}`}
+      className={`flex min-w-0 items-center justify-center gap-1 ${empty ? 'invisible' : ''}`}
     >
       <IconButton
         icon={ChevronLeft}
         label={PREVIOUS_LOOP}
-        aria-disabled={disabled || !previous}
-        onPress={() => step(previous)}
+        aria-disabled={disabled}
+        onPress={() => step('previous')}
       />
-      <span className="t-secondary max-w-48 min-w-20 truncate text-center">
-        {selected || NO_LOOP}
+      {/* A long name wraps between words. */}
+      <span className="t-secondary max-w-48 min-w-20 overflow-x-hidden text-center text-ellipsis">
+        {selectedRow ? nameOf(selectedRow) : NO_LOOP}
       </span>
       <IconButton
         icon={ChevronRight}
         label={NEXT_LOOP}
-        aria-disabled={disabled || !next}
-        onPress={() => step(next)}
+        aria-disabled={disabled}
+        onPress={() => step('next')}
       />
     </div>
   )

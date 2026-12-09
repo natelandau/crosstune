@@ -192,14 +192,7 @@ function Recorder({ tuneId, session }: { tuneId: string | null; session: RecordS
       <p role="status" aria-live="polite" className="t-secondary text-secondary">
         {statusLabel}
       </p>
-      {live && (
-        <LiveWaveform
-          analyser={levels}
-          paused={phase === 'interrupted'}
-          active={live}
-          className="text-record"
-        />
-      )}
+      {live && <LiveWaveform analyser={levels} paused={phase === 'interrupted'} active={live} />}
       {showTimer && (
         <p role="timer" aria-live="off" className="t-timer">
           {formatDuration(elapsedMs)}

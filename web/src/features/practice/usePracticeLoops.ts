@@ -6,16 +6,17 @@ import type { RecordingView } from '../recordings/useRecordings'
 import {
   loopAt,
   loopName,
+  placedLoop,
   resizeSpan,
   roomAround,
   rowSpan,
   spanFields,
 } from '../../domain/loopModel'
 import type { Draft, NewLoop } from '../../domain/loopModel'
-import { NEW_LOOP_REASON } from './LoopsPanel'
-import { LOOP_SELECTED } from './practiceCopy'
+import { selectAnnouncing } from './selectAnnouncing'
+import { STOPPED_REPEATING } from '../player/transportCopy'
 import type { WaveformLoop, SelectedLoop } from './PracticeWaveform'
-import { useLoopActions, type LoopActions } from './useLoopCommands'
+import { NEW_LOOP_REASON, useLoopActions, type LoopActions } from './useLoopCommands'
 import { useLoopDrafts, type LoopDrafts } from './useLoopDrafts'
 import { useLoopPlayback, type LoopPlayback } from './useLoopPlayback'
 import { useLoops } from './useLoops'
@@ -32,6 +33,10 @@ export interface PracticeLoops {
   selected: SelectedLoop | null
   selectedRow: LocalRecordingLoop | null
   nameOf: (row: LocalRecordingLoop) => string
+  /** Selects loop `id`, or no loop for null, and announces the selected loop's name. */
+  selectAnnouncing: (id: string | null) => void
+  /** Stops the repeating loop, so the whole recording plays on, and announces which one stopped. */
+  stopRepeating: () => void
   commands: LoopActions
   /** The tune's part structure, which the name suggestions come from. */
   partStructure: string | null
@@ -60,7 +65,16 @@ export interface PracticeLoops {
    */
   fit: () => void
   /** What practice's keys do, for `usePracticeKeys` with the caller's `isTop` and `blocked`. */
-  keyActions: Omit<PracticeKeyActions, 'scope' | 'isTop' | 'blocked'>
+  keyActions: Omit<
+    PracticeKeyActions,
+    | 'scope'
+    | 'isTop'
+    | 'blocked'
+    | 'editingLoops'
+    | 'openLoopEditing'
+    | 'leaveLoopEditing'
+    | 'toolPanelOpen'
+  >
 }
 
 /**
@@ -97,9 +111,11 @@ export function usePracticeLoops({
   const rows = useMemo(() => loopRows ?? [], [loopRows])
   const playback = useLoopPlayback(view, loopRows)
   const partStructure = useLiveTune(tuneId)?.part_structure
+  const placed = useMemo(() => rows.map(placedLoop), [rows])
   const commands = useLoopActions({
     recordingId: recording.id,
     loops: rows,
+    placed,
     playback,
     bounds,
     announce,
@@ -174,16 +190,23 @@ export function usePracticeLoops({
     updateLoop(db, id, { label }).catch(commands.report)
   }
 
+  const select = (id: string | null) => {
+    selectAnnouncing({ rows, playback, nameOf, announce }, id)
+  }
+
+  const stopRepeating = () => {
+    const stopped = selectedRow
+    playback.select(null)
+    if (stopped) announce(STOPPED_REPEATING(nameOf(stopped)))
+  }
+
   const onTap = (sourceMs: number) => {
     const hit = loopAt(sourceMs, commands.placed)
     if (!hit) {
       if (playback.selectedId) playback.select(null)
       return
     }
-    if (hit.id === playback.selectedId) return
-    playback.select(hit.id)
-    const row = rows.find((loop) => loop.id === hit.id)
-    if (row) announce(LOOP_SELECTED(nameOf(row)))
+    if (hit.id !== playback.selectedId) select(hit.id)
   }
 
   const nameById = (id: string) => {
@@ -200,10 +223,7 @@ export function usePracticeLoops({
   const isRenaming = () => renaming.current !== null
   const selectLoop = (index: number) => {
     const row = rows[index]!
-    if (row.id !== playback.selectedId) {
-      playback.select(row.id)
-      announce(LOOP_SELECTED(nameOf(row)))
-    }
+    if (row.id !== playback.selectedId) select(row.id)
     return row.start_ms
   }
 
@@ -214,6 +234,8 @@ export function usePracticeLoops({
     selected,
     selectedRow,
     nameOf,
+    selectAnnouncing: select,
+    stopRepeating,
     commands,
     partStructure: partStructure ?? null,
     drafts,
@@ -246,7 +268,7 @@ export function usePracticeLoops({
       removeSelected,
       startRename,
       endRename,
-      deselect: () => playback.select(null),
+      deselect: stopRepeating,
       zoom: timeline.zoom,
     },
   }

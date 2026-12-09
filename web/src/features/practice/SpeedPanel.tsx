@@ -1,5 +1,5 @@
+import { DEFAULT_SPEED_PERCENT, SPEED_BADGE, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 import { RECORDING_RANGES } from '../../api/vocabulary'
-import { SPEED_BADGE, SPEED_LABEL } from '../player/transportCopy'
 import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { Slider } from '../../ui/Slider'
 import { SPEED_STEP } from './panel'
@@ -13,7 +13,6 @@ const PRESET_SEGMENTS = [50, 75, 100].map((preset) => ({
   id: String(preset),
   label: SPEED_BADGE(preset),
 }))
-const DEFAULT_SPEED = 100
 const SPEED_LARGE_STEP = 25
 
 /** Playback speed with pitch held, applied live by whoever passes `onChange`. */
@@ -34,23 +33,28 @@ export function SpeedPanel({
         max={max}
         step={SPEED_STEP}
         largeStep={SPEED_LARGE_STEP}
-        detent={DEFAULT_SPEED}
+        detent={DEFAULT_SPEED_PERCENT}
         format={SPEED_BADGE}
         decrementLabel={SLOWER}
         incrementLabel={FASTER}
         onChange={onChange}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedChoice
-          label={SPEED}
-          segments={PRESET_SEGMENTS}
-          selected={PRESET_SEGMENTS.find((preset) => preset.id === String(value))?.id ?? null}
-          onChange={(preset) => onChange(Number(preset))}
-        />
+        {/* Equal segments in a capped width, so a narrow panel narrows them rather than letting
+            them run past its edge. */}
+        <div className="w-full max-w-48">
+          <SegmentedChoice
+            label={SPEED}
+            segments={PRESET_SEGMENTS}
+            selected={PRESET_SEGMENTS.find((preset) => preset.id === String(value))?.id ?? null}
+            onChange={(preset) => onChange(Number(preset))}
+            fill
+          />
+        </div>
         <div className="ms-auto flex">
           <ResetButton
-            atDefault={value === DEFAULT_SPEED}
-            onReset={() => onChange(DEFAULT_SPEED)}
+            atDefault={value === DEFAULT_SPEED_PERCENT}
+            onReset={() => onChange(DEFAULT_SPEED_PERCENT)}
           />
         </div>
       </div>
