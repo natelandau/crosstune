@@ -1,5 +1,6 @@
 import { Children, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useStampedDensity } from '../platform/density'
+import { watchLayout } from './useElementSize'
 
 /** How much a row gave up to fit its labels: nothing, its icons, then its icons and padding,
  * then its single line, stacking the buttons at full width with their icons back. */
@@ -52,20 +53,7 @@ export function ActionButtonRow({
     const element = row.current
     if (!element) return
     // The row's height follows the text size, so a text size change refits it too.
-    const observer = new ResizeObserver(() => fitRow(element))
-    observer.observe(element)
-    // A web font swapping in changes label widths without resizing the row.
-    const refit = () => fitRow(element)
-    let live = true
-    document.fonts.addEventListener('loadingdone', refit)
-    void document.fonts.ready.then(() => {
-      if (live) refit()
-    })
-    return () => {
-      live = false
-      observer.disconnect()
-      document.fonts.removeEventListener('loadingdone', refit)
-    }
+    return watchLayout([element], () => fitRow(element))
   }, [])
   return (
     <div

@@ -15,8 +15,9 @@ export interface Bar {
 }
 
 /**
- * The levels behind a waveform. Scrolling keeps the newest level at the right edge; fixed keeps
- * one slot per bar and overwrites them in turn, so the level shows without horizontal travel.
+ * The levels behind a live waveform. Scrolling keeps the newest level last, so it draws at the
+ * right edge; fixed keeps one slot per bar and overwrites them in turn, so the level shows
+ * without horizontal travel.
  */
 export interface WaveformLevels {
   mode: 'scrolling' | 'fixed'
@@ -58,19 +59,19 @@ export function pushLevel(state: WaveformLevels, level: number, capacity: number
 }
 
 /**
- * Visits each bar's box in order. A callback rather than an array, since a live waveform draws
- * every animation frame and should leave no garbage behind it.
+ * Visits each bar's box in order, the last level at the right edge; levels past the left edge
+ * are skipped. A callback rather than an array, since a live waveform draws every animation
+ * frame and should leave no garbage behind it.
  */
 export function eachBar(
-  state: WaveformLevels,
+  levels: readonly number[],
   width: number,
   height: number,
   visit: (x: number, y: number, width: number, height: number) => void,
 ): void {
-  const count = state.levels.length
-  for (let i = 0; i < count; i++) {
-    const bar = clamp(state.levels[i]! * height * GAIN, MIN_BAR, height)
-    const x = state.mode === 'scrolling' ? width - (count - i) * BAR_STEP : i * BAR_STEP
-    visit(x, (height - bar) / 2, BAR_WIDTH, bar)
+  const count = levels.length
+  for (let i = Math.max(0, count - barCount(width)); i < count; i++) {
+    const bar = clamp(levels[i]! * height * GAIN, MIN_BAR, height)
+    visit(width - (count - i) * BAR_STEP, (height - bar) / 2, BAR_WIDTH, bar)
   }
 }

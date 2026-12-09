@@ -16,7 +16,7 @@ const STEP = BAR_WIDTH + BAR_GAP
 /** The bars `eachBar` visits, in order. */
 function layout(state: ReturnType<typeof createLevels>, width: number, height: number): Bar[] {
   const bars: Bar[] = []
-  eachBar(state, width, height, (x, y, w, h) => bars.push({ x, y, width: w, height: h }))
+  eachBar(state.levels, width, height, (x, y, w, h) => bars.push({ x, y, width: w, height: h }))
   return bars
 }
 
@@ -40,13 +40,21 @@ describe('waveform bars', () => {
     expect(bars.map((b) => b.x)).toEqual([8 * STEP, 9 * STEP])
   })
 
+  it('draws only the newest levels that fit, the last at the right edge', () => {
+    const levels = [0.1, 0.2, 0.3, 0.4, 0.5]
+    const bars: number[] = []
+    eachBar(levels, 2 * STEP, 100, (x) => bars.push(x))
+    expect(bars).toEqual([0, STEP])
+  })
+
   it('under fixed mode writes each level in place and cycles the slot without moving bars', () => {
     const state = createLevels('fixed')
     for (const level of [0.1, 0.2, 0.3]) pushLevel(state, level, 2)
     expect(state.levels).toEqual([0.3, 0.2])
     expect(state.cursor).toBe(1)
-    const bars = layout(state, 10 * STEP, 100)
-    expect(bars.map((b) => b.x)).toEqual([0, STEP])
+    const before = layout(state, 2 * STEP, 100).map((b) => b.x)
+    pushLevel(state, 0.4, 2)
+    expect(layout(state, 2 * STEP, 100).map((b) => b.x)).toEqual(before)
   })
 
   it('keeps fixed slots that still fit when the bar count changes', () => {

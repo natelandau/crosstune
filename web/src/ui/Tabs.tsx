@@ -26,8 +26,10 @@ const TAB =
   'text-secondary data-[selected]:text-accent hover:text-primary data-[selected]:hover:text-accent data-[hovered]:not-data-[selected]:bg-tint-subtle relative flex cursor-default items-center justify-center font-semibold tracking-[0.02em] data-[disabled]:opacity-40 data-[focus-visible]:rounded-(--radius)'
 const STACKED_TAB =
   'min-h-[calc(var(--size-row)-4px)] flex-1 flex-col gap-1 px-1 pt-2 pb-2.5 text-xs'
+// Too narrow for the label beside its icon, a tab wraps the label under it rather than push
+// the row past the page.
 const BESIDE_TAB =
-  'mt-1 min-h-11 flex-row gap-1.5 rounded-t-(--radius-inner) px-4 py-0 text-[0.9375rem]'
+  'mt-1 min-h-11 flex-row flex-wrap content-center gap-1.5 rounded-t-(--radius-inner) px-4 py-0 text-[0.9375rem]'
 // Stacked tabs run edge to edge, so the outer ones round with the card to keep a hover fill inside it.
 const CARD_EDGE_TABS = 'first:rounded-tl-(--radius) last:rounded-tr-(--radius)'
 

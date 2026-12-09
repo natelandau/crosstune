@@ -56,10 +56,19 @@ export interface IconButtonProps extends Omit<
 
 // Sizes off the control scale. `transport` flanks a `feature` play button, at the proportions
 // music players use, so skip and seek read as part of the transport rather than as extras.
+// Both scale with the large control size, so on a pointer they keep their proportion to the
+// player's tool circles. Inside a `transport` container too narrow for the full sizes, both
+// step down, staying above the touch target.
 const FIXED: Record<'large44' | 'transport' | 'feature', { box: string; icon: string }> = {
   large44: { box: 'size-11', icon: 'size-6' },
-  transport: { box: 'size-16', icon: 'size-9' },
-  feature: { box: 'size-18', icon: 'size-7' },
+  transport: {
+    box: 'size-[calc(var(--size-large)*4/3)] @max-[13rem]/transport:size-12',
+    icon: 'size-[calc(var(--size-large)*3/4)] @max-[13rem]/transport:size-8',
+  },
+  feature: {
+    box: 'size-[calc(var(--size-large)*3/2)] @max-[13rem]/transport:size-14',
+    icon: 'size-7',
+  },
 }
 
 const TONE: Record<Exclude<IconButtonVariant, 'plain'>, string> = {
@@ -71,8 +80,7 @@ const TONE: Record<Exclude<IconButtonVariant, 'plain'>, string> = {
 }
 
 const PLAIN = `text-primary hover:bg-tint-strong ${UNFILLED_OFF}`
-// A bare glyph takes the accent in a section heading, as a heading's text button does, and in
-// the transport, where skip and seek match the play button they flank.
+// A bare glyph takes the accent in a section heading, as a heading's text button does.
 const PLAIN_ACCENT = `${BUTTON_TONE.text} ${UNFILLED_OFF}`
 
 /**
@@ -116,8 +124,7 @@ export function IconButton({
     wasSelected.current = isSelected
   }, [isSelected])
 
-  const tone =
-    variant === 'plain' ? (inHeading || size === 'transport' ? PLAIN_ACCENT : PLAIN) : TONE[variant]
+  const tone = variant === 'plain' ? (inHeading ? PLAIN_ACCENT : PLAIN) : TONE[variant]
   const className = `inline-flex shrink-0 items-center justify-center rounded-[50%] select-none ${TAP_AREA} ${PRESS} ${box} ${tone}`
   const shared = {
     ...descriptionProps(descriptionId, description),

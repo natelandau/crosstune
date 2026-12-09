@@ -1,8 +1,8 @@
 import { render } from '@testing-library/react'
 import { useMemo } from 'react'
 import { describe, expect, it } from 'vitest'
-import { BAR_STEP, BAR_WIDTH } from '../capture/waveformBars'
-import { ZoomedWaveformBars } from './ZoomedWaveformBars'
+import { BAR_STEP, BAR_WIDTH } from './waveformBars'
+import { ZoomedWaveform } from './ZoomedWaveform'
 
 const WIDTH_PX = 200
 const HEIGHT_PX = 40
@@ -18,7 +18,7 @@ function Harness({ startMs }: { startMs: number }) {
   const start = useMemo(() => ({ get: () => startMs, subscribe: () => () => {} }), [startMs])
   return (
     <div style={{ width: WIDTH_PX }}>
-      <ZoomedWaveformBars
+      <ZoomedWaveform
         shown={shown}
         startMs={start}
         pxPerS={PX_PER_S}
@@ -55,7 +55,7 @@ function heights(startMs: number): Map<number, number> {
   return out
 }
 
-describe('ZoomedWaveformBars', () => {
+describe('ZoomedWaveform', () => {
   it('keeps each bar its height as the view scrolls', async () => {
     const view = render(<Harness startMs={1_000} />)
     await expect.poll(() => columnHeight(BAR_WIDTH / 2)).toBeGreaterThan(0)

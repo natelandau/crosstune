@@ -11,6 +11,13 @@ export interface Peaks {
   values: Uint8Array
 }
 
+/** Peaks to draw, with the value the bars scale to. */
+export interface ShownPeaks {
+  peaks: Peaks
+  /** The loudest point in the whole file, which the bars scale to. */
+  loudest: number
+}
+
 /** Prefix raw per-window peak bytes with the format header. */
 export function encodePeaks(values: Uint8Array): Uint8Array {
   const file = new Uint8Array(HEADER_SIZE + values.length)

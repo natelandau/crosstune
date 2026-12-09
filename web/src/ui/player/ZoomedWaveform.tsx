@@ -1,30 +1,30 @@
 import { useLayoutEffect } from 'react'
-import { BAR_STEP, BAR_WIDTH, MIN_BAR } from '../capture/waveformBars'
-import { gridLevel } from '../waveform/peaks'
-import type { Moving } from '../player/playheadClock'
-import type { ShownPeaks } from './recordingRange'
+import type { Moving } from '../moving'
+import { gridLevel, type ShownPeaks } from './peaks'
 import { BAR_CANVAS_CLASS, useBarCanvas, type BarDraw } from './useBarCanvas'
+import { BAR_STEP, BAR_WIDTH, MIN_BAR } from './waveformBars'
 
 /**
- * The recording's bars across the zoomed view, `startMs` (trimmed timeline) at its left edge
- * and the playhead at its center. The view moves outside React, so the bars are drawn again
- * whenever `startMs` reports a move. Each bar covers a fixed stretch of the recording at this
- * scale, so a scroll moves the bars rather than resampling them under a still comb. Before
- * the start and after the end the view stays blank; without peaks, or with none in the trim,
- * the recording is one plain bar.
+ * The waveform's detail size: the recording's bars across the zoomed view, `startMs` (trimmed
+ * timeline) at its left edge and the playhead at its center. The view moves outside React, so
+ * the bars are drawn again whenever `startMs` reports a move. Each bar covers a fixed stretch
+ * of the recording at this scale, so a scroll moves the bars rather than resampling them under
+ * a still comb. Before the start and after the end the view stays blank; without peaks, or
+ * with none in the trim, the recording is one plain bar.
  */
-export function ZoomedWaveformBars({
+export function ZoomedWaveform({
   shown,
   startMs,
   pxPerS,
   lengthMs,
-  heightClass,
+  heightClass = 'h-28',
 }: {
   shown: ShownPeaks | null
   startMs: Moving<number>
   pxPerS: number
   lengthMs: number
-  heightClass: string
+  /** The bars' height, in place of the detail size's own. */
+  heightClass?: string
 }) {
   const { canvasRef, scale, begin } = useBarCanvas()
 
