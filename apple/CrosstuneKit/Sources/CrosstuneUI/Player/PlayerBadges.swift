@@ -55,12 +55,12 @@ struct RepeatBadge: View {
             }
             // The player's bar has no room for a narrower, taller chip.
             .fixedSize(horizontal: true, vertical: false)
-            Button(PracticeText.repeatLoop(name), systemImage: "repeat", action: stopRepeating)
+            Button(PlayerToolText.repeatLoop(name), systemImage: "repeat", action: stopRepeating)
                 .contentMask()
                 .labelStyle(.iconOnly)
                 .buttonStyle(.icon(isOn: true))
                 .controlSize(.small)
-                .help(PracticeText.repeatLoop(name))
+                .help(PlayerToolText.repeatLoop(name))
         }
         // The badge keeps its words up to its cap; the item's title beside it truncates first.
         .layoutPriority(1)
@@ -71,6 +71,6 @@ struct RepeatBadge: View {
     }
 
     private func stopRepeating() {
-        player.loops.select(nil)
+        player.loops.stopRepeating()
     }
 }

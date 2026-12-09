@@ -20,9 +20,10 @@ final class StoreCaptures: CaptureTestCase {
     func test_store_practice() throws {
         try phoneOnly()
         let app = launchMarketing()
-        openPractice(app)
+        openListen(app)
         button(app, startingWith: "Speed").tap()
         shown(app.buttons["75%"]).tap()
+        closeToolPanel(app)
         app.buttons["Loops"].tap()
         shown(app.buttons["Next Loop"])
         // Reaching 75% scrolls the controls on a short screen, such as the closed iPhone Duo, and

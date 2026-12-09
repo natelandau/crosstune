@@ -102,6 +102,7 @@ private final class FakeLoops {
 @MainActor
 @Suite struct PracticeModelTests {
     private let audio = FakeAudio()
+    private let sink = RecordingAnalyticsSink()
     private let player: PlayerModel
     private let store: FakeLoops
     private let spoken = Spoken()
@@ -112,7 +113,7 @@ private final class FakeLoops {
     }
 
     init() {
-        player = PlayerModel(audio: audio)
+        player = PlayerModel(audio: audio, analytics: sink.client)
         audio.duration = 60
         store = FakeLoops(player: player)
     }
@@ -399,7 +400,63 @@ private final class FakeLoops {
         #expect(audio.loop == window(5000, 15_000))
     }
 
-    // MARK: Loops mode
+    // MARK: Loop marks and the Repeating line
+
+    @Test func tappingAMarkRepeatsItsLoop() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000, label: "B part"), loop("b", 20_000, 25_000)])
+        model.toggleRepeat(loopID: "a")
+        #expect(model.selectedID == "a")
+        #expect(audio.isRepeating && model.isRepeating)
+        #expect(audio.loop == window(5000, 15_000))
+        #expect(model.repeatingLineLoop?.id == "a")
+
+        model.toggleRepeat(loopID: "b")
+        #expect(model.selectedID == "b")
+        #expect(audio.loop == window(20_000, 25_000))
+    }
+
+    @Test func tappingTheRepeatingMarkStopsIt() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000, label: "B part")])
+        model.toggleRepeat(loopID: "a")
+        model.toggleRepeat(loopID: "a")
+        #expect(spoken.said == [PracticeText.loopSelected("B part"), PracticeText.stoppedRepeating("B part")])
+        #expect(model.selectedID == nil)
+        #expect(model.isRepeating == false)
+        #expect(audio.isRepeating == false)
+        #expect(model.repeatingLineLoop == nil)
+    }
+
+    @Test func closePlaysTheWholeRecording() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000, label: "B part")])
+        model.toggleRepeat(loopID: "a")
+        model.stopRepeating()
+        #expect(spoken.said.last == PracticeText.stoppedRepeating("B part"))
+        #expect(model.selectedID == nil)
+        #expect(audio.isRepeating == false)
+        #expect(audio.loop == nil)
+        #expect(audio.isPlaying)
+        #expect(model.repeatingLineLoop == nil)
+    }
+
+    /// Marks sit on the trimmed timeline the scrubber shows, named as the loops are named.
+    @Test func marksSitOnTheTrimmedTimeline() async throws {
+        try await load(recording(trimStartMs: 2000))
+        let model = practice(recording(trimStartMs: 2000))
+        store.put([loop("a", 5000, 15_000, label: "B part"), loop("b", 20_000, 25_000)])
+        #expect(
+            model.markedLoops == [
+                LoopMarksView.Loop(id: "a", startMs: 3000, endMs: 13_000, color: 0, name: "B part"),
+                LoopMarksView.Loop(id: "b", startMs: 18_000, endMs: 23_000, color: 0, name: "Loop 0:18"),
+            ])
+    }
+
+    // MARK: Loop commands
 
     @Test func newLoopPadsFourSecondsAroundThePlayheadWithinTheTrim() async throws {
         try await load()
@@ -484,23 +541,29 @@ private final class FakeLoops {
         #expect(store.calls.isEmpty)
     }
 
-    @Test func previousAndNextSelectAndMoveThePlayhead() async throws {
+    /// Previous and Next walk the loops in timeline order and No loop, each loop's start coming
+    /// under the playhead and VoiceOver hearing where the step landed.
+    @Test func theSwitcherStepsThroughEveryLoopAndNoLoop() async throws {
         try await load()
         let model = practice()
-        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000, label: "B part"), loop("c", 40_000, 45_000)])
-        audio.elapsed = 15
-        #expect(model.adjacent(.previous)?.id == "a")
+        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000, label: "B part")])
+        audio.elapsed = 30
+        model.step(.next)
+        #expect(model.selectedID == "a")
+        #expect(audio.elapsed == 5)
         model.step(.next)
         #expect(model.selectedID == "b")
         #expect(audio.elapsed == 20)
-        #expect(spoken.said == [PracticeText.loopSelected("B part")])
         model.step(.next)
-        #expect(model.selectedID == "c")
-        #expect(audio.elapsed == 40)
-        #expect(model.adjacent(.next) == nil)
+        #expect(model.selectedID == nil)
+        #expect(audio.isRepeating == false)
         model.step(.previous)
         #expect(model.selectedID == "b")
-        #expect(audio.elapsed == 20)
+        #expect(
+            spoken.said == [
+                PracticeText.loopSelected(PracticeText.loopName("0:05")), PracticeText.loopSelected("B part"),
+                PracticeText.noLoop, PracticeText.loopSelected("B part"),
+            ])
     }
 
     @Test func theSwitcherNamesTheSelectedLoopOrNoLoopAndIsGoneWithNoLoops() async throws {
@@ -515,31 +578,187 @@ private final class FakeLoops {
         #expect(model.switcherLabel == PracticeText.loopName("0:20"))
     }
 
-    @Test func theSwitchersArrowsGoOffWithNoLoopThatWayOrNoAudio() async throws {
+    @Test func theSwitchersArrowsGoOffWithNoLoopsOrNoAudio() async throws {
+        try await load()
+        let model = practice()
+        #expect(model.canStepLoops == false)
+        store.put([loop("a", 5000, 10_000)])
+        #expect(model.canStepLoops)
+        audio.hasFailed = true
+        #expect(model.canStepLoops == false)
+    }
+
+    // MARK: Loop editing
+
+    /// The main button reads Delete Loop only while the playhead is inside the selected loop.
+    @Test func theMainButtonDeletesOnlyInsideTheSelectedLoop() async throws {
         try await load()
         let model = practice()
         store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
+        audio.elapsed = 7
+        #expect(model.mainButton.deletes == false)
+        model.select("a")
+        #expect(model.mainButton.deletes)
         audio.elapsed = 15
-        #expect(model.canStep(.previous))
-        #expect(model.canStep(.next))
-        model.step(.next)
-        #expect(model.selectedID == "b")
-        #expect(audio.elapsed == 20)
-        #expect(model.canStep(.previous))
-        #expect(model.canStep(.next) == false)
-        audio.hasFailed = true
-        #expect(model.canStep(.previous) == false)
+        #expect(model.mainButton.deletes == false)
+        audio.elapsed = 22
+        #expect(model.mainButton.deletes == false)
     }
 
-    @Test func deleteLoopIsOffUntilALoopIsSelected() async throws {
+    /// New Loop makes a loop around the playhead and selects it; inside a loop it selects that
+    /// loop; inside the selected loop, as Delete Loop, it deletes it and the recording plays on.
+    @Test func theMainButtonMakesSelectsOrDeletes() async throws {
         try await load()
         let model = practice()
-        store.put([loop("a", 5000, 15_000)])
-        #expect(model.canDeleteSelected == false)
-        model.select("a")
-        #expect(model.canDeleteSelected)
+        store.put([loop("b", 20_000, 25_000, label: "B part")])
+        audio.elapsed = 40
+        #expect(model.pressMainButton() == false)
+        await model.settle()
+        #expect(store.calls == ["add(36000-44000)"])
+        #expect(model.selectedID == "n1")
+
+        audio.elapsed = 22
+        #expect(model.pressMainButton() == false)
+        await model.settle()
+        #expect(store.calls.count == 1)
+        #expect(model.selectedID == "b")
+        #expect(spoken.said.last == PracticeText.loopSelected("B part"))
+
+        #expect(model.pressMainButton())
+        await model.settle()
+        #expect(store.calls.last == "remove(b)")
+        #expect(model.selectedID == nil)
+        #expect(audio.isPlaying)
+    }
+
+    /// The main button is off, saying why, only where New Loop can place no loop; inside a loop
+    /// it selects or deletes even at the cap.
+    @Test func theMainButtonIsOffOnlyWhereNoLoopFits() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 0, 10_000, label: "B part"), loop("b", 10_499, 20_000)])
+        audio.elapsed = 5
+        #expect(model.mainButton.canPress)
+        #expect(model.mainButton.reason == nil)
+
+        audio.elapsed = 10.2
+        #expect(model.mainButton.canPress == false)
+        #expect(model.mainButton.reason == PracticeText.noRoom)
+
+        store.put((0..<100).map { loop("l\($0)", 20_000 + Int64($0) * 300, 20_200 + Int64($0) * 300) })
+        audio.elapsed = 5
+        #expect(model.mainButton.canPress)
+        audio.elapsed = 55
+        #expect(model.mainButton.canPress == false)
+        #expect(model.mainButton.reason == PracticeText.loopLimit)
+
         audio.hasFailed = true
-        #expect(model.canDeleteSelected == false)
+        audio.elapsed = 5
+        #expect(model.mainButton.canPress == false)
+    }
+
+    /// The player going unavailable closes the open panel and loop editing, back to Listen.
+    @Test func goingUnavailableClosesThePanelAndLoopEditing() async throws {
+        try await load()
+        let model = practice()
+        model.openTool = .speed
+        model.toggleLoopEditing()
+        model.becameUnavailable()
+        #expect(model.openTool == nil)
+        #expect(model.isEditingLoops == false)
+    }
+
+    /// Done, or a second press of Loops, goes back to Listen with the selection kept, so the loop
+    /// repeats on; an open name field saves what it holds.
+    @Test func leavingLoopEditingKeepsTheLoopRepeating() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 10_000)])
+        model.toggleLoopEditing()
+        #expect(model.isEditingLoops)
+        model.select("a")
+        model.beginRename("a")
+        model.renameTyped("B part")
+        model.leaveLoopEditing()
+        await model.settle()
+        #expect(model.isEditingLoops == false)
+        #expect(model.renaming == nil)
+        #expect(store.calls == ["label(a, B part)"])
+        #expect(model.selectedID == "a")
+        #expect(audio.isRepeating)
+
+        model.toggleLoopEditing()
+        model.toggleLoopEditing()
+        #expect(model.isEditingLoops == false)
+        #expect(audio.isRepeating)
+    }
+
+    /// A loop's menu deletes that loop, whichever is selected, and renames it after saving the
+    /// field already open.
+    @Test func aLoopsMenuDeletesOrRenamesThatLoop() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
+        model.select("a")
+        model.deleteLoop("b")
+        await model.settle()
+        #expect(store.calls == ["remove(b)"])
+        #expect(model.selectedID == "a")
+
+        let sleep = ManualSleep()
+        model.sleep = sleep.sleep
+        model.beginRename("a")
+        model.renameTyped("A part")
+        model.renameFromMenu("a")
+        // The open field saves at once; the menu's field opens once the menu's dismissal is over.
+        await model.settle()
+        #expect(store.calls.last == "label(a, A part)")
+        try await eventually { sleep.pending == [PracticeModel.menuDismissDelay] }
+        #expect(model.renaming == nil)
+        sleep.wake()
+        try await eventually { model.renaming == "a" }
+        model.cancelRename()
+
+        model.deleteLoop("a")
+        await model.settle()
+        #expect(model.renaming == nil)
+        #expect(model.selectedID == nil)
+    }
+
+    /// A menu's Rename still waiting is dropped when loop editing closes or another name field
+    /// opens first.
+    @Test(arguments: [true, false])
+    func aWaitingMenuRenameIsDropped(byLeaving: Bool) async throws {
+        try await load()
+        let model = practice()
+        let sleep = ManualSleep()
+        model.sleep = sleep.sleep
+        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
+        model.isEditingLoops = true
+        model.renameFromMenu("a")
+        try await eventually { sleep.pending.count == 1 }
+        if byLeaving {
+            model.leaveLoopEditing()
+        } else {
+            model.beginRename("b")
+        }
+        try await eventually { sleep.cancelled == 1 }
+        #expect(model.renaming == (byLeaving ? nil : "b"))
+    }
+
+    /// While a loop is selected the others fade, but for one being renamed; with none selected
+    /// none does.
+    @Test func otherLoopsFadeWhileOneIsSelected() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
+        #expect(model.fades("a") == false)
+        #expect(model.fades("b") == false)
+        model.select("a")
+        #expect(model.fades("a") == false)
+        #expect(model.fades("b"))
+        model.beginRename("b")
+        #expect(model.fades("b") == false)
     }
 
     @Test func deleteRemovesTheSelectedLoopAtOnceAndPlaysOn() async throws {
@@ -575,6 +794,162 @@ private final class FakeLoops {
         model.setEdge(.start)
         await model.settle()
         #expect(store.calls.count == 2)
+    }
+
+    // MARK: Shortcuts open loop editing
+
+    /// In Listen each loop or zoom shortcut opens loop editing first, then acts.
+    @Test(arguments: PracticeModel.LoopShortcut.allCases)
+    func aLoopShortcutInListenOpensLoopEditingThenActs(shortcut: PracticeModel.LoopShortcut) async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 9000)])
+        model.select("a")
+        audio.elapsed = shortcut == .newLoop ? 30 : 6
+        let scaleBefore = try #require(model.scale)
+        #expect(model.isEditingLoops == false)
+        #expect(model.perform(shortcut))
+        await model.settle()
+        #expect(model.isEditingLoops)
+        switch shortcut {
+        case .newLoop: #expect(store.calls.count == 1 && store.calls[0].hasPrefix("add("))
+        case .setStart: #expect(store.calls == ["update(a, 6000-9000)"])
+        case .setEnd: #expect(store.calls == ["update(a, 5000-6000)"])
+        case .delete: #expect(store.calls == ["remove(a)"])
+        case .rename: #expect(model.renaming == "a")
+        case .zoomIn: #expect(try #require(model.scale) > scaleBefore)
+        case .zoomOut: #expect(try #require(model.scale) < scaleBefore)
+        case .fit: #expect(model.scale != nil)
+        }
+    }
+
+    /// A shortcut with nothing to act on leaves Listen as it is.
+    @Test(arguments: [
+        PracticeModel.LoopShortcut.setStart, .setEnd, .delete, .rename,
+    ])
+    func aShortcutWithNoSelectedLoopStaysInListen(shortcut: PracticeModel.LoopShortcut) async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 9000)])
+        #expect(model.perform(shortcut) == false)
+        #expect(model.isEditingLoops == false)
+    }
+
+    /// Inside loop editing a shortcut only acts.
+    @Test func aShortcutInLoopEditingActsWithoutLeaving() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 9000)])
+        model.select("a")
+        model.isEditingLoops = true
+        #expect(model.perform(.rename))
+        #expect(model.isEditingLoops)
+        #expect(model.renaming == "a")
+        #expect(model.perform(.rename) == false)
+    }
+
+    // MARK: Escape in order
+
+    /// Escape undoes one layer at a time: a rename, loop editing (the selection stays), a repeating
+    /// loop, then the screen.
+    @Test func escapeUndoesOneLayerAtATimeThenCloses() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000)])
+        model.select("a")
+        model.isEditingLoops = true
+        model.beginRename("a")
+        var closed = 0
+        model.escape { closed += 1 }
+        #expect(model.renaming == nil)
+        #expect(model.isEditingLoops)
+        #expect(audio.isRepeating)
+        model.escape { closed += 1 }
+        #expect(model.isEditingLoops == false)
+        #expect(model.selectedID == "a")
+        #expect(audio.isRepeating)
+        model.escape { closed += 1 }
+        #expect(model.selectedID == nil)
+        #expect(audio.isRepeating == false)
+        #expect(closed == 0)
+        model.escape { closed += 1 }
+        #expect(closed == 1)
+        await model.settle()
+        #expect(store.calls.isEmpty)
+    }
+
+    /// Escape closes an open tool popover and nothing else; a rename open beside it goes first.
+    @Test func escapeWithAToolPopoverOpenClosesOnlyThePopover() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000)])
+        model.select("a")
+        model.isEditingLoops = true
+        model.openTool = .speed
+        #expect(model.escape())
+        #expect(model.openTool == nil)
+        #expect(model.isEditingLoops)
+        #expect(audio.isRepeating)
+
+        model.openTool = .speed
+        model.beginRename("a")
+        #expect(model.escape())
+        #expect(model.renaming == nil)
+        #expect(model.openTool == .speed)
+    }
+
+    /// Escape in a name field inside loop editing, with a loop repeating, cancels only the rename.
+    @Test func escapeWithARenameOpenWhileALoopRepeatsCancelsOnlyTheRename() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000)])
+        model.select("a")
+        model.isEditingLoops = true
+        model.beginRename("a")
+        model.renameTyped("Typed")
+        var closed = 0
+        model.escape { closed += 1 }
+        #expect(model.renaming == nil)
+        #expect(model.isEditingLoops)
+        #expect(model.selectedID == "a")
+        #expect(audio.isRepeating)
+        #expect(closed == 0)
+        await model.settle()
+        #expect(store.calls.isEmpty)
+    }
+
+    // MARK: A menu's Rename
+
+    /// A second menu Rename replaces the first, so only the later loop's field opens.
+    @Test func aSecondMenuRenameReplacesTheFirst() async throws {
+        try await load()
+        let model = practice()
+        let sleep = ManualSleep()
+        model.sleep = sleep.sleep
+        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
+        model.renameFromMenu("a")
+        try await eventually { sleep.pending.count == 1 }
+        model.renameFromMenu("b")
+        try await eventually { sleep.cancelled == 1 }
+        try await eventually { sleep.pending.count == 1 }
+        sleep.wake()
+        try await eventually { model.renaming == "b" }
+    }
+
+    /// A loop deleted while the menu's Rename waits opens no field.
+    @Test func aLoopDeletedDuringTheMenuRenameWaitOpensNoField() async throws {
+        try await load()
+        let model = practice()
+        let sleep = ManualSleep()
+        model.sleep = sleep.sleep
+        store.put([loop("a", 5000, 10_000)])
+        model.renameFromMenu("a")
+        try await eventually { sleep.pending.count == 1 }
+        model.deleteLoop("a")
+        await model.settle()
+        sleep.wake()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.renaming == nil)
     }
 
     // MARK: Handles
@@ -813,6 +1188,51 @@ private final class FakeLoops {
         #expect(store.calls.isEmpty)
     }
 
+    /// A name field that opens again for the same loop, as when turning the phone moves it,
+    /// keeps what was typed; a new rename starts over from the stored label.
+    @Test func aReopenedNameFieldKeepsWhatWasTyped() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("b", 20_000, 25_000, label: "B part")])
+        model.beginRename("b")
+        model.renameTyped("Reel")
+        #expect(model.renameText("b") == "Reel")
+        model.cancelRename()
+        model.beginRename("b")
+        #expect(model.renameText("b") == "B part")
+    }
+
+    /// Opening the field again for the loop already being renamed keeps what was typed.
+    @Test func openingTheOpenNameFieldAgainKeepsWhatWasTyped() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000)])
+        model.beginRename("a")
+        model.renameTyped("Reel")
+        model.beginRename("a")
+        model.saveOpenRename()
+        await model.settle()
+        #expect(store.calls == ["label(a, Reel)"])
+    }
+
+    /// A field that loses focus and a field for the same loop that takes it, as when the phone
+    /// turns, leave the field open with nothing written.
+    @Test func aNameFieldThatTakesFocusBackStaysOpen() async throws {
+        try await load()
+        let model = practice()
+        let sleep = ManualSleep()
+        model.sleep = sleep.sleep
+        store.put([loop("a", 5000, 15_000)])
+        model.beginRename("a")
+        model.renameLostFocus("Reel")
+        try await eventually { sleep.pending == [model.blurDelay] }
+        model.renameRegainedFocus()
+        try await eventually { sleep.cancelled == 1 }
+        await model.settle()
+        #expect(store.calls.isEmpty)
+        #expect(model.renaming == "a")
+    }
+
     @Test func aChipPressedAsTheFieldLosesFocusWritesTheChipOnce() async throws {
         try await load()
         let model = practice()
@@ -927,74 +1347,83 @@ private final class FakeLoops {
         try await load()
         let model = practice()
         store.put([loop("a", 5000, 15_000)])
-        model.openTool = .loops
+        model.openTool = .speed
         model.beginRename("a")
         #expect(model.escape())
         #expect(model.renaming == nil)
-        #expect(model.openTool == .loops)
+        #expect(model.openTool == .speed)
         #expect(model.escape())
         #expect(model.openTool == nil)
     }
 
-    // MARK: Isolate mode
+    // MARK: The Isolate panel
 
     private var isolateCalls: [String] { audio.calls.filter { $0.hasPrefix("setIsolateOutlineWanted") } }
 
-    @Test func choosingIsolateEngagesTheUnitAndLeavingReleasesIt() async throws {
+    @Test func openingIsolateEngagesTheUnitAndClosingReleasesIt() async throws {
         try await load()
         let model = practice()
         model.openVisit()
         model.showPanel()
         #expect(isolateCalls.isEmpty)
 
-        model.mode = .isolate
+        model.openTool = .isolate
         #expect(isolateCalls == ["setIsolateOutlineWanted(true)"])
 
-        model.mode = .speed
+        model.openTool = .speed
         #expect(isolateCalls == ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"])
 
-        model.mode = .isolate
+        model.openTool = .isolate
+        model.openTool = nil
+        #expect(isolateCalls.suffix(2) == ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"])
+
+        model.openTool = .isolate
         model.leave()
         #expect(isolateCalls.suffix(2) == ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"])
     }
 
-    /// A mode whose controls open in a popover holds the unit only while its popover is open.
-    @Test func closingTheIsolatePopoverReleasesTheUnit() async throws {
+    /// With no panel open, the screen holds nothing.
+    @Test func noOpenPanelHoldsNoUnit() async throws {
         try await load()
         let model = practice()
         model.openVisit()
         model.showPanel()
-        model.mode = .isolate
-        #expect(isolateCalls == ["setIsolateOutlineWanted(true)"])
-
-        model.modeControlsShown(false)
-        #expect(isolateCalls == ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"])
-
-        model.modeControlsShown(true)
-        #expect(isolateCalls.suffix(1) == ["setIsolateOutlineWanted(true)"])
+        #expect(isolateCalls.isEmpty)
         model.leave()
-        #expect(isolateCalls.suffix(1) == ["setIsolateOutlineWanted(false)"])
+        #expect(isolateCalls.isEmpty)
     }
 
-    /// Popovers that start closed hold nothing until one opens, whether the screen or the row
-    /// of tools appears first.
-    @Test func aClosedPopoverFromTheStartHoldsNoUnit() async throws {
+    /// A change of width hands the practice to the new shell's views. The Isolate panel stays
+    /// engaged when they show it, and lets go once a turn passes with no practice view, as on
+    /// the Details tab.
+    @Test(arguments: [true, false])
+    func aHandedOverPanelStaysOnlyWhileNewViewsShowIt(newViewsShow: Bool) async throws {
         try await load()
-        let model = PracticeModel(
-            player: player, recording: recording(), file: nil, writer: store.writer, mode: .isolate,
-            modeControlsShown: false, announce: { _ in })
+        let model = practice()
         model.openVisit()
-        model.showPanel()
-        model.modeControlsShown(false)
-        #expect(isolateCalls.isEmpty)
-        model.leave()
-        #expect(isolateCalls.isEmpty)
+        let old = UUID()
+        model.showPanel(in: old)
+        model.openTool = .isolate
+        player.setIsolate(IsolateSetting(effect: .mute, panStart: -100, panEnd: 100, lowHz: 200, highHz: 4000))
+
+        model.handOver()
+        model.leave(from: old)
+        if newViewsShow { model.showPanel(in: UUID()) }
+        await Task.yield()
+        await Task.yield()
+        // The page itself goes after its panel already closed.
+        if !newViewsShow { model.leave() }
+
+        let released = ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"]
+        #expect(isolateCalls == (newViewsShow ? ["setIsolateOutlineWanted(true)"] : released))
+        #expect(sink.captures.filter { $0.name == "isolate_changed" }.count == (newViewsShow ? 0 : 1))
+        #expect(model.openTool == .isolate)
     }
 
-    @Test func arrivingOnIsolateEngagesTheUnit() async throws {
+    @Test func arrivingWithIsolateOpenEngagesTheUnit() async throws {
         try await load()
         let model = PracticeModel(
-            player: player, recording: recording(), file: nil, writer: store.writer, mode: .isolate,
+            player: player, recording: recording(), file: nil, writer: store.writer, openTool: .isolate,
             announce: { _ in })
         model.openVisit()
         model.showPanel()
@@ -1006,7 +1435,7 @@ private final class FakeLoops {
         let first = practice()
         first.openVisit()
         first.showPanel()
-        first.mode = .isolate
+        first.openTool = .isolate
 
         let second = recording(id: "r2")
         player.audioSource = { _ in
@@ -1015,7 +1444,8 @@ private final class FakeLoops {
         player.play(.recording(second, tuneTitle: nil))
         try await eventually { player.recordingAudio == .loaded && player.holds(.recording, id: "r2") }
         let next = PracticeModel(
-            player: player, recording: second, file: nil, writer: store.writer, mode: .isolate, announce: { _ in })
+            player: player, recording: second, file: nil, writer: store.writer, openTool: .isolate,
+            announce: { _ in })
         next.openVisit()
         next.showPanel()
         first.leave()
@@ -1032,49 +1462,83 @@ private final class FakeLoops {
             let model = practice()
             model.openVisit()
             model.showPanel()
-            model.mode = .isolate
+            model.openTool = .isolate
             gone = model
         }
         #expect(gone == nil)
         #expect(isolateCalls == ["setIsolateOutlineWanted(true)", "setIsolateOutlineWanted(false)"])
     }
 
-    @Test func theIsolateTabReadsItsEffectOnceOffItsDefault() {
-        let muted = IsolateSetting(effect: .mute, panStart: -100, panEnd: 100, lowHz: 40, highHz: 16000)
-        let soloed = IsolateSetting(effect: .solo, panStart: -40, panEnd: 0, lowHz: 40, highHz: 16000)
-        #expect(PracticeMode.isolate.badge(speedPercent: 100, pitchCents: 0, isolate: muted) == "Mute")
-        func spoken(_ isolate: IsolateSetting, speedPercent: Int = 100, pitchCents: Int = 0) -> String {
-            let tab = PracticeMode.isolate.tab(speedPercent: speedPercent, pitchCents: pitchCents, isolate: isolate)
-            return PaneTab<PracticeMode>.label(title: tab.title, valueText: tab.valueText)
-        }
-        #expect(spoken(muted) == "Isolate Mute")
-        #expect(spoken(soloed) == "Isolate Solo")
-        #expect(spoken(.standard, speedPercent: 75, pitchCents: 200) == "Isolate")
-        #expect(PracticeMode.speed.badge(speedPercent: 75, pitchCents: 0, isolate: muted) == "75%")
-        #expect(PracticeMode.allCases == [.speed, .pitch, .isolate, .loops])
+    private struct Shown: Equatable {
+        let caption: String
+        let state: ToolCaptionResult.State
     }
 
-    @Test func aFreshModelStartsOnSpeed() async throws {
-        try await load()
-        #expect(practice().mode == .speed)
-    }
-
-    @Test func aPageOpenedAfterUsingLoopsStartsOnSpeed() async throws {
-        try await load()
-        let first = practice()
-        first.mode = .loops
-        first.leave()
-        #expect(practice().mode == .speed)
-    }
-
-    @Test func aTabSwitchOrAFoldKeepsTheChosenMode() async throws {
+    /// The Isolate button reads its effect once off its default, and Loops reads the repeating
+    /// loop's name in that loop's state.
+    @Test func theToolButtonsReadTheirSettings() async throws {
+        func shown(_ result: ToolCaptionResult) -> Shown { Shown(caption: result.caption, state: result.state) }
         try await load()
         let model = practice()
-        model.mode = .loops
+        #expect(shown(model.toolCaption(.isolate)) == Shown(caption: "Isolate", state: .default))
+        player.setIsolate(IsolateSetting(effect: .mute, panStart: -100, panEnd: 100, lowHz: 40, highHz: 16000))
+        #expect(shown(model.toolCaption(.isolate)) == Shown(caption: "Mute", state: .changed))
+        player.setIsolate(IsolateSetting(effect: .solo, panStart: -40, panEnd: 0, lowHz: 40, highHz: 16000))
+        #expect(shown(model.toolCaption(.isolate)) == Shown(caption: "Solo", state: .changed))
+
+        #expect(shown(model.loopsCaption) == Shown(caption: "Loops", state: .default))
+        store.put([loop("a", 5000, 15_000, label: "B part")])
+        model.select("a")
+        #expect(shown(model.loopsCaption) == Shown(caption: "B part", state: .loop(color: 0)))
+    }
+
+    /// A pitch changed with no tool row on screen, as from Details or the lock screen, splits
+    /// afresh, so the Pitch panel never shifts from an old split; a split the panel set on the
+    /// same pitch stays.
+    @Test func thePitchSplitFollowsAPitchChangedAnywhere() async throws {
+        try await load()
+        let model = practice()
+        model.setPitch(250)
+        #expect(model.pitchSplit.value == model.pitchCents)
+        #expect(model.pitchSplit == PitchSplit(cents: 250))
+
+        let raised = PitchSplit(cents: 250).with(semitones: 3).with(cents: -50)
+        model.pitchSplit = raised
+        model.setPitch(raised.value)
+        #expect(model.pitchSplit.semitones == 3)
+
+        model.setPitch(-150)
+        #expect(model.pitchSplit.value == -150)
+    }
+
+    /// The Pitch panel and the tool row are built afresh on each opening and each switch between
+    /// Listen and loop editing, and the split they were given stays.
+    @Test func thePitchSplitOutlivesTheRebuiltPitchPanel() async throws {
+        try await load()
+        let model = practice()
+        let raised = PitchSplit(cents: 250).with(semitones: 3).with(cents: -50)
+        model.openTool = .pitch
+        model.pitchSplit = raised
+        model.setPitch(raised.value)
+
+        model.openTool = nil
+        model.isEditingLoops = true
+        model.leave()
+        model.showPanel()
+        model.isEditingLoops = false
+        model.openTool = .pitch
+
+        #expect(model.pitchSplit == raised)
+    }
+
+    @Test func aTabSwitchOrAFoldKeepsLoopEditing() async throws {
+        try await load()
+        let model = practice()
+        model.isEditingLoops = true
         model.showPanel()
         model.leave()
         model.showPanel()
-        #expect(model.mode == .loops)
+        #expect(model.isEditingLoops)
     }
 
     // MARK: The shown playhead
@@ -1212,6 +1676,8 @@ private final class FakeLoops {
         model.setEdge(.end)
         model.step(.next)
         #expect(model.deleteSelected() == false)
+        #expect(model.pressMainButton() == false)
+        model.deleteLoop("b")
         await model.settle()
         #expect(store.calls.isEmpty)
         #expect(model.selectedID == "a")

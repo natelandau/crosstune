@@ -2,10 +2,8 @@ import CrosstuneDesign
 import SwiftUI
 
 /// How the recording screen sizes its waveform. The waveform takes the height the screen has left
-/// over the mode panels, up to ``waveformCap``, and the page below it keeps the rest. The mode
-/// panels always reserve the tallest panel's height, so changing mode, adding the first loop, or
-/// opening a name field never moves the controls the musician is reaching for. Below its floor the
-/// waveform stops shrinking and the whole page scrolls instead.
+/// over the controls, up to ``waveformCap``, and the page below it keeps the rest. Below its floor
+/// the waveform stops shrinking and the whole page scrolls instead.
 enum PracticeLayout {
     /// The least height the waveform keeps, in points. A phone on its side has little height,
     /// so its floor is lower.

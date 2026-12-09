@@ -1,6 +1,5 @@
 import CrosstuneStore
 import CrosstuneVocabulary
-import CrosstuneWidgetData
 import Foundation
 
 public enum RecordingSort: String, SortKind {

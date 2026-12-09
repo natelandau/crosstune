@@ -3,10 +3,11 @@ import CrosstuneDesign
 import CrosstuneRecordingActivity
 import SwiftUI
 
-/// Where the musician splits a recording into one per tune: the whole recording with its
-/// pieces, a zoomed strip under a fixed center line where a cut lands, the readout, the main
-/// button, the cuts, and a transport. Its model holds the player at 100% speed, no pitch
-/// shift, and nothing isolated while it shows, so what is heard is exactly where a cut falls.
+/// Where the musician splits a recording into one per tune, in the player's Split mode: the
+/// whole recording with its pieces, a zoomed strip under a fixed center line where a cut lands,
+/// the readout, the main button, the cuts, and a transport. Its model holds the player at 100%
+/// speed, no pitch shift, and nothing isolated while it shows, so what is heard is exactly where
+/// a cut falls.
 struct SplitScreen: View {
     let model: SplitModel
     let player: PlayerModel
@@ -19,27 +20,32 @@ struct SplitScreen: View {
 
     var body: some View {
         let ready = player.isRecordingAudioReady
-        ScrollView {
-            VStack(spacing: 20) {
-                if let message = player.failure ?? failure {
-                    PlayerFailureText(message)
-                        .controlsColumn()
-                }
+        PlayerLayout {
+            if let message = player.failure ?? failure {
+                PlayerFailureText(message)
+                    .playerNotice()
+                    .controlsColumn()
+            }
+        } stage: {
+            VStack(spacing: 12) {
                 SplitOverviewStrip(model: model, peaks: peaks)
                     .contentMask()
                 CenterLineStrip(model: model, peaks: peaks)
                     .contentMask()
-                VStack(spacing: 20) {
-                    SplitReadout(model: model)
-                    SplitMainButton(model: model, ready: ready)
-                    SplitCutSteps(model: model)
-                    SplitCutList(model: model)
-                    SplitTransport(model: model, ready: ready)
-                }
-                .controlsColumn()
+                    .fillsPlayerStage()
             }
             .disabled(!ready)
-            .padding(16)
+        } readout: {
+            VStack(spacing: 20) {
+                SplitReadout(model: model)
+                SplitMainButton(model: model, ready: ready)
+                SplitCutSteps(model: model)
+                SplitCutList(model: model)
+            }
+            .disabled(!ready)
+        } transport: {
+            SplitTransport(model: model, ready: ready)
+                .disabled(!ready)
         }
         .navigationTitle(RecordingScreenText.split)
         #if os(iOS)
@@ -81,7 +87,6 @@ struct SplitScreen: View {
         .background {
             PlayerReadingWatch(player: player) { model.follow(playing: $0.playing, elapsed: $0.elapsed) }
         }
-        .onDisappear { model.leave() }
     }
 
     private var cancelButton: some View {
@@ -108,11 +113,7 @@ private struct SplitReadout: View {
     let model: SplitModel
 
     var body: some View {
-        ZoomControl(
-            canZoomOut: model.canZoomOut, canZoomIn: model.canZoomIn, canFit: model.canZoomOut, spacing: 12,
-            onZoomOut: { model.zoom(by: 1 / WaveformSteps.zoomStep) }, onFit: model.fit,
-            onZoomIn: { model.zoom(by: WaveformSteps.zoomStep) },
-            aroundReadouts: { SplitReadoutText(model: model) })
+        ZoomControl(model, spacing: 12) { SplitReadoutText(model: model) }
     }
 }
 
@@ -125,10 +126,15 @@ private struct SplitReadoutText: View {
         let lineMs = model.shownLineMs
         let pieces = model.state.pieces
         let index = min(model.state.pieceIndex(at: lineMs), pieces.count - 1)
-        HStack(spacing: 12) {
+        let texts = Group {
             Text(RecordingScreenText.preciseTime(milliseconds: lineMs - model.bounds.lowerBound))
             Text(RecordingScreenText.pieceOf(index + 1, count: pieces.count))
             Text(RecordingActivityText.duration(of: pieces[index].lengthMs))
+        }
+        // One line when it fits, else a line each, so no readout breaks inside a word or a time.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { texts }
+            VStack(spacing: 2) { texts }
         }
         .font(.platform(.footnote))
         .monospacedDigit()
@@ -167,7 +173,7 @@ private struct SplitOverviewStrip: View {
         OverviewStrip(source: model, peaks: peaks, style: .split) {
             PieceNumbers(model: model)
         }
-        .opacity(isEnabled ? 1 : 0.5)
+        .opacity(isEnabled ? 1 : ControlMetrics.disabledSurfaceOpacity)
     }
 }
 
@@ -176,8 +182,8 @@ private struct PieceNumbers: View {
     let model: SplitModel
 
     @State private var width: Double = 0
-
-    private static let height: CGFloat = 16
+    /// Grows with the numbers' text size, so a large number stays above the strip.
+    @ScaledMetric(relativeTo: .caption) private var height: CGFloat = 16
 
     var body: some View {
         let low = model.bounds.lowerBound
@@ -192,10 +198,10 @@ private struct PieceNumbers: View {
                     .fixedSize()
                     .position(
                         x: lengthMs > 0 ? Double(piece.startMs + piece.endMs - 2 * low) / 2 / lengthMs * width : 0,
-                        y: Self.height / 2)
+                        y: height / 2)
             }
         }
-        .frame(height: Self.height)
+        .frame(height: height)
         .onGeometryChange(for: Double.self) {
             Double($0.size.width)
         } action: {

@@ -56,7 +56,7 @@ final class ExportRun<Output: Sendable> {
         isRunning = true
         let (updates, continuation) = AsyncStream.makeStream(
             of: ExportProgress.self, bufferingPolicy: .bufferingNewest(1))
-        let task = Task {
+        let task = Task { [self] in
             // Weak, so a watcher still winding down never keeps the run, and its output, alive.
             let watcher = Task { [weak self] in
                 for await update in updates {

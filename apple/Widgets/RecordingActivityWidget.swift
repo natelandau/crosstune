@@ -220,16 +220,22 @@ extension ActivityViewContext<RecordingActivityAttributes> {
 }
 
 extension RecordingActivityState {
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewRecording = RecordingActivityState(
         status: .recording, timerStart: .now.addingTimeInterval(-42), elapsed: 42, canResume: false)
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewInterrupted = RecordingActivityState(
         status: .interrupted, timerStart: nil, elapsed: 42, canResume: true)
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewSaving = RecordingActivityState(
         status: .saving, timerStart: nil, elapsed: 42, canResume: false)
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewSaved = RecordingActivityState(
         status: .saved, timerStart: nil, elapsed: 42, canResume: false)
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewFailed = RecordingActivityState(
         status: .failed, timerStart: nil, elapsed: 42, canResume: false)
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewNotRecording = previewRecording.stale
 }
 

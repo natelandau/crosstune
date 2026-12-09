@@ -304,7 +304,9 @@ func storeWithAudioOnDevice(_ root: TemporaryRoot, userID: String = "user_b") as
     }
 
     enum Answer: CaseIterable {
-        case notAsked, cancelled
+        // periphery:ignore - a test argument, reached through allCases
+        case notAsked
+        case cancelled
     }
 
     /// Delete removes nothing until the person confirms, and Cancel keeps everything listed.

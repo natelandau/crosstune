@@ -115,7 +115,7 @@ struct TuneActionButtons: View {
             if holds(item.kind, item.id) {
                 return Primary(label: TuneActionText.stop, symbol: "stop.fill", action: .play(item))
             }
-            return Primary(label: MediaText.play, symbol: "play.fill", action: .play(item))
+            return Primary(label: MediaText.play, symbol: Transport.symbols.play, action: .play(item))
         case .open(let url, let title)?:
             return Primary(label: MediaText.open, symbol: "arrow.up.right", action: .open(url, linkTitle: title))
         case .downloading?, .inert?, nil:
@@ -153,7 +153,7 @@ struct TuneActionButtons: View {
         switch layout {
         case .holding:
             // A hidden Play holds the row's height, so nothing shifts when the plan reads.
-            ActionButtonRow { button(MediaText.play, "play.fill", prominent: true) {} }
+            ActionButtonRow { button(MediaText.play, Transport.symbols.play, prominent: true) {} }
                 .hidden()
                 .accessibilityHidden(true)
         case .buttons(let buttons):
@@ -169,7 +169,7 @@ struct TuneActionButtons: View {
                     button(primary.label, primary.symbol, prominent: true) { press(primary) }
                 case .practice(let item):
                     button(TuneActionText.practice, "gauge.with.needle", prominent: false) {
-                        openRecordingPage?(item.id, tab: .practice, source: .tune)
+                        openRecordingPage?(item.id, tab: .listen, source: .tune)
                     }
                 case .lyrics:
                     if let onReadLyrics {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import CrosstuneDesign
@@ -9,6 +10,19 @@ struct ScrubDragTests {
 
     @Test func dragMovesWithTheFinger() {
         #expect(ScrubDrag.position(from: 0, dx: 150, dy: 0, width: 300, duration: 195) == 97.5)
+    }
+
+    /// A drag past either end of a whole-recording track holds at that end; before the track is
+    /// measured a drag seeks nowhere.
+    @Test(
+        arguments: [
+            (CGFloat(-40), CGFloat(300), Double?.some(0)),
+            (75, 300, 0.25),
+            (400, 300, 1),
+            (10, 0, nil),
+        ] as [(CGFloat, CGFloat, Double?)])
+    func aJumpDragStaysInsideTheRecording(x: CGFloat, width: CGFloat, expected: Double?) {
+        #expect(ScrubDrag.fraction(atX: x, width: width) == expected)
     }
 
     @Test func slidingDownSlowsTheScrub() {
@@ -56,14 +70,14 @@ struct ScrubDragTests {
     }
 
     @Test func aKeyStepClampsAtTheEnds() {
-        #expect(ScrubDrag.keyStepped(60, by: PlaybackScrubber.keyStep, duration: 195) == 60 + PlaybackScrubber.keyStep)
-        #expect(ScrubDrag.keyStepped(0.5, by: -PlaybackScrubber.keyStep, duration: 195) == 0)
-        #expect(ScrubDrag.keyStepped(194.5, by: PlaybackScrubber.keyStep, duration: 195) == 195)
+        #expect(ScrubDrag.keyStepped(60, by: WaveformView.seekStep, duration: 195) == 60 + WaveformView.seekStep)
+        #expect(ScrubDrag.keyStepped(0.5, by: -WaveformView.seekStep, duration: 195) == 0)
+        #expect(ScrubDrag.keyStepped(194.5, by: WaveformView.seekStep, duration: 195) == 195)
     }
 
     @Test func aKeyStepWithAnUnknownLengthNeverSeeks() {
-        #expect(ScrubDrag.keyStepped(42, by: PlaybackScrubber.keyStep, duration: 0) == nil)
-        #expect(ScrubDrag.keyStepped(42, by: -PlaybackScrubber.keyStep, duration: 0) == nil)
+        #expect(ScrubDrag.keyStepped(42, by: WaveformView.seekStep, duration: 0) == nil)
+        #expect(ScrubDrag.keyStepped(42, by: -WaveformView.seekStep, duration: 0) == nil)
     }
 
     @Test func steppingStaysInsideTheRecording() {

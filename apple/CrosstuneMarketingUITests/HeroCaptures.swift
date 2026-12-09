@@ -19,12 +19,13 @@ final class HeroCaptures: CaptureTestCase {
 
     func test_hero_home() throws {
         let app = launchMarketing()
-        openPractice(app)
+        openListen(app)
         let waveform = app.otherElements["Waveform"]
         let timeline = CaptureTimeline(name: captureName)
         timeline.start()
         timeline.tap(button(app, startingWith: "Speed"))
         timeline.tap(shown(app.buttons["75%"]))
+        closeToolPanel(app, timeline: timeline)
         timeline.tap(app.buttons["Loops"])
 
         // A new loop spans four seconds each side of the playhead, held clear of the A part,
@@ -74,10 +75,13 @@ final class HeroCaptures: CaptureTestCase {
         let recordingRow = shown(
             app.buttons.matching(NSPredicate(format: "label CONTAINS 'Waiting to upload'")).firstMatch)
         openRecordingPage(recordingRow, timeline: timeline)
-        timeline.tap(shown(app.buttons["Linked Tune, Not set"]))
+        showDetails(app, timeline: timeline)
+        timeline.tap(shown(app.buttons["Linked Tune, Not Set"]))
+        // The picker opens with the catalog listed and the search field not yet focused.
+        timeline.tap(shown(app.searchFields["Search Tunes"]))
         dismissKeyboardTip(app)
         app.typeText("Half")
-        timeline.tap(shown(app.buttons["Add to Half Past Four"]))
+        timeline.tap(shown(button(app, startingWith: "Link to Half Past Four")))
         shown(app.buttons["Linked Tune, Half Past Four"])
         Thread.sleep(forTimeInterval: 1.5)
         timeline.end()
@@ -93,13 +97,28 @@ final class HeroCaptures: CaptureTestCase {
 }
 
 extension CaptureTestCase {
-    /// Bibb County Hoedown's band recording, playing, on the recording screen.
-    func openPractice(_ app: XCUIApplication) {
+    /// Bibb County Hoedown's band recording, playing, on the Listen player.
+    func openListen(_ app: XCUIApplication) {
         row(app, "Bibb County Hoedown").tap()
         shown(button(app, startingWith: "Play With the band")).tap()
         shown(button(app, startingWith: "Show player")).tap()
         shown(app.otherElements["Waveform"])
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Closes a tool panel that opened as a sheet. A popover has no Close button and is left open.
+    func closeToolPanel(_ app: XCUIApplication, timeline: CaptureTimeline? = nil) {
+        let close = app.buttons["Close"].firstMatch
+        guard close.waitForExistence(timeout: 2) else { return }
+        if let timeline { timeline.tap(close) } else { close.tap() }
+    }
+
+    /// Opens the Details tab where the page folds into tabs. A wide page shows its details
+    /// beside the player, so there is no tab to tap.
+    func showDetails(_ app: XCUIApplication, timeline: CaptureTimeline? = nil) {
+        let details = app.buttons["Details"].firstMatch
+        guard details.waitForExistence(timeout: 2) else { return }
+        if let timeline { timeline.tap(details) } else { details.tap() }
     }
 
     /// Opens the attributes card's More details, which holds the Crooked row.

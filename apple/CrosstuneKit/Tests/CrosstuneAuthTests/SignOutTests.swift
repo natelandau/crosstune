@@ -500,7 +500,10 @@ private final class RefusingTransport: ClientTransport {
     }
 
     enum EndedSignIn: CaseIterable {
-        case sameUserDuringSignOut, anotherUserDuringSignOut, anotherUserDuringClerkRequest, anotherUserDuringDeletion
+        case sameUserDuringSignOut
+        // periphery:ignore - a test argument, reached through allCases
+        case anotherUserDuringSignOut
+        case anotherUserDuringClerkRequest, anotherUserDuringDeletion
 
         var userID: String { self == .sameUserDuringSignOut ? "user_a" : "user_b" }
     }

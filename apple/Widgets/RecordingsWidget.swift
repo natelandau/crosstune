@@ -82,6 +82,7 @@ extension WidgetEntry {
     }
 
     /// Every state the Recordings widget draws, for each size's preview.
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewStates: [WidgetEntry] = [
         .preview(), .preview(recording: .previewRecording), .preview(recording: .previewInterrupted),
         .preview(recording: .previewSaving), .preview(recording: .previewSaved), .preview(recording: .previewFailed),

@@ -349,7 +349,7 @@ private func activeDays(_ days: [String: PeriodStats.ActivityDay], within range:
 }
 
 /// A year covers itself; All time covers the last 12 months, from the first of the month.
-private func activityRange(_ period: Period, range: DateRange, today: String) -> DateRange? {
+private func activityRange(_ period: Period, today: String) -> DateRange? {
     if case .year = period { return nil }
     return DateRange(start: "\(addMonths(String(today.prefix(7)), -11))-01", end: today)
 }
@@ -500,7 +500,7 @@ public func computePeriodStats(_ prepared: PreparedStatsInput, period: Period) -
         previousSeries = []
         includesToday = true
     }
-    let activitySpan = activityRange(period, range: range, today: input.today)
+    let activitySpan = activityRange(period, today: input.today)
     return PeriodStats(
         period: period,
         totals: totals,

@@ -281,7 +281,7 @@ private struct FindRecordingsForm: View {
                     }
                     Spacer(minLength: 0)
                     if embed != nil {
-                        Button(FindRecordingsSheet.play, systemImage: "play.fill") { model.play(result) }
+                        Button(FindRecordingsSheet.play, systemImage: Transport.symbols.play) { model.play(result) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.icon)
                             .controlSize(.small)

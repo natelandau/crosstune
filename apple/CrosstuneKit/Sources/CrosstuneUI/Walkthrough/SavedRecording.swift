@@ -28,11 +28,10 @@ struct SavedRecording: View {
 
     private var recordingRow: some View {
         HStack(spacing: spacing(10)) {
-            Image(systemName: "play.fill")
-                .font(.platform(.caption))
-                .foregroundStyle(Palette.onAccentFill)
-                .frame(width: WalkthroughLayout.playDiscSize, height: WalkthroughLayout.playDiscSize)
-                .background(Palette.accentFill, in: .circle)
+            Image(systemName: Transport.symbols.play)
+                .font(.platform(.title3))
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: WalkthroughLayout.playGlyphFrame, height: WalkthroughLayout.playGlyphFrame)
             VStack(alignment: .leading, spacing: spacing(4)) {
                 HStack {
                     Text(SampleNewRecording.title)

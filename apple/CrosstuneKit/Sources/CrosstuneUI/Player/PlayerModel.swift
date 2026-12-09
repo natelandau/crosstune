@@ -50,6 +50,9 @@ public final class PlayerModel {
     var shownPages: [UUID: ShownPage] = [:]
     /// What of each page in ``shownPages`` is on screen, and what the page does as it leaves.
     @ObservationIgnored var pageSurfaces: [UUID: PageSurfaces] = [:]
+    /// The window of each page in ``shownPages`` whose trim or split screen is on screen; see
+    /// ``editsRecording(in:)``.
+    var editorWindows: [UUID: UUID?] = [:]
     /// The page whose play or editor loaded the item, which stops it as the page leaves. Nil once
     /// anything loads from elsewhere.
     var owningPage: UUID?
@@ -499,12 +502,12 @@ public final class PlayerModel {
     }
 
     /// The expand control on the dock and the player bar: opens the loaded recording's page on
-    /// Practice through `recordingPage`, or the loaded link's tune page through `tune`, since a
+    /// Listen through `recordingPage`, or the loaded link's tune page through `tune`, since a
     /// link has no page of its own. Playback is left as it is.
     func openLoaded(recordingPage: RecordingPageOpener?, tune: IDOpener?, source: ActionSource) {
         guard let item else { return }
         switch item.kind {
-        case .recording: recordingPage?(item.id, tab: .practice, source: source)
+        case .recording: recordingPage?(item.id, tab: .listen, source: source)
         case .link: if let tuneID = item.link?.tuneID { tune?(tuneID) }
         }
     }

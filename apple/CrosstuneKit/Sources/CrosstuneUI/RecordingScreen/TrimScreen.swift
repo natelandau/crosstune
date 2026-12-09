@@ -3,10 +3,10 @@ import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI
 
-/// Where the musician cuts a recording down to the tune: an overview of the whole current
-/// recording, a zoomed detail around the handle last touched, and a transport for hearing the
-/// cut. Its model holds the player at 100% speed and no pitch shift while it shows, so what is
-/// heard is exactly what is cut.
+/// Where the musician cuts a recording down to the tune, in the player's Trim mode: an overview
+/// of the whole current recording, a zoomed detail around the handle last touched, and a
+/// transport for hearing the cut. Its model holds the player at 100% speed and no pitch shift
+/// while it shows, so what is heard is exactly what is cut.
 struct TrimScreen: View {
     let model: TrimModel
     let player: PlayerModel
@@ -15,7 +15,6 @@ struct TrimScreen: View {
     /// Returns to the recording screen.
     let onDone: () -> Void
 
-    @State private var stop = SelectionStop()
     @State private var failure: String?
     @GestureState private var isPinching = false
 
@@ -27,19 +26,24 @@ struct TrimScreen: View {
     var body: some View {
         let ready = player.isRecordingAudioReady
         let playing = ready && player.audio.isPlaying
-        ScrollView {
-            VStack(spacing: 20) {
-                if let message = player.failure ?? failure {
-                    PlayerFailureText(message)
-                        .controlsColumn()
-                }
+        PlayerLayout {
+            if let message = player.failure ?? failure {
+                PlayerFailureText(message)
+                    .playerNotice()
+                    .controlsColumn()
+            }
+        } stage: {
+            VStack(spacing: 12) {
                 TrimStrip(
                     model: model, range: Double(model.bounds.lowerBound)...Double(model.bounds.upperBound),
-                    peaks: peaks, player: player, height: 56, isDetail: false, onSeek: seek)
-                TrimStrip(
-                    model: model, range: model.shownDetailWindow, peaks: peaks, player: player, height: 96,
-                    isDetail: true, onSeek: seek
+                    peaks: peaks, player: player, isDetail: false, onSeek: seek
                 )
+                .frame(height: 56)
+                TrimStrip(
+                    model: model, range: model.shownDetailWindow, peaks: peaks, player: player, isDetail: true,
+                    onSeek: seek
+                )
+                .fillsPlayerStage()
                 // The overview's handles and the readouts reach everything this does.
                 .accessibilityHidden(true)
                 .simultaneousGesture(
@@ -51,18 +55,20 @@ struct TrimScreen: View {
                 #if os(macOS)
                     .background { ControlScrollZoom(isEnabled: ready) { factor, _ in model.zoom(by: factor) } }
                 #endif
-                VStack(spacing: 20) {
-                    zoomAndReadouts
-                    transport(playing: playing)
-                    Button(RecordingScreenText.previewEnd) {
-                        play(from: max(model.start, model.end - TrimModel.previewMs))
-                    }
-                    .buttonStyle(.text)
-                }
-                .controlsColumn()
             }
             .disabled(!ready)
-            .padding(16)
+        } readout: {
+            zoomAndReadouts
+                .disabled(!ready)
+        } transport: {
+            VStack(spacing: 20) {
+                transport(playing: playing)
+                Button(RecordingScreenText.previewEnd) {
+                    play(from: max(model.start, model.end - TrimModel.previewMs))
+                }
+                .buttonStyle(.text)
+            }
+            .disabled(!ready)
         }
         .navigationTitle(RecordingScreenText.trim)
         #if os(iOS)
@@ -96,26 +102,45 @@ struct TrimScreen: View {
             if !pinching { model.endPinch() }
         }
         .background { PlayerReadingWatch(player: player, onChange: follow) }
-        .onDisappear {
-            stop.disarm()
-            model.leave()
-        }
     }
 
     /// The readouts with the zoom control, which sits under the detail rather than over its
     /// corner, where the end handle rests when the screen opens.
     private var zoomAndReadouts: some View {
         ZoomControl(
-            canZoomOut: model.canZoomOut, canZoomIn: model.canZoomIn, canFit: model.canZoomOut,
-            onZoomOut: { model.zoom(by: 1 / WaveformSteps.zoomStep) }, onFit: model.fit,
-            onZoomIn: { model.zoom(by: WaveformSteps.zoomStep) },
+            model,
             aroundReadouts: {
-                HStack(spacing: Self.readoutSpacing) {
-                    readout(RecordingScreenText.startHandle, model.start - model.bounds.lowerBound)
-                    readout(RecordingScreenText.length, model.length)
-                    readout(RecordingScreenText.endHandle, model.end - model.bounds.lowerBound)
+                // Columns when they fit, else a row each, so no name or time breaks inside a word.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Self.readoutSpacing) {
+                        ForEach(readouts) { readout($0.name, $0.milliseconds) }
+                    }
+                    VStack(spacing: 2) {
+                        ForEach(readouts) { readoutRow($0.name, $0.milliseconds) }
+                    }
                 }
             })
+    }
+
+    private var readouts: [TrimReadout] {
+        [
+            TrimReadout(name: RecordingScreenText.startHandle, milliseconds: model.start - model.bounds.lowerBound),
+            TrimReadout(name: RecordingScreenText.length, milliseconds: model.length),
+            TrimReadout(name: RecordingScreenText.endHandle, milliseconds: model.end - model.bounds.lowerBound),
+        ]
+    }
+
+    private func readoutRow(_ name: String, _ milliseconds: Int64) -> some View {
+        HStack {
+            Text(name)
+                .font(.platform(.caption))
+                .foregroundStyle(.textSecondary)
+            Spacer(minLength: 8)
+            Text(RecordingScreenText.preciseTime(milliseconds: milliseconds))
+                .font(.platform(.footnote))
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Between the readouts: 8 on iPhone and iPad, the stack's own on the Mac.
@@ -155,13 +180,13 @@ struct TrimScreen: View {
     /// Plays from `ms` up to the end handle, where playback stops.
     private func play(from ms: Int64) {
         player.audio.seek(to: model.handleSeconds(ms))
-        stop.arm()
+        model.armStop()
         player.audio.play()
     }
 
     private func toggle() {
         if player.audio.isPlaying {
-            stop.disarm()
+            model.disarmStop()
             player.audio.pause()
         } else {
             play(from: model.start)
@@ -169,9 +194,8 @@ struct TrimScreen: View {
     }
 
     private func follow(_ reading: PlayerReading) {
-        let action = stop.observe(
-            playing: reading.playing, elapsed: reading.elapsed, end: model.handleSeconds(model.end),
-            length: player.audio.duration ?? 0)
+        let action = model.stopAction(
+            playing: reading.playing, elapsed: reading.elapsed, length: player.audio.duration ?? 0)
         switch action {
         case .none:
             break
@@ -197,7 +221,6 @@ struct TrimScreen: View {
     }
 
     private func leave() {
-        stop.disarm()
         model.leave()
         onDone()
     }
@@ -216,7 +239,6 @@ private struct TrimStrip: View {
     /// Read only by the playhead layer and the handles' lazy playhead, so the playback tick
     /// redraws the playhead alone.
     let player: PlayerModel
-    let height: CGFloat
     /// The detail, whose window holds still under a handle dragged in it.
     let isDetail: Bool
     /// `ms` on the source timeline.
@@ -235,17 +257,16 @@ private struct TrimStrip: View {
     var body: some View {
         GeometryReader { geometry in
             let width = max(0, geometry.size.width - Self.inset * 2)
-            ZStack(alignment: .topLeading) {
-                Canvas { context, size in
-                    draw(in: &context, size: size)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                // Over the handles' dim, so the playhead reads at full strength outside the kept
-                // range. Without a dim, it sits over the wash and under the handles.
-                if !RangeHandles.drawsWash { playheadLayer }
+            WaveformStage { washesSpan in
+                waveform(washesKept: washesSpan)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            } marks: {
+                EmptyView()
+            } handles: {
                 handles(width: width)
-                if RangeHandles.drawsWash { playheadLayer }
+            } playhead: {
+                TrimPlayhead(model: model, player: player, range: range)
             }
             .frame(width: width)
             .padding(.horizontal, Self.inset)
@@ -256,20 +277,13 @@ private struct TrimStrip: View {
                     .gesture(seek(width: width), including: isEnabled ? .all : .none)
             }
         }
-        .frame(height: height)
-        .opacity(isEnabled ? 1 : 0.5)
+        .opacity(isEnabled ? 1 : ControlMetrics.disabledSurfaceOpacity)
         .onChange(of: seekPressed) { _, pressed in
             if !pressed { model.endSeek() }
         }
     }
 
     /// The kept range's handles, in seconds from the start of `model.bounds`.
-    private var playheadLayer: some View {
-        TrimPlayhead(model: model, player: player, range: range)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
     private func handles(width: CGFloat) -> some View {
         let low = Double(model.bounds.lowerBound)
         let span = range.upperBound - range.lowerBound
@@ -313,25 +327,19 @@ private struct TrimStrip: View {
         return range.lowerBound + Double(min(max(x / width, 0), 1)) * (range.upperBound - range.lowerBound)
     }
 
-    private func fraction(_ ms: Double) -> CGFloat {
-        TrimPlayhead.fraction(ms, in: range)
-    }
-
-    private func draw(in context: inout GraphicsContext, size: CGSize) {
+    /// The bars of `range`, with the kept range's wash when `washesKept`. The playhead is its own
+    /// layer, so the playback tick redraws it and not the bars.
+    private func waveform(washesKept: Bool) -> some View {
         let low = Double(model.bounds.lowerBound)
-        let levels =
-            peaks?.sliced(fromMs: Int64(range.lowerBound - low), toMs: Int64((range.upperBound - low).rounded(.up)))
-            .bars(PeakBars.count(in: size.width)) ?? []
-        let bars = BarPath.peakBars(levels: levels, in: CGRect(origin: .zero, size: size))
-        context.fill(bars, with: .color(Palette.accent))
-        guard !RangeHandles.drawsWash else { return }
-        let from = min(max(fraction(Double(model.start)) * size.width, 0), size.width)
-        let to = min(max(fraction(Double(model.end)) * size.width, 0), size.width)
-        if to > from {
-            context.fill(
-                Path(CGRect(x: from, y: 0, width: to - from, height: size.height)),
-                with: .color(Palette.loopTint(Self.color, scheme: colorScheme)))
-        }
+        let shown = peaks?.sliced(
+            fromMs: Int64(range.lowerBound - low), toMs: Int64((range.upperBound - low).rounded(.up)))
+        let kept = WaveformBand(
+            startMs: Double(model.start) - range.lowerBound, endMs: Double(model.end) - range.lowerBound,
+            color: Palette.loopTint(Self.color, scheme: colorScheme))
+        return WaveformView(
+            size: .strip, peaks: shown, whileMissing: .timelineBar, position: .zero,
+            duration: .milliseconds(range.upperBound - range.lowerBound), played: Palette.accent,
+            unplayed: Palette.accent, bands: washesKept ? [kept] : [], showsPlayhead: false)
     }
 }
 
@@ -342,17 +350,17 @@ private struct TrimPlayhead: View {
     let player: PlayerModel
     let range: ClosedRange<Double>
 
-    static func fraction(_ ms: Double, in range: ClosedRange<Double>) -> CGFloat {
-        let span = range.upperBound - range.lowerBound
-        return span > 0 ? CGFloat((ms - range.lowerBound) / span) : 0
-    }
-
     var body: some View {
-        let playhead = Self.fraction(TrimScreen.playheadMs(player, in: model), in: range)
-        Canvas { context, size in
-            guard (0...1).contains(playhead) else { return }
-            let x = min(max(0, playhead * size.width - 1), size.width - 2)
-            context.fillPlayhead(CGRect(x: x, y: 0, width: 2, height: size.height))
-        }
+        let span = range.upperBound - range.lowerBound
+        let ms = TrimScreen.playheadMs(player, in: model)
+        WaveformPlayhead(fraction: span > 0 ? CGFloat((ms - range.lowerBound) / span) : 0)
     }
+}
+
+/// One of Trim's time readouts: a name, such as Start, and the time it shows.
+private struct TrimReadout: Identifiable {
+    let name: String
+    let milliseconds: Int64
+
+    var id: String { name }
 }

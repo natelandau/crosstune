@@ -66,6 +66,21 @@ private final class Holds {
         return trim
     }
 
+    /// The stop at the end handle belongs to the model, so a screen built again for a new
+    /// width while the selection plays still stops there; leaving lets it go.
+    @Test func thePlayStopsAtTheEndHandleWhateverScreenFollowsIt() {
+        let trim = placed(start: 10_000, end: 30_000)
+        let end = trim.handleSeconds(trim.end)
+        trim.armStop()
+
+        #expect(trim.stopAction(playing: true, elapsed: end - 1, length: 60) == .none)
+        #expect(trim.stopAction(playing: true, elapsed: end, length: 60) == .stop(at: end))
+
+        trim.armStop()
+        trim.leave()
+        #expect(trim.stopAction(playing: true, elapsed: end, length: 60) == .none)
+    }
+
     /// A row the trim pipeline has not reached knows its end only from its playback file.
     @Test func startsARowWithOnlyAPlaybackLengthOnThatLength() {
         var playbackOnly = row(sourceDurationMs: nil)

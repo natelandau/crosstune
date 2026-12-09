@@ -167,7 +167,7 @@ extension View {
     /// while the row is selecting. Delete shows disabled with `deleteDisabledReason` while it
     /// cannot be used.
     func recordingRowActions(
-        onDelete: @escaping () -> Void, deleteDisabledReason: String? = nil, isSelecting: Bool = false,
+        onDelete: @escaping @MainActor () -> Void, deleteDisabledReason: String? = nil, isSelecting: Bool = false,
         onSelect: (() -> Void)? = nil
     ) -> some View {
         selectableRowActions(isSelecting: isSelecting) {

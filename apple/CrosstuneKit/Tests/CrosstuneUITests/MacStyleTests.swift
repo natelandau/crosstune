@@ -81,15 +81,15 @@
             #expect(contrastRatio(label, tint) >= 4.5)
         }
 
-        /// The dock's play is a circle that fits the dock's slot, never a frame padded to a touch target.
+        /// The dock's play glyph fits the dock's slot, never a frame padded to a touch target.
         @Test func dockPlayButtonFitsItsSlot() throws {
-            #expect(MacStyle.dockPlayDiameter <= MacStyle.paneIconWidth)
+            #expect(MacStyle.dockPlayFrame <= MacStyle.paneIconWidth)
             let file = SourceScan.url(of: "Mac/PlayerDock.swift")
             let dock = SourceScan.macOSRegions(of: SourceScan.withoutComments(try SourceScan.text(at: file)), in: file)
             #expect(dock.contains("minimumTapTarget") == false)
             // The shared play button frames itself to the touch target.
             #expect(dock.contains("RecordingPlayButton(") == false)
-            #expect(dock.contains("MacStyle.dockPlayDiameter"))
+            #expect(dock.contains("MacStyle.dockPlayFrame"))
         }
 
         /// Catalog, a list, Recordings, and the tune page set their titles on one baseline.

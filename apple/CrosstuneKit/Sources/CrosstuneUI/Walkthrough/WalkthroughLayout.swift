@@ -129,11 +129,9 @@ enum WalkthroughLayout {
     /// The red square the record button's dot becomes while recording, and its corner radius.
     static let stopSquareSize: CGFloat = 28
     static let stopSquareCornerRadius: CGFloat = 6
-    /// The saved recording row's play disc and its small waveform's height.
-    static let playDiscSize: CGFloat = 36
+    /// The frame of the play glyph in a walkthrough row, and the saved row's small waveform height.
+    static let playGlyphFrame: CGFloat = 36
     static let savedWaveformHeight: CGFloat = 18
-    /// The width of each bar in the saved row's waveform, thinner than the live waveform's.
-    static let savedWaveformBarWidth: CGFloat = 2
     /// The drawn map's height, and the corner radius of the place label over it.
     static let mapHeight: CGFloat = 130
     static let mapLabelCornerRadius: CGFloat = 10
@@ -150,9 +148,8 @@ enum WalkthroughLayout {
     /// The corner radius of the linked tune row.
     static let linkedTuneCornerRadius: CGFloat = 12
 
-    /// The practice player's waveform height, and the widest each of its bars draws.
+    /// The practice player's waveform height.
     static let practiceWaveformHeight: CGFloat = 76
-    static let practiceWaveformBarWidth: CGFloat = 4
     /// How far the loop's bracket and the playhead reach past the waveform's top and bottom.
     static let loopBracketOverhang: CGFloat = 6
     static let practicePlayheadOverhang: CGFloat = 8

@@ -1,23 +1,24 @@
+import CrosstuneDesign
 import CrosstuneRecordingActivity
 
-/// Words the recording screen's waveform, modes, and loops show.
+/// Words the recording screen's waveform, loop editing, and loops show.
 public enum PracticeText {
     public static let loopLimit = "This recording has 100 loops."
     public static let noRoom = "No room for a loop here."
-    public static let loopsEmptyHint = "Scroll to a spot and tap New loop."
     public static let newLoop = "New Loop"
     public static let previousLoop = "Previous Loop"
     public static let nextLoop = "Next Loop"
     public static let loopCreated = "Loop created"
     public static let deleteLoop = "Delete Loop"
     public static let noLoop = "No loop"
+    /// Leaves loop editing for Listen.
+    public static let done = "Done"
     public static let rename = "Rename"
     public static let loopName = "Loop name"
     public static let suggestions = "Suggestions"
-    public static let loops = "Loops"
+    public static let loops = PlayerToolText.loops
     /// A loop repeating, as the walkthrough drawings of the player label it.
     public static let loopOn = "Loop on"
-    public static let modes = "Modes"
     public static let waveform = "Waveform"
     public static let loopStart = "Loop start"
     public static let loopEnd = "Loop end"
@@ -26,12 +27,13 @@ public enum PracticeText {
     /// The default name of an unlabeled loop, from its offset into the trim as `m:ss`.
     static func loopName(_ time: String) -> String { "Loop \(time)" }
 
-    /// `Repeating B part`, the badge on the player bar that opens the recording screen.
+    /// `Repeating B part`, the line above the transport while a loop repeats, and the badge on
+    /// the player bar that opens the recording screen.
     public static func repeating(_ name: String) -> String { "Repeating \(name)" }
 
-    /// `Repeat B part`, the play button with a loop selected, and the bar's control that stops
-    /// the loop repeating.
-    public static func repeatLoop(_ name: String) -> String { "Repeat \(name)" }
+    /// `Stopped repeating B part`, announced when a mark or the Repeating line's button stops the
+    /// loop, since the line it was read from goes away.
+    static func stoppedRepeating(_ name: String) -> String { "Stopped repeating \(name)" }
 
     /// `B part selected`, announced when a tap, Previous, or Next lands on a loop.
     public static func loopSelected(_ name: String) -> String { "\(name) selected" }

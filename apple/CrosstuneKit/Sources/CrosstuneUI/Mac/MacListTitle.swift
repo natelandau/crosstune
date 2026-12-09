@@ -60,7 +60,7 @@ import CrosstuneDesign
         private var playRoom: some View {
             VStack(alignment: .leading, spacing: spacing.stackGap) {
                 ActionButtonRow {
-                    Button(ListPlayText.play, systemImage: "play.fill") {}
+                    Button(ListPlayText.play, systemImage: Transport.symbols.play) {}
                         .actionButtonStyle(prominent: true)
                 }
                 Text(ListPlayText.none).font(MacStyle.secondary.weight(.medium))

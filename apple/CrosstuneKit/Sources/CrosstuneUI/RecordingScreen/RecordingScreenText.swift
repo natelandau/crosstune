@@ -7,10 +7,10 @@ import Foundation
 /// Words the recording screen and its tools show.
 public enum RecordingScreenText {
     public static let trim = "Trim"
-    public static let speed = "Speed"
+    public static let speed = PlayerToolText.speed
     /// The Mac's segmented speed presets, for VoiceOver.
     public static let speedPresets = "Speed Presets"
-    public static let pitch = "Pitch"
+    public static let pitch = PlayerToolText.pitch
     public static let reset = ValueSlider.resetName
     public static let semitones = "Semitones"
     public static let cents = "Cents"
@@ -20,9 +20,8 @@ public enum RecordingScreenText {
     public static let speedNotSaved = "The speed could not be saved."
     public static let pitchNotSaved = "The pitch could not be saved."
     public static let isolateNotSaved = "The isolate setting could not be saved."
-    public static let isolate = "Isolate"
-    public static let solo = "Solo"
-    public static let mute = "Mute"
+    public static let solo = PlayerToolText.solo
+    public static let mute = PlayerToolText.mute
     /// The Solo and Mute choice, for VoiceOver.
     public static let isolateEffect = "Effect"
     public static let stereo = "Stereo"
@@ -106,20 +105,10 @@ public enum RecordingScreenText {
     }
 
     /// `75%`, shown only away from the 100% default.
-    public static func speedBadge(_ percent: Int) -> String {
-        "\(percent)%"
-    }
+    public static func speedBadge(_ percent: Int) -> String { PlayerToolText.speedBadge(percent) }
 
-    /// Semitones with a sign, whole when the cents make whole semitones (`+2`, `-1`), else to a
-    /// tenth rounded away from zero, never less than a tenth for any shift (`+0.1`, `-2.1`).
-    /// Integer tenths keep 205 cents at 2.1 rather than at whatever 2.05 is stored as.
-    public static func pitchBadge(_ cents: Int) -> String {
-        let magnitude = abs(cents)
-        let sign = cents < 0 ? "-" : "+"
-        if magnitude % 100 == 0 { return "\(sign)\(magnitude / 100)" }
-        let tenths = max(1, (magnitude + 5) / 10)
-        return "\(sign)\(tenths / 10).\(tenths % 10)"
-    }
+    /// Semitones with a sign: `+2`, `−1`, `+2.1`.
+    public static func pitchBadge(_ cents: Int) -> String { PlayerToolText.pitchBadge(cents) }
 
     /// The badge for each setting away from its default, nil where it is at its default.
     public static func badges(speedPercent: Int, pitchCents: Int) -> (speed: String?, pitch: String?) {

@@ -20,10 +20,6 @@ struct CenterLineStrip: View {
     /// Whether the drag under way has begun scrubbing, so its first move holds playback.
     @State private var isScrubbing = false
 
-    private static let height: CGFloat = 112
-    /// The selected piece's bars along its top and bottom edges.
-    private static let selectedBarHeight: Double = 6
-
     var body: some View {
         let view = model.zoomedView(centerMs: model.shownLineMs)
         ZStack(alignment: .topLeading) {
@@ -34,7 +30,6 @@ struct CenterLineStrip: View {
                 }
             }
         }
-        .frame(height: Self.height)
         .onGeometryChange(for: Double.self) {
             Double($0.size.width)
         } action: {
@@ -67,29 +62,29 @@ struct CenterLineStrip: View {
         .onChange(of: scrubPressed) { _, pressed in
             if !pressed { endScrub() }
         }
-        .opacity(isEnabled ? 1 : 0.5)
+        .opacity(isEnabled ? 1 : ControlMetrics.disabledSurfaceOpacity)
         .accessibilityElement(children: .contain)
     }
 
     private func surface(_ view: ZoomedWaveformView?) -> some View {
-        Canvas { context, size in
-            if let view { draw(in: &context, size: size, view: view) }
-        }
-        .contentShape(.rect)
-        .onTapGesture { location in
-            if isEnabled { model.tapPiece(atX: Double(location.x)) }
-        }
-        .simultaneousGesture(scrub, including: isEnabled ? .all : .none)
-        .accessibilityElement()
-        .accessibilityLabel(PracticeText.waveform)
-        .accessibilityValue(RecordingScreenText.preciseTime(milliseconds: model.shownLineMs - model.bounds.lowerBound))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: model.nudge(by: WaveformSteps.nudgeMs)
-            case .decrement: model.nudge(by: -WaveformSteps.nudgeMs)
-            @unknown default: break
+        waveform(view)
+            .contentShape(.rect)
+            .onTapGesture { location in
+                if isEnabled { model.tapPiece(atX: Double(location.x)) }
             }
-        }
+            .simultaneousGesture(scrub, including: isEnabled ? .all : .none)
+            .accessibilityElement()
+            .accessibilityLabel(PracticeText.waveform)
+            .accessibilityValue(
+                RecordingScreenText.preciseTime(milliseconds: model.shownLineMs - model.bounds.lowerBound)
+            )
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: model.nudge(by: WaveformSteps.nudgeMs)
+                case .decrement: model.nudge(by: -WaveformSteps.nudgeMs)
+                @unknown default: break
+                }
+            }
     }
 
     private var scrub: some Gesture {
@@ -139,35 +134,36 @@ struct CenterLineStrip: View {
         )
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, view: ZoomedWaveformView) {
-        let width = Double(size.width)
-        let height = Double(size.height)
-        context.fillZoomedBars(
-            view: view, lengthMs: Double(model.bounds.upperBound - model.bounds.lowerBound), peaks: peaks, size: size,
-            placeholderOnMac: false)
-        // One piece is the whole recording, which needs no tint.
-        if !model.state.cuts.isEmpty {
-            let selected = model.selectedPiece
-            for (index, piece) in model.state.pieces.enumerated() {
-                let start = max(0, view.x(ofSourceMs: Double(piece.startMs)))
-                let end = min(width, view.x(ofSourceMs: Double(piece.endMs)))
-                guard end > start else { continue }
-                let color = SplitModel.State.pieceColor(index)
-                let isSelected = index == selected
-                let tint =
-                    isSelected
-                    ? Palette.loopTint(color, scheme: colorScheme)
-                    : Palette.loopTintUnselected(color, scheme: colorScheme)
-                context.fill(Path(CGRect(x: start, y: 0, width: end - start, height: height)), with: .color(tint))
-                if isSelected {
-                    let bar = Self.selectedBarHeight
-                    let loop = GraphicsContext.Shading.color(Palette.loop(color, scheme: colorScheme))
-                    context.fill(Path(CGRect(x: start, y: 0, width: end - start, height: bar)), with: loop)
-                    context.fill(Path(CGRect(x: start, y: height - bar, width: end - start, height: bar)), with: loop)
-                }
-            }
+    @ViewBuilder
+    private func waveform(_ view: ZoomedWaveformView?) -> some View {
+        if let view {
+            let low = model.bounds.lowerBound
+            // A plain timeline bar stands in for missing peaks here, never the Mac's placeholder bars.
+            WaveformView(
+                size: view.waveformSize, peaks: peaks, whileMissing: .timelineBar,
+                position: .milliseconds(model.shownLineMs - low),
+                duration: .milliseconds(model.bounds.upperBound - low),
+                played: Wave.played, unplayed: Wave.unplayed, bands: bands(from: low)
+            )
+        } else {
+            Color.clear
         }
-        context.fillPlayhead(
-            CGRect(x: width / 2 - 1, y: 0, width: 2, height: height))
+    }
+
+    /// Each piece in its loop color, the selected one with lines along its edges. One piece is
+    /// the whole recording, which needs no tint.
+    private func bands(from low: Int64) -> [WaveformBand] {
+        guard !model.state.cuts.isEmpty else { return [] }
+        let selected = model.selectedPiece
+        return model.state.pieces.enumerated().map { index, piece in
+            let color = SplitModel.State.pieceColor(index)
+            let isSelected = index == selected
+            return WaveformBand(
+                startMs: Double(piece.startMs - low), endMs: Double(piece.endMs - low),
+                color: isSelected
+                    ? Palette.loopTint(color, scheme: colorScheme)
+                    : Palette.loopTintUnselected(color, scheme: colorScheme),
+                edgeColor: isSelected ? Palette.loop(color, scheme: colorScheme) : nil)
+        }
     }
 }

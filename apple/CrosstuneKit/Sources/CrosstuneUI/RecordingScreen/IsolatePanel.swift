@@ -143,12 +143,21 @@ struct IsolatePanel: View {
 
         private func touchRangeRow(_ name: String, range: some View, readout: String) -> some View {
             VStack(spacing: 0) {
-                HStack {
-                    Text(name)
-                    Spacer()
-                    Text(readout)
-                        .monospacedDigit()
+                // The readout drops under the name when both do not fit on one line, so neither
+                // word breaks in the middle at a large text size.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(name).fixedSize()
+                        Spacer()
+                        Text(readout).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(name)
+                        Text(readout)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .monospacedDigit()
                 .font(.platform(.subheadline))
                 .accessibilityElement(children: .combine)
                 range
@@ -225,19 +234,18 @@ final class IsolateOutlineReader {
     }
 }
 
-/// The Isolate panel on the practice view's recording, whose outlines follow the audio while
-/// the panel shows and the loaded recording plays. A recording the player does not hold has no
-/// outline to show.
+/// The Isolate panel on the player's recording, whose outlines follow the audio while the panel
+/// shows and the loaded recording plays. A recording the player does not hold has no outline to
+/// show.
 struct LiveIsolatePanel: View {
     let model: PracticeModel
-    @Environment(\.isToolShown) private var shown
 
     var body: some View {
         let audio = model.player.audio
         let live = model.isCurrent
         IsolatePanel(
             value: model.isolate, isMono: model.isMono, isAvailable: audio.isolateAvailable,
-            outline: { shown && live ? audio.isolateOutline : nil },
-            isLive: shown && model.isPlaying, onChange: model.setIsolate)
+            outline: { live ? audio.isolateOutline : nil },
+            isLive: model.isPlaying, onChange: model.setIsolate)
     }
 }

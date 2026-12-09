@@ -11,7 +11,7 @@ import Observation
 /// and never come nearer each other than ``RecordingLimits/minLengthMs``.
 @MainActor
 @Observable
-final class TrimModel {
+final class TrimModel: ZoomableWaveform {
     enum Handle: Hashable, CaseIterable {
         case start
         case end
@@ -73,6 +73,9 @@ final class TrimModel {
     /// Set when a pinch takes over a seek begun with one finger, so that finger's seek comes to
     /// nothing.
     @ObservationIgnored private(set) var seekCancelled = false
+    /// The stop at the end handle for the play under way. Kept here rather than in the screen,
+    /// so screens built again for a new width still stop there.
+    @ObservationIgnored private var stop = SelectionStop()
     /// The handle drag under way.
     private(set) var handleDrag: HandleDrag?
 
@@ -111,6 +114,8 @@ final class TrimModel {
     var maxZoom: Double { max(1, Double(span) / Double(Self.minDetailMs)) }
     var canZoomIn: Bool { zoom < maxZoom }
     var canZoomOut: Bool { zoom > 1 }
+    /// Fit only zooms out to the whole range, so it has nothing to do once zoomed all the way out.
+    var canFit: Bool { canZoomOut }
     var length: Int64 { end - start }
 
     /// True once either handle has left the row's current trim.
@@ -253,9 +258,25 @@ final class TrimModel {
     func leave() {
         isConfirming = false
         hasLeft = true
+        stop.disarm()
         guard isHolding else { return }
         isHolding = false
         hold(nil)
+    }
+
+    /// A play from a handle starts: playback stops once it reaches the end handle.
+    func armStop() {
+        stop.arm()
+    }
+
+    /// Playback paused, or the screen is going: no stop waits at the end handle.
+    func disarmStop() {
+        stop.disarm()
+    }
+
+    /// What to do on a reading of the player, in a window `length` seconds long.
+    func stopAction(playing: Bool, elapsed: TimeInterval, length: TimeInterval) -> SelectionStop.Action {
+        stop.observe(playing: playing, elapsed: elapsed, end: handleSeconds(end), length: length)
     }
 
     /// Whether the screen must give way to a trim from elsewhere: once one has landed and no

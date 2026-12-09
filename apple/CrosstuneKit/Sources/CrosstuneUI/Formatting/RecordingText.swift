@@ -1,5 +1,4 @@
 import CrosstuneRecordingActivity
-import CrosstuneShare
 import CrosstuneStore
 import CrosstuneSync
 import CrosstuneVocabulary

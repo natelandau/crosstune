@@ -65,7 +65,7 @@ public final class WidgetPublisher {
         let userID = store.userID
         var draft = WidgetSummaryDraft(leftover: await Self.read(userID: userID, in: container))
         draft.observe(
-            Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback, plan: plan), now: .now)
+            Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback), now: .now)
         // A summary an earlier run left can say a recording is under way or a list plays. The
         // recorder's and the list player's real state replaces it before anything else, so a
         // widget never shows either after it ended.
@@ -101,12 +101,12 @@ public final class WidgetPublisher {
             // left out of what wakes this loop, and each wake reads the inputs whole.
             let wakes = Observations {
                 Self.liveInputs(
-                    store: store, recorders: recorders, listPlayback: listPlayback, plan: plan,
+                    store: store, recorders: recorders, listPlayback: listPlayback,
                     readsRunningElapsed: false)
             }
             for await _ in wakes {
                 continuation.yield(
-                    .live(Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback, plan: plan)))
+                    .live(Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback)))
             }
         }
         let playing = Task {
@@ -258,7 +258,7 @@ public final class WidgetPublisher {
     /// - Parameter readsRunningElapsed: False leaves a running recording's elapsed time at 0
     ///   unread, so an observation does not track it.
     private static func liveInputs(
-        store: CrosstuneStore, recorders: RecorderHost, listPlayback: ListPlayback?, plan: PlanModel?,
+        store: CrosstuneStore, recorders: RecorderHost, listPlayback: ListPlayback?,
         readsRunningElapsed: Bool = true
     ) -> WidgetLiveInputs {
         // Only this store's recorder: right after an account switch, the host can still hold the

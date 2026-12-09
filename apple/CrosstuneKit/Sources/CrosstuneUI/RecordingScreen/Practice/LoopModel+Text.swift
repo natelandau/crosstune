@@ -1,4 +1,3 @@
-import CrosstuneDesign
 import CrosstuneRecordingActivity
 import CrosstuneStore
 import CrosstuneVocabulary

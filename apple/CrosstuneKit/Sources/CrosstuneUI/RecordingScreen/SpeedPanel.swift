@@ -23,7 +23,7 @@ struct SpeedPanel: View {
                 },
                 // The Mac draws the panel in a popover headed "Speed", so the slider does not
                 // repeat it.
-                in: Self.range, step: Self.step, defaultValue: 100, showsTitle: false,
+                in: Self.range, step: Self.step, defaultValue: PlaybackDefaults.speedPercent, showsTitle: false,
                 format: RecordingScreenText.speedBadge)
             presets
         }
@@ -38,7 +38,7 @@ struct SpeedPanel: View {
                     if let preset = $0 { onChange(preset) }
                 },
                 options: Self.presets.map(Optional.some),
-                label: { RecordingScreenText.speedBadge($0 ?? 100) },
+                label: { RecordingScreenText.speedBadge($0 ?? PlaybackDefaults.speedPercent) },
                 title: RecordingScreenText.speedPresets)
         }
     #else

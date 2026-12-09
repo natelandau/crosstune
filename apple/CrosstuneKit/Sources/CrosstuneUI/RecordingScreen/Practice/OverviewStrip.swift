@@ -21,7 +21,6 @@ struct OverviewStrip<Source: OverviewSource, Header: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
     @State private var width: Double = 0
-    @State private var bars = OverviewBars()
 
     private static var bandHeight: CGFloat { 6 }
 
@@ -39,8 +38,21 @@ struct OverviewStrip<Source: OverviewSource, Header: View>: View {
             header
             // A momentum scroll's playhead comes from the clock, so the strip follows it frame by frame.
             TimelineView(.animation(paused: !source.overviewAnimates)) { _ in
-                Canvas { context, size in
-                    draw(in: &context, size: size)
+                VStack(spacing: 0) {
+                    waveform
+                        .frame(height: waveHeight)
+                    Canvas { context, size in
+                        drawBands(in: &context, size: size)
+                    }
+                }
+                .overlay {
+                    if let view = source.overviewZoomedView, source.overviewLengthMs > 0 {
+                        Canvas { context, size in
+                            drawZoomBox(
+                                in: &context, from: x(view.startMs, size.width), to: x(view.endMs, size.width),
+                                width: size.width)
+                        }
+                    }
                 }
             }
             .frame(height: waveHeight + Self.bandHeight + 2)
@@ -51,70 +63,48 @@ struct OverviewStrip<Source: OverviewSource, Header: View>: View {
         } action: {
             width = $0
         }
-        .gesture(
-            DragGesture(minimumDistance: 0).onChanged { value in
-                guard width > 0 else { return }
-                source.overviewSeek(toFraction: Double(value.location.x) / width)
-            },
-            including: isEnabled ? .all : .none
-        )
+        .jumpScrub(width: CGFloat(width), isEnabled: isEnabled) { source.overviewSeek(toFraction: $0) }
         .accessibilityHidden(true)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize) {
-        let wave = CGRect(x: 0, y: 0, width: size.width, height: waveHeight)
-        let length = Double(source.overviewLengthMs)
-        let levels = bars.levels(peaks, count: PeakBars.count(in: wave.width))
-        guard length > 0 else {
-            #if os(macOS)
-                context.fill(
-                    .peakBars(levels: PeakBars.placeholder(PeakBars.count(in: wave.width)), in: wave),
-                    with: .color(MacWave.placeholder))
-            #else
-                context.fill(.peakBars(levels: [], in: wave), with: .quietBars)
-            #endif
-            return
-        }
-        func x(_ trimmedMs: Double) -> CGFloat { CGFloat(trimmedMs / length) * size.width }
-        let playheadX = x(Double(source.overviewPlayheadMs))
+    private var waveform: some View {
+        let length = source.overviewLengthMs
         #if os(macOS)
-            if levels.isEmpty {
-                context.fill(
-                    .peakBars(levels: PeakBars.placeholder(PeakBars.count(in: wave.width)), in: wave),
-                    with: .color(MacWave.placeholder))
-            } else if style == .practice {
-                context.fillSplit(
-                    .peakBars(levels: levels, in: wave), atX: Double(playheadX), played: Wave.played,
-                    unplayed: Wave.unplayed)
-            } else {
-                context.fill(.peakBars(levels: levels, in: wave), with: .color(Wave.unplayed))
-            }
+            let played = style == .practice ? Wave.played : Wave.unplayed
+            let unplayed = Wave.unplayed
         #else
-            context.fill(.peakBars(levels: levels, in: wave), with: .quietBars)
+            let played = Wave.quiet
+            let unplayed = Wave.quiet
         #endif
+        return WaveformView(
+            size: .strip, peaks: length > 0 ? peaks : nil, position: .milliseconds(source.overviewPlayheadMs),
+            duration: .milliseconds(length), played: played, unplayed: unplayed,
+            cutsMs: source.overviewCutsMs.map(Double.init)
+        )
+    }
+
+    /// The x of `trimmedMs` across `width`.
+    private func x(_ trimmedMs: Double, _ width: CGFloat) -> CGFloat {
+        CGFloat(trimmedMs / Double(source.overviewLengthMs)) * width
+    }
+
+    /// Each stretch's band under the waveform, crossed by the cut lines.
+    private func drawBands(in context: inout GraphicsContext, size: CGSize) {
+        guard source.overviewLengthMs > 0 else { return }
         for band in source.overviewBands {
-            let x0 = x(Double(band.startMs))
+            let x0 = x(Double(band.startMs), size.width)
             let rect = CGRect(
-                x: x0, y: size.height - Self.bandHeight, width: max(2, x(Double(band.endMs)) - x0),
+                x: x0, y: size.height - Self.bandHeight, width: max(2, x(Double(band.endMs), size.width) - x0),
                 height: Self.bandHeight)
             // A piece's band meets the next; a loop's stands apart.
             let path = style == .practice ? Path(roundedRect: rect, cornerRadius: Self.bandHeight / 2) : Path(rect)
             context.fill(
                 path, with: .color(Palette.loopOverview(band.color, scheme: colorScheme, selected: band.selected)))
         }
-        let cutColor: GraphicsContext.Shading = .style(.textPrimary)
+        // The waveform's cut lines carry on across the bands, with no gap, which would erase them.
         for cut in source.overviewCutsMs {
-            let cutX = x(Double(cut))
-            // The gap that sets a cut off its waveform would erase the bands, so the line crosses
-            // the bands without one.
-            context.fillCutLine(CGRect(x: cutX - 1, y: 0, width: 2, height: waveHeight), with: cutColor)
-            context.fill(
-                Path(CGRect(x: cutX - 1, y: waveHeight, width: 2, height: size.height - waveHeight)), with: cutColor)
-        }
-        context.fillPlayhead(
-            CGRect(x: min(max(0, playheadX - 1), size.width - 2), y: 0, width: 2, height: waveHeight))
-        if let view = source.overviewZoomedView {
-            drawZoomBox(in: &context, from: x(view.startMs), to: x(view.endMs), width: size.width)
+            let cutX = x(Double(cut), size.width)
+            context.fill(Path(CGRect(x: cutX - 1, y: 0, width: 2, height: size.height)), with: .style(.textPrimary))
         }
     }
 

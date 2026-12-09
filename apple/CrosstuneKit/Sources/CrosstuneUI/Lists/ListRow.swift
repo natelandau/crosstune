@@ -41,7 +41,8 @@ extension View {
     /// actions and as context menu items, Delete after a separator. With `onPlay`, the menu
     /// opens with Play and Shuffle, which pass whether to shuffle.
     func listRowActions(
-        onPlay: ((Bool) -> Void)? = nil, onEdit: @escaping () -> Void, onDelete: @escaping () -> Void
+        onPlay: ((Bool) -> Void)? = nil, onEdit: @escaping @MainActor () -> Void,
+        onDelete: @escaping @MainActor () -> Void
     ) -> some View {
         self
             // A long swipe only reveals the actions; no swipe acts on its own.
@@ -50,7 +51,7 @@ extension View {
             }
             .contextMenu {
                 if let onPlay {
-                    Button(ListPlayText.play, systemImage: "play.fill") { onPlay(false) }
+                    Button(ListPlayText.play, systemImage: Transport.symbols.play) { onPlay(false) }
                     Button(ListPlayText.shuffle, systemImage: "shuffle") { onPlay(true) }
                     Divider()
                 }
@@ -69,7 +70,9 @@ extension View {
 #if os(iOS)
     extension TabContent {
         /// Gives a sidebar list row the same actions as ``SwiftUI/View/listRowActions(onEdit:onDelete:)``.
-        func listRowActions(onEdit: @escaping () -> Void, onDelete: @escaping () -> Void) -> some TabContent<TabValue> {
+        func listRowActions(onEdit: @escaping @MainActor () -> Void, onDelete: @escaping @MainActor () -> Void)
+            -> some TabContent<TabValue>
+        {
             self
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     ListRowSwipeButtons(onEdit: onEdit, onDelete: onDelete)
@@ -82,8 +85,8 @@ extension View {
 #endif
 
 private struct ListRowSwipeButtons: View {
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let onEdit: @MainActor () -> Void
+    let onDelete: @MainActor () -> Void
 
     var body: some View {
         // The first action sits at the trailing edge, so Edit reads first from the left.
@@ -93,8 +96,8 @@ private struct ListRowSwipeButtons: View {
 }
 
 private struct ListRowMenuItems: View {
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let onEdit: @MainActor () -> Void
+    let onDelete: @MainActor () -> Void
 
     var body: some View {
         RowMenuButton(.edit, perform: onEdit)

@@ -496,6 +496,27 @@ private final class Writes {
         #endif
     }
 
+    /// Trim and Split draw through the shared player, which leaves the tool row out, rather than
+    /// laying out a page of their own.
+    @Test(arguments: ["RecordingScreen/TrimScreen.swift", "RecordingScreen/SplitScreen.swift"])
+    func trimAndSplitShowInTheSharedPlayerWithNoTools(path: String) throws {
+        let code = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: path)))
+        #expect(code.contains("PlayerLayout {"), "\(path) draws no PlayerLayout")
+        #expect(code.contains("ScrollView") == false, "\(path) lays out its own scrolling page")
+        #expect(code.contains(try Regex(#"\}\s*tools:\s*\{"#)) == false, "\(path) puts a tool in its tools slot")
+    }
+
+    /// Trim and Split take the whole screen, so the app's tab bar steps away while one shows.
+    @Test func theEditModesHideTheTabBar() throws {
+        let code = SourceScan.withoutComments(
+            try SourceScan.text(at: SourceScan.url(of: "RecordingPage/RecordingPage.swift")))
+        // On the editor destination, the view that reports the editor leaving, not on the page.
+        let onEditor =
+            #"hide\(\.editor\)\s*\}\s*#if os\(iOS\)\s*"#
+            + #"\.toolbarVisibility\(\.hidden, for: \.tabBar\)"#
+        #expect(code.contains(try Regex(onEditor)))
+    }
+
     @Test func theMoreMenuOffersTrimSplitAndExportBeforeDelete() {
         #expect(
             RecordingMenuItem.items(
@@ -586,20 +607,6 @@ private final class Writes {
         #expect(trimmedRows.trimmedLengthMs == 184_000)
     }
 
-    @Test func theSpeedAndPitchTabsNameTheirValuesOffDefault() {
-        #expect(PracticeMode.allCases == [.speed, .pitch, .isolate, .loops])
-        #expect(spokenTab(.loops, speedPercent: 75, pitchCents: 200) == "Loops")
-        #expect(spokenTab(.speed, speedPercent: 100, pitchCents: 0) == "Speed")
-        #expect(spokenTab(.speed, speedPercent: 75, pitchCents: 0) == "Speed 75%")
-        #expect(spokenTab(.pitch, speedPercent: 100, pitchCents: 0) == "Pitch")
-        #expect(spokenTab(.pitch, speedPercent: 100, pitchCents: 200) == "Pitch +2")
-    }
-
-    private func spokenTab(_ mode: PracticeMode, speedPercent: Int, pitchCents: Int) -> String {
-        let tab = mode.tab(speedPercent: speedPercent, pitchCents: pitchCents, isolate: .standard)
-        return PaneTab<PracticeMode>.label(title: tab.title, valueText: tab.valueText)
-    }
-
     @Test func aRecordingStillCapturingDisablesTheWaveformTransportAndModesWithTheReason() {
         #expect(RecordingScreenText.screenUnavailableReason(file: nil, downloading: false) == nil)
         #expect(
@@ -617,21 +624,29 @@ private final class Writes {
         #expect(RecordingScreenText.screenUnavailableReason(file: nil, downloading: false) == nil)
     }
 
-    @Test func thePlayButtonNamesTheRepeat() {
-        #expect(PlayButtonLabel(isPlaying: false, repeating: nil).label == "Play")
-        #expect(PlayButtonLabel(isPlaying: false, repeating: "B part").label == "Repeat B part")
-        #expect(PlayButtonLabel(isPlaying: true, repeating: "B part").label == "Pause")
+    /// Play keeps its plain glyph with a loop selected, since the Repeating line says what
+    /// plays; only its name says the loop.
+    @Test(
+        arguments: [
+            (false, String?.none, "Play", Transport.symbols.play),
+            (false, "B part", "Repeat B part", Transport.symbols.play),
+            (true, "B part", "Pause", Transport.symbols.pause),
+        ] as [(Bool, String?, String, String)])
+    func thePlayButtonNamesTheRepeat(isPlaying: Bool, repeating: String?, label: String, glyph: String) {
+        let button = PlayButtonLabel(isPlaying: isPlaying, repeating: repeating)
+        #expect(button.label == label)
+        #expect(button.systemImage == glyph)
     }
 
     @Test func theWaveformReadsThePlayheadAgainstTheLength() {
         #expect(PracticeText.position(42_300, of: 190_000) == "0:42 of 3:10")
     }
 
-    @Test func theBadgeOpensTheLoadedRecordingsPracticeTab() async throws {
+    @Test func theBadgeOpensTheLoadedRecordingsListenTab() async throws {
         let place = ShellPlace()
         try await load()
         player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .player)
-        #expect(place.takeUnreportedOpen(of: "r1")?.tab == .practice)
+        #expect(place.takeUnreportedOpen(of: "r1")?.tab == .listen)
         #expect(player.isLoaded)
     }
 
@@ -650,16 +665,22 @@ private final class Writes {
         #expect(audio.isRepeating == false)
     }
 
-    @Test func theRepeatBadgeOffersToRepeatTheLoop() {
-        #expect(PracticeText.repeatLoop("B part") == "Repeat B part")
-    }
-
-    @Test func theRepeatBadgeNamesTheLoop() {
-        #expect(PracticeText.repeating("B part") == "Repeating B part")
+    /// The loop words, visible and accessible, say what the web's say.
+    @Test func theLoopRepeatWordsMatchTheWeb() throws {
+        let path = "web/src/features/player/transportCopy.ts"
+        let templates: [(name: String, value: String)] = [
+            ("REPEATING", PracticeText.repeating("${name}")),
+            ("REPEAT_LOOP", PlayerToolText.repeatLoop("${name}")),
+            ("STOP_REPEATING_MARK", PlayerToolText.stopRepeatingLoop("${name}")),
+        ]
+        for (name, value) in templates {
+            #expect(try webTemplate(name, in: path) == value, "\(name)")
+        }
+        try expectMatchesWeb(path, [("STOP_REPEATING", PlayerToolText.stopRepeating)])
     }
 
     @Test(arguments: [
-        (200, "+2"), (-100, "-1"), (1, "+0.1"), (-205, "-2.1"), (250, "+2.5"), (1200, "+12"), (-4, "-0.1"),
+        (200, "+2"), (-100, "−1"), (1, "+0.1"), (-205, "−2.1"), (250, "+2.5"), (1200, "+12"), (-4, "−0.1"),
         (15, "+0.2"),
     ])
     func writesPitchInSemitones(cents: Int, expected: String) {
@@ -669,7 +690,7 @@ private final class Writes {
     @Test func writesSpeedAsAPercentAndNamesEachSettingAloud() {
         #expect(RecordingScreenText.speedBadge(75) == "75%")
         #expect(RecordingScreenText.badgeLabel(speedPercent: 75, pitchCents: 200) == "Speed 75%, Pitch +2")
-        #expect(RecordingScreenText.badgeLabel(speedPercent: 100, pitchCents: -50) == "Pitch -0.5")
+        #expect(RecordingScreenText.badgeLabel(speedPercent: 100, pitchCents: -50) == "Pitch −0.5")
         #expect(RecordingScreenText.badgeLabel(speedPercent: 100, pitchCents: 0) == nil)
     }
 
@@ -688,20 +709,6 @@ private final class Writes {
         #expect(split.semitones == -3 && split.cents == -50)
         #expect(PitchSplit(cents: 1200).with(semitones: 13).value == 1200)
         #expect(PitchSplit(cents: 1180).with(cents: 50).value == 1200)
-    }
-
-    /// A mode change rebuilds the Pitch panel, so the split lives in the mode controls, which
-    /// stay, and the panel only binds to it.
-    @Test func thePitchSplitOutlivesTheRebuiltPitchPanel() throws {
-        let modes = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "RecordingScreen/Practice/PracticeMode.swift")))
-        let panel = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "RecordingScreen/PitchPanel.swift")))
-        #expect(modes.contains("@State private var pitchSplit: PitchSplit"))
-        #expect(modes.contains("pitchSplit.follow(model.pitchCents)"))
-        #expect(modes.contains("split: $pitchSplit"))
-        #expect(panel.contains("@Binding var split: PitchSplit"))
-        #expect(panel.contains("@State") == false)
     }
 
     @Test func saysWhyTrimCannotBeUsed() {
@@ -763,13 +770,15 @@ struct ShownPeaksGridTests {
         // The trim keeps points 50 to 149, the loudest point in the file is 199.
         let shown = try #require(ShownPeaks(recording(), peaks: Peaks(values: values), peaksRev: nil))
 
-        // 50 ms bars over 20 ms points: bar 1 covers 50-100 ms, points 2 to 4.
-        #expect(shown.gridLevel(barMs: 50, index: 0) == CGFloat(51) / 199)
-        #expect(shown.gridLevel(barMs: 50, index: 1) == CGFloat(54) / 199)
-        // A bar narrower than a point still takes one.
-        #expect(shown.gridLevel(barMs: 10, index: 3) == CGFloat(51) / 199)
-        #expect(shown.gridLevel(barMs: 50, index: -1) == nil)
-        #expect(shown.gridLevel(barMs: 50, index: 40) == nil)
+        func levels(pointsPerSecond: Double, firstBar: Int, count: Int) -> [Float]? {
+            shown.detailLevels(pointsPerSecond: pointsPerSecond, bars: firstBar..<firstBar + count)
+        }
+        // At 60 pt/s a bar is 50 ms, over 20 ms points: bar 1 covers 50-100 ms, points 2 to 4.
+        #expect(levels(pointsPerSecond: 60, firstBar: 0, count: 2) == [Float(51) / 199, Float(54) / 199])
+        #expect(levels(pointsPerSecond: 60, firstBar: 1, count: 1) == [Float(54) / 199])
+        // At 300 pt/s a bar is 10 ms, narrower than a point, and still takes one.
+        #expect(levels(pointsPerSecond: 300, firstBar: 3, count: 1) == [Float(51) / 199])
+        #expect(levels(pointsPerSecond: 60, firstBar: 40, count: 1) == [])
     }
 }
 

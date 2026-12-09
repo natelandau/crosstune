@@ -1,3 +1,4 @@
+import CrosstuneDesign
 import CrosstuneStore
 import Foundation
 
@@ -103,4 +104,7 @@ struct ZoomedWaveformView: Equatable, Sendable {
     func sourceMs(atX x: Double) -> Double {
         Double(trimStartMs) + startMs + x / pointsPerSecond * 1000
     }
+
+    /// The ``WaveformView`` size that draws this view.
+    var waveformSize: WaveformSize { .detail(startMs: startMs, pointsPerSecond: pointsPerSecond) }
 }

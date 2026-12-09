@@ -14,7 +14,7 @@ import Observation
 /// the first cut after where it starts, with the line on it, so each Play hears one piece.
 @MainActor
 @Observable
-final class SplitModel {
+final class SplitModel: ZoomableWaveform {
     /// Writes a split of recording `recordingID` at `cutsMs`.
     typealias Write = @MainActor (_ recordingID: String, _ cutsMs: [Int64]) async throws -> Void
     typealias Hold = TrimModel.Hold
@@ -371,6 +371,10 @@ final class SplitModel {
         pointsPerSecond.map { $0 > PracticeZoom.minPointsPerSecond(width: width, lengthMs: zoomFrame.lengthMs) }
             ?? false
     }
+
+    /// Fit only zooms out to the whole recording, so it has nothing to do once zoomed all the
+    /// way out.
+    var canFit: Bool { canZoomOut }
 
     func zoom(by factor: Double) {
         guard let pointsPerSecond else { return }

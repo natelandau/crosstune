@@ -78,7 +78,7 @@
             }
             guard let (recording, title) = found ?? nil else { return }
             player.play(.recording(recording, tuneTitle: title))
-            place.openRecordingPage(recording.id, tab: .practice, source: .player)
+            place.openRecordingPage(recording.id, tab: .listen, source: .player)
             if let speed = Self.value("-MarketingSpeed").flatMap(Int.init) { player.setSpeed(speed) }
         }
 

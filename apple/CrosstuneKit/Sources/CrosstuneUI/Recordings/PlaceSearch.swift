@@ -1,6 +1,5 @@
 import Contacts
 import CrosstuneCommands
-import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation

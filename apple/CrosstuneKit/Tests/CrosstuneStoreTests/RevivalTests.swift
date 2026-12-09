@@ -188,6 +188,7 @@ private func stored<Record: SyncedRecord>(_: Record.Type, _ id: String, in store
 }
 
 @Suite(.timeLimit(.minutes(1))) struct RevivalPullTests {
+    // periphery:ignore:parameters name - names each case in the test report
     @Test(arguments: [
         ("a tune edit older than the delete", SyncTable.tunes, "tune-1", OutboxEntry.Operation.upsert, beforeDelete),
         ("a user tune edit older than the delete", .userTunes, "user-tune-1", .upsert, beforeDelete),

@@ -15,19 +15,10 @@ import Testing
 @testable import CrosstuneUI
 
 struct WaveformBarsTests {
-    private let step = WaveformBars.step
-
-    @Test func fitsOneBarPerStepAcrossTheWidth() {
-        #expect(WaveformBars.count(forWidth: 10 * step) == 10)
-        #expect(WaveformBars.count(forWidth: 10 * step + 1) == 11)
-        #expect(WaveformBars.count(forWidth: 0) == 0)
-    }
-
-    @Test func scrollsTheNewestLevelInAtTheRightEdgeAndDropsTheOldest() {
+    @Test func scrollsTheNewestLevelInLastAndDropsTheOldest() {
         var bars = WaveformBars(mode: .scrolling)
         for level: Float in [0.1, 0.2, 0.3] { bars.push(level, capacity: 2) }
         #expect(bars.levels == [0.2, 0.3])
-        #expect(bars.layout(width: 10 * step, height: 100).map(\.minX) == [8 * step, 9 * step])
     }
 
     @Test func fixedModeWritesEachLevelInPlaceAndCyclesTheSlotWithoutMovingBars() {
@@ -35,7 +26,6 @@ struct WaveformBarsTests {
         for level: Float in [0.1, 0.2, 0.3] { bars.push(level, capacity: 2) }
         #expect(bars.levels == [0.3, 0.2])
         #expect(bars.cursor == 1)
-        #expect(bars.layout(width: 10 * step, height: 100).map(\.minX) == [0, step])
     }
 
     @Test func keepsFixedSlotsThatStillFitWhenTheBarCountChanges() {
@@ -50,35 +40,6 @@ struct WaveformBarsTests {
         var bars = WaveformBars(mode: .scrolling)
         bars.push(0.5, capacity: 0)
         #expect(bars.levels.isEmpty)
-    }
-
-    @Test func clampsBarHeightBetweenAVisibleMinimumAndTheCanvasCenteredVertically() {
-        var bars = WaveformBars(mode: .scrolling)
-        bars.push(0, capacity: 3)
-        bars.push(1, capacity: 3)
-        let rects = bars.layout(width: 100, height: 40)
-        #expect(rects[0].height == WaveformBars.minimumBar)
-        #expect(rects[0].minY == (40 - WaveformBars.minimumBar) / 2)
-        #expect(rects[1].height == 40)
-        #expect(rects[1].minY == 0)
-        #expect(rects.allSatisfy { $0.width == WaveformBars.barWidth })
-    }
-
-    @Test(arguments: [WaveformBars.Mode.scrolling, .fixed])
-    func thePathCoversEachLaidOutBarAndNoGap(_ mode: WaveformBars.Mode) {
-        var bars = WaveformBars(mode: mode)
-        for level: Float in [0.3, 0, 0.1, 0.25, 0.6, 1] { bars.push(level, capacity: 5) }
-        let rects = bars.layout(width: 100, height: 40)
-        let path = bars.path(width: 100, height: 40)
-        #expect(path.width == WaveformBars.barWidth)
-        let shape = path.lines.strokedPath(StrokeStyle(lineWidth: path.width, lineCap: .round)).cgPath
-        for rect in rects {
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.midY)))
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.minY + 0.1)))
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.maxY - 0.1)))
-            #expect(shape.contains(CGPoint(x: rect.midX, y: rect.minY - 0.1)) == false)
-            #expect(shape.contains(CGPoint(x: rect.maxX + WaveformBars.barGap / 2, y: rect.midY)) == false)
-        }
     }
 }
 

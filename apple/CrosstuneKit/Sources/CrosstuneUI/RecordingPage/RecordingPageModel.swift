@@ -1,8 +1,10 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
 import CrosstuneCommands
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneSync
+import GRDB
 import Observation
 import SwiftUI
 
@@ -13,7 +15,9 @@ import SwiftUI
 @Observable
 final class RecordingPageModel {
     let recordingID: String
-    @ObservationIgnored let parent: RecordingPageParent
+    /// Where the page sits. A shell built for a new width that takes the page over gives it
+    /// its own.
+    @ObservationIgnored var parent: RecordingPageParent
     /// Where the page's open is reported.
     @ObservationIgnored let analytics: AnalyticsClient
     /// The recording's rows, nil until the first read and once the recording is gone.
@@ -26,6 +30,8 @@ final class RecordingPageModel {
     /// whose recording is gone.
     @ObservationIgnored private var query: LiveQuery<ScreenRows??>?
     @ObservationIgnored private var following: Task<Void, Never>?
+    /// The store the page reads its rows from.
+    @ObservationIgnored private weak var followed: CrosstuneStore?
     @ObservationIgnored private var hasLeft = false
     /// The open trim screen's model, kept until the screen has gone.
     var trim: TrimModel?
@@ -33,6 +39,19 @@ final class RecordingPageModel {
     var split: SplitModel?
     /// The trim or split screen pushed over the page.
     var route: RecordingRoute?
+    /// The compact page's tab.
+    var tab = RecordingPageTab.opening
+    /// The page's practice, made once the commands it writes through are at hand and the plan
+    /// does not hold the recording back. Kept here rather than in a view, so the page's views
+    /// built again for a new width keep the selection, playhead, zoom, and open tool.
+    var practice: PracticeModel?
+    /// The copy of the page's views that last showed it.
+    @ObservationIgnored var shownBy: UUID?
+
+    /// A change of width moves the page to views in a new shell, which show it again.
+    func handOver() {
+        practice?.handOver()
+    }
     /// The recording whose Delete waits on the confirmation dialog.
     var deleting: RecordingView?
     /// Why the page's last write did not land.
@@ -75,16 +94,17 @@ final class RecordingPageModel {
 
     /// `surface` is on screen in `window`, where the page's controls take the place of the dock
     /// or player bar while it shows the loaded recording. The visit to `practice`'s recording
-    /// opens, or carries on, with it.
+    /// opens, or carries on, with it. `onLeft` runs once the page has left.
     func shown(
         _ surface: RecordingPageSurface = .page, on player: PlayerModel, window: UUID?,
-        practice: PracticeModel? = nil
+        practice: PracticeModel? = nil, onLeft: @escaping @MainActor () -> Void = {}
     ) {
         shownOn = player
         isOnShow = true
         player.pageShown(screen, surface: surface, recordingID: recordingID, window: window) { [weak self] in
             self?.isOnShow = false
             self?.closeVisit()
+            onLeft()
         }
         openVisit(practice)
     }
@@ -139,6 +159,9 @@ final class RecordingPageModel {
     /// Reads the recording's rows from `store` and follows them, leaving the page once the
     /// recording is deleted, here or on another device.
     func follow(_ store: CrosstuneStore) {
+        // A page that a shell built for a new width takes over already follows its store.
+        guard followed !== store else { return }
+        followed = store
         following?.cancel()
         let id = recordingID
         fields = RecordingAttributeModel(store: store, recordingID: id, analytics: analytics)
@@ -340,4 +363,60 @@ extension RecordingPageModel {
 enum RecordingPageSurface: CaseIterable {
     case page
     case editor
+}
+
+/// A recording's stored rows, as its page reads them.
+struct ScreenRows: Equatable, Sendable {
+    let recording: Recording
+    let file: RecordingFile?
+    /// The recording's tune while it still exists.
+    let tuneID: String?
+    let tuneTitle: String?
+    /// The tune's part structure, which names loops.
+    let partStructure: String?
+    /// The location's name to show: its saved location's while that is live, else the recording's own.
+    let shownPlace: String?
+    /// Whether a piece split from the recording still plays from its audio.
+    var holdsSplitAudio = false
+    /// The recording's loops, which its practice keeps while the player holds another recording.
+    var loops: [RecordingLoop] = []
+    /// The saved location the recording is linked to, while that is live.
+    var linkedPlace: SavedPlace?
+    /// The musician's own copy of the recording's tune, which says what the tune plays first.
+    var userTuneID: String?
+    /// Whether the recording's tune plays it first in lists.
+    var playsFirst = false
+
+    var view: RecordingView {
+        RecordingView(
+            recording: recording, file: file, tuneID: tuneID, tuneTitle: tuneTitle, shownPlace: shownPlace,
+            holdsSplitAudio: holdsSplitAudio)
+    }
+
+    /// How long the trimmed recording plays, or nil when nothing says how long it is.
+    var trimmedLengthMs: Int64? { Self.trimmedLengthMs(recording, file: file) }
+
+    /// How long `recording` plays from its trim start to its end on the source timeline.
+    nonisolated static func trimmedLengthMs(_ recording: Recording, file: RecordingFile?) -> Int64? {
+        RecordingLimits.sourceEndMs(recording, file: file).map { max(0, $0 - recording.trimStartMs) }
+    }
+
+    static func fetch(_ db: Database, id: String) throws -> ScreenRows? {
+        guard let recording = try Recording.fetchOne(db, key: id), recording.deletedAt == nil else { return nil }
+        let tune = try recording.tuneID.flatMap { try Tune.fetchOne(db, key: $0) }
+        let live = tune?.deletedAt == nil ? tune : nil
+        let linked = try recording.placeID.flatMap { try SavedPlace.fetchOne(db, key: $0) }.flatMap {
+            $0.deletedAt == nil ? $0 : nil
+        }
+        let places = linked.map { [$0.id: $0] } ?? [:]
+        let userTune = try live.flatMap { try UserTune.live(tuneID: $0.id, in: db) }
+        return ScreenRows(
+            recording: recording, file: try RecordingFile.fetchOne(db, key: id), tuneID: live?.id,
+            tuneTitle: live?.title, partStructure: live?.partStructure,
+            shownPlace: shownPlaceName(recording, places: places),
+            holdsSplitAudio: RecordingLimits.holdsSplitAudio(
+                recording, waitingParentIDs: try RecordingLimits.waitingParentIDs(db)),
+            loops: try RecordingLoop.filter(RecordingLoop.CodingKeys.recordingID == id).fetchAll(db),
+            linkedPlace: linked, userTuneID: userTune?.id, playsFirst: userTune?.playRecordingID == id)
+    }
 }

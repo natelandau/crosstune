@@ -21,6 +21,8 @@ extension PracticeModel {
 
     var canZoomIn: Bool { scale.map { $0 < PracticeZoom.maxPointsPerSecond } ?? false }
     var canZoomOut: Bool { scale.map { $0 > minScale } ?? false }
+    /// Fit frames the selected loop as well as the whole recording, so it can act at any zoom.
+    var canFit: Bool { scale != nil }
 
     func setWidth(_ width: Double) {
         guard width != self.width else { return }
@@ -257,7 +259,6 @@ extension PracticeModel {
             return
         }
         guard hit.id != selectedID else { return }
-        select(hit.id)
-        if let row = row(hit.id) { announce(PracticeText.loopSelected(name(row))) }
+        selectAnnouncing(hit.id)
     }
 }

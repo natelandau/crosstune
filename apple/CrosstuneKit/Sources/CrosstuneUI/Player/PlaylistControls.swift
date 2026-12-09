@@ -26,7 +26,7 @@ public enum PlaylistControlText {
     }
 
     public static func repeatSymbol(_ mode: RepeatMode) -> String {
-        mode == .one ? "repeat.1" : "repeat"
+        mode == .one ? Transport.symbols.repeatOne : Transport.symbols.repeatList
     }
 }
 
@@ -43,11 +43,13 @@ public struct PlaylistControls: View {
         if playback.isActive {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
-                button(PlaylistControlText.shuffle, symbol: "shuffle", highlighted: playback.isShuffled) {
+                button(
+                    PlaylistControlText.shuffle, symbol: Transport.symbols.shuffle, highlighted: playback.isShuffled
+                ) {
                     playback.setShuffled(!playback.isShuffled)
                 }
-                button(PlaylistControlText.previous, symbol: "backward.fill") { playback.previous() }
-                button(PlaylistControlText.next, symbol: "forward.fill") { playback.next() }
+                button(PlaylistControlText.previous, symbol: Transport.symbols.previous) { playback.previous() }
+                button(PlaylistControlText.next, symbol: Transport.symbols.next) { playback.next() }
                 button(
                     PlaylistControlText.repeatLabel(playback.repeatMode),
                     symbol: PlaylistControlText.repeatSymbol(playback.repeatMode),
@@ -70,6 +72,7 @@ public struct PlaylistControls: View {
             Image(systemName: symbol).imageScale(.large)
         }
         .buttonStyle(.icon(isOn: highlighted))
+        .onDot(highlighted)
         .accessibilityLabel(title)
         .help(title)
     }

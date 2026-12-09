@@ -165,6 +165,7 @@ extension ListWidgetEntry {
     }
 
     /// Every state the List widget draws, for each size's preview.
+    // periphery:ignore - read only by the #Preview timelines below
     fileprivate static let previewStates: [ListWidgetEntry] = [
         .preview(), .preview(isPlaying: true), .preview(isPlaying: false), .preview(tunes: []),
         .preview(listID: nil), .preview(page: 1), .preview(page: 2),

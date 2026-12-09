@@ -496,6 +496,47 @@ struct ControlLibraryTests {
         #expect(flagged("accessory\n.menuStyle(.button)\n.textButtonMenuAppearance()") == false)
     }
 
+    // MARK: - The shared player
+
+    /// The folders that hold the player's waveform drawing and play-control glyphs.
+    private static let sharedPlayerFolders = ["/CrosstuneDesign/Phone/Controls/", "/CrosstuneDesign/Phone/Player/"]
+
+    /// Waveform drawing that only the shared player may name.
+    private static let waveformDrawing = ["BarPath.peakBars", "fillZoomedBars", "PeakBars("]
+
+    /// Play-control symbol names, matched before string literals are removed.
+    private static let playControlSymbols = [
+        "gobackward.", "goforward.", "backward.end", "forward.end", "backward.fill", "forward.fill",
+        "play.circle.fill", "pause.circle.fill",
+    ]
+
+    /// What `code` names that only the shared player may: waveform drawing and play-control symbols.
+    static func sharedPlayerBreaks(in code: String) -> [String] {
+        (waveformDrawing + playControlSymbols).filter { SourceScan.contains($0, in: code) }
+    }
+
+    @Test func onlySharedPlayerDrawsWaveformsAndTransportGlyphs() throws {
+        var offenders: [String] = []
+        for file in SourceScan.files() where !Self.sharedPlayerFolders.contains(where: { file.path.contains($0) }) {
+            for name in Self.sharedPlayerBreaks(in: try Self.uncommented(file)) {
+                offenders.append("\(SourceScan.relative(file)): \(name)")
+            }
+        }
+        #expect(
+            offenders.isEmpty,
+            """
+            Waveforms and play-control glyphs are drawn only by the shared player. Use `WaveformView` \
+            and `Transport.symbols` from `Phone/Controls`, or add the control there.
+            \(offenders.sorted().joined(separator: "\n"))
+            """)
+    }
+
+    @Test func theSharedPlayerRuleFlagsItsSamples() {
+        #expect(Self.sharedPlayerBreaks(in: "Image(systemName: \"gobackward.15\")") == ["gobackward."])
+        #expect(Self.sharedPlayerBreaks(in: "PeakBars(levels: x)") == ["PeakBars("])
+        #expect(Self.sharedPlayerBreaks(in: "Image(systemName: \"play.fill\")").isEmpty)
+    }
+
     // MARK: - The Mac pass
 
     /// Rules only the Mac build can break, matched like ``patterns``.

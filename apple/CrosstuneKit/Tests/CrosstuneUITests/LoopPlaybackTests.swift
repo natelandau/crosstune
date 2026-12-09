@@ -33,6 +33,21 @@ struct LoopPlaybackTests {
         #expect(audio.elapsed == 5)
     }
 
+    @Test func stoppingARepeatingLoopAnnouncesWhichLoopStopped() {
+        var said: [String] = []
+        loops.select("a")
+        loops.stopRepeating { said.append($0) }
+        #expect(said == [PracticeText.stoppedRepeating("Loop 0:05")])
+        #expect(loops.selectedID == nil)
+        #expect(audio.isRepeating == false)
+    }
+
+    @Test func stoppingWhenNothingRepeatsAnnouncesNothing() {
+        var said: [String] = []
+        loops.stopRepeating { said.append($0) }
+        #expect(said.isEmpty)
+    }
+
     @Test func aPlayheadInsideTheLoopStaysPut() {
         audio.elapsed = 9
         loops.select("a")

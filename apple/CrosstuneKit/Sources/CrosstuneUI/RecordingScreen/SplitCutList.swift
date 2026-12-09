@@ -26,17 +26,26 @@ struct SplitCutSteps: View {
     let model: SplitModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(action: model.previous) {
-                Text(RecordingScreenText.previousCut).frame(maxWidth: .infinity)
-            }
-            .disabled(!model.canStepPrevious)
-            Button(action: model.next) {
-                Text(RecordingScreenText.nextCut).frame(maxWidth: .infinity)
-            }
-            .disabled(!model.canStepNext)
+        // Side by side when both names fit on one line, else one above the other, so a name
+        // never breaks inside a word.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { buttons }
+            VStack(spacing: 12) { buttons }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(action: model.previous) {
+            Text(RecordingScreenText.previousCut).frame(maxWidth: .infinity)
         }
         .buttonStyle(.tinted)
         .controlSize(.large)
+        .disabled(!model.canStepPrevious)
+        Button(action: model.next) {
+            Text(RecordingScreenText.nextCut).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.tinted)
+        .controlSize(.large)
+        .disabled(!model.canStepNext)
     }
 }

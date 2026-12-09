@@ -87,7 +87,7 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_practice_speed() throws {
         let app = launchMarketing()
-        openPractice(app)
+        openListen(app)
         button(app, startingWith: "Speed").tap()
         let speed = shown(app.buttons["75%"])
         let timeline = sceneStart()
@@ -97,7 +97,7 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_practice_pitch() throws {
         let app = launchMarketing()
-        openPractice(app)
+        openListen(app)
         button(app, startingWith: "Pitch").tap()
         let semitones = shown(app.descendants(matching: .any)["Semitones"])
         // The center of the stepper's 44 point plus half, at its trailing end.
@@ -109,7 +109,7 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_practice_loops() throws {
         let app = launchMarketing()
-        openPractice(app)
+        openListen(app)
         app.buttons["Loops"].tap()
         let next = shown(app.buttons["Next Loop"])
         let timeline = sceneStart()
