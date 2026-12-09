@@ -42,10 +42,18 @@ package struct ValueLabelLine<Action: View, Control: View>: View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 8) {
                 titleText
-                HStack(spacing: 12) {
-                    action
-                    Spacer(minLength: 0)
-                    control
+                // In a narrow container, such as a popover, the control takes a line of its own
+                // rather than running past the edge beside the action.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        action
+                        Spacer(minLength: 0)
+                        control
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        action
+                        control
+                    }
                 }
             }
         } else {

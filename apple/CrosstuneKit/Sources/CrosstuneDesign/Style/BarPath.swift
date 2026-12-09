@@ -32,32 +32,6 @@ package struct BarPath {
     }
 }
 
-extension BarPath {
-    /// Spreads one bar per level evenly across `size`, each centered on its slot, for a drawn
-    /// waveform that fits its levels to its width rather than scrolling them.
-    /// - Parameters:
-    ///   - maxWidth: The widest a bar draws. Narrower when the slots are, leaving `gap` between bars.
-    ///   - gain: How far each level is scaled up. A bar is never shorter than it is wide, nor
-    ///     taller than `size`.
-    ///   - span: Keeps only the bars whose centers fall inside it, as shares of the width.
-    package static func spread(
-        levels: [Float], in size: CGSize, maxWidth: CGFloat, gap: CGFloat = 0, gain: CGFloat = 1,
-        within span: ClosedRange<Double>? = nil
-    ) -> BarPath {
-        let pitch = size.width / CGFloat(levels.count)
-        var path = BarPath(width: max(1, min(maxWidth, pitch - gap)))
-        for (index, level) in levels.enumerated() {
-            let center = (CGFloat(index) + 0.5) * pitch
-            if let span, !span.contains(Double(center / size.width)) { continue }
-            let height = min(size.height, max(path.width, CGFloat(level) * size.height * gain))
-            path.add(
-                CGRect(x: center - path.width / 2, y: (size.height - height) / 2, width: path.width, height: height)
-            )
-        }
-        return path
-    }
-}
-
 extension GraphicsContext {
     package func fill(_ bars: BarPath, with shading: Shading) {
         guard !bars.isEmpty else { return }

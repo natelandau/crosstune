@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 /// The arithmetic of a relative scrub: where a drag puts the position, how slowly it moves
 /// while the finger is below the track, and how the time left is written.
@@ -15,6 +16,13 @@ package enum ScrubDrag {
         if verticalDistance < halfSpeedDistance { return 1 }
         if verticalDistance <= quarterSpeedDistance { return 0.5 }
         return 0.25
+    }
+
+    /// The share of a whole-recording track `width` wide at `x`, held inside the track, for a
+    /// drag that jumps the position to the finger; nil before the width is known.
+    package static func fraction(atX x: CGFloat, width: CGFloat) -> Double? {
+        guard width > 0 else { return nil }
+        return min(max(Double(x / width), 0), 1)
     }
 
     /// The position after a drag of `dx` across a track `width` wide, counted from `start` so a
@@ -66,8 +74,56 @@ package enum ScrubDrag {
         return "\(hours):\(minutes < 10 ? "0" : "")\(minutes):\(tail)"
     }
 
+    /// A position as VoiceOver reads it: "0:42 of 3:10", or the position alone while the
+    /// length is unknown.
+    package static func positionText(_ position: Double, duration: Double) -> String {
+        duration > 0 ? "\(clockText(position)) of \(clockText(duration))" : clockText(position)
+    }
+
     /// The time left behind a true minus sign, rounded up so it reaches zero only at the end.
     package static func remainingText(_ elapsed: Double, duration: Double) -> String {
         "\u{2212}" + clockText(max(0, duration - elapsed).rounded(.up))
+    }
+}
+
+/// Seeks a whole-recording track `width` wide to the share under a tap, and follows a mostly
+/// sideways drag. A mostly vertical drag is left to the scroll view around the track, so the
+/// page still scrolls from it.
+private struct JumpScrub: ViewModifier {
+    let width: CGFloat
+    let isEnabled: Bool
+    let onSeek: (_ fraction: Double) -> Void
+
+    /// Whether the drag under way scrubs, settled by its first movement; nil before it moves.
+    @GestureState private var dragScrubs: Bool?
+
+    func body(content: Content) -> some View {
+        content
+            .onTapGesture { location in
+                guard isEnabled else { return }
+                seek(toX: location.x)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: ControlMetrics.dragThreshold)
+                    .updating($dragScrubs) { value, scrubs, _ in
+                        if scrubs == nil { scrubs = abs(value.translation.width) >= abs(value.translation.height) }
+                        if scrubs == true { seek(toX: value.location.x) }
+                    },
+                including: isEnabled ? .all : .none)
+    }
+
+    private func seek(toX x: CGFloat) {
+        if let fraction = ScrubDrag.fraction(atX: x, width: width) { onSeek(fraction) }
+    }
+}
+
+extension View {
+    /// Makes this a whole-recording track `width` wide that seeks to the share of it under a tap
+    /// or a sideways drag, passed to `onSeek`. Use it on a track inside a scroll view, which
+    /// keeps its vertical drags.
+    package func jumpScrub(width: CGFloat, isEnabled: Bool, onSeek: @escaping (_ fraction: Double) -> Void)
+        -> some View
+    {
+        modifier(JumpScrub(width: width, isEnabled: isEnabled, onSeek: onSeek))
     }
 }

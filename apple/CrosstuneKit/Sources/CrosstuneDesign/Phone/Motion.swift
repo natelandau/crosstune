@@ -12,7 +12,6 @@ package enum Motion {
     package static let doneHold: Duration = .seconds(1)
     package static let repeatDelay: Duration = .milliseconds(500)
     package static let repeatInterval: Duration = .milliseconds(100)
-    package static let tabSlide: CGFloat = 12
     /// How long a status ring takes to draw itself closed.
     package static let drawDuration: Duration = .milliseconds(350)
     /// A status ring drawing itself closed, at an even pace.
