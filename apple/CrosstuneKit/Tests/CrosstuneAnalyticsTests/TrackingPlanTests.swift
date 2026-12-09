@@ -388,7 +388,7 @@ func everySettingIsInThePlan(change: SettingChange) throws {
     sink.client.identify(
         userID: "user_1", signedUpAt: Date(timeIntervalSince1970: 1_791_374_400), catalogSize: 42,
         storageUsed: 20_000_000, fieldsUsed: [.title, .lyrics], settings: settingSamples,
-        assistiveTech: [.voiceover])
+        assistiveTech: [.voiceover], testAccount: true)
 
     guard case .identify(_, let set, let setOnce) = try #require(sink.calls.first) else {
         Issue.record("expected an identify")

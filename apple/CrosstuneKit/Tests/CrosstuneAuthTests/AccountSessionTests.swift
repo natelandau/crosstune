@@ -804,6 +804,14 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
             ])
     }
 
+    @Test func aTestAccountIsIdentifiedAsOne() {
+        var identity = AnalyticsIdentity(analytics: sink.client)
+
+        identity.userChanged(to: "user_a", from: "user_a", isLeaving: false, signedUpAt: nil, testAccount: true)
+
+        #expect(sink.calls == [.identify("user_a", set: ["test_account": .bool(true)], setOnce: [:])])
+    }
+
     @Test func aRelaunchForTheRememberedUserOnlyIdentifies() {
         var identity = AnalyticsIdentity(analytics: sink.client)
 
@@ -872,7 +880,7 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
         var mask = remembered.deletedUserID
 
         let userID = AccountSession.follow(
-            clerkUserID: "user_a", signedUpAt: signedUpAt, isLeaving: false, signedOutUserID: &mask,
+            clerkUserID: "user_a", signedUpAt: signedUpAt, testAccount: nil, isLeaving: false, signedOutUserID: &mask,
             remembered: remembered, identity: &identity)
 
         #expect(userID == nil)
@@ -889,7 +897,7 @@ private let signedUpAt = Date(timeIntervalSince1970: 1_791_374_400)
         var mask = remembered.deletedUserID
 
         let userID = AccountSession.follow(
-            clerkUserID: "user_b", signedUpAt: nil, isLeaving: false, signedOutUserID: &mask,
+            clerkUserID: "user_b", signedUpAt: nil, testAccount: nil, isLeaving: false, signedOutUserID: &mask,
             remembered: remembered, identity: &identity)
 
         #expect(userID == "user_b")
@@ -1636,6 +1644,32 @@ private final class RegionTransport: ClientTransport {
 
         #expect(relaunched.phase == .device)
         try await eventually { relaunched.store?.userID == CrosstuneStore.deviceStoreID }
+    }
+
+    @Test func aChangeOfEmailMarksTheSignedInUserAsATestAccount() {
+        let sink = RecordingAnalyticsSink()
+        let session = AccountSession.forTesting(
+            services: SessionServices(
+                account: account, tokens: FixedToken(), savedTokens: InMemorySessionTokens(),
+                ownerCheck: FixedDeviceOwnerCheck(answer: true), transport: UnavailableTransport(),
+                watchesNetwork: false, removeExports: {}),
+            remembered: RememberedUser(defaults: suite.defaults), root: root.url, analytics: sink.client,
+            uploads: HookedUploads())
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast, isTestAccount: false)
+        session.clerkUserChanged()
+
+        account.user = ClerkAccountUser(id: "user_a", createdAt: .distantPast, isTestAccount: true)
+        session.clerkTestAccountChanged()
+        // A new user is identified by the user change, never by this one.
+        account.user = ClerkAccountUser(id: "user_b", createdAt: .distantPast, isTestAccount: false)
+        session.clerkTestAccountChanged()
+
+        let marks = sink.calls.compactMap { call -> AnalyticsValue? in
+            guard case .identify(_, let set, _) = call else { return nil }
+            return set["test_account"]
+        }
+        #expect(marks == [.bool(false), .bool(true)])
+        #expect(!sink.calls.contains { if case .identify("user_b", _, _) = $0 { true } else { false } })
     }
 
     @Test func aClerkUserWinsOverStartingWithoutAnAccount() {

@@ -10,6 +10,9 @@ import OpenAPIURLSession
 struct ClerkAccountUser: Equatable {
     let id: String
     let createdAt: Date
+    /// Whether the primary email is a Clerk test address. Nil when Clerk has no email. The email
+    /// itself stays inside the Clerk adapter.
+    var isTestAccount: Bool? = nil
 }
 
 /// Who Clerk has signed in, so a test can sign people in and out without Clerk.
@@ -25,7 +28,11 @@ protocol ClerkAccount: AnyObject {
 final class SharedClerkAccount: ClerkAccount {
     var isLoaded: Bool { Clerk.shared.isLoaded }
     var user: ClerkAccountUser? {
-        Clerk.shared.user.map { ClerkAccountUser(id: $0.id, createdAt: $0.createdAt) }
+        Clerk.shared.user.map {
+            ClerkAccountUser(
+                id: $0.id, createdAt: $0.createdAt,
+                isTestAccount: $0.primaryEmailAddress.map { isTestAccountEmail($0.emailAddress) })
+        }
     }
 
     func signOut() async throws {

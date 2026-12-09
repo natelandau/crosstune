@@ -88,7 +88,8 @@ struct AnalyticsTests {
     @Test func identifiesWithTheSignUpDayOnceAndTheBucketsEachTime() {
         sink.client.identify(
             userID: "user_1", signedUpAt: Date(timeIntervalSince1970: 1_791_374_400), catalogSize: 42,
-            storageUsed: 20_000_000, fieldsUsed: [.title, .lyrics], settings: [.textSize(2), .downloadAll(false)])
+            storageUsed: 20_000_000, fieldsUsed: [.title, .lyrics], settings: [.textSize(2), .downloadAll(false)],
+            testAccount: true)
 
         #expect(
             sink.calls == [
@@ -97,7 +98,7 @@ struct AnalyticsTests {
                     set: [
                         "catalog_size": .string("10-49"), "storage_used": .string("10-50MB"),
                         "fields_used": .strings(["title", "lyrics"]), "setting_text_size": .int(2),
-                        "setting_download_all": .bool(false),
+                        "setting_download_all": .bool(false), "test_account": .bool(true),
                     ],
                     setOnce: ["signed_up_at": .string("2026-10-07T12:00:00Z")])
             ])

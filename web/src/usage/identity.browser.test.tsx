@@ -17,7 +17,10 @@ import { SHARE_USAGE_KEY } from './usageSharing'
 
 const clerk = vi.hoisted(() => ({
   signOut: async () => {},
-  user: null as { createdAt: Date | null } | null,
+  user: null as {
+    createdAt: Date | null
+    primaryEmailAddress?: { emailAddress: string } | null
+  } | null,
 }))
 const person = vi.hoisted(() => ({ failNext: false, failed: 0 }))
 
@@ -77,6 +80,17 @@ describe('AnalyticsIdentity', () => {
     })
   })
 
+  it.each([
+    ['review+clerk_test@crosstune.app', true],
+    ['musician@example.com', false],
+  ])('identifies %s with test_account %s', async (emailAddress, testAccount) => {
+    clerk.user = { createdAt: CREATED, primaryEmailAddress: { emailAddress } }
+    const analytics = recordingAnalytics()
+    mountIdentity(analytics)
+    await expect.poll(() => types(analytics)).toEqual(['signed_in', 'identify'])
+    expect(analytics.calls[1]).toMatchObject({ person: { test_account: testAccount } })
+  })
+
   it('the remembered analytics user sends identify without signed_in', async () => {
     const analytics = recordingAnalytics({ user: testSession.userId })
     mountIdentity(analytics)
@@ -89,6 +103,7 @@ describe('AnalyticsIdentity', () => {
     mountIdentity(analytics, true)
     await expect.poll(() => types(analytics)).toEqual(['identify'])
     expect(analytics.calls[0]).not.toHaveProperty('signedUpAt')
+    expect(analytics.calls[0]).not.toHaveProperty('person.test_account')
   })
 
   it('sets storage_used once after the first sync stores the storage usage', async () => {
