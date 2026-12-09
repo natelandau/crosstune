@@ -142,7 +142,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.put(TuneList(name: "Jam"))
             // Nine hours and twelve minutes.
             try writer.put(
-                Recording(tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 33_120_000))
+                Recording(tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 33_120_000))
         }
         let summary = try await loadedSummary(store)
         #expect(summary.value?.line == "2 tunes · 1 list · 1 recording · 9 h 12 min")
@@ -301,6 +301,19 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsDocument.columnCount(width: width, minimumColumnWidth: 320, spacing: 16) == columns)
     }
 
+    @Test(arguments: [
+        // A year's months: all when they fit, else every second or third from January.
+        (12, 12, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+        (12, 8, [0, 2, 4, 6, 8, 10]),
+        (12, 4, [0, 3, 6, 9]),
+        // A long All time never shows more than 12, however wide the chart.
+        (30, 40, [0, 3, 6, 9, 12, 15, 18, 21, 24, 27]),
+    ])
+    func overTimeLabelsOnlyTheBarsThatFit(bars: Int, fitting: Int, labeled: [Int]) {
+        let labels = (0..<bars).map(String.init)
+        #expect(OverTimeChart.axisLabels(labels, fitting: fitting) == labeled.map(String.init))
+    }
+
     @Test func shareBarIsCountOverMaxWithinZeroToOne() {
         #expect(RankedRow<EmptyView>.share(count: 5, max: 10) == 0.5)
         #expect(RankedRow<EmptyView>.share(count: 12, max: 10) == 1)
@@ -349,7 +362,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let store = try root.open()
         try await store.write { writer in
             try addTune(writer, "t1", "Sally Ann")
-            try writer.put(Recording(id: "r1", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000))
+            try writer.put(Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000))
         }
         let model = try await loaded(store)
         var sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
@@ -359,7 +372,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         try await store.write { writer in
             try writer.put(
                 Recording(
-                    id: "r2", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000,
+                    id: "r2", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000,
                     players: "Ruth Adams", placeLat: 45.5, placeLon: -122.6))
         }
         try await eventually { model.periodStats?.places.isEmpty == false }
@@ -549,14 +562,21 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.put(TuneList(name: "Jam"))
             try writer.put(TuneList(deletedAt: noon, name: "Old"))
             try writer.put(
-                Recording(tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000, trimStartMs: 5_000))
+                Recording(tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000, trimStartMs: 5_000))
             try writer.put(
-                Recording(tuneID: "t2", source: "recorded", addedAt: noon, durationMs: 90_000, trimEndMs: 30_000))
+                Recording(tuneID: "t2", source: "microphone", addedAt: noon, durationMs: 90_000, trimEndMs: 30_000))
             try writer.put(
-                Recording(tuneID: nil, source: "recorded", addedAt: noon, trimStartMs: 40_000, trimEndMs: 30_000))
-            try writer.put(Recording(tuneID: "t3", source: "recorded", addedAt: noon))
+                Recording(tuneID: nil, source: "microphone", addedAt: noon, trimStartMs: 40_000, trimEndMs: 30_000))
+            try writer.put(Recording(tuneID: "t3", source: "microphone", addedAt: noon))
             try writer.put(
-                Recording(deletedAt: noon, tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 120_000))
+                Recording(deletedAt: noon, tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 120_000))
+            // Not made in Crosstune, so no stat counts them.
+            try writer.put(Recording(tuneID: "t1", source: "upload", addedAt: noon, durationMs: 600_000))
+            try writer.put(
+                Recording(
+                    tuneID: "t2", source: "import", origin: "slippery_hill",
+                    originURL: "https://www.slippery-hill.com/x",
+                    addedAt: noon, durationMs: 600_000))
             for (index, tuneID) in ["t1", "t1", "t2", "archived", "dropped", "gone"].enumerated() {
                 try writer.put(ScanRecord(id: "s\(index)", tuneID: tuneID, width: 600, height: 800))
             }
@@ -571,6 +591,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
                     scans: stats.counts.scans, recordedMs: stats.counts.recordedMs,
                     byStatus: StatusBar.byStatus(stats.counts)))
         #expect(summary.recordedMs == 85_000)
+        #expect(summary.recordings == 4)
         #expect(summary.tunes == 4)
         #expect(summary.scans == 3)
     }
@@ -596,7 +617,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             for (index, at) in instants.enumerated() {
                 try writer.put(
                     Recording(
-                        id: "r\(index)", tuneID: index.isMultiple(of: 2) ? "t1" : nil, source: "recorded",
+                        id: "r\(index)", tuneID: index.isMultiple(of: 2) ? "t1" : nil, source: "microphone",
                         addedAt: at, label: "Recording \(index)", durationMs: Int64(60_000 * (index + 1)),
                         trimStartMs: 1_000))
                 try writer.record(
@@ -790,7 +811,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.put(SavedPlace(id: "p1", name: "The Hall", lat: 45.5, lon: -122.6))
             try writer.put(
                 Recording(
-                    id: "r1", tuneID: "t1", source: "recorded", addedAt: noon, durationMs: 60_000,
+                    id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000,
                     players: "Ruth Adams, Ben Lee", placeLat: 45.5, placeLon: -122.6, placeID: "p1"))
             try writer.record(
                 PlayEvent(context: "tune", startedAt: noon, listenedMs: 120_000, recordingID: "r1", tuneID: "t1"))
@@ -817,7 +838,7 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         try await eventually { model.periodStats?.period == .allTime }
         #expect(model.periodStats?.totals.recordings == 0)
         try await store.write { writer in
-            try writer.put(Recording(tuneID: nil, source: "recorded", addedAt: noon, durationMs: 60_000))
+            try writer.put(Recording(tuneID: nil, source: "microphone", addedAt: noon, durationMs: 60_000))
         }
         try await eventually { model.periodStats?.totals.recordings == 1 }
         #expect(model.periodStats?.period == .allTime)

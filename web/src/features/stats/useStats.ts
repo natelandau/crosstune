@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo } from 'react'
-import { INSTRUMENTS } from '../../api/vocabulary'
+import { INSTRUMENTS, type RecordingSource } from '../../api/vocabulary'
 import { useAuthSession } from '../../auth/AuthContext'
 import { settingsId } from '../../commands/settings'
 import type { CrosstuneDb } from '../../db/schema'
@@ -10,6 +10,9 @@ import { localTimeZone } from '../../text/localDate'
 import { localDate } from './calendar'
 import { computeStats } from './computeStats'
 import type { Stats, StatsInput, StatsTune } from './types'
+
+/** The `source` of a recording made in Crosstune. Stats count only these. */
+const MADE_IN_CROSSTUNE: RecordingSource = 'microphone'
 
 export interface StatsView {
   stats: Stats
@@ -107,11 +110,11 @@ export function useStats(
       instruments: INSTRUMENTS.filter((instrument) => played.has(instrument)),
       tunes: rows.tunes,
       user_tunes: rows.userTunes,
-      // A recording's stats date is when it was added, the one date every recording has.
-      recordings: rows.recordings.map((recording) => ({
-        ...recording,
-        recorded_at: recording.added_at,
-      })),
+      // An uploaded file or an imported track is not the user's playing, so it counts in no
+      // stat. A recording's stats date is when it was added, the one date every recording has.
+      recordings: rows.recordings
+        .filter((recording) => recording.source === MADE_IN_CROSSTUNE)
+        .map((recording) => ({ ...recording, recorded_at: recording.added_at })),
       recording_links: rows.links,
       lists: rows.lists,
       scans: rows.scans,

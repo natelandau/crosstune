@@ -217,7 +217,11 @@ private enum StatsRows {
     struct Recording: Decodable, FetchableRecord, TableRecord {
         static let databaseTableName = SyncTable.recordings.rawValue
         static var databaseSelection: [any SQLSelectable] { CodingKeys.allCases }
-        static func fetchAll(_ db: Database) throws -> [Self] { try all().order(Column.rowID).fetchAll(db) }
+        /// Only recordings made in Crosstune: an uploaded file or an imported track is not the
+        /// user's playing, so it counts in no stat.
+        static func fetchAll(_ db: Database) throws -> [Self] {
+            try all().filter(Column("source") == StatsSummary.madeInCrosstune).order(Column.rowID).fetchAll(db)
+        }
 
         var id: String
         var tuneID: String?

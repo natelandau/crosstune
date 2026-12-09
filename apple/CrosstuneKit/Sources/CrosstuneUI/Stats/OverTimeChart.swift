@@ -97,6 +97,10 @@ struct OverTimeChart: View {
     @Environment(\.spacing) private var spacing
     @Environment(\.statsDrawn) private var drawn
     @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 160
+    /// The room one axis label needs, its gap included: the widest short month name at the
+    /// axis's text style.
+    @ScaledMetric(relativeTo: .caption2) private var axisLabelRoom: CGFloat = 30
+    @State private var chartWidth: CGFloat = 0
 
     private var measure: StatsMeasure { model.measure }
     private var color: Color { Palette.stats(measure.color, scheme: scheme) }
@@ -188,6 +192,8 @@ struct OverTimeChart: View {
         let average = OverTimePoint.average(points)
         let highest = points.flatMap { [$0.value, $0.previous ?? 0] }.max() ?? 0
         let notRecorded = notRecordedLine
+        let labels = points.map(\.label)
+        let named = Set(Self.axisLabels(labels, fitting: axisLabelsThatFit))
         // The bars and the average grow from the baseline as the card draws in.
         let height: Double = drawn ? 1 : 0
         return Chart {
@@ -227,9 +233,11 @@ struct OverTimeChart: View {
         .chartYScale(domain: 0...max(Double(highest), average ?? 0, 1))
         .chartYAxis(.hidden)
         .chartXAxis {
-            AxisMarks(values: Self.axisLabels(points.map(\.label))) { value in
+            // A tick under every bar, so a bar without a name still reads against its neighbors.
+            AxisMarks(values: labels) { value in
+                AxisTick(length: 4, stroke: StrokeStyle(lineWidth: 1))
                 AxisValueLabel {
-                    if let label = value.as(String.self) {
+                    if let label = value.as(String.self), named.contains(label) {
                         Text(StatsCopy.seriesAxisLabel(label))
                     }
                 }
@@ -260,6 +268,11 @@ struct OverTimeChart: View {
         }
         .accessibilityChartDescriptor(OverTimeAudioGraph(measure: measure, points: points))
         .frame(height: chartHeight)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            chartWidth = $0
+        }
         // A new measure changes the bars' heights and color together.
         .statsAnimation(reduced: nil, value: measure)
         .statsAnimation(reduced: nil, value: stats.period)
@@ -268,6 +281,12 @@ struct OverTimeChart: View {
     }
 
     private var measureName: String { StatsCopy.measureLabel(measure) }
+
+    /// How many axis labels sit side by side across the chart at the current text size, before
+    /// the chart has a width, 12.
+    private var axisLabelsThatFit: Int {
+        chartWidth > 0 ? Int(chartWidth / axisLabelRoom) : Self.mostAxisLabels
+    }
 
     /// The two years the bars compare, only when the period holds the year before's bars.
     @ViewBuilder private func legend(_ points: [OverTimePoint]) -> some View {
@@ -297,10 +316,15 @@ struct OverTimeChart: View {
         return proxy.value(atX: location.x - frame.minX, as: String.self)
     }
 
-    /// The bars that carry an axis label: every one up to 12, else an even spread of about 12, so
-    /// a long All time's labels never crowd each other.
-    static func axisLabels(_ labels: [String]) -> [String] {
-        let step = max(1, (labels.count + 11) / 12)
+    /// The most axis labels the chart shows, so a long All time's labels never crowd each other.
+    static let mostAxisLabels = 12
+
+    /// The bars that carry an axis label: every one when they all fit, else an even spread from
+    /// the first, so labels never overlap at a large text size or in a narrow chart.
+    /// - Parameter fitting: how many labels fit side by side across the chart.
+    static func axisLabels(_ labels: [String], fitting: Int) -> [String] {
+        let room = max(1, min(fitting, mostAxisLabels))
+        let step = max(1, (labels.count + room - 1) / room)
         return labels.enumerated().filter { $0.offset.isMultiple(of: step) }.map(\.element)
     }
 }

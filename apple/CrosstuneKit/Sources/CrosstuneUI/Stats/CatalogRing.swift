@@ -17,13 +17,15 @@ struct CatalogCard: View {
         let byStatus = StatusBar.byStatus(counts)
         StatsCard(StatsCopy.catalogHeader, systemImage: "books.vertical", color: .tunesLearned, line: StatsCopy.today) {
             VStack(alignment: .leading, spacing: spacing(12)) {
-                HStack(spacing: spacing(20)) {
-                    CatalogRing(byStatus: byStatus, total: counts.tunes)
-                        .statsDrawsInWhenShown()
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Vocabulary.statuses, id: \.self) { status in
-                            legendRow(status, count: byStatus[status] ?? 0)
-                        }
+                // The legend sits beside the ring while its words fit on one line, else under it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: spacing(20)) {
+                        ring(byStatus)
+                        legend(byStatus)
+                    }
+                    VStack(alignment: .leading, spacing: spacing(12)) {
+                        ring(byStatus)
+                        legend(byStatus)
                     }
                 }
                 if let line = StatsCopy.catalogCountsLine(counts) {
@@ -32,6 +34,19 @@ struct CatalogCard: View {
                         .monospacedDigit()
                         .foregroundStyle(.textSecondary)
                 }
+            }
+        }
+    }
+
+    private func ring(_ byStatus: [String: Int]) -> some View {
+        CatalogRing(byStatus: byStatus, total: counts.tunes)
+            .statsDrawsInWhenShown()
+    }
+
+    private func legend(_ byStatus: [String: Int]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Vocabulary.statuses, id: \.self) { status in
+                legendRow(status, count: byStatus[status] ?? 0)
             }
         }
     }
