@@ -26,11 +26,13 @@ struct PadBottomBar: View {
         PlayerBar.isShown(player, playback, in: window)
     }
 
-    /// Whether the capsule shows at all in `window`: never empty.
+    /// Whether the capsule shows at all in `window`: never empty, and never while a trim or split
+    /// screen takes the window.
     @MainActor static func isShown(
         showsRecord: Bool, _ player: PlayerModel, _ playback: ListPlayback?, in window: UUID?
     ) -> Bool {
-        showsRecord || showsPlayer(player, playback, in: window)
+        guard !player.editsRecording(in: window) else { return false }
+        return showsRecord || showsPlayer(player, playback, in: window)
     }
 
     /// Whether Record takes a press.

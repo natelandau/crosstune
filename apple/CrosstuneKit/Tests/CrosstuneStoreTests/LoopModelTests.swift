@@ -174,23 +174,29 @@ struct LoopModelTests {
         #expect(LoopModel.newLoop(at: 50, in: full, bounds: bounds) == .atCap)
     }
 
-    struct AdjacentCase: Sendable {
+    struct StepCase: Sendable {
         let direction: LoopModel.Direction
-        let from: Int64
         let selected: String?
         let expected: String?
     }
 
+    /// The switcher walks the loops in timeline order with No loop between the last and the
+    /// first; a selection no longer among the loops counts as No loop.
     @Test(arguments: [
-        AdjacentCase(direction: .next, from: 25_000, selected: nil, expected: "b"),
-        AdjacentCase(direction: .previous, from: 25_000, selected: nil, expected: "a"),
-        AdjacentCase(direction: .previous, from: 10_000, selected: "a", expected: nil),
-        AdjacentCase(direction: .previous, from: 15_000, selected: "a", expected: nil),
-        AdjacentCase(direction: .next, from: 10_000, selected: "a", expected: "b"),
+        StepCase(direction: .next, selected: nil, expected: "a"),
+        StepCase(direction: .next, selected: "a", expected: "b"),
+        StepCase(direction: .next, selected: "b", expected: nil),
+        StepCase(direction: .previous, selected: nil, expected: "b"),
+        StepCase(direction: .previous, selected: "b", expected: "a"),
+        StepCase(direction: .previous, selected: "a", expected: nil),
+        StepCase(direction: .next, selected: "gone", expected: "a"),
     ])
-    func adjacent(_ c: AdjacentCase) {
-        let found = LoopModel.adjacent(c.direction, from: c.from, in: Self.ab, selectedID: c.selected)
-        #expect(found?.id == c.expected)
+    func steppedLoop(_ c: StepCase) {
+        #expect(LoopModel.steppedLoop(c.direction, in: Self.ab, selectedID: c.selected) == c.expected)
+    }
+
+    @Test func steppingWithNoLoopsStaysOnNoLoop() {
+        #expect(LoopModel.steppedLoop(.next, in: [], selectedID: nil) == nil)
     }
 
     @Test(arguments: [

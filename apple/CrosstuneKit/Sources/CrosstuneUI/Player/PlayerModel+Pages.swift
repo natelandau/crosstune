@@ -26,6 +26,12 @@ extension PlayerModel {
         return shownPages.values.contains(ShownPage(recordingID: item.id, window: window))
     }
 
+    /// Whether a recording page in `window` shows its trim or split screen, which takes the whole
+    /// window: its dock, player bar, and bottom bar give way until the screen closes.
+    func editsRecording(in window: UUID?) -> Bool {
+        editorWindows.values.contains(window)
+    }
+
     /// `surface` of recording page `page` is on screen, showing `recordingID` in `window`.
     /// `onLeft` runs once the page has left.
     func pageShown(
@@ -33,6 +39,7 @@ extension PlayerModel {
         onLeft: @escaping @MainActor () -> Void
     ) {
         pageSurfaces[page] = PageSurfaces(shown: (pageSurfaces[page]?.shown ?? []).union([surface]), onLeft: onLeft)
+        if surface == .editor, editorWindows[page] != .some(window) { editorWindows[page] = .some(window) }
         let shown = ShownPage(recordingID: recordingID, window: window)
         guard shownPages[page] != shown else { return }
         shownPages[page] = shown
@@ -46,6 +53,7 @@ extension PlayerModel {
         guard var entry = pageSurfaces[page] else { return }
         entry.shown.subtract(surfaces)
         pageSurfaces[page] = entry
+        if surfaces.contains(.editor) { editorWindows[page] = nil }
         guard entry.shown.isEmpty, pageLeaving == nil else { return }
         pageLeaving = Task { [weak self] in self?.pagesLeft() }
     }

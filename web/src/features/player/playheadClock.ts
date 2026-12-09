@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { clamp } from '../../math'
+import type { Moving } from '../../ui/moving'
 import { TICK_MS, type PlaybackEngine, type PlaybackState } from './playbackEngine'
 
 /** Schedules work for the next frame; swappable so a test steps frames itself. */
@@ -11,12 +12,6 @@ export interface FrameSource {
 export const animationFrames: FrameSource = {
   request: (fn) => requestAnimationFrame(fn),
   cancel: (id) => cancelAnimationFrame(id),
-}
-
-/** A value that changes outside React: read it with `get` whenever `subscribe` calls back. */
-export interface Moving<T> {
-  get: () => T
-  subscribe: (fn: () => void) => () => void
 }
 
 export type ClockEngine = Pick<PlaybackEngine, 'getState' | 'subscribe' | 'onJump'>

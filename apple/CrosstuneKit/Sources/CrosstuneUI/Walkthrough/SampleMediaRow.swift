@@ -3,19 +3,17 @@ import SwiftUI
 
 /// A sample link or recording drawn from a tune page's media row parts: the play glyph in the
 /// accent, the title over its second line, and the length. The walkthrough has no store records,
-/// so it cannot use `MediaRow`. A filled glyph marks the musician's own recording.
+/// so it cannot use `MediaRow`.
 struct SampleMediaRow: View {
     let title: String
     let detail: String
     let length: String
-    var isFilled = false
 
     @Environment(\.spacing) private var spacing
 
     var body: some View {
         HStack(spacing: spacing(10)) {
             RowGlyphImage(systemName: RowGlyph.play)
-                .symbolVariant(isFilled ? .fill : .none)
                 .foregroundStyle(Palette.accent)
                 .environment(\.rowGlyphBase, PageStyle.mediaRowGlyphSize)
             VStack(alignment: .leading, spacing: spacing.rowLineGap) {

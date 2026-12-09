@@ -69,11 +69,10 @@ struct PracticeIllustration: View {
     private func player(_ progress: PracticeProgress) -> some View {
         VStack(spacing: spacing(12)) {
             HStack(spacing: spacing(10)) {
-                Image(systemName: "pause.fill")
-                    .font(.platform(.caption))
-                    .foregroundStyle(Palette.onAccentFill)
-                    .frame(width: WalkthroughLayout.playDiscSize, height: WalkthroughLayout.playDiscSize)
-                    .background(Palette.accentFill, in: .circle)
+                Image(systemName: Transport.symbols.pause)
+                    .font(.platform(.title3))
+                    .foregroundStyle(Palette.textPrimary)
+                    .frame(width: WalkthroughLayout.playGlyphFrame, height: WalkthroughLayout.playGlyphFrame)
                 VStack(alignment: .leading, spacing: spacing.rowLineGap) {
                     Text(WalkthroughSample.featured.name)
                         .contentMask()

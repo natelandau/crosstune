@@ -5,6 +5,7 @@ import Foundation
 // Sample data for the widgets' previews only.
 extension WidgetSummary {
     /// A signed-in summary for previews, with nothing in it but the tuner's reference pitch.
+    // periphery:ignore - read only by the Tuner widget's #Preview timelines
     static func preview(referenceLabel: String?) -> WidgetSummary {
         WidgetSummary(
             recordings: [], lists: [], tunerReferenceLabel: referenceLabel, recording: nil,

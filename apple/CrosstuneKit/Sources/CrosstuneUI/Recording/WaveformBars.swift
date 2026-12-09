@@ -1,24 +1,14 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The levels behind the live waveform and where each bar goes. Scrolling keeps the newest
-/// level at the right edge; fixed keeps one slot per bar and overwrites them in turn, so the
-/// level shows without horizontal travel, as Reduce Motion asks.
+/// The levels behind the live waveform. Scrolling keeps the newest level last, so it draws at
+/// the trailing edge; fixed keeps one slot per bar and overwrites them in turn, so the level
+/// shows without horizontal travel, as Reduce Motion asks.
 struct WaveformBars: Equatable, Sendable {
     enum Mode: Equatable, Sendable {
         case scrolling
         case fixed
     }
-
-    static let barWidth: CGFloat = 3
-    static let barGap: CGFloat = 2
-    static let step = barWidth + barGap
-    /// A silent bar still shows, so the waveform reads as listening rather than empty. No shorter
-    /// than a bar is wide, the least a round-capped line can draw.
-    static let minimumBar: CGFloat = barWidth
-    /// Speech and a violin at arm's length sit well under full scale, so levels are lifted to
-    /// fill the height.
-    static let gain: CGFloat = 2.5
 
     let mode: Mode
     private(set) var levels: [Float] = []
@@ -31,7 +21,7 @@ struct WaveformBars: Equatable, Sendable {
 
     /// How many bars fit across `width`.
     static func count(forWidth width: CGFloat) -> Int {
-        max(0, Int((width / step).rounded(.up)))
+        WaveformView.liveBarCount(forWidth: width)
     }
 
     mutating func push(_ level: Float, capacity: Int) {
@@ -49,29 +39,5 @@ struct WaveformBars: Equatable, Sendable {
             levels[cursor] = level
             cursor = (cursor + 1) % capacity
         }
-    }
-
-    /// Each bar's rectangle in a canvas `width` by `height`, centered vertically.
-    func layout(width: CGFloat, height: CGFloat) -> [CGRect] {
-        levels.indices.map { rect(at: $0, width: width, height: height) }
-    }
-
-    /// Every bar in one path, so a frame draws them all at once.
-    func path(width: CGFloat, height: CGFloat) -> BarPath {
-        var path = BarPath(width: Self.barWidth)
-        for index in levels.indices {
-            path.add(rect(at: index, width: width, height: height))
-        }
-        return path
-    }
-
-    private func rect(at index: Int, width: CGFloat, height: CGFloat) -> CGRect {
-        let bar = min(height, max(Self.minimumBar, CGFloat(levels[index]) * height * Self.gain))
-        let x =
-            switch mode {
-            case .scrolling: width - CGFloat(levels.count - index) * Self.step
-            case .fixed: CGFloat(index) * Self.step
-            }
-        return CGRect(x: x, y: (height - bar) / 2, width: Self.barWidth, height: bar)
     }
 }

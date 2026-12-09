@@ -42,6 +42,15 @@ final class ShellPlace {
     /// The row each destination's list keeps at its top, which every iPad tab showing that
     /// destination shares.
     var scrollAnchors: [Destination: String] = [:]
+    /// The recording page on show, from its first appearance until it has left.
+    @ObservationIgnored private var shownPage: RecordingPageModel?
+    /// The page on show as the window changed between the compact and regular shells, until
+    /// the page built again in the new shell takes it over, the window changes again, or
+    /// another page opens.
+    @ObservationIgnored private var carriedPage: RecordingPageModel?
+    /// The carried page until views in the new shell show it, so the views it leaves behind
+    /// hand it over rather than take it off show.
+    @ObservationIgnored private weak var handingOver: RecordingPageModel?
 
     /// Whether the window is compact, where Settings is a sheet rather than a tab. The shell picks
     /// its layout from this rather than the size class, so ``widened()`` runs before the compact
@@ -110,9 +119,12 @@ final class ShellPlace {
     /// Opens recording `id`'s page from outside any tab's own screens: over the Mac detail
     /// column's tune, beside the recordings where the tuner fills the window, and on iPhone and
     /// iPad over the tab on show where that tab shows tunes, else in the Recordings tab. The page
-    /// shows `tab`, or Practice when nil, and reports `source` as where it was asked for.
+    /// shows `tab`, or Listen when nil, and reports `source` as where it was asked for.
     func openRecordingPage(_ id: String, tab: RecordingPageTab? = nil, source: ActionSource) {
         unreportedOpen = PageOpen(recordingID: id, tab: tab, source: source)
+        // A page the musician opens starts afresh, whatever an earlier width change carried.
+        carriedPage = nil
+        handingOver = nil
         #if os(macOS)
             if sidebar == .tuner { sidebar = .recordings }
             detailPath.recording = id
@@ -127,6 +139,36 @@ final class ShellPlace {
         guard let open = unreportedOpen, open.recordingID == id else { return nil }
         unreportedOpen = nil
         return open
+    }
+
+    /// Registers `page` as the one on show. A change between the compact and regular shells
+    /// builds the page's views again, which take over the same page, with its practice, its
+    /// tab, and its trim or split editor.
+    func pageShown(_ page: RecordingPageModel) {
+        shownPage = page
+        if handingOver === page { handingOver = nil }
+    }
+
+    /// `page` has left, so a shell built for a new width never takes it over. A page that has
+    /// since taken its place stays registered.
+    func pageLeft(_ page: RecordingPageModel) {
+        if carriedPage === page { carriedPage = nil }
+        guard shownPage === page else { return }
+        shownPage = nil
+    }
+
+    /// Whether `page` waits for the shell built for a new width to take it over, so its views
+    /// going away is no leaving.
+    func carries(_ page: RecordingPageModel) -> Bool {
+        handingOver === page
+    }
+
+    /// The page for recording `id` that was on show as the shell changed, once: nil for any
+    /// other page, which starts afresh.
+    func takeCarriedPage(of id: String) -> RecordingPageModel? {
+        guard let carried = carriedPage, carried.recordingID == id else { return nil }
+        carriedPage = nil
+        return carried
     }
 
     /// Opens recording `id`'s page in the iPhone and iPad tabs: over the tab on show where that
@@ -222,9 +264,11 @@ final class ShellPlace {
     }
 
     /// Rebuilds the Settings sheet's stack from the iPad detail column's page as the window
-    /// narrows, since the iPad shell never pushes or pops that stack. A window narrowed on the
+    /// narrows, since the iPad shell never pushes or pops that stack. Carries the page on show
+    /// to the compact shell. A window narrowed on the
     /// Settings tab, which a compact window lacks, keeps Settings up in the sheet over the catalog.
     func narrowed() {
+        carry()
         knowsSize = true
         isCompact = true
         settingsPath = settingsPage.map { NavigationPath([$0]) } ?? NavigationPath()
@@ -235,9 +279,17 @@ final class ShellPlace {
         }
     }
 
+    /// Hands the page on show to the shell built for the new width.
+    private func carry() {
+        carriedPage = shownPage
+        handingOver = shownPage
+        shownPage?.handOver()
+    }
+
     /// Moves Settings from the sheet to its tab as the window widens, since the sheet belongs to
-    /// the compact shell.
+    /// the compact shell. Carries the page on show to the regular shell.
     func widened() {
+        carry()
         knowsSize = true
         isCompact = false
         // The split view has no place for a tune over a page, so narrowing never brings one back.
@@ -267,7 +319,7 @@ final class ShellPlace {
     }
 }
 
-/// A request for a recording's page: the tab it opens on, nil for Practice, and where it
+/// A request for a recording's page: the tab it opens on, nil for Listen, and where it
 /// was asked for.
 struct PageOpen: Equatable {
     let recordingID: String

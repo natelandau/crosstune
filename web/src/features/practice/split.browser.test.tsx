@@ -21,7 +21,7 @@ import { CANCEL } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
-import { SKIP_BACK, SKIP_FORWARD } from '../player/playerCopy'
+import { SKIP_BACK, SKIP_FORWARD } from '../../ui/player/Transport'
 import { PLAY } from '../player/transportCopy'
 import { DETAIL_LABEL } from './trimViewCopy'
 import { MAX_RECORDING_MS } from '../../domain/recordingLimits'
@@ -205,7 +205,9 @@ it('opens Split from the page of a recording that must be split to upload', asyn
   await expect.element(mainButton()).toBeVisible()
 })
 
-const bands = () => [...(practice()?.querySelectorAll<HTMLElement>('[data-split-piece]') ?? [])]
+const bands = () => [
+  ...(practice()?.querySelectorAll<HTMLElement>('[data-split-strip] [data-band]') ?? []),
+]
 const overviewBands = () => [
   ...(practice()?.querySelectorAll<HTMLElement>('[data-overview] .loop-color') ?? []),
 ]

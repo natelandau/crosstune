@@ -48,7 +48,7 @@ struct EverythingIllustration: View {
             .background { SampleCardPanel() }
             SampleMediaRow(
                 title: WalkthroughSample.recording.title, detail: WalkthroughSample.recording.meta,
-                length: WalkthroughSample.recording.length, isFilled: true
+                length: WalkthroughSample.recording.length
             )
             .padding(.vertical, spacing(10))
             .padding(.horizontal, spacing(12))

@@ -1,24 +1,20 @@
-import { RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react'
-import { useId, useMemo, type RefObject } from 'react'
+import { useId, useMemo } from 'react'
 import { MAX_RECORDING_MS, MAX_SPLIT_PIECES } from '../../domain/recordingLimits'
-import type { Moving } from '../player/playheadClock'
+import type { Moving } from '../../ui/moving'
 import { formatDuration, formatPreciseDuration } from '../../text/format'
 import { Button } from '../../ui/Button'
 import { Capsule } from '../../ui/Capsule'
 import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
-import { IconButton } from '../../ui/IconButton'
-import { TransportMark } from '../../ui/rowGlyphs'
+import { PlayerLayout } from '../../ui/player/PlayerLayout'
+import { Transport } from '../../ui/player/Transport'
+import { ZoomControl } from '../../ui/player/ZoomControl'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
-import { SKIP_BACK, SKIP_FORWARD, SKIP_MS } from '../player/playerCopy'
 import { PAUSE, PLAY } from '../player/transportCopy'
-import type { RecordingView } from '../recordings/useRecordings'
 import { CenterLineStrip } from './CenterLineStrip'
-import { CONTROLS_CAPPED, EditorHeader } from './EditorHeader'
-import { OverviewStrip } from './OverviewStrip'
-import { ZOOM_IN, ZOOM_OUT } from './panel'
-import type { WaveformLoop } from './PracticeWaveform'
-import type { ShownPeaks } from './recordingRange'
+import { CONTROLS_CAPPED, EditorHeader, type RecordingEditorProps } from './EditorHeader'
+import { OverviewStrip, type OverviewBand } from './OverviewStrip'
+import type { ShownPeaks } from '../../ui/player/peaks'
 import {
   NEXT_CUT,
   PIECE_MAX_HINT,
@@ -52,19 +48,7 @@ export function SplitPanel({
   stepOutRef,
   onDone,
   onTrimmedElsewhere,
-}: {
-  view: RecordingView
-  /** The peaks for the recording's current trim range. */
-  shown: ShownPeaks | null
-  /** True while nothing sits over the editor. */
-  isTop: () => boolean
-  /** Takes the panel's Escape, for a device back to step out the same way. */
-  stepOutRef?: RefObject<(() => void) | null>
-  /** Saved, or cancelled. */
-  onDone: () => void
-  /** The row's trim changed while the panel was open, so the cuts no longer line up. */
-  onTrimmedElsewhere: () => void
-}) {
+}: RecordingEditorProps) {
   const engine = usePlaybackEngine()
   const confirm = useConfirm()
   const editor = useSplitEditor({ view, engine, confirm, onDone, onTrimmedElsewhere, isTop })
@@ -85,76 +69,75 @@ export function SplitPanel({
     splitReducer(split, action) !== split
 
   return (
-    <>
-      <EditorHeader
-        title={SPLIT}
-        saveLabel={SAVE_SPLIT}
-        isTop={isTop}
-        stepOutRef={stepOutRef}
-        saving={saving}
-        canSave={canSave(split)}
-        onDone={onDone}
-        onSave={(track) => void editor.save(track)}
-      />
-      <div data-split className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-2">
-        <ErrorLine error={editor.error} place="stack" />
-        <SplitOverview
-          split={split}
-          shown={shown}
-          line={editor.line}
-          halfSpanMs={editor.halfSpanMs}
-          current={editor.selectedPiece ?? at}
-          onSeek={editor.seekTo}
+    <PlayerLayout
+      mode="split"
+      header={
+        <EditorHeader
+          title={SPLIT}
+          saveLabel={SAVE_SPLIT}
+          isTop={isTop}
+          stepOutRef={stepOutRef}
+          saving={saving}
+          canSave={canSave(split)}
+          onDone={onDone}
+          onSave={(track) => void editor.save(track)}
         />
-        <CenterLineStrip
-          shown={shown}
-          lowMs={low}
-          highMs={split.highMs}
-          line={editor.line}
-          valueMs={shownLineMs}
-          pxPerS={editor.pxPerS}
-          halfSpanMs={editor.halfSpanMs}
-          cuts={split.cuts}
-          roomOf={(index) => cutRoom(split, index)}
-          selectedPiece={editor.selectedPiece}
-          boxRef={editor.stripBox}
-          pinch={editor.pinch}
-          disabled={!loaded}
-          onScrubStart={editor.scrubStart}
-          onScrub={editor.scrub}
-          onScrubEnd={editor.scrubEnd}
-          onScrubBy={editor.scrubBy}
-          onNudge={editor.nudge}
-          onMoveCut={editor.moveCut}
-          onTogglePiece={editor.togglePiece}
-          onPan={editor.panBy}
-          pinches={editor.pinches}
-        />
+      }
+      stage={
+        <div data-split className="flex flex-col gap-5">
+          <ErrorLine error={editor.error} place="stack" />
+          <SplitOverview
+            split={split}
+            shown={shown}
+            line={editor.line}
+            halfSpanMs={editor.halfSpanMs}
+            current={editor.selectedPiece ?? at}
+            onSeek={editor.seekTo}
+          />
+          <ZoomControl
+            canZoomOut={editor.canZoomOut}
+            canZoomIn={editor.canZoomIn}
+            canFit={editor.pxPerS !== null}
+            onZoom={editor.zoom}
+            onFit={editor.fit}
+          >
+            <CenterLineStrip
+              shown={shown}
+              lowMs={low}
+              highMs={split.highMs}
+              line={editor.line}
+              valueMs={shownLineMs}
+              pxPerS={editor.pxPerS}
+              halfSpanMs={editor.halfSpanMs}
+              cuts={split.cuts}
+              roomOf={(index) => cutRoom(split, index)}
+              selectedPiece={editor.selectedPiece}
+              boxRef={editor.stripBox}
+              pinch={editor.pinch}
+              disabled={!loaded}
+              onScrubStart={editor.scrubStart}
+              onScrub={editor.scrub}
+              onScrubEnd={editor.scrubEnd}
+              onScrubBy={editor.scrubBy}
+              onNudge={editor.nudge}
+              onMoveCut={editor.moveCut}
+              onTogglePiece={editor.togglePiece}
+              onPan={editor.panBy}
+              pinches={editor.pinches}
+            />
+          </ZoomControl>
+        </div>
+      }
+      readout={
         <div className={`${CONTROLS_CAPPED} flex flex-col gap-5`}>
-          <div className="flex items-center gap-2">
-            <IconButton
-              size="large44"
-              icon={ZoomOut}
-              label={ZOOM_OUT}
-              isDisabled={!editor.canZoomOut}
-              onPress={() => editor.zoom('out')}
-            />
-            <p
-              data-split-readout
-              className="t-secondary t-num m-0 flex min-w-0 flex-1 flex-wrap justify-center gap-x-3"
-            >
-              <span data-split-time>{formatPreciseDuration(shownLineMs - low)}</span>
-              <span>{PIECE_OF(at + 1, all.length)}</span>
-              <span>{formatDuration(pieceMs)}</span>
-            </p>
-            <IconButton
-              size="large44"
-              icon={ZoomIn}
-              label={ZOOM_IN}
-              isDisabled={!editor.canZoomIn}
-              onPress={() => editor.zoom('in')}
-            />
-          </div>
+          <p
+            data-split-readout
+            className="t-secondary t-num m-0 flex min-w-0 flex-wrap justify-center gap-x-3"
+          >
+            <span data-split-time>{formatPreciseDuration(shownLineMs - low)}</span>
+            <span>{PIECE_OF(at + 1, all.length)}</span>
+            <span>{formatDuration(pieceMs)}</span>
+          </p>
           <div className="flex flex-col items-center gap-2">
             <Button
               variant="secondary"
@@ -197,33 +180,21 @@ export function SplitPanel({
               ))}
             </ul>
           )}
-          <div data-split-transport className="flex items-center justify-center gap-8">
-            <IconButton
-              size="transport"
-              icon={RotateCcw}
-              label={SKIP_BACK}
-              isDisabled={!loaded}
-              onPress={() => editor.skip(-SKIP_MS)}
-            />
-            <IconButton
-              variant="feature"
-              size="feature"
-              glyph={<TransportMark shape={playing ? 'pause' : 'play'} className="size-7" />}
-              label={playing ? PAUSE : PLAY}
-              isDisabled={!loaded}
-              onPress={editor.togglePlay}
-            />
-            <IconButton
-              size="transport"
-              icon={RotateCw}
-              label={SKIP_FORWARD}
-              isDisabled={!loaded}
-              onPress={() => editor.skip(SKIP_MS)}
-            />
-          </div>
         </div>
-      </div>
-    </>
+      }
+      transport={
+        <div className={CONTROLS_CAPPED}>
+          <Transport
+            sides="skip15"
+            onSkip={editor.skip}
+            playing={playing}
+            playLabel={playing ? PAUSE : PLAY}
+            disabled={!loaded}
+            onTogglePlay={editor.togglePlay}
+          />
+        </div>
+      }
+    />
   )
 }
 
@@ -251,57 +222,35 @@ function SplitOverview({
 }) {
   const low = split.lowMs
   const lengthMs = split.highMs - low
-  const bands = useMemo<WaveformLoop[]>(
+  const bands = useMemo<OverviewBand[]>(
     () =>
       // One piece is the whole recording, which needs no tint.
       split.cuts.length === 0
         ? []
         : pieces(split).map((piece, index) => ({
-            ...piece,
             id: String(index),
+            startMs: piece.startMs - low,
+            endMs: piece.endMs - low,
             color: pieceColor(index),
-            name: '',
-            label: null,
+            selected: index === current,
+            label: String(index + 1),
           })),
-    [split],
+    [split, low, current],
   )
   const playhead = useMemo<Moving<number>>(
     () => ({ get: () => line.get() - low, subscribe: line.subscribe }),
     [line, low],
   )
-  const share = (ms: number) => `${lengthMs > 0 ? ((ms - low) / lengthMs) * 100 : 0}%`
   return (
-    <div className="relative pt-5">
-      <OverviewStrip
-        shown={shown}
-        lengthMs={lengthMs}
-        trimStartMs={low}
-        halfSpanMs={halfSpanMs}
-        loops={bands}
-        playhead={playhead}
-        selectedId={String(current)}
-        onSeek={(ms) => onSeek(low + ms)}
-      />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-5">
-        {bands.map((band, index) => (
-          <span
-            key={band.id}
-            className="t-caption t-num text-primary absolute top-0 -translate-x-1/2"
-            style={{ left: share((band.startMs + band.endMs) / 2) }}
-          >
-            {index + 1}
-          </span>
-        ))}
-      </div>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-5 bottom-2">
-        {split.cuts.map((cut) => (
-          <div
-            key={cut}
-            className="bg-text-primary absolute inset-y-0 w-0.5 -translate-x-1/2"
-            style={{ left: share(cut) }}
-          />
-        ))}
-      </div>
-    </div>
+    <OverviewStrip
+      shown={shown}
+      lengthMs={lengthMs}
+      halfSpanMs={halfSpanMs}
+      bands={bands}
+      marks={split.cuts.map((cut) => cut - low)}
+      labeled
+      playhead={playhead}
+      onSeek={(ms) => onSeek(low + ms)}
+    />
   )
 }

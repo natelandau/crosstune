@@ -180,6 +180,7 @@ struct StatsDocument: View {
     @Environment(\.spacing) private var spacing
     /// The breakdowns opened past their first rows. Kept here so a card that moves to another
     /// row of the columns stays open.
+    // periphery:ignore - read only as a $ binding
     @State private var expanded: Set<StatsSection> = []
     /// The cards that have drawn in. Kept here so a card that moves to another row of the
     /// columns does not draw in again.

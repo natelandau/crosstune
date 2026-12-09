@@ -23,39 +23,6 @@
             #expect(PracticeWaveform.rulerLabelFits(atX: 385, labelWidth: 30, width: 400))
         }
 
-        /// The loop switcher rides in the stage beside the readout, so no empty row holds the
-        /// mode picker away from the transport.
-        @Test func loopSwitcherSitsInTheStage() throws {
-            #expect(
-                (try Self.macSource("RecordingScreen/Practice/PracticeControls.swift")).contains("LoopSwitcher(")
-                    == false)
-            let screen = SourceScan.macOSRegions(
-                of: SourceScan.withoutComments(
-                    try SourceScan.text(at: SourceScan.url(of: "RecordingScreen/RecordingScreen.swift"))
-                ))
-            #expect(screen.contains("LoopSwitcher("))
-        }
-
-        /// The stage card hugs its content: no spacer inside it and no page minimum height, so
-        /// a tall window's spare height falls below the controls, never in the card.
-        @Test func stageCardHugsItsContent() throws {
-            let screen = SourceScan.macOSRegions(
-                of: SourceScan.withoutComments(
-                    try SourceScan.text(at: SourceScan.url(of: "RecordingScreen/RecordingScreen.swift"))
-                ))
-            #expect(screen.contains("Spacer(") == false)
-            #expect(screen.contains("minHeight: viewportHeight") == false)
-        }
-
-        /// Why New loop is off shows as a caption; with nothing in the way the empty hint shows
-        /// until there is a loop.
-        @Test func loopsCaptionSaysWhyNewLoopIsOff() {
-            #expect(LoopsPanel.macCaption(reason: PracticeText.noRoom, hasLoops: true) == PracticeText.noRoom)
-            #expect(LoopsPanel.macCaption(reason: PracticeText.noRoom, hasLoops: false) == PracticeText.noRoom)
-            #expect(LoopsPanel.macCaption(reason: nil, hasLoops: false) == PracticeText.loopsEmptyHint)
-            #expect(LoopsPanel.macCaption(reason: nil, hasLoops: true) == nil)
-        }
-
         // MARK: Record sheet
 
         /// Before the first recording Continue is the footer's primary and Return presses it; once

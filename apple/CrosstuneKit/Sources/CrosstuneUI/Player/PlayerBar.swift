@@ -60,9 +60,10 @@ public struct PlayerBar: View {
 
     /// Whether the player shows at all in `window`: while an item is loaded, and while a
     /// playlist that stopped with nothing loaded still has its message to show. Never while a
-    /// recording page is the player; see ``PlayerModel/pagePlays(in:)``.
+    /// recording page is the player, or shows its trim or split screen; see
+    /// ``PlayerModel/pagePlays(in:)`` and ``PlayerModel/editsRecording(in:)``.
     static func isShown(_ player: PlayerModel, _ playback: ListPlayback?, in window: UUID?) -> Bool {
-        guard !player.pagePlays(in: window) else { return false }
+        guard !player.pagePlays(in: window), !player.editsRecording(in: window) else { return false }
         return player.isLoaded || playback?.endMessage != nil
     }
 
@@ -185,7 +186,7 @@ public struct PlayerBar: View {
     private func itemLabel(glyph: Bool) -> some View {
         HStack(spacing: 12) {
             if glyph {
-                Image(systemName: "play.fill")
+                Image(systemName: Transport.symbols.play)
                     .foregroundStyle(.textSecondary)
                     .accessibilityHidden(true)
             }

@@ -1,6 +1,6 @@
 /** The recording page's tabs at compact widths. */
 export const DETAILS = 'Details'
-export const PRACTICE = 'Practice'
+export const LISTEN = 'Listen'
 
 /** The recording page's row for the tune it is filed under. */
 export const LINKED_TUNE_LABEL = 'Linked Tune'

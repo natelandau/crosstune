@@ -1,48 +1,55 @@
-import { ZoomIn, ZoomOut } from 'lucide-react'
-import { useLayoutEffect, useMemo, type RefObject } from 'react'
+import { Gauge, Music2, Repeat, SlidersHorizontal } from 'lucide-react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { useLatest } from '../../ui/useLatest'
 import {
   PlaybackEngineContext,
   useEngineState,
   usePlaybackEngine,
 } from '../player/PlaybackEngineProvider'
 import type { PlaybackEngine } from '../player/playbackEngine'
-import { isMonoFromRow } from '../player/isolate/isolateSetting'
+import { effectiveIsolate, isDefaultIsolate, isMonoFromRow } from '../player/isolate/isolateSetting'
 import type { PracticeBlock } from './practiceAvailability'
-import { FIT, LOCKED_LOOPS_NOTICE } from './practiceCopy'
-import {
-  PracticeLoopSwitcher,
-  PracticeLoopsPanel,
-  PracticeOverview,
-  PracticeWaveformSlot,
-} from './PracticeSurface'
-import { slotProps, usePracticeCore } from './usePracticeCore'
+import { LOCKED_LOOPS_NOTICE } from './practiceCopy'
+import { CONTROLS_CAPPED } from './EditorHeader'
+import { LoopEditing } from './LoopEditing'
+import { usePracticeCore } from './usePracticeCore'
 import { usePracticeKeys, type PracticeKeyScope } from './usePracticeKeys'
-import { usePracticeMode, type Mode } from './usePracticeMode'
 import { usePracticeSettings } from './usePracticeSettings'
-import { formatPreciseDuration } from '../../text/format'
 import { clamp } from '../../math'
-import { usePlayhead } from '../player/playheadClock'
-import type { PracticeTimeline } from './usePracticeTimeline'
-import { ZOOM_IN, ZOOM_OUT, ZOOM_STEP } from './panel'
-import { Button } from '../../ui/Button'
-import type { ShownPeaks } from './recordingRange'
+import type { ShownPeaks } from '../../ui/player/peaks'
+import { LOOPS_LABEL } from '../../ui/player/playerToolCopy'
+import { ToolButton } from '../../ui/player/ToolButton'
+import {
+  isolateCaption,
+  loopsCaption,
+  pitchCaption,
+  speedCaption,
+  type ToolCaptionResult,
+} from '../../ui/player/toolCaption'
+import { ToolRow } from '../../ui/player/ToolRow'
 import type { RecordingView } from '../recordings/useRecordings'
 import { isAppleTouch } from '../../platform/appleTouch'
 import { useHadContent } from '../../ui/useHadContent'
 import { useToast } from '../../ui/Toast'
-import { ModePanel } from './ModePanel'
-import { IconButton } from '../../ui/IconButton'
-import { useFrame } from '../../platform/frame'
+import { unusableWhen } from '../../ui/unusable'
+import type { MarkedLoop } from '../../ui/player/LoopMarkRow'
+import { useListPlaysRecording } from '../player/useListPlaysRecording'
+import { ListenView, type ListenLoops } from './ListenView'
+import { PANEL_NAMES, ToolPanels, type PanelTool } from './ToolPanels'
 import { TransportRow } from './TransportRow'
-
 /** Where `PracticeView` leaves the control focus was on, for the next view to take up. */
 export interface SavedFocus {
   peek: () => string | null
   keep: (key: string | null) => void
 }
-
-/** The controls under the waveform, capped so they stay in reach on a wide window. */
-const CAPPED = 'mx-auto w-full max-w-xl'
 
 interface PracticeViewProps {
   view: RecordingView
@@ -52,7 +59,7 @@ interface PracticeViewProps {
   loaded: boolean
   /** The peaks for the recording's current trim range. */
   shown: ShownPeaks | null
-  /** Why the waveform, transport, and modes cannot be used yet, such as a recording under way. */
+  /** Why the waveform, transport, and tools cannot be used yet, such as a recording under way. */
   blocked?: PracticeBlock
   /** Set to what Escape does here; true when it did something. */
   escapeRef: RefObject<(() => boolean) | null>
@@ -65,15 +72,13 @@ interface PracticeViewProps {
   isTop: () => boolean
   /** Where its keys reach; left out, only practice itself. */
   keyScope?: PracticeKeyScope
-  /** How the modes show: tabs, or a toolbar of popovers where the page is wide. */
-  modeLayout?: 'tabs' | 'toolbar'
   onError: (message: string | null) => void
 }
 
 /**
- * Practice's working view on jet: the overview, the waveform under a fixed playhead, the time
- * and zoom under it, the transport with the loop switcher, and the Loops, Speed, Pitch, and
- * Isolate panel. It owns the zoom and the keyboard.
+ * The recording page's player: Listen, with the Speed, Pitch, Isolate, and Loops tools, and loop
+ * editing in place while the Loops tool has it open. It owns the tools, the zoom, and the
+ * keyboard.
  *
  * Everything under it drives `engine`: the player's while it has the recording loaded,
  * otherwise the page's own for the unloaded recording, so playback never changes, and Play
@@ -101,7 +106,6 @@ function PracticeBody({
   savedFocus,
   isTop,
   keyScope,
-  modeLayout = 'tabs',
   onError,
   engine,
   loaded,
@@ -118,7 +122,7 @@ function PracticeBody({
     onError,
     focusAdrift: (focused) => focused.matches('[role="dialog"]'),
   })
-  const { timeline, loops, content, focusWaveform } = core
+  const { timeline, loops, content } = core
   // The loops tip waits until the recording has played on this view, as making a loop starts
   // from a place heard while it plays.
   const hasPlayed = useHadContent(timeline.playing)
@@ -130,20 +134,65 @@ function PracticeBody({
     toast: (message) => toast.show(message),
   })
 
-  const [mode, setMode] = usePracticeMode()
-  const chooseMode = (next: Mode) => {
-    setMode(next)
-    // Inside the tap, so iOS grants the audio context the Isolate panel's outline needs.
-    if (next === 'isolate') engine.prime()
-  }
+  // Speed, Pitch, or Isolate open in a panel, and whether the Loops tool has loop editing open.
+  const [openTool, setOpenTool] = useState<PanelTool | null>(null)
+  const [editingLoops, setEditingLoops] = useState(false)
+  // Each panel tool's button, which its popover hangs from.
+  const [toolButtons, setToolButtons] = useState<Record<PanelTool, HTMLButtonElement | null>>({
+    speed: null,
+    pitch: null,
+    isolate: null,
+  })
+  // Stable, so React hands each button over once rather than on every render.
+  const toolButtonRefs = useMemo(() => {
+    const refFor = (tool: PanelTool) => (button: HTMLButtonElement | null) =>
+      setToolButtons((buttons) =>
+        buttons[tool] === button ? buttons : { ...buttons, [tool]: button },
+      )
+    return { speed: refFor('speed'), pitch: refFor('pitch'), isolate: refFor('isolate') }
+  }, [])
+  const loopsButton = useRef<HTMLButtonElement>(null)
 
   const isBlocked = blocked !== undefined
+  // A block closes the open panel and loop editing for good, so neither reopens by itself once the
+  // block lifts, and no pointer user is left facing controls that cannot be used.
+  if (isBlocked && openTool !== null) setOpenTool(null)
+  if (isBlocked && editingLoops) setEditingLoops(false)
+  // Loop editing takes the place of Listen's scrubber, marks, and Repeating line, so focus on one
+  // of them falls to the page as it opens. Focus goes to the detail waveform instead, once it has
+  // a scale to draw at, unless something else has taken focus by then.
+  const focusBeforeLoopEditing = useRef<Element | null>(null)
+  const detailTakesFocus = useRef(false)
+  const openLoopEditing = () => {
+    if (!editingLoops) focusBeforeLoopEditing.current = document.activeElement
+    setEditingLoops(true)
+  }
+  const { focusWaveform } = core
+  useLayoutEffect(() => {
+    const before = focusBeforeLoopEditing.current
+    if (before && editingLoops) {
+      focusBeforeLoopEditing.current = null
+      detailTakesFocus.current = before !== document.body && !before.isConnected
+    }
+    if (!detailTakesFocus.current) return
+    if (editingLoops && document.activeElement === document.body) focusWaveform()
+    if (!editingLoops || document.activeElement !== document.body) detailTakesFocus.current = false
+  })
+  const leaveLoopEditing = () => {
+    setEditingLoops(false)
+    // Leaving goes with loop editing, so focus goes to the tool that opens it again.
+    loopsButton.current?.focus()
+  }
   const ownScope = useMemo(() => ({ root: content }), [content])
   usePracticeKeys(escapeRef, {
     ...loops.keyActions,
     scope: keyScope ?? ownScope,
     isTop,
     blocked: isBlocked,
+    editingLoops,
+    openLoopEditing,
+    leaveLoopEditing,
+    toolPanelOpen: openTool !== null,
   })
 
   // A list moving on remounts this view, Play and Next tune included, so focus follows the
@@ -161,127 +210,160 @@ function PracticeBody({
     }
   }, [content, savedFocus])
 
-  const off = isBlocked ? 'pointer-events-none opacity-50' : ''
   const unusable = !timeline.loaded || isBlocked
+  // A playing list leads the recording's playback, so no line says a loop repeats.
+  const listPlays = useListPlaysRecording(recording.id)
+  const { lengthMs, bounds } = timeline
+  const { waveformLoops, playback } = loops
+  const markedLoops = useMemo<MarkedLoop[]>(
+    () =>
+      waveformLoops.map((loop) => ({
+        id: loop.id,
+        startMs: clamp(loop.startMs - bounds.startMs, 0, lengthMs),
+        endMs: clamp(loop.endMs - bounds.startMs, 0, lengthMs),
+        name: loop.name,
+        color: String(loop.color),
+      })),
+    [waveformLoops, bounds.startMs, lengthMs],
+  )
+  // A loop wholly outside the trim has no stretch of the waveform to mark.
+  const shownMarks = useMemo(
+    () => markedLoops.filter((loop) => loop.endMs > loop.startMs),
+    [markedLoops],
+  )
+  const selectRef = useLatest(loops.selectAnnouncing)
+  const stopRef = useLatest(loops.stopRepeating)
+  const onRepeat = useCallback(
+    (id: string | null) => (id === null ? stopRef.current() : selectRef.current(id)),
+    [selectRef, stopRef],
+  )
+  const onStopFromLine = useCallback(() => {
+    stopRef.current()
+    // The Repeating line goes with the loop, so focus moves to the play button under it.
+    content.current?.querySelector<HTMLElement>('[data-focus-key="play"]')?.focus()
+  }, [stopRef, content])
+  const listenLoops = useMemo<ListenLoops>(
+    () => ({
+      marks: shownMarks,
+      repeating: markedLoops.find((loop) => loop.id === playback.selectedId) ?? null,
+      showsRepeatingLine: !listPlays,
+      onRepeat,
+      onStopFromLine,
+    }),
+    [shownMarks, markedLoops, playback.selectedId, listPlays, onRepeat, onStopFromLine],
+  )
+  const isMono = isMonoFromRow(recording)
+  const isolateShown = effectiveIsolate(isolate, isMono)
+  const panelCaptions: Record<PanelTool, ToolCaptionResult> = {
+    speed: speedCaption(speed),
+    pitch: pitchCaption(pitch),
+    isolate: isolateCaption(isDefaultIsolate(isolateShown) ? 'off' : isolateShown.effect),
+  }
+  const panelTool = (tool: PanelTool, icon: ReactNode) => (
+    <ToolButton
+      ref={toolButtonRefs[tool]}
+      icon={icon}
+      name={PANEL_NAMES[tool]}
+      {...panelCaptions[tool]}
+      expanded={openTool === tool}
+      onPress={() => {
+        setOpenTool((open) => (open === tool ? null : tool))
+        // Inside the tap, so iOS grants the audio context the Isolate panel's outline needs.
+        if (tool === 'isolate') engine.prime()
+      }}
+    />
+  )
+  const tools = (
+    <div inert={isBlocked} className={`${CONTROLS_CAPPED} ${unusableWhen(isBlocked)}`}>
+      <ToolRow>
+        {panelTool('speed', <Gauge aria-hidden />)}
+        {panelTool('pitch', <Music2 aria-hidden />)}
+        {panelTool('isolate', <SlidersHorizontal aria-hidden />)}
+        <ToolButton
+          ref={loopsButton}
+          icon={<Repeat aria-hidden />}
+          name={LOOPS_LABEL}
+          {...loopsCaption(
+            loops.selected
+              ? { name: loops.selected.name, color: String(loops.selected.color) }
+              : null,
+          )}
+          pressed={editingLoops}
+          onPress={() => setEditingLoops((editing) => !editing)}
+        />
+      </ToolRow>
+    </div>
+  )
 
-  const phone = useFrame() === 'phone'
-  const clock = blocked ?? <PlayheadTime timeline={timeline} />
-  const zoom = (
-    <div data-practice-zoom className="flex items-center">
-      <IconButton
-        size="large44"
-        icon={ZoomOut}
-        label={ZOOM_OUT}
-        isDisabled={!timeline.canZoomOut || isBlocked}
-        onPress={() => timeline.zoom(1 / ZOOM_STEP)}
+  const transport = (
+    <div className={`${CONTROLS_CAPPED} flex flex-col items-center gap-2`}>
+      <TransportRow
+        playing={timeline.playing}
+        repeatName={loops.repeatName}
+        // Play on a recording the player has not loaded loads it, its length known or not.
+        disabled={loaded ? unusable : isBlocked}
+        onTogglePlay={timeline.togglePlay}
+        onSkip={timeline.skip}
+        recordingId={recording.id}
       />
-      <Button label={FIT} isDisabled={!timeline.pxPerS || isBlocked} onPress={loops.fit} />
-      <IconButton
-        size="large44"
-        icon={ZoomIn}
-        label={ZOOM_IN}
-        isDisabled={!timeline.canZoomIn || isBlocked}
-        onPress={() => timeline.zoom(ZOOM_STEP)}
-      />
+      {/* iOS suspends a page whose screen locks, and with it the timer that wraps a repeating loop. */}
+      {isAppleTouch() ? (
+        <p
+          data-locked-loops
+          aria-hidden={loops.selected ? undefined : 'true'}
+          className={`t-secondary text-secondary m-0 text-center ${loops.selected ? '' : 'invisible'}`}
+        >
+          {LOCKED_LOOPS_NOTICE}
+        </p>
+      ) : null}
     </div>
   )
 
   return (
-    <div ref={content} className="flex min-h-0 flex-1 flex-col gap-3">
-      <PracticeOverview timeline={timeline} loops={loops} shown={shown} blocked={isBlocked} />
-      <div data-waveform-slot className="relative">
-        <PracticeWaveformSlot {...slotProps(core)} shown={shown} blocked={isBlocked} />
-        {/* On a phone the zoom rides over the waveform's corner, as on iOS, so the clock takes a
-            row of its own. */}
-        {phone && (
-          <div className="bg-page-translucent absolute right-0 bottom-0 z-30 rounded-(--radius)">
-            {zoom}
-          </div>
-        )}
-      </div>
-      {phone ? (
-        <p data-practice-clock className="t-heading t-num m-0 text-center">
-          {clock}
-        </p>
-      ) : (
-        <div className="flex items-center justify-between gap-2">
-          <p data-practice-clock className="t-timer t-num m-0">
-            {clock}
-          </p>
-          {zoom}
-        </div>
-      )}
-      <div data-practice-below className="flex shrink-0 flex-col gap-4">
-        <div className={`${CAPPED} flex flex-col items-center gap-2`}>
-          <TransportRow
-            playing={timeline.playing}
-            repeatName={loops.repeatName}
-            // Play on a recording the player has not loaded loads it, its length known or not.
-            disabled={loaded ? unusable : isBlocked}
-            onTogglePlay={timeline.togglePlay}
-            onSkip={timeline.skip}
-            recordingId={recording.id}
-          />
-          <PracticeLoopSwitcher
-            timeline={timeline}
-            loops={loops}
-            engine={engine}
-            disabled={unusable}
-          />
-        </div>
-        <div inert={isBlocked} className={`${CAPPED} ${off}`}>
-          <ModePanel
-            layout={modeLayout}
-            disabled={isBlocked}
-            loopCount={loops.rows.length}
-            mode={mode}
-            onMode={chooseMode}
-            speedPercent={speed}
-            pitchCents={pitch}
-            onSpeed={changeSpeed}
-            onPitch={changePitch}
-            stageUnavailable={stageUnavailable}
-            isolate={{
-              value: isolate,
-              isMono: isMonoFromRow(recording),
-              onChange: changeIsolate,
-              subscribeOutline: engine.subscribeIsolateOutline,
-              recordingId: recording.id,
-            }}
-            loops={
-              <PracticeLoopsPanel
-                timeline={timeline}
-                loops={loops}
-                recordingId={recording.id}
-                hasPlayed={hasPlayed}
-                onError={onError}
-                onRemoved={focusWaveform}
-              />
-            }
-          />
-        </div>
-        {/* iOS suspends a page whose screen locks, and with it the timer that wraps a repeating loop. */}
-        {isAppleTouch() ? (
-          <p
-            data-locked-loops
-            aria-hidden={loops.selected ? undefined : 'true'}
-            className={`t-secondary text-secondary m-0 text-center ${loops.selected ? '' : 'invisible'}`}
-          >
-            {LOCKED_LOOPS_NOTICE}
-          </p>
-        ) : null}
-      </div>
+    <div ref={content} className="flex min-h-0 flex-1 flex-col">
+      <ListenView
+        timeline={timeline}
+        shown={shown}
+        blocked={blocked}
+        transport={transport}
+        tools={tools}
+        loops={listenLoops}
+        loopEditing={
+          editingLoops ? (
+            <LoopEditing
+              core={core}
+              shown={shown}
+              blocked={blocked}
+              recordingId={recording.id}
+              hasPlayed={hasPlayed}
+              onError={onError}
+              onDone={leaveLoopEditing}
+            />
+          ) : null
+        }
+      />
+      <ToolPanels
+        open={openTool}
+        onClose={() => setOpenTool(null)}
+        anchor={openTool && toolButtons[openTool]}
+        settings={{
+          speedPercent: speed,
+          pitchCents: pitch,
+          onSpeed: changeSpeed,
+          onPitch: changePitch,
+          stageUnavailable,
+          isolate: {
+            value: isolate,
+            isMono,
+            onChange: changeIsolate,
+            subscribeOutline: engine.subscribeIsolateOutline,
+            recordingId: recording.id,
+          },
+        }}
+      />
       <p aria-live="polite" className="sr-only" data-practice-announcer>
         {timeline.announcement}
       </p>
     </div>
-  )
-}
-
-/** The playhead's time to the tenth, which renders only when that text changes. */
-function PlayheadTime({ timeline }: { timeline: PracticeTimeline }) {
-  const { loaded, lengthMs } = timeline
-  return usePlayhead(timeline.playhead, (ms) =>
-    formatPreciseDuration(loaded ? clamp(ms, 0, lengthMs) : 0),
   )
 }

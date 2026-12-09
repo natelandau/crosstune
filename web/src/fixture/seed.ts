@@ -12,7 +12,7 @@ import type {
   LocalStatusChange,
   LocalTune,
 } from '../db/types'
-import { encodePeaks, PEAKS_PER_SECOND } from '../features/waveform/peaks'
+import { encodePeaks, PEAKS_PER_SECOND } from '../ui/player/peaks'
 import {
   linkRow,
   loopRow,

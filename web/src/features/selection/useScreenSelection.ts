@@ -1,32 +1,9 @@
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useSelectionMode, type SelectionMode } from './useSelectionMode'
 import { useLatest } from '../../ui/useLatest'
 import { useBackEntry } from '../../ui/backEntries'
 import { useOverlayOpen } from '../../ui/overlayClaim'
-
-let selecting = 0
-const listeners = new Set<() => void>()
-
-function subscribe(onChange: () => void): () => void {
-  listeners.add(onChange)
-  return () => listeners.delete(onChange)
-}
-
-function change(by: number): void {
-  selecting += by
-  for (const listener of listeners) listener()
-}
-
-/** Whether a screen is selecting, so the shell swaps its tab bar out and hides Record. */
-export function useShellSelecting(): boolean {
-  return useSyncExternalStore(subscribe, () => selecting > 0)
-}
-
-/** Forgets every selecting screen, so no test inherits one another test left behind. */
-export function resetSelectingForTest(): void {
-  selecting = 0
-  for (const listener of listeners) listener()
-}
+import { useHoldShellBars } from '../../layout/shellBars'
 
 /**
  * Tells the shell while `mode` is on, and holds the mode on the back stack, so a device back or
@@ -39,11 +16,7 @@ export function useSelectionShell(mode: SelectionMode): void {
   const onKeyDownRef = useLatest(mode.onKeyDown)
   useBackEntry({ layer: 'screen', back: mode.exit }, active)
 
-  useEffect(() => {
-    if (!active) return
-    change(1)
-    return () => change(-1)
-  }, [active])
+  useHoldShellBars('selection', active)
 
   useEffect(() => {
     if (!active) return

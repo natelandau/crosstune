@@ -730,6 +730,64 @@ struct ShellPlaceTests {
         #expect(place.tabPaths[.recordings]?.recording == "r1")
     }
 
+    private func page(_ id: String) -> RecordingPageModel {
+        RecordingPageModel(recordingID: id, parent: RecordingPageParent(showsClose: false) {}, analytics: .noop)
+    }
+
+    /// The shell built for the new width takes over the page on show, once and only for its
+    /// recording, and the views left behind hand it over until the new views show it.
+    @Test(arguments: [true, false])
+    func aWidthChangeCarriesThePageOnShowToItsNewShell(widening: Bool) {
+        let place = ShellPlace()
+        place.isCompact = widening
+        let shown = page("r1")
+        place.pageShown(shown)
+        if widening { place.widened() } else { place.narrowed() }
+
+        #expect(place.carries(shown))
+        #expect(place.takeCarriedPage(of: "r2") == nil)
+        #expect(place.takeCarriedPage(of: "r1") === shown)
+        #expect(place.takeCarriedPage(of: "r1") == nil)
+        #expect(place.carries(shown))
+        place.pageShown(shown)
+        #expect(!place.carries(shown))
+    }
+
+    /// A page that has left carries nothing, the page that took its place stays the one on show,
+    /// and a page the musician opens starts afresh.
+    @Test func onlyThePageOnShowCarriesAndANewOpenDropsWhatWasCarried() {
+        let place = ShellPlace()
+        place.isCompact = true
+        let gone = page("r1")
+        place.pageShown(gone)
+        place.pageLeft(gone)
+        place.widened()
+        #expect(place.takeCarriedPage(of: "r1") == nil)
+
+        let next = page("r1")
+        place.pageShown(next)
+        place.pageLeft(gone)
+        place.narrowed()
+        #expect(place.takeCarriedPage(of: "r1") === next)
+
+        place.widened()
+        place.openRecordingPage("r1", source: .recordings)
+        #expect(place.takeCarriedPage(of: "r1") == nil)
+        #expect(!place.carries(next))
+    }
+
+    /// A carried page that leaves before the new shell takes it, as when the new layout has no
+    /// place for it, is never handed to a later page for the same recording.
+    @Test func aCarriedPageThatLeavesIsNoLongerCarried() {
+        let place = ShellPlace()
+        place.isCompact = true
+        let shown = page("r1")
+        place.pageShown(shown)
+        place.widened()
+        place.pageLeft(shown)
+        #expect(place.takeCarriedPage(of: "r1") == nil)
+    }
+
     @Test func theListsStackIsTheOpenList() {
         let place = ShellPlace()
         #expect(place.listPath.isEmpty)

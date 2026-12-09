@@ -122,20 +122,25 @@ struct IsolateRange: View {
         let text = { (units: Double) in valueText(units == startUnits ? start : end) }
         GeometryReader { proxy in
             let width = proxy.size.width
-            ZStack(alignment: .leading) {
-                if !RangeHandles.drawsWash {
-                    Rectangle()
-                        .fill(Palette.loopTint(Self.color, scheme: colorScheme))
-                        .frame(width: max(0, x(endUnits, length, width) - x(startUnits, length, width)))
-                        .offset(x: x(startUnits, length, width))
-                        .allowsHitTesting(false)
+            WaveformStage { washesSpan in
+                ZStack(alignment: .leading) {
+                    if washesSpan {
+                        Rectangle()
+                            .fill(Palette.loopTint(Self.color, scheme: colorScheme))
+                            .frame(width: max(0, x(endUnits, length, width) - x(startUnits, length, width)))
+                            .offset(x: x(startUnits, length, width))
+                            .allowsHitTesting(false)
+                    }
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isLive)) { context in
+                        IsolateOutline(levels: outlineCache.levels(outline(context.date), isLive: isLive))
+                            .fill(Palette.borderStrong)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isLive)) { context in
-                    IsolateOutline(levels: outlineCache.levels(outline(context.date), isLive: isLive))
-                        .fill(Palette.borderStrong)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            } marks: {
+                EmptyView()
+            } handles: {
                 RangeHandles(
                     start: startUnits, end: endUnits, duration: length,
                     color: Palette.loop(Self.color, scheme: colorScheme),
@@ -153,6 +158,8 @@ struct IsolateRange: View {
                     },
                     onCommit: { _, _ in }
                 )
+            } playhead: {
+                EmptyView()
             }
         }
         // Inset by the grip tabs, which sit outside the range even at either end.

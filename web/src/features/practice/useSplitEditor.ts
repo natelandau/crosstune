@@ -20,12 +20,8 @@ import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { countBucket } from '../../usage/buckets'
 import type { PlaybackEngine } from '../player/playbackEngine'
 import { useEngineState } from '../player/PlaybackEngineProvider'
-import {
-  usePlayhead,
-  usePlayheadClock,
-  type FrameSource,
-  type Moving,
-} from '../player/playheadClock'
+import type { Moving } from '../../ui/moving'
+import { usePlayhead, usePlayheadClock, type FrameSource } from '../player/playheadClock'
 import type { RecordingView } from '../recordings/useRecordings'
 import { NUDGE_LARGE_MS, NUDGE_MS, ZOOM_STEP } from './panel'
 import { MAX_PX_PER_S, minPxPerS, OPENING_SPAN_MS, zoomScale } from './practiceZoom'
@@ -108,6 +104,8 @@ export interface SplitEditor {
   /** Half the stretch the zoomed strip shows, which is centered on the line. */
   halfSpanMs: number
   zoom: (direction: 'in' | 'out') => void
+  /** Zooms the strip out to the whole recording, as Fit does in loop editing with no loop. */
+  fit: () => void
   canZoomIn: boolean
   canZoomOut: boolean
   /** Asks first, then writes the split, handing the write to `track`. */
@@ -438,6 +436,9 @@ export function useSplitEditor({
     pxPerS,
     halfSpanMs,
     zoom: (direction) => zoomBy(direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP),
+    fit: () => {
+      if (pxPerS !== null) setChosenPxPerS(minPxPerS(widthPx, spanMs))
+    },
     canZoomIn: pxPerS !== null && pxPerS < MAX_PX_PER_S,
     canZoomOut: pxPerS !== null && pxPerS > minPxPerS(widthPx, spanMs),
     save,

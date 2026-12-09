@@ -1,42 +1,53 @@
 import { useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react'
-import type { ShownPeaks } from './recordingRange'
-import { Waveform } from './Waveform'
-import type { WaveformLoop } from './PracticeWaveform'
+import type { ShownPeaks } from '../../ui/player/peaks'
+import { Waveform } from '../../ui/player/Waveform'
 import { capturePointer } from '../../platform/pointer'
 import { clamp } from '../../math'
-import type { Moving } from '../player/playheadClock'
+import type { Moving } from '../../ui/moving'
+
+/** A loop or a piece as a colored band under the whole recording, on the trimmed timeline. */
+export interface OverviewBand {
+  id: string
+  startMs: number
+  endMs: number
+  color: number
+  selected: boolean
+  /** A short name drawn above the recording, over the band's middle, such as a piece number. */
+  label?: string
+}
 
 /**
- * The whole trimmed recording, every loop as a band beneath it, the playhead, and a box around
- * the stretch the waveform shows. A tap moves the playhead there and a drag carries it along.
- * Pointer only: the waveform's own slider is the keyboard's way to the same places. The
- * playhead and the box follow `playhead` outside React.
+ * The whole trimmed recording, each band beneath it, a line at each of `marks`, the playhead,
+ * and a box around the stretch the waveform shows. A tap moves the playhead there and a drag carries it along.
+ * Pointer only: the waveform's own slider is the keyboard's way to the same places. The box
+ * follows `playhead` outside React.
  */
 export function OverviewStrip({
   shown,
   lengthMs,
-  trimStartMs,
   halfSpanMs,
-  loops,
+  bands,
+  marks = [],
+  labeled = false,
   playhead,
-  selectedId,
   onSeek,
 }: {
   shown: ShownPeaks | null
   lengthMs: number
-  trimStartMs: number
   /** Half the stretch the zoomed waveform shows, which is centered on the playhead. */
   halfSpanMs: number
-  loops: readonly WaveformLoop[]
+  bands: readonly OverviewBand[]
+  /** Times on the trimmed timeline that a line marks across the recording, such as cuts. */
+  marks?: readonly number[]
+  /** Keeps a row above the recording for the bands' labels, with or without a band. */
+  labeled?: boolean
   /** Where the playhead is drawn, on the trimmed timeline. */
   playhead: Moving<number>
-  selectedId: string | null
   /** `ms` on the trimmed timeline. */
   onSeek: (ms: number) => void
 }) {
   const strip = useRef<HTMLDivElement>(null)
   const press = useRef<number | null>(null)
-  const line = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const share = (ms: number) => (lengthMs > 0 ? (ms / lengthMs) * 100 : 0)
   // Held to the recording: a scrub pulled past an end is drawn there by the zoomed waveform alone.
@@ -48,7 +59,6 @@ export function OverviewStrip({
     const percent = (ms: number) => `${lengthMs > 0 ? (ms / lengthMs) * 100 : 0}%`
     const place = () => {
       const ms = position.get()
-      if (line.current) line.current.style.left = percent(ms)
       if (box.current) {
         box.current.style.left = percent(ms - halfSpanMs)
         box.current.style.width = percent(2 * halfSpanMs)
@@ -69,7 +79,7 @@ export function OverviewStrip({
     if (press.current === event.pointerId) press.current = null
   }
 
-  return (
+  const stripElement = (
     <div
       ref={strip}
       aria-hidden="true"
@@ -89,35 +99,56 @@ export function OverviewStrip({
       onLostPointerCapture={release}
     >
       <Waveform
+        size="strip"
         peaks={shown?.peaks ?? null}
         loudest={shown?.loudest}
         lengthMs={lengthMs}
         positionMs={position}
         heightClass="h-5"
         decorative
-        onSeek={() => {}}
       />
-      {loops.map((loop) => (
+      {bands.map((band) => (
         <div
-          key={loop.id}
-          data-color={loop.color}
-          data-selected-loop={loop.id === selectedId || undefined}
-          className={`loop-color pointer-events-none absolute bottom-0 h-1.5 rounded-full bg-(--loop) ${loop.id === selectedId ? '' : 'opacity-60'}`}
+          key={band.id}
+          data-color={band.color}
+          data-selected-loop={band.selected || undefined}
+          className={`loop-color pointer-events-none absolute bottom-0 h-1.5 rounded-full bg-(--loop) ${band.selected ? '' : 'opacity-60'}`}
           style={{
-            left: `${share(loop.startMs - trimStartMs)}%`,
-            width: `${share(loop.endMs - loop.startMs)}%`,
+            left: `${share(band.startMs)}%`,
+            width: `${share(band.endMs - band.startMs)}%`,
           }}
         />
       ))}
-      <div
-        ref={line}
-        className="bg-playhead pointer-events-none absolute top-0 bottom-2 w-0.5 -translate-x-1/2"
-      />
       <div
         ref={box}
         data-overview-box
         className="border-accent pointer-events-none absolute top-0 bottom-2 rounded-md border-2"
       />
+      {marks.map((ms) => (
+        <div
+          key={ms}
+          aria-hidden="true"
+          className="bg-text-primary pointer-events-none absolute top-0 bottom-2 w-0.5 -translate-x-1/2"
+          style={{ left: `${share(ms)}%` }}
+        />
+      ))}
+    </div>
+  )
+  if (!labeled) return stripElement
+  return (
+    <div className="relative pt-5">
+      {stripElement}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-5">
+        {bands.map((band) => (
+          <span
+            key={band.id}
+            className="t-caption t-num text-primary absolute top-0 -translate-x-1/2"
+            style={{ left: `${share((band.startMs + band.endMs) / 2)}%` }}
+          >
+            {band.label}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }

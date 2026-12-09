@@ -53,8 +53,6 @@ package enum PageStyle {
         /// A list's count and sort line.
         package static let listHeaderHeight = MacStyle.headerRowHeight
         package static let listHeaderInsets = MacStyle.columnRowInsets()
-        /// Where the practice screen's loop name sits in its row.
-        package static let loopSwitcherAlignment = Alignment.leading
     #else
         package static let body = Font.body
         package static let secondary = Font.subheadline
@@ -97,7 +95,6 @@ package enum PageStyle {
         package static let groupLabel = Font.footnote.bold()
         package static let listHeaderHeight = minimumTapTarget
         package static let listHeaderInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
-        package static let loopSwitcherAlignment = Alignment.center
     #endif
 
     /// The cap of a page whose cards sit in two columns, wider than ``pageMaxWidth``.

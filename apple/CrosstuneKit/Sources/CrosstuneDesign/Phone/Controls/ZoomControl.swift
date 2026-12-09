@@ -63,9 +63,17 @@ package struct ZoomControl: View {
                 }
                 .buttonStyle(.mac(.icon))
             #else
-                HStack(spacing: spacing) {
-                    readouts
-                    control
+                // The control drops under the readouts when both do not fit on one line, so the
+                // readouts keep their room at a large text size.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: spacing) {
+                        readouts
+                        control
+                    }
+                    VStack(spacing: 8) {
+                        readouts
+                        control
+                    }
                 }
             #endif
         } else {

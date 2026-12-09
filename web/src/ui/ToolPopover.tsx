@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import {
   Button as AriaButton,
   Dialog,
@@ -44,7 +44,6 @@ export function ToolPopover({
   /** The tool's controls. */
   children: ReactNode
 } & { [attribute: `data-${string}`]: string | boolean | undefined }) {
-  const level = useSubheadingLevel()
   const accent = changed ? 'text-accent' : 'text-secondary'
   return (
     <DialogTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
@@ -62,19 +61,50 @@ export function ToolPopover({
           </>
         )}
       </AriaButton>
-      <Popover
-        placement="bottom"
-        offset={8}
-        className={`${POPOVER_SURFACE} w-90 max-w-[calc(100vw-2rem)] p-3.5`}
-      >
-        <OverlayClaim />
-        <Dialog className="flex flex-col gap-2.5 outline-none">
-          <Heading slot="title" level={level} className="t-secondary text-secondary font-semibold">
-            {label}
-          </Heading>
-          <InBar value={false}>{children}</InBar>
-        </Dialog>
-      </Popover>
+      <ToolPanelPopover label={label}>{children}</ToolPanelPopover>
     </DialogTrigger>
+  )
+}
+
+/**
+ * A tool's controls in a popover dialog named by its heading, the tool's name. Inside a
+ * `DialogTrigger` it opens from the trigger; on its own, pass the button it hangs from as
+ * `triggerRef` with `isOpen` and `onOpenChange`.
+ */
+export function ToolPanelPopover({
+  label,
+  placement = 'bottom',
+  triggerRef,
+  isOpen,
+  onOpenChange,
+  children,
+  ...data
+}: {
+  label: string
+  placement?: 'top' | 'bottom'
+  triggerRef?: RefObject<Element | null>
+  isOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  children: ReactNode
+} & { [attribute: `data-${string}`]: string | boolean | undefined }) {
+  const level = useSubheadingLevel()
+  return (
+    <Popover
+      {...data}
+      triggerRef={triggerRef}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      placement={placement}
+      offset={8}
+      className={`${POPOVER_SURFACE} w-90 max-w-[calc(100vw-2rem)] p-3.5`}
+    >
+      <OverlayClaim close={onOpenChange && (() => onOpenChange(false))} />
+      <Dialog className="flex flex-col gap-2.5 outline-none">
+        <Heading slot="title" level={level} className="t-secondary text-secondary font-semibold">
+          {label}
+        </Heading>
+        <InBar value={false}>{children}</InBar>
+      </Dialog>
+    </Popover>
   )
 }

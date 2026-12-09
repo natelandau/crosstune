@@ -1,19 +1,15 @@
+import { LOOPS_LABEL } from '../src/ui/player/playerToolCopy'
 import { devices, expect, test, type Locator } from '@playwright/test'
-import {
-  LOOP_NAME,
-  LOOPS_LABEL,
-  MODES_LABEL,
-  NEW_LOOP,
-} from '../src/features/practice/practiceCopy'
+import { LOOP_NAME, NEW_LOOP } from '../src/features/practice/practiceCopy'
 import { UNFILED_HEADER } from '../src/features/recordings/recordingsCopy'
 import {
   expectSynced,
   nudgeSync,
-  openPractice,
+  openListen,
   openRecordingPage,
   recordUnfiled,
   renameRecording,
-  showPractice,
+  showListen,
   signIn,
   unique,
   waitForReady,
@@ -24,15 +20,13 @@ import { PAUSE, PLAY, REPEAT_LOOP } from '../src/features/player/transportCopy'
 // check never sees it stable. Reduced motion turns the pulse off.
 test.use({ reducedMotion: 'reduce' })
 
-/** Waits for `practice`, opens its Loops mode, and returns it. */
-async function onLoops(practice: Locator): Promise<Locator> {
-  const loops = practice
-    .getByRole('tablist', { name: MODES_LABEL })
-    .getByRole('tab', { name: LOOPS_LABEL, exact: true })
-  // Practice waits until the audio is ready.
+/** Waits for `listen`, opens loop editing from its Loops tool, and returns it. */
+async function onLoops(listen: Locator): Promise<Locator> {
+  const loops = listen.getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) })
+  // Listen waits until the audio is ready.
   await loops.click({ timeout: 30_000 })
-  await expect(loops).toHaveAttribute('aria-selected', 'true')
-  return practice
+  await expect(loops).toHaveAttribute('aria-pressed', 'true')
+  return listen
 }
 
 test('adds a loop, names it, and another device sees the name', async ({ page, browser }) => {
@@ -50,7 +44,7 @@ test('adds a loop, names it, and another device sees the name', async ({ page, b
   await openRecordingPage(unfiled)
   const label = unique('Practice recording')
   await renameRecording(page, label)
-  const practice = await onLoops(await showPractice(page))
+  const practice = await onLoops(await showListen(page))
   // Opening a recording's page never starts it playing.
   await expect(practice.getByRole('button', { name: PLAY, exact: true })).toBeVisible({
     timeout: 15_000,
@@ -62,7 +56,9 @@ test('adds a loop, names it, and another device sees the name', async ({ page, b
   const field = practice.getByRole('textbox', { name: LOOP_NAME, exact: true })
   await field.fill('B part')
   await field.press('Enter')
-  const repeat = practice.getByRole('button', { name: REPEAT_LOOP('B part'), exact: true })
+  const repeat = practice
+    .locator('[data-player-transport]')
+    .getByRole('button', { name: REPEAT_LOOP('B part'), exact: true })
   await expect(repeat).toBeVisible()
   await repeat.click()
   await expect(practice.getByRole('button', { name: PAUSE, exact: true })).toBeVisible()
@@ -72,7 +68,7 @@ test('adds a loop, names it, and another device sees the name', async ({ page, b
   await nudgeSync(page)
   await expectSynced(page, pushedAfter)
 
-  // A desktop, whose recording page shows practice beside the details, with no tabs.
+  // A desktop, whose recording page shows Listen beside the details, with no tabs.
   // Every option it leaves out comes from the phone project, so the desktop names them all.
   const secondDevice = await browser.newContext({ ...devices['Desktop Chrome'] })
   try {
@@ -90,10 +86,14 @@ test('adds a loop, names it, and another device sees the name', async ({ page, b
     await expect(row2).toBeVisible({ timeout: 30_000 })
     await expectSynced(page2)
 
-    // The desktop's modes are a toolbar, and the loop's name shows on the waveform without
-    // opening Loops. Practice waits while this device fetches the audio.
-    const practice2 = await openPractice(row2, label)
-    await expect(practice2.locator('[data-name-tab]', { hasText: 'B part' })).toBeVisible({
+    // Listen shows the loop as a named mark without opening loop editing. It waits while this
+    // device fetches the audio.
+    const listen2 = await openListen(row2, label)
+    await expect(
+      listen2
+        .locator('[data-loop-marks]')
+        .getByRole('button', { name: REPEAT_LOOP('B part'), exact: true }),
+    ).toBeVisible({
       timeout: 30_000,
     })
     expect(consoleErrors2, JSON.stringify(consoleErrors2)).toEqual([])

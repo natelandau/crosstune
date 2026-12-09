@@ -1,3 +1,4 @@
+import { SPEED_BADGE } from '../../../ui/player/playerToolCopy'
 import { act, renderHook } from '@testing-library/react'
 import { MotionConfig } from 'motion/react'
 import type { ReactNode } from 'react'
@@ -13,7 +14,6 @@ import { useLiveElapsed } from '../useLiveElapsed'
 import { NEW_SAMPLE_RECORDING } from '../sampleRecording'
 import { loopChipLabel, SAMPLE_PRACTICE } from '../samplePractice'
 import { semitonesRaised } from '../walkthroughCopy'
-import { SPEED_BADGE } from '../../player/transportCopy'
 import { FilterIllustration } from './FilterIllustration'
 import { PracticeIllustration } from './PracticeIllustration'
 import { RecordingIllustration } from './RecordingIllustration'
@@ -126,6 +126,40 @@ it('slows, raises, and loops by the last step', async () => {
   await expect.element(speed).toHaveTextContent(SPEED_BADGE(SAMPLE_PRACTICE.slowedSpeedPercent))
   await expect.element(pitch).toHaveTextContent(semitonesRaised(SAMPLE_PRACTICE.raisedSemitones))
   await expect.element(bracket).toHaveAttribute('data-state', 'on')
+})
+
+/** The RGB a canvas paints for `color`, so colors compare however the browser writes them. */
+function paintedRgb(color: string): number[] {
+  const context = document.createElement('canvas').getContext('2d')!
+  context.fillStyle = color
+  context.fillRect(0, 0, 1, 1)
+  return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+}
+
+it("draws the repeated loop's bars in the loop's color", async () => {
+  renderWithProviders(
+    <Room>
+      <PracticeIllustration stepsPassed={WALKTHROUGH_STEP_TIMES_MS.practice.length} />
+    </Room>,
+  )
+  const bracket = page.getByTestId('walkthrough-loop-bracket')
+  await expect.element(bracket).toHaveAttribute('data-state', 'on')
+  const loopColor = paintedRgb(getComputedStyle(bracket.element()).borderLeftColor)
+  const overlay = bracket.element().parentElement!.querySelectorAll('canvas')[1]!
+  // The first painted column inside the loop's stretch, halfway down.
+  const loopPixel = () => {
+    const scale = window.devicePixelRatio || 1
+    const context = overlay.getContext('2d')!
+    const y = Math.floor((overlay.clientHeight / 2) * scale)
+    const from = Math.ceil(overlay.clientWidth * SAMPLE_PRACTICE.repeatedSpan.start * scale)
+    const to = Math.floor(overlay.clientWidth * SAMPLE_PRACTICE.repeatedSpan.end * scale)
+    for (let x = from; x < to; x++) {
+      const [red, green, blue, alpha] = context.getImageData(x, y, 1, 1).data
+      if (alpha === 255) return [red, green, blue]
+    }
+    return null
+  }
+  await expect.poll(loopPixel).toEqual(loopColor)
 })
 
 it.each([

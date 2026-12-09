@@ -5,24 +5,33 @@ import { updateRecording } from '../../commands/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import type { PlaybackEngine } from '../player/playbackEngine'
 import {
+  PLAY_SELECTION,
   SAVE_TRIM,
   TRIM_CHANGED_ELSEWHERE,
   TRIM_CONFIRM_ACTION,
   TRIM_CONFIRM_TITLE,
   TRIM_NOT_SAVED,
 } from './trimViewCopy'
+import { GO_TO_END, GO_TO_START } from '../../ui/player/Transport'
 import { TRIM } from './trimCopy'
+import { SAVE_SPLIT, SPLIT } from './splitCopy'
 import { START_HANDLE } from './TrimStrip'
 import { NUDGE_LARGE_MS } from './panel'
 import { CANCEL } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { PAUSE } from '../player/transportCopy'
+import { TAB_BAR } from '../../layout/tabs'
+import { LOOPS_LABEL } from '../../ui/player/playerToolCopy'
+import { FIT, ZOOM_IN, ZOOM_OUT } from '../../ui/player/ZoomControl'
 import { drag } from '../../test/gestures'
+import { recordingFile, recordingRow } from '../../test/rows'
 import { renderHookWithProviders } from '../../test/render'
 import { useOverlayClaim } from '../../ui/overlayClaim'
 import {
   mountPlaying,
   openPractice,
   PHONE,
+  player,
   practice,
   recordingPage,
   press,
@@ -75,6 +84,97 @@ it('opens from More in place of practice, with a grip on each handle', async () 
   await expect
     .poll(() => document.activeElement)
     .toBe(trimDialog().getByRole('button', { name: CANCEL }).element())
+})
+
+/** The recording page of another recording, so the bar for the one playing shows beside it. */
+async function openOtherRecording(frame: typeof PHONE) {
+  const { db, router } = await mountPlaying(frame)
+  await db.recordings.put(recordingRow('r2', { tune_id: 't1', label: 'Other recording' }))
+  await db.recording_files.put(
+    recordingFile('r2', {
+      blob: new Blob(['x'], { type: 'audio/mp4' }),
+      local_duration_ms: 60_000,
+    }),
+  )
+  await router.navigate('/catalog/t1/recordings/r2')
+  await expect.element(player()).toBeVisible()
+}
+
+/** `title` chosen from More, once its Cancel shows. */
+async function openEditor(title: string) {
+  await more().click()
+  await page.getByRole('menuitem', { name: title }).click()
+  const dialog = page.getByRole('dialog', { name: title })
+  await expect.element(dialog.getByRole('button', { name: CANCEL })).toBeVisible()
+  return dialog
+}
+
+it.each([
+  { title: TRIM, save: SAVE_TRIM, frame: PHONE, frameName: 'phone' },
+  { title: SPLIT, save: SAVE_SPLIT, frame: PHONE, frameName: 'phone' },
+  { title: TRIM, save: SAVE_TRIM, frame: WIDE, frameName: 'wide' },
+  { title: SPLIT, save: SAVE_SPLIT, frame: WIDE, frameName: 'wide' },
+])(
+  '$title on a $frameName frame shows Cancel, $title, and Save, and hides the tools and the now-playing bar until Cancel',
+  async ({ title, save, frame }) => {
+    await openOtherRecording(frame)
+    const dialog = await openEditor(title)
+    await expect.element(dialog.getByRole('heading', { name: title })).toBeVisible()
+    await expect.element(dialog.getByRole('button', { name: save })).toBeVisible()
+    await expect
+      .element(page.getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) }))
+      .not.toBeInTheDocument()
+    await expect.element(player()).not.toBeInTheDocument()
+
+    await dialog.getByRole('button', { name: CANCEL }).click()
+    await expect.element(player()).toBeVisible()
+  },
+)
+
+it.each([TRIM, SPLIT])('%s on the phone hides the tab bar until Cancel', async (title) => {
+  await openOtherRecording(PHONE)
+  const tabBar = page.getByRole('navigation', { name: TAB_BAR })
+  await expect.element(tabBar).toBeVisible()
+  const dialog = await openEditor(title)
+  await expect.element(tabBar).not.toBeInTheDocument()
+
+  await dialog.getByRole('button', { name: CANCEL }).click()
+  await expect.element(tabBar).toBeVisible()
+})
+
+it("a press low on the detail's end handle at the recording's end reaches the handle", async () => {
+  const { engine } = await mountPlaying(WIDE)
+  await openTrim(engine)
+  const handle = () =>
+    practice()!.querySelector<HTMLElement>('[data-trim-detail] [data-handle="end"]')!
+  // Trim opens on the start handle; Go to End brings the end, still at the recording's end, in.
+  await trimDialog().getByRole('button', { name: GO_TO_END }).click()
+  await expect.poll(() => handle()?.getBoundingClientRect().width ?? 0).toBeGreaterThan(0)
+  const rect = handle().getBoundingClientRect()
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2)
+  expect(handle().contains(hit)).toBe(true)
+})
+
+it.each([TRIM, SPLIT])('Fit in %s zooms out to the whole recording', async (title) => {
+  await mountPlaying(WIDE)
+  await openPractice()
+  const dialog = await openEditor(title)
+  const zoomOut = dialog.getByRole('button', { name: ZOOM_OUT })
+  await dialog.getByRole('button', { name: ZOOM_IN }).click()
+  await expect.element(zoomOut).toBeEnabled()
+  await dialog.getByRole('button', { name: FIT }).click()
+  await expect.element(zoomOut).toBeDisabled()
+})
+
+it("Trim's transport uses the shared transport", async () => {
+  const { engine } = await mountPlaying(WIDE)
+  await openTrim(engine)
+  const transport = practice()!.querySelector('[data-player-transport]')
+  expect(
+    [...(transport?.querySelectorAll('button') ?? [])].map((button) =>
+      button.getAttribute('aria-label'),
+    ),
+  ).toEqual([GO_TO_START, expect.toBeOneOf([PLAY_SELECTION, PAUSE]), GO_TO_END])
 })
 
 it('tints the kept range from the start handle to the end handle', async () => {
@@ -210,7 +310,7 @@ it('returns focus to More once, so a later overlay on practice leaves focus alon
   await expect.poll(() => trimStart(db)).toBe(5000)
   await expectBackOnMore()
 
-  const other = practice()!.querySelector<HTMLElement>('[data-practice-transport] button')!
+  const other = practice()!.querySelector<HTMLElement>('[data-player-transport] button')!
   other.focus()
   await expect.poll(() => document.activeElement).toBe(other)
   // Mounting and unmounting run in act, so the page has seen the claim come and go by the time

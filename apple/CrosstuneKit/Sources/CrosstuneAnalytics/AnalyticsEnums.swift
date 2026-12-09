@@ -75,7 +75,8 @@ public enum LocationMethod: String, CaseIterable, Sendable {
 /// The arrangement the recording page opened in.
 public enum RecordingPageLayout: String, CaseIterable, Sendable {
     case details
-    case practice
+    /// The Listen tab, sent under its earlier name so reports keep one series.
+    case listen = "practice"
     case wide
 }
 

@@ -1,8 +1,11 @@
 /** Touch tap areas: each reaches `--target` on touch with no visual change. */
 
+/** For a control already placed absolutely: `TAP_AREA` without the `relative` that would move it. */
+export const PLACED_TAP_AREA =
+  "after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] in-data-[density=touch]:after:h-[max(100%,var(--target))] in-data-[density=touch]:after:w-[max(100%,var(--target))]"
+
 /** For a control: an invisible ::after centered on it, at least the target in both directions. */
-export const TAP_AREA =
-  "relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] in-data-[density=touch]:after:h-[max(100%,var(--target))] in-data-[density=touch]:after:w-[max(100%,var(--target))]"
+export const TAP_AREA = `relative ${PLACED_TAP_AREA}`
 
 /**
  * For the input inside a field of the regular height: it fills the field and reaches past its

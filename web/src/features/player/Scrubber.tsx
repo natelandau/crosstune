@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { formatDuration } from '../../text/format'
 import { PROGRESS } from './transportCopy'
 import { clamp } from '../../math'
-import { usePlayhead, type Moving } from './playheadClock'
+import type { Moving } from '../../ui/moving'
+import { usePlayhead } from './playheadClock'
 import { TAP_HEIGHT } from '../../ui/tapArea'
 
 const KEY_STEP_MS = 5000

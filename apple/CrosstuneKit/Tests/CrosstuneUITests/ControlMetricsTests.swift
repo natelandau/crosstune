@@ -52,7 +52,7 @@ struct ControlMetricsTests {
             ]),
         TokenCheck(
             file: "Transport.swift",
-            tokens: [".pressScale(", ".symbolEffect(", "disabledCapsuleRing"]),
+            tokens: [".pressScale(", ".symbolEffect("]),
         TokenCheck(
             file: "Chip.swift",
             tokens: [

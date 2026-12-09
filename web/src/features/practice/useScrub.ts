@@ -6,6 +6,8 @@ import { useLatest } from '../../ui/useLatest'
 import { MOMENTUM_TAU_MS, momentumScrollMs, scrubMs, unstretchedMs } from './practiceZoom'
 import { clamp } from '../../math'
 import { SPRING } from '../../theme/motion'
+import { tap } from '../../platform/haptics'
+import { LONG_PRESS_MS } from '../../ui/RowSwipe'
 
 type Handler = (event: PointerEvent<HTMLElement>) => void
 
@@ -36,6 +38,10 @@ interface Press {
   touch: boolean
   pinch: number
   samples: { t: number; x: number }[]
+  /** Runs out at the long-press time, unless the press becomes a drag first. */
+  holdTimer: ReturnType<typeof setTimeout> | null
+  /** A touch held still until `onLongPress` took it, which then lifts as nothing at all. */
+  held: boolean
 }
 
 /** Starts a press with the primary button or a touch, holding the pointer; false for any other
@@ -54,7 +60,9 @@ export function capturePress(event: PointerEvent<HTMLElement>): boolean {
  * the recording. `onShow` gets null once it lets go.
  * Once still, the engine seeks there once and plays on if it was playing. A press released
  * without moving is a tap, reported with its x from the element's left edge and the element
- * it began on.
+ * it began on. A touch held still for the long-press time is offered to `onLongPress` while
+ * still down, with the same x and the point it was pressed at; when that takes it, the press
+ * plays the tap haptic, moves nothing, and lifts as nothing. One it declines goes on as before.
  */
 export function useScrub({
   engine,
@@ -64,6 +72,7 @@ export function useScrub({
   pinches,
   onShow,
   onTap,
+  onLongPress,
 }: {
   engine: ScrubEngine
   /** Where the playhead is drawn now (trimmed timeline), where a drag picks the audio up. */
@@ -74,6 +83,8 @@ export function useScrub({
   /** Counts pinches; a press that gave way to one seeks nothing. */
   pinches?: RefObject<number>
   onTap?: (x: number, target: EventTarget | null) => void
+  /** A held touch, while still down; true when it acted, which spends the press. */
+  onLongPress?: (x: number, at: { x: number; y: number }) => boolean
 }): {
   handlers: PointerHandlers
   /**
@@ -93,6 +104,7 @@ export function useScrub({
     pinches,
     onShow,
     onTap,
+    onLongPress,
     reduceMotion,
   })
   const shownRef = useRef<number | null>(null)
@@ -167,6 +179,11 @@ export function useScrub({
       return dt > 0 ? ((last.x - first.x) / dt) * 1000 : 0
     }
 
+    const endHold = (pressed: Press) => {
+      if (pressed.holdTimer !== null) clearTimeout(pressed.holdTimer)
+      pressed.holdTimer = null
+    }
+
     const localX = (event: PointerEvent<HTMLElement>) =>
       event.clientX - event.currentTarget.getBoundingClientRect().left
 
@@ -180,7 +197,7 @@ export function useScrub({
         const caughtMs = caught ? shownRef.current : null
         const { pxPerS, lengthMs } = latestRef.current
         const fromMs = caughtMs === null ? position() : unstretchedMs(caughtMs, pxPerS, lengthMs)
-        press.current = {
+        const pressed: Press = {
           pointerId: event.pointerId,
           startX: event.clientX,
           fromMs,
@@ -190,11 +207,25 @@ export function useScrub({
           touch: event.pointerType === 'touch',
           pinch: pinches?.current ?? 0,
           samples: [{ t: performance.now(), x: event.clientX }],
+          holdTimer: null,
+          held: false,
         }
+        // A mouse opens the same menu with a right-click instead.
+        if (latestRef.current.onLongPress && !caught && event.pointerType !== 'mouse') {
+          const x = localX(event)
+          const at = { x: event.clientX, y: event.clientY }
+          pressed.holdTimer = setTimeout(() => {
+            pressed.holdTimer = null
+            if (press.current !== pressed || !latestRef.current.onLongPress?.(x, at)) return
+            pressed.held = true
+            tap()
+          }, LONG_PRESS_MS)
+        }
+        press.current = pressed
       },
       onPointerMove: (event) => {
         const pressed = press.current
-        if (!pressed || pressed.pointerId !== event.pointerId) return
+        if (!pressed || pressed.pointerId !== event.pointerId || pressed.held) return
         const { pxPerS, lengthMs, pinches } = latestRef.current
         // The pinch owns the view now; this finger goes back to where the press began.
         if ((pinches?.current ?? 0) !== pressed.pinch) {
@@ -203,6 +234,7 @@ export function useScrub({
         }
         const dx = dragTravel(pressed, event.clientX)
         if (dx === null) return
+        endHold(pressed)
         // A tap leaves playback alone; only a drag holds it, from where the playhead now is.
         if (!held.current) {
           const { engine, position } = latestRef.current
@@ -223,6 +255,7 @@ export function useScrub({
         const pressed = press.current
         if (!pressed || pressed.pointerId !== event.pointerId) return
         press.current = null
+        endHold(pressed)
         const { pxPerS, lengthMs, pinches, onTap } = latestRef.current
         if ((pinches?.current ?? 0) !== pressed.pinch) {
           settle(null)
@@ -234,7 +267,7 @@ export function useScrub({
             return
           }
           settle(null)
-          onTap?.(localX(event), pressed.target)
+          if (!pressed.held) onTap?.(localX(event), pressed.target)
           return
         }
         const atMs = shownRef.current ?? pressed.fromMs
@@ -254,6 +287,7 @@ export function useScrub({
         const pressed = press.current
         if (!pressed || pressed.pointerId !== event.pointerId) return
         press.current = null
+        endHold(pressed)
         settle(pressed.moved ? shownRef.current : null)
       },
       // After a pointerup the press is already gone, so only a capture taken away mid-drag lands.

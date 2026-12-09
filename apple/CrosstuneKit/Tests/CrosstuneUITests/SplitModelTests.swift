@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
@@ -177,15 +178,39 @@ private final class SplitHolds {
         #expect(split.state.lineMs == 45_000)
     }
 
-    @Test func theOverviewBarsAreBuiltOncePerWidthAndPeaks() throws {
+    @Test func theWaveformLevelsAreBuiltOncePerWidthAndPeaks() throws {
         let peaks = ShownPeaks(
             row(sourceDurationMs: 4000), peaks: Peaks(pointsPerSecond: 1, values: [10, 200, 40, 90]), peaksRev: nil)
-        let bars = OverviewBars()
-        let two = bars.levels(peaks, count: 2)
-        #expect(two.count == 2)
-        #expect(bars.levels(peaks, count: 2) == two)
-        #expect(bars.levels(peaks, count: 4).count == 4)
-        #expect(bars.levels(nil, count: 4).isEmpty)
+        let step = WaveformView.barStep
+        let cache = WaveformLevelCache()
+        let two = cache.levels(peaks, width: 2 * step)
+        #expect(two?.count == 2)
+        #expect(cache.levels(peaks, width: 2 * step) == two)
+        #expect(cache.levels(peaks, width: 4 * step)?.count == 4)
+        #expect(cache.levels(nil, width: 4 * step) == nil)
+    }
+
+    /// A zoomed waveform builds the bars around its view, not the whole recording, so a pinch
+    /// costs the same however long the recording is.
+    @Test func theDetailLevelsCoverTheViewAndNotTheWholeRecording() throws {
+        // An hour at 10 points a second.
+        let values = (0..<36_000).map { UInt8(1 + $0 % 200) }
+        let peaks = ShownPeaks(
+            row(sourceDurationMs: 3_600_000), peaks: Peaks(pointsPerSecond: 10, values: values), peaksRev: nil)
+        let cache = WaveformLevelCache()
+        let width: CGFloat = 300
+        let pointsPerSecond: Double = 100
+        let startMs: Double = 1_800_000
+        let detail = cache.detail(peaks, startMs: startMs, pointsPerSecond: pointsPerSecond, width: width)
+        let firstBar = detail.firstBar
+        let levels = try #require(detail.levels)
+        let step = Double(WaveformView.barStep)
+        let firstInView = Int(startMs / 1000 * pointsPerSecond / step)
+        let lastInView = Int((startMs / 1000 * pointsPerSecond + Double(width)) / step)
+        #expect(firstBar <= firstInView)
+        #expect(firstBar + levels.count > lastInView)
+        let wholeRecording = 3_600_000 / WaveformView.detailBarMs(pointsPerSecond: pointsPerSecond)
+        #expect(Double(levels.count) < wholeRecording / 100)
     }
 
     // MARK: The line and the cuts

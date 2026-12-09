@@ -100,14 +100,6 @@ extension Palette {
         mixHex(hex(.tunerBackground, scheme), toward: hex(.tunerInTuneBackground, scheme), share: green)
     }
 
-    /// The welcome tuner illustration's background, which keeps its own lighter tuner
-    /// background in light mode, as the web's illustration does.
-    package static func illustrationTunerBackgroundHex(_ scheme: ColorScheme, green: Double) -> String {
-        let base = scheme == .dark ? Primitive.slate900 : Primitive.slate800
-        let inTune = mixHex(base, toward: hex(.tunerInTune, scheme), share: 0.14)
-        return mixHex(base, toward: inTune, share: green)
-    }
-
     /// How far a tuner bar's note is from in tune: far off, close outside the target zone, or
     /// inside it, `inTune` of the way from the zone's edge (0) to in tune (1).
     package enum TunerBarStep: Equatable, Sendable {

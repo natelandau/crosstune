@@ -92,14 +92,14 @@ private let noLoopWrites = LoopWriter(
         #expect(player.item?.id == "a")
     }
 
-    @Test func compactOpensOnPracticeAndListsItFirst() {
+    @Test func compactListsListenFirst() throws {
         #expect(
             RecordingPageArrangement.layout(
                 width: 390, allowsWide: false, tab: .details, recordingPlays: true) == .details)
-        #expect(
-            RecordingPageArrangement.layout(
-                width: 390, allowsWide: false, tab: .practice, recordingPlays: true) == .practice)
-        #expect(RecordingPageTab.allCases == [.practice, .details])
+        #expect(RecordingPageTab.allCases == [.listen, .details])
+        try expectMatchesWeb(
+            "web/src/features/recording/recordingPageCopy.ts",
+            [("LISTEN", RecordingPageTab.listen.label), ("DETAILS", RecordingPageTab.details.label)])
     }
 
     @Test func regularWidthShowsTheAttributesColumnAndNoTabs() {
@@ -116,26 +116,12 @@ private let noLoopWrites = LoopWriter(
         let fold = PageStyle.attributesColumnWidth + PageStyle.attributesColumnGap + RecordingScreen.minimumWidth
         #expect(RecordingPageArrangement.foldWidth == fold)
         #expect(
-            RecordingPageArrangement.layout(width: fold, allowsWide: true, tab: .practice, recordingPlays: true)
+            RecordingPageArrangement.layout(width: fold, allowsWide: true, tab: .listen, recordingPlays: true)
                 == .wide)
         let folded = RecordingPageArrangement.layout(
-            width: fold - 1, allowsWide: true, tab: .practice, recordingPlays: true)
-        #expect(folded == .practice)
+            width: fold - 1, allowsWide: true, tab: .listen, recordingPlays: true)
+        #expect(folded == .listen)
         #expect(RecordingPageArrangement.showsTabs(folded))
-    }
-
-    /// The practice layout wraps the page once whichever tab shows, so a switch between Details
-    /// and Practice keeps the page's identity, and VoiceOver's focus stays on the tab control.
-    @Test func thePracticeSurfaceKeepsThePageIdentity() throws {
-        let text = SourceScan.iOSCompiled(
-            SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: "RecordingPage/RecordingPage.swift"))))
-        // The layout is the file's last type, so it runs to the end of the text.
-        let start = try #require(text.range(of: "struct PracticePageFill"))
-        let surface = String(text[start.upperBound...])
-        let uses = surface.matches(of: /\bcontent\b/).count
-        // The parameter, then the one use.
-        #expect(uses == 2)
     }
 
     /// The practice layout follows where practice sits, never the appearance, so a switch of
@@ -193,6 +179,55 @@ private let noLoopWrites = LoopWriter(
 
     private func editingPage(_ id: String) -> RecordingPageModel {
         RecordingPageModel(recordingID: id, parent: RecordingPageParent(showsClose: false) {}, analytics: .noop)
+    }
+
+    /// A change of width hands the page, its practice, and its trim editor to the new shell's
+    /// views. The practice views going and coming back keep the selection and playhead of a
+    /// recording the player does not hold, loop editing, the open tool, and unsaved trim edits.
+    @Test func aCarriedPageKeepsItsPracticeAndItsTrim() throws {
+        let root = TemporaryRoot()
+        let commands = CrosstuneCommands.Commands(store: try root.open())
+        let recording = pageRecording("b")
+        let row = RecordingLoop(
+            id: "l1", createdAt: noon, updatedAt: noon, recordingID: "b", label: nil, startMs: 10_000,
+            endMs: 20_000, color: 0)
+        let rows = ScreenRows(
+            recording: recording, file: nil, tuneID: nil, tuneTitle: nil, partStructure: nil, shownPlace: nil,
+            loops: [row])
+        let page = editingPage("b")
+        let practice = PracticeModel(
+            player: player, recording: recording, file: nil, writer: noLoopWrites, page: page.screen)
+        page.practice = practice
+        practice.followLoops(rows.loops)
+        practice.toggleLoopEditing()
+        practice.select("l1")
+        practice.seek(toMs: 12_000)
+        practice.openTool = .pitch
+        let compactViews = UUID()
+        practice.showPanel(in: compactViews)
+        let unlimited = PlayingRecordings.from([recording], limit: nil)
+        page.openTrim(rows, disabledReason: nil, playing: unlimited, commands: commands, player: player)
+        page.trim?.nudge(.start, by: 500)
+        let place = ShellPlace()
+        place.isCompact = true
+        place.pageShown(page)
+
+        place.widened()
+        practice.leave(from: compactViews)
+        let carried = try #require(place.takeCarriedPage(of: "b"))
+        let regularViews = UUID()
+        carried.practice?.showPanel(in: regularViews)
+
+        #expect(carried === page)
+        #expect(carried.practice === practice)
+        #expect(practice.ownSelectedID == "l1")
+        #expect(practice.ownPositionMs == 12_000)
+        #expect(practice.isEditingLoops)
+        #expect(practice.openTool == .pitch)
+        #expect(practice.shownIn == regularViews)
+        #expect(carried.route == .trim)
+        #expect(carried.trim?.isChanged == true)
+        #expect(carried.trim?.hasLeft == false)
     }
 
     @Test(arguments: [(limit: Int?.none, opens: true), (limit: 5, opens: false)])
@@ -285,10 +320,10 @@ private let noLoopWrites = LoopWriter(
         #expect(context.action == .exportRecording(id: "r1"))
     }
 
-    @Test func aLapsedAccountsPageDisablesPlayAndPractice() {
-        // A remembered Practice opens on Details while it cannot be used.
+    @Test func aLapsedAccountsPageDisablesPlayAndListen() {
+        // Listen opens on Details while it cannot be used.
         #expect(
-            RecordingPageArrangement.layout(width: 390, allowsWide: false, tab: .practice, recordingPlays: false)
+            RecordingPageArrangement.layout(width: 390, allowsWide: false, tab: .listen, recordingPlays: false)
                 == .details)
     }
 
@@ -304,11 +339,11 @@ private let noLoopWrites = LoopWriter(
         #expect(place.unreportedOpen == nil)
     }
 
-    @Test func expandWhileARecordingPlaysOpensItsPracticeTab() async throws {
+    @Test func expandWhileARecordingPlaysOpensItsListenTab() async throws {
         try await playA()
         let place = ShellPlace()
         player.openLoaded(recordingPage: .shell(place, player: player), tune: nil, source: .player)
-        #expect(place.takeUnreportedOpen(of: "a")?.tab == .practice)
+        #expect(place.takeUnreportedOpen(of: "a")?.tab == .listen)
     }
 
     @Test func aTabSwitchOrAFoldKeepsThePracticeVisit() async throws {
@@ -322,7 +357,7 @@ private let noLoopWrites = LoopWriter(
         page.shown(on: fixture.player, window: nil, practice: practice)
         #expect(fixture.player.activity.screenRecordingID == "r1")
 
-        // Practice showing and hiding, as Details and Practice switch or the page folds.
+        // The player showing and hiding, as Listen and Details switch or the page folds.
         practice.showPanel()
         practice.leave()
         practice.showPanel()
@@ -355,7 +390,7 @@ private let noLoopWrites = LoopWriter(
     @Test func theIsolatePanelOnAnUnloadedRecordingLeavesTheLoadedOneAlone() async throws {
         try await playA()
         let model = PracticeModel(
-            player: player, recording: pageRecording("b"), file: nil, writer: noLoopWrites, mode: .isolate)
+            player: player, recording: pageRecording("b"), file: nil, writer: noLoopWrites, openTool: .isolate)
         model.showPanel()
         #expect(audio.calls.contains("setIsolateOutlineWanted(true)") == false)
 
@@ -365,18 +400,18 @@ private let noLoopWrites = LoopWriter(
         #expect(audio.calls.last { $0.hasPrefix("setIsolateOutlineWanted") } == "setIsolateOutlineWanted(true)")
     }
 
-    @Test func aModeChangeWhilePracticeIsHiddenOpensNoPanel() async throws {
+    @Test func aToolOpenedWhileThePlayerIsHiddenOpensNoPanel() async throws {
         try await playA()
         let model = PracticeModel(player: player, recording: pageRecording("a"), file: nil, writer: noLoopWrites)
-        model.mode = .isolate
+        model.openTool = .isolate
         #expect(audio.calls.contains("setIsolateOutlineWanted(true)") == false)
 
         model.showPanel()
         #expect(audio.calls.last { $0.hasPrefix("setIsolateOutlineWanted") } == "setIsolateOutlineWanted(true)")
         model.leave()
         #expect(audio.calls.last { $0.hasPrefix("setIsolateOutlineWanted") } == "setIsolateOutlineWanted(false)")
-        model.mode = .speed
-        model.mode = .isolate
+        model.openTool = .speed
+        model.openTool = .isolate
         #expect(audio.calls.last { $0.hasPrefix("setIsolateOutlineWanted") } == "setIsolateOutlineWanted(false)")
     }
 
@@ -580,6 +615,54 @@ private let noLoopWrites = LoopWriter(
         await settle(player)
         #expect(player.item?.id == "b")
         #expect(PlayerBar.isShown(player, nil, in: window) == false)
+    }
+
+    /// Trim and Split take the whole window: its dock, player bar, and iPad bottom bar give way
+    /// while one shows, and come back once it closes, with playback carrying on throughout.
+    @Test(arguments: PushOrder.allCases)
+    func anEditModeHidesItsWindowsBarsUntilItCloses(_ order: PushOrder) async throws {
+        try await playA()
+        let page = shownPage("a")
+        #expect(PadBottomBar.isShown(showsRecord: true, player, nil, in: window))
+
+        pushEditor(over: page, on: player, order)
+        await settle(player)
+        #expect(player.editsRecording(in: window))
+        #expect(PadBottomBar.isShown(showsRecord: true, player, nil, in: window) == false)
+        #expect(PadBottomBar.isShown(showsRecord: true, player, nil, in: otherWindow))
+        #expect(audio.isPlaying)
+
+        // Cancel and Save both pop the editor back to the page.
+        page.shown(on: player, window: window)
+        page.hidden(.editor)
+        await settle(player)
+        #expect(player.editsRecording(in: window) == false)
+        #expect(PadBottomBar.isShown(showsRecord: true, player, nil, in: window))
+        #expect(player.item?.id == "a")
+        #expect(audio.isPlaying)
+    }
+
+    /// A page that goes with its editor still on screen gives the window its bars back.
+    @Test func aPageGoneWithItsEditorShownGivesTheBarsBack() async throws {
+        try await playA()
+        var page: RecordingPageModel? = shownPage("a")
+        pushEditor(over: try #require(page), on: player, .editorShownFirst)
+        #expect(player.editsRecording(in: window))
+
+        page = nil
+        await settle(player)
+        #expect(player.editsRecording(in: window) == false)
+        #expect(PadBottomBar.isShown(showsRecord: true, player, nil, in: window))
+    }
+
+    /// An edit mode keeps the dock away even once something else loads, as from another window.
+    @Test func anEditModeKeepsTheDockAwayFromALoadElsewhere() async throws {
+        let page = shownPage("a")
+        pushEditor(over: page, on: player, .editorShownFirst)
+        player.play(.recording(pageRecording("b"), tuneTitle: nil))
+        try await eventually { player.item?.id == "b" && player.recordingAudio == .loaded }
+        #expect(PlayerBar.isShown(player, nil, in: window) == false)
+        #expect(PlayerBar.isShown(player, nil, in: otherWindow))
     }
 
     // MARK: The practice visit across the page and its editor

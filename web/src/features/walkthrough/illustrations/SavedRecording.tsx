@@ -1,54 +1,24 @@
-import { useRef } from 'react'
 import { formatDuration } from '../../../text/format'
-import { useElementSize } from '../../../ui/useElementSize'
-import { GAIN } from '../../capture/waveformBars'
+import { Waveform } from '../../../ui/player/Waveform'
 import { PLAYERS_LABEL } from '../../recordings/recordingsCopy'
 import { NEW_SAMPLE_RECORDING } from '../sampleRecording'
 import { LinkedTuneRow } from './LinkedTuneRow'
 import { SamplePlayerChip } from './SamplePlayerChip'
 import { SampleRise } from './SampleRise'
-import { SampleTransportDisc } from './SampleTransportDisc'
+import { Ring, TransportMark } from '../../../ui/rowGlyphs'
 import { SavedRecordingMap } from './SavedRecordingMap'
-import { spreadBars } from './spreadBars'
+import { SAMPLE_LOUDEST, samplePeaks } from './samplePeaks'
 import { CARD_PANEL, CONTROL_PANEL } from './tuneCardLayout'
 
-const SAVED_WAVEFORM = { height: 18, maxBarWidth: 2 }
+const SAVED_PEAKS = samplePeaks(NEW_SAMPLE_RECORDING.levels, NEW_SAMPLE_RECORDING.lengthMs)
 
-/** The saved row's small waveform: every level once, spread across the row in the unplayed color. */
-function SampleSavedWaveform() {
-  const ref = useRef<HTMLDivElement>(null)
-  const { width } = useElementSize(ref)
-  const { height, maxBarWidth } = SAVED_WAVEFORM
-  const { barWidth, bars } = spreadBars({
-    levels: NEW_SAMPLE_RECORDING.levels,
-    width,
-    height,
-    maxBarWidth,
-    gain: GAIN,
-  })
-  return (
-    <div ref={ref} className="h-[18px] w-full">
-      <svg width={width} height={height} className="fill-text-tertiary block">
-        {bars.map((bar, index) => (
-          <rect
-            key={index}
-            x={bar.x}
-            y={bar.y}
-            width={barWidth}
-            height={bar.height}
-            rx={barWidth / 2}
-          />
-        ))}
-      </svg>
-    </div>
-  )
-}
-
-/** The saved recording's row: a play disc, its title and length, and its waveform. */
+/** The saved recording's row: a play mark in a ring, its title and length, and its waveform. */
 function RecordingRow() {
   return (
     <div className={`${CONTROL_PANEL} flex items-center gap-2.5`}>
-      <SampleTransportDisc shape="play" />
+      <Ring className="text-primary">
+        <TransportMark shape="play" className="size-2.5" />
+      </Ring>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-baseline gap-2">
           <span className="t-secondary text-primary min-w-0 flex-1 truncate font-semibold">
@@ -58,7 +28,16 @@ function RecordingRow() {
             {formatDuration(NEW_SAMPLE_RECORDING.lengthMs)}
           </span>
         </span>
-        <SampleSavedWaveform />
+        {/* Nothing played yet, so every bar takes the unplayed color. */}
+        <Waveform
+          size="strip"
+          peaks={SAVED_PEAKS}
+          loudest={SAMPLE_LOUDEST}
+          lengthMs={NEW_SAMPLE_RECORDING.lengthMs}
+          positionMs={0}
+          heightClass="h-[18px]"
+          decorative
+        />
       </span>
     </div>
   )

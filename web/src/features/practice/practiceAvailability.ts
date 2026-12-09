@@ -61,11 +61,11 @@ export function splitDisabledReason(
   return undefined
 }
 
-/** Why the waveform, transport, and modes cannot be used: the reason practice shows, or null
+/** Why the waveform, transport, and tools cannot be used: the reason practice shows, or null
  * where the Plan sheet covers practice and says why itself. */
 export type PracticeBlock = string | null
 
-/** Why the waveform, transport, and modes cannot be used right now, or undefined when they can.
+/** Why the waveform, transport, and tools cannot be used right now, or undefined when they can.
  * `plays` is false for a recording the plan does not play. */
 export function practiceBlock(
   recording: Pick<LocalRecording, 'id'>,

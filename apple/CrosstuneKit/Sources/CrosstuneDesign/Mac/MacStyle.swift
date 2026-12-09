@@ -58,15 +58,16 @@
         public static let sectionGap: CGFloat = 28
         public static let headingGap: CGFloat = 8
         public static let dockHeight: CGFloat = 48
-        /// The inline transport's play disc, which fits the dock's glyph slot.
-        public static let dockPlayDiameter: CGFloat = 28
+        /// The frame of the inline transport's play glyph, which fits the dock's glyph slot.
+        public static let dockPlayFrame: CGFloat = 28
         /// The dock's inset from the column's edges and around what grows above its bar.
         public static let dockInset: CGFloat = 16
         public static let undoBannerHeight: CGFloat = 36
-        /// The practice stage's corners: the card holding the overview, waveform, and readout.
-        public static let stageRadius: CGFloat = 12
-        /// The feature transport's play disc.
-        public static let transportDiameter: CGFloat = 44
+        /// The frame of the feature transport's play glyph.
+        public static let transportPlayFrame: CGFloat = 48
+        /// The width of each player tool button, so the tool row keeps one spacing and sits
+        /// centered under the transport as one group rather than spreading across the pane.
+        public static let toolButtonWidth: CGFloat = 72
         public static let recordPanelWidth: CGFloat = 360
         public static let stopDiameter: CGFloat = 72
         /// The inset around a sheet's content, as Mac sheets lay out.

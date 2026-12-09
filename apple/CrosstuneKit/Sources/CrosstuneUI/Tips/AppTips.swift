@@ -139,7 +139,7 @@ struct LinkOptionsTip: AppTip {
     var rules: [Rule] { [AppTips.aloneOnScreen(Self.name)] }
 }
 
-/// A recording first plays with its Loops panel open: New loop makes a loop.
+/// A recording first plays in loop editing: New Loop makes a loop.
 struct LoopsTip: AppTip {
     static let name = AppTipName.loops
     static let title = "Make a loop"

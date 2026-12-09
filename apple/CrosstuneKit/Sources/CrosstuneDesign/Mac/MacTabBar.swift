@@ -4,23 +4,18 @@
     /// Mac tabs: each tab's glyph beside its label at natural width from the leading edge, with
     /// no track. The current tab draws in the accent, its label semibold, on a tint pill that
     /// slides to a new choice. One keyboard stop whose Left and Right arrows switch tabs;
-    /// VoiceOver reads a tab bar, each tab with its value.
+    /// VoiceOver reads a tab bar.
     package struct MacTabBar<Value: Hashable>: View {
         package struct Tab {
             package let value: Value
             package let title: String
             package let systemImage: String
-            package let valueText: String?
 
-            package init(value: Value, title: String, systemImage: String, valueText: String?) {
+            package init(value: Value, title: String, systemImage: String) {
                 self.value = value
                 self.title = title
                 self.systemImage = systemImage
-                self.valueText = valueText
             }
-
-            /// The tab's spoken name: its title, then its value when it has one.
-            var spokenName: String { MacSegmentTrack<Value>.spokenName(title, badge: valueText) }
         }
 
         @Binding private var selection: Value
@@ -80,7 +75,7 @@
                         .font(MacStyle.body)
                         .accessibilityHidden(true)
                     MacSteadyWidthLabel(isSemibold: isCurrent) { weight in
-                        label.fontWeight(weight)
+                        Text(tab.title).font(MacStyle.body).fontWeight(weight).contentMask()
                     }
                 }
                 .foregroundStyle(isCurrent ? Palette.accent : Palette.textSecondary)
@@ -89,19 +84,8 @@
             // The bar is the one focus stop; a tab never takes focus on its own.
             .focusable(false)
             .macFocusRing(showsRing, cornerRadius: MacControl.radius)
-            .accessibilityLabel(tab.spokenName)
+            .accessibilityLabel(tab.title)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
-        }
-
-        /// The title, then the value in tabular digits when the tab has one.
-        private var label: some View {
-            var line = AttributedString(tab.title)
-            if let valueText = tab.valueText {
-                var value = AttributedString(" " + valueText)
-                value.font = MacStyle.body.monospacedDigit()
-                line += value
-            }
-            return Text(line).font(MacStyle.body).contentMask()
         }
     }
 

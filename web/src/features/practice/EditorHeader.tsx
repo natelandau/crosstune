@@ -6,8 +6,25 @@ import { useOnTop } from '../../ui/overlayClaim'
 import { useEscapeCapture } from '../../ui/useEscapeCapture'
 import { useLatest } from '../../ui/useLatest'
 import type { TrackWork } from '../../ui/useWorking'
+import type { RecordingView } from '../recordings/useRecordings'
+import type { ShownPeaks } from '../../ui/player/peaks'
 
-/** The controls under an editor's strips, capped so they stay in reach on a wide window. */
+/** What Trim and Split take from the recording page that opens them in place of practice. */
+export interface RecordingEditorProps {
+  view: RecordingView
+  /** The peaks for the recording's current trim range. */
+  shown: ShownPeaks | null
+  /** True while nothing sits over the editor. */
+  isTop: () => boolean
+  /** Takes the editor's Escape, for a device back to step out the same way. */
+  stepOutRef?: RefObject<(() => void) | null>
+  /** Saved, or cancelled. */
+  onDone: () => void
+  /** The row's trim changed while the editor was open, so its marks no longer line up. */
+  onTrimmedElsewhere: () => void
+}
+
+/** The controls under a player's or an editor's waveforms, capped to stay in reach on a wide window. */
 export const CONTROLS_CAPPED = 'mx-auto w-full max-w-xl'
 
 /**

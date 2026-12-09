@@ -16,6 +16,7 @@ private final class OwnerCheck {
         self.answer = answer
     }
 
+    // periphery:ignore:parameters reason - required by the protocol
     func confirm(reason: String) async -> Bool {
         asked += 1
         return answer

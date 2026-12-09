@@ -61,7 +61,6 @@ final class WaveformFeeds {
 /// Motion stay in place and change height. It holds still while `paused`.
 struct LiveWaveform: View {
     static let height: CGFloat = 128
-    static let barStyle = AnyShapeStyle(Palette.record)
 
     /// Read here rather than by the sheet, so each new buffer of levels redraws only the bars.
     let recorder: Recorder
@@ -69,21 +68,33 @@ struct LiveWaveform: View {
     let paused: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let feed = reduceMotion ? feeds.fixed : feeds.scrolling
         let levels = recorder.levels
         let levelCount = recorder.levelCount
         TimelineView(.animation(paused: paused)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
-            Canvas { context, size in
-                feed.receive(levels, total: levelCount)
-                feed.advance(to: time, capacity: WaveformBars.count(forWidth: size.width))
-                context.fill(feed.bars.path(width: size.width, height: size.height), with: .style(Self.barStyle))
-            }
+            // Advanced as each frame lays out; before the width is known no bar has a slot.
+            let _ = feed.receive(levels, total: levelCount)
+            let _ =
+                width > 0
+                ? feed.advance(
+                    to: timeline.date.timeIntervalSinceReferenceDate, capacity: WaveformBars.count(forWidth: width))
+                : ()
+            WaveformView(
+                size: .live(levels: feed.bars.levels, scrolls: feed.bars.mode == .scrolling), levels: nil,
+                position: .zero, duration: .zero,
+                played: Palette.record, unplayed: Palette.record
+            )
         }
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
         .accessibilityHidden(true)
     }
 }

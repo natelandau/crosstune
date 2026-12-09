@@ -8,7 +8,6 @@ public struct UndoBannerItem: Identifiable {
     /// What the banner's button does.
     enum Action {
         case undo(() -> Void)
-        case named(String, () -> Void)
         /// A full-width filled button under the message, for a notice whose button is the next step.
         case filled(String, () -> Void)
     }
@@ -25,7 +24,7 @@ public struct UndoBannerItem: Identifiable {
     /// The button of a notice, nil on an undo or a notice with no button.
     public var noticeAction: (() -> Void)? {
         switch action {
-        case .named(_, let action), .filled(_, let action): action
+        case .filled(_, let action): action
         case .undo, nil: nil
         }
     }
@@ -44,11 +43,6 @@ public struct UndoBannerItem: Identifiable {
     /// A notice with no Undo.
     public init(message: String) {
         self.init(id: UUID(), message: message, action: nil)
-    }
-
-    /// A notice with a button titled `actionTitle`. Its message shows in full, however long.
-    public init(message: String, actionTitle: String, action: @escaping () -> Void) {
-        self.init(id: UUID(), message: message, action: .named(actionTitle, action))
     }
 
     /// A notice with a full-width filled button titled `actionTitle` under its message, which
@@ -100,7 +94,6 @@ public struct UndoBanner: View {
         self.onPress = onPress
         switch item.action {
         case .undo: (buttonTitle, lineLimit, fillsButton) = (Self.undo, 2, false)
-        case .named(let title, _): (buttonTitle, lineLimit, fillsButton) = (title, nil, false)
         case .filled(let title, _): (buttonTitle, lineLimit, fillsButton) = (title, nil, true)
         case nil: (buttonTitle, lineLimit, fillsButton) = (nil, 2, false)
         }

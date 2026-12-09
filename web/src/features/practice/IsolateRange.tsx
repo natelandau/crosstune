@@ -1,8 +1,8 @@
-import { useEffect, useId, useSyncExternalStore } from 'react'
+import { useId } from 'react'
 import { clamp } from '../../math'
 import { RangeHandles, type RangeGrab } from '../../ui/RangeHandles'
 import type { OutlineSource } from './isolateOutlineFeed'
-import { useBarCanvas } from './useBarCanvas'
+import { LevelOutline } from '../../ui/player/LevelOutline'
 
 type Scale = 'linear' | 'log'
 type Edge = 'start' | 'end'
@@ -156,7 +156,7 @@ export function IsolateRange({
           place={place}
           onChange={(from, to) => onChange(valueAt(from), valueAt(to))}
         >
-          <Outline source={outline} />
+          <LevelOutline source={outline} />
         </RangeHandles>
       </div>
     </div>
@@ -165,37 +165,3 @@ export function IsolateRange({
 
 /** The loop color an isolated range draws in, orange, so it reads as a range over the outline. */
 const ISOLATE_COLOR = 1
-
-const noSubscribe = () => () => {}
-const noOutline = () => null
-
-/** The level in each bin, mirrored about the middle, behind the range. */
-function Outline({ source }: { source: OutlineSource | null }) {
-  const outline = useSyncExternalStore(source?.subscribe ?? noSubscribe, source?.get ?? noOutline)
-  const { canvasRef, begin } = useBarCanvas()
-  useEffect(() => {
-    const draw = begin()
-    if (!draw || !outline || outline.length === 0) return
-    const { context, width, height, played } = draw
-    const middle = height / 2
-    const x = (index: number) => ((index + 0.5) / outline.length) * width
-    context.fillStyle = played
-    context.beginPath()
-    context.moveTo(0, middle)
-    outline.forEach((level, index) => context.lineTo(x(index), middle - (level * height) / 2))
-    context.lineTo(width, middle)
-    for (let index = outline.length - 1; index >= 0; index--) {
-      context.lineTo(x(index), middle + (outline[index]! * height) / 2)
-    }
-    context.closePath()
-    context.fill()
-  }, [begin, outline])
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      data-outline={outline ? '' : undefined}
-      className="ph-no-capture text-field pointer-events-none absolute inset-0 block size-full"
-    />
-  )
-}

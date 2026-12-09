@@ -6,6 +6,7 @@ import { useFrame } from '../platform/frame'
 import { usePane, usePinnedBarClearance } from './pane'
 import { InBar } from '../ui/inBar'
 import { TAP_AREA } from '../ui/tapArea'
+import { watchLayout } from '../ui/useElementSize'
 
 /**
  * The bar over one pane: a leading control, the pane's title small once its column title has
@@ -34,32 +35,32 @@ export function PaneBar({
   const trailingRef = useRef<HTMLDivElement>(null)
   const fullRef = useRef<HTMLSpanElement>(null)
   const [fits, setFits] = useState(true)
+  const [leadingRoom, setLeadingRoom] = useState<number>()
   const compact = compactTitle !== undefined
   usePinnedBarClearance(pane?.bar, !bare)
 
   // The title's track grows only to its own content, so the room it could have is measured
-  // from the bar less both sides at their natural widths.
+  // from the bar less both sides at their natural widths. The leading side may take all the
+  // room the trailing side leaves, so a long back label shrinks instead of widening the pane.
   useLayoutEffect(() => {
     const lead = leadingRef.current
     const trail = trailingRef.current
-    const full = fullRef.current
     const bar = lead?.closest<HTMLElement>('[data-pane-bar], [data-root-row]')
-    if (!compact || !lead || !trail || !full || !bar) return
+    if (!lead || !trail || !bar) return
     const measure = () => {
       const style = getComputedStyle(bar)
-      const room =
+      const sides =
         bar.clientWidth -
         parseFloat(style.paddingInlineStart) -
         parseFloat(style.paddingInlineEnd) -
         2 * parseFloat(style.columnGap) -
-        lead.offsetWidth -
         trail.offsetWidth
-      setFits(full.scrollWidth <= room)
+      setLeadingRoom(Math.max(0, sides))
+      const full = fullRef.current
+      if (full) setFits(full.scrollWidth <= sides - lead.offsetWidth)
     }
     measure()
-    const observer = new ResizeObserver(measure)
-    for (const element of [bar, lead, trail]) observer.observe(element)
-    return () => observer.disconnect()
+    return watchLayout([bar, lead, trail], measure)
   }, [compact, title])
 
   // Without a column title nothing else shows the title, so the bar carries it.
@@ -75,7 +76,11 @@ export function PaneBar({
       className={`grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-2 ${bare ? 'h-11' : 'bg-page sticky top-0 z-10 min-h-11'}`}
     >
       <div className="flex min-w-0 items-center justify-start">
-        <div ref={leadingRef} className="flex items-center">
+        <div
+          ref={leadingRef}
+          className="flex min-w-0 items-center"
+          style={{ maxWidth: leadingRoom }}
+        >
           <InBar value>{leading}</InBar>
         </div>
       </div>
@@ -139,7 +144,7 @@ export function BackLink({
   return (
     <Link
       to={to}
-      className={`t-body text-primary flex min-h-(--size-regular) items-center gap-1 pe-2 ${TAP_AREA}`}
+      className={`t-body text-primary flex min-h-(--size-regular) min-w-0 items-center gap-1 pe-2 ${TAP_AREA}`}
       onClick={(event) => {
         if (event.defaultPrevented || event.button !== 0) return
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -148,7 +153,8 @@ export function BackLink({
       }}
     >
       <ChevronLeft className="size-6 shrink-0" data-motion="back" aria-hidden />
-      {label}
+      {/* Shrinks to an ellipsis before the bar would push anything off screen. */}
+      <span className="truncate">{label}</span>
     </Link>
   )
 }

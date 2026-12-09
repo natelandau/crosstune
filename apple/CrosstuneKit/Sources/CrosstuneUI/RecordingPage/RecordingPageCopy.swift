@@ -4,8 +4,8 @@ import Foundation
 /// attributes column, which also title each row's editor.
 public enum RecordingPageCopy {
     public static let details = "Details"
-    public static let practice = "Practice"
-    /// The Details and Practice control, for VoiceOver.
+    public static let listen = "Listen"
+    /// The Listen and Details control, for VoiceOver.
     public static let tabs = "Recording page"
     /// The attributes' accessible name, as a column or on the Details tab.
     public static let attributesLabel = "Recording details"

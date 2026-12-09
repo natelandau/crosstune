@@ -14,8 +14,6 @@ package struct PlaybackScrubber: View {
     private let onScrub: (Double) -> Void
     private let onScrubEnd: (Double) -> Void
 
-    /// How far an arrow key or a VoiceOver swipe moves the position.
-    nonisolated package static let keyStep: Double = 5
     nonisolated package static let defaultName = "Position"
 
     /// - Parameters:
@@ -53,16 +51,12 @@ package struct PlaybackScrubber: View {
         focusableLayout
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
-            .accessibilityValue(
-                duration > 0
-                    ? "\(ScrubDrag.clockText(position)) of \(ScrubDrag.clockText(duration))"
-                    : ScrubDrag.clockText(position)
-            )
+            .accessibilityValue(ScrubDrag.positionText(position, duration: duration))
             .accessibilityAdjustableAction { direction in
                 guard canStep else { return }
                 switch direction {
-                case .increment: step(Self.keyStep)
-                case .decrement: step(-Self.keyStep)
+                case .increment: step(WaveformView.seekStep)
+                case .decrement: step(-WaveformView.seekStep)
                 @unknown default: break
                 }
             }
@@ -234,7 +228,7 @@ package struct PlaybackScrubber: View {
 
     private func arrow(_ direction: Double) -> KeyPress.Result {
         guard focused, canStep else { return .ignored }
-        step(direction * Self.keyStep)
+        step(direction * WaveformView.seekStep)
         return .handled
     }
 

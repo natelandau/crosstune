@@ -15,6 +15,8 @@ import { RECORDING } from '../text/format'
 import type { Density } from '../platform/density'
 import type { AndroidBackForTest } from './androidBack'
 import { renderApp } from './renderApp'
+import { WAVEFORM_LABEL } from '../features/practice/practiceCopy'
+import { LOOPS_LABEL } from '../ui/player/playerToolCopy'
 
 const RECORDINGS = destination('recordings')
 
@@ -36,7 +38,7 @@ export interface PracticeSeed {
   wrap?: (app: ReactElement) => ReactElement
 }
 
-/** A tune with a minute-long recording this device holds. */
+/** A tune with a recording this device holds, a minute long unless `recording` says otherwise. */
 async function seed(
   db: CrosstuneDb,
   { ready = false, filed = true, recording = {} }: PracticeSeed,
@@ -54,7 +56,8 @@ async function seed(
   await db.recording_files.put(
     recordingFile('r1', {
       blob: new Blob(['x'], { type: 'audio/mp4' }),
-      local_duration_ms: 60_000,
+      // The file holds the whole source, so a longer recording's length reaches the engine.
+      local_duration_ms: row.source_duration_ms ?? 60_000,
     }),
   )
 }
@@ -103,8 +106,24 @@ export function press(key: string, init: KeyboardEventInit = {}) {
   return event
 }
 
-/** Opens the recording's page on Practice from the bar, once its waveform has a scale. */
+/** Opens the recording's page on Listen from the bar, once its scrubber knows the length. */
 export async function openPractice() {
   await openButton().click()
+  await expect
+    .poll(() =>
+      Number(
+        practice()
+          ?.querySelector(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
+          ?.getAttribute('aria-valuemax'),
+      ),
+    )
+    .toBeGreaterThan(0)
+}
+
+/** Opens loop editing from the Loops tool, once its zoomed waveform has a scale. */
+export async function openLoopEditing() {
+  await recordingPage()
+    .getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) })
+    .click()
   await expect.poll(() => waveform()?.dataset.pxPerS).toBeTruthy()
 }

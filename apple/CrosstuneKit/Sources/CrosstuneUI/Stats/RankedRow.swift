@@ -75,10 +75,3 @@ struct RankedRow<Mark: View>: View {
         return (Double(count) / Double(max)).clamped(min: 0, max: 1)
     }
 }
-
-extension RankedRow where Mark == EmptyView {
-    /// A row with no leading mark, for a plain value whose name says it all.
-    init(_ name: String, value: String, amount: Int, top: Int, barColor: Color, label: String? = nil) {
-        self.init(name, value: value, amount: amount, top: top, barColor: barColor, label: label) { EmptyView() }
-    }
-}

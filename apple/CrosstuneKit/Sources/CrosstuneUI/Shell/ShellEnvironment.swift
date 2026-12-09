@@ -121,7 +121,8 @@ extension IDOpener {
 }
 
 /// Opens a recording's page in one window through its shell's place, which holds the request
-/// until the page reports it opened. Two openers are equal when they share a place, so the shell
+/// until the page reports it opened, and keeps what the page shows when a change of width
+/// builds it again. Two openers are equal when they share a place, so the shell
 /// making it again on its next pass redraws nothing.
 struct RecordingPageOpener: Equatable {
     private let place: ShellPlace
@@ -139,7 +140,7 @@ struct RecordingPageOpener: Equatable {
         lhs.place === rhs.place
     }
 
-    /// Opens recording `id`'s page on `tab`, or on Practice when nil, leaving playback as
+    /// Opens recording `id`'s page on `tab`, or on Listen when nil, leaving playback as
     /// it is. `source` is where the page was asked for.
     @MainActor func callAsFunction(_ id: String, tab: RecordingPageTab? = nil, source: ActionSource) {
         open(id, tab, source)
@@ -151,6 +152,26 @@ struct RecordingPageOpener: Equatable {
     /// Takes the request for recording `id`'s page still to report, once.
     @MainActor func takeUnreported(of id: String) -> PageOpen? {
         place.takeUnreportedOpen(of: id)
+    }
+
+    /// Registers `page` as the one on show; see ``ShellPlace/pageShown(_:)``.
+    @MainActor func pageShown(_ page: RecordingPageModel) {
+        place.pageShown(page)
+    }
+
+    /// `page` has left.
+    @MainActor func pageLeft(_ page: RecordingPageModel) {
+        place.pageLeft(page)
+    }
+
+    /// Whether `page` waits for the shell built for a new width to take it over.
+    @MainActor func carries(_ page: RecordingPageModel) -> Bool {
+        place.carries(page)
+    }
+
+    /// The page for recording `id` that a change of width is carrying to the new shell, once.
+    @MainActor func takeCarriedPage(of id: String) -> RecordingPageModel? {
+        place.takeCarriedPage(of: id)
     }
 }
 

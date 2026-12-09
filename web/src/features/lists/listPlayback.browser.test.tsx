@@ -40,7 +40,7 @@ import { NAME_LABEL } from '../recordings/recordingsCopy'
 
 import { renderApp } from '../../test/renderApp'
 import { recordingPage } from '../../test/practice'
-import { PRACTICE as PRACTICE_TAB } from '../recording/recordingPageCopy'
+import { LISTEN } from '../recording/recordingPageCopy'
 import { TUNE_LIST, SELECT_TUNES } from '../catalog/catalogCopy'
 
 const PHONE = { width: 390, height: 844 }
@@ -505,7 +505,7 @@ it("leaves the list's controls out of practice for a recording the list is not p
   const { router } = await mount(PHONE, ALL_HELD)
   await startList()
   await router.navigate('/lists/l1/tunes/t2/recordings/r-t2')
-  await recordingPage().getByRole('tab', { name: PRACTICE_TAB }).click()
-  await expect.poll(() => document.querySelector('[data-practice-transport]')).not.toBeNull()
+  await recordingPage().getByRole('tab', { name: LISTEN }).click()
+  await expect.poll(() => document.querySelector('[data-player-transport]')).not.toBeNull()
   expect(recordingPage().getByRole('button', { name: NEXT_TUNE }).query()).toBeNull()
 })

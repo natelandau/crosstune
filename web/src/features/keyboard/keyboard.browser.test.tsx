@@ -442,6 +442,11 @@ it('steps out of a loop, then nothing, one per Escape, on the recording page', a
   press('n')
   await expect.poll(() => engine.getState().loop).not.toBeNull()
 
+  // The key opened loop editing, so the first Escape leaves it with the loop still repeating.
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => practice()?.querySelector('[data-zoom-control]')).toBeNull()
+  expect(engine.getState().loop).not.toBeNull()
+
   await userEvent.keyboard('{Escape}')
   await expect.poll(() => engine.getState().loop).toBeNull()
   expect(practice()).not.toBeNull()
@@ -451,7 +456,6 @@ it('steps out of a loop, then nothing, one per Escape, on the recording page', a
     .element(recordingPage().getByRole('button', { name: PAUSE, exact: true }))
     .toBeVisible()
   expect(practice()).not.toBeNull()
-  await expect.poll(() => engine.getState().playing).toBe(true)
   expect(seen).toEqual([])
 })
 

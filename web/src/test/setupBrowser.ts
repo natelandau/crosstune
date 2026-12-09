@@ -9,9 +9,9 @@ import { commands, locators, type Locator } from 'vitest/browser'
 import '../app.css'
 import { resetBackHistoryForTest } from '../layout/backHistory'
 import { resetDestinationsForTest } from '../layout/destinations'
-import { resetSelectingForTest } from '../features/selection/useScreenSelection'
 import { resetStorageWarningsForTest } from '../platform/storage'
 import { resetOverlayClaimsForTest } from '../ui/overlayClaim'
+import { resetCountedChoicesForTest } from '../ui/countedChoice'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -36,7 +36,7 @@ afterEach(() => {
   vi.useRealTimers()
   cleanup()
   resetOverlayClaimsForTest()
-  resetSelectingForTest()
+  resetCountedChoicesForTest()
   resetDestinationsForTest()
   resetBackHistoryForTest()
   resetStorageWarningsForTest()

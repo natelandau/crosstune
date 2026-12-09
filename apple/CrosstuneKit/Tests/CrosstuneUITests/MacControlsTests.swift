@@ -166,7 +166,7 @@
         /// missing from it goes unseen. A style counts by the shorthand that applies it.
         @Test(arguments: [
             "MacPopUp", "MacPullDown", "macInlinePopUp", "macField", "macTitleField", "MacTextArea", "macCheckbox",
-            "macSwitch", "MacSlider", "MacStepper", "macRow", "MacActionBar", "MacToolButton",
+            "macSwitch", "MacSlider", "MacStepper", "macRow", "MacActionBar",
         ])
         func galleryShowsEveryMacControl(name: String) throws {
             let code = SourceScan.macCompiled(try ControlGalleryTests.galleryCode())

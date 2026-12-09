@@ -1,3 +1,4 @@
+import { LOOPS_LABEL, SPEED_BADGE } from '../../ui/player/playerToolCopy'
 import { render } from '@testing-library/react'
 import { useEffect, useRef, useState } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -16,7 +17,7 @@ import { AppMotion } from '../../theme/motion'
 import { ConfirmProvider } from '../../ui/Confirm'
 import { ToastProvider } from '../../ui/Toast'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
-import { PLAY, REPEAT_LOOP, SPEED_BADGE } from '../player/transportCopy'
+import { PLAY, REPEAT_LOOP } from '../player/transportCopy'
 import { useShowsRecordingPage } from '../player/pagePlayback'
 import { RECORDING_SCREEN_ORIGIN } from '../player/playLog'
 import { ListPlaybackProvider } from '../player/ListPlaybackProvider'
@@ -26,8 +27,9 @@ import { useRecordingTransport } from '../player/useRecordingTransport'
 import { seedLoop } from '../../test/recordings'
 import { PlayerContext, startOf, usePlayer, type Player } from '../player/usePlayer'
 import { OFFLINE } from '../../sync/labels'
+import { DONE } from '../../ui/confirmCopy'
 import type { PracticeBlock } from './practiceAvailability'
-import { MODES_LABEL, WAVEFORM_LABEL } from './practiceCopy'
+import { WAVEFORM_LABEL } from './practiceCopy'
 import { ARROW_LARGE_STEP_MS } from './PracticeWaveform'
 import { PracticeView, type SavedFocus } from './PracticeView'
 import { SPEED } from './SpeedPanel'
@@ -166,48 +168,52 @@ async function mount({
     engine.play()
     engine.seek(10_000)
   }
-  const practice = (
-    <div data-practice className="flex h-[700px] flex-col">
-      <Practice id="B" blocked={blocked} />
-    </div>
-  )
-  const view = render(
-    <AppMotion>
-      <ConfirmProvider>
-        <ToastProvider>
-          <PlaybackEngineContext.Provider value={engine}>
-            {realPlayer ? (
-              <PlayerProvider>
-                {/* Practice of the loaded recording holds the list's controls. */}
-                <ListPlaybackProvider>
-                  {practice}
-                  {!noDock && <Dock />}
-                  <PlayerProbe
-                    onItem={(item) => {
-                      seen.item = item
-                    }}
-                  />
-                </ListPlaybackProvider>
-              </PlayerProvider>
-            ) : (
-              <PlayerContext.Provider value={player}>{practice}</PlayerContext.Provider>
-            )}
-          </PlaybackEngineContext.Provider>
-        </ToastProvider>
-      </ConfirmProvider>
-    </AppMotion>,
-    { wrapper: dataProviders({ db }) },
-  )
+  const tree = (block: PracticeBlock | undefined) => {
+    const practice = (
+      <div data-practice className="flex h-[700px] flex-col">
+        <Practice id="B" blocked={block} />
+      </div>
+    )
+    return (
+      <AppMotion>
+        <ConfirmProvider>
+          <ToastProvider>
+            <PlaybackEngineContext.Provider value={engine}>
+              {realPlayer ? (
+                <PlayerProvider>
+                  {/* Practice of the loaded recording holds the list's controls. */}
+                  <ListPlaybackProvider>
+                    {practice}
+                    {!noDock && <Dock />}
+                    <PlayerProbe
+                      onItem={(item) => {
+                        seen.item = item
+                      }}
+                    />
+                  </ListPlaybackProvider>
+                </PlayerProvider>
+              ) : (
+                <PlayerContext.Provider value={player}>
+                  <ListPlaybackProvider>{practice}</ListPlaybackProvider>
+                </PlayerContext.Provider>
+              )}
+            </PlaybackEngineContext.Provider>
+          </ToastProvider>
+        </ConfirmProvider>
+      </AppMotion>
+    )
+  }
+  const view = render(tree(blocked), { wrapper: dataProviders({ db }) })
+  /** Passes practice a new reason it cannot play, or none. */
+  const setBlocked = (block: PracticeBlock | undefined) => view.rerender(tree(block))
   const waveform = page.getByRole('slider', { name: WAVEFORM_LABEL })
   const play = page.getByRole('button', { name: PLAY, exact: true })
   await expect.element(play).toBeVisible()
-  return { db, engine, element, player, waveform, play, view, seen }
+  return { db, engine, element, player, waveform, play, view, seen, setBlocked }
 }
 
-const mode = (name: string) =>
-  page.getByRole('tablist', { name: MODES_LABEL }).getByRole('tab', {
-    name: new RegExp(`^${name}`),
-  })
+/** A player tool's button, named by its tool and value. */
+const tool = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}`) })
 
 it("shows an unloaded recording's waveform without changing playback", async () => {
   const { engine, player, waveform } = await mount()
@@ -222,8 +228,10 @@ it("shows an unloaded recording's waveform without changing playback", async () 
 
 it('sets speed on an unloaded recording without touching the engine', async () => {
   const { db, engine, element, view } = await mount()
-  await mode(SPEED).click()
-  const preset = page.getByRole('radio', { name: SPEED_BADGE(75), exact: true })
+  await tool(SPEED).click()
+  const preset = page
+    .getByRole('dialog', { name: SPEED })
+    .getByRole('radio', { name: SPEED_BADGE(75), exact: true })
   await preset.click()
   await expect.element(preset).toHaveAttribute('aria-checked', 'true')
   // Leaving writes the speed still settling at once.
@@ -259,6 +267,19 @@ it('shows the reason when the recording cannot play', async () => {
   await expect.poll(() => player.play).not.toHaveBeenCalled()
 })
 
+it('a block that arrives during loop editing goes back to Listen', async () => {
+  const { setBlocked } = await mount()
+  const loopsTool = tool(LOOPS_LABEL)
+  await loopsTool.click()
+  await expect.element(loopsTool).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(page.getByRole('button', { name: DONE, exact: true })).toBeVisible()
+  setBlocked(OFFLINE)
+  await expect
+    .element(page.getByRole('button', { name: DONE, exact: true }))
+    .not.toBeInTheDocument()
+  await expect.element(loopsTool).toHaveAttribute('aria-pressed', 'false')
+})
+
 it('keeps the loop chosen before Play repeating once Play loads the recording', async () => {
   let loopId = ''
   const { engine } = await mount({
@@ -269,7 +290,8 @@ it('keeps the loop chosen before Play repeating once Play loads the recording', 
   })
   await expect.poll(() => engine.getState().lengthMs).toBe(0)
   const repeat = page.getByRole('button', { name: REPEAT_LOOP('A part'), exact: true })
-  // Shows once the loop's row is read, which key 1 needs.
+  await tool(LOOPS_LABEL).click()
+  // Loop editing shows the loop once its row is read, which key 1 needs.
   await expect.element(page.getByText('A part', { exact: true }).first()).toBeInTheDocument()
   await userEvent.keyboard('1')
   await expect.element(repeat).toBeVisible()

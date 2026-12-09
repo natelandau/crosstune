@@ -4,26 +4,39 @@ import { useDb } from '../../db/DbProvider'
 import type { LocalRecordingLoop } from '../../db/types'
 import {
   newLoop,
-  placedLoop,
   spanFields,
   type Bounds,
   type NewLoop,
   type PlacedLoop,
 } from '../../domain/loopModel'
-import { LOOP_CREATED, LOOP_NOT_SAVED } from './practiceCopy'
+import { INSIDE_LOOP, LOOP_CREATED, LOOP_NOT_SAVED } from './practiceCopy'
 import type { LoopPlayback } from './useLoopPlayback'
+
+/** Why New Loop makes no loop, or null when it would make one. */
+export function NEW_LOOP_REASON(result: NewLoop, nameOf: (id: string) => string): string | null {
+  switch (result.kind) {
+    case 'span':
+      return null
+    case 'inside':
+      return INSIDE_LOOP(nameOf(result.id))
+    case 'noRoom':
+      return NO_ROOM
+    case 'atCap':
+      return LOOP_LIMIT
+  }
+}
 
 /** The loop commands that act at a time they are given, never at a playhead of their own. */
 export interface LoopActions {
-  placed: PlacedLoop[]
+  placed: readonly PlacedLoop[]
   selected: LocalRecordingLoop | null
   /**
    * Makes the loop New loop offers at `atMs`, selects it, and says so. Returns where it went,
    * or why it could not.
    */
   create: (atMs: number) => NewLoop
-  /** Deletes the selected loop. */
-  remove: () => void
+  /** Deletes the loop `id`, the selected one by default. */
+  remove: (id?: string) => void
   /** Shows a refused loop write in the loop's own words. */
   report: (error: unknown) => void
 }
@@ -36,7 +49,7 @@ export interface LoopCommands extends Omit<LoopActions, 'create'> {
 }
 
 /**
- * New loop and Delete loop at the playhead, for the Loops mode's buttons. Times are on the source
+ * New Loop and Delete Loop at the playhead, for loop editing's main button. Times are on the source
  * timeline; `loops` is sorted by start.
  */
 export function useLoopCommands({
@@ -49,12 +62,13 @@ export function useLoopCommands({
 }
 
 /**
- * New loop and Delete loop, shared by the Loops mode's buttons and practice's keys. Times are on
+ * New Loop and Delete Loop, shared by loop editing and practice's keys. Times are on
  * the source timeline; `loops` is sorted by start.
  */
 export function useLoopActions({
   recordingId,
   loops,
+  placed,
   playback,
   bounds,
   announce,
@@ -63,6 +77,8 @@ export function useLoopActions({
 }: {
   recordingId: string
   loops: readonly LocalRecordingLoop[]
+  /** `loops` as placed on the timeline, kept by the caller so it is laid out once per change. */
+  placed: readonly PlacedLoop[]
   playback: LoopPlayback
   bounds: Bounds
   announce: (text: string) => void
@@ -70,7 +86,6 @@ export function useLoopActions({
   onError: (message: string) => void
 }): LoopActions {
   const db = useDb()
-  const placed = loops.map(placedLoop)
   const selected = loops.find((l) => l.id === playback.selectedId) ?? null
 
   const report = (error: unknown) => {
@@ -93,8 +108,8 @@ export function useLoopActions({
     return made
   }
 
-  const remove = () => {
-    if (selected) removeLoop(db, selected.id).catch(report)
+  const remove = (id = selected?.id) => {
+    if (id) removeLoop(db, id).catch(report)
   }
 
   return { placed, selected, create, remove, report }

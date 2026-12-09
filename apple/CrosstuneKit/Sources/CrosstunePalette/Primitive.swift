@@ -12,11 +12,13 @@ package enum Primitive {
     package static let warmGray500 = "#8A857C"
 
     package static let gray100 = "#ECEDF0"
+    // periphery:ignore - mirrors a web color token, kept for parity
     package static let gray250 = "#BAC0CA"
     package static let gray300 = "#9CA2AB"
     package static let gray400 = "#8A909A"
     package static let gray500 = "#737983"
     package static let gray600 = "#61676F"
+    // periphery:ignore - mirrors a web color token, kept for parity
     package static let gray650 = "#555B66"
     package static let gray800 = "#34373D"
     package static let gray850 = "#292C31"
@@ -26,6 +28,7 @@ package enum Primitive {
 
     package static let slate300 = "#BFC0C0"
     package static let slate600 = "#4F5D75"
+    // periphery:ignore - mirrors a web color token, kept for parity
     package static let slate800 = "#2D3142"
     package static let slate900 = "#1E212C"
     package static let slate950 = "#1D2230"

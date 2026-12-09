@@ -1,3 +1,4 @@
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
 
@@ -9,7 +10,8 @@ public struct PlaybackSettings: Equatable, Sendable {
 
     /// Normal speed and pitch with nothing isolated, which the trim and split screens hold so
     /// what is heard is what is cut.
-    public static let normal = PlaybackSettings(speedPercent: 100, pitchCents: 0, isolate: .standard)
+    public static let normal = PlaybackSettings(
+        speedPercent: PlaybackDefaults.speedPercent, pitchCents: PlaybackDefaults.pitchCents, isolate: .standard)
 
     public init(speedPercent: Int? = nil, pitchCents: Int? = nil, isolate: IsolateSetting? = nil) {
         self.speedPercent = speedPercent
@@ -46,13 +48,13 @@ struct PlaybackField<Value: Equatable & Sendable>: Sendable {
 extension PlaybackField where Value == Int {
     static var speed: Self {
         Self(
-            setting: .speed, field: \.speedPercent, row: \.speedPercent, standard: 100,
+            setting: .speed, field: \.speedPercent, row: \.speedPercent, standard: PlaybackDefaults.speedPercent,
             notSaved: RecordingScreenText.speedNotSaved)
     }
 
     static var pitch: Self {
         Self(
-            setting: .pitch, field: \.pitchCents, row: \.pitchCents, standard: 0,
+            setting: .pitch, field: \.pitchCents, row: \.pitchCents, standard: PlaybackDefaults.pitchCents,
             notSaved: RecordingScreenText.pitchNotSaved)
     }
 }

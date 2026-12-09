@@ -162,6 +162,7 @@
 
         /// A value set on `control` is stored in its manager, so a test passes its own manager to
         /// keep its fake from reaching another test's intent.
+        // periphery:ignore - used by the iOS-only intent tests
         init(dependencies: AppDependencyManager) {
             _control = Dependency(manager: dependencies)
         }
@@ -183,6 +184,7 @@
 
         /// A value set on `control` is stored in its manager, so a test passes its own manager to
         /// keep its fake from reaching another test's intent.
+        // periphery:ignore - used by the iOS-only intent tests
         init(dependencies: AppDependencyManager) {
             _control = Dependency(manager: dependencies)
         }

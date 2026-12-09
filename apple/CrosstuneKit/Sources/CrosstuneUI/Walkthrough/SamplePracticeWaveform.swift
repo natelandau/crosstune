@@ -22,7 +22,7 @@ struct SamplePracticeWaveform: View {
         let loopWidth = width * (span.upperBound - span.lowerBound)
         let loopOffset = width * span.lowerBound
         let change = Motion.stateChange(phone: Motion.entrance, reduceMotion: reduceMotion)
-        bars
+        bars(loopOffset: loopOffset, loopWidth: loopWidth)
             .overlay(alignment: .leading) {
                 bracket
                     .frame(width: loopWidth)
@@ -50,18 +50,24 @@ struct SamplePracticeWaveform: View {
 
     /// Every bar in the unplayed color, with the loop's bars in its color over them, so the
     /// loop's bars fade to its color as it turns on.
-    private var bars: some View {
+    private func bars(loopOffset: CGFloat, loopWidth: CGFloat) -> some View {
         ZStack {
-            Canvas { context, size in
-                context.fill(Self.bars(in: size, within: nil), with: .color(Palette.textTertiary))
-            }
-            Canvas { [span, loopColor] context, size in
-                context.fill(Self.bars(in: size, within: span), with: .color(loopColor))
-            }
-            .opacity(isLooping ? 1 : 0)
-            .animation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion), value: isLooping)
+            Self.waveform(color: Palette.textTertiary)
+            Self.waveform(color: loopColor)
+                .mask(alignment: .leading) {
+                    Rectangle().frame(width: loopWidth).offset(x: loopOffset)
+                }
+                .opacity(isLooping ? 1 : 0)
+                .animation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion), value: isLooping)
         }
         .frame(height: WalkthroughLayout.practiceWaveformHeight)
+        .accessibilityHidden(true)
+    }
+
+    private static func waveform(color: Color) -> WaveformView {
+        WaveformView(
+            size: .scrubber, levels: SamplePractice.levels, position: .zero, duration: .zero, played: color,
+            unplayed: color)
     }
 
     private var bracket: some View {
@@ -81,12 +87,5 @@ struct SamplePracticeWaveform: View {
                 .padding(.vertical, -WalkthroughLayout.practicePlayheadOverhang)
                 .offset(x: width * playhead.share(at: timeline.date) - WalkthroughLayout.practicePlayheadWidth / 2)
         }
-    }
-
-    /// The bars spread evenly across `size`. With `span`, only the bars inside it.
-    private static func bars(in size: CGSize, within span: ClosedRange<Double>?) -> BarPath {
-        BarPath.spread(
-            levels: SamplePractice.levels, in: size, maxWidth: WalkthroughLayout.practiceWaveformBarWidth,
-            gap: WaveformBars.barGap, within: span)
     }
 }

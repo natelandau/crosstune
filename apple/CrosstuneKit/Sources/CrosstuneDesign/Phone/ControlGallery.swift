@@ -194,7 +194,7 @@
                     FlowLayout(spacing: 12) {
                         Button {
                         } label: {
-                            Image(systemName: "forward.fill")
+                            Image(systemName: "chevron.right")
                         }
                         .buttonStyle(.icon)
                         .accessibilityLabel("Next")
@@ -326,9 +326,54 @@
         @State private var featurePlaying = false
         @State private var edgesPlaying = true
         @State private var inlinePlaying = false
+        @State private var speedOpen = false
+        @State private var repeatingMark: String? = "b"
 
         var body: some View {
             GallerySection(heading: "Audio") {
+                GalleryItem(heading: "Tool row") {
+                    ToolRow(content: {
+                        ToolButton(
+                            systemImage: "speedometer", name: PlayerToolText.speed, caption: PlayerToolText.speed,
+                            action: {})
+                        ToolButton(
+                            systemImage: "tuningfork", name: PlayerToolText.pitch,
+                            caption: PlayerToolText.pitchBadge(200), state: .changed, action: {})
+                        ToolButton(
+                            systemImage: "slider.horizontal.3", name: PlayerToolText.isolate,
+                            caption: PlayerToolText.isolate, isPressed: true, action: {})
+                        ToolButton(
+                            systemImage: "repeat", name: PlayerToolText.loops, caption: "A",
+                            state: .loop(color: 1), action: {})
+                        #if os(iOS)
+                            AudioRouteToolButton()
+                        #endif
+                    })
+                }
+                GalleryItem(heading: "Tool with a popover: ToolPopoverButton") {
+                    ToolRow(content: {
+                        ToolPopoverButton(
+                            systemImage: "speedometer", name: PlayerToolText.speed, caption: PlayerToolText.speed,
+                            isPressed: speedOpen, isPresented: $speedOpen
+                        ) {
+                            speedOpen.toggle()
+                        } panel: {
+                            Text(verbatim: "Speed controls")
+                                .foregroundStyle(Palette.textPrimary)
+                        }
+                    })
+                }
+                GalleryItem(heading: "Loop marks: LoopMarksView") {
+                    LoopMarksView(
+                        loops: [
+                            LoopMarksView.Loop(id: "a", startMs: 5000, endMs: 20_000, color: 0, name: "A part"),
+                            LoopMarksView.Loop(id: "b", startMs: 30_000, endMs: 45_000, color: 1, name: "B part"),
+                            LoopMarksView.Loop(id: "c", startMs: 50_000, endMs: 51_000, color: 2, name: "Loop 0:50"),
+                            LoopMarksView.Loop(id: "d", startMs: 52_000, endMs: 53_000, color: 3, name: "Loop 0:52"),
+                        ],
+                        lengthMs: 60_000, repeatingID: repeatingMark,
+                        onTap: { repeatingMark = repeatingMark == $0 ? nil : $0 })
+                }
                 GalleryItem(heading: "Transport, feature") {
                     Transport(
                         isPlaying: featurePlaying, size: .feature,
@@ -377,14 +422,51 @@
                     )
                     .frame(maxWidth: .infinity)
                 }
+                GalleryItem(heading: "Waveform, scrubber") {
+                    waveform(.scrubber, levels: Self.waveformLevels).frame(height: 120)
+                }
+                GalleryItem(heading: "Waveform, strip") {
+                    waveform(.strip, levels: Self.waveformLevels).frame(height: 32)
+                }
+                GalleryItem(heading: "Waveform, strip, not yet on hand") {
+                    waveform(.strip, levels: nil).frame(height: 32)
+                }
+                GalleryItem(heading: "Waveform, detail") {
+                    waveform(.detail(startMs: 60_000, pointsPerSecond: 40), levels: Self.waveformLevels)
+                        .frame(height: 96)
+                }
+                GalleryItem(heading: "Waveform, live") {
+                    WaveformView(
+                        size: .live(levels: Self.waveformLevels.prefix(140).map { $0 / 3 }, scrolls: true), levels: nil,
+                        position: .zero,
+                        duration: .zero, played: Palette.record, unplayed: Palette.record
+                    )
+                    .frame(height: 96)
+                }
             }
+        }
+
+        /// A gently uneven run of sample levels, enough for a detail to fill its width.
+        private static let waveformLevels: [Float] = (0..<1600).map { index in
+            let index = Float(index)
+            return 0.25 + 0.35 * abs(sin(index * 0.19)) + 0.3 * abs(sin(index * 0.031))
+        }
+
+        private func waveform(_ size: WaveformSize, levels: [Float]?) -> some View {
+            WaveformView(
+                size: size, levels: levels, position: .seconds(42), duration: .seconds(190),
+                played: Palette.textPrimary, unplayed: Palette.textTertiary
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Waveform")
+            .accessibilityValue(WaveformView.valueText(position: .seconds(42), duration: .seconds(190)))
         }
     }
 
     // MARK: - Navigation
 
-    private enum Mode: Hashable, CaseIterable {
-        case speed, pitch, isolate, loops
+    private enum PageTab: Hashable {
+        case listen, details
     }
 
     private enum Place: Hashable {
@@ -393,9 +475,7 @@
 
     private struct NavigationSection: View {
         // periphery:ignore - read only as a $ binding
-        @State private var mode = Mode.speed
-        // periphery:ignore - read only as a $ binding
-        @State private var tool = Mode.speed
+        @State private var pageTab = PageTab.listen
         // periphery:ignore - read only as a $ binding
         @State private var place = Place.saved
         // periphery:ignore - read only as a $ binding
@@ -407,14 +487,10 @@
             GallerySection(heading: "Navigation") {
                 GalleryItem(heading: "Tabs: PaneTabs") {
                     PaneTabs(
-                        selection: $mode,
+                        selection: $pageTab,
                         tabs: [
-                            PaneTab(
-                                .speed, title: "Speed", systemImage: "gauge.with.dots.needle.33percent",
-                                valueText: "75%"),
-                            PaneTab(.pitch, title: "Pitch", systemImage: "tuningfork"),
-                            PaneTab(.isolate, title: "Isolate", systemImage: "waveform"),
-                            PaneTab(.loops, title: "Loops", systemImage: "repeat", valueText: "2"),
+                            PaneTab(.listen, title: "Listen", systemImage: "waveform"),
+                            PaneTab(.details, title: "Details", systemImage: "info.circle"),
                         ])
                     PaneTabs(
                         selection: $place,
@@ -423,22 +499,6 @@
                             PaneTab(.saved, title: "Saved", systemImage: "bookmark"),
                             PaneTab(.recent, title: "Recent", systemImage: "clock"),
                         ])
-                }
-                GalleryItem(heading: "Tools: ToolPanel") {
-                    ToolPanel(
-                        selection: $tool,
-                        tools: [
-                            PaneTab(
-                                .speed, title: "Speed", systemImage: "gauge.with.dots.needle.33percent",
-                                valueText: "75%"),
-                            PaneTab(.pitch, title: "Pitch", systemImage: "tuningfork"),
-                        ],
-                        isChanged: { $0 == .speed }, isAvailable: true, title: "Tools"
-                    ) { tool in
-                        Text(verbatim: "\(tool) controls".capitalized)
-                            .foregroundStyle(Palette.textPrimary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
                 }
                 GalleryItem(heading: "Segmented control") {
                     SegmentedControl("Mode", selection: $solo, options: [0, 1]) { ["Solo", "Mute"][$0] }
@@ -709,7 +769,7 @@
         }
     }
 
-    /// Placeholder audio bars with a playhead, the surface range handles sit on.
+    /// Placeholder audio bars with a playhead, in the stage range handles sit on.
     private struct GalleryWaveform<Overlay: View>: View {
         let playhead: Double
         @ViewBuilder let overlay: (CGFloat) -> Overlay
@@ -724,22 +784,27 @@
         var body: some View {
             GeometryReader { proxy in
                 let width = proxy.size.width
-                ZStack(alignment: .leading) {
-                    HStack(alignment: .center, spacing: 2) {
-                        ForEach(Array(Self.bars.enumerated()), id: \.offset) { _, height in
-                            Capsule()
-                                .fill(Palette.textTertiary)
-                                .frame(height: proxy.size.height * 0.8 * height)
-                                .frame(maxWidth: .infinity)
+                WaveformStage(
+                    waveform: { _ in
+                        HStack(alignment: .center, spacing: 2) {
+                            ForEach(Array(Self.bars.enumerated()), id: \.offset) { _, height in
+                                Capsule()
+                                    .fill(Palette.textTertiary)
+                                    .frame(height: proxy.size.height * 0.8 * height)
+                                    .frame(maxWidth: .infinity)
+                            }
                         }
-                    }
-                    .frame(maxHeight: .infinity)
-                    Rectangle()
-                        .fill(Palette.playhead)
-                        .frame(width: 2)
-                        .offset(x: width * playhead - 1)
-                    overlay(width)
-                }
+                        .frame(maxHeight: .infinity)
+                    },
+                    marks: {
+                        EmptyView()
+                    },
+                    handles: {
+                        overlay(width)
+                    },
+                    playhead: {
+                        WaveformPlayhead(fraction: playhead)
+                    })
             }
             .frame(height: 128)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: ControlMetrics.containerRadius))
@@ -875,38 +940,9 @@
     private struct MotionSection: View {
         var body: some View {
             GallerySection(heading: "Motion moments") {
-                GalleryItem(heading: "Tab panels slide toward the choice") { PanelMoment() }
                 GalleryItem(heading: "A new loop opens from the playhead") { LoopMoment() }
                 GalleryItem(heading: "A status change fills its ring") { StatusMoment() }
                 GalleryItem(heading: "Undo puts it back where it was") { UndoMoment() }
-            }
-        }
-    }
-
-    private struct PanelMoment: View {
-        @State private var mode = Mode.speed
-
-        private var tabs: [PaneTab<Mode>] {
-            [
-                PaneTab(.speed, title: "Speed", systemImage: "gauge.with.dots.needle.33percent"),
-                PaneTab(.pitch, title: "Pitch", systemImage: "tuningfork"),
-                PaneTab(.isolate, title: "Isolate", systemImage: "waveform"),
-                PaneTab(.loops, title: "Loops", systemImage: "repeat"),
-            ]
-        }
-
-        var body: some View {
-            VStack(spacing: 12) {
-                PaneTabs(selection: $mode, tabs: tabs)
-                PaneTabPanel(selection: mode, order: Mode.allCases) {
-                    Text(verbatim: "\(mode) panel".capitalized)
-                        .font(.headline)
-                        .foregroundStyle(Palette.textPrimary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: ControlMetrics.containerRadius))
-                }
-                .frame(height: 96)
-                .clipped()
             }
         }
     }
@@ -1120,7 +1156,6 @@
             @State private var count = 4
             // periphery:ignore - read only as a $ binding
             @State private var segment = 1
-            @State private var openTool: Int?
 
             var body: some View {
                 VStack(alignment: .leading, spacing: 24) {
@@ -1251,18 +1286,6 @@
                                 title: "Choice")
                         }
                     }
-                    GalleryItem(heading: "Tool button: MacToolButton") {
-                        MacStates {
-                            MacToolButton(
-                                "Speed", systemImage: "gauge.with.dots.needle.33percent", value: nil, isChanged: false,
-                                isPresented: .constant(false)
-                            ) {}
-                        }
-                        HStack(spacing: 8) {
-                            tool(0, title: "Speed", systemImage: "gauge.with.dots.needle.33percent", value: "75%")
-                            tool(1, title: "Pitch", systemImage: "tuningfork", value: nil)
-                        }
-                    }
                     GalleryItem(heading: "Row: MacRowStyle") {
                         MacStates {
                             Button {
@@ -1273,21 +1296,6 @@
                             .frame(width: 220)
                         }
                     }
-                }
-            }
-
-            /// A tool that opens a popover; one with a value shows it changed.
-            private func tool(_ id: Int, title: String, systemImage: String, value: String?) -> some View {
-                MacToolButton(
-                    title, systemImage: systemImage, value: value, isChanged: value != nil,
-                    isPresented: Binding {
-                        openTool == id
-                    } set: {
-                        openTool = $0 ? id : nil
-                    }
-                ) {
-                    Text(verbatim: "\(title) controls")
-                        .foregroundStyle(Palette.textPrimary)
                 }
             }
 

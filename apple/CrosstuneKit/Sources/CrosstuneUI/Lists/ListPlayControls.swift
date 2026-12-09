@@ -42,7 +42,7 @@ struct ListPlayAvailability {
     var showsButtons: Bool { playing != nil || !report.playable.isEmpty }
     var showsPause: Bool { playing?.isPlaying == true }
     var playLabel: String { showsPause ? ListPlayText.pause : ListPlayText.play }
-    var playSymbol: String { showsPause ? "pause.fill" : "play.fill" }
+    var playSymbol: String { showsPause ? Transport.symbols.pause : Transport.symbols.play }
     var isPlayDisabled: Bool { !canStart || playing?.isSettled == false }
     var isShuffleDisabled: Bool { !canStart || report.playable.isEmpty }
 }

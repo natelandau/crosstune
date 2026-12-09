@@ -1,6 +1,12 @@
 import type { RecordingFile } from '../../db/recordings'
 import type { LocalRecording } from '../../db/types'
-import { loudestPeak, parsePeaks, slicePeaks, type Peaks } from '../waveform/peaks'
+import {
+  loudestPeak,
+  parsePeaks,
+  slicePeaks,
+  type Peaks,
+  type ShownPeaks,
+} from '../../ui/player/peaks'
 
 type RangeRow = Pick<
   LocalRecording,
@@ -11,12 +17,6 @@ type RangeRow = Pick<
   | 'playback_start_ms'
   | 'playback_end_ms'
 >
-
-export interface ShownPeaks {
-  peaks: Peaks
-  /** The loudest point in the whole file, which the bars scale to. */
-  loudest: number
-}
 
 /**
  * The peaks for the trimmed range, or null when there are none that line up. Capture-time

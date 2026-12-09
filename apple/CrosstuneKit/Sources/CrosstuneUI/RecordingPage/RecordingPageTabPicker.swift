@@ -1,7 +1,7 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// Practice | Details. While the plan holds the recording back, the page shows Details.
+/// Listen | Details. While the plan holds the recording back, the page shows Details.
 struct RecordingPageTabPicker: View {
     @Binding var tab: RecordingPageTab
     let recordingPlays: Bool

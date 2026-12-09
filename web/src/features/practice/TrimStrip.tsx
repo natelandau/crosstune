@@ -2,11 +2,11 @@ import { useMemo, type ActionDispatch } from 'react'
 import { formatPreciseDuration } from '../../text/format'
 import { RangeHandles } from '../../ui/RangeHandles'
 import { MIN_KEPT_MS } from '../../domain/recordingLimits'
-import { slicePeaks } from '../waveform/peaks'
-import type { Moving } from '../player/playheadClock'
-import type { ShownPeaks } from './recordingRange'
+import { slicePeaks } from '../../ui/player/peaks'
+import type { Moving } from '../../ui/moving'
+import type { ShownPeaks } from '../../ui/player/peaks'
 import type { TrimAction, TrimState } from './trimModel'
-import { Waveform } from './Waveform'
+import { Waveform } from '../../ui/player/Waveform'
 import { pieceColor } from './splitModel'
 import { NUDGE_LARGE_MS, NUDGE_MS } from './panel'
 
@@ -96,13 +96,13 @@ export function TrimStrip({
         }}
       >
         <Waveform
+          size={compact ? 'strip' : 'scrubber'}
           peaks={peaks}
           loudest={shown?.loudest}
           lengthMs={span}
           positionMs={position}
           disabled={!loaded}
           label={label}
-          compact={compact}
           decorative={!announced}
           onSeek={(ms) => onSeek(from + ms)}
         />

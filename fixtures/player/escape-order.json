@@ -1,0 +1,50 @@
+[
+  {
+    "renaming": false,
+    "editingLoops": false,
+    "repeating": false,
+    "expect": "close"
+  },
+  {
+    "renaming": false,
+    "editingLoops": false,
+    "repeating": true,
+    "expect": "stopRepeating"
+  },
+  {
+    "renaming": false,
+    "editingLoops": true,
+    "repeating": false,
+    "expect": "leaveLoopEditing"
+  },
+  {
+    "renaming": false,
+    "editingLoops": true,
+    "repeating": true,
+    "expect": "leaveLoopEditing"
+  },
+  {
+    "renaming": true,
+    "editingLoops": false,
+    "repeating": false,
+    "expect": "cancelRename"
+  },
+  {
+    "renaming": true,
+    "editingLoops": false,
+    "repeating": true,
+    "expect": "cancelRename"
+  },
+  {
+    "renaming": true,
+    "editingLoops": true,
+    "repeating": false,
+    "expect": "cancelRename"
+  },
+  {
+    "renaming": true,
+    "editingLoops": true,
+    "repeating": true,
+    "expect": "cancelRename"
+  }
+]

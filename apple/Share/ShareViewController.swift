@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import os
 
 /// The share extension's entry point. Reads what was shared and hands it to the sheet.
+// periphery:ignore - the extension principal class, named in Info.plist
 final class ShareViewController: UIViewController {
     nonisolated private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "share-extension")
 

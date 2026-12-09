@@ -50,8 +50,10 @@ extension View {
     /// the menu, which enters selection with this row.
     /// A row that is selecting has none of them.
     func catalogRowActions(
-        _ entry: CatalogEntry, instruments: Set<String>, isSelecting: Bool = false, onEdit: @escaping () -> Void,
-        onArchive: @escaping () -> Void, onDelete: @escaping () -> Void, onScans: (@MainActor () -> Void)? = nil,
+        _ entry: CatalogEntry, instruments: Set<String>, isSelecting: Bool = false,
+        onEdit: @escaping @MainActor () -> Void,
+        onArchive: @escaping @MainActor () -> Void, onDelete: @escaping @MainActor () -> Void,
+        onScans: (@MainActor () -> Void)? = nil,
         onSelect: (() -> Void)? = nil
     ) -> some View {
         let archived = entry.isArchived

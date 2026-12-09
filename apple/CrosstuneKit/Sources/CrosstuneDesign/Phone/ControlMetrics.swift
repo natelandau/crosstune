@@ -12,9 +12,18 @@ package enum ControlMetrics {
     package static let largeHeight: CGFloat = 50
     package static let rowHeight: CGFloat = 44
     package static let tabHeight: CGFloat = 52
-    package static let featureDiameter: CGFloat = 72
-    /// The play disc of a transport in a bar.
-    package static let inlinePlayDiameter: CGFloat = 32
+    /// The touch frame of the play button of a feature transport.
+    package static let featurePlayFrame: CGFloat = 72
+    /// The touch frame of the play button of a transport in a bar.
+    package static let inlinePlayFrame: CGFloat = 32
+    /// Glyph sizes of a transport: play leads, the 15-second skips are slightly smaller, and
+    /// previous and next tune are clearly smaller.
+    package static let featurePlayGlyph: CGFloat = 44
+    package static let featureSkipGlyph: CGFloat = 36
+    package static let featureTrackGlyph: CGFloat = 24
+    package static let inlinePlayGlyph: CGFloat = 22
+    package static let inlineSkipGlyph: CGFloat = 20
+    package static let inlineTrackGlyph: CGFloat = 14
     package static let recordDiameter: CGFloat = 80
     package static let containerRadius: CGFloat = 12
     /// A chip's ring in its own color, around its capsule.

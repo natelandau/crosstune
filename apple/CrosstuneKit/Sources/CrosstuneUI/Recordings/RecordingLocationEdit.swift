@@ -1,6 +1,5 @@
 import CrosstuneAnalytics
 import CrosstuneCommands
-import CrosstuneDesign
 import CrosstuneStore
 import Foundation
 import GRDB

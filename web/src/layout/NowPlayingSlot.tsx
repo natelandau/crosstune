@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useShellBars } from './shellBars'
 
 type MovableParent = HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
 
@@ -133,6 +134,8 @@ export function NowPlayingSlot({
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const shown = Boolean(context?.node) && !context?.hidden
   const register = context?.register
+  // An edit mode that takes the whole screen keeps the slot off the page; the node stays mounted.
+  const covered = useShellBars() === 'none'
 
   useLayoutEffect(() => {
     if (!shown || !host || !register) return
@@ -145,7 +148,7 @@ export function NowPlayingSlot({
       ref={setHost}
       data-now-playing
       data-floating={floating || undefined}
-      hidden={context?.active !== host}
+      hidden={covered || context?.active !== host}
       className={
         floating
           ? 'bg-surface border-default shrink-0 overflow-hidden rounded-(--radius) border'

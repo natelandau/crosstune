@@ -1,5 +1,6 @@
 import CrosstuneAudio
 import CrosstuneCommands
+import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
@@ -38,7 +39,7 @@ struct LoopWriter {
 /// in `PracticeModel+Loops.swift`.
 @MainActor
 @Observable
-final class PracticeModel {
+final class PracticeModel: ZoomableWaveform {
     /// A loop shown ahead of its row. `base` is the row's span when the draft began. `sent`
     /// holds the spans already written for it, which the row can pass through on its way to the
     /// latest.
@@ -46,6 +47,14 @@ final class PracticeModel {
         var span: LoopSpan
         var base: LoopSpan?
         var sent: [LoopSpan] = []
+    }
+
+    /// Everything ``placedLoops`` reads.
+    struct PlacedLoopsKey: Equatable {
+        let loops: [RecordingLoop]
+        let selected: RecordingLoop?
+        let drafts: [String: Draft]
+        let activeKey: String?
     }
 
     /// A move of the selected loop by its handles, from a drag or a run of key steps, until it
@@ -128,19 +137,35 @@ final class PracticeModel {
     /// Speed, pitch, and isolate changed here while the player holds another recording, each
     /// ahead of the row until the row holds it.
     var ownEdits = PlaybackSettings()
-    /// The mode whose controls show under the waveform, which the mode panel reads and sets;
-    /// a page opens on Speed. Leaving a mode closes its panel.
-    var mode: PracticeMode {
+    /// The tool whose panel shows, in a sheet or a popover, or nil while none does; the screen's
+    /// Escape closes it before the screen. Closing a panel reports its setting. It outlives the
+    /// practice view going and coming back, so a panel open as the window changes width shows
+    /// again in the new form.
+    var openTool: PracticeTool? {
         didSet {
-            guard mode != oldValue, isPanelShown, areModeControlsShown else { return }
-            closePanel(oldValue)
-            openPanel()
+            guard openTool != oldValue, isPanelShown else { return }
+            if let oldValue { closePanel(oldValue) }
+            if openTool != nil { openPanel() }
         }
     }
-    /// The mode whose popover shows where the controls open in one, which the mode panel reads
-    /// and sets, so the screen's Escape can close the popover rather than the screen.
-    var openTool: PracticeMode?
+    /// Whether the player shows loop editing in place of Listen. A page opens on Listen.
+    var isEditingLoops = false
+    /// The Pitch panel's split of the shift into semitones and cents. Held here rather than in the
+    /// panel or the tool row, which each opening and each switch between Listen and loop editing
+    /// build afresh, so a shift on a half semitone keeps the split it was given. A pitch changed
+    /// anywhere else splits afresh.
+    var pitchSplit: PitchSplit {
+        get {
+            var split = heldPitchSplit
+            split.follow(pitchCents)
+            return split
+        }
+        set { heldPitchSplit = newValue }
+    }
+    private var heldPitchSplit = PitchSplit(cents: PlaybackDefaults.pitchCents)
     private(set) var drafts: [String: Draft] = [:]
+    /// What ``placedLoops`` was built from, and what it built.
+    @ObservationIgnored var placedLoopsCache: (key: PlacedLoopsKey, loops: [PlacedLoop])?
     /// The draft a gesture or a held key is still drawing, which waits for it to end.
     var activeKey: String?
     /// The loop whose name field is open.
@@ -189,7 +214,9 @@ final class PracticeModel {
     /// How long a name field that lost focus waits before it writes, so a suggestion chip
     /// whose press took the focus away writes its own name instead.
     @ObservationIgnored var blurDelay: Duration = .milliseconds(300)
-    /// Waits out ``blurDelay`` and ``momentumScrollRun``.
+    /// A loop menu's Rename waiting for the menu to close; see ``renameFromMenu(_:)``.
+    @ObservationIgnored var pendingMenuRename: Task<Void, Never>?
+    /// Waits out ``blurDelay``, ``momentumScrollRun``, and ``menuDismissDelay``.
     @ObservationIgnored var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     @ObservationIgnored private var renameOpened = ""
     /// What the open name field holds, so a touch elsewhere can save it without waiting on focus.
@@ -200,15 +227,16 @@ final class PracticeModel {
     @ObservationIgnored private var panelOpenedOn: PlayedSettings?
     /// Whether the practice view shows, so its panel reports and holds the outline.
     @ObservationIgnored private var isPanelShown = false
-    /// Whether the mode's controls show: always under tabs, and only while its popover is
-    /// open where the controls open in one.
-    @ObservationIgnored private var areModeControlsShown: Bool
+    /// The copy of the practice views on show, nil while a change of width moves the practice to
+    /// views in a new shell. Views a newer copy replaced neither close the open panel nor stop
+    /// it reporting as they go.
+    @ObservationIgnored private(set) var shownIn: UUID?
     /// This screen's hold on the isolate outline while its Isolate panel shows.
     @ObservationIgnored private let panelRequester = UUID()
 
     init(
         player: PlayerModel, recording: Recording, file: RecordingFile?, writer: LoopWriter,
-        mode: PracticeMode = .speed, page: UUID? = nil, modeControlsShown: Bool = true,
+        openTool: PracticeTool? = nil, page: UUID? = nil,
         clock: @escaping () -> ContinuousClock.Instant = { .now },
         announce: @escaping (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     ) {
@@ -216,9 +244,8 @@ final class PracticeModel {
         self.recording = recording
         self.file = file
         self.writer = writer
-        self.mode = mode
+        self.openTool = openTool
         self.page = page
-        areModeControlsShown = modeControlsShown
         self.clock = clock
         self.announce = announce
     }
@@ -381,12 +408,19 @@ final class PracticeModel {
 
     // MARK: Rename
 
-    /// What loop `id`'s name field opens with: its stored label, empty for an unnamed loop.
+    /// What loop `id`'s name field opens with: what its open field holds, for a field that moves
+    /// as the window changes shape, or else its stored label, empty for an unnamed loop.
     func renameText(_ id: String) -> String {
-        row(id)?.label ?? ""
+        if renaming == id, let renameDraft { return renameDraft }
+        return row(id)?.label ?? ""
     }
 
+    /// Opens loop `id`'s name field. An open field for the same loop stays as it is, so a second
+    /// activation keeps what was typed.
     func beginRename(_ id: String) {
+        guard renaming != id else { return }
+        pendingMenuRename?.cancel()
+        pendingMenuRename = nil
         guard let row = row(id) else { return }
         // A field that just lost focus writes to its own loop before another field opens.
         flushBlur()
@@ -444,6 +478,13 @@ final class PracticeModel {
             guard !Task.isCancelled else { return }
             self?.commitRename(text, for: id)
         }
+    }
+
+    /// A field for the loop being renamed took focus, as after the phone turns and the field
+    /// moves: the write its earlier loss of focus set up is dropped, and the field stays open.
+    func renameRegainedFocus() {
+        blurred?.cancel()
+        blurred = nil
     }
 
     /// Writes a name waiting after its field lost focus now.
@@ -533,27 +574,19 @@ final class PracticeModel {
 
     // MARK: Arriving and leaving
 
-    /// The practice view is showing: the open mode's panel starts reporting its changes. The
+    /// The practice view is showing: the open tool's panel starts reporting its changes. The
     /// page, not the practice view, owns the visit, so a tab switch never ends it.
-    func showPanel() {
+    func showPanel(in views: UUID? = nil) {
+        shownIn = views
         guard !isPanelShown else { return }
         isPanelShown = true
-        if areModeControlsShown { openPanel() }
-    }
-
-    /// The mode's popover opened or closed. Closing reports the mode's setting and lets the
-    /// isolate outline go, as leaving the mode does; opening starts the panel again.
-    func modeControlsShown(_ shown: Bool) {
-        guard shown != areModeControlsShown else { return }
-        if isPanelShown, !shown { closePanel(mode) }
-        areModeControlsShown = shown
-        if isPanelShown, shown { openPanel() }
+        if openTool != nil { openPanel() }
     }
 
     /// The player has taken this recording or let it go: the Isolate panel holds the isolate
     /// outline only while the player holds the recording it shows.
     func currentChanged() {
-        guard isPanelShown, areModeControlsShown, mode == .isolate else { return }
+        guard isPanelShown, openTool == .isolate else { return }
         player.requestIsolateOutline(isCurrent, by: panelRequester)
     }
 
@@ -564,13 +597,27 @@ final class PracticeModel {
         player.screenOpened(recording.id, recording: recording, by: screen)
     }
 
+    /// A change of width moves the practice to views in a new shell, which show it again.
+    func handOver() {
+        shownIn = nil
+    }
+
     /// The screen is going: a name field that lost focus is written, a scrub lands where it
     /// was dragged, a run of key steps on a handle is written, and a handle's drag comes to
-    /// nothing.
-    func leave() {
+    /// nothing. The open panel closes only when `views`, the copy going, is still the one on
+    /// show, or when no copy is named.
+    func leave(from views: UUID? = nil) {
         flushOwnSettings()
-        isPanelShown = false
-        if areModeControlsShown { closePanel(mode) }
+        if views == nil || views == shownIn {
+            hidePanel()
+        } else if shownIn == nil {
+            // Handed over: the new shell's views show the panel again, unless their layout,
+            // such as the Details tab, has no practice view.
+            Task { @MainActor [weak self] in
+                guard let self, self.shownIn == nil else { return }
+                self.hidePanel()
+            }
+        }
         flushBlur()
         if activeScrub != nil { settleScrub(at: scrubbingMs) }
         commitHandleKeySteps()
@@ -580,24 +627,31 @@ final class PracticeModel {
         activeKey = nil
     }
 
+    /// The practice view is gone: the open panel reports its setting and lets go of the outline.
+    private func hidePanel() {
+        guard isPanelShown else { return }
+        shownIn = nil
+        isPanelShown = false
+        if let openTool { closePanel(openTool) }
+    }
+
     /// The Isolate panel engages the isolate unit while it shows, so its outline is live and the
     /// first change brings no jump in delay.
     private func openPanel() {
         panelOpenedOn = playedSettings
         // A recording the player does not hold has no outline, and asking would engage the
         // isolate unit for the one that plays.
-        if mode == .isolate, isCurrent { player.requestIsolateOutline(true, by: panelRequester) }
+        if openTool == .isolate, isCurrent { player.requestIsolateOutline(true, by: panelRequester) }
     }
 
     /// Reports the panel's setting where it differs from the one it opened on, both read for
     /// this screen's recording even after the player has moved on to another; unknown, nothing
     /// is reported. Isolate sends only the effect and which ranges are narrowed, never the ranges.
-    private func closePanel(_ mode: PracticeMode) {
-        if mode == .isolate { player.requestIsolateOutline(false, by: panelRequester) }
+    private func closePanel(_ tool: PracticeTool) {
+        if tool == .isolate { player.requestIsolateOutline(false, by: panelRequester) }
         defer { panelOpenedOn = nil }
         guard let opened = panelOpenedOn, let now = playedSettings else { return }
-        switch mode {
-        case .loops: break
+        switch tool {
         case .speed:
             if now.speedPercent != opened.speedPercent {
                 player.analytics.send(.speedChanged(rate: Double(now.speedPercent) / 100, recordingID: recording.id))
@@ -622,27 +676,26 @@ final class PracticeModel {
         }
     }
 
-    /// The screen's Escape and exit command: closes the name field, else the open tool's
-    /// popover, else deselects, and only with none of them left runs `close`.
+    /// The screen's Escape and exit command: undoes the innermost layer, and only with none left
+    /// runs `close`.
     func escape(orClose close: () -> Void) {
         if !escape() { close() }
     }
 
-    /// Escape: closes the name field, else the open tool's popover, else deselects; false when
-    /// there was none of them, and Escape then closes the screen.
+    /// Escape: cancels a rename, else closes the open tool's popover, else leaves loop editing,
+    /// else stops a repeating loop; false when none was left, and Escape then closes the screen.
     func escape() -> Bool {
-        if renaming != nil {
-            cancelRename()
-            return true
-        }
-        if openTool != nil {
+        let renamingNow = renaming != nil
+        if !renamingNow, openTool != nil {
             openTool = nil
             return true
         }
-        if selectedID != nil {
-            select(nil)
-            return true
+        switch EscapeOrder.action(renaming: renamingNow, editingLoops: isEditingLoops, repeating: isRepeating) {
+        case .cancelRename: cancelRename()
+        case .leaveLoopEditing: leaveLoopEditing()
+        case .stopRepeating: stopRepeating()
+        case .close: return false
         }
-        return false
+        return true
     }
 }

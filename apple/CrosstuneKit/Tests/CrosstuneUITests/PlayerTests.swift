@@ -457,6 +457,7 @@ struct PlayerItemLinkTests {
     enum LimitChange: CaseIterable {
         /// The clock passes the end, with no sync to say so.
         case premiumEnds
+        // periphery:ignore - a test argument, reached through allCases
         case firstRead
     }
 

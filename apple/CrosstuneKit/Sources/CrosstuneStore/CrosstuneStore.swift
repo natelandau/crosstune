@@ -492,7 +492,7 @@ public final class CrosstuneStore: Sendable {
         for folder in try otherFolders(keeping: before, root: root) {
             guard let now = inUse() else { break }
             guard !(try folderNames(of: now, in: root)).contains(folder.lastPathComponent) else { continue }
-            let clear = Task { try await clearOtherOffMainActor(folder, root: root) }
+            let clear = Task { try await clearOtherOffMainActor(folder) }
             clearStarted(folder.lastPathComponent, Task { _ = await clear.result })
             if let userID = try await clear.value { cleared.append(userID) }
         }
@@ -508,15 +508,15 @@ public final class CrosstuneStore: Sendable {
     }
 
     @concurrent
-    private static func clearOtherOffMainActor(_ folder: URL, root: URL) async throws -> String? {
-        try clearOther(folder, root: root)
+    private static func clearOtherOffMainActor(_ folder: URL) async throws -> String? {
+        try clearOther(folder)
     }
 
     /// Clears one folder ``otherFolders(keeping:root:)`` listed, keeping it while it holds work the
     /// server lacks. Trash goes directly.
     ///
     /// - Returns: The folder's name when it was cleared, nil for trash or a kept folder.
-    private static func clearOther(_ folder: URL, root: URL) throws -> String? {
+    private static func clearOther(_ folder: URL) throws -> String? {
         let name = folder.lastPathComponent
         if name.hasPrefix(trashPrefix) {
             removeInBackground(folder)

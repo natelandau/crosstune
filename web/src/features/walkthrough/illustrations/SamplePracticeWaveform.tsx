@@ -3,46 +3,27 @@ import {
   useAnimationFrame,
   useMotionValue,
   useReducedMotionConfig,
-  useTransform,
   type MotionValue,
 } from 'motion/react'
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { WALKTHROUGH_MOTION } from '../../../theme/motion'
-import { useElementSize } from '../../../ui/useElementSize'
+import type { Moving } from '../../../ui/moving'
+import { Waveform } from '../../../ui/player/Waveform'
 import { LOOP_NAME_TAB } from '../../practice/loopNameTab'
 import { playheadShare, type PracticePlayhead } from '../practicePlayhead'
-import type { ShareSpan } from '../shareSpan'
 import { SAMPLE_PRACTICE } from '../samplePractice'
-import { spreadBars } from './spreadBars'
+import { SAMPLE_LOUDEST, samplePeaks } from './samplePeaks'
 
-const WAVEFORM = { height: 76, maxBarWidth: 4, gap: 2 }
+const HEIGHT_CLASS = 'h-[76px]'
+
+const SAMPLE_PEAKS = samplePeaks(SAMPLE_PRACTICE.levels, SAMPLE_PRACTICE.lengthMs)
 
 const percent = (share: number) => `${share * 100}%`
 
-/** The waveform's bars in the current color: every bar, or with `within`, only the bars inside it. */
-function Bars({ width, within = null }: { width: number; within?: ShareSpan | null }) {
-  const { height, maxBarWidth, gap } = WAVEFORM
-  const { barWidth, bars } = useMemo(
-    () => spreadBars({ levels: SAMPLE_PRACTICE.levels, width, height, maxBarWidth, gap, within }),
-    [width, height, maxBarWidth, gap, within],
-  )
-  return (
-    <svg width={width} height={height} className="absolute inset-0">
-      {bars.map((bar, index) => (
-        <rect
-          key={index}
-          x={bar.x}
-          y={bar.y}
-          width={barWidth}
-          height={bar.height}
-          rx={barWidth / 2}
-        />
-      ))}
-    </svg>
-  )
-}
-
-/** Keep `share` at `playhead`'s place, read from `clock` (ms) on each frame while it shows. */
+/**
+ * Keep `share` at `playhead`'s place, read from `clock` (ms) on each frame while it shows, so the
+ * waveform's playhead follows it while the sample plays and holds where it last stood otherwise.
+ */
 function FollowPlayhead({
   share,
   playhead,
@@ -57,36 +38,10 @@ function FollowPlayhead({
 }
 
 /**
- * The playhead line, at `playhead`'s place read from `clock` (ms) while `isPlaying`, and held
- * where it last stood otherwise. Frames are read only while it plays.
- */
-function PlayheadLine({
-  playhead,
-  isPlaying,
-  clock,
-}: {
-  playhead: PracticePlayhead
-  isPlaying: boolean
-  clock: () => number
-}) {
-  const share = useMotionValue(playheadShare(playhead, clock()))
-  const left = useTransform(share, percent)
-  return (
-    <>
-      {isPlaying && <FollowPlayhead share={share} playhead={playhead} clock={clock} />}
-      <motion.div
-        className="bg-playhead absolute -inset-y-2 w-0.5 -translate-x-1/2"
-        style={{ left }}
-      />
-    </>
-  )
-}
-
-/**
- * The practice player's waveform with its playhead, which moves while `isPlaying`. Once
- * `isLooping`, a bracket named for the loop grows over its stretch, the bars inside turn the
- * loop's color, and the playhead repeats there. The loop takes the colors the practice screen
- * draws a loop in.
+ * The practice player's waveform with its playhead, which moves while `isPlaying`, the bars it
+ * has passed in the played color. Once `isLooping`, a bracket named for the loop grows over its
+ * stretch, the bars inside turn the loop's color, and the playhead repeats there. The loop
+ * takes the colors the practice screen draws a loop in.
  */
 export function SamplePracticeWaveform({
   isLooping,
@@ -100,8 +55,15 @@ export function SamplePracticeWaveform({
   clock: () => number
 }) {
   const reduceMotion = useReducedMotionConfig() ?? false
-  const ref = useRef<HTMLDivElement>(null)
-  const { width } = useElementSize(ref)
+  const share = useMotionValue(playheadShare(playhead, clock()))
+  // The bars read the playhead's place as it moves, so the played part follows it.
+  const position = useMemo<Moving<number>>(
+    () => ({
+      get: () => share.get() * SAMPLE_PRACTICE.lengthMs,
+      subscribe: (fn) => share.on('change', fn),
+    }),
+    [share],
+  )
   const span = SAMPLE_PRACTICE.repeatedSpan
   const { arrival, arrivalEase, stateChange, loopBracketStartScale } = WALKTHROUGH_MOTION
   const entrance = reduceMotion ? { duration: 0 } : { duration: arrival, ease: arrivalEase }
@@ -109,17 +71,33 @@ export function SamplePracticeWaveform({
   return (
     // Room above for the bracket, which reaches past the bars.
     <div className="loop-color w-full pt-1.5" data-color={SAMPLE_PRACTICE.repeatedLoopColor}>
-      <div ref={ref} className="relative h-[76px] w-full">
-        <div className="fill-text-tertiary">
-          <Bars width={width} />
-        </div>
+      <div className="relative w-full">
+        <Waveform
+          size="scrubber"
+          peaks={SAMPLE_PEAKS}
+          loudest={SAMPLE_LOUDEST}
+          lengthMs={SAMPLE_PRACTICE.lengthMs}
+          positionMs={position}
+          heightClass={HEIGHT_CLASS}
+          decorative
+        />
+        {/* The loop's bars, every one in the loop's color. */}
         <motion.div
-          className="fill-(--loop)"
+          className="absolute inset-0 [--waveform-played:var(--loop)] [--waveform-unplayed:var(--loop)]"
+          style={{ clipPath: `inset(0 ${percent(1 - span.end)} 0 ${percent(span.start)})` }}
           initial={false}
           animate={{ opacity: shown }}
           transition={reduceMotion ? { duration: 0 } : stateChange}
         >
-          <Bars width={width} within={span} />
+          <Waveform
+            size="scrubber"
+            peaks={SAMPLE_PEAKS}
+            loudest={SAMPLE_LOUDEST}
+            lengthMs={SAMPLE_PRACTICE.lengthMs}
+            positionMs={0}
+            heightClass={HEIGHT_CLASS}
+            decorative
+          />
         </motion.div>
         <motion.div
           data-testid="walkthrough-loop-bracket"
@@ -133,7 +111,7 @@ export function SamplePracticeWaveform({
           }}
           transition={entrance}
         />
-        <PlayheadLine playhead={playhead} isPlaying={isPlaying} clock={clock} />
+        {isPlaying && <FollowPlayhead share={share} playhead={playhead} clock={clock} />}
         {/* The name hangs from the top of the loop's stretch, as the practice screen's tab does. */}
         <motion.span
           data-color={SAMPLE_PRACTICE.repeatedLoopColor}

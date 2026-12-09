@@ -64,7 +64,8 @@ export function SlotButton({
   )
 }
 
-function Ring({ className = '', ...props }: ComponentProps<'span'>) {
+/** The outline ring a row's glyph sits in. */
+export function Ring({ className = '', ...props }: ComponentProps<'span'>) {
   return <span {...props} aria-hidden="true" className={`${RING} ${className}`} />
 }
 

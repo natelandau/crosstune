@@ -126,14 +126,14 @@ public enum LoopModel {
         return end - start < minLoopMs ? .noRoom : .span(LoopSpan(startMs: start, endMs: end))
     }
 
-    /// The next loop starting after the playhead, or the previous one starting before it, never the selected loop.
-    public static func adjacent(
-        _ direction: Direction, from playheadMs: Int64, in loops: [PlacedLoop], selectedID: String?
-    ) -> PlacedLoop? {
-        switch direction {
-        case .next: loops.first { $0.span.startMs > playheadMs }
-        case .previous: loops.last { $0.span.startMs < playheadMs && $0.id != selectedID }
-        }
+    /// The loop the switcher steps to from `selectedID`, or nil for no loop. It walks `loops` in
+    /// timeline order with no loop between the last and the first, so stepping either way comes
+    /// round to playing the whole recording. A selection no longer among `loops` counts as no loop.
+    public static func steppedLoop(_ direction: Direction, in loops: [PlacedLoop], selectedID: String?) -> String? {
+        let ids: [String?] = [nil] + loops.sorted(by: byPosition).map(\.id)
+        let at = ids.firstIndex(of: selectedID) ?? 0
+        let step = direction == .next ? 1 : -1
+        return ids[(at + step + ids.count) % ids.count]
     }
 
     /// The color slot least used among nearby loops, then across all loops, then first in `colorOrder`.

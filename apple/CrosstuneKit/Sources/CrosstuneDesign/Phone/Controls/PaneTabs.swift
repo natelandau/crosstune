@@ -1,38 +1,17 @@
 import SwiftUI
 
-/// One tab: its value, an icon over a caption, and an optional live value shown after the title.
+/// One tab: its value, and an icon over a caption.
 package struct PaneTab<Value: Hashable>: Identifiable {
     package let value: Value
     package let title: String
     package let systemImage: String
-    package let valueText: String?
 
     package var id: Value { value }
 
-    package init(_ value: Value, title: String, systemImage: String, valueText: String? = nil) {
+    package init(_ value: Value, title: String, systemImage: String) {
         self.value = value
         self.title = title
         self.systemImage = systemImage
-        self.valueText = valueText
-    }
-
-    /// The tab's spoken name: its title, then its value when it has one.
-    package static func label(title: String, valueText: String?) -> String {
-        valueText.map { "\(title) \($0)" } ?? title
-    }
-
-    fileprivate var label: String { Self.label(title: title, valueText: valueText) }
-}
-
-/// Which side a panel enters from when the chosen tab changes.
-package enum PaneSlide {
-    /// `.trailing` when the new tab lies after the old one in `order`, `.leading` when before,
-    /// and nil when the tab is unchanged or either is missing from `order`.
-    package static func edge<Value: Hashable>(from: Value, to: Value, order: [Value]) -> Edge? {
-        guard let old = order.firstIndex(of: from), let new = order.firstIndex(of: to), old != new else {
-            return nil
-        }
-        return new > old ? .trailing : .leading
     }
 }
 
@@ -56,55 +35,12 @@ package struct PaneTabs<Value: Hashable>: View {
             MacTabBar(
                 selection: $selection,
                 tabs: tabs.map {
-                    MacTabBar.Tab(
-                        value: $0.value, title: $0.title, systemImage: $0.systemImage, valueText: $0.valueText)
+                    MacTabBar.Tab(value: $0.value, title: $0.title, systemImage: $0.systemImage)
                 },
                 title: title)
         #else
             PhonePaneTabs(selection: $selection, tabs: tabs, title: title)
         #endif
-    }
-}
-
-/// Shows the content for `selection`. A change fades the old content out over 0.1 s and slides
-/// the new in from the side of its tab while it fades in. Reduce Motion cross-fades. Sizing the
-/// panel to the tallest tab is the screen's job.
-package struct PaneTabPanel<Value: Hashable, Content: View>: View {
-    private let selection: Value
-    private let order: [Value]
-    private let content: Content
-
-    @Environment(\.layoutDirection) private var layoutDirection
-    // The last settled choice. During the render that follows a change it still holds the
-    // previous choice, which is what gives the slide its direction.
-    @State private var settled: Value
-
-    package init(selection: Value, order: [Value], @ViewBuilder content: () -> Content) {
-        self.selection = selection
-        self.order = order
-        self.content = content()
-        _settled = State(initialValue: selection)
-    }
-
-    package var body: some View {
-        ZStack {
-            content
-                .id(selection)
-                .phoneTransition(transition)
-        }
-        .phoneAnimation(Motion.state, value: selection)
-        .onChange(of: selection) { _, new in settled = new }
-    }
-
-    private var transition: AnyTransition {
-        let removal = AnyTransition.opacity.animation(.linear(duration: 0.1))
-        guard let edge = PaneSlide.edge(from: settled, to: selection, order: order) else {
-            return .asymmetric(insertion: .opacity, removal: removal)
-        }
-        let towardTrailing = (edge == .trailing) == (layoutDirection == .leftToRight)
-        let offset = towardTrailing ? Motion.tabSlide : -Motion.tabSlide
-        return .asymmetric(
-            insertion: .offset(x: offset).combined(with: .opacity), removal: removal)
     }
 }
 
@@ -182,23 +118,16 @@ package struct PaneTabPanel<Value: Hashable, Content: View>: View {
             }
             .buttonStyle(PaneTabButtonStyle())
             .libraryHover(.rect(cornerRadius: ControlMetrics.containerRadius))
-            .accessibilityLabel(tab.label)
+            .accessibilityLabel(tab.title)
             .accessibilityHint("Tab \(index + 1) of \(tabs.count)")
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
             .accessibilityShowsLargeContentViewer {
-                Label(tab.label, systemImage: tab.systemImage)
+                Label(tab.title, systemImage: tab.systemImage).contentMask()
             }
         }
 
         private func caption(_ tab: PaneTab<Value>) -> some View {
-            // One attributed run per part keeps the value's tabular digits in a single masked Text.
-            var line = AttributedString(tab.title)
-            if let valueText = tab.valueText {
-                var value = AttributedString(" " + valueText)
-                value.font = .caption.weight(.medium).monospacedDigit()
-                line += value
-            }
-            return Text(line)
+            Text(tab.title)
                 .font(.caption.weight(.semibold))
                 .tracking(0.12)
                 .lineLimit(1)
@@ -225,17 +154,12 @@ package struct PaneTabPanel<Value: Hashable, Content: View>: View {
 
 #Preview("Pane tabs") {
     @Previewable @State var tab = 0
-    VStack {
-        PaneTabs(
-            selection: $tab,
-            tabs: [
-                PaneTab(0, title: "Speed", systemImage: "gauge.with.dots.needle.33percent", valueText: "75%"),
-                PaneTab(1, title: "Pitch", systemImage: "tuningfork"),
-                PaneTab(2, title: "Loops", systemImage: "repeat"),
-            ])
-        PaneTabPanel(selection: tab, order: [0, 1, 2]) {
-            Text(["Speed panel", "Pitch panel", "Loops panel"][tab]).frame(maxWidth: .infinity, minHeight: 80)
-        }
-    }
+    PaneTabs(
+        selection: $tab,
+        tabs: [
+            PaneTab(0, title: "Listen", systemImage: "waveform"),
+            PaneTab(1, title: "Details", systemImage: "info.circle"),
+        ]
+    )
     .padding()
 }

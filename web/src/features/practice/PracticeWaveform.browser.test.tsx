@@ -13,6 +13,7 @@ import { WAVEFORM_LABEL, LOOP_NAME } from './practiceCopy'
 import { MOMENTUM_TAU_MS } from './practiceZoom'
 import { PracticeWaveform, type WaveformLoop } from './PracticeWaveform'
 import { tap } from '../../platform/haptics'
+import { stampAxes } from '../../test/render'
 
 vi.mock('../../platform/haptics', () => ({ tap: vi.fn() }))
 
@@ -578,6 +579,36 @@ describe('PracticeWaveform', () => {
       )
       .toBeLessThanOrEqual(0.5)
   })
+
+  it.each([
+    ['mid-view', 20_000],
+    ['at the right edge', 21_500],
+  ])(
+    "a short selected loop's name tab takes touches across the whole target %s",
+    async (_, startMs) => {
+      stampAxes({ density: 'touch' })
+      // 16 px wide at this scale, far under the touch target.
+      const short: WaveformLoop = { ...A, startMs, endMs: startMs + 160 }
+      setup({ loops: [short], selected: 'a' })
+      const tab = page.getByRole('button', { name: 'A part' })
+      await expect.element(tab).toBeInTheDocument()
+      const bounds = waveform().getBoundingClientRect()
+      const box = tab.element().getBoundingClientRect()
+      const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      const reach = 21
+      const points = [
+        [center.x - reach, center.y],
+        [center.x + reach, center.y],
+        [center.x, center.y - reach],
+        [center.x, center.y + reach],
+      ].filter(([x]) => x! < bounds.right)
+      expect(points.length).toBeGreaterThanOrEqual(3)
+      for (const [x, y] of points) {
+        expect(document.elementFromPoint(x!, y!)?.closest('[data-name-tab]')).toBe(tab.element())
+      }
+      expect(waveform().scrollWidth).toBeLessThanOrEqual(waveform().clientWidth)
+    },
+  )
 
   it('opens the name field empty for an unnamed loop and commits it empty', async () => {
     const unnamed: WaveformLoop = { ...A, name: 'Loop 0:19', label: null }

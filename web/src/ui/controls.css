@@ -353,6 +353,23 @@ html[data-density='pointer'] {
     14% 92%
   );
 }
+/* At pointer sizes the player's pause slims to play's weight, so the two read the same size. */
+html[data-density='pointer'] [data-player-transport] .transport[data-shape='pause'] {
+  clip-path: polygon(
+    23% 10%,
+    40% 10%,
+    40% 50%,
+    60% 50%,
+    60% 10%,
+    77% 10%,
+    77% 90%,
+    60% 90%,
+    60% 50%,
+    40% 50%,
+    40% 90%,
+    23% 90%
+  );
+}
 
 /* ---------- Popover surface ---------- */
 

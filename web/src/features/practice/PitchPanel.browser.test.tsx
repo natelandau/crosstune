@@ -10,6 +10,7 @@ import {
   PITCH_UP,
   PitchPanel,
   SEMITONES,
+  type PitchSplit,
 } from './PitchPanel'
 import { RESET } from './panel'
 
@@ -61,6 +62,19 @@ describe('PitchPanel', () => {
     expect(cents).toHaveValue('50')
     await userEvent.click(screen.getByRole('button', { name: PITCH_UP }))
     expect(onChange).toHaveBeenLastCalledWith(350)
+  })
+
+  it('keeps the split chosen when the panel opens again', () => {
+    let held: PitchSplit | null = null
+    const hold = (split: PitchSplit) => {
+      held = split
+    }
+    const { unmount } = render(<PitchPanel value={300} onChange={vi.fn()} onSplit={hold} />)
+    fireEvent.change(screen.getByRole('slider', { name: CENTS }), { target: { value: '-50' } })
+    unmount()
+    render(<PitchPanel value={250} onChange={vi.fn()} heldSplit={held} onSplit={hold} />)
+    expect(screen.getByRole('status', { name: SEMITONES })).toHaveTextContent('+3')
+    expect(screen.getByRole('slider', { name: CENTS })).toHaveValue('-50')
   })
 
   it('follows a pitch changed from elsewhere', () => {

@@ -25,3 +25,23 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): {
   }, [ref])
   return size
 }
+
+/**
+ * Runs `measure` after any of `elements` resizes and after a web font swaps in, for a layout
+ * chosen from measured text, which a font swap changes without resizing anything watched. Call
+ * it from a layout effect after measuring once, and return what it returns to stop watching.
+ */
+export function watchLayout(elements: readonly Element[], measure: () => void): () => void {
+  const observer = new ResizeObserver(measure)
+  for (const element of elements) observer.observe(element)
+  let live = true
+  document.fonts.addEventListener('loadingdone', measure)
+  void document.fonts.ready.then(() => {
+    if (live) measure()
+  })
+  return () => {
+    live = false
+    observer.disconnect()
+    document.fonts.removeEventListener('loadingdone', measure)
+  }
+}

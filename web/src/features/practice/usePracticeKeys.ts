@@ -1,16 +1,20 @@
 import { useEffect, useLayoutEffect, type RefObject } from 'react'
 import { useLatest } from '../../ui/useLatest'
 import { isControl, isTextEntry } from '../../ui/keyTarget'
+import { escapeAction } from '../../ui/player/escapeOrder'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
 import { ZOOM_STEP } from './panel'
 import { ARROW_LARGE_STEP_MS, ARROW_STEP_MS } from './PracticeWaveform'
 
-/** True when the keystroke lands on a button, link, or mode tab, which keeps Enter for itself. */
+/**
+ * True when the keystroke lands on a button, link, or tab, such as the page's Listen and Details
+ * tabs, which keeps Enter for itself.
+ */
 const isButton = (target: EventTarget | null) =>
   !!(target as HTMLElement | null)?.closest?.('button, a, [role="button"], [role="tab"]')
 
 /**
- * A mode tab, like any control, keeps the arrows for itself. Space belongs only to buttons: a
+ * A tab, like any control, keeps the arrows for itself. Space belongs only to buttons: a
  * slider has no use for it, so it plays and pauses with the waveform or a handle focused.
  */
 const keepsTransportKey = (key: string, target: EventTarget | null) =>
@@ -61,12 +65,21 @@ export interface PracticeKeyActions {
   endRename: () => void
   deselect: () => void
   zoom: (factor: number) => void
+  /** Whether Listen shows loop editing in place of its own waveform. */
+  editingLoops: boolean
+  /** Shows loop editing, which the loop and zoom keys do before they act. */
+  openLoopEditing: () => void
+  /** Shows Listen again and puts focus on the Loops tool. */
+  leaveLoopEditing: () => void
+  /** Whether a tool panel is open, which takes Escape itself. */
+  toolPanelOpen: boolean
 }
 
 /**
  * Practice's keys while it holds the keyboard and no field does: Space, the arrows, `[` and
- * `]`, N or L, 1 to 9, Delete or Backspace, Enter, and Ctrl or Command with plus and minus. Escape reaches
- * here through `escapeRef`, ahead of closing practice: it ends a rename, then deselects.
+ * `]`, N or L, 1 to 9, Delete or Backspace, Enter, and Ctrl or Command with plus and minus. The loop and
+ * zoom keys open loop editing first. Escape reaches here through `escapeRef`, ahead of closing
+ * practice, in the order of `escapeAction`.
  */
 export function usePracticeKeys(
   escapeRef: RefObject<(() => boolean) | null> | undefined,
@@ -87,6 +100,7 @@ export function usePracticeKeys(
         if (factor === 0 || event.altKey) return
         // Otherwise the browser zooms the whole page.
         event.preventDefault()
+        keys.openLoopEditing()
         keys.zoom(factor)
         return
       }
@@ -109,8 +123,10 @@ export function usePracticeKeys(
       const isNew = key === 'n' || key === 'N' || key === 'l' || key === 'L'
       const digit = /^[1-9]$/.test(key) ? Number(key) : 0
       if (isNew || key === '[' || key === ']') {
-        if (!keys.canEdit) return
+        // A key that acts on the selected loop opens loop editing only when it has one to act on.
+        if (!keys.canEdit || (!isNew && !keys.selectedId)) return
         event.preventDefault()
+        keys.openLoopEditing()
         keys.settle()
         // Read after settling: a playing engine can be ahead of the last render.
         const atMs = keys.trimStartMs + keys.shownPositionMs()
@@ -122,11 +138,15 @@ export function usePracticeKeys(
         keys.settle()
         // As the loop switcher does, the picked loop's start comes under the playhead.
         engine.seek(keys.selectLoop(digit - 1) - keys.trimStartMs)
-      } else if ((key === 'Delete' || key === 'Backspace') && keys.selectedId) {
+      } else if (key === 'Delete' || key === 'Backspace') {
+        if (!keys.selectedId) return
         event.preventDefault()
+        keys.openLoopEditing()
         keys.removeSelected()
-      } else if (key === 'Enter' && keys.selectedId && !isButton(event.target)) {
+      } else if (key === 'Enter' && !isButton(event.target)) {
+        if (!keys.selectedId) return
         event.preventDefault()
+        keys.openLoopEditing()
         keys.startRename(keys.selectedId)
       }
     }
@@ -140,15 +160,27 @@ export function usePracticeKeys(
     if (!escapeRef) return
     escapeRef.current = () => {
       const keys = actionsRef.current
-      if (keys.isRenaming()) {
-        keys.endRename()
-        return true
+      // An open panel dismisses itself on Escape, so practice leaves the key to it.
+      if (keys.toolPanelOpen) return false
+      switch (
+        escapeAction({
+          renaming: keys.isRenaming(),
+          editingLoops: keys.editingLoops,
+          repeating: keys.selectedId !== null,
+        })
+      ) {
+        case 'cancelRename':
+          keys.endRename()
+          return true
+        case 'leaveLoopEditing':
+          keys.leaveLoopEditing()
+          return true
+        case 'stopRepeating':
+          keys.deselect()
+          return true
+        case 'close':
+          return false
       }
-      if (keys.selectedId) {
-        keys.deselect()
-        return true
-      }
-      return false
     }
     return () => {
       escapeRef.current = null

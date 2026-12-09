@@ -1,27 +1,15 @@
 import SwiftUI
 
 /// Back, play and pause, and forward as one control, with previous and next track at its ends
-/// where a screen plays a list. `.feature` is the large practice transport with a filled play
-/// disc; `.inline` is the small one for a bar. Sides `.hidden` leaves play and pause alone, for a
+/// where a screen plays a list. `.feature` is the large transport; `.inline` is the small one
+/// for a bar. Play and pause are plain glyphs, larger than the 15-second arrows, which are larger
+/// than previous and next. Sides `.hidden` leaves play and pause alone, for a
 /// bar with room for one control. No play action draws no play button, for a group whose play
 /// is elsewhere on the screen, or `playPlaceholder` in its place.
-package struct Transport: View {
-    package enum Size { case feature, inline }
-    package enum Sides { case skip15, edges, hidden }
-
-    package static let playName = "Play"
-    package static let pauseName = "Pause"
-    package static let backName = "Back 15 seconds"
-    package static let forwardName = "Forward 15 seconds"
-    package static let startName = "Go to Start"
-    package static let endName = "Go to End"
-    nonisolated package static let previousName = "Previous Tune"
-    nonisolated package static let nextName = "Next Tune"
-    package static let defaultPlayGlyph = "play.fill"
-
+package struct Transport<Placeholder: View>: View {
     package let isPlaying: Bool
-    package let size: Size
-    package let sides: Sides
+    package let size: TransportSize
+    package let sides: TransportSides
     /// The play button's name while paused, for a screen whose play button names its scope.
     package let pausedPlayName: String
     /// The play button's glyph while paused, for a screen whose play repeats a part.
@@ -41,15 +29,18 @@ package struct Transport: View {
     package let canGoNext: Bool
     package let previousName: String
     package let nextName: String
-    fileprivate var placeholder: AnyView?
+    fileprivate let placeholder: Placeholder?
 
+    /// - Parameter placeholder: What shows where play would be while there is no play action,
+    ///   such as a spinner while the audio loads.
     package init(
-        isPlaying: Bool, size: Size, sides: Sides = .skip15, playName: String = Transport.playName,
-        playGlyph: String = Transport.defaultPlayGlyph, canPlay: Bool = true, canGoBack: Bool = true,
-        canGoForward: Bool = true, onPlayPause: (() -> Void)?, onBack: @escaping () -> Void = {},
-        onForward: @escaping () -> Void = {}, onPrevious: (() -> Void)? = nil, onNext: (() -> Void)? = nil,
-        canGoPrevious: Bool = true, canGoNext: Bool = true, previousName: String = Transport.previousName,
-        nextName: String = Transport.nextName
+        isPlaying: Bool, size: TransportSize, sides: TransportSides = .skip15,
+        playName: String = Transport<EmptyView>.playName, playGlyph: String = Transport<EmptyView>.defaultPlayGlyph,
+        canPlay: Bool = true, canGoBack: Bool = true, canGoForward: Bool = true, onPlayPause: (() -> Void)?,
+        onBack: @escaping () -> Void = {}, onForward: @escaping () -> Void = {}, onPrevious: (() -> Void)? = nil,
+        onNext: (() -> Void)? = nil, canGoPrevious: Bool = true, canGoNext: Bool = true,
+        previousName: String = Transport<EmptyView>.previousName, nextName: String = Transport<EmptyView>.nextName,
+        @ViewBuilder playPlaceholder placeholder: () -> Placeholder
     ) {
         self.isPlaying = isPlaying
         self.size = size
@@ -68,34 +59,30 @@ package struct Transport: View {
         self.canGoNext = canGoNext
         self.previousName = previousName
         self.nextName = nextName
+        self.placeholder = placeholder()
     }
 
-    /// What shows where play would be while there is no play action, such as a spinner while
-    /// the audio loads.
-    package func playPlaceholder(@ViewBuilder _ placeholder: () -> some View) -> Transport {
-        var transport = self
-        transport.placeholder = AnyView(placeholder())
-        return transport
+    /// The same transport with `placeholder` where play would be while there is no play action,
+    /// such as a spinner while the audio loads.
+    package func playPlaceholder<Shown: View>(@ViewBuilder _ placeholder: () -> Shown) -> Transport<Shown> {
+        Transport<Shown>(
+            isPlaying: isPlaying, size: size, sides: sides, playName: pausedPlayName, playGlyph: pausedPlayGlyph,
+            canPlay: canPlay, canGoBack: canGoBack, canGoForward: canGoForward, onPlayPause: onPlayPause,
+            onBack: onBack, onForward: onForward, onPrevious: onPrevious, onNext: onNext,
+            canGoPrevious: canGoPrevious, canGoNext: canGoNext, previousName: previousName, nextName: nextName,
+            playPlaceholder: placeholder)
     }
 
-    #if os(macOS)
-        private static let startGlyph = "arrow.left.to.line"
-        private static let endGlyph = "arrow.right.to.line"
-    #else
-        private static let startGlyph = "backward.end.fill"
-        private static let endGlyph = "forward.end.fill"
-    #endif
+    private typealias Names = Transport<EmptyView>
 
     fileprivate var hasSides: Bool { sides != .hidden }
     fileprivate var skips: Bool { sides == .skip15 }
-    fileprivate var backLabel: String { skips ? Self.backName : Self.startName }
-    fileprivate var forwardLabel: String { skips ? Self.forwardName : Self.endName }
-    fileprivate var backGlyph: String { skips ? "gobackward.15" : Self.startGlyph }
-    fileprivate var forwardGlyph: String { skips ? "goforward.15" : Self.endGlyph }
-    fileprivate static let previousGlyph = "backward.end.fill"
-    fileprivate static let nextGlyph = "forward.end.fill"
-    fileprivate var playLabel: String { isPlaying ? Self.pauseName : pausedPlayName }
-    fileprivate var playGlyph: String { isPlaying ? "pause.fill" : pausedPlayGlyph }
+    fileprivate var backLabel: String { skips ? Names.backName : Names.startName }
+    fileprivate var forwardLabel: String { skips ? Names.forwardName : Names.endName }
+    fileprivate var backGlyph: String { skips ? Names.symbols.back : TransportSymbols.start }
+    fileprivate var forwardGlyph: String { skips ? Names.symbols.forward : TransportSymbols.end }
+    fileprivate var playLabel: String { isPlaying ? Names.pauseName : pausedPlayName }
+    fileprivate var playGlyph: String { isPlaying ? Names.symbols.pause : pausedPlayGlyph }
 
     package var body: some View {
         #if os(macOS)
@@ -105,24 +92,89 @@ package struct Transport: View {
         #endif
     }
 
+}
+
+extension Transport where Placeholder == EmptyView {
+    package typealias Size = TransportSize
+    package typealias Sides = TransportSides
+
+    package static var playName: String { "Play" }
+    package static var pauseName: String { "Pause" }
+    package static var backName: String { "Back 15 seconds" }
+    package static var forwardName: String { "Forward 15 seconds" }
+    package static var startName: String { "Go to Start" }
+    package static var endName: String { "Go to End" }
+    nonisolated package static var previousName: String { "Previous Tune" }
+    nonisolated package static var nextName: String { "Next Tune" }
+    package static var defaultPlayGlyph: String { symbols.play }
+
+    /// The glyph for each play action. Every play control draws its glyphs from here.
+    nonisolated package static var symbols: TransportSymbols { TransportSymbols() }
+
+    /// A transport with no placeholder where play would be.
+    package init(
+        isPlaying: Bool, size: TransportSize, sides: TransportSides = .skip15, playName: String = Self.playName,
+        playGlyph: String = Self.defaultPlayGlyph, canPlay: Bool = true, canGoBack: Bool = true,
+        canGoForward: Bool = true, onPlayPause: (() -> Void)?, onBack: @escaping () -> Void = {},
+        onForward: @escaping () -> Void = {}, onPrevious: (() -> Void)? = nil, onNext: (() -> Void)? = nil,
+        canGoPrevious: Bool = true, canGoNext: Bool = true, previousName: String = Self.previousName,
+        nextName: String = Self.nextName
+    ) {
+        self.init(
+            isPlaying: isPlaying, size: size, sides: sides, playName: playName, playGlyph: playGlyph, canPlay: canPlay,
+            canGoBack: canGoBack, canGoForward: canGoForward, onPlayPause: onPlayPause, onBack: onBack,
+            onForward: onForward, onPrevious: onPrevious, onNext: onNext, canGoPrevious: canGoPrevious,
+            canGoNext: canGoNext, previousName: previousName, nextName: nextName, playPlaceholder: { EmptyView() })
+    }
+
     #if os(macOS)
-        /// The Mac transport's play disc and its glyph, its side circles and their glyph, and the
-        /// gap between buttons.
-        package static func macMetrics(_ size: Size) -> (
-            disc: CGFloat, glyph: CGFloat, side: CGFloat, sideGlyph: CGFloat, spacing: CGFloat
+        /// The Mac transport's play button and its glyph, its side buttons and their skip and track
+        /// glyphs, and the gap between buttons.
+        package static func macMetrics(_ size: TransportSize) -> (
+            play: CGFloat, glyph: CGFloat, side: CGFloat, skipGlyph: CGFloat, trackGlyph: CGFloat, spacing: CGFloat
         ) {
             switch size {
-            case .feature: (MacStyle.transportDiameter, 20, 40, 22, 12)
-            case .inline: (MacStyle.dockPlayDiameter, 12, 28, 15, 6)
+            case .feature: (MacStyle.transportPlayFrame, 42, 36, 24, 16, 4)
+            case .inline: (MacStyle.dockPlayFrame, 18, 28, 15, 11, 6)
             }
         }
     #endif
 }
 
+/// `.feature` is the large transport; `.inline` is the small one for a bar.
+package enum TransportSize: Sendable { case feature, inline }
+
+/// The buttons beside play: 15-second skips, the start and end, or none.
+package enum TransportSides: Sendable { case skip15, edges, hidden }
+
+/// The glyph for each play action.
+package struct TransportSymbols: Sendable {
+    package let back = "gobackward.15"
+    package let forward = "goforward.15"
+    package let previous = "backward.fill"
+    package let next = "forward.fill"
+    package let play = "play.fill"
+    package let pause = "pause.fill"
+    package let shuffle = "shuffle"
+    package let repeatList = "repeat"
+    package let repeatOne = "repeat.1"
+
+    #if os(macOS)
+        fileprivate static let start = "arrow.left.to.line"
+        fileprivate static let end = "arrow.right.to.line"
+    #else
+        fileprivate static let start = "backward.end.fill"
+        fileprivate static let end = "forward.end.fill"
+    #endif
+}
+
 /// A side or track button for a platform to draw.
 private struct TransportSide {
+    enum Kind { case skip, track }
     let label: String
     let glyph: String
+    /// Whether the glyph is a 15-second skip or a previous or next tune, which draw at their own sizes.
+    var kind = Kind.skip
     var isEnabled = true
     /// How many times a skip has turned its arrow; nil for a button that never turns.
     var turns: Int?
@@ -153,8 +205,8 @@ extension Transport {
 
 /// Previous track, back, play, forward, and next track in that order, each only where the
 /// transport offers it. Each platform draws the side buttons and play.
-private struct TransportRow<Side: View, Play: View>: View {
-    let transport: Transport
+private struct TransportRow<Placeholder: View, Side: View, Play: View>: View {
+    let transport: Transport<Placeholder>
     let spacing: CGFloat
     @Binding var turns: SkipTurns
     @ViewBuilder let side: (TransportSide) -> Side
@@ -167,7 +219,7 @@ private struct TransportRow<Side: View, Play: View>: View {
             if let onPrevious = transport.onPrevious {
                 side(
                     TransportSide(
-                        label: transport.previousName, glyph: Transport.previousGlyph,
+                        label: transport.previousName, glyph: Transport<EmptyView>.symbols.previous, kind: .track,
                         isEnabled: transport.canGoPrevious, action: onPrevious))
             }
             if transport.hasSides {
@@ -193,7 +245,7 @@ private struct TransportRow<Side: View, Play: View>: View {
             if let onNext = transport.onNext {
                 side(
                     TransportSide(
-                        label: transport.nextName, glyph: Transport.nextGlyph,
+                        label: transport.nextName, glyph: Transport<EmptyView>.symbols.next, kind: .track,
                         isEnabled: transport.canGoNext, action: onNext))
             }
         }
@@ -216,45 +268,44 @@ private struct SkipTurn: ViewModifier {
 }
 
 #if os(macOS)
-    private struct MacTransport: View {
-        let transport: Transport
+    private struct MacTransport<Placeholder: View>: View {
+        let transport: Transport<Placeholder>
 
         // periphery:ignore - read only as a $ binding
         @State private var turns = SkipTurns()
 
         var body: some View {
-            let metrics = Transport.macMetrics(transport.size)
+            let metrics = Transport<EmptyView>.macMetrics(transport.size)
             TransportRow(transport: transport, spacing: metrics.spacing, turns: $turns) { side in
                 MacTransportSide(side: side, size: transport.size)
             } play: { onPlayPause in
                 Button(action: onPlayPause) {
                     Label(transport.playLabel, systemImage: transport.playGlyph)
                         .labelStyle(.iconOnly)
-                        .font(.system(size: metrics.glyph, weight: .semibold))
+                        .font(.system(size: metrics.glyph))
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(MacFocusEffectOff(MacTransportButtonBody(kind: .disc, diameter: metrics.disc)))
+                .buttonStyle(MacFocusEffectOff(MacTransportButtonBody(diameter: metrics.play)))
                 .help(transport.playLabel)
                 .disabled(!transport.canPlay)
             }
         }
     }
 
-    /// A side or track button: an `accent` glyph in a circle that takes the tint under the
-    /// pointer.
+    /// A side or track button: a glyph in a circle that takes the tint under the pointer.
     private struct MacTransportSide: View {
         let side: TransportSide
-        let size: Transport.Size
+        let size: TransportSize
 
         var body: some View {
-            let metrics = Transport.macMetrics(size)
+            let metrics = Transport<EmptyView>.macMetrics(size)
             Button(action: side.action) {
                 Label(side.label, systemImage: side.glyph)
                     .labelStyle(.iconOnly)
-                    .font(.system(size: metrics.sideGlyph))
+                    .font(.system(size: side.kind == .skip ? metrics.skipGlyph : metrics.trackGlyph, weight: .medium))
                     .modifier(SkipTurn(turns: side.turns, clockwise: side.clockwise))
             }
-            .buttonStyle(MacFocusEffectOff(MacTransportButtonBody(kind: .side, diameter: metrics.side)))
+            .buttonStyle(MacFocusEffectOff(MacTransportButtonBody(diameter: metrics.side)))
             .help(side.label)
             .disabled(!side.isEnabled)
         }
@@ -263,18 +314,15 @@ private struct SkipTurn: ViewModifier {
     /// The transport's buttons on the Mac. A primitive style, so the system focus effect is off on
     /// the button itself.
     private struct MacTransportButtonBody: ButtonStyle {
-        enum Kind { case disc, side }
-        let kind: Kind
         let diameter: CGFloat
 
         func makeBody(configuration: Configuration) -> some View {
-            MacTransportButtonLabel(configuration: configuration, kind: kind, diameter: diameter)
+            MacTransportButtonLabel(configuration: configuration, diameter: diameter)
         }
     }
 
     private struct MacTransportButtonLabel: View {
         let configuration: ButtonStyle.Configuration
-        let kind: MacTransportButtonBody.Kind
         let diameter: CGFloat
 
         @Environment(\.isEnabled) private var isEnabled
@@ -289,8 +337,7 @@ private struct SkipTurn: ViewModifier {
                 .frame(width: diameter, height: diameter)
                 .background { fill }
                 .contentShape(.circle)
-                // A disabled disc reads as off by its outline; a side fades whole.
-                .opacity(isEnabled || kind == .disc ? 1 : MacControl.disabledOpacity)
+                .opacity(isEnabled ? 1 : MacControl.disabledOpacity)
                 .macFocusRing(isFocused || previewFocused, shape: Circle())
                 .macPointer(pointer, state: state)
         }
@@ -300,33 +347,20 @@ private struct SkipTurn: ViewModifier {
         }
 
         private var glyphColor: Color {
-            switch kind {
-            case .disc: isEnabled ? Palette.onAccentFill : Palette.onDisabled
-            case .side: Palette.accent
-            }
+            Palette.textPrimary
         }
 
         @ViewBuilder private var fill: some View {
-            switch kind {
-            case .disc:
-                if isEnabled {
-                    Circle().fill(Palette.accentFill)
-                    Circle().fill(state.overlay)
-                } else {
-                    Circle().strokeBorder(Palette.disabledBorder, lineWidth: 1)
-                }
-            case .side:
-                if state != .rest {
-                    Circle().fill(MacControl.tintFill(state, scheme: scheme))
-                }
+            if state != .rest {
+                Circle().fill(MacControl.tintFill(state, scheme: scheme))
             }
         }
     }
 #endif
 
 #if !os(macOS)
-    private struct PhoneTransport: View {
-        let transport: Transport
+    private struct PhoneTransport<Placeholder: View>: View {
+        let transport: Transport<Placeholder>
 
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @FocusState private var containerFocused: Bool
@@ -359,46 +393,49 @@ private struct SkipTurn: ViewModifier {
         }
 
         private func playButton(_ onPlayPause: @escaping () -> Void) -> some View {
-            let diameter = isFeature ? ControlMetrics.featureDiameter : ControlMetrics.inlinePlayDiameter
+            let frame = isFeature ? ControlMetrics.featurePlayFrame : ControlMetrics.inlinePlayFrame
             return Button(action: onPlayPause) {
                 Label(transport.playLabel, systemImage: transport.playGlyph)
                     .labelStyle(.iconOnly)
-                    .font(.system(size: isFeature ? 30 : 14, weight: .semibold))
+                    .font(.system(size: isFeature ? ControlMetrics.featurePlayGlyph : ControlMetrics.inlinePlayGlyph))
                     .contentTransition(.symbolEffect(.replace))
-                    // The play glyph sits optically left of center in its box.
-                    .offset(x: transport.playGlyph == Transport.defaultPlayGlyph ? (isFeature ? 1.5 : 1) : 0)
-                    .foregroundStyle(transport.canPlay ? Palette.onAccentFill : Palette.onDisabled)
-                    .frame(width: diameter, height: diameter)
-                    .background(transport.canPlay ? Palette.accentFill : .clear, in: .circle)
-                    .disabledCapsuleRing(!transport.canPlay)
-                    // A small disc still takes a full touch target.
-                    .frame(width: max(diameter, target), height: max(diameter, target))
+                    .foregroundStyle(transport.canPlay ? Palette.textPrimary : Palette.onDisabled)
+                    // A small glyph still takes a full touch target.
+                    .frame(width: max(frame, target), height: max(frame, target))
                     .contentShape(.circle)
             }
-            .buttonStyle(TransportButtonStyle(kind: .disc))
+            .buttonStyle(TransportButtonStyle(kind: .play))
             .disabled(!transport.canPlay)
             .accessibilityShowsLargeContentViewer()
         }
     }
 
-    /// A side or track button: an `accent` glyph at the side's size.
+    /// A side or track button: a glyph at the side's size.
     private struct PhoneTransportSide: View {
         let side: TransportSide
-        let size: Transport.Size
+        let size: TransportSize
 
         private var isFeature: Bool { size == .feature }
         private var target: CGFloat { isFeature ? 56 : minimumTapTarget }
+        private var glyphSize: CGFloat {
+            switch (side.kind, isFeature) {
+            case (.skip, true): ControlMetrics.featureSkipGlyph
+            case (.skip, false): ControlMetrics.inlineSkipGlyph
+            case (.track, true): ControlMetrics.featureTrackGlyph
+            case (.track, false): ControlMetrics.inlineTrackGlyph
+            }
+        }
 
         var body: some View {
             Button(action: side.action) {
                 Label(side.label, systemImage: side.glyph)
                     .labelStyle(.iconOnly)
-                    .font(.system(size: isFeature ? 38 : 28))
+                    .font(.system(size: glyphSize, weight: .medium))
                     .modifier(SkipTurn(turns: side.turns, clockwise: side.clockwise))
                     .frame(width: target, height: target)
             }
             .buttonStyle(TransportButtonStyle(kind: .side))
-            .foregroundStyle(side.isEnabled ? Palette.accent : Palette.onDisabled)
+            .foregroundStyle(side.isEnabled ? Palette.textPrimary : Palette.onDisabled)
             .disabled(!side.isEnabled)
             .accessibilityShowsLargeContentViewer()
         }
@@ -408,7 +445,7 @@ private struct SkipTurn: ViewModifier {
     /// it still. A side button also shows a faint circle while pressed. The pointer's highlight
     /// takes the button's circle.
     private struct TransportButtonStyle: ButtonStyle {
-        enum Kind { case side, disc }
+        enum Kind { case side, play }
         let kind: Kind
 
         @Environment(\.colorScheme) private var colorScheme

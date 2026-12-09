@@ -22,9 +22,10 @@ struct RecordingPageParent {
 /// A recording's own page, which belongs to the recording it was opened for, not to the player:
 /// opening it never changes playback, and Play on it loads the recording. Playback its Play
 /// starts belongs to the page, which stops it as it leaves; see ``PlayerModel/pagePlays(in:)``.
-/// A compact page shows Practice and Details as tabs under its header; a wide one shows practice
-/// with the attributes column beside it. On iPhone and a compact iPad it is pushed on the tab's
-/// stack; on a regular iPad and on the Mac it fills the detail column.
+/// A compact page shows Listen and Details as tabs under its header, and opens on Listen every
+/// time; a wide one shows the player with the attributes column beside it. On iPhone and a
+/// compact iPad it is pushed on the tab's stack; on a regular iPad and on the Mac it fills the
+/// detail column.
 struct RecordingPage: View {
     let recordingID: String
     let parent: RecordingPageParent
@@ -43,6 +44,7 @@ private struct RecordingPageContent: View {
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
     @Environment(PlayerModel.self) private var player: PlayerModel?
+    @Environment(\.openRecordingPage) private var openRecordingPage
     /// Made once the store is at hand, so a pass that rebuilds this view makes no model.
     @State private var model: RecordingPageModel?
 
@@ -56,12 +58,21 @@ private struct RecordingPageContent: View {
             }
         }
         .screenView(.recording)
+        .onAppear(perform: takeCarriedPage)
         .task(id: store.map(ObjectIdentifier.init)) {
             guard let store else { return }
             let model = model ?? RecordingPageModel(recordingID: recordingID, parent: parent, analytics: analytics)
             self.model = model
             model.follow(store)
         }
+    }
+
+    /// Takes over the page a change of width carried from the shell before, with its practice,
+    /// tab, and open editor. A page opened any other way starts afresh.
+    private func takeCarriedPage() {
+        guard model == nil, let carried = openRecordingPage?.takeCarriedPage(of: recordingID) else { return }
+        carried.parent = parent
+        model = carried
     }
 }
 
@@ -81,9 +92,10 @@ struct RecordingPageBody: View {
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
-    @State private var tab = RecordingPageTab.practice
     @State private var width: CGFloat?
-    @State private var practice: PracticeModel?
+    /// This copy of the page's views, which a shell built for a new width replaces with another
+    /// that takes over the same page.
+    @State private var views = UUID()
     /// The share or export the menu or the plan's overlay started, while its sheet shows.
     @State private var exporting: ExportSheetItem?
     /// What exporting the recording needs, read again only when its inputs change, since it
@@ -114,13 +126,13 @@ struct RecordingPageBody: View {
 
     private func layout(width: CGFloat, tab: RecordingPageTab? = nil) -> RecordingPageLayout {
         RecordingPageArrangement.layout(
-            width: width, allowsWide: allowsWide, tab: tab ?? self.tab, recordingPlays: !heldBack)
+            width: width, allowsWide: allowsWide, tab: tab ?? model.tab, recordingPlays: !heldBack)
     }
 
     /// Takes a request for this page still to report: shows the tab it asks for, and reports the open in the layout that shows.
     private func takeOpen(width: CGFloat) {
         guard let open = openRecordingPage?.takeUnreported(of: model.recordingID) else { return }
-        if let requested = open.tab { tab = requested }
+        if let requested = open.tab { model.tab = requested }
         model.reportOpen(open, layout: layout(width: width, tab: open.tab))
     }
 
@@ -137,7 +149,6 @@ struct RecordingPageBody: View {
                 if let width {
                     let shown = layout(width: width)
                     arranged(shown)
-                        .modifier(PracticePageFill(fillsPage: shown == .practice))
                         .onChange(of: openRecordingPage?.unreported, initial: true) { takeOpen(width: width) }
                 }
             }
@@ -177,21 +188,24 @@ struct RecordingPageBody: View {
                     case .trim:
                         if let trim = model.trim {
                             TrimScreen(model: trim, player: player, peaks: shownPeaks, onDone: model.leaveEditor)
-                                .modifier(PracticePageFill(fillsPage: true))
                         }
                     case .split:
                         if let split = model.split {
                             SplitScreen(model: split, player: player, peaks: shownPeaks, onDone: model.leaveEditor)
-                                .modifier(PracticePageFill(fillsPage: true))
                         }
                     }
                 }
-                .onAppear { model.shown(.editor, on: player, window: window, practice: practice) }
-                .onDisappear { model.hidden(.editor) }
+                .onAppear { show(.editor) }
+                .onDisappear { hide(.editor) }
+                #if os(iOS)
+                    // Trim and Split take the whole screen, which says the recording itself is
+                    // being edited. The player's bars give way through the player model.
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                #endif
             }
             .onAppear {
                 makePractice()
-                model.shown(.page, on: player, window: window, practice: practice)
+                show(.page)
             }
             .onChange(of: heldBack) { _, _ in
                 makePractice()
@@ -229,7 +243,7 @@ struct RecordingPageBody: View {
             .onDisappear {
                 practice?.flushOwnSettings()
                 player.flushSettings()
-                model.hidden(.page)
+                hide(.page)
             }
             #if DEBUG
                 .modifier(opensEditorsForSample)
@@ -258,8 +272,8 @@ struct RecordingPageBody: View {
     private func pageBody(_ layout: RecordingPageLayout) -> some View {
         VStack(spacing: 0) {
             if RecordingPageArrangement.showsTabs(layout) {
-                RecordingPageTabPicker(tab: $tab, recordingPlays: !heldBack)
-                if layout == .practice {
+                RecordingPageTabPicker(tab: $model.tab, recordingPlays: !heldBack)
+                if layout == .listen {
                     practiceArea
                 } else {
                     RecordingDetailsTab(
@@ -318,29 +332,49 @@ struct RecordingPageBody: View {
 
     private var shownPeaks: ShownPeaks? { model.shownPeaks(rows.recording) }
 
-    /// Under tabs the mode's controls always show; the Mac's tool popovers start closed.
-    #if os(macOS)
-        private static let modeControlsShownAtStart = false
-    #else
-        private static let modeControlsShownAtStart = true
-    #endif
+    private var practice: PracticeModel? { model.practice }
 
     /// Makes the page's practice once the commands it writes through are at hand and the plan
     /// does not hold the recording back; a plan that does takes it away.
     private func makePractice() {
         guard !heldBack else {
             practice?.leave()
-            practice = nil
+            model.practice = nil
             model.closeVisit()
             return
         }
         guard practice == nil, let commands else { return }
         let made = PracticeModel(
             player: player, recording: rows.recording, file: rows.file, writer: .commands(commands),
-            page: model.screen, modeControlsShown: Self.modeControlsShownAtStart)
-        practice = made
+            page: model.screen)
+        model.practice = made
         follow(rows)
         model.openVisit(made)
+    }
+
+    /// `surface` is on screen in these views, which the shell registers as the page on show.
+    private func show(_ surface: RecordingPageSurface) {
+        model.shownBy = views
+        openRecordingPage?.pageShown(model)
+        model.shown(surface, on: player, window: window, practice: practice) { [openRecordingPage, weak model] in
+            guard let model else { return }
+            openRecordingPage?.pageLeft(model)
+        }
+    }
+
+    /// `surface` has left the screen in these views. Views that a shell built for a new width
+    /// replaces hand the page over: it leaves only when no views in the new shell have shown it
+    /// by the main actor's next turn, so the player never takes a page that moved off show.
+    private func hide(_ surface: RecordingPageSurface) {
+        guard model.shownBy == views else { return }
+        guard openRecordingPage?.carries(model) == true else {
+            model.hidden(surface)
+            return
+        }
+        Task { @MainActor [weak model, views] in
+            guard let model, model.shownBy == views else { return }
+            model.hidden(surface)
+        }
     }
 
     private func follow(_ rows: ScreenRows) {
@@ -473,26 +507,3 @@ struct RecordingPageBody: View {
         }
     }
 #endif
-
-extension EnvironmentValues {
-    /// Whether the practice view fills the page, as in the Practice tab, rather than sitting
-    /// beside the attributes. Sets the practice layout, which never follows the appearance.
-    @Entry var practiceIsFullPage = false
-}
-
-/// Lays practice out to fill the page in the Practice tab and the trim and split screens on
-/// iPhone and iPad. Set where each screen is declared, since a pushed screen takes the stack's
-/// environment.
-struct PracticePageFill: ViewModifier {
-    let fillsPage: Bool
-
-    func body(content: Content) -> some View {
-        // One path whichever tab shows, so a switch keeps the page's identity.
-        #if os(iOS)
-            content
-                .environment(\.practiceIsFullPage, fillsPage)
-        #else
-            content
-        #endif
-    }
-}

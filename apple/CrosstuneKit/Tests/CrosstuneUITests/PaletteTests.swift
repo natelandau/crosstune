@@ -32,6 +32,7 @@ struct PaletteTests {
     /// Every filled control off the Mac fills with the accent fill, so its white label reads.
     @Test(arguments: [ColorScheme.light, .dark])
     func theLabelOnTheAccentFillPassesContrast(scheme: ColorScheme) {
+        #expect(contrastRatio(Palette.hex(.onAccentFill, scheme), Palette.hex(.accentFill, scheme)) >= 4.5)
     }
 
     /// The system's prominent styles draw their own fill and label, so every prominent button

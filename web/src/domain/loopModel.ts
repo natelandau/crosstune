@@ -178,13 +178,18 @@ export function newLoop(playheadMs: number, loops: readonly PlacedLoop[], bounds
   return { kind: 'span', span: { startMs, endMs } }
 }
 
-/** The next loop starting after the playhead, or the previous one starting before it, never the selected loop. */
-export function adjacent(
+/**
+ * The loop the switcher steps to from `selectedId`, or null for no loop. It walks the loops in
+ * timeline order with no loop between the last and the first, so stepping either way comes
+ * round to playing the whole recording. A selection no longer among `loops` counts as no loop.
+ */
+export function steppedLoop(
   direction: 'previous' | 'next',
-  playheadMs: number,
-  loops: readonly PlacedLoop[],
+  loops: readonly { id: string }[],
   selectedId: string | null,
-): PlacedLoop | null {
-  if (direction === 'next') return loops.find((loop) => loop.startMs > playheadMs) ?? null
-  return loops.findLast((loop) => loop.startMs < playheadMs && loop.id !== selectedId) ?? null
+): string | null {
+  const ids = [null, ...loops.map((loop) => loop.id)]
+  const at = Math.max(0, ids.indexOf(selectedId))
+  const step = direction === 'next' ? 1 : -1
+  return ids[(at + step + ids.length) % ids.length] ?? null
 }

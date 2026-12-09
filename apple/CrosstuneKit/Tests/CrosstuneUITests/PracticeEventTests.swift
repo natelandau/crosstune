@@ -64,7 +64,7 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func reportsNoPitchMovedWithinItsSemitone() async throws {
         let model = try await opened()
-        model.mode = .pitch
+        model.openTool = .pitch
         player.setPitch(30)
 
         model.leave()
@@ -74,11 +74,11 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func reportsOneSpeedAsThePanelClosesOnIt() async throws {
         let model = try await opened()
-        model.mode = .speed
+        model.openTool = .speed
         for percent in [95, 90, 85, 75, 80] { player.setSpeed(percent) }
         #expect(captures(named: "speed_changed").isEmpty)
 
-        model.mode = .loops
+        model.openTool = nil
 
         #expect(
             captures(named: "speed_changed") == [
@@ -88,34 +88,34 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
             ])
     }
 
-    /// Where a mode's controls open in a popover, closing it reports the setting, once.
-    @Test func reportsOneSpeedAsThePopoverCloses() async throws {
+    /// Closing a panel reports its setting once; opening it again and leaving reports no more.
+    @Test func reportsOneSpeedAsThePanelCloses() async throws {
         let model = try await opened()
-        model.mode = .speed
+        model.openTool = .speed
         player.setSpeed(80)
 
-        model.modeControlsShown(false)
+        model.openTool = nil
         #expect(captures(named: "speed_changed").count == 1)
 
-        model.modeControlsShown(true)
+        model.openTool = .speed
         model.leave()
         #expect(captures(named: "speed_changed").count == 1)
     }
 
     @Test func reportsNoSpeedPutBackWhereItWas() async throws {
         let model = try await opened()
-        model.mode = .speed
+        model.openTool = .speed
         player.setSpeed(80)
         player.setSpeed(100)
 
-        model.mode = .pitch
+        model.openTool = .pitch
 
         #expect(captures(named: "speed_changed").isEmpty)
     }
 
     @Test func reportsAPitchInSemitonesAsTheScreenGoes() async throws {
         let model = try await opened()
-        model.mode = .pitch
+        model.openTool = .pitch
         player.setPitch(100)
         player.setPitch(300)
 
@@ -129,11 +129,11 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func closingTheIsolatePanelAfterAChangeSendsIsolateChangedWithBucketsOnly() async throws {
         let model = try await opened()
-        model.mode = .isolate
+        model.openTool = .isolate
         player.setIsolate(IsolateSetting(effect: .solo, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -100, panEnd: 100, lowHz: 200, highHz: 4000))
 
-        model.mode = .loops
+        model.openTool = nil
 
         #expect(
             captures(named: "isolate_changed") == [
@@ -148,10 +148,10 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func reportsNoStereoRangeOnAMonoRecording() async throws {
         let model = try await opened(isMono: true)
-        model.mode = .isolate
+        model.openTool = .isolate
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -60, panEnd: 20, lowHz: 200, highHz: 4000))
 
-        model.mode = .loops
+        model.openTool = nil
 
         #expect(
             captures(named: "isolate_changed") == [
@@ -166,24 +166,24 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func reportsNoIsolatePutBackWhereItWas() async throws {
         let model = try await opened()
-        model.mode = .isolate
+        model.openTool = .isolate
         let openedOn = player.isolate
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -100, panEnd: 0, lowHz: 40, highHz: 16000))
         player.setIsolate(openedOn)
 
-        model.mode = .loops
+        model.openTool = nil
 
         #expect(captures(named: "isolate_changed").isEmpty)
     }
 
     @Test func reportsOneIsolateChangeAsTheIsolatePanelCloses() async throws {
         let model = try await opened()
-        model.mode = .isolate
+        model.openTool = .isolate
         player.setIsolate(IsolateSetting(effect: .solo, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
         #expect(captures(named: "isolate_changed").isEmpty)
 
-        model.mode = .loops
+        model.openTool = nil
 
         #expect(captures(named: "isolate_changed").count == 1)
         #expect(captures(named: "isolate_changed").first?.properties["effect"] == .string("mute"))
@@ -191,7 +191,7 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func reportsNoIsolateWhenTheIsolatePanelClosesUnchanged() async throws {
         let model = try await opened()
-        model.mode = .isolate
+        model.openTool = .isolate
 
         model.leave()
 
@@ -199,7 +199,7 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
     }
 
     /// The screen on the next recording, which shows before the last one's has gone.
-    private func switched(to id: String, mode: PracticeMode, sourceLocation: SourceLocation = #_sourceLocation)
+    private func switched(to id: String, tool: PracticeTool, sourceLocation: SourceLocation = #_sourceLocation)
         async throws -> PracticeModel
     {
         player.loadPaused(.recording(recording(id), tuneTitle: nil))
@@ -208,7 +208,7 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
             player.recordingAudio == .loaded && player.holds(.recording, id: id)
         }
         let model = PracticeModel(
-            player: player, recording: recording(id), file: nil, writer: writer, mode: mode, announce: { _ in })
+            player: player, recording: recording(id), file: nil, writer: writer, openTool: tool, announce: { _ in })
         model.openVisit()
         model.showPanel()
         return model
@@ -216,10 +216,10 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func aScreenLeftAfterTheNextOneShowsReportsItsOwnRecordingsIsolate() async throws {
         let first = try await opened()
-        first.mode = .isolate
+        first.openTool = .isolate
         player.setIsolate(IsolateSetting(effect: .mute, panStart: -60, panEnd: 20, lowHz: 40, highHz: 16000))
 
-        let next = try await switched(to: "r2", mode: .isolate)
+        let next = try await switched(to: "r2", tool: .isolate)
         first.leave()
 
         #expect(
@@ -237,10 +237,10 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
 
     @Test func aScreenLeftAfterTheNextOneShowsReportsItsOwnRecordingsSpeed() async throws {
         let first = try await opened()
-        first.mode = .speed
+        first.openTool = .speed
         player.setSpeed(80)
 
-        let next = try await switched(to: "r2", mode: .speed)
+        let next = try await switched(to: "r2", tool: .speed)
         first.leave()
         next.leave()
 

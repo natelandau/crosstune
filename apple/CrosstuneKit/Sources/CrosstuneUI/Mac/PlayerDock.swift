@@ -137,7 +137,7 @@ import CrosstuneDesign
             HStack(spacing: 0) {
                 if listPlays, let playback {
                     DockButton(
-                        PlaylistControlText.shuffle, systemImage: "shuffle", isOn: playback.isShuffled
+                        PlaylistControlText.shuffle, systemImage: Transport.symbols.shuffle, isOn: playback.isShuffled
                     ) {
                         playback.setShuffled(!playback.isShuffled)
                     }
@@ -241,7 +241,7 @@ import CrosstuneDesign
                 if player.recordingAudio == .fetching {
                     ProgressView()
                         .controlSize(.small)
-                        .frame(width: MacStyle.dockPlayDiameter, height: MacStyle.dockPlayDiameter)
+                        .frame(width: MacStyle.dockPlayFrame, height: MacStyle.dockPlayFrame)
                         .accessibilityLabel(RecordingText.downloading)
                 } else {
                     mark(Image(systemName: "exclamationmark.circle"), font: MacStyle.lead)
@@ -255,7 +255,7 @@ import CrosstuneDesign
             image
                 .font(font)
                 .foregroundStyle(Palette.textSecondary)
-                .frame(width: MacStyle.dockPlayDiameter, height: MacStyle.dockPlayDiameter)
+                .frame(width: MacStyle.dockPlayFrame, height: MacStyle.dockPlayFrame)
                 .accessibilityHidden(true)
         }
     }
@@ -288,6 +288,7 @@ import CrosstuneDesign
                 Image(systemName: systemImage)
             }
             .buttonStyle(.icon(isOn: isOn))
+            .onDot(isOn)
             .accessibilityLabel(title)
             .help(help ?? title)
         }

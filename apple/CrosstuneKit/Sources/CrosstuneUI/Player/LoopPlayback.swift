@@ -1,3 +1,4 @@
+import Accessibility
 import CrosstuneAnalytics
 import CrosstuneAudio
 import CrosstuneStore
@@ -77,6 +78,21 @@ public final class LoopPlayback {
         awaited = nil
         unseen = rows.contains { $0.id == row.id } ? nil : row
         take(row)
+    }
+
+    /// Stops the repeating loop, so the whole recording plays on, and tells VoiceOver which one
+    /// stopped, since the Repeating line or badge it read goes away. Says nothing when no loop
+    /// repeats.
+    func stopRepeating(announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }) {
+        Self.stopRepeating(isRepeating ? selectedName : nil, clear: { select(nil) }, announce: announce)
+    }
+
+    /// Clears the selection with `clear`, then tells VoiceOver that loop `stoppedName` stopped
+    /// repeating. Call it from every place that stops a loop, so each says the same. Says nothing
+    /// when `stoppedName` is nil, as when no loop repeats.
+    static func stopRepeating(_ stoppedName: String?, clear: () -> Void, announce: (String) -> Void) {
+        clear()
+        if let stoppedName { announce(PracticeText.stoppedRepeating(stoppedName)) }
     }
 
     /// Turns Repeat on or off; on only with a loop selected.

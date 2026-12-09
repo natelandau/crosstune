@@ -1,3 +1,5 @@
+// The `analytics` environment value is an AnalyticsClient, which the compiler must see to use it
+import CrosstuneAnalytics
 import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI

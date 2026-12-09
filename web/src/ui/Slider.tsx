@@ -113,22 +113,25 @@ export function Slider({
         onChange={change}
         className="flex flex-col gap-1"
       >
-        <div className="flex items-center justify-between gap-3">
+        {/* Too narrow for both, the stepper wraps under the label, still at the end. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <span className="t-secondary" aria-hidden>
             {label}
           </span>
-          <Stepper
-            label={label}
-            value={value}
-            min={min}
-            max={max}
-            step={step}
-            format={format}
-            decrementLabel={decrementLabel}
-            incrementLabel={incrementLabel}
-            onChange={onChange}
-            nameGroup={false}
-          />
+          <div className="ms-auto">
+            <Stepper
+              label={label}
+              value={value}
+              min={min}
+              max={max}
+              step={step}
+              format={format}
+              decrementLabel={decrementLabel}
+              incrementLabel={incrementLabel}
+              onChange={onChange}
+              nameGroup={false}
+            />
+          </div>
         </div>
         <SliderTrack
           data-slider-track

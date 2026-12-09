@@ -1,3 +1,4 @@
+import { LOOPS_LABEL } from '../../ui/player/playerToolCopy'
 import { act } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -17,7 +18,7 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { TUNE_LIST } from '../catalog/catalogCopy'
 import { PAUSE, PLAY } from '../player/transportCopy'
-import { LOOPS_LABEL, NEW_LOOP } from '../practice/practiceCopy'
+import { NEW_LOOP } from '../practice/practiceCopy'
 import { TUNE } from '../tune/tunePageCopy'
 import { removeLink } from '../../commands/links'
 import { REMOVE_LINK } from '../tune/tuneMediaCopy'
@@ -323,17 +324,17 @@ async function seedRecording() {
 }
 
 const recordingPage = () => page.getByRole('main', { name: RECORDING })
+const loopsTool = () => recordingPage().getByRole('button', { name: new RegExp(`^${LOOPS_LABEL}`) })
 const newLoop = () => recordingPage().getByRole('button', { name: NEW_LOOP, exact: true })
 
-/** The practice page on its Loops panel, paused, past the time a tip waits for. */
+/** The recording page in loop editing, paused, past the time a tip waits for. */
 async function openLoops(input: TipInput, density: Density) {
   const mounted = await mount('/catalog/t1/recordings/r1', await seedRecording(), {
     input,
     density,
   })
-  const loopsTab = recordingPage().getByRole('tab', { name: LOOPS_LABEL, exact: true })
-  await elementStill(loopsTab).toBeInTheDocument()
-  clickStill(loopsTab)
+  await elementStill(loopsTool()).toBeInTheDocument()
+  clickStill(loopsTool())
   await elementStill(newLoop()).toBeInTheDocument()
   await settle()
   return mounted
@@ -353,11 +354,10 @@ it.each(INPUTS)(
   },
 )
 
-it('holds the loops tip while another mode panel shows, then shows it on Loops', async () => {
+it('holds the loops tip while Listen shows, then shows it in loop editing', async () => {
   const { analytics } = await mount('/catalog/t1/recordings/r1', await seedRecording())
-  const loopsTab = recordingPage().getByRole('tab', { name: LOOPS_LABEL, exact: true })
-  await elementStill(loopsTab).toBeInTheDocument()
-  await pollStill(() => loopsTab.element().getAttribute('aria-selected')).toBe('false')
+  await elementStill(loopsTool()).toBeInTheDocument()
+  await pollStill(() => loopsTool().element().getAttribute('aria-pressed')).toBe('false')
   await settle()
   clickStill(recordingPage().getByRole('button', { name: PLAY, exact: true }))
   await elementStill(
@@ -368,7 +368,7 @@ it('holds the loops tip while another mode panel shows, then shows it on Loops',
   expect(analytics.sends().filter(({ name }) => name === 'tip_shown')).toEqual([])
   expect(doneTips(USER)).not.toContain('loops')
 
-  clickStill(loopsTab)
+  clickStill(loopsTool())
   await elementStill(card('loops')).toBeInTheDocument()
   await pollStill(
     () => newLoop().element().closest(':has(> [data-testid="attention-ring"])') !== null,
