@@ -109,8 +109,11 @@ package struct PlaybackScrubber: View {
         }
     }
 
+    /// A time beside the track keeps its full width; the track gives way instead.
     private func times(_ text: some View) -> some View {
         text.modifier(TimesStyle(isActive: isActive))
+            .lineLimit(1)
+            .fixedSize()
     }
 
     private var elapsed: Text { Text(ScrubDrag.clockText(position)) }

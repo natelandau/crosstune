@@ -415,7 +415,7 @@ struct AttributeRowButton<ID: Hashable>: View {
 
 /// A row's label and value: in the column as ``AttributeColumnRowText`` sets them, on the card
 /// the label leading and the value trailing on one line, or the label over the value, each
-/// wrapping, when `arrangement` stacks them.
+/// wrapping, when `arrangement` stacks them or the one line has no room for both.
 private struct AttributeRowContent<ID: Hashable>: View {
     let row: AttributeColumnRow<ID>
     let layout: AttributesLayout
@@ -428,23 +428,29 @@ private struct AttributeRowContent<ID: Hashable>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 6)
         } else if arrangement == .stacked {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.label)
-                value
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 6)
+            stacked
         } else {
-            HStack(spacing: 12) {
-                Text(row.label)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                value
-                    .lineLimit(1)
+            // A label and value too long for one line stack rather than cut the value.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text(row.label)
+                    Spacer(minLength: 0)
+                    value
+                }
+                .lineLimit(1)
+                stacked
             }
         }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(row.label)
+            value
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 6)
     }
 
     private var value: some View {

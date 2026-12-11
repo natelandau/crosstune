@@ -20,6 +20,14 @@ public struct PlaybackSettings: Equatable, Sendable {
     }
 }
 
+/// Which settings a loaded recording plays with: its saved Speed, Pitch, Isolate, and loops, as
+/// on its own page, or none of them, as recorded, as a list, a tune, or a row plays it. Its trim
+/// applies either way.
+public enum PlaybackSettingsMode: Sendable {
+    case saved
+    case asRecorded
+}
+
 /// The settings the recording screen changes while the recording plays, each edited, settled,
 /// and followed the same way in ``PlayerModel``.
 enum PlaybackSetting: CaseIterable, Sendable {

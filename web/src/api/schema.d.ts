@@ -1232,7 +1232,7 @@ export interface components {
          * @description Where a play was started from.
          * @enum {string}
          */
-        PlayContext: "row" | "list" | "dock" | "recording_screen";
+        PlayContext: "row" | "list" | "dock" | "recording_screen" | "tune";
         /**
          * PlayEventChangeResult
          * @description The outcome of pushing one play.
@@ -1281,15 +1281,37 @@ export interface components {
             /** Listened Ms */
             listened_ms: number;
             /**
+             * Opened Externally
+             * @default false
+             */
+            opened_externally: boolean;
+            /**
              * Recording Id
              * @default null
              */
             recording_id: string | null;
             /**
+             * Repeated
+             * @default false
+             */
+            repeated: boolean;
+            /** @default null */
+            service: components["schemas"]["Provider"] | null;
+            /**
+             * Skipped
+             * @default false
+             */
+            skipped: boolean;
+            /**
              * Started At
              * Format: date-time
              */
             started_at: string;
+            /**
+             * Timed
+             * @default true
+             */
+            timed: boolean;
             /**
              * Tune Id
              * @default null
@@ -1330,15 +1352,36 @@ export interface components {
             list_id?: string | null;
             /** Listened Ms */
             listened_ms: number;
+            /**
+             * Opened Externally
+             * @default false
+             */
+            opened_externally: boolean;
             /** Recording Id */
             recording_id?: string | null;
+            /**
+             * Repeated
+             * @default false
+             */
+            repeated: boolean;
             /** Server Seq */
             server_seq: number;
+            service?: components["schemas"]["Provider"] | null;
+            /**
+             * Skipped
+             * @default false
+             */
+            skipped: boolean;
             /**
              * Started At
              * Format: date-time
              */
             started_at: string;
+            /**
+             * Timed
+             * @default true
+             */
+            timed: boolean;
             /** Tune Id */
             tune_id?: string | null;
         };
@@ -1384,6 +1427,8 @@ export interface components {
             created_at: string;
             /** Duration Ms */
             duration_ms: number;
+            /** @default null */
+            isolate: components["schemas"]["IsolateEffect"] | null;
             /**
              * Loop Ids
              * @default []
@@ -1438,6 +1483,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            isolate?: components["schemas"]["IsolateEffect"] | null;
             /**
              * Loop Ids
              * @default []

@@ -1,0 +1,14 @@
+{
+  "description": "A tune with no recordings and no links is skipped.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": null,
+    "play_first": "recordings",
+    "recordings": [],
+    "links": []
+  },
+  "expected": {
+    "source": null
+  }
+}

@@ -11,10 +11,12 @@ public enum PlaylistControlText {
     public static let repeatOff = "Repeat Off"
     public static let repeatList = "Repeat List"
     public static let repeatOne = "Repeat Tune"
+    /// What Voice Control takes for repeat in any mode, since its name changes with the mode.
+    static let repeatInputLabel = "Repeat"
 
-    /// Under the tune's title in the bar: "Session set · 2 of 5".
-    public static func subtitle(listName: String, position: Int, count: Int) -> String {
-        "\(listName) \u{B7} \(position) of \(count)"
+    /// What VoiceOver reads after Shuffle.
+    public static func shuffleValue(_ isOn: Bool) -> String {
+        isOn ? "On" : "Off"
     }
 
     public static func repeatLabel(_ mode: RepeatMode) -> String {
@@ -30,77 +32,52 @@ public enum PlaylistControlText {
     }
 }
 
-/// The full player's row for a list playing as a playlist: shuffle, previous, next, and repeat.
-/// Empty while no playlist plays.
-public struct PlaylistControls: View {
-    private let playback: ListPlayback
+/// A list's shuffle, on or off.
+struct ShuffleToggle: View {
+    let playback: PlaybackQueue
+    var scale: Image.Scale = .large
 
-    public init(playback: ListPlayback) {
-        self.playback = playback
-    }
-
-    public var body: some View {
-        if playback.isActive {
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                button(
-                    PlaylistControlText.shuffle, symbol: Transport.symbols.shuffle, highlighted: playback.isShuffled
-                ) {
-                    playback.setShuffled(!playback.isShuffled)
-                }
-                button(PlaylistControlText.previous, symbol: Transport.symbols.previous) { playback.previous() }
-                button(PlaylistControlText.next, symbol: Transport.symbols.next) { playback.next() }
-                button(
-                    PlaylistControlText.repeatLabel(playback.repeatMode),
-                    symbol: PlaylistControlText.repeatSymbol(playback.repeatMode),
-                    highlighted: playback.repeatMode != .off
-                ) {
-                    playback.cycleRepeat()
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+    var body: some View {
+        TransportToggle(
+            PlaylistControlText.shuffle, symbol: Transport.symbols.shuffle, isOn: playback.isShuffled,
+            value: PlaylistControlText.shuffleValue(playback.isShuffled), scale: scale
+        ) {
+            playback.setShuffled(!playback.isShuffled)
         }
-    }
-
-    /// A control of the row. `highlighted` marks a shuffle or repeat that is on.
-    private func button(
-        _ title: String, symbol: String, highlighted: Bool = false, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).imageScale(.large)
-        }
-        .buttonStyle(.icon(isOn: highlighted))
-        .onDot(highlighted)
-        .accessibilityLabel(title)
-        .help(title)
     }
 }
 
-/// The controls row in a view that shows the player in full, drawn only while a playlist plays.
-struct PlaylistControlsRow: View {
-    @Environment(ListPlayback.self) private var playback: ListPlayback?
+/// A list's repeat, which each press moves to its next mode.
+struct RepeatToggle: View {
+    let playback: PlaybackQueue
+    var scale: Image.Scale = .large
 
     var body: some View {
-        if let playback {
-            PlaylistControls(playback: playback)
+        TransportToggle(
+            PlaylistControlText.repeatLabel(playback.repeatMode),
+            symbol: PlaylistControlText.repeatSymbol(playback.repeatMode),
+            isOn: playback.repeatMode != .off, scale: scale
+        ) {
+            playback.cycleRepeat()
         }
+        .accessibilityInputLabels([
+            PlaylistControlText.repeatInputLabel, PlaylistControlText.repeatLabel(playback.repeatMode),
+        ])
     }
 }
 
 extension PlayerBar {
     /// Closes the player and ends the playlist driving it, and clears a message left by a
     /// playlist that stopped with nothing loaded.
-    static func closePlayer(_ player: PlayerModel, _ playback: ListPlayback?) {
+    static func closePlayer(_ player: PlayerModel, _ playback: PlaybackQueue?) {
         player.close()
-        playback?.end()
+        playback?.end(.closed)
     }
 }
 
-extension ListPlayback {
+extension PlaybackQueue {
     /// The app's playlist on this device's remote commands.
-    public static func device(player: PlayerModel, analytics: AnalyticsClient = .noop) -> ListPlayback {
-        ListPlayback(player: player, commands: RemoteTrackCommands(), analytics: analytics)
+    public static func device(player: PlayerModel, analytics: AnalyticsClient = .noop) -> PlaybackQueue {
+        PlaybackQueue(player: player, commands: RemoteTrackCommands(), analytics: analytics)
     }
 }

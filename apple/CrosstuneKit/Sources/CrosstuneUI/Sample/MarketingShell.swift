@@ -14,7 +14,7 @@
         @State private var engine: SyncEngine?
         @State private var failure: String?
         @State private var player: PlayerModel
-        @State private var listPlayback: ListPlayback
+        @State private var playbackQueue: PlaybackQueue
         @State private var stage = EmbedStage()
         @State private var recorders: RecorderHost
         @State private var tuner: TunerModel
@@ -26,7 +26,7 @@
             // The playlist must sit on the same player the shell shows.
             let player = PlayerModel()
             _player = State(initialValue: player)
-            _listPlayback = State(initialValue: ListPlayback.device(player: player))
+            _playbackQueue = State(initialValue: PlaybackQueue.device(player: player))
             let recorders = Self.makeRecorders()
             _recorders = State(initialValue: recorders)
             _tuner = State(initialValue: TunerModel(input: Self.makeTunerInput(), recorders: recorders))
@@ -77,7 +77,8 @@
                 return (recording, try Tune.fetchOne(db, key: recording.tuneID)?.title)
             }
             guard let (recording, title) = found ?? nil else { return }
-            player.play(.recording(recording, tuneTitle: title))
+            // Played as from its page, so the capture shows the recording's saved settings.
+            player.play(.recording(recording, tuneTitle: title), page: UUID())
             place.openRecordingPage(recording.id, tab: .listen, source: .player)
             if let speed = Self.value("-MarketingSpeed").flatMap(Int.init) { player.setSpeed(speed) }
         }
@@ -91,7 +92,7 @@
                         store: store, player: player, stage: stage, recorders: recorders, tuner: tuner, place: place
                     )
                     .environment(engine)
-                    .environment(listPlayback)
+                    .environment(playbackQueue)
                     // A capture never shows the system review request.
                     .environment(\.reviewPrompt, nil)
                     .environment(\.tunerListensWhileHidden, true)
@@ -109,6 +110,7 @@
                     engine = SyncEngine(
                         store: opened, api: OfflineSyncAPI(), uploads: UploadsDisabled(), isOffline: { true })
                     store = opened
+                    playbackQueue.attach(to: opened, online: { true })
                     await openRecording(in: opened)
                 } catch {
                     failure = String(describing: error)

@@ -52,12 +52,18 @@ extension EnvironmentValues {
     @Entry var openCatalogRoot: MenuAction?
     /// Opens a tune where this window shows tunes. Nil outside the shell.
     @Entry var openTune: IDOpener?
+    /// Opens a list where this window shows lists, from any screen or sheet, unlike
+    /// ``openList``, which only the Lists tab's own screens have. Nil outside the shell.
+    @Entry var openListFromAnywhere: IDOpener?
     /// Opens a recording's page in this window, and holds the request until the page reports it.
     /// Nil outside the shell.
     @Entry var openRecordingPage: RecordingPageOpener?
     /// The counts beside the catalog's status choices, read once for the window and shared by
     /// every screen that shows them. Nil outside the shell.
     @Entry var catalogCounts: LiveQuery<CatalogCounts?>?
+    /// Where the player's bar marks its item as the source the full player zooms out of. Nil
+    /// where the full player slides up instead.
+    @Entry var playerZoom: Namespace.ID?
     /// This window's identity for the shared player, so only the window that asks for the
     /// player in full shows it. Nil outside the shell.
     @Entry var playerWindow: UUID?

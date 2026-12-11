@@ -1334,6 +1334,131 @@ async def test_0060_adds_and_downgrade_drops_the_isolate_columns(
         await anyio.to_thread.run_sync(command.upgrade, config, "head")
 
 
+PLAY_0073_COLUMNS = {"service", "opened_externally", "skipped", "repeated", "timed"}
+PLAY_0073_CHECKS = {
+    "ck_play_events_service",
+    "ck_play_events_untimed_link",
+    "ck_play_events_skipped_timed",
+    "ck_play_events_link_details",
+}
+
+
+async def test_0073_adds_and_downgrade_drops_the_play_history_columns(
+    engine, database_url: str, truncate_all: None
+) -> None:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+
+    async def names(query: str) -> set[str]:
+        async with engine.connect() as conn:
+            return {row[0] for row in await conn.execute(text(query))}
+
+    async def play_columns() -> set[str]:
+        return await names(
+            "select column_name from information_schema.columns where table_name = 'play_events'"
+        )
+
+    async def play_checks() -> set[str]:
+        return await names(
+            "select conname from pg_constraint "
+            "where conrelid = 'play_events'::regclass and contype = 'c'"
+        )
+
+    async def session_columns() -> set[str]:
+        return await names(
+            "select column_name from information_schema.columns "
+            "where table_name = 'practice_sessions'"
+        )
+
+    user = "018f0000-0000-7000-8000-000000000001"
+    old_play = "018f0000-0000-7000-8000-0000000000a1"
+    tune_play = "018f0000-0000-7000-8000-0000000000a3"
+    old_session = "018f0000-0000-7000-8000-0000000000a4"
+    insert_play = (
+        "insert into play_events (id, user_id, recording_id, link_id, context, started_at, "
+        "listened_ms, created_at) values (:id, :user, :recording, :link, :context, now(), "
+        ":listened, now())"
+    )
+
+    async def play_ids() -> set[str]:
+        return await names("select id::text from play_events")
+
+    try:
+        assert await play_columns() >= PLAY_0073_COLUMNS
+        assert await play_checks() >= PLAY_0073_CHECKS
+        assert "isolate" in await session_columns()
+        await anyio.to_thread.run_sync(command.downgrade, config, "0072")
+        assert not await play_columns() & PLAY_0073_COLUMNS
+        assert not await play_checks() & PLAY_0073_CHECKS
+        assert "isolate" not in await session_columns()
+
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "insert into users (id, clerk_user_id, created_at, updated_at) "
+                    "values (:id, 'user_a', now(), now())"
+                ),
+                {"id": user},
+            )
+            await conn.execute(
+                text(insert_play),
+                {
+                    "id": old_play,
+                    "user": user,
+                    "recording": "018f0000-0000-7000-8000-000000000071",
+                    "link": None,
+                    "context": "row",
+                    "listened": 5,
+                },
+            )
+            await conn.execute(
+                text(
+                    "insert into practice_sessions (id, user_id, recording_id, started_at, "
+                    "duration_ms, speed_percent, pitch_cents, created_at) values (:id, :user, "
+                    ":recording, now(), 1, 100, 0, now())"
+                ),
+                {
+                    "id": old_session,
+                    "user": user,
+                    "recording": "018f0000-0000-7000-8000-000000000071",
+                },
+            )
+        await anyio.to_thread.run_sync(command.upgrade, config, "0073")
+        async with engine.connect() as conn:
+            old = (
+                await conn.execute(
+                    text(
+                        "select timed, service, opened_externally, skipped, repeated from play_events "
+                        "where id = :id"
+                    ),
+                    {"id": old_play},
+                )
+            ).one()
+            isolate = await conn.scalar(
+                text("select isolate from practice_sessions where id = :id"), {"id": old_session}
+            )
+        assert tuple(old) == (True, None, False, False, False)
+        assert isolate is None
+
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(insert_play),
+                {
+                    "id": tune_play,
+                    "user": user,
+                    "recording": "018f0000-0000-7000-8000-000000000071",
+                    "link": None,
+                    "context": "tune",
+                    "listened": 7,
+                },
+            )
+        assert await play_ids() == {old_play, tune_play}
+        await anyio.to_thread.run_sync(command.downgrade, config, "0072")
+        assert await play_ids() == {old_play}
+    finally:
+        await anyio.to_thread.run_sync(command.upgrade, config, "head")
+
+
 async def test_0061_queues_mono_backfill(engine, database_url: str, truncate_all: None) -> None:
     config = Config("alembic.ini")
     config.set_main_option("sqlalchemy.url", database_url)

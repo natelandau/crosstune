@@ -796,7 +796,7 @@ private struct RecordingsContent: View {
         let row = UnfinishedCaptureRowContent(capture: capture)
         let isSelecting = selection.isActive
         return MediaRow(
-            glyph: .attention, title: row.title, titleIsAppText: true,
+            glyph: .attention, title: row.title,
             secondLine: .text(UnfinishedCaptureRowContent.note),
             actionLabel: row.actionLabel, action: isSelecting ? nil : { discarding = capture }
         )

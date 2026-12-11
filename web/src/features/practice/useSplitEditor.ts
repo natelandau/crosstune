@@ -38,6 +38,7 @@ import {
 } from './splitModel'
 import { useEditorSave } from './useEditorSave'
 import { useZoomGestures } from './useZoomGestures'
+import { useStartPractice } from './practiceStart'
 
 export interface SplitEditorOptions {
   view: Pick<RecordingView, 'recording' | 'file'>
@@ -129,6 +130,7 @@ export function useSplitEditor({
   isTop,
   frames,
 }: SplitEditorOptions): SplitEditor {
+  const startPractice = useStartPractice()
   const { recording, file } = view
   const db = useDb()
   const analytics = useAnalytics()
@@ -258,6 +260,7 @@ export function useSplitEditor({
       engine.pause()
       return
     }
+    startPractice()
     const startMs = playStartMs(current.current, selectedPiece)
     playFrom.current = startMs
     apply({ type: 'seek', ms: startMs })

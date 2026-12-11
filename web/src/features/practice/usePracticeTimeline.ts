@@ -18,6 +18,7 @@ import {
 } from './practiceZoom'
 import { SPRING } from '../../theme/motion'
 import type { WaveformScrub } from './PracticeWaveform'
+import { useStartPractice } from './practiceStart'
 
 export interface PracticeTimeline {
   /** True once the engine knows the recording's length. */
@@ -103,6 +104,7 @@ export function usePracticeTimeline({
   /** What the playhead's frames run on, for a test to step them. */
   frames?: FrameSource
 }): PracticeTimeline {
+  const startPractice = useStartPractice()
   const { recording, file } = view
   // Only discrete facts render; the position moves through `playhead`.
   const engineLengthMs = useEngineState(engine, (s) => s.lengthMs)
@@ -246,7 +248,11 @@ export function usePracticeTimeline({
     pinchZoom,
     endPinch,
     fit,
-    togglePlay: () => (engine.getState().playing ? engine.pause() : engine.play()),
+    togglePlay: () => {
+      if (engine.getState().playing) return engine.pause()
+      startPractice()
+      engine.play()
+    },
     skip: (deltaMs) => {
       settle()
       engine.seek(shownPositionMs() + deltaMs)

@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react'
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { recordingAnalytics } from '../../usage/testing'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { activeItems, addToList, createList, removeFromList } from '../../commands/lists'
@@ -7,7 +7,10 @@ import { createTune, setArchived } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList } from '../../db/types'
 import { openTestDb } from '../../test/db'
+import { fakeEngine, heldSync } from '../../test/fakeSync'
 import { dataProviders } from '../../test/providers'
+import type { SyncEngine } from '../../sync/types'
+import { ToastProvider } from '../../ui/Toast'
 import { SHOW_ARCHIVED } from '../catalog/catalogCopy'
 import { DELETE_LIST_MESSAGE } from './deleteListMessage'
 import { SELECT } from '../selection/selectionCopy'
@@ -28,12 +31,17 @@ beforeEach(async () => {
   hen = (await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })).userTuneId
 })
 
-function setup(id = listId, answer = true) {
+function setup(id = listId, answer = true, engine?: SyncEngine) {
   const confirm = vi.fn().mockResolvedValue({ confirmed: answer, optionSelected: false })
   const leave = vi.fn()
   const analytics = recordingAnalytics()
+  const Data = dataProviders({ db, analytics, engine })
   const view = renderHook(() => useListScreen(id, { confirm, leave }), {
-    wrapper: dataProviders({ db, analytics }),
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <Data>
+        <ToastProvider>{children}</ToastProvider>
+      </Data>
+    ),
   })
   return { ...view, confirm, leave, analytics }
 }
@@ -100,6 +108,21 @@ describe('useListScreen', () => {
     const { result } = setup('nope')
     await expect.poll(() => result.current.notFound).toBe(true)
     expect(result.current.list).toBeNull()
+  })
+
+  it('waits for a sync before calling a list this device lacks gone', async () => {
+    const row = (await db.lists.get(listId))!
+    await db.lists.delete(listId)
+    const run = heldSync()
+    const { result } = setup(listId, true, fakeEngine({ sync: run.sync }))
+    await expect.poll(() => result.current.ready).toBe(true)
+    expect(result.current.notFound).toBe(false)
+    await expect.poll(() => run.calls).toBe(1)
+
+    await db.lists.put(row)
+    run.finish()
+    await expect.poll(() => result.current.list?.id).toBe(listId)
+    expect(result.current.notFound).toBe(false)
   })
 
   it('tracks what is in the list and adds and removes tunes', async () => {

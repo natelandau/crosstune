@@ -1,0 +1,43 @@
+{
+  "description": "When the source moves an item from after the current item to before it, the current item keeps playing and its position rises.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c", "d"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "follow",
+        "items": ["a", "c", "b", "d"]
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 4,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 3,
+        "count": 4,
+        "ended": false
+      },
+      {
+        "current": "d",
+        "position": 4,
+        "count": 4,
+        "ended": false
+      }
+    ]
+  }
+}

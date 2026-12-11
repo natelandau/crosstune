@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useDb } from '../../db/DbProvider'
 import { useOnline } from '../../sync/SyncProvider'
-import { playlistReport, type PlaylistReport } from '../player/listSource'
+import { playlistReport, webPlaylistChoice, type PlaylistReport } from '../player/listSource'
 import { playlistEntries, readPlaylistMedia } from '../player/readPlaylist'
 import type { ListItemView } from './useLists'
 
@@ -19,9 +19,8 @@ export function usePlaylistReport(rows: readonly ListItemView[]): PlaylistReport
   const key = [...new Set(rows.map((row) => row.tune.id))].sort().join(' ')
   const media = useLiveQuery(() => readPlaylistMedia(db, key ? key.split(' ') : []), [db, key])
   if (!media) return undefined
-  return playlistReport(playlistEntries(rows, media), {
-    online,
-    hasAudio: (id) => media.held.has(id),
-    plays,
-  })
+  return playlistReport(
+    playlistEntries(rows, media),
+    webPlaylistChoice({ online, hasAudio: (id) => media.held.has(id), plays }),
+  )
 }

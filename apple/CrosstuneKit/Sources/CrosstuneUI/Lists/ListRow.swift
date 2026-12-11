@@ -25,12 +25,10 @@ public struct ListRow: View {
             Text(summary.name)
                 .contentMask()
                 .font(.platform(.body))
-                .rowLineLimit()
             Text(Self.detail(count: summary.count, edited: summary.lastEditedAt))
                 .font(.platform(.subheadline))
                 .monospacedDigit()
                 .foregroundStyle(.textSecondary)
-                .rowLineLimit(.app)
         }
         .accessibilityElement(children: .combine)
     }

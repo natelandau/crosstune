@@ -27,7 +27,7 @@ import Testing
         case pauseList, resumeList, resumeRecording
     }
 
-    private func controls(_ listPlayback: ListPlayback) throws -> WidgetControls {
+    private func controls(_ playbackQueue: PlaybackQueue) throws -> WidgetControls {
         try container.setCurrentUserID("user_a")
         let summary = WidgetSummary(
             recordings: [], lists: [], tunerReferenceLabel: nil,
@@ -36,11 +36,11 @@ import Testing
         let reloads = reloads
         let publisher = WidgetPublisher(
             container: container, pageStore: nil, reload: { reloads.kinds.append($0) })
-        return WidgetControls(listPlayback: listPlayback, recorders: RecorderHost(), publisher: publisher)
+        return WidgetControls(playbackQueue: playbackQueue, recorders: RecorderHost(), publisher: publisher)
     }
 
-    private func listPlayback() -> ListPlayback {
-        ListPlayback(player: PlayerModel(), commands: SilentTrackCommands(), defaults: suite.defaults)
+    private func playbackQueue() -> PlaybackQueue {
+        PlaybackQueue(player: PlayerModel(), commands: SilentTrackCommands(), defaults: suite.defaults)
     }
 
     private static func press(_ button: Button, on controls: WidgetControls) async {
@@ -53,7 +53,7 @@ import Testing
 
     @Test(arguments: Button.allCases)
     func aButtonWithNothingBehindItClearsWhatItShows(button: Button) async throws {
-        let controls = try controls(listPlayback())
+        let controls = try controls(playbackQueue())
 
         await Self.press(button, on: controls)
 
@@ -68,9 +68,9 @@ import Testing
     /// summary stays as the publisher wrote it.
     @Test(arguments: [Button.pauseList, .resumeList])
     func aListButtonLeavesTheSummaryWhileTheListIsHeld(button: Button) async throws {
-        let playback = listPlayback()
+        let playback = playbackQueue()
         let controls = try controls(playback)
-        playback.start(listID: "l1", name: "Session", tuneIDs: ["t1", "t2"], shuffled: false)
+        playback.startList(listID: "l1", name: "Session", keys: ["t1", "t2"], shuffled: false)
 
         await Self.press(button, on: controls)
 
@@ -85,6 +85,10 @@ private final class KindLog {
 }
 
 private final class SilentTrackCommands: TrackCommands {
-    func enable(next: @escaping @MainActor () -> Void, previous: @escaping @MainActor () -> Void) {}
+    func enable(
+        nextAvailable: Bool, previousAvailable: Bool, next: @escaping @MainActor () -> Void,
+        previous: @escaping @MainActor () -> Void
+    ) {}
+    func setAvailable(next: Bool, previous: Bool) {}
     func disable() {}
 }

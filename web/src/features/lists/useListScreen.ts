@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { addToList } from '../../commands/lists'
 import { useDb } from '../../db/DbProvider'
 import type { LocalList } from '../../db/types'
+import { useItemPresence } from '../../sync/useItemPresence'
 import { DELETE } from '../../ui/confirmCopy'
 import type { ConfirmAnswer, ConfirmQuestion } from '../../ui/confirmQuestion'
 import type { MenuItem } from '../../ui/menuTypes'
@@ -15,7 +16,8 @@ import { DELETE_LIST, HIDE_ARCHIVED, RENAME } from './listsCopy'
 import type { ListNameTarget } from './useListName'
 import { listShows, useListShowArchived } from './useListShowArchived'
 import { useListActions } from './useListActions'
-import { useListView, type ListItemView } from './useLists'
+import { useRemoveFromList } from './useRemoveFromList'
+import { readListView, useListView, type ListItemView } from './useLists'
 
 export interface ListScreen {
   /** The list and the settings its screen needs have been read. */
@@ -37,8 +39,8 @@ export interface ListScreen {
   setError: (message: string | null) => void
   /** The user tune ids already in the list. */
   taken: Set<string>
-  /** Takes the item out of the list, resolving to what puts it back, or null when it failed. */
-  remove: (item: ListItemView) => Promise<(() => Promise<void>) | null>
+  /** Takes the item out of the list and offers Undo in a toast. */
+  remove: (item: ListItemView) => Promise<void>
   add: (userTuneId: string) => Promise<void>
   removeList: () => void
   picking: boolean
@@ -78,32 +80,22 @@ export function useListScreen(
     onError: setError,
     subject: listId,
   })
-  // A ref rather than state: two presses in one tick both read the same committed state.
-  const removing = useRef(new Set<string>())
+  const removeFromList = useRemoveFromList({ onError: setError })
 
   const deleted = deletingName !== null
   const settingsRead = showArchived !== undefined && instruments !== undefined
   const ready = view !== undefined && settingsRead
   const list = view && !deleted ? view.list : null
-  const notFound = ready && view === null && !deleted
+  const presence = useItemPresence(
+    !ready || deleted ? undefined : view !== null,
+    async () => (await readListView(db, listId)) !== null,
+  )
+  const notFound = presence === 'gone'
   const items = view?.items
   const visibleCount = items ? items.filter((item) => listShows(item, !!showArchived)).length : 0
   const taken = useMemo(() => new Set(items ? items.map((item) => item.userTune.id) : []), [items])
 
-  const remove = async (item: ListItemView) => {
-    const id = item.item.id
-    if (removing.current.has(id)) return null
-    removing.current.add(id)
-    setError(null)
-    try {
-      return await actions.removeItem(listId, id)
-    } catch (caught) {
-      setError(messageFor(caught))
-      return null
-    } finally {
-      removing.current.delete(id)
-    }
-  }
+  const remove = (item: ListItemView) => removeFromList(listId, item.item.id, list?.name)
 
   const removeList = () => {
     if (!list) return

@@ -58,8 +58,9 @@ Web only. Read `design.md` first.
 
 ## Keyboard
 
-- Single-key shortcuts only on pointer frames. Never bind Space as a
-  shortcut: Space belongs to the focused control or row.
+- Single-key shortcuts only on pointer frames. A shortcut never takes a
+  key from the focused control or row: a focused button, field, or row
+  keeps Space and Enter.
 - Never take a combination the browser owns (Cmd-N, Cmd-R).
 - Tab crosses panes in DOM order.
 
@@ -92,6 +93,9 @@ Web only. Read `design.md` first.
   `PlayheadClock` (`features/player/playheadClock.ts`): DOM writes each
   frame, a render only when its text changes. Never subscribe to the whole
   engine state.
+- Moving an iframe to another parent reloads it. Every embed renders
+  through `EmbedBox` from `features/player/EmbedHost.tsx`, which keeps one
+  iframe mounted and places it over the box a view reserves.
 - Opening a sheet costs time in proportion to the page under it, so a list
   that can sit behind a sheet renders through the virtualized `RowList`.
 - A virtualized `RowList` hands a row's element to another row as it

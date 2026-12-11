@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
 import type { PlaybackEngine } from '../player/playbackEngine'
 import { playbackWindow } from '../player/playbackWindow'
 import { RECORDING_SCREEN_ORIGIN } from '../player/playLog'
+import { usePlaybackQueue } from '../player/usePlaybackQueue'
 import { isPlaying, usePlayer } from '../player/usePlayer'
+import { useLatest } from '../../ui/useLatest'
 import type { RecordingView } from '../recordings/useRecordings'
 import { UnloadedRecordingEngine } from './unloadedRecordingEngine'
 
@@ -14,13 +16,16 @@ import { UnloadedRecordingEngine } from './unloadedRecordingEngine'
  * one playhead and loop.
  * After its Play, the page's engine stays in use until the player's has taken the recording up,
  * so the controls never show the recording before it, or nothing, while it loads.
+ * `startPractice` is what `useStartPractice` gives the page's controls.
  */
 export function useRecordingEngine(view: RecordingView | null): {
   engine: PlaybackEngine
   loaded: boolean
+  startPractice: () => void
 } {
   const engine = usePlaybackEngine()
   const player = usePlayer()
+  const queue = usePlaybackQueue()
   const recordingId = view?.recording.id ?? null
   const loaded = recordingId !== null && isPlaying(player, { kind: 'recording', id: recordingId })
 
@@ -75,5 +80,29 @@ export function useRecordingEngine(view: RecordingView | null): {
     return engine.subscribe(check)
   }, [engine, handedAt])
   const holds = loaded && handedAt === null
-  return { engine: holds || view === null ? engine : unloaded, loaded: holds }
+
+  const playerRef = useLatest(player)
+  // Set from a takeover until the player shows its result, so two changes in one tap take the
+  // recording over once.
+  const takingOver = useRef(false)
+  const loadedRecordingId = player.item?.kind === 'recording' ? player.item.id : null
+  useEffect(() => {
+    takingOver.current = false
+  }, [loadedRecordingId, player.appliesSavedSettings])
+  const startPractice = useCallback(() => {
+    if (recordingId === null || takingOver.current || playerRef.current.appliesSavedSettings) return
+    if (!isPlaying(playerRef.current, { kind: 'recording', id: recordingId })) return
+    takingOver.current = true
+    queue.end('closed')
+    // The player keeps a recording it already holds loaded, so it plays on from its place.
+    playerRef.current.play(
+      { kind: 'recording', id: recordingId },
+      {
+        origin: RECORDING_SCREEN_ORIGIN,
+        fromPage: true,
+        at: engine.getState().positionMs,
+      },
+    )
+  }, [playerRef, recordingId, queue, engine])
+  return { engine: holds || view === null ? engine : unloaded, loaded: holds, startPractice }
 }

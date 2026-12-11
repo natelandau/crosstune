@@ -137,7 +137,7 @@ struct TuneDetailTests {
         // Guitar is not played, but a value it holds always shows so it never becomes unreachable.
         #expect(
             detail(tune, instruments: ["violin"]).tunings == [
-                "Violin: Standard (GDAE)", "5-String Banjo: Sawmill (gDGCD), capo 2", "Guitar: Capo 3",
+                "Violin: Standard (GDAE)", "5\u{2011}String Banjo: Sawmill (gDGCD), capo 2", "Guitar: Capo 3",
             ])
     }
 
@@ -225,6 +225,18 @@ struct TuneDetailTests {
     @Test func showsAnUnknownTuneAsGone() async throws {
         let root = TemporaryRoot()
         let model = TuneModel(store: try await SampleCatalog.copiedStore(root: root.url), tuneID: "no_such_tune")
+        try await eventually { model.phase == .gone }
+    }
+
+    @MainActor @Test func waitsForASyncBeforeCallingAnUnknownTuneGone() async throws {
+        let root = TemporaryRoot()
+        let sync = HeldSync()
+        let model = TuneModel(
+            store: try await SampleCatalog.copiedStore(root: root.url), tuneID: "no_such_tune",
+            syncSinceOpen: sync.tracker())
+        try await eventually { sync.started == 1 }
+        #expect(model.phase == .loading)
+        sync.finish(clean: true)
         try await eventually { model.phase == .gone }
     }
 

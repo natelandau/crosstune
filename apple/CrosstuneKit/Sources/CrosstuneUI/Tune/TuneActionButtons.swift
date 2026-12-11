@@ -23,6 +23,7 @@ struct TuneActionButtons: View {
     var onEdit: (() -> Void)?
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(\.plan) private var plan
     @Environment(\.openRecordingPage) private var openRecordingPage
@@ -61,10 +62,12 @@ struct TuneActionButtons: View {
         case nothing
     }
 
-    /// The buttons the tune offers now. `holds` says whether the player holds an item.
+    /// The buttons the tune offers now. `holds` says whether the player holds an item, and
+    /// `playsFullSongs` whether Apple Music songs play in full here.
     static func buttons(
         detail: TuneDetail, playFirst: String, playing: PlayingRecordings, planRead: Bool, showsLyrics: Bool = true,
-        capturing: Bool = false, online: Bool = true, holds: (PlayerItem.Kind, String) -> Bool
+        capturing: Bool = false, online: Bool = true, playsFullSongs: Bool = false,
+        holds: (PlayerItem.Kind, String) -> Bool
     ) -> Layout {
         guard planRead else {
             // A tune with nothing a button could act on lays out no row, so it never holds one.
@@ -73,26 +76,31 @@ struct TuneActionButtons: View {
             return mayOffer ? .holding : .buttons([])
         }
         var buttons: [Action] = []
+        let fullSongs = fullSongLinks(detail.links, playsFullSongs: playsFullSongs, online: online)
         if let primary = primary(
-            detail: detail, playFirst: playFirst, playing: playing, online: online, holds: holds),
+            detail: detail, playFirst: playFirst, fullSongs: fullSongs, playing: playing, online: online,
+            holds: holds),
             // Playing waits on a recording being recorded; a link out does not touch the audio session.
             !ListRowPlay.isBlocked(primary.action, capturing: capturing)
         {
             buttons.append(.play(primary))
         }
-        if !capturing, let item = practiceItem(detail: detail, playFirst: playFirst, playing: playing) {
+        if !capturing,
+            let item = practiceItem(detail: detail, playFirst: playFirst, fullSongs: fullSongs, playing: playing)
+        {
             buttons.append(.practice(item))
         }
         if showsLyrics, detail.hasLyrics { buttons.append(.lyrics) }
         return .buttons(buttons)
     }
 
-    /// Play for what the tune plays, or nil when nothing it has can play or open now. It passes over
-    /// what cannot play as a list row does, but with nothing playable it has no button. A recording
-    /// only the server holds, or one downloading, plays too: the player fetches it, and a Download
-    /// at the top of the page would read as downloading the tune.
+    /// Play for what the tune plays, where its tune queue starts, or nil when nothing it has can
+    /// play or open now. It passes over what cannot play as a list row does, but with nothing
+    /// playable it has no button. A recording only the server holds, or one downloading, plays
+    /// too: the player fetches it, and a Download at the top of the page would read as
+    /// downloading the tune.
     private static func primary(
-        detail: TuneDetail, playFirst: String, playing: PlayingRecordings, online: Bool,
+        detail: TuneDetail, playFirst: String, fullSongs: Set<String>, playing: PlayingRecordings, online: Bool,
         holds: (PlayerItem.Kind, String) -> Bool
     ) -> Primary? {
         let files = Dictionary(detail.recordings.compactMap { row in row.file.map { (row.id, $0) } }) { first, _ in
@@ -101,16 +109,16 @@ struct TuneActionButtons: View {
         let (recordings, links) = ListRowPlay.playable(
             recordings: detail.recordings.map(\.recording), files: files, links: detail.links, online: online,
             loaded: { holds(.recording, $0) })
-        let action: ListRowPlay.Action?
+        let chosen: ListRowPlay.Action?
         switch rowSource(
-            userTune: detail.userTune, recordings: recordings, links: links, playFirst: playFirst,
-            playing: playing)
+            userTune: detail.userTune, recordings: recordings, links: links, fullSongs: fullSongs,
+            playFirst: playFirst, playing: playing)
         {
-        case .recording(let recording)?: action = .play(.recording(recording, tuneTitle: detail.tune.title))
-        case .link(let link)?: action = ListRowPlay.linkAction(link)
-        case nil: action = nil
+        case .recording(let recording)?: chosen = .play(.recording(recording, tuneTitle: detail.tune.title))
+        case .link(let link)?: chosen = ListRowPlay.linkAction(link)
+        case nil: chosen = nil
         }
-        switch action {
+        switch chosen {
         case .play(let item)?:
             if holds(item.kind, item.id) {
                 return Primary(label: TuneActionText.stop, symbol: "stop.fill", action: .play(item))
@@ -126,13 +134,13 @@ struct TuneActionButtons: View {
     /// The tune's pinned or first recording, when this device holds it, else the first it holds, of
     /// those that `playing` plays.
     private static func practiceItem(
-        detail: TuneDetail, playFirst: String, playing: PlayingRecordings
+        detail: TuneDetail, playFirst: String, fullSongs: Set<String>, playing: PlayingRecordings
     ) -> PlayerItem? {
         let held = detail.recordings.filter { RecordingText.holdsAudio($0.file) && playing.plays($0.id) }
         var chosen = held.first
         if let source = rowSource(
             userTune: detail.userTune, recordings: detail.recordings.map(\.recording), links: detail.links,
-            playFirst: playFirst, playing: playing),
+            fullSongs: fullSongs, playFirst: playFirst, playing: playing),
             case .recording(let recording) = source,
             let match = held.first(where: { $0.id == recording.id })
         {
@@ -146,6 +154,8 @@ struct TuneActionButtons: View {
             detail: detail, playFirst: playFirst, playing: plan.playing.keeping(loadedIn: player),
             planRead: plan?.isLoaded ?? true, showsLyrics: onReadLyrics != nil,
             capturing: recorders?.isCapturing ?? false, online: session?.hasNetwork ?? true,
+            // A row never waits on the Apple Music read: it may change its choice once, at launch.
+            playsFullSongs: player?.playsFullAppleMusicSongs ?? false,
             holds: { player?.holds($0, id: $1) ?? false })
     }
 
@@ -217,9 +227,16 @@ struct TuneActionButtons: View {
         case .stop:
             player?.close()
         case .play(let item):
-            player?.play(item, origin: .row, source: .tune)
+            if let playbackQueue {
+                playbackQueue.playTunePage(detail, from: item)
+            } else {
+                player?.play(item, origin: .tune(id: detail.tune.id), source: .tune)
+            }
         case .open(let url, let link):
-            if let link { analytics.linkOpened(link) }
+            if let link {
+                analytics.linkOpened(link)
+                player?.linkOpenedOutside(link, origin: .tune(id: detail.tune.id))
+            }
             openURL(url)
         case .nothing:
             break

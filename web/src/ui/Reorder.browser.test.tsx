@@ -12,7 +12,7 @@ import { pollStill } from '../test/stillPoll'
 import { moveRowLabel, useReorderAnnouncer, type FrameSource } from './reorder'
 import { Row, type RowAction } from './Row'
 import { RowList, RowListNote } from './RowList'
-import { LONG_PRESS_MS } from './RowSwipe'
+import { LONG_PRESS_MS } from './useLongPress'
 
 // Rows shift aside by a spring while a touch drag passes them; instant animations land a
 // check of where they settled on the next frame instead of the spring's last.

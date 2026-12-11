@@ -28,20 +28,20 @@ public final class WidgetSession {
 
     /// The control to register for widget and Live Activity buttons, which clears what this
     /// session's summary shows of a list playback or recording the app no longer holds.
-    public func controls(listPlayback: ListPlayback, recorders: RecorderHost) -> WidgetControls {
-        WidgetControls(listPlayback: listPlayback, recorders: recorders, publisher: publisher)
+    public func controls(playbackQueue: PlaybackQueue, recorders: RecorderHost) -> WidgetControls {
+        WidgetControls(playbackQueue: playbackQueue, recorders: recorders, publisher: publisher)
     }
 
     /// Call it each time the open store changes, once `shareHost` follows `store`, which runs the
     /// summary's writes so a removal of the user's folder waits for them.
     public func storeChanged(
         from oldUserID: String?, to store: CrosstuneStore?, shareHost: ShareHost, recorders: RecorderHost,
-        listPlayback: ListPlayback?, plan: PlanModel?
+        playbackQueue: PlaybackQueue?, plan: PlanModel?
     ) {
         inbox.userChanged(from: oldUserID, to: store?.userID)
         guard let store, let publisher else { return }
         shareHost.publish(alongside: {
-            await publisher.run(store: store, recorders: recorders, listPlayback: listPlayback, plan: plan)
+            await publisher.run(store: store, recorders: recorders, playbackQueue: playbackQueue, plan: plan)
         })
     }
 

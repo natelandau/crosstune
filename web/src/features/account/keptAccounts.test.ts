@@ -205,7 +205,7 @@ describe('listKeptAccounts', () => {
       'a database a newer build wrote',
       async (userId) => {
         const newer = new Dexie(databaseName(userId))
-        newer.version(27).stores({ tunes: 'id', meta: 'key' })
+        newer.version(28).stores({ tunes: 'id', meta: 'key' })
         await newer.table('tunes').put({ id: 't1' })
         newer.close()
       },
@@ -263,7 +263,7 @@ describe('openAccountForReview', () => {
     const userId = `user_${crypto.randomUUID()}`
     onTestFinished(() => Dexie.delete(databaseName(userId)))
     const newer = new Dexie(databaseName(userId))
-    newer.version(27).stores({ tunes: 'id', meta: 'key' })
+    newer.version(28).stores({ tunes: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: 't1' })
     newer.close()
     const account = await openAccountForReview(userId, listAudioOnDevice)

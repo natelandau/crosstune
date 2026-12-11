@@ -7,7 +7,7 @@ import { MOMENTUM_TAU_MS, momentumScrollMs, scrubMs, unstretchedMs } from './pra
 import { clamp } from '../../math'
 import { SPRING } from '../../theme/motion'
 import { tap } from '../../platform/haptics'
-import { LONG_PRESS_MS } from '../../ui/RowSwipe'
+import { LONG_PRESS_MS } from '../../ui/useLongPress'
 
 type Handler = (event: PointerEvent<HTMLElement>) => void
 

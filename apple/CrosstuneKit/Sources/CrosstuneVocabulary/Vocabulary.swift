@@ -54,6 +54,7 @@ public enum Vocabulary {
         case list
         case dock
         case recordingScreen = "recording_screen"
+        case tune
     }
 
     public enum ScanViewContext: String, CaseIterable, Sendable {

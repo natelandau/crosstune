@@ -55,7 +55,7 @@ import {
   tuneRow,
   userTuneRow,
 } from '../../test/rows'
-import { fakePlayer } from '../../test/providers'
+import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
 import { PREMIUM_RECORDINGS_TITLE } from '../plan/planCopy'
 import { countRecordings } from '../recordings/recordingsCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -688,7 +688,9 @@ it("plays a recording from its row's play control", async () => {
   await db.recording_files.put(
     recordingFile('r1', { blob: new Blob(['x'], { type: 'audio/mp4' }) }),
   )
-  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  // The fake engine plays the seeded blob, which a real audio element cannot decode: a source
+  // that fails to load stops the tune's queue and closes the player.
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE, playbackEngine: fakePlaybackEngine() })
   const row = tunePage().getByRole('row', { name: /^Fast recording/ })
   await row.getByRole('button', { name: playName('Fast recording'), exact: true }).click()
   await expect

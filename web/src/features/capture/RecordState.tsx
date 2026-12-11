@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { Source } from '../../usage/events'
 import { useLatest } from '../../ui/useLatest'
-import { ListPlaybackContext } from '../player/useListPlayback'
+import { PlaybackQueueContext } from '../player/usePlaybackQueue'
 import { usePlayer } from '../player/usePlayer'
 import { unlockAudioContext } from './audioContext'
 
@@ -72,9 +72,9 @@ export function useRecording(): boolean {
  */
 export function RecordStateProvider({ children }: { children: ReactNode }) {
   const player = usePlayer()
-  // Read without the hook, which throws outside its provider: list playback is optional here,
-  // and a tree without it, such as a hook test's, has no list to follow.
-  const listRef = useLatest(useContext(ListPlaybackContext))
+  // Read without the hook, which throws outside its provider: the playback queue is optional
+  // here, and a tree without it, such as a hook test's, has no queue to follow.
+  const queueRef = useLatest(useContext(PlaybackQueueContext))
   const [target, setTarget] = useState<RecordTarget | null>(null)
   const [lastSaved, setLastSaved] = useState<LastSaved | null>(null)
   // A ref, because two Record presses in one tick both read the same committed state.
@@ -87,12 +87,12 @@ export function RecordStateProvider({ children }: { children: ReactNode }) {
       open.current = true
       // iOS only unlocks audio inside the gesture that asked for it, so this runs before any await.
       unlockAudioContext()
-      // A recording starts afresh, so a stopped list goes with its message.
-      listRef.current?.end()
+      // A recording starts afresh, so a stopped queue goes with its message.
+      queueRef.current?.end('replaced')
       player.close()
       setTarget({ tuneId: tuneId ?? null, source })
     },
-    [player, listRef],
+    [player, queueRef],
   )
   const mark = useCallback((recordingId: string) => {
     // The same recording marked twice, by Stop and then by its save, stays one new recording.

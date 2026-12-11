@@ -25,6 +25,14 @@ export interface BarProps {
   entering?: boolean
 }
 
+/** The dock's control over the Now Playing panel beside the page. */
+export interface PanelToggle {
+  open: boolean
+  onToggle: () => void
+  /** The panel's id, which its controls name while it shows. */
+  panelId: string
+}
+
 /**
  * The loaded item's title, which rises into place when the track changes, so a list playing
  * through shows each new tune arriving. The first title shows with the bar itself.
@@ -53,8 +61,20 @@ export function TrackTitle({
   )
 }
 
-/** The bar's play and pause, for its recording's transport. */
-export function PlayToggle({ transport }: { transport: RecordingTransport }) {
+/**
+ * The bar's play and pause, for its recording's transport. `ignorePress` returning true drops
+ * a press, such as the lift of a gesture the bar handles itself.
+ */
+export function PlayToggle({
+  transport,
+  ignorePress,
+  'aria-keyshortcuts': keyShortcuts,
+}: {
+  transport: RecordingTransport
+  ignorePress?: () => boolean
+  /** The keys that open the bar's menu. */
+  'aria-keyshortcuts'?: string
+}) {
   const playing = transport.state.playing
   return (
     <SmallPlayToggle
@@ -62,7 +82,10 @@ export function PlayToggle({ transport }: { transport: RecordingTransport }) {
       label={playing ? PAUSE : PLAY}
       // Nothing is loaded to play until the audio is here.
       isDisabled={transport.status !== null}
-      onPress={transport.toggle}
+      onPress={() => {
+        if (!ignorePress?.()) transport.toggle()
+      }}
+      aria-keyshortcuts={keyShortcuts}
     />
   )
 }
@@ -80,9 +103,30 @@ export function CloseButton({ onClose }: { onClose: () => void }) {
   return <IconButton icon={X} label={CLOSE_PLAYER} onPress={onClose} />
 }
 
-export function RetryButton({ transport }: { transport: RecordingTransport }) {
+/**
+ * Retry for a recording whose download failed. `ignorePress` returning true drops a press, such
+ * as the lift of a gesture the bar handles itself.
+ */
+export function RetryButton({
+  transport,
+  ignorePress,
+  'aria-keyshortcuts': keyShortcuts,
+}: {
+  transport: RecordingTransport
+  ignorePress?: () => boolean
+  /** The keys that open the bar's menu. */
+  'aria-keyshortcuts'?: string
+}) {
   if (!transport.canRetry) return null
-  return <Button label={RETRY} onPress={transport.retry} />
+  return (
+    <Button
+      label={RETRY}
+      onPress={() => {
+        if (!ignorePress?.()) transport.retry()
+      }}
+      aria-keyshortcuts={keyShortcuts}
+    />
+  )
 }
 
 /** The speed and pitch the recording plays at, shown only away from the defaults. */

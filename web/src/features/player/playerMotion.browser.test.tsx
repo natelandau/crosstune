@@ -1,4 +1,4 @@
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { MotionGlobalConfig } from 'motion/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
@@ -125,13 +125,20 @@ it.each([
   await expect.poll(() => titleIn(SLOW).style.transform).toBe('none')
 })
 
+/** Closes the player from the phone bar's menu, which a keyboard opens. */
+async function closeFromBarMenu() {
+  player().getByRole('button').first().element().focus()
+  await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+  await page.getByRole('menuitem', { name: CLOSE_PLAYER }).click()
+}
+
 it('closes at once and leaves an inert, hidden copy that slides out and goes', async () => {
   const engine = await mount(PHONE)
   const unload = vi.spyOn(engine, 'unload')
   await open(playControl(FAST))
   const copies = watchLeaving()
   await holdingMotion(async () => {
-    await player().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+    await closeFromBarMenu()
     await expect.element(player()).not.toBeInTheDocument()
     await expect.poll(() => unload.mock.calls.length).toBeGreaterThan(0)
     await expect.poll(() => copies.length).toBe(1)
@@ -150,9 +157,9 @@ it('closes at once and leaves an inert, hidden copy that slides out and goes', a
 it("leaves no live embed in a closing link's copy", async () => {
   await mount(PHONE)
   await open(linkRowOnPage())
-  await expect.poll(() => player().element().querySelector('iframe')).not.toBeNull()
+  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
   const copies = watchLeaving()
-  await player().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+  await closeFromBarMenu()
   await expect.poll(() => copies.length).toBe(1)
   expect(copies[0]!.querySelectorAll('iframe, video, audio')).toHaveLength(0)
   await expect.poll(() => copies[0]!.isConnected).toBe(false)
@@ -163,7 +170,7 @@ it('clears a closing copy still on its way out when the player opens again', asy
   await open(playControl(FAST))
   const copies = watchLeaving()
   await holdingMotion(async () => {
-    await player().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+    await closeFromBarMenu()
     await expect.poll(() => copies.length).toBe(1)
     expect(copies[0]!.isConnected).toBe(true)
     await playControl(SLOW).click()
@@ -177,7 +184,7 @@ it('leaves no copy behind under reduced motion', async () => {
   await mount(PHONE)
   await open(playControl(FAST))
   const copies = watchLeaving()
-  await player().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+  await closeFromBarMenu()
   await expect.element(player()).not.toBeInTheDocument()
   // Opening the player again proves the close has long since committed.
   await playControl(SLOW).click()

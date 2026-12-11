@@ -76,12 +76,15 @@ struct ActivityFixture {
         try await fed { $0.playing == playing }
     }
 
-    /// Plays recording `id` from `origin` and waits until its audio plays and is being timed.
+    /// Plays recording `id` from `origin`, or from a recording page with its saved settings when
+    /// `onPage`, and waits until its audio plays and is being timed.
     func playRecording(
-        _ id: String = "r1", tuneID: String? = "t1", origin: PlayOrigin = .row,
+        _ id: String = "r1", tuneID: String? = "t1", origin: PlayOrigin = .row, onPage: Bool = false,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
-        player.play(.recording(loggedRecording(id, tuneID: tuneID), tuneTitle: nil), origin: origin)
+        player.play(
+            .recording(loggedRecording(id, tuneID: tuneID), tuneTitle: nil), origin: origin,
+            page: onPage ? UUID() : nil)
         try await eventually(sourceLocation: sourceLocation) { audio.isPlaying }
         try await heard(playing: true)
     }
@@ -281,6 +284,40 @@ struct PlayLogTests {
         #expect(play.linkID == "link-1")
         #expect(play.recordingID == nil)
     }
+
+    /// nil plays the skipped item not at all.
+    @Test(arguments: [(Int64?.none, false), (0, false), (2_000, true)])
+    func aQueueSkipWritesThePlayUnderWayOnlyOnceItSounded(playedMs: Int64?, written: Bool) throws {
+        let log = makeLog()
+        log.start(recording, origin: .list(id: "list-1"), attribution: tap, lengthMs: 60_000)
+        if let playedMs {
+            log.playing(true)
+            clock.advance(playedMs)
+        }
+        log.start(
+            PlaySubject(kind: .recording, id: "rec-2"), origin: .list(id: "list-1"), attribution: tap,
+            lengthMs: 60_000, following: PlayTransition(skipsPlayUnderWay: true))
+        guard written else {
+            #expect(recorded.plays.isEmpty)
+            return
+        }
+        let play = try #require(recorded.plays.only)
+        #expect(play.recordingID == "rec-1")
+        #expect(play.listenedMs == playedMs)
+        #expect(play.skipped)
+        #expect(!play.repeated)
+    }
+
+    @Test func aTunePagePlayIsWrittenInTheTuneContext() throws {
+        let log = makeLog()
+        log.start(recording, origin: .tune(id: "tune-1"), attribution: tap, lengthMs: 60_000)
+        log.playing(true)
+        clock.advance(10_000)
+        log.end(.closed)
+        let play = try #require(recorded.plays.only)
+        #expect(play.context == "tune")
+        #expect(play.listID == nil)
+    }
 }
 
 @MainActor
@@ -358,25 +395,109 @@ struct PlayLogTests {
         #expect(play.listenedMs == 30_000)
     }
 
-    @Test func embedPlayIsNotLogged() async throws {
+    @Test func anEmbedPlayIsWrittenOnceAtItsStartUntimed() async throws {
         let fixture = ActivityFixture()
         let video = link(url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", provider: "youtube")
         fixture.player.play(try #require(PlayerItem.link(video)), origin: .row)
         #expect(fixture.player.embed != nil)
         fixture.clock.advance(60_000)
         fixture.player.close()
-        #expect(fixture.recorded.plays.isEmpty)
+        let play = try #require(fixture.recorded.plays.only)
+        #expect(play.linkID == "l1")
+        #expect(play.listenedMs == 0)
+        #expect(!play.timed)
+        #expect(play.service == "youtube")
+        #expect(!play.openedExternally)
+    }
+
+    @Test func anAppleMusicSongPlayedThroughMusicKitIsTimed() async throws {
+        let fixture = ActivityFixture()
+        fixture.music.duration = 200
+        fixture.player.play(try #require(PlayerItem.link(link())), origin: .row)
+        try await eventually { fixture.player.linkAudio == .native }
+        try await fixture.heard(playing: true)
+        fixture.clock.advance(12_000)
+        fixture.player.close()
+        let play = try #require(fixture.recorded.plays.only)
+        #expect(play.timed)
+        #expect(play.service == "apple_music")
+        #expect(play.listenedMs == 12_000)
+    }
+
+    private func recordingList(_ fixture: ActivityFixture) -> CrosstuneUI.PlaybackQueue {
+        let playback = CrosstuneUI.PlaybackQueue(
+            player: fixture.player, commands: NoTrackCommands(), defaults: suite.defaults)
+        playback.resolve = { _, tuneID in
+            CrosstuneUI.PlaybackQueue.Turn(
+                title: "Tune \(tuneID)", item: .recording(loggedRecording("r\(tuneID)", tuneID: tuneID), tuneTitle: nil)
+            )
+        }
+        return playback
+    }
+
+    @Test func nextWritesThePlayUnderWayAsSkipped() async throws {
+        let fixture = ActivityFixture()
+        let playback = recordingList(fixture)
+        playback.startList(listID: "list1", name: "Session", keys: ["a", "b"], shuffled: false)
+        try await eventually { fixture.audio.isPlaying && fixture.player.item?.id == "ra" }
+        try await fixture.heard(playing: true)
+        fixture.clock.advance(2_000)
+        playback.next()
+        try await eventually { fixture.player.item?.id == "rb" }
+        let play = try #require(fixture.recorded.plays.only)
+        #expect(play.recordingID == "ra")
+        #expect(play.listenedMs == 2_000)
+        #expect(play.skipped)
+    }
+
+    @Test func previousAfterThreeSecondsIsAReplayNotASkip() async throws {
+        let fixture = ActivityFixture()
+        let playback = recordingList(fixture)
+        playback.startList(listID: "list1", name: "Session", keys: ["a", "b"], shuffled: false)
+        try await eventually { fixture.audio.isPlaying && fixture.player.item?.id == "ra" }
+        try await fixture.heard(playing: true)
+        fixture.clock.advance(12_000)
+        fixture.audio.elapsed = 12
+        playback.previous()
+        fixture.clock.advance(11_000)
+        playback.end(.closed)
+        fixture.player.close()
+        #expect(fixture.recorded.plays.map(\.recordingID) == ["ra", "ra"])
+        #expect(fixture.recorded.plays.map(\.listenedMs) == [12_000, 11_000])
+        #expect(fixture.recorded.plays.map(\.skipped) == [false, false])
+        #expect(fixture.recorded.plays.map(\.repeated) == [false, true])
+    }
+
+    @Test func repeatOneWritesTheReplayAsRepeated() async throws {
+        let fixture = ActivityFixture()
+        let playback = recordingList(fixture)
+        playback.cycleRepeat()
+        playback.cycleRepeat()
+        playback.startList(listID: "list1", name: "Session", keys: ["a", "b"], shuffled: false)
+        try await eventually { fixture.audio.isPlaying && fixture.player.item?.id == "ra" }
+        try await fixture.heard(playing: true)
+        fixture.clock.advance(15_000)
+        fixture.audio.end(.finished)
+        try await eventually { fixture.audio.isPlaying }
+        try await fixture.heard(playing: true)
+        fixture.clock.advance(12_000)
+        playback.end(.closed)
+        fixture.player.close()
+        #expect(fixture.recorded.plays.map(\.recordingID) == ["ra", "ra"])
+        #expect(fixture.recorded.plays.map(\.skipped) == [false, false])
+        #expect(fixture.recorded.plays.map(\.repeated) == [false, true])
     }
 
     @Test func listPlaybackLogsListContext() async throws {
         let fixture = ActivityFixture()
-        let playback = ListPlayback(player: fixture.player, commands: NoTrackCommands(), defaults: suite.defaults)
+        let playback = CrosstuneUI.PlaybackQueue(
+            player: fixture.player, commands: NoTrackCommands(), defaults: suite.defaults)
         playback.resolve = { _, tuneID in
-            ListPlayback.Turn(
+            CrosstuneUI.PlaybackQueue.Turn(
                 title: "Tune \(tuneID)", item: .recording(loggedRecording("r\(tuneID)", tuneID: tuneID), tuneTitle: nil)
             )
         }
-        playback.start(listID: "list1", name: "Session", tuneIDs: ["a", "b"], shuffled: false)
+        playback.startList(listID: "list1", name: "Session", keys: ["a", "b"], shuffled: false)
         try await eventually { fixture.audio.isPlaying && fixture.player.item?.id == "ra" }
         try await fixture.heard(playing: true)
         fixture.clock.advance(15_000)
@@ -388,9 +509,13 @@ struct PlayLogTests {
         #expect(play.listID == "list1")
     }
 
-    private func playlist(_ fixture: ActivityFixture, _ items: [String: PlayerItem]) throws -> ListPlayback {
-        let playback = ListPlayback(player: fixture.player, commands: NoTrackCommands(), defaults: suite.defaults)
-        playback.resolve = { _, tuneID in items[tuneID].map { ListPlayback.Turn(title: "Tune \(tuneID)", item: $0) } }
+    private func playlist(_ fixture: ActivityFixture, _ items: [String: PlayerItem]) throws -> CrosstuneUI.PlaybackQueue
+    {
+        let playback = CrosstuneUI.PlaybackQueue(
+            player: fixture.player, commands: NoTrackCommands(), defaults: suite.defaults)
+        playback.resolve = { _, tuneID in
+            items[tuneID].map { CrosstuneUI.PlaybackQueue.Turn(title: "Tune \(tuneID)", item: $0) }
+        }
         return playback
     }
 
@@ -398,11 +523,11 @@ struct PlayLogTests {
         let fixture = ActivityFixture()
         fixture.music.duration = 200
         let playback = try playlist(fixture, ["a": try #require(PlayerItem.link(link()))])
-        playback.start(listID: "list1", name: "Session", tuneIDs: ["a"], shuffled: false)
+        playback.startList(listID: "list1", name: "Session", keys: ["a"], shuffled: false)
         try await eventually { fixture.player.linkAudio == .native }
         try await fixture.heard(playing: true)
         fixture.clock.advance(12_000)
-        playback.end()
+        playback.end(.closed)
         fixture.player.close()
         let play = try #require(fixture.recorded.plays.only)
         #expect(play.linkID == "l1")
@@ -416,7 +541,7 @@ struct PlayLogTests {
         let fixture = ActivityFixture()
         fixture.music.duration = 200
         let playback = try playlist(fixture, ["a": try #require(PlayerItem.link(link()))])
-        playback.start(listID: "list1", name: "Session", tuneIDs: ["a"], shuffled: false)
+        playback.startList(listID: "list1", name: "Session", keys: ["a"], shuffled: false)
         try await eventually { fixture.player.linkAudio == .native }
         try await fixture.heard(playing: true)
         fixture.clock.advance(6_000)
@@ -426,10 +551,27 @@ struct PlayLogTests {
         try await eventually { fixture.player.linkAudio == .native && fixture.music.isPlaying }
         try await fixture.heard(playing: true)
         fixture.clock.advance(6_000)
-        playback.end()
+        playback.end(.closed)
         fixture.player.close()
         #expect(fixture.recorded.plays.map(\.listenedMs) == [12_000])
         #expect(fixture.recorded.plays.map(\.listID) == ["list1"])
+    }
+
+    @Test func aSyncedAddressMusicKitCannotPlayKeepsTheTimedPlay() async throws {
+        let fixture = ActivityFixture()
+        fixture.music.duration = 200
+        fixture.player.play(try #require(PlayerItem.link(link())), origin: .row)
+        try await eventually { fixture.player.linkAudio == .native }
+        try await fixture.heard(playing: true)
+        fixture.clock.advance(12_000)
+        fixture.player.linkChanged(
+            id: "l1", to: link(url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", provider: "youtube"))
+        #expect(fixture.player.embed != nil)
+        fixture.player.close()
+        let play = try #require(fixture.recorded.plays.only)
+        #expect(play.timed)
+        #expect(play.listenedMs == 12_000)
+        #expect(play.service == "apple_music")
     }
 
     @Test func anAppleMusicSongStoppingAtItsEndCountsAReplayAsASecondPlay() async throws {
@@ -525,7 +667,11 @@ struct PlayLogTests {
 /// Offers no next or previous to the system.
 @MainActor
 private final class NoTrackCommands: TrackCommands {
-    func enable(next: @escaping @MainActor () -> Void, previous: @escaping @MainActor () -> Void) {}
+    func enable(
+        nextAvailable: Bool, previousAvailable: Bool, next: @escaping @MainActor () -> Void,
+        previous: @escaping @MainActor () -> Void
+    ) {}
+    func setAvailable(next: Bool, previous: Bool) {}
     func disable() {}
 }
 
@@ -564,9 +710,9 @@ extension Array {
 /// Collects what a play log reports as each play ends.
 @MainActor
 private final class EndedPlays {
-    private(set) var all: [EndedPlay] = []
+    private(set) var all: [ReportedPlay] = []
 
-    func take(_ ended: EndedPlay) { all.append(ended) }
+    func take(_ ended: ReportedPlay) { all.append(ended) }
 }
 
 /// Every play that sounded reports once as it ends, however short, beside the plays the log
@@ -761,7 +907,7 @@ private final class EndedPlays {
 
     @Test func quittingMidPracticeReportsThePracticeBeforeTheFlush() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -817,7 +963,7 @@ private final class EndedPlays {
     /// The recording screen's play carries on in the dock as the screen's, not as a tap there.
     @Test func playingOnAfterTheScreenClosesKeepsTheScreensAttribution() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -878,6 +1024,31 @@ private final class OpenedURLs {
 
         #expect(fixture.sent("link_opened_externally") == [["service": .string("youtube"), "link_id": .string("l2")]])
         #expect(opened.all == [page])
+    }
+
+    @Test(arguments: [false, true])
+    func theLoadedLinkOpenedInItsProviderIsWrittenAsAPlay(fromEmbed: Bool) throws {
+        let fixture = ActivityFixture()
+        fixture.player.play(
+            try #require(PlayerItem.link(link("l2", url: video, provider: "youtube"))),
+            origin: .list(id: "list1"))
+        let opened = OpenedURLs()
+
+        if fromEmbed {
+            fixture.player.embedOpened(try #require(URL(string: video)))
+        } else {
+            fixture.player.openLinkInProvider(with: opened.open)
+        }
+
+        // The embed's own start was written first, as a play in the app.
+        #expect(fixture.recorded.plays.map(\.openedExternally) == [false, true])
+        let play = try #require(fixture.recorded.plays.last)
+        #expect(play.linkID == "l2")
+        #expect(play.listenedMs == 0)
+        #expect(!play.timed)
+        #expect(play.service == "youtube")
+        #expect(play.context == "list")
+        #expect(play.listID == "list1")
     }
 
     @Test func theEmbedOpeningAnotherSiteReportsNoOpen() throws {

@@ -1,0 +1,33 @@
+{
+  "description": "A pinned link that cannot play now passes over to the first recording that can.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": "y1",
+    "play_first": "recordings",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "y1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "youtube",
+        "plays_now": false,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "recording",
+      "id": "r1"
+    }
+  }
+}

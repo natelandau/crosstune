@@ -5,6 +5,8 @@ import CrosstuneStore
 /// played, whether it is archived, and a note from the screen showing it, each left out when unset.
 public struct TuneRowText: Hashable, Sendable {
     public static let archived = "Archived"
+    /// Between the parts of a line.
+    static let separator = " · "
     /// Spoken before the key, so "D" is not heard as a stray letter.
     public static let keyPrefix = "Key"
 
@@ -15,8 +17,6 @@ public struct TuneRowText: Hashable, Sendable {
     public let tunings: String?
     /// ``tunings`` one instrument at a time.
     public let tuningParts: [String]
-    /// ``tunings`` as lines of their own, for a row that shows each instrument's apart.
-    let tuningLines: [TuningText.RowLine]
     public let isArchived: Bool
     /// Said last, shown and spoken, such as a list's word for a tune with nothing to play.
     public let note: String?
@@ -26,7 +26,6 @@ public struct TuneRowText: Hashable, Sendable {
         key = KeyModeText(key: tune.key, modes: tune.modes)
         status = StatusStyle.normalized(userTune.status)
         tuningParts = TuningText.rowParts(tune.tunings, instruments: instruments)
-        tuningLines = TuningText.rowLines(tune.tunings, instruments: instruments)
         tunings = TuningText.row(tune.tunings, instruments: instruments)
         isArchived = userTune.archivedAt != nil
         self.note = note
@@ -38,11 +37,17 @@ public struct TuneRowText: Hashable, Sendable {
 
     /// ``secondLine`` without the tunings, which can be a person's own words: whether the tune is
     /// archived, then the note.
-    var stateLine: String? { Self.line([isArchived ? Self.archived : nil, note]) }
+    var stateLine: String? { Self.line([archivedLine, note]) }
+
+    /// ``secondLine`` up to the note, for a row that draws the note apart.
+    var secondLineBeforeNote: String? { Self.line([tunings, archivedLine]) }
+
+    /// ``stateLine`` up to the note, for a row that draws the note apart.
+    var archivedLine: String? { isArchived ? Self.archived : nil }
 
     private static func line(_ parts: [String?]) -> String? {
         let shown = parts.compactMap { $0 }
-        return shown.isEmpty ? nil : shown.joined(separator: " · ")
+        return shown.isEmpty ? nil : shown.joined(separator: separator)
     }
 
     /// The second line's parts as a screen reader hears them.

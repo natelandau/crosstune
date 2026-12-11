@@ -5,7 +5,7 @@ import { RENAME } from './listsCopy'
 import { NowPlayingControl } from './NowPlayingControl'
 import type { ListSummary } from './useLists'
 import { PLAY } from '../player/transportCopy'
-import { useActiveListRun } from '../player/useListPlayback'
+import { useActiveQueueFor } from '../player/usePlaybackQueue'
 import { countTunes } from '../../text/format'
 import { DELETE } from '../../ui/confirmCopy'
 import { Row, type RowAction } from '../../ui/Row'
@@ -32,7 +32,7 @@ export function ListRow({
 }) {
   const count = countTunes(list.count)
   const edited = editedLabel(list.lastEditedAt, new Date(useNow()))
-  const run = useActiveListRun(list.id)
+  const run = useActiveQueueFor({ kind: 'list', listId: list.id })
   const actions: RowAction[] = [
     { id: 'rename', label: RENAME, icon: SquarePen, onAction: onRename },
     { id: 'delete', label: DELETE, icon: Trash2, tone: 'danger', onAction: onDelete },

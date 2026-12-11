@@ -1,0 +1,18 @@
+{
+  "description": "An item shorter than 10 seconds that stops before its end is not written.",
+  "input": {
+    "play": {
+      "kind": "recording",
+      "timed": true,
+      "listenedMs": 5999,
+      "lengthMs": 6000,
+      "end": "stop",
+      "restartsPrevious": false,
+      "openedExternally": false,
+      "service": null
+    }
+  },
+  "expected": {
+    "written": false
+  }
+}

@@ -50,6 +50,8 @@ public struct TuneScreen: View {
 
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
+    @Environment(SyncEngine.self) private var engine: SyncEngine?
+    @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(\.inPadSplit) private var inPadSplit
     @Environment(\.heldDraftChanged) private var heldDraftChanged
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -174,7 +176,9 @@ public struct TuneScreen: View {
             arriving = nil
             return
         }
-        let next = TuneModel(store: store, tuneID: tuneID, analytics: analytics)
+        let next = TuneModel(
+            store: store, tuneID: tuneID, analytics: analytics,
+            syncSinceOpen: SyncSinceOpen(engine: engine, session: session))
         if holdsPage { arriving = next } else { model = next }
     }
 }
@@ -561,6 +565,7 @@ struct TuneMediaRows: View {
     var showsTip = false
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
     @Environment(RecordingPlaces.self) private var places: RecordingPlaces?
@@ -639,12 +644,19 @@ struct TuneMediaRows: View {
             holdsSplitAudio: entry.holdsSplitAudio)
         // The screen's own title above already names the tune.
         let pinned = detail.userTune.playRecordingID == view.id
+        let key = TuneSourceKey.recording(id: view.id).key
         return HStack {
             RecordingItem(
                 view: view, source: .tune, tuneNamedAbove: true, uploadLimits: detail.uploadLimits,
+                onPlay: playbackQueue == nil
+                    ? nil
+                    : {
+                        playbackQueue?.playTunePage(detail, from: .recording(view.recording, tuneTitle: view.tuneTitle))
+                    },
                 onRetry: { kind in retry(view.id, kind) })
             if pinned { PinnedMark() }
         }
+        .playingSourceBackground(isPlaying: playbackQueue?.plays(key, ofTune: detail.tune.id) == true)
         .newRecordingHighlight(view.id)
         .recordingRowActions(
             onDelete: { deleting = view }, deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view)
@@ -674,6 +686,8 @@ struct TuneMediaRows: View {
             link: link, embeddable: Embed.for(link) != nil, loaded: player?.holds(.link, id: link.id) ?? false,
             playBlocked: recorders?.isCapturing ?? false)
         let pinned = detail.userTune.playLinkID == link.id
+        let key = TuneSourceKey.link(id: link.id).key
+        let origin = PlayOrigin.tune(id: detail.tune.id)
         let togglePin: () -> Void = { Task { await model.setPlaySource(.link(id: link.id), pinned: pinned) } }
         let remove = Button(TuneScreen.remove, systemImage: "trash", role: .destructive) {
             Task { await model.removeLink(link.id) }
@@ -687,10 +701,17 @@ struct TuneMediaRows: View {
         return HStack {
             MediaRow(link: row) { tap in
                 switch tap {
-                case .play: if let item = PlayerItem.link(link) { player?.play(item, origin: .row, source: .tune) }
+                case .play:
+                    guard let item = PlayerItem.link(link) else { break }
+                    if let playbackQueue {
+                        playbackQueue.playTunePage(detail, from: item)
+                    } else {
+                        player?.play(item, origin: origin, source: .tune)
+                    }
                 case .close: player?.close()
                 case .open(let url):
                     model.reportOpened(link)
+                    player?.linkOpenedOutside(link, origin: origin)
                     openURL(url)
                 }
             }
@@ -698,10 +719,12 @@ struct TuneMediaRows: View {
                 \.openURL,
                 OpenURLAction { url in
                     model.reportOpened(link)
+                    player?.linkOpenedOutside(link, origin: origin)
                     return .systemAction
                 })
             if pinned { PinnedMark() }
         }
+        .playingSourceBackground(isPlaying: playbackQueue?.plays(key, ofTune: detail.tune.id) == true)
         .contextMenu {
             PinAction(pinned: pinned, onTogglePin: togglePin)
             if let addToRecordings {

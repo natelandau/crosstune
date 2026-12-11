@@ -22,8 +22,19 @@ final class FakeAccess: AppleMusicAccess {
     /// Once a request has been answered, every later read of the state waits until cancelled, as
     /// a subscription lookup can on a stalled network.
     var stallsAfterRequest = false
+    /// Each read of the state waits until ``releaseRead(answering:)``, as a subscription lookup
+    /// waits on the network.
+    var holdsReads = false
     private(set) var requests = 0
     private var held: CheckedContinuation<Void, Never>?
+    private var heldReads: [CheckedContinuation<AppleMusicAccessState, Never>] = []
+
+    var heldReadCount: Int { heldReads.count }
+
+    /// Answers the oldest held read with `state`.
+    func releaseRead(answering state: AppleMusicAccessState) {
+        heldReads.removeFirst().resume(returning: state)
+    }
 
     init(_ state: AppleMusicAccessState, answer: AppleMusicAccessState = .fullTracks) {
         self.state = state
@@ -38,6 +49,7 @@ final class FakeAccess: AppleMusicAccess {
     }
 
     func current() async -> AppleMusicAccessState {
+        if holdsReads { return await withCheckedContinuation { heldReads.append($0) } }
         if stallsAfterRequest && requests > 0 {
             try? await Task.sleep(for: .seconds(3600))
         }
@@ -428,6 +440,49 @@ private func appleLink(url: String = songURL) -> RecordingLink {
         access.state = .fullTracks
         try await play(player)
         #expect(player.linkAudio == .native)
+    }
+
+    /// A subscription lookup that stalls counts as no full tracks once the deadline passes, so a
+    /// list's counts never wait without end, and its late answer never overwrites a newer one.
+    @Test func aStalledAccessReadCountsAsNoFullTracksAndNeverWritesLate() async throws {
+        let (player, access, _) = model(.notAsked)
+        access.stallsAfterRequest = true
+        _ = await access.request()
+        let sleep = ManualSleep()
+        player.sleep = sleep.sleep
+        let read = Task { await player.readAppleMusicAccess(online: true) }
+        try await passDeadline(sleep)
+        try await eventually { player.playsFullAppleMusicSongs == false }
+        // Cancelling the read, which the stalled lookup never answers, leaves the deadline's answer.
+        read.cancel()
+        await read.value
+        #expect(player.playsFullAppleMusicSongs == false)
+    }
+
+    /// Overlapping reads keep the answer of the one begun last, even when an older one finishes
+    /// after it began, so a read from before a grant never replaces the read after it.
+    @Test func theAccessReadBegunLastWins() async throws {
+        let (player, access, _) = model(.fullTracks)
+        access.holdsReads = true
+        let older = Task { await player.readAppleMusicAccess(online: true) }
+        try await eventually { access.heldReadCount == 1 }
+        let newer = Task { await player.readAppleMusicAccess(online: true) }
+        try await eventually { access.heldReadCount == 2 }
+        access.releaseRead(answering: .noSubscription)
+        await older.value
+        #expect(player.awaitsAppleMusicAccess)
+        access.releaseRead(answering: .fullTracks)
+        await newer.value
+        #expect(player.playsFullAppleMusicSongs)
+    }
+
+    /// Offline a full song cannot play, so the read answers at once without a lookup.
+    @Test func anOfflineAccessReadCountsAsNoFullTracks() async {
+        let (player, access, _) = model(.notAsked)
+        access.stallsAfterRequest = true
+        _ = await access.request()
+        await player.readAppleMusicAccess(online: false)
+        #expect(player.playsFullAppleMusicSongs == false)
     }
 
     @Test func aStalledDecisionFallsBackToTheEmbed() async throws {

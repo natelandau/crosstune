@@ -460,6 +460,46 @@
       "apple_suites": [
         "CrosstuneCommandsTests/SharedPlaceNameCases"
       ]
+    },
+    "play-queue": {
+      "sources": [
+        "web/src/features/player/playQueue.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneUI/Player/PlayQueueOrder.swift"
+      ],
+      "readers": [
+        "web/src/features/player/playQueue.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneUITests/SharedPlayQueueCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneUITests/SharedPlayQueueCases"
+      ]
+    },
+    "play-history": {
+      "sources": [
+        "web/src/features/player/playLog.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneUI/Player/PlayLog.swift"
+      ],
+      "readers": [
+        "web/src/features/player/playLog.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneUITests/SharedPlayHistoryCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneUITests/SharedPlayHistoryCases"
+      ]
+    },
+    "list-source": {
+      "sources": [
+        "web/src/features/player/listSource.ts",
+        "web/src/features/player/tuneSource.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneCommands/TuneSource.swift"
+      ],
+      "readers": [
+        "web/src/features/player/listSource.shared.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneCommandsTests/SharedListSourceCases.swift"
+      ],
+      "apple_suites": [
+        "CrosstuneCommandsTests/SharedListSourceCases"
+      ]
     }
   }
 }

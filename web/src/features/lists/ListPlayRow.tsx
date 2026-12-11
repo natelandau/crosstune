@@ -4,7 +4,8 @@ import type { ListItemView } from './useLists'
 import { usePlaylistReport } from './usePlaylistReport'
 import { usePlaybackEngine, useEngineState } from '../player/PlaybackEngineProvider'
 import { PAUSE, PLAY } from '../player/transportCopy'
-import { useActiveListRun, useListPlayback } from '../player/useListPlayback'
+import { usePlayer } from '../player/usePlayer'
+import { useActiveQueueFor, usePlaybackQueue } from '../player/usePlaybackQueue'
 import { useRecordState } from '../capture/RecordState'
 import { messageFor } from '../../ui/useAction'
 import { Button } from '../../ui/Button'
@@ -13,8 +14,10 @@ import { TransportMark } from '../../ui/rowGlyphs'
 
 /**
  * Play and Shuffle for a list, over the line that says how many of its tunes will play. While
- * the list plays, Play pauses and resumes it; Shuffle always starts it over shuffled. With
- * nothing to play, and the list not playing, only the line shows.
+ * the list plays, Play pauses and resumes it; Shuffle always starts it over shuffled. While the
+ * list is on a link, Pause stays in place, disabled: the link plays in its embed, whose own
+ * controls play it, as on the player bar. With nothing to play, and the list not playing, only
+ * the line shows.
  */
 export function ListPlayRow({
   listId,
@@ -26,26 +29,28 @@ export function ListPlayRow({
   rows: readonly ListItemView[]
   onError: (message: string) => void
 }) {
-  const playback = useListPlayback()
+  const playback = usePlaybackQueue()
   const engine = usePlaybackEngine()
   const playing = useEngineState(engine, (state) => state.playing)
   const recording = useRecordState().recording
   const report = usePlaylistReport(rows)
-  const run = useActiveListRun(listId)
+  const run = useActiveQueueFor({ kind: 'list', listId })
   const active = run !== null
-  const pausing = active && playing
+  const player = usePlayer()
+  const onLink = run?.settled === true && player.item?.kind === 'link'
+  const pausing = active && (playing || onLink)
   const nothingPlays = report?.playable.length === 0
   const disabled = !report || nothingPlays || recording
 
   // The player keeps a tune whose recording lost its place, which the report of a fresh start
   // leaves out.
-  const loadedTuneId = run?.settled ? run.tuneId : null
+  const loadedTuneId = run?.settled ? run.key : null
   const playable = new Set(report?.playable)
   const willPlay = rows.filter(
     ({ tune }) => playable.has(tune.id) || tune.id === loadedTuneId,
   ).length
 
-  const start = (shuffle: boolean) => playback.start(listId, { shuffle })
+  const start = (shuffle: boolean) => playback.startList(listId, { shuffle })
   const failed = (caught: unknown) => onError(messageFor(caught))
 
   return (
@@ -60,7 +65,7 @@ export function ListPlayRow({
               label={pausing ? PAUSE : PLAY}
               fullWidth
               // Until the next tune loads, the engine holds the one being left.
-              isDisabled={run ? !run.settled || recording : disabled}
+              isDisabled={run ? !run.settled || recording || onLink : disabled}
               // Playing is its own confirmation.
               showDone={false}
               onFailed={failed}

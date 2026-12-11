@@ -10,7 +10,7 @@ import SwiftUI
 struct ShellControls: ViewModifier {
     let player: PlayerModel
     /// The playlist driving the player, when the app has one.
-    let playback: ListPlayback?
+    let playback: PlaybackQueue?
     /// The window the shell lives in, where Go to recording opens the recording's page.
     let window: UUID
     let openRecordingPage: RecordingPageOpener
@@ -62,19 +62,8 @@ struct ShellControls: ViewModifier {
                             player: ObjectIdentifier(player), playback: playback.map(ObjectIdentifier.init))
                     ) { PlayerBar.closePlayer(player, playback) } : nil
             )
-            .focusedSceneValue(
-                \.nextTuneAction,
-                isActive && playback?.isActive == true
-                    ? MenuAction(id: ShellActionID.nextTune(playback.map(ObjectIdentifier.init))) { playback?.next() }
-                    : nil
-            )
-            .focusedSceneValue(
-                \.previousTuneAction,
-                isActive && playback?.isActive == true
-                    ? MenuAction(id: ShellActionID.previousTune(playback.map(ObjectIdentifier.init))) {
-                        playback?.previous()
-                    } : nil
-            )
+            .focusedSceneValue(\.nextTuneAction, Self.nextTuneAction(playback, isActive: isActive))
+            .focusedSceneValue(\.previousTuneAction, Self.previousTuneAction(playback, isActive: isActive))
             .focusedSceneValue(
                 \.showCatalogAction,
                 isActive ? MenuAction(id: ShellActionID.show(.catalog, window: window)) { show(.catalog) } : nil
@@ -99,6 +88,20 @@ struct ShellControls: ViewModifier {
                 Self.skip(transport, back: press.key == .leftArrow)
                 return .handled
             }
+    }
+
+    /// The menu's next tune command, offered only while the shell is active and next moves the
+    /// playing list or tune page.
+    static func nextTuneAction(_ playback: PlaybackQueue?, isActive: Bool) -> MenuAction? {
+        guard isActive, let playback, playback.canGoNext else { return nil }
+        return MenuAction(id: ShellActionID.nextTune(ObjectIdentifier(playback))) { playback.next() }
+    }
+
+    /// The menu's previous tune command, offered only while the shell is active and previous
+    /// moves the playing list or tune page.
+    static func previousTuneAction(_ playback: PlaybackQueue?, isActive: Bool) -> MenuAction? {
+        guard isActive, let playback, playback.canGoPrevious else { return nil }
+        return MenuAction(id: ShellActionID.previousTune(ObjectIdentifier(playback))) { playback.previous() }
     }
 
     private static func skip(_ transport: any PlaybackTransport, back: Bool) {

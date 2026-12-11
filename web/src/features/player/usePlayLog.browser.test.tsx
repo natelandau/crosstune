@@ -13,8 +13,8 @@ import { usePracticeLog } from '../practice/usePracticeLog'
 import type { HeldSettings } from '../practice/practiceHolds'
 import { PlaybackEngineContext } from './PlaybackEngineProvider'
 import type { EngineClock, PlaybackEngine } from './playbackEngine'
-import type { PlayOrigin } from './playLog'
-import { PlayLogContext, usePlayLog } from './usePlayLog'
+import type { PlayOrigin, PlayTransition } from './playLog'
+import { PlayLogContext, usePlayLog, type PlayerPlayLog } from './usePlayLog'
 import type { PlayerItem } from '../../domain/playerItem'
 
 // The engine's own ticks only move the reported position, which no log reads.
@@ -93,6 +93,7 @@ function Practice({
 interface HarnessProps {
   item: PlayerItem | null
   origin?: PlayOrigin
+  transition?: PlayTransition
   overlayId?: string | null
 }
 
@@ -104,8 +105,17 @@ function harness(
   analytics?: AnalyticsClient,
 ) {
   const overlay = fakeOverlay()
-  function Harness({ item, origin = { context: 'row' }, overlayId = null }: HarnessProps) {
-    const control = usePlayLog(engine, item, origin, { now })
+  const latest: { current: PlayerPlayLog | null } = { current: null }
+  function Harness({
+    item,
+    origin = { context: 'row' },
+    transition,
+    overlayId = null,
+  }: HarnessProps) {
+    const control = usePlayLog(engine, item, origin, { transition, now })
+    useEffect(() => {
+      latest.current = control
+    })
     return (
       <PlayLogContext.Provider value={control}>
         <Practice id={overlayId} overlay={overlay} now={now} />
@@ -123,7 +133,11 @@ function harness(
     return analytics ? <AnalyticsProvider client={analytics}>{inner}</AnalyticsProvider> : inner
   }
   const view = render(tree(initial))
-  return { overlay, rerender: (props: HarnessProps) => view.rerender(tree(props)) }
+  return {
+    overlay,
+    rerender: (props: HarnessProps) => view.rerender(tree(props)),
+    control: () => latest.current!,
+  }
 }
 
 const META = { title: 'Reel' }
@@ -424,6 +438,133 @@ function fakeMediaSession() {
   onTestFinished(() => void Reflect.deleteProperty(navigator, 'mediaSession'))
   return (action: MediaSessionAction) => handlers.get(action)?.({ action })
 }
+
+/** Each play's item and play history fields, in the order written. */
+async function history(db: CrosstuneDb) {
+  const plays = await db.play_events.orderBy('started_at').toArray()
+  return plays.map((p) => ({
+    item: p.recording_id ?? p.link_id,
+    context: p.context,
+    tune_id: p.tune_id,
+    listened_ms: p.listened_ms,
+    timed: p.timed,
+    skipped: p.skipped,
+    repeated: p.repeated,
+    opened_externally: p.opened_externally,
+    service: p.service,
+  }))
+}
+
+describe('usePlayLog play history', () => {
+  const LIST: PlayOrigin = { context: 'list', listId: 'list-1' }
+
+  it('a repeat-one replay is written as repeated', async () => {
+    const { db, element, engine, now, advance } = setup()
+    await db.recordings.put(recordingRow('rec-1'))
+    const { rerender, control } = harness(db, engine, now, { item: REC, origin: LIST })
+    loadAndPlay(engine)
+    advance(60_000)
+    element.paused = true
+    element.dispatchEvent(new Event('ended'))
+    control().replay(LIST, { restartsPrevious: true })
+    engine.play()
+    advance(12_000)
+    engine.pause()
+    rerender({ item: null })
+
+    await expect
+      .poll(async () => (await history(db)).map((p) => [p.listened_ms, p.repeated]))
+      .toEqual([
+        [60_000, false],
+        [12_000, true],
+      ])
+  })
+
+  it("the queue's previous restarting the item ends its play and starts a repeated one", async () => {
+    const { db, engine, now, advance } = setup()
+    await db.recordings.put(recordingRow('rec-1'))
+    const { rerender, control } = harness(db, engine, now, { item: REC, origin: LIST })
+    loadAndPlay(engine)
+    advance(20_000)
+    control().replay(LIST, { restartsPrevious: true })
+    advance(12_000)
+    engine.pause()
+    rerender({ item: null })
+
+    await expect
+      .poll(async () => (await history(db)).map((p) => [p.listened_ms, p.skipped, p.repeated]))
+      .toEqual([
+        [20_000, false, false],
+        [12_000, false, true],
+      ])
+  })
+
+  it('a link is written once, untimed, as it starts in the player', async () => {
+    const { db, engine, now, advance } = setup()
+    await db.recording_links.put(linkRow('link-1', 'tune-1', { provider: 'bandcamp' }))
+    const LINK: PlayerItem = { kind: 'link', id: 'link-1' }
+    const { rerender } = harness(db, engine, now, { item: null })
+    rerender({ item: LINK, origin: LIST })
+    advance(30_000)
+    rerender({ item: null, origin: LIST, transition: { skipsPlayUnderWay: true } })
+
+    await expect
+      .poll(() => history(db))
+      .toEqual([
+        {
+          item: 'link-1',
+          context: 'list',
+          tune_id: 'tune-1',
+          listened_ms: 0,
+          timed: false,
+          skipped: false,
+          repeated: false,
+          opened_externally: false,
+          service: 'bandcamp',
+        },
+      ])
+  })
+
+  it('a link opened in its own app or site is written once, untimed, as opened externally', async () => {
+    const { db, engine, now } = setup()
+    await db.recording_links.put(linkRow('link-1', 'tune-1', { provider: 'spotify' }))
+    const { control } = harness(db, engine, now, { item: null })
+    control().linkOpenedExternally('link-1', { context: 'row' })
+
+    await expect
+      .poll(() => history(db))
+      .toEqual([
+        {
+          item: 'link-1',
+          context: 'row',
+          tune_id: 'tune-1',
+          listened_ms: 0,
+          timed: false,
+          skipped: false,
+          repeated: false,
+          opened_externally: true,
+          service: 'spotify',
+        },
+      ])
+  })
+
+  it("a play from a tune page's queue is written in the tune context with its tune", async () => {
+    const { db, engine, now, advance } = setup()
+    await db.recordings.put(recordingRow('rec-1', { tune_id: null }))
+    const { rerender } = harness(db, engine, now, {
+      item: REC,
+      origin: { context: 'tune', tuneId: 'tune-1' },
+    })
+    loadAndPlay(engine)
+    advance(11_000)
+    engine.pause()
+    rerender({ item: null })
+
+    await expect
+      .poll(async () => (await history(db)).map((p) => [p.context, p.tune_id]))
+      .toEqual([['tune', 'tune-1']])
+  })
+})
 
 const TUNE_ROW: PlayOrigin = {
   context: 'row',

@@ -1,0 +1,33 @@
+{
+  "description": "With Play first set to Apple Music, an Apple Music link that cannot play as a full song comes after the first recording that can play now.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": null,
+    "play_first": "apple_music",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "recording",
+      "id": "r1"
+    }
+  }
+}

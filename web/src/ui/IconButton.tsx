@@ -19,6 +19,7 @@ import { ControlDescription, descriptionProps } from './ControlDescription'
 import { BUTTON_TONE, UNFILLED_OFF } from './buttonTone'
 import { pop } from './feedback'
 import { iconMotion } from './iconMotion'
+import { withKeyShortcuts } from './keyShortcuts'
 import { SIZE_CLASS, useControlSize, type ControlSize } from './inRow'
 import { PRESS } from './press'
 import { InSectionHeading } from './sectionHeading'
@@ -51,6 +52,8 @@ export interface IconButtonProps extends Omit<
   onPress?: (track: TrackWork) => void | Promise<unknown>
   onFailed?: (error: unknown) => void
   showDone?: boolean
+  /** The keys that act on the button besides its own, such as those that open its surface's menu. */
+  'aria-keyshortcuts'?: string
   ref?: Ref<HTMLButtonElement>
 }
 
@@ -99,6 +102,7 @@ export function IconButton({
   onPress,
   onFailed,
   showDone = true,
+  'aria-keyshortcuts': keyShortcuts,
   ref,
   ...rest
 }: IconButtonProps) {
@@ -130,6 +134,7 @@ export function IconButton({
     ...descriptionProps(descriptionId, description),
     ...rest,
     ref: element,
+    render: withKeyShortcuts(keyShortcuts),
     'aria-label': label,
     'aria-disabled': off || undefined,
     // A feature button is the filled one, which rises under the pointer; controls.css holds it.

@@ -3,7 +3,7 @@ import type { RowSource } from './useListRowSource'
 import { closeLinkName, openLinkName } from '../links/linkNames'
 import { useLinkRow } from '../links/useLinkRow'
 import { tappedFrom, type PlayOrigin } from '../player/playLog'
-import { useActiveListRun, useListPlayback } from '../player/useListPlayback'
+import { useActiveQueueFor, usePlaybackQueue } from '../player/usePlaybackQueue'
 import { downloadingName, pauseName, playName, slotName } from '../recordings/recordingNames'
 import { useRecordingRow } from '../recordings/useRecordingRow'
 import type { RecordingView } from '../recordings/useRecordings'
@@ -26,10 +26,10 @@ function rowOrigin(listId: string): PlayOrigin {
  * or for a tune the queue lacks, it plays the row's own source, which detaches the queue.
  */
 function useListedPlay(listId: string, tuneId: string): (playAlone: () => void) => () => void {
-  const playback = useListPlayback()
+  const playback = usePlaybackQueue()
+  const run = useActiveQueueFor({ kind: 'list', listId })
   return (playAlone) => () => {
-    if (playback.active?.listId === listId && playback.jump(tuneId)) return
-    playAlone()
+    if (!run || !playback.jump(tuneId)) playAlone()
   }
 }
 
@@ -114,7 +114,7 @@ export function ListRowPlay({
   /** The player holds a recording or link of the tune. */
   playing: boolean
 }) {
-  const run = useActiveListRun(listId)
+  const run = useActiveQueueFor({ kind: 'list', listId })
   if (playing && run) {
     return (
       <NowPlayingControl

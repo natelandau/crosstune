@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { PlayerItem } from '../../domain/playerItem'
 import type { PlaybackLoop } from './playbackEngine'
-import type { PlayOrigin } from './playLog'
+import type { PlayOrigin, PlayTransition } from './playLog'
 
 export interface PlayOptions {
   /** The surface that asked, for the play log; omitted, it is the dock. */
@@ -13,8 +13,12 @@ export interface PlayOptions {
    * Applies only when the call loads the recording, never to one already loaded. */
   loop?: PlaybackLoop | null
   /** Asked by the recording's own page, which then owns the playback until another load:
-   * leaving the page stops it. */
+   * leaving the page stops it. Only such a play applies the recording's saved Speed, Pitch,
+   * Isolate, and Loops; any other plays it as recorded. */
   fromPage?: boolean
+  /** How the play follows the play under way, for the play history. A play that restarts the
+   * recording already loaded keeps it loaded and only starts a fresh play of it. */
+  transition?: PlayTransition
 }
 
 /** Where the loaded recording starts, as `play` asked. */
@@ -30,6 +34,10 @@ export const FROM_THE_START: PlayStart = { at: 0, loop: null }
 export interface Player {
   item: PlayerItem | null
   start: PlayStart
+  /** Where the loaded item was asked for; absent where nothing says. */
+  origin?: PlayOrigin
+  /** The loaded item plays with its saved settings, which only a play from its own page does. */
+  appliesSavedSettings: boolean
   /** Load an item with autoplay, replacing anything loaded. */
   play: (item: PlayerItem, options?: PlayOptions) => void
   /** Unload the player. */
@@ -43,6 +51,15 @@ export interface Player {
 
 export function isPlaying(player: Pick<Player, 'item'>, item: PlayerItem): boolean {
   return player.item?.kind === item.kind && player.item.id === item.id
+}
+
+/** Whether the player plays recording `recordingId` from its own page, with its saved settings:
+ * practice, not a list's or a row's play heard as recorded. */
+export function isPracticing(
+  player: Pick<Player, 'item' | 'appliesSavedSettings'>,
+  recordingId: string,
+): boolean {
+  return isPlaying(player, { kind: 'recording', id: recordingId }) && player.appliesSavedSettings
 }
 
 /** Where `item` starts: as `play` asked while it is the loaded item, else from its start. A

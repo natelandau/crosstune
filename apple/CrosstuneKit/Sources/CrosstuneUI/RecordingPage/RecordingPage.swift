@@ -20,8 +20,9 @@ struct RecordingPageParent {
 }
 
 /// A recording's own page, which belongs to the recording it was opened for, not to the player:
-/// opening it never changes playback, and Play on it loads the recording. Playback its Play
-/// starts belongs to the page, which stops it as it leaves; see ``PlayerModel/pagePlays(in:)``.
+/// opening it leaves playback as it is unless a queue already plays the recording, in which case the
+/// queue ends and playback stops. Play on it loads the recording. Playback its Play starts belongs to
+/// the page, which stops it as it leaves; see ``PlayerModel/pagePlays(in:)``.
 /// A compact page shows Listen and Details as tabs under its header, and opens on Listen every
 /// time; a wide one shows the player with the attributes column beside it. On iPhone and a
 /// compact iPad it is pushed on the tab's stack; on a regular iPad and on the Mac it fills the
@@ -43,6 +44,8 @@ private struct RecordingPageContent: View {
 
     @Environment(\.store) private var store
     @Environment(\.analytics) private var analytics
+    @Environment(SyncEngine.self) private var engine: SyncEngine?
+    @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(\.openRecordingPage) private var openRecordingPage
     /// Made once the store is at hand, so a pass that rebuilds this view makes no model.
@@ -63,7 +66,7 @@ private struct RecordingPageContent: View {
             guard let store else { return }
             let model = model ?? RecordingPageModel(recordingID: recordingID, parent: parent, analytics: analytics)
             self.model = model
-            model.follow(store)
+            model.follow(store, syncSinceOpen: SyncSinceOpen(engine: engine, session: session))
         }
     }
 
@@ -216,10 +219,10 @@ struct RecordingPageBody: View {
             .onChange(of: planPlaying.canSplit) { _, _ in model.leaveEditor(unlessAllowedBy: planPlaying) }
             // The shell's commands can arrive after the page first shows.
             .onChange(of: commands == nil) { _, _ in makePractice() }
-            // Play on the page loads the recording, and the visit starts with it.
-            .onChange(of: practice?.isCurrent == true) { _, isCurrent in
-                if isCurrent { model.openVisit(practice) }
-                practice?.currentChanged()
+            .onChange(of: practice?.isCurrent == true) { _, _ in practice?.currentChanged() }
+            // Play on the page, or practice taking over what a list plays, starts the visit.
+            .onChange(of: practice?.isPracticing == true) { _, isPracticing in
+                if isPracticing { model.openVisit(practice) }
             }
             .onChange(of: model.route == nil) { _, isEmpty in
                 // However the trim or split screen went, back swipe included, it holds nothing after.

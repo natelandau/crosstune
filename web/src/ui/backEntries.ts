@@ -5,6 +5,8 @@ import { useLatest } from './useLatest'
 /** An entry as it is held, with whether it hides the shell's controls. */
 export interface HeldEntry extends BackEntry {
   coversShell: boolean
+  /** The overlay is the player, so the player's keys still reach it; see `useOverlayClaim`. */
+  keepsPlayerKeys: boolean
 }
 
 // Entries in the order they were registered, so the latest of a layer is the one on top.
@@ -31,6 +33,7 @@ export interface BackEntryOptions {
   back?: () => void | Promise<void>
   dismissable?: boolean
   coversShell?: boolean
+  keepsPlayerKeys?: boolean
 }
 
 /**
@@ -39,7 +42,13 @@ export interface BackEntryOptions {
  * covering the shell keeps its place under whatever opened over it.
  */
 export function useBackEntry(
-  { layer, back, dismissable = true, coversShell = false }: BackEntryOptions,
+  {
+    layer,
+    back,
+    dismissable = true,
+    coversShell = false,
+    keepsPlayerKeys = false,
+  }: BackEntryOptions,
   active = true,
 ): () => boolean {
   const id = useId()
@@ -49,6 +58,7 @@ export function useBackEntry(
   const [entry] = useState<HeldEntry>(() => ({
     id,
     layer,
+    keepsPlayerKeys,
     get coversShell() {
       return coversShellRef.current
     },

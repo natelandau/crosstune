@@ -24,10 +24,12 @@ export const SOURCES = [
 ] as const
 export const ORIGINS = ['recorded', 'imported', 'archive'] as const
 export const KINDS = ['recorded', 'imported', 'archive', 'link'] as const
-export const QUEUES = ['single', 'playlist'] as const
-export const TRIGGERS = ['chosen', 'auto_advance', 'skip'] as const
+export const QUEUES = ['single', 'playlist', 'tune'] as const
+export const TRIGGERS = ['chosen', 'auto_advance', 'skip', 'previous'] as const
 export const ENDED_BYS = ['finished', 'skipped', 'paused', 'closed'] as const
 export const REPEATS = ['off', 'list', 'tune'] as const
+export const PRESENTATIONS = ['sheet', 'panel'] as const
+export const QUEUE_ENDS = ['finished', 'closed', 'replaced'] as const
 const FILED_SOURCES = ['unfiled', 'other_tune'] as const
 const SORTS = ['title', 'added', 'modified', 'played'] as const
 const BULK_ACTIONS = ['status', 'edit', 'archive', 'delete'] as const
@@ -157,12 +159,11 @@ export const SCREENS = [
   'tuner',
 ] as const
 
-/** The plan's `setting` enum without `capture_channels`, which only the Apple apps have. */
+/** The plan's `setting` enum without `capture_channels` and `play_first`, which only the Apple apps send. */
 export const SETTING_NAMES = [
   'instruments',
   'audio_quality',
   'search_providers',
-  'play_first',
   'appearance',
   'text_size',
   'tuner_a4_hz',
@@ -182,6 +183,8 @@ export const ENUMS = {
   trigger: TRIGGERS,
   ended_by: ENDED_BYS,
   repeat: REPEATS,
+  presentation: PRESENTATIONS,
+  queue_end: QUEUE_ENDS,
   isolate_effect: ISOLATE_EFFECTS,
   filed_from: FILED_SOURCES,
   sort: SORTS,
@@ -223,6 +226,8 @@ export type Queue = (typeof QUEUES)[number]
 export type Trigger = (typeof TRIGGERS)[number]
 export type EndedBy = (typeof ENDED_BYS)[number]
 export type Repeat = (typeof REPEATS)[number]
+export type Presentation = (typeof PRESENTATIONS)[number]
+export type QueueEnd = (typeof QUEUE_ENDS)[number]
 export type FiledFrom = (typeof FILED_SOURCES)[number]
 export type Sort = (typeof SORTS)[number]
 export type BulkAction = (typeof BULK_ACTIONS)[number]
@@ -264,7 +269,6 @@ export type SettingChange =
   | { setting: 'instruments'; value: Instrument[] }
   | { setting: 'audio_quality'; value: AudioQuality }
   | { setting: 'search_providers'; value: Service[] }
-  | { setting: 'play_first'; value: PlayFirst }
   | { setting: 'appearance'; value: Appearance }
   | { setting: 'text_size'; value: number }
   | { setting: 'tuner_a4_hz'; value: number }
@@ -314,9 +318,9 @@ export interface EventProps {
   list_created: { list_id: string; count_bucket: CountBucket }
   list_renamed: { list_id: string }
   list_deleted: { list_id: string; count_bucket: CountBucket }
-  list_reordered: { list_id: string }
+  list_reordered: { list_id: string; source?: Source }
   tunes_added_to_list: { list_id: string; count_bucket: CountBucket }
-  tunes_removed_from_list: { list_id: string; count_bucket: CountBucket }
+  tunes_removed_from_list: { list_id: string; count_bucket: CountBucket; source?: Source }
   import_started: { entry: ImportEntry }
   import_reviewed: {
     reader: ImportReader
@@ -383,6 +387,11 @@ export interface EventProps {
     count_bucket: CountBucket
     list_id: string
   }
+  player_opened: { presentation: Presentation; queue: Queue; source: Source }
+  up_next_opened: { queue: Queue }
+  playlist_ended: { ended_by: QueueEnd; count_bucket: CountBucket; list_id: string }
+  shuffle_changed: { shuffle: boolean; queue: Queue }
+  repeat_changed: { repeat: Repeat; queue: Queue }
   practice_ended: {
     source: Source
     duration_bucket: DurationBucket

@@ -49,7 +49,7 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
         -> PracticeModel
     {
         let row = recording(isMono: isMono)
-        player.loadPaused(.recording(row, tuneTitle: nil))
+        player.loadPaused(.recording(row, tuneTitle: nil), page: UUID())
         RecordingPageOpener.shell(ShellPlace(), player: player)(row.id, source: .recordings)
         try await eventually(sourceLocation: sourceLocation) { player.recordingAudio == .loaded }
         let model = PracticeModel(player: player, recording: row, file: nil, writer: writer, announce: { _ in })
@@ -202,7 +202,7 @@ private func recording(_ id: String = "r1", isMono: Bool? = nil) -> Recording {
     private func switched(to id: String, tool: PracticeTool, sourceLocation: SourceLocation = #_sourceLocation)
         async throws -> PracticeModel
     {
-        player.loadPaused(.recording(recording(id), tuneTitle: nil))
+        player.loadPaused(.recording(recording(id), tuneTitle: nil), page: UUID())
         RecordingPageOpener.shell(ShellPlace(), player: player)(id, source: .recordings)
         try await eventually(sourceLocation: sourceLocation) {
             player.recordingAudio == .loaded && player.holds(.recording, id: id)

@@ -54,7 +54,7 @@ async function setup({ path = '/catalog/t1', recording = true } = {}) {
   if (path.startsWith('/catalog/')) {
     await expect.element(page.getByRole('main', { name: TUNE })).toBeVisible()
   }
-  return { analytics, open, stopNavigation }
+  return { analytics, open, stopNavigation, db }
 }
 
 it("opening a link's provider page sends link_opened_externally", async () => {
@@ -110,6 +110,31 @@ it("a list row's open control sends link_opened_externally", async () => {
     expect(analytics.sends()).toEqual([
       { name: 'link_opened_externally', props: { service: 'bandcamp', link_id: 'l1' } },
     ])
+  } finally {
+    document.removeEventListener('click', stopNavigation)
+  }
+})
+
+it("opening a link in its provider's site from a list row writes it as an untimed play", async () => {
+  const { open, stopNavigation, db } = await setup({ path: '/lists/list1', recording: false })
+  try {
+    await page.getByRole('button', { name: openLinkName('Hen on Bandcamp') }).click()
+    await expect.poll(() => open).toHaveBeenCalledOnce()
+    await expect
+      .poll(() => db.play_events.toArray())
+      .toEqual([
+        expect.objectContaining({
+          link_id: 'l1',
+          tune_id: 't1',
+          context: 'list',
+          list_id: 'list1',
+          listened_ms: 0,
+          timed: false,
+          skipped: false,
+          opened_externally: true,
+          service: 'bandcamp',
+        }),
+      ])
   } finally {
     document.removeEventListener('click', stopNavigation)
   }

@@ -14,8 +14,8 @@ export interface RecordingPageOpening {
 export type OpenRecordingPage = (recordingId: string, opening: RecordingPageOpening) => void
 
 /**
- * What the dock's Expand, the now-playing bar, and the tune's Practice call. Null outside the
- * router, which leaves the bar's body inert and Expand disabled.
+ * What Open Recording, the now-playing bar, and the tune's Practice call. Null outside the
+ * router, which leaves Open Recording out and the bar's body inert where it would open a page.
  */
 export const RecordingPageOpenerContext = createContext<OpenRecordingPage | null>(null)
 

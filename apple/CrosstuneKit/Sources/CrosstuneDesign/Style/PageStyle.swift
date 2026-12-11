@@ -97,6 +97,9 @@ package enum PageStyle {
         package static let listHeaderInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     #endif
 
+    /// The narrowest text, such as a title or a search field, gets beside trailing controls
+    /// before the controls move under it, so it never wraps a word or two to a line.
+    package static let textBesideControlsMinWidth: CGFloat = 140
     /// The cap of a page whose cards sit in two columns, wider than ``pageMaxWidth``.
     package static let pageWideMaxWidth: CGFloat = 1080
     /// The narrowest a column of cards on a wide page reads at before the cards stack in one
@@ -152,4 +155,12 @@ private struct PageTitleFont: ViewModifier {
             PageStyle.pageTitle
         #endif
     }
+}
+
+extension PageStyle {
+    /// The Now Playing panel's width beside the page on a wide iPad and the Mac, the web's too.
+    package static let nowPlayingPanelWidth: CGFloat = 320
+    /// The narrowest the detail page gets beside the Now Playing panel: the iPad's content
+    /// column's least width, so the page a row opens still reads as a page rather than a strip.
+    package static let nowPlayingDetailMinWidth: CGFloat = 320
 }

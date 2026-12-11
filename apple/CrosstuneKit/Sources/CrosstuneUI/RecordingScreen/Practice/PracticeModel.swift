@@ -331,6 +331,7 @@ final class PracticeModel: ZoomableWaveform {
     func select(_ id: String?) {
         if id != insertedID { insertedID = nil }
         guard !isCurrent else {
+            startPractice()
             player.loops.select(id)
             return
         }
@@ -342,6 +343,7 @@ final class PracticeModel: ZoomableWaveform {
     /// Selects `row`, a loop just written that the rows may not hold yet.
     func select(_ row: RecordingLoop) {
         guard !isCurrent else {
+            startPractice()
             player.loops.select(row)
             return
         }
@@ -590,10 +592,12 @@ final class PracticeModel: ZoomableWaveform {
         player.requestIsolateOutline(isCurrent, by: panelRequester)
     }
 
-    /// Opens the visit to the recording, once the player holds it: a page open on a recording
-    /// that is not loaded is no visit, since nothing of it plays.
+    /// Opens the visit to the recording, once the player plays it with its saved settings: a page
+    /// open on a recording that is not loaded is no visit, since nothing of it plays, and one the
+    /// player plays as recorded, as a list does, is a look at the recording that the list's play
+    /// counts.
     func openVisit(screen: UUID? = nil) {
-        guard isCurrent else { return }
+        guard isPracticing else { return }
         player.screenOpened(recording.id, recording: recording, by: screen)
     }
 

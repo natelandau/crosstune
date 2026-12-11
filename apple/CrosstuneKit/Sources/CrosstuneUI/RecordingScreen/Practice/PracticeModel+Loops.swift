@@ -76,11 +76,10 @@ extension PracticeModel {
         LoopPlayback.stopRepeating(isRepeating ? selected.map(name) : nil, clear: { select(nil) }, announce: announce)
     }
 
-    /// The loop the Repeating line names, or nil to leave its space empty: none repeats, or a
-    /// list plays this recording and leads its playback.
+    /// The loop the Repeating line names, or nil to leave its space empty while none repeats or
+    /// while a list plays this recording, which the list leads.
     var repeatingLineLoop: RecordingLoop? {
-        guard isRepeating, !(isCurrent && player.queue != nil) else { return nil }
-        return selected
+        isRepeating && !listPlaysRecording ? selected : nil
     }
 
     // MARK: New, delete, previous, next

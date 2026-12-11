@@ -233,6 +233,7 @@ private struct TransportRow<Placeholder: View, Side: View, Play: View>: View {
                 play(onPlayPause)
             } else if let placeholder = transport.placeholder {
                 placeholder
+                    .dynamicTypeSize(...DynamicTypeSize.large)
             }
             if transport.hasSides {
                 side(
@@ -368,14 +369,21 @@ private struct SkipTurn: ViewModifier {
 
         private var isFeature: Bool { transport.size == .feature }
         private var target: CGFloat { isFeature ? 56 : minimumTapTarget }
+        private var spacing: CGFloat {
+            switch transport.size {
+            case .feature: 20
+            case .inline: 12
+            }
+        }
 
         var body: some View {
-            TransportRow(transport: transport, spacing: isFeature ? 20 : 12, turns: $turns) { side in
+            TransportRow(transport: transport, spacing: spacing, turns: $turns) { side in
                 PhoneTransportSide(side: side, size: transport.size)
+                    .dynamicTypeSize(...DynamicTypeSize.large)
             } play: { onPlayPause in
                 playButton(onPlayPause)
+                    .dynamicTypeSize(...DynamicTypeSize.large)
             }
-            .dynamicTypeSize(...DynamicTypeSize.large)
             // Arrows skip only while the container itself holds focus; a focused button or field
             // inside it keeps the system's arrow handling. Without skip buttons the container
             // answers no arrows, so it is no focus stop of its own.

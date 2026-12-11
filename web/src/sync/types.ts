@@ -55,6 +55,14 @@ export interface SyncEngine {
   status(): SyncStatus
   /** ISO timestamp of the last run that finished clean, or null before the first. */
   lastSyncedAt(): string | null
+  /** How many sync runs have started since the engine was made. */
+  syncRunsStarted(): number
+  /**
+   * How many sync runs have ended, failed or not. Runs are serialized, so a run that started
+   * after `syncRunsStarted()` read `n` has ended once this reaches `n + 1`. Changes notify
+   * `subscribe`.
+   */
+  syncRunsEnded(): number
   subscribe(listener: (status: SyncStatus) => void): () => void
   /** Run the upload and download passes now, or once more after the run in flight. */
   transfer(): Promise<void>

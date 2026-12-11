@@ -92,7 +92,6 @@ private struct ListPickerContent: View {
                                     MacPickGlyph(kind: glyph(row))
                                     Text(row.name)
                                         .contentMask()
-                                        .rowLineLimit()
                                     Spacer(minLength: 8)
                                     if let note = row.note {
                                         Text(note)
@@ -177,7 +176,6 @@ private struct ListPickerContent: View {
                                     Text(row.name)
                                         .foregroundStyle(nameStyle(row))
                                         .contentMask()
-                                        .rowLineLimit()
                                     Spacer()
                                     if let note = row.note {
                                         Text(note)

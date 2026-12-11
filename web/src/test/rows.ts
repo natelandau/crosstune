@@ -213,6 +213,11 @@ export function playEventRow(id: string, extra: Partial<LocalPlayEvent> = {}): L
     link_id: null,
     list_id: null,
     tune_id: null,
+    timed: true,
+    service: null,
+    opened_externally: false,
+    skipped: false,
+    repeated: false,
     ...extra,
   }
 }
@@ -267,6 +272,7 @@ export function practiceSessionRow(
     loop_ids: [],
     speed_percent: 100,
     pitch_cents: 0,
+    isolate: null,
     ...extra,
   }
 }

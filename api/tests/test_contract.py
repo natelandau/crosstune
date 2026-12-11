@@ -95,6 +95,8 @@ def test_openapi_publishes_every_vocabulary_as_a_named_enum() -> None:
         vocabulary.PlayFirst,
         vocabulary.RecordingSource,
         vocabulary.RecordingState,
+        vocabulary.PlayContext,
+        vocabulary.IsolateEffect,
     ):
         assert schemas[enum.__name__]["enum"] == [member.value for member in enum], enum.__name__
         assert schemas[enum.__name__]["type"] == "string"

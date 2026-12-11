@@ -10,7 +10,7 @@ struct PadBottomBar: View {
     /// Changes each time Record should pulse to draw the eye.
     private let recordPulses: Int
 
-    @Environment(ListPlayback.self) private var playback: ListPlayback?
+    @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
     @Environment(\.recordCover) private var cover
     @Environment(\.playerWindow) private var window
 
@@ -22,14 +22,14 @@ struct PadBottomBar: View {
     }
 
     /// Whether the player part shows in `window`.
-    @MainActor static func showsPlayer(_ player: PlayerModel, _ playback: ListPlayback?, in window: UUID?) -> Bool {
+    @MainActor static func showsPlayer(_ player: PlayerModel, _ playback: PlaybackQueue?, in window: UUID?) -> Bool {
         PlayerBar.isShown(player, playback, in: window)
     }
 
     /// Whether the capsule shows at all in `window`: never empty, and never while a trim or split
     /// screen takes the window.
     @MainActor static func isShown(
-        showsRecord: Bool, _ player: PlayerModel, _ playback: ListPlayback?, in window: UUID?
+        showsRecord: Bool, _ player: PlayerModel, _ playback: PlaybackQueue?, in window: UUID?
     ) -> Bool {
         guard !player.editsRecording(in: window) else { return false }
         return showsRecord || showsPlayer(player, playback, in: window)

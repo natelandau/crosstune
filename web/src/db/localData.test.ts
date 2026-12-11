@@ -182,7 +182,7 @@ describe('keptAccountIds', () => {
     const { userId: newerUser } = freshUser()
     onTestFinished(() => Dexie.delete(databaseName(newerUser)))
     const newer = new Dexie(databaseName(newerUser))
-    newer.version(27).stores({ tunes: 'id', meta: 'key' })
+    newer.version(28).stores({ tunes: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: 't1' })
     newer.close()
     const other = freshUser()

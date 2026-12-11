@@ -31,7 +31,7 @@ import Testing
         // so it runs user-initiated. At a test's default priority, its reads and writes off the
         // main actor queue behind every other test in the bundle.
         let task = Task(priority: .userInitiated) {
-            await publisher.run(store: store, recorders: RecorderHost(), listPlayback: nil, plan: plan)
+            await publisher.run(store: store, recorders: RecorderHost(), playbackQueue: nil, plan: plan)
         }
         defer { task.cancel() }
         try await body()

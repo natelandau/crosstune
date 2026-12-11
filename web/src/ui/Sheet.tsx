@@ -122,6 +122,11 @@ export interface SheetProps {
    * own, in place of the header's close button.
    */
   onBack?: () => void
+  /**
+   * Draws the sheet's own header in place of the title and close button, for a sheet whose
+   * header holds more than a title. Name the dialog with `labelledBy`.
+   */
+  header?: ReactNode
   /** Above the actions, such as a choice the primary acts on. */
   accessory?: ReactNode
   /** Below the actions, such as the terms of a sale. */
@@ -130,6 +135,11 @@ export interface SheetProps {
   onClosed?: () => void
   /** The control the sheet grows out of and closes back into, such as the Record button. */
   origin?: () => Element | null
+  /** The sheet is the player; see `useOverlayClaim`. */
+  keepsPlayerKeys?: boolean
+  /** Runs each frame the sheet moves on touch, as it rises, falls, or follows a drag, for
+   * something placed over it that must move with it. */
+  onMove?: () => void
   children: ReactNode
 }
 
@@ -355,6 +365,7 @@ function PointerDialog(props: SheetProps) {
     inlineActions = false,
     tertiary,
     onBack,
+    header,
     accessory,
     footnote,
     origin,
@@ -373,6 +384,7 @@ function PointerDialog(props: SheetProps) {
       isDismissable={!locked}
       isKeyboardDismissDisabled={locked}
       backDismissable={!locked || asksOnBack}
+      keepsPlayerKeys={props.keepsPlayerKeys}
       className="bg-page flex max-h-full max-w-full flex-col overflow-hidden rounded-(--radius) shadow-(--shadow-float)"
       style={{ width: SHEET.width }}
     >
@@ -381,12 +393,14 @@ function PointerDialog(props: SheetProps) {
         aria-describedby={describedBy}
         className="flex max-h-full min-h-0 flex-col"
       >
-        <SheetHeader
-          title={title}
-          edge={edges.top}
-          onClose={actions && !closeButton ? undefined : close}
-          onBack={onBack}
-        />
+        {header ?? (
+          <SheetHeader
+            title={title}
+            edge={edges.top}
+            onClose={actions && !closeButton ? undefined : close}
+            onBack={onBack}
+          />
+        )}
         <div ref={setContent} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
           <div>
             {children}
@@ -453,6 +467,7 @@ function TouchSheet(props: SheetProps) {
     inlineActions = false,
     tertiary,
     onBack,
+    header,
     accessory,
     footnote,
     origin,
@@ -462,6 +477,7 @@ function TouchSheet(props: SheetProps) {
     coversShell: true,
     close: () => onOpenChange(false),
     dismissable: !locked || asksOnBack,
+    keepsPlayerKeys: props.keepsPlayerKeys,
   })
   const viewport = useViewport()
   const reduceMotion = useReducedMotionConfig() ?? false
@@ -484,6 +500,8 @@ function TouchSheet(props: SheetProps) {
   const detents = height === 'part' || (height === 'fit' && !fitsPart) ? [0, openY] : [openY]
   const canRiseFull = detents.includes(0)
   const y = useMotionValue(reduceMotion ? openY : closedY)
+  const onMoveRef = useLatest(props.onMove)
+  useEffect(() => y.on('change', () => onMoveRef.current?.()), [y, onMoveRef])
 
   const dragControls = useDragControls()
   // The sheet slides down to part height rather than shrinking, so its foot sits off screen
@@ -620,12 +638,14 @@ function TouchSheet(props: SheetProps) {
               <div className="bg-handle h-1.5 w-10 rounded-(--radius-capsule)" />
             </div>
             <div className="touch-none">
-              <SheetHeader
-                title={title}
-                edge={edges.top}
-                onClose={actions && !closeButton ? undefined : close}
-                onBack={onBack}
-              />
+              {header ?? (
+                <SheetHeader
+                  title={title}
+                  edge={edges.top}
+                  onClose={actions && !closeButton ? undefined : close}
+                  onBack={onBack}
+                />
+              )}
             </div>
             <div
               ref={setContent}

@@ -24,7 +24,9 @@ struct CrosstuneApp: App {
     #endif
     @State private var session: AccountSession
     @State private var player: PlayerModel
-    @State private var listPlayback: ListPlayback
+    /// The Apple Music access read under way, cancelled when a newer one starts.
+    @State private var appleMusicRead: Task<Void, Never>?
+    @State private var playbackQueue: CrosstuneUI.PlaybackQueue
     @State private var stage = EmbedStage()
     @State private var recorders: RecorderHost
     /// One for the app, so two windows on the Tuner share one microphone session.
@@ -105,8 +107,8 @@ struct CrosstuneApp: App {
         URLCache.shared.removeAllCachedResponses()
         let player = PlayerModel.device(analytics: analytics, diagnostics: diagnostics)
         _player = State(initialValue: player)
-        let listPlayback = ListPlayback.device(player: player, analytics: analytics)
-        _listPlayback = State(initialValue: listPlayback)
+        let playbackQueue = CrosstuneUI.PlaybackQueue.device(player: player, analytics: analytics)
+        _playbackQueue = State(initialValue: playbackQueue)
         let session = AccountSession(
             publishableKey: configuration.clerkPublishableKey,
             apiOrigin: configuration.apiOrigin,
@@ -134,7 +136,7 @@ struct CrosstuneApp: App {
             let widgets = WidgetSession.appGroup()
             self.widgets = widgets
             // Before the first scene, because a widget or Live Activity button can launch the app.
-            let controls = widgets.controls(listPlayback: listPlayback, recorders: recorders)
+            let controls = widgets.controls(playbackQueue: playbackQueue, recorders: recorders)
             AppDependencyManager.shared.add(dependency: controls as any RecordingControl)
             AppDependencyManager.shared.add(dependency: controls as any WidgetPlaybackControl)
             session.userLeft = { [shareHost, widgets, weak session] userID, consent in
@@ -197,6 +199,22 @@ struct CrosstuneApp: App {
                 #endif
             }
         }
+        // Play first reads whether Apple Music songs play in full; a subscription or a grant can
+        // change while the app is away or offline. Read here, not in a window, so several Mac
+        // windows read once.
+        .onChange(of: AppleMusicRead(isActive: scenePhase == .active, hasNetwork: session.hasNetwork), initial: true) {
+            _, read in
+            appleMusicRead?.cancel()
+            guard read.isActive else { return }
+            appleMusicRead = Task { await player.readAppleMusicAccess(online: read.hasNetwork) }
+        }
+        .onChange(of: session.store.map(ObjectIdentifier.init), initial: true) {
+            if let store = session.store {
+                playbackQueue.attach(to: store, online: { [session] in session.hasNetwork })
+            } else {
+                playbackQueue.detach()
+            }
+        }
         .onChange(of: session.store?.userID, initial: true) { oldUserID, _ in
             let plan = StorePlan.bind(
                 session.store, player: player, purchases: purchases, diagnostics: diagnostics)
@@ -207,7 +225,7 @@ struct CrosstuneApp: App {
                 shareHost.storeChanged(session.store)
                 widgets.storeChanged(
                     from: oldUserID, to: session.store, shareHost: shareHost, recorders: recorders,
-                    listPlayback: listPlayback, plan: plan)
+                    playbackQueue: playbackQueue, plan: plan)
             #endif
         }
         #if os(iOS)
@@ -281,7 +299,7 @@ struct CrosstuneApp: App {
 
     private var root: some View {
         RootView(
-            session: session, player: player, listPlayback: listPlayback, stage: stage, recorders: recorders,
+            session: session, player: player, playbackQueue: playbackQueue, stage: stage, recorders: recorders,
             tuner: tuner, walkthroughHistory: walkthroughHistory)
     }
 }
@@ -318,3 +336,10 @@ struct CrosstuneApp: App {
         }
     }
 #endif
+
+/// When the app reads the Apple Music access again: each time it becomes active or the network
+/// changes.
+private struct AppleMusicRead: Equatable {
+    var isActive: Bool
+    var hasNetwork: Bool
+}

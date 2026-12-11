@@ -3,6 +3,8 @@ import { expect } from 'vitest'
 import { page } from 'vitest/browser'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
+import { NOW_PLAYING, OPEN_RECORDING_PAGE } from '../features/player/fullPlayerCopy'
+import { CLOSE } from '../ui/confirmCopy'
 import { PLAYER_REGION } from '../features/player/playerCopy'
 import { OPEN_RECORDING } from '../features/player/transportCopy'
 import { playName } from '../features/recordings/recordingNames'
@@ -10,7 +12,6 @@ import { openTestDb } from './db'
 import { fakePlaybackEngine } from './providers'
 import { recordingFile, recordingRow, tuneRow, userTuneRow } from './rows'
 import { destination } from '../layout/destinations'
-import { TUNE } from '../features/tune/tunePageCopy'
 import { RECORDING } from '../text/format'
 import type { Density } from '../platform/density'
 import type { AndroidBackForTest } from './androidBack'
@@ -27,7 +28,7 @@ export const RECORDING_LABEL = 'Fast recording'
 export interface PracticeSeed {
   /** The server has the recording too. */
   ready?: boolean
-  /** Filed under the tune; unfiled plays from Recordings. */
+  /** Filed under the tune, or under none. */
   filed?: boolean
   /** More of the recording's row, such as its speed. */
   recording?: Partial<LocalRecording>
@@ -70,10 +71,8 @@ export async function mountPlaying(
   const db = openTestDb()
   await seed(db, options)
   const engine = options.playbackEngine ?? fakePlaybackEngine()
-  const filed = options.filed ?? true
-  const path = filed ? '/catalog/t1' : RECORDINGS.root
   const { router } = await renderApp({
-    path,
+    path: RECORDINGS.root,
     db,
     frame,
     playbackEngine: engine,
@@ -81,8 +80,7 @@ export async function mountPlaying(
     density: options.density,
     wrap: options.wrap,
   })
-  const rows = filed ? page.getByRole('main', { name: TUNE }) : page
-  await rows
+  await page
     .getByRole('row', { name: new RegExp(RECORDING_LABEL) })
     .first()
     .getByRole('button', { name: playName(RECORDING_LABEL), exact: true })
@@ -92,8 +90,6 @@ export async function mountPlaying(
 }
 
 export const player = () => page.getByRole('region', { name: PLAYER_REGION })
-export const openButton = () =>
-  player().getByRole('button', { name: OPEN_RECORDING(RECORDING_LABEL) })
 /** The recording page, as the detail's landmark names it. */
 export const recordingPage = () => page.getByRole('main', { name: RECORDING })
 export const practice = () => document.querySelector<HTMLElement>('[data-practice]')
@@ -106,9 +102,47 @@ export function press(key: string, init: KeyboardEventInit = {}) {
   return event
 }
 
+export const nowPlayingPanel = () => page.getByRole('complementary', { name: NOW_PLAYING })
+
+/**
+ * Opens the page of the recording the bar plays, `title`: from the Now Playing panel on wide,
+ * and on the phone and split from the full player the bar opens, or straight from the bar for
+ * playback a page started.
+ */
+export async function openFromBar(title: string = RECORDING_LABEL) {
+  const panelButton = player().getByRole('button', { name: NOW_PLAYING, exact: true })
+  const barItem = player().getByRole('button', { name: OPEN_RECORDING(title) })
+  await expect.poll(() => panelButton.query() !== null || barItem.query() !== null).toBe(true)
+  // On wide the bar's title opens the panel, so it is named for the panel, not the page.
+  if (!barItem.query()) {
+    if (!nowPlayingPanel().query()) await panelButton.click()
+    await nowPlayingPanel().getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true }).click()
+    await expect
+      .element(recordingPage().getByRole('heading', { level: 1 }))
+      .toHaveTextContent(title)
+    // Closed again, so the page has the width it has with no panel.
+    await nowPlayingPanel().getByRole('button', { name: CLOSE, exact: true }).click()
+    await expect.element(nowPlayingPanel()).not.toBeInTheDocument()
+    return
+  }
+  await barItem.click()
+  const openFromFullPlayer = page
+    .getByRole('dialog')
+    .getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true })
+  const opened = () =>
+    recordingPage().getByRole('heading', { level: 1 }).query()?.textContent?.includes(title) ??
+    false
+  await expect.poll(() => opened() || openFromFullPlayer.query() !== null).toBe(true)
+  if (!opened()) {
+    await openFromFullPlayer.click()
+    // Shortcuts and the page's layout wait for the sheet to finish leaving.
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  }
+}
+
 /** Opens the recording's page on Listen from the bar, once its scrubber knows the length. */
 export async function openPractice() {
-  await openButton().click()
+  await openFromBar()
   await expect
     .poll(() =>
       Number(

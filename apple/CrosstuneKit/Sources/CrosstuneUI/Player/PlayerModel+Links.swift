@@ -1,23 +1,33 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneStore
 import Foundation
 import Observation
 
 /// Opening links in their provider, and deciding how a loaded link plays: through MusicKit or
 /// in its embed, within a deadline.
 extension PlayerModel {
-    /// Opens the loaded link in its provider's own app or site with `open`, and reports it.
+    /// Opens the loaded link in its provider's own app or site with `open`, and reports and
+    /// records it.
     public func openLinkInProvider(with open: (URL) -> Void) {
         guard let item, let link = item.link, let url = link.providerURL else { return }
         analytics.linkOpened(provider: link.provider, linkID: item.id)
+        activity.linkOpenedExternally(item.id, service: link.provider)
         open(url)
     }
 
-    /// The loaded link's embed sent the musician on to `url`, reported only when it is the
-    /// link's provider rather than a page such as a consent or sign-in prompt.
+    /// The loaded link's embed sent the musician on to `url`, reported and recorded only when it
+    /// is the link's provider rather than a page such as a consent or sign-in prompt.
     public func embedOpened(_ url: URL) {
         guard let item, let link = item.link, Self.isProviderSite(url, provider: link.provider) else { return }
         analytics.linkOpened(provider: link.provider, linkID: item.id)
+        activity.linkOpenedExternally(item.id, service: link.provider)
+    }
+
+    /// Records `link`, which the player does not hold, as a play opened in its own app or site
+    /// from `origin`.
+    func linkOpenedOutside(_ link: RecordingLink, origin: PlayOrigin) {
+        activity.linkOpenedExternally(link.id, service: link.provider, origin: origin)
     }
 
     /// The domains each embedding provider's own pages live under. Wider than the hosts a pasted
@@ -41,20 +51,23 @@ extension PlayerModel {
     /// Plays a just-loaded link: through MusicKit when it can, otherwise in its embed, in full.
     /// `autoplay` false leaves a MusicKit track paused at its start, `asksAccess` false plays the
     /// embed rather than show the access prompt, and `expandsOnFallBack` false leaves the player
-    /// as it is shown when the embed plays instead.
+    /// as it is shown when the embed plays instead. `startsPlay` false, for a link reloaded in
+    /// place, records no play when the embed shows.
     func startLink(
-        _ item: PlayerItem, autoplay: Bool = true, asksAccess: Bool = true, expandsOnFallBack: Bool = true
+        _ item: PlayerItem, autoplay: Bool = true, asksAccess: Bool = true, expandsOnFallBack: Bool = true,
+        startsPlay: Bool = true
     ) {
         guard let kind = item.link?.appleMusic, let appleMusic else {
             linkAudio = .embed
             isExpanded = item.link != nil
+            if startsPlay { activity.untimedLinkStarted() }
             return
         }
         let expands = expandsOnFallBack
         decide(
             item, kind: kind, appleMusic: appleMusic, queued: false, autoplay: autoplay, asksAccess: asksAccess
         ) { [weak self] emptyingQueue in
-            self?.fallBack(emptyingQueue: emptyingQueue, expanding: expands)
+            self?.fallBack(emptyingQueue: emptyingQueue, expanding: expands, startsPlay: startsPlay)
         }
     }
 
@@ -83,6 +96,7 @@ extension PlayerModel {
                 access = await appleMusic.access.current()
                 guard isDeciding(id) else { return }
             }
+            noteFullTracks(access == .fullTracks)
             guard access == .fullTracks else {
                 fail(false)
                 return
@@ -90,7 +104,7 @@ extension PlayerModel {
             // Checked here as well as after the load: yielding would switch the session of a
             // take that started while access was looked up.
             guard !isCapturing() else {
-                close()
+                close(endingQueue: .replaced)
                 return
             }
             if queued { audio.yieldSessionToMusic() }
@@ -103,7 +117,7 @@ extension PlayerModel {
             }
             guard !isCapturing() else {
                 // A queue left behind would answer the headphones' play button during the recording.
-                close()
+                close(endingQueue: .replaced)
                 return
             }
             // The queue left while the song loaded, so nothing watches this guard queue to play it.
@@ -147,22 +161,18 @@ extension PlayerModel {
     }
 
     /// Plays a queued Apple Music song through MusicKit, guarded so its own next and previous
-    /// report to the queue. Never asks for access and never plays the embed: a song that
-    /// cannot play here goes back to the queue.
+    /// report to the queue. Never asks for access. A link that cannot play that way plays in
+    /// its embed.
     func startQueuedSong(_ item: PlayerItem, autoplay: Bool = true) {
         guard case .song? = item.link?.appleMusic, let kind = item.link?.appleMusic, let appleMusic else {
-            queuedItemCannotPlay()
+            fallBack(emptyingQueue: false, expanding: true)
             return
         }
         decide(item, kind: kind, appleMusic: appleMusic, queued: true, autoplay: autoplay, asksAccess: false) {
             [weak self] emptyingQueue in
             guard let self else { return }
-            if queue != nil {
-                queuedItemCannotPlay()
-            } else {
-                // The queue left mid-decision, so this is a single song again.
-                fallBack(emptyingQueue: emptyingQueue, expanding: false)
-            }
+            // Shown in full only for the queue; one that left mid-decision leaves a single song.
+            fallBack(emptyingQueue: emptyingQueue, expanding: queue != nil)
         }
     }
 
@@ -192,11 +202,13 @@ extension PlayerModel {
 
     /// Ends the decision with the link's embed, in full unless `expanding` is false.
     /// `emptyingQueue` clears whatever a load left in the MusicKit queue; a decision that never
-    /// loaded has nothing to clear.
-    func fallBack(emptyingQueue: Bool = true, expanding: Bool) {
+    /// loaded has nothing to clear. `startsPlay` records the embed as the start of a play, since
+    /// an embed reports no start of its own.
+    func fallBack(emptyingQueue: Bool, expanding: Bool, startsPlay: Bool = true) {
         finishDeciding()
         if emptyingQueue { appleMusic?.player.stop() }
         linkAudio = .embed
+        if startsPlay { activity.untimedLinkStarted() }
         guard expanding else { return }
         expandedWindow = nil
         isExpanded = true

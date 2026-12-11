@@ -134,8 +134,13 @@ describe('startLeaveGuard', () => {
     })
     const target = new EventTarget() as unknown as Window
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    onTestFinished(() => void vi.useRealTimers())
     const scheduled = vi.spyOn(globalThis, 'setTimeout')
+    // The spy wraps the fake setTimeout, and Vitest's next restore of every mock would put the
+    // fake back after the real timers return. Restoring all mocks first drops the spy for good.
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    })
     const stop = startLeaveGuard(db, { target, isOnline: () => true })
     try {
       // The first evaluation has applied once it scheduled the expiry wake-up.

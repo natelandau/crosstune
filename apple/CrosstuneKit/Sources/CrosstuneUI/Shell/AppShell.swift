@@ -29,7 +29,7 @@ public struct AppShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(\.plan) private var plan
     @Environment(\.purchases) private var purchases
     @Environment(\.locationAccess) private var locationAccess
@@ -122,7 +122,6 @@ public struct AppShell: View {
             .modifier(RecordingTransfers(store: store, player: player))
             .modifier(PlayerLinkWatch(store: store, player: player))
             .modifier(PlayerRecordingWatch(store: store, player: player))
-            .modifier(ListPlaybackWiring(store: store, player: player, playback: listPlayback))
             .updatePrompt(session)
             .requestsReview(
                 isClear: Self.reviewMayShow(
@@ -151,6 +150,7 @@ public struct AppShell: View {
             .environment(\.playerWindow, playerWindow)
             .environment(\.openCatalogRoot, MenuAction(id: ShellActionID.openCatalogRoot) { showCatalogRoot() })
             .environment(\.openTune, IDOpener(id: ObjectIdentifier(place)) { openTune($0) })
+            .environment(\.openListFromAnywhere, IDOpener(id: ObjectIdentifier(place)) { openList(id: $0) })
             .environment(\.openRecordingPage, recordingPageOpener)
             .focusedSceneValue(
                 \.recordAction,
@@ -164,7 +164,7 @@ public struct AppShell: View {
             )
             .modifier(
                 ShellControls(
-                    player: player, playback: listPlayback, window: playerWindow,
+                    player: player, playback: playbackQueue, window: playerWindow,
                     openRecordingPage: recordingPageOpener,
                     isActive: MenuCommandAvailability.controls(sheetsOpen: openSheets.isCovered), show: show(_:))
             )
@@ -287,7 +287,7 @@ public struct AppShell: View {
     private func recordID(_ source: ActionSource) -> ShellActionID {
         .record(
             store: ObjectIdentifier(store), recorders: ObjectIdentifier(recorders), player: ObjectIdentifier(player),
-            playback: listPlayback.map(ObjectIdentifier.init), window: playerWindow, source: source)
+            playback: playbackQueue.map(ObjectIdentifier.init), window: playerWindow, source: source)
     }
 
     private func record() {
@@ -302,7 +302,7 @@ public struct AppShell: View {
         guard RecordSheetItem.mayReplace(recordSheetItem), recorders.isFree(for: store) else { return }
         guard premium?.gateAddition(for: .record) != true else { return }
         // Playback would be recorded along with the instrument.
-        PlayerBar.closePlayer(player, listPlayback)
+        PlayerBar.closePlayer(player, playbackQueue)
         let model = RecordSheetModel(
             recorder: recorders.recorder(for: store), tuneID: tuneID, recentRecording: recentRecordingForPlatform,
             source: source,
@@ -389,15 +389,15 @@ extension AppShell: WidgetShellActions {
 
     /// Opens the list instead when nothing in it can play now, so the list shows why.
     func playList(id: String, shuffled: Bool, fromTune tuneID: String?) {
-        guard let listPlayback, !recorders.isCapturing else {
+        guard let playbackQueue, !recorders.isCapturing else {
             openList(id: id)
             return
         }
         Task {
             do {
-                let outcome = try await listPlayback.start(
-                    listID: id, from: store, online: session?.hasNetwork ?? true, appleMusic: player.appleMusic,
-                    playing: plan.playing, shuffled: shuffled, at: tuneID)
+                let outcome = try await playbackQueue.startList(
+                    listID: id, from: store, online: session?.hasNetwork ?? true, playing: plan.playing,
+                    shuffled: shuffled, at: tuneID)
                 switch outcome {
                 case .started: break
                 case .listGone: showRoot(.lists)

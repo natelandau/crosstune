@@ -381,6 +381,18 @@ export function ActionsSection({ components }: { components: Record<string, { na
           <Button variant="secondary" label="Regular" />
           <Button variant="primary" size="large" label="Large" />
         </Demo>
+        <Demo label="A long label cut short, and a label shown as a node">
+          <span className="flex w-48 min-w-0">
+            <Button
+              label="Standalone buttons, icon buttons, segmented controls, steppers, search."
+              truncate
+            />
+          </span>
+          <Button
+            label="A short title"
+            shownLabel={<span className="italic">A short title</span>}
+          />
+        </Demo>
         <Demo label="In a bar: round, like the bar">
           <InBar value>
             <Button variant="secondary" label="Cancel" />

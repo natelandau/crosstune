@@ -15,7 +15,6 @@ import {
   setInstruments,
   setNewTuneGenre,
   setNewTuneStatus,
-  setPlayFirst,
   setTunerA4Hz,
   settingsId,
   toggleInstrumentSetting,
@@ -179,26 +178,7 @@ describe('toggleInstrumentSetting', () => {
   })
 })
 
-describe('setPlayFirst', () => {
-  it('sets play_first and keeps the other choices', async () => {
-    await setAudioQuality(db, 'user_1', 'high')
-    await toggleSearchProvider(db, 'user_1', 'youtube', false)
-    await setPlayFirst(db, 'user_1', 'apple_music')
-    const row = await db.user_settings.get(settingsId('user_1'))
-    expect(row?.play_first).toBe('apple_music')
-    expect(row?.audio_quality).toBe('high')
-    expect(row?.search_providers).not.toContain('youtube')
-    expect((await pendingFor(db, 'user_settings', settingsId('user_1')))?.data).toMatchObject({
-      play_first: 'apple_music',
-    })
-  })
-
-  it('survives other settings edits', async () => {
-    await setPlayFirst(db, 'user_1', 'apple_music')
-    await setAudioQuality(db, 'user_1', 'high')
-    expect((await db.user_settings.get(settingsId('user_1')))?.play_first).toBe('apple_music')
-  })
-
+describe('play_first', () => {
   it('keeps a value this client does not know through other settings edits', async () => {
     await putStoredRow({ play_first: 'future_choice' })
     await setInstruments(db, 'user_1', ['violin'])

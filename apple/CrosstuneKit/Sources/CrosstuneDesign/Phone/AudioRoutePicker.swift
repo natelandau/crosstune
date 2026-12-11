@@ -72,4 +72,15 @@ import SwiftUI
             .overlay { RoutePickerCell() }
         }
     }
+
+    /// The AirPlay glyph alone at a touch target's size, for a row of player controls that names
+    /// none of its glyphs.
+    package struct AudioRouteButton: View {
+        package init() {}
+
+        package var body: some View {
+            RoutePickerCell()
+                .frame(width: minimumTapTarget, height: minimumTapTarget)
+        }
+    }
 #endif

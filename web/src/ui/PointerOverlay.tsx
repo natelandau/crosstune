@@ -25,6 +25,7 @@ export function PointerOverlay({
   style,
   origin,
   placement = 'center',
+  keepsPlayerKeys = false,
   children,
 }: {
   onOpenChange: (open: boolean) => void
@@ -39,12 +40,15 @@ export function PointerOverlay({
   origin?: () => Element | null
   /** Centered in the window, or near the top of it, such as Quick Find's field. */
   placement?: 'center' | 'upper'
+  /** The surface is the player; see `useOverlayClaim`. */
+  keepsPlayerKeys?: boolean
   children: ReactNode
 }) {
   useOverlayClaim({
     coversShell: true,
     close: () => onOpenChange(false),
     dismissable: backDismissable,
+    keepsPlayerKeys,
   })
   const transition = { duration: DURATION.base, ease: EASE }
   const reduceMotion = useReducedMotionConfig() ?? false

@@ -1587,10 +1587,20 @@ extension Components {
             public var listId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/PlayEventData/listened_ms`.
             public var listenedMs: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/PlayEventData/opened_externally`.
+            public var openedExternally: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventData/recording_id`.
             public var recordingId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PlayEventData/repeated`.
+            public var repeated: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/PlayEventData/service`.
+            public var service: Components.Schemas.Provider?
+            /// - Remark: Generated from `#/components/schemas/PlayEventData/skipped`.
+            public var skipped: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventData/started_at`.
             public var startedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PlayEventData/timed`.
+            public var timed: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventData/tune_id`.
             public var tuneId: Swift.String?
             /// Creates a new `PlayEventData`.
@@ -1601,8 +1611,13 @@ extension Components {
             ///   - linkId:
             ///   - listId:
             ///   - listenedMs:
+            ///   - openedExternally:
             ///   - recordingId:
+            ///   - repeated:
+            ///   - service:
+            ///   - skipped:
             ///   - startedAt:
+            ///   - timed:
             ///   - tuneId:
             public init(
                 context: Components.Schemas.PlayContext,
@@ -1610,8 +1625,13 @@ extension Components {
                 linkId: Swift.String? = nil,
                 listId: Swift.String? = nil,
                 listenedMs: Swift.Int,
+                openedExternally: Swift.Bool? = nil,
                 recordingId: Swift.String? = nil,
+                repeated: Swift.Bool? = nil,
+                service: Components.Schemas.Provider? = nil,
+                skipped: Swift.Bool? = nil,
                 startedAt: Foundation.Date,
+                timed: Swift.Bool? = nil,
                 tuneId: Swift.String? = nil
             ) {
                 self.context = context
@@ -1619,8 +1639,13 @@ extension Components {
                 self.linkId = linkId
                 self.listId = listId
                 self.listenedMs = listenedMs
+                self.openedExternally = openedExternally
                 self.recordingId = recordingId
+                self.repeated = repeated
+                self.service = service
+                self.skipped = skipped
                 self.startedAt = startedAt
+                self.timed = timed
                 self.tuneId = tuneId
             }
             public enum CodingKeys: String, CodingKey {
@@ -1629,8 +1654,13 @@ extension Components {
                 case linkId = "link_id"
                 case listId = "list_id"
                 case listenedMs = "listened_ms"
+                case openedExternally = "opened_externally"
                 case recordingId = "recording_id"
+                case repeated
+                case service
+                case skipped
                 case startedAt = "started_at"
+                case timed
                 case tuneId = "tune_id"
             }
         }
@@ -1679,12 +1709,22 @@ extension Components {
             public var listId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/PlayEventRow/listened_ms`.
             public var listenedMs: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/PlayEventRow/opened_externally`.
+            public var openedExternally: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventRow/recording_id`.
             public var recordingId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PlayEventRow/repeated`.
+            public var repeated: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventRow/server_seq`.
             public var serverSeq: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/PlayEventRow/service`.
+            public var service: Components.Schemas.Provider?
+            /// - Remark: Generated from `#/components/schemas/PlayEventRow/skipped`.
+            public var skipped: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventRow/started_at`.
             public var startedAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/PlayEventRow/timed`.
+            public var timed: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PlayEventRow/tune_id`.
             public var tuneId: Swift.String?
             /// A container of undocumented properties.
@@ -1698,9 +1738,14 @@ extension Components {
             ///   - linkId:
             ///   - listId:
             ///   - listenedMs:
+            ///   - openedExternally:
             ///   - recordingId:
+            ///   - repeated:
             ///   - serverSeq:
+            ///   - service:
+            ///   - skipped:
             ///   - startedAt:
+            ///   - timed:
             ///   - tuneId:
             ///   - additionalProperties: A container of undocumented properties.
             public init(
@@ -1710,9 +1755,14 @@ extension Components {
                 linkId: Swift.String? = nil,
                 listId: Swift.String? = nil,
                 listenedMs: Swift.Int,
+                openedExternally: Swift.Bool? = nil,
                 recordingId: Swift.String? = nil,
+                repeated: Swift.Bool? = nil,
                 serverSeq: Swift.Int,
+                service: Components.Schemas.Provider? = nil,
+                skipped: Swift.Bool? = nil,
                 startedAt: Foundation.Date,
+                timed: Swift.Bool? = nil,
                 tuneId: Swift.String? = nil,
                 additionalProperties: OpenAPIRuntime.OpenAPIObjectContainer = .init()
             ) {
@@ -1722,9 +1772,14 @@ extension Components {
                 self.linkId = linkId
                 self.listId = listId
                 self.listenedMs = listenedMs
+                self.openedExternally = openedExternally
                 self.recordingId = recordingId
+                self.repeated = repeated
                 self.serverSeq = serverSeq
+                self.service = service
+                self.skipped = skipped
                 self.startedAt = startedAt
+                self.timed = timed
                 self.tuneId = tuneId
                 self.additionalProperties = additionalProperties
             }
@@ -1735,9 +1790,14 @@ extension Components {
                 case linkId = "link_id"
                 case listId = "list_id"
                 case listenedMs = "listened_ms"
+                case openedExternally = "opened_externally"
                 case recordingId = "recording_id"
+                case repeated
                 case serverSeq = "server_seq"
+                case service
+                case skipped
                 case startedAt = "started_at"
+                case timed
                 case tuneId = "tune_id"
             }
             public init(from decoder: any Swift.Decoder) throws {
@@ -1766,17 +1826,37 @@ extension Components {
                     Swift.Int.self,
                     forKey: .listenedMs
                 )
+                self.openedExternally = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .openedExternally
+                )
                 self.recordingId = try container.decodeIfPresent(
                     Swift.String.self,
                     forKey: .recordingId
+                )
+                self.repeated = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .repeated
                 )
                 self.serverSeq = try container.decode(
                     Swift.Int.self,
                     forKey: .serverSeq
                 )
+                self.service = try container.decodeIfPresent(
+                    Components.Schemas.Provider.self,
+                    forKey: .service
+                )
+                self.skipped = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .skipped
+                )
                 self.startedAt = try container.decode(
                     Foundation.Date.self,
                     forKey: .startedAt
+                )
+                self.timed = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .timed
                 )
                 self.tuneId = try container.decodeIfPresent(
                     Swift.String.self,
@@ -1789,9 +1869,14 @@ extension Components {
                     "link_id",
                     "list_id",
                     "listened_ms",
+                    "opened_externally",
                     "recording_id",
+                    "repeated",
                     "server_seq",
+                    "service",
+                    "skipped",
                     "started_at",
+                    "timed",
                     "tune_id"
                 ])
             }
@@ -1822,16 +1907,36 @@ extension Components {
                     forKey: .listenedMs
                 )
                 try container.encodeIfPresent(
+                    self.openedExternally,
+                    forKey: .openedExternally
+                )
+                try container.encodeIfPresent(
                     self.recordingId,
                     forKey: .recordingId
+                )
+                try container.encodeIfPresent(
+                    self.repeated,
+                    forKey: .repeated
                 )
                 try container.encode(
                     self.serverSeq,
                     forKey: .serverSeq
                 )
+                try container.encodeIfPresent(
+                    self.service,
+                    forKey: .service
+                )
+                try container.encodeIfPresent(
+                    self.skipped,
+                    forKey: .skipped
+                )
                 try container.encode(
                     self.startedAt,
                     forKey: .startedAt
+                )
+                try container.encodeIfPresent(
+                    self.timed,
+                    forKey: .timed
                 )
                 try container.encodeIfPresent(
                     self.tuneId,
@@ -1899,6 +2004,8 @@ extension Components {
             public var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/PracticeSessionData/duration_ms`.
             public var durationMs: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/PracticeSessionData/isolate`.
+            public var isolate: Components.Schemas.IsolateEffect?
             /// - Remark: Generated from `#/components/schemas/PracticeSessionData/loop_ids`.
             public var loopIds: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/PracticeSessionData/pitch_cents`.
@@ -1916,6 +2023,7 @@ extension Components {
             /// - Parameters:
             ///   - createdAt:
             ///   - durationMs:
+            ///   - isolate:
             ///   - loopIds:
             ///   - pitchCents:
             ///   - recordingId:
@@ -1925,6 +2033,7 @@ extension Components {
             public init(
                 createdAt: Foundation.Date,
                 durationMs: Swift.Int,
+                isolate: Components.Schemas.IsolateEffect? = nil,
                 loopIds: [Swift.String]? = nil,
                 pitchCents: Swift.Int,
                 recordingId: Swift.String,
@@ -1934,6 +2043,7 @@ extension Components {
             ) {
                 self.createdAt = createdAt
                 self.durationMs = durationMs
+                self.isolate = isolate
                 self.loopIds = loopIds
                 self.pitchCents = pitchCents
                 self.recordingId = recordingId
@@ -1944,6 +2054,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case createdAt = "created_at"
                 case durationMs = "duration_ms"
+                case isolate
                 case loopIds = "loop_ids"
                 case pitchCents = "pitch_cents"
                 case recordingId = "recording_id"
@@ -1991,6 +2102,8 @@ extension Components {
             public var durationMs: Swift.Int
             /// - Remark: Generated from `#/components/schemas/PracticeSessionRow/id`.
             public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PracticeSessionRow/isolate`.
+            public var isolate: Components.Schemas.IsolateEffect?
             /// - Remark: Generated from `#/components/schemas/PracticeSessionRow/loop_ids`.
             public var loopIds: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/PracticeSessionRow/pitch_cents`.
@@ -2013,6 +2126,7 @@ extension Components {
             ///   - createdAt:
             ///   - durationMs:
             ///   - id:
+            ///   - isolate:
             ///   - loopIds:
             ///   - pitchCents:
             ///   - recordingId:
@@ -2025,6 +2139,7 @@ extension Components {
                 createdAt: Foundation.Date,
                 durationMs: Swift.Int,
                 id: Swift.String,
+                isolate: Components.Schemas.IsolateEffect? = nil,
                 loopIds: [Swift.String]? = nil,
                 pitchCents: Swift.Int,
                 recordingId: Swift.String,
@@ -2037,6 +2152,7 @@ extension Components {
                 self.createdAt = createdAt
                 self.durationMs = durationMs
                 self.id = id
+                self.isolate = isolate
                 self.loopIds = loopIds
                 self.pitchCents = pitchCents
                 self.recordingId = recordingId
@@ -2050,6 +2166,7 @@ extension Components {
                 case createdAt = "created_at"
                 case durationMs = "duration_ms"
                 case id
+                case isolate
                 case loopIds = "loop_ids"
                 case pitchCents = "pitch_cents"
                 case recordingId = "recording_id"
@@ -2071,6 +2188,10 @@ extension Components {
                 self.id = try container.decode(
                     Swift.String.self,
                     forKey: .id
+                )
+                self.isolate = try container.decodeIfPresent(
+                    Components.Schemas.IsolateEffect.self,
+                    forKey: .isolate
                 )
                 self.loopIds = try container.decodeIfPresent(
                     [Swift.String].self,
@@ -2104,6 +2225,7 @@ extension Components {
                     "created_at",
                     "duration_ms",
                     "id",
+                    "isolate",
                     "loop_ids",
                     "pitch_cents",
                     "recording_id",
@@ -2126,6 +2248,10 @@ extension Components {
                 try container.encode(
                     self.id,
                     forKey: .id
+                )
+                try container.encodeIfPresent(
+                    self.isolate,
+                    forKey: .isolate
                 )
                 try container.encodeIfPresent(
                     self.loopIds,

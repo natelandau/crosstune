@@ -1,0 +1,42 @@
+{
+  "description": "Cycling repeat once on a list source sets repeat list, so the last item ending wraps.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "c"
+      },
+      {
+        "op": "cycleRepeat"
+      },
+      {
+        "op": "ended"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "c",
+        "position": 3,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "c",
+        "position": 3,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

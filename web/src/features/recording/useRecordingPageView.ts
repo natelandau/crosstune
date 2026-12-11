@@ -5,6 +5,7 @@ import { useDb } from '../../db/DbProvider'
 import { holdsSplitAudio } from '../../domain/recordingLimits'
 import { liveTune } from '../../db/tunes'
 import { useSyncEngine } from '../../sync/SyncProvider'
+import { useItemPresence } from '../../sync/useItemPresence'
 import { loadAudioFile } from '../player/playbackWindow'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { formatDuration, recordingDateLabel } from '../../text/format'
@@ -102,6 +103,13 @@ export function useRecordingPageView(id: string): RecordingPageView {
     const state = new LocationState(null, loaded.recording, loaded.place ? [loaded.place] : [])
     return state.point ? { point: state.point, address: state.address } : null
   }, [loaded])
+  const presence = useItemPresence(
+    loaded === undefined ? undefined : loaded.recording !== null,
+    async () => {
+      const read = await db.recordings.get(id)
+      return read !== undefined && !read.deleted_at
+    },
+  )
   const recording = view?.recording ?? null
   const file = view?.file
 
@@ -146,7 +154,7 @@ export function useRecordingPageView(id: string): RecordingPageView {
 
   return {
     view,
-    missing: loaded !== undefined && loaded.recording === null,
+    missing: presence === 'gone',
     title,
     subtitle,
     peaks,

@@ -147,8 +147,7 @@ extension EnvironmentValues {
     @Entry var practiceViews: UUID?
 }
 
-/// What sits above the player's waveform: why the last write failed or the audio cannot play,
-/// and while the recording is the loaded one, the list's controls.
+/// What sits above the player's waveform: why the last write failed or the audio cannot play.
 struct PlayerNotices: View {
     let model: PracticeModel
     let notice: String?
@@ -156,17 +155,9 @@ struct PlayerNotices: View {
 
     @Environment(\.spacing) private var spacing
     @Environment(AccountSession.self) private var session: AccountSession?
-    @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
-
-    /// Whether the list's own controls show: while a list plays and the page shows the
-    /// recording the player holds.
-    static func showsListControls(_ model: PracticeModel, listPlayback: ListPlayback?) -> Bool {
-        model.isCurrent && listPlayback?.isActive == true
-    }
 
     var body: some View {
         let player = model.player
-        let showsListControls = Self.showsListControls(model, listPlayback: listPlayback)
         let failure = (model.isCurrent ? player.failure : nil) ?? notice ?? model.failure
         let status =
             disabledReason == nil && model.isCurrent
@@ -174,23 +165,16 @@ struct PlayerNotices: View {
                 player.recordingAudio, hasFailed: player.audio.hasFailed, offline: session?.isOffline == true)
             : nil
         // Nothing at all while there is nothing to say, so the page keeps no gap for it.
-        if failure != nil || status != nil || showsListControls {
+        if failure != nil || status != nil {
             VStack(spacing: spacing.stackGap) {
-                if failure != nil || status != nil {
-                    VStack(spacing: spacing.stackGap) {
-                        if let failure {
-                            PlayerFailureText(failure)
-                        }
-                        if let status {
-                            RecordingPlayerStatus(player: player, message: status)
-                        }
-                    }
-                    .playerNotice()
+                if let failure {
+                    PlayerFailureText(failure)
                 }
-                if showsListControls, let listPlayback {
-                    PlaylistControls(playback: listPlayback)
+                if let status {
+                    RecordingPlayerStatus(player: player, message: status)
                 }
             }
+            .playerNotice()
             .controlsColumn()
         }
     }

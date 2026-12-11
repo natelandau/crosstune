@@ -6,18 +6,19 @@
 
 ## Stack
 
-| Part              | Choice                                                                                          | Never                                                                                     |
-| ----------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| iPhone, iPad, Mac | One native SwiftUI app                                                                          | Capacitor, which closes the iOS gaps only through native plugins                          |
-| Android, browsers | The web client, an installable PWA. Android's store build is it in a Capacitor shell            | A native Android app: a third client and a third sync engine                              |
-| API               | Python, FastAPI. Server audio work (transcode, trim, split, peaks, mono detection) in Python    | Speed, pitch, or isolate on the server: all play on the device                            |
-| Web client        | React, Vite, React Router in data mode, React Aria Components, Motion, Tailwind `@theme` tokens | A component library (Ionic, daisyUI), or two component systems in one interface           |
-| Apple local store | SQLite through GRDB                                                                             | SwiftData or SQLiteData: the sync rules need exact control of transactions and migrations |
-| Web local store   | IndexedDB through Dexie                                                                         |                                                                                           |
-| Sign-in           | Clerk. Its dashboard sets the sign-in methods                                                   | Magic links, self-hosted auth                                                             |
-| Database          | Postgres on Neon, no extensions                                                                 | A vendor extension: the host changes with a connection string                             |
-| Audio and images  | Cloudflare R2, Standard storage. RustFS in Docker locally                                       | A hosted bucket for local work                                                            |
-| Hosts             | API on Railway. Web client and site on Cloudflare Workers                                       |                                                                                           |
+| Part              | Choice                                                                                               | Never                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| iPhone, iPad, Mac | One native SwiftUI app                                                                               | Capacitor, which closes the iOS gaps only through native plugins                                               |
+| Android           | A native Kotlin app: Jetpack Compose, Material 3, its own local store and sync engine. Not built yet | The web client in a shell (Capacitor, a WebView, a Trusted Web Activity): it cannot record with the screen off |
+| Browsers          | The web client, an installable PWA                                                                   |                                                                                                                |
+| API               | Python, FastAPI. Server audio work (transcode, trim, split, peaks, mono detection) in Python         | Speed, pitch, or isolate on the server: all play on the device                                                 |
+| Web client        | React, Vite, React Router in data mode, React Aria Components, Motion, Tailwind `@theme` tokens      | A component library (Ionic, daisyUI), or two component systems in one interface                                |
+| Apple local store | SQLite through GRDB                                                                                  | SwiftData or SQLiteData: the sync rules need exact control of transactions and migrations                      |
+| Web local store   | IndexedDB through Dexie                                                                              |                                                                                                                |
+| Sign-in           | Clerk. Its dashboard sets the sign-in methods                                                        | Magic links, self-hosted auth                                                                                  |
+| Database          | Postgres on Neon, no extensions                                                                      | A vendor extension: the host changes with a connection string                                                  |
+| Audio and images  | Cloudflare R2, Standard storage. RustFS in Docker locally                                            | A hosted bucket for local work                                                                                 |
+| Hosts             | API on Railway. Web client and site on Cloudflare Workers                                            |                                                                                                                |
 
 - Two UI stacks and two sync engines, TypeScript and Swift, with the same
   behavior. A change to logic written in both follows "Logic written
@@ -132,8 +133,7 @@
   code that needs the store, a command, or a recording's row goes in
   `CrosstuneRecording`.
 - `web/src/platform/` owns the frame, the pointer, reduced motion,
-  haptics, the wake lock, the audio session, and the back button. A
-  Capacitor shell adds one file, its `BackAdapter`.
+  haptics, the wake lock, the audio session, and the back button.
 - Web navigation is browser history, through React Router, never
   `window.location`. Never per-tab stacks apart from history: the
   browser's back and the app's back would disagree.
@@ -153,18 +153,18 @@
 
 ## Sources of truth
 
-| Question                 | Answer                                                                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                                           |
-| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (`sync.md`, Server writes and locks). A pull holds it shared. A cursor never skips a row.                           |
-| Who owns a row           | The token.                                                                                                                                                                             |
-| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                                 |
-| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                                    |
+| Question                 | Answer                                                                                                                                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                                                                    |
+| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (`sync.md`, Server writes and locks). A pull holds it shared. A cursor never skips a row.                                                    |
+| Who owns a row           | The token.                                                                                                                                                                                                      |
+| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                                                          |
+| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                                                             |
 | Which local database     | One per user, so two accounts on one device never share data. Sign-out keeps what the server lacks, hidden (Accounts and sign-in). On Apple without an account, the device catalog (`sync.md`, Local database). |
-| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                                 |
-| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                              |
-| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                            |
-| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                                          |
+| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                                                          |
+| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                                                       |
+| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                                                     |
+| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                                                                   |
 
 ## Entitlements
 
@@ -301,18 +301,18 @@
   request that the first charge does not cover, such as a region
   fallback, is charged before it is sent, and is not sent when the limit
   has no room.
-- A result is linked only on a tap, through the paste path. Never an
-  automatic match: traditional tunes sit inside sets.
+- A search result is linked through the paste path.
 - Full Apple Music tracks play only on Apple, through MusicKit's
   `ApplicationMusicPlayer`.
   - Never `SystemMusicPlayer`: it replaces the Music app's queue and plays
     after Crosstune closes.
-  - Never MusicKit JS on the web: a second sign-in, and a new script
-    origin in the CSP.
+  - MusicKit JS on the web costs a second sign-in and a new script origin
+    in the CSP. Adding it is an owner decision.
   - Nothing about MusicKit reaches the API.
-- A list plays only sources that the app's own engine controls. Never an
-  embed: it cannot report a track's end, and it stops when an iPhone
-  locks.
+- An embed cannot report a track's end, and it stops when an iPhone
+  locks. A queue cannot move past one on its own.
+- One playback queue per client. Every view that shows or controls
+  playback reads it. Never a second queue.
 
 ## Files
 

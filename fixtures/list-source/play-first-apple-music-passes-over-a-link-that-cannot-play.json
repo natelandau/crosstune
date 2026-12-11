@@ -1,0 +1,41 @@
+{
+  "description": "With Play first set to Apple Music, an Apple Music link that cannot play now passes over to the next one that can.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": null,
+    "play_first": "apple_music",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": false,
+        "full_song": true
+      },
+      {
+        "id": "am2",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": true
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "link",
+      "id": "am2"
+    }
+  }
+}

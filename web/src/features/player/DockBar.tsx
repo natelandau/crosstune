@@ -1,4 +1,7 @@
-import { Maximize2 } from 'lucide-react'
+import { Maximize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { Button } from '../../ui/Button'
+import { NOW_PLAYING, NOW_PLAYING_PANEL_LABEL } from './fullPlayerCopy'
+import { PANEL_BUTTON_FOCUS_KEY } from './nowPlayingPanelState'
 import { OPEN_RECORDING } from './transportCopy'
 import { PlayerTimes } from '../../ui/player/PlayerTimes'
 import type { RecordingTransport } from './useRecordingTransport'
@@ -10,6 +13,7 @@ import {
   RetryButton,
   TrackTitle,
   type BarProps,
+  type PanelToggle,
 } from './barParts'
 import { QueueControls } from './QueueControls'
 import { Scrubber } from './Scrubber'
@@ -18,7 +22,9 @@ import { transportNotice } from './transportNotice'
 /**
  * Now playing on split and wide: a 48px bar across the foot of the detail pane, edge to edge.
  * Play and Pause, the title, the scrubber between the elapsed and remaining times, the list's
- * controls while a list plays, then Expand and Close trailing.
+ * controls while a list plays, then Now Playing and Close trailing. Wide: the title and Now
+ * Playing open and close the Now Playing panel. Split: both open the full player. The title of
+ * playback a page started opens that page.
  */
 export function DockBar({
   title,
@@ -27,7 +33,8 @@ export function DockBar({
   onClose,
   message,
   entering,
-}: Omit<BarProps, 'detail'>) {
+  panel,
+}: Omit<BarProps, 'detail'> & { panel: PanelToggle | null }) {
   if (message) {
     return (
       <div data-dock-bar className="flex h-12 items-center gap-2 px-3">
@@ -36,23 +43,41 @@ export function DockBar({
       </div>
     )
   }
+  const shownTitle = <TrackTitle title={title} entering={entering} className="" />
+  const panelState = panel && {
+    'aria-expanded': panel.open,
+    'aria-controls': panel.open ? panel.panelId : undefined,
+  }
+  const titleOpens = onOpen ?? panel?.onToggle
   return (
     <div data-dock-bar className="flex h-12 items-center gap-2 px-3">
       {transport && <PlayToggle transport={transport} />}
-      <TrackTitle
-        title={title}
-        entering={entering}
-        className="t-body max-w-[40%] min-w-0 shrink truncate"
-      />
+      <span className="flex max-w-[40%] min-w-0 shrink">
+        {titleOpens ? (
+          <Button
+            label={title}
+            name={onOpen ? OPEN_RECORDING(title) : NOW_PLAYING_PANEL_LABEL(title)}
+            shownLabel={shownTitle}
+            truncate
+            onPress={titleOpens}
+            {...(onOpen ? {} : panelState)}
+          />
+        ) : (
+          <span className="t-body min-w-0 truncate">{shownTitle}</span>
+        )}
+      </span>
       {transport ? <Place transport={transport} title={title} /> : <span className="flex-1" />}
-      <QueueControls tone="bar" />
-      {(transport || onOpen) && (
+      <QueueControls />
+      {panel ? (
         <IconButton
-          icon={Maximize2}
-          label={OPEN_RECORDING(title)}
-          isDisabled={!onOpen}
-          onPress={() => onOpen?.()}
+          data-focus-key={PANEL_BUTTON_FOCUS_KEY}
+          icon={panel.open ? PanelRightClose : PanelRightOpen}
+          label={NOW_PLAYING}
+          onPress={panel.onToggle}
+          {...panelState}
         />
+      ) : (
+        onOpen && <IconButton icon={Maximize2} label={NOW_PLAYING} onPress={onOpen} />
       )}
       <CloseButton onClose={onClose} />
     </div>
@@ -77,7 +102,8 @@ function Place({ transport, title }: { transport: RecordingTransport; title: str
     <PlayerTimes
       playhead={playhead}
       lengthMs={state.lengthMs}
-      className="flex min-w-0 flex-1 items-center gap-2"
+      // A floor, so the title truncates before the scrubber narrows past use.
+      className="flex min-w-36 flex-1 items-center gap-2"
       timeClassName="t-caption t-num text-secondary shrink-0"
     >
       <Scrubber

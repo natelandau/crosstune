@@ -1,0 +1,24 @@
+{
+  "description": "An item shorter than 10 seconds that plays to its end is written.",
+  "input": {
+    "play": {
+      "kind": "recording",
+      "timed": true,
+      "listenedMs": 6000,
+      "lengthMs": 6000,
+      "end": "ended",
+      "restartsPrevious": false,
+      "openedExternally": false,
+      "service": null
+    }
+  },
+  "expected": {
+    "written": true,
+    "listenedMs": 6000,
+    "timed": true,
+    "skipped": false,
+    "repeated": false,
+    "openedExternally": false,
+    "service": null
+  }
+}

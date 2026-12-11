@@ -234,6 +234,9 @@ fails there at random.
   - A browser action such as `fill` or `click` advances the clock while it
     runs. Type with `fillStill` from the same file. Another action that
     must not move the clock gets a still helper there.
+  - Spy on a timer only before `vi.useFakeTimers()`, or call
+    `vi.restoreAllMocks()` before `vi.useRealTimers()`. Otherwise the
+    config mock restore puts the fake timer back for the next test.
 - Behavior driven by elapsed time or animation frames takes its clock or
   frame source as an input, or the test uses fake timers. No assertion
   depends on how many frames a runner draws.
@@ -243,6 +246,8 @@ fails there at random.
   - A test database comes from `openTestDb()`, which deletes it after the
     tree unmounts. Never delete it in an `afterEach`, which runs while the
     tree is still mounted.
+  - A hover test moves the pointer to its target and never relies on
+    where an earlier test left it.
 - A stress recipe, such as `just web::stress`, runs only to reproduce or
   fix a flaky test. Arguments: `just --usage web::stress`.
 - Never raise a timeout or add a retry to make a test pass. CI reruns a

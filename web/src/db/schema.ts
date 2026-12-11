@@ -127,6 +127,19 @@ const ISOLATE_KEYS = {
   isolate_high_hz: 16000,
 } as const
 
+// Frozen at version 27, like ISOLATE_KEYS: what a play or practice session written before the
+// play history columns reads as.
+const PLAY_HISTORY_KEYS = {
+  play_events: {
+    timed: true,
+    skipped: false,
+    repeated: false,
+    opened_externally: false,
+    service: null,
+  },
+  practice_sessions: { isolate: null },
+} as const
+
 /**
  * Give a Dexie error the stack of the code that started its transaction, so an error report
  * names that code. Dexie builds most of its errors with no stack, and one raised after a
@@ -487,6 +500,25 @@ export class CrosstuneDb extends Dexie {
     // Recording files gain the upload hand-off the service worker sends. No upgrader: a row
     // without the field has no hand-off, and rewriting every row would copy every blob.
     this.version(26).stores({})
+
+    // Plays gain whether they were timed, skipped, or replayed, and a link's service; practice
+    // sessions gain the Isolate effect.
+    this.version(27)
+      .stores({})
+      .upgrade(async (tx) => {
+        for (const [table, defaults] of Object.entries(PLAY_HISTORY_KEYS)) {
+          const fill = (row: Record<string, unknown>) => {
+            for (const [key, value] of Object.entries(defaults)) row[key] ??= value
+          }
+          await tx.table(table).toCollection().modify(fill)
+          await tx
+            .table('outbox')
+            .filter((entry: OutboxEntry) => entry.table === table && entry.data != null)
+            .modify((entry: OutboxEntry) => {
+              if (entry.data) fill(entry.data)
+            })
+        }
+      })
   }
 
   // Dexie's auto-open on the first query calls this method too.

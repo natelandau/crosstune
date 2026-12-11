@@ -18,7 +18,8 @@ public typealias AttributePatch = @Sendable (inout TuneFormValues) -> Void
 public final class TuneModel {
     /// The screen's progress with its tune.
     public enum Phase: Equatable {
-        /// Nothing read yet, which the screen shows as silence.
+        /// Nothing read yet, or a missing item waits for a sync, which the screen shows as
+        /// silence.
         case loading
         case shown(TuneDetail)
         /// A confirmed delete is running, or has landed while the screen leaves. Holds the title,
@@ -72,6 +73,8 @@ public final class TuneModel {
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
     private let detail: LiveQuery<TuneDetail??>
+    /// The sync the screen waits for before it calls a missing tune gone.
+    private let syncSinceOpen: SyncSinceOpen
     private var deletingTitle: String?
     /// The last attribute write or notes step queued. Each waits for the one before, so writes land in
     /// the order they were made and a notes session ends after its last keystroke has landed.
@@ -81,8 +84,12 @@ public final class TuneModel {
     private var notesAtSessionStart: String??
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "tune")
 
-    public init(store: CrosstuneStore, tuneID: String, analytics: AnalyticsClient = .noop) {
+    init(
+        store: CrosstuneStore, tuneID: String, analytics: AnalyticsClient = .noop,
+        syncSinceOpen: SyncSinceOpen = SyncSinceOpen()
+    ) {
         self.store = store
+        self.syncSinceOpen = syncSinceOpen
         self.tuneID = tuneID
         self.analytics = analytics
         let settingsRow = settingsID(clerkUserID: store.userID)
@@ -90,13 +97,15 @@ public final class TuneModel {
             .some(try TuneDetail.fetch(db, tuneID: tuneID, settingsID: settingsRow))
         }
         scans = ScansModel(store: store, tuneID: tuneID, analytics: analytics)
+        let detail = detail
+        syncSinceOpen.follow { detail.value.map { $0 != nil } }
     }
 
     public var phase: Phase {
         if let deletingTitle { return .deleting(title: deletingTitle) }
         switch detail.value {
         case nil: return .loading
-        case .some(nil): return .gone
+        case .some(nil): return syncSinceOpen.presence(foundLocally: false) == .gone ? .gone : .loading
         case .some(.some(let detail)): return .shown(detail)
         }
     }

@@ -1,0 +1,33 @@
+{
+  "description": "With repeat list, next at the last item starts the first item.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "list",
+    "steps": [
+      {
+        "op": "start",
+        "at": "c"
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "c",
+        "position": 3,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

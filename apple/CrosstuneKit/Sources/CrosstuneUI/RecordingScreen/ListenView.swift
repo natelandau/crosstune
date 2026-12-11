@@ -58,43 +58,17 @@ struct ListenScrubber: View {
     /// The loop repeating, whose part of the scrubber takes its tint.
     let repeatingLoop: LoopMarksView.Loop?
 
-    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
-    @State private var width: CGFloat = 0
 
     var body: some View {
-        // The player reports its position only a few times a second, so while it plays the view
-        // redraws every frame and runs the playhead on in between.
-        TimelineView(.animation(paused: !model.isPlaying)) { _ in
-            WaveformView(
-                size: .scrubber, peaks: peaks, whileMissing: .timelineBar,
-                position: .milliseconds(model.shownCenterMs(at: model.clock())),
-                duration: .milliseconds(model.lengthMs), played: Palette.accent, unplayed: Wave.unplayed,
-                bands: repeatingBand.map { [$0] } ?? []
-            )
-        }
-        // Outside the timeline and to the whole second VoiceOver reads, so a frame of playback
-        // never rebuilds them.
-        .accessibilityElement()
-        .accessibilityLabel(PracticeText.waveform)
-        .accessibilityValue(
-            WaveformView.valueText(
-                position: .seconds(model.centerMs / 1000), duration: .milliseconds(model.lengthMs))
+        WaveformScrubber(
+            peaks: peaks, isPlaying: model.isPlaying,
+            position: { .milliseconds(model.shownCenterMs(at: model.clock())) },
+            spokenPosition: { .seconds(model.centerMs / 1000) }, duration: .milliseconds(model.lengthMs),
+            played: Palette.accent, unplayed: Wave.unplayed, bands: repeatingBand.map { [$0] } ?? [],
+            name: PracticeText.waveform, onSeek: { model.overviewSeek(toFraction: $0) },
+            onStep: { model.seek(byMs: $0 ? Self.stepMs : -Self.stepMs) }
         )
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: model.seek(byMs: Self.stepMs)
-            case .decrement: model.seek(byMs: -Self.stepMs)
-            @unknown default: break
-            }
-        }
-        .contentShape(.rect)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            width = $0
-        }
-        .jumpScrub(width: width, isEnabled: isEnabled) { model.overviewSeek(toFraction: $0) }
         .onChange(of: model.player.audio.elapsed, initial: true) { _, elapsed in model.noteElapsed(elapsed) }
     }
 
@@ -126,15 +100,9 @@ struct ListenTimes: View {
                 .frame(maxWidth: .infinity)
         } else {
             TimelineView(.animation(minimumInterval: 0.1, paused: !model.isPlaying)) { _ in
-                let elapsed = model.shownCenterMs(at: model.clock()) / 1000
-                let length = Double(model.lengthMs) / 1000
-                HStack {
-                    Text(ScrubDrag.clockText(elapsed))
-                    Spacer()
-                    if length > 0 {
-                        Text(ScrubDrag.remainingText(elapsed, duration: length))
-                    }
-                }
+                PlaybackTimes(
+                    elapsed: model.shownCenterMs(at: model.clock()) / 1000, duration: Double(model.lengthMs) / 1000
+                )
                 #if os(macOS)
                     .font(MacStyle.secondary)
                 #else

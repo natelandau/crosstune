@@ -19,10 +19,12 @@ struct PageSurfaces {
 extension PlayerModel {
     /// Whether a recording page is the player for `window`, whose dock or player bar then gives
     /// way: the page that started the loaded recording, in whichever window, or any page in
-    /// `window` that shows it.
+    /// `window` that shows it. Never while a queue plays it: the page is then only a look at the
+    /// recording, and the bar keeps the queue's controls.
     public func pagePlays(in window: UUID?) -> Bool {
         guard let item, item.kind == .recording else { return false }
         if owningPage != nil { return true }
+        guard queue == nil else { return false }
         return shownPages.values.contains(ShownPage(recordingID: item.id, window: window))
     }
 
@@ -43,6 +45,15 @@ extension PlayerModel {
         let shown = ShownPage(recordingID: recordingID, window: window)
         guard shownPages[page] != shown else { return }
         shownPages[page] = shown
+        endQueuePlaying(recordingID)
+    }
+
+    /// Ends the queue and stops playback when a page opens on `recordingID` while the queue
+    /// plays it, as if the person had browsed to the page with nothing playing. A queue that
+    /// reaches a recording whose page is open keeps playing it.
+    private func endQueuePlaying(_ recordingID: String) {
+        guard queue != nil, holds(.recording, id: recordingID) else { return }
+        close()
     }
 
     /// `surfaces` of recording page `page` have left the screen. A page with nothing left on

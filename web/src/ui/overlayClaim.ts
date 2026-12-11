@@ -16,6 +16,9 @@ export interface OverlayClaimOptions {
   close: () => void | Promise<void>
   /** False refuses a device back press, as a locked sheet refuses Escape. */
   dismissable?: boolean
+  /** The overlay is the player itself, so the player's own keys (play and pause, next,
+   * previous) keep working while it is open. */
+  keepsPlayerKeys?: boolean
 }
 
 /**
@@ -32,8 +35,12 @@ export function useOverlayClaim({
   active = true,
   close,
   dismissable = true,
+  keepsPlayerKeys = false,
 }: OverlayClaimOptions): () => boolean {
-  return useBackEntry({ layer: 'overlay', back: close, dismissable, coversShell }, active)
+  return useBackEntry(
+    { layer: 'overlay', back: close, dismissable, coversShell, keepsPlayerKeys },
+    active,
+  )
 }
 
 /**
@@ -79,6 +86,14 @@ export function isOverlayOpen(): boolean {
 /** Whether any overlay holds a claim. */
 export function useOverlayOpen(): boolean {
   return useSyncExternalStore(subscribeBackEntries, overlayOpen)
+}
+
+const playerKeysBlocked = () =>
+  readBackEntries().some((entry) => entry.layer === 'overlay' && !entry.keepsPlayerKeys)
+
+/** Whether an overlay other than the player holds a claim, which turns the player's keys off. */
+export function usePlayerKeysBlocked(): boolean {
+  return useSyncExternalStore(subscribeBackEntries, playerKeysBlocked)
 }
 
 /** Whether a sheet, dialog, or other claim that covers the shell holds. */

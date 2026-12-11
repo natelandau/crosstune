@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { Outlet } from 'react-router'
 import { useFrame } from '../platform/frame'
 import { StorageWarning } from '../features/account/StorageWarning'
+import { EmbedHostProvider } from '../features/player/EmbedHost'
 import { NowPlaying } from '../features/player/NowPlaying'
+import { NowPlayingPanelSlotContext } from '../features/player/nowPlayingPanelState'
 import { NowPlayingProvider, NowPlayingSlot } from '../layout/NowPlayingSlot'
 import { SelectionSlot } from '../layout/selectionSlot'
 import { Sidebar } from './Sidebar'
@@ -18,12 +20,18 @@ const TOAST_GAP_PX = 8
  * beside the content on split and wide. The route's content fills the main region.
  */
 export function Shell({ children }: { children?: ReactNode }) {
-  // One provider above both frames, so a resize keeps whatever is docked.
+  const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null)
+  // One provider above both frames, so a resize keeps whatever is docked. The embed host and
+  // the panel's place sit above the docked node, which reaches them through the slot's portal.
   return (
-    <NowPlayingProvider>
-      <NowPlaying />
-      <Frame>{children ?? <Outlet />}</Frame>
-    </NowPlayingProvider>
+    <EmbedHostProvider>
+      <NowPlayingPanelSlotContext value={panelSlot}>
+        <NowPlayingProvider>
+          <NowPlaying />
+          <Frame panelSlotRef={setPanelSlot}>{children ?? <Outlet />}</Frame>
+        </NowPlayingProvider>
+      </NowPlayingPanelSlotContext>
+    </EmbedHostProvider>
   )
 }
 
@@ -35,7 +43,14 @@ export function Shell({ children }: { children?: ReactNode }) {
  * their ends by so a last row can scroll clear. While a screen selects, its selection bar takes
  * the tab bar's place; while an edit mode takes the whole screen, nothing does.
  */
-function Frame({ children }: { children: ReactNode }) {
+function Frame({
+  panelSlotRef,
+  children,
+}: {
+  /** Takes the place beside the content where the Now Playing panel shows, on wide only. */
+  panelSlotRef: (element: HTMLElement | null) => void
+  children: ReactNode
+}) {
   const frame = useFrame()
   const phone = frame === 'phone'
   const bars = useShellBars()
@@ -88,6 +103,7 @@ function Frame({ children }: { children: ReactNode }) {
           {!phone && <NowPlayingSlot />}
           {phone && <div ref={setSlot} className="contents" />}
         </div>
+        {frame === 'wide' && <div ref={panelSlotRef} className="contents" />}
       </div>
     </SelectionSlot>
   )

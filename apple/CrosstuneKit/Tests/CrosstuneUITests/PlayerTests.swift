@@ -1,4 +1,5 @@
 import CrosstuneAudio
+import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
@@ -667,7 +668,11 @@ struct MusicPlayerCardTests {
 }
 
 private final class QuietTrackCommands: TrackCommands {
-    func enable(next: @escaping @MainActor () -> Void, previous: @escaping @MainActor () -> Void) {}
+    func enable(
+        nextAvailable: Bool, previousAvailable: Bool, next: @escaping @MainActor () -> Void,
+        previous: @escaping @MainActor () -> Void
+    ) {}
+    func setAvailable(next: Bool, previous: Bool) {}
     func disable() {}
 }
 
@@ -676,23 +681,37 @@ private final class QuietTrackCommands: TrackCommands {
     private let suite = TemporaryDefaults("PlaylistControlsTests")
     private var defaults: UserDefaults { suite.defaults }
 
-    private func playback(_ player: PlayerModel = PlayerModel()) -> ListPlayback {
-        ListPlayback(player: player, commands: QuietTrackCommands(), defaults: defaults)
+    private func playback(_ player: PlayerModel = PlayerModel()) -> PlaybackQueue {
+        PlaybackQueue(player: player, commands: QuietTrackCommands(), defaults: defaults)
+    }
+
+    /// A player whose recordings load and play, and a queue whose every key is recording r<key>.
+    private func playingQueue() -> (PlayerModel, PlaybackQueue) {
+        let player = PlayerModel(audio: FakeAudio())
+        player.audioSource = {
+            RecordingAudioFile(
+                url: URL(filePath: "/tmp/\($0).m4a"), file: RecordingFile(id: $0, localState: .downloaded))
+        }
+        let playback = playback(player)
+        playback.resolve = { _, key in
+            PlaybackQueue.Turn(title: "Tune \(key)", item: PlayerItem(kind: .recording, id: "r\(key)", title: key))
+        }
+        return (player, playback)
     }
 
     @Test func namesTheListAndThePlaceInIt() {
         #expect(
-            PlaylistControlText.subtitle(listName: "Session set", position: 2, count: 5) == "Session set \u{B7} 2 of 5")
+            FullPlayerText.position(sourceName: "Session set", position: 2, count: 5) == "Session set \u{B7} 2 of 5")
     }
 
     @Test func subtitleShowsOnlyWhilePlaying() {
         let player = PlayerModel()
         let playback = playback(player)
         #expect(PlayerBar.playlistSubtitle(playback) == nil)
-        playback.start(listID: "l1", name: "Session set", tuneIDs: ["a", "b"], shuffled: false)
+        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
         #expect(PlayerBar.playlistSubtitle(playback) == "Session set \u{B7} 1 of 2")
         #expect(PlayerBar.playlistSubtitle(nil) == nil)
-        playback.end()
+        playback.end(.closed)
     }
 
     @Test func namesEachRepeatMode() {
@@ -702,14 +721,55 @@ private final class QuietTrackCommands: TrackCommands {
         #expect(PlaylistControlText.repeatSymbol(.one) != PlaylistControlText.repeatSymbol(.list))
     }
 
-    @Test func offersNextOnlyWhilePlayingAList() {
+    /// A queue's state, and the previous and next it offers there.
+    struct SkipCase: Sendable, CustomTestStringConvertible {
+        enum Source: Sendable { case none, list, tune }
+
+        let source: Source
+        let keys: [QueueKey]
+        let start: QueueKey?
+        let repeatMode: RepeatMode
+        let previous: Bool
+        let next: Bool
+
+        var testDescription: String {
+            "\(source) \(keys) at \(start ?? "first") repeat \(repeatMode.rawValue)"
+        }
+    }
+
+    nonisolated static let skipCases: [SkipCase] = [
+        SkipCase(source: .none, keys: [], start: nil, repeatMode: .list, previous: false, next: false),
+        SkipCase(source: .list, keys: ["a", "b", "c"], start: nil, repeatMode: .off, previous: true, next: true),
+        SkipCase(source: .list, keys: ["a", "b", "c"], start: "c", repeatMode: .off, previous: true, next: false),
+        SkipCase(source: .list, keys: ["a", "b", "c"], start: "c", repeatMode: .list, previous: true, next: true),
+        SkipCase(source: .list, keys: ["a"], start: nil, repeatMode: .list, previous: true, next: false),
+        SkipCase(source: .tune, keys: ["a", "b"], start: nil, repeatMode: .list, previous: true, next: true),
+        SkipCase(source: .tune, keys: ["a", "b"], start: "b", repeatMode: .list, previous: true, next: false),
+    ]
+
+    /// The dock and the recording page's row enable previous and next by ``QueueSkips``, and the
+    /// menu and the phone's swipe offer them by it too, so every control follows the queue's rule.
+    @Test(arguments: skipCases)
+    func everySkipControlFollowsTheQueue(_ skipCase: SkipCase) {
+        defaults.set(skipCase.repeatMode.rawValue, forKey: PlaybackQueue.repeatKey)
         let playback = playback()
-        #expect(PlayerBar.showsNext(playback) == false)
-        #expect(PlayerBar.showsNext(nil) == false)
-        playback.start(listID: "l1", name: "Session set", tuneIDs: ["a"], shuffled: false)
-        #expect(PlayerBar.showsNext(playback))
-        playback.end()
-        #expect(PlayerBar.showsNext(playback) == false)
+        switch skipCase.source {
+        case .none: break
+        case .list:
+            playback.startList(
+                listID: "l1", name: "Session set", keys: skipCase.keys, shuffled: false, at: skipCase.start)
+        case .tune:
+            playback.startTune(tuneID: "t1", title: "Kitchen Girl", keys: skipCase.keys, at: skipCase.start)
+        }
+        let skips = QueueSkips(playback)
+        #expect(skips == QueueSkips(previous: skipCase.previous, next: skipCase.next))
+        #expect((ShellControls.nextTuneAction(playback, isActive: true) != nil) == skipCase.next)
+        #expect((ShellControls.previousTuneAction(playback, isActive: true) != nil) == skipCase.previous)
+        #expect(ShellControls.nextTuneAction(playback, isActive: false) == nil)
+        let swipe = PhoneStyle.swipeSkipThreshold * 2
+        #expect(AccessorySwipe.skip(translation: -swipe, allowed: skips) == (skipCase.next ? .next : nil))
+        #expect(AccessorySwipe.skip(translation: swipe, allowed: skips) == (skipCase.previous ? .previous : nil))
+        playback.end(.closed)
     }
 
     @Test func labelsTheBarWithTheListWhilePlaying() throws {
@@ -717,10 +777,10 @@ private final class QuietTrackCommands: TrackCommands {
         let playback = playback(player)
         player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
         #expect(PlayerBar.showLabel(player, playback: playback) == "Show player, Kitchen Girl")
-        playback.start(listID: "l1", name: "Session set", tuneIDs: ["a", "b"], shuffled: false)
+        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
         #expect(
             PlayerBar.showLabel(player, playback: playback) == "Show player, Kitchen Girl, Session set \u{B7} 1 of 2")
-        playback.end()
+        playback.end(.closed)
     }
 
     /// The Mac dock and the iPhone and iPad bar show the same line under the title.
@@ -729,9 +789,9 @@ private final class QuietTrackCommands: TrackCommands {
         let playback = playback(player)
         player.play(PlayerItem(kind: .recording, id: "r1", title: "Jam at Mike's", tuneTitle: "Kitchen Girl"))
         #expect(PlayerBar.detailLine(player, playback) == "Kitchen Girl")
-        playback.start(listID: "l1", name: "Session set", tuneIDs: ["a", "b"], shuffled: false)
+        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
         #expect(PlayerBar.detailLine(player, playback) == "Session set \u{B7} 1 of 2")
-        playback.end()
+        playback.end(.closed)
         player.play(PlayerItem(kind: .recording, id: "r2", title: "Kitchen Girl", tuneTitle: "Kitchen Girl"))
         #expect(PlayerBar.detailLine(player, playback) == nil)
     }
@@ -739,7 +799,7 @@ private final class QuietTrackCommands: TrackCommands {
     @Test func dropsTheMessageWhenSomethingElsePlays() async throws {
         let player = PlayerModel()
         let playback = playback(player)
-        playback.start(listID: "l1", name: "Session set", tuneIDs: ["a"], shuffled: false)
+        playback.startList(listID: "l1", name: "Session set", keys: ["a"], shuffled: false)
         try await eventually { playback.endMessage != nil }
         player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
         #expect(playback.endMessage == nil)
@@ -747,12 +807,119 @@ private final class QuietTrackCommands: TrackCommands {
         #expect(PlayerBar.isShown(player, playback, in: nil) == false)
     }
 
+    @Test func barTapOpensTheFullPlayerForAList() async throws {
+        let (player, playback) = playingQueue()
+        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
+        try await eventually { player.item?.id == "ra" }
+        let place = ShellPlace()
+        let window = UUID()
+
+        player.showPlayer(in: window, recordingPage: .shell(place, player: player))
+
+        #expect(player.showsExpanded(in: window))
+        #expect(player.showsExpanded(in: UUID()) == false)
+        #expect(place.unreportedOpen == nil)
+        #expect(playback.isActive)
+        playback.end(.closed)
+    }
+
+    @Test func barTapAfterAPagePlayOpensTheRecordingPage() throws {
+        let player = PlayerModel()
+        player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"), page: UUID())
+        let place = ShellPlace()
+
+        player.showPlayer(in: UUID(), recordingPage: .shell(place, player: player))
+
+        #expect(place.takeUnreportedOpen(of: "r1")?.tab == .listen)
+        #expect(player.isExpanded == false)
+    }
+
+    /// Shuffle and repeat only for a list, previous and next for a list or tune page of more than
+    /// one item, the 15-second skips only for a recording played alone, and nothing for an embed
+    /// played alone, whose own player holds play and pause.
+    @Test func theFullPlayersTransportFollowsWhatPlays() async throws {
+        let (player, playback) = playingQueue()
+        player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
+        #expect(FullPlayerTransport.of(player, playback) == .single(skips: true))
+
+        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
+        try await eventually { player.item?.id == "ra" }
+        #expect(FullPlayerTransport.of(player, playback) == .list)
+        playback.end(.closed)
+
+        playback.startTune(tuneID: "t1", title: "Kitchen Girl", keys: ["c", "d"])
+        try await eventually { player.item?.id == "rc" }
+        #expect(FullPlayerTransport.of(player, playback) == .tune)
+        playback.end(.closed)
+
+        playback.startList(listID: "l1", name: "Session set", keys: ["e"], shuffled: false)
+        try await eventually { player.item?.id == "re" }
+        #expect(FullPlayerTransport.of(player, playback) == .single(skips: true))
+        playback.end(.closed)
+
+        player.play(try #require(PlayerItem.link(link("youtube", "dQw4w9WgXcQ"))))
+        #expect(FullPlayerTransport.of(player, playback) == nil)
+
+        playback.resolve = { _, key in
+            let url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+            let video = RecordingLink(
+                id: "l\(key)", tuneID: "t1", url: url, provider: "youtube",
+                providerRef: detectProvider(url).providerRef)
+            return PlayerItem.link(video).map { PlaybackQueue.Turn(title: "Tune \(key)", item: $0) }
+        }
+        playback.startTune(tuneID: "t1", title: "Kitchen Girl", keys: ["f", "g"])
+        try await eventually { player.item?.id == "lf" && player.embed != nil }
+        #expect(FullPlayerTransport.of(player, playback) == .embedQueue)
+        playback.end(.closed)
+
+        let music = FakeMusic()
+        let native = PlayerModel(
+            audio: FakeAudio(), appleMusic: AppleMusic(access: FakeAccess(.fullTracks), player: music))
+        native.decisionTimeout = .seconds(86_400)
+        let songURL = "https://music.apple.com/us/album/the-silver-spear/1440833081?i=1440833090"
+        let song = RecordingLink(
+            id: "l1", tuneID: "t1", url: songURL, provider: "apple_music",
+            providerRef: detectProvider(songURL).providerRef)
+        native.play(try #require(PlayerItem.link(song)))
+        try await eventually { native.linkAudio == .native }
+        #expect(FullPlayerTransport.of(native, nil) == .single(skips: false))
+    }
+
+    /// Where no panel fits, a tap on the bar's item shows the full player, whatever the window's
+    /// size class.
+    @Test func barTapShowsTheFullPlayerWhereNoPanelFits() async throws {
+        let (player, playback) = playingQueue()
+        playback.startList(listID: "l1", name: "Session set", keys: ["a", "b"], shuffled: false)
+        try await eventually { player.item?.id == "ra" }
+        let place = ShellPlace()
+        let window = UUID()
+
+        PlayerBar.openItem(player, panel: nil, window: window, recordingPage: .shell(place, player: player))
+
+        #expect(player.showsExpanded(in: window))
+        #expect(place.takeUnreportedOpen(of: "ra") == nil)
+        playback.end(.closed)
+    }
+
+    /// The full player and the Now Playing panel play as recorded, so they carry none of the
+    /// recording page's practice tools, settings, or their badges.
+    @Test(arguments: ["Player/FullPlayer.swift", "Player/NowPlayingPanel.swift", "Player/PlayingItemViews.swift"])
+    func theFullPlayerShowsNoTools(file: String) throws {
+        let code = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: file)))
+        for name in [
+            "SettingsBadge", "RepeatBadge", "ToolButton", "ToolRow", "LoopMarks", "speedPercent", "pitchCents",
+            "isolate", "PlaybackSetting",
+        ] {
+            #expect(code.contains(name) == false, "\(file) names \(name)")
+        }
+    }
+
     @Test func showsTheBarForAMessageWithNothingLoaded() async throws {
         let player = PlayerModel()
         let playback = playback(player)
         #expect(PlayerBar.isShown(player, playback, in: nil) == false)
         // Nothing resolves, so the playlist stops with its message.
-        playback.start(listID: "l1", name: "Session set", tuneIDs: ["a"], shuffled: false)
+        playback.startList(listID: "l1", name: "Session set", keys: ["a"], shuffled: false)
         try await eventually { playback.endMessage != nil }
         #expect(player.isLoaded == false)
         #expect(PlayerBar.isShown(player, playback, in: nil))
@@ -761,21 +928,52 @@ private final class QuietTrackCommands: TrackCommands {
     }
 }
 
-struct AccessorySwipeTests {
-    @Test func swipeSkipsOnlyPastTheThresholdWhileAListPlays() {
-        let threshold = PhoneStyle.swipeSkipThreshold
-        #expect(AccessorySwipe.skip(translation: -(threshold + 1), isPlayingList: true) == .next)
-        #expect(AccessorySwipe.skip(translation: threshold + 1, isPlayingList: true) == .previous)
-        #expect(AccessorySwipe.skip(translation: -(threshold - 1), isPlayingList: true) == nil)
-        #expect(AccessorySwipe.skip(translation: threshold - 1, isPlayingList: true) == nil)
-        #expect(AccessorySwipe.skip(translation: -(threshold * 4), isPlayingList: false) == nil)
-    }
+/// The line under the full player's title: the kind and, for a recording, its date, then the
+/// tune's key when it has one.
+struct FullPlayerKindLineTests {
+    private static let recording = SampleCatalog.recordings[0].recording
+    private static let date = RecordingText.date(recording)
+    private static let recordingItem = PlayerItem.recording(recording, tuneTitle: "Soldier's Joy")
+    private static let linkItem = PlayerItem.link(SampleCatalog.links[0])!
+    private static let bare = PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl")
 
-    @Test func swipeSkipsOnlyWhereTheListHasATuneToGoTo() {
-        #expect(AccessorySwipe.hasPlace(for: .next, position: 1, count: 3, repeats: false))
-        #expect(AccessorySwipe.hasPlace(for: .next, position: 3, count: 3, repeats: false) == false)
-        #expect(AccessorySwipe.hasPlace(for: .next, position: 3, count: 3, repeats: true))
-        #expect(AccessorySwipe.hasPlace(for: .previous, position: 2, count: 3, repeats: false))
-        #expect(AccessorySwipe.hasPlace(for: .previous, position: 1, count: 3, repeats: true) == false)
+    @Test(
+        arguments: [
+            (recordingItem, "D", "\(RecordingText.recording) \u{B7} \(date) \u{B7} D"),
+            (recordingItem, nil, "\(RecordingText.recording) \u{B7} \(date)"),
+            (linkItem, "D", "YouTube \u{B7} D"),
+            (linkItem, nil, "YouTube"),
+            (bare, "D", "D"),
+            (bare, nil, nil),
+        ] as [(PlayerItem, String?, String?)])
+    func namesTheKindThenTheKey(item: PlayerItem, key: String?, line: String?) {
+        #expect(FullPlayerText.kindLine(item, key: key) == line)
+    }
+}
+
+/// The playing item's title opens the tune it belongs to, in the full player and the panel.
+struct PlayingItemTitleTests {
+    private static let recording = SampleCatalog.recordings[0].recording
+    private static let link = SampleCatalog.links[0]
+
+    @Test(
+        arguments: [
+            (PlayerItem.recording(recording, tuneTitle: "Soldier's Joy"), recording.tuneID),
+            (PlayerItem.link(link)!, link.tuneID),
+            (PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"), nil),
+        ] as [(PlayerItem, String?)])
+    func theTitleOpensTheItemsTune(item: PlayerItem, tuneID: String?) {
+        #expect(PlayingItemTitle.tuneID(of: item) == tuneID)
+    }
+}
+
+struct AccessorySwipeTests {
+    @Test func swipeSkipsOnlyPastTheThreshold() {
+        let threshold = PhoneStyle.swipeSkipThreshold
+        let both = QueueSkips(previous: true, next: true)
+        #expect(AccessorySwipe.skip(translation: -(threshold + 1), allowed: both) == .next)
+        #expect(AccessorySwipe.skip(translation: threshold + 1, allowed: both) == .previous)
+        #expect(AccessorySwipe.skip(translation: -(threshold - 1), allowed: both) == nil)
+        #expect(AccessorySwipe.skip(translation: threshold - 1, allowed: both) == nil)
     }
 }

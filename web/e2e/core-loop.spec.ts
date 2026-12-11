@@ -47,12 +47,27 @@ test('add a tune, link a recording, find it by key, and play it in the player', 
   const box = await play.boundingBox()
   if (!box) throw new Error('the link row is not visible')
   await play.click({ position: { x: box.width / 2, y: box.height / 4 } })
-  const frame = page
-    .getByRole('region', { name: PLAYER_REGION })
-    .locator('iframe[src*="dQw4w9WgXcQ"]')
+  const player = page.getByRole('region', { name: PLAYER_REGION })
+  await expect(player).toBeVisible()
+  // The embed host keeps the frame on a layer of its own, placed over the bar.
+  const frame = page.locator('iframe[src*="dQw4w9WgXcQ"]')
   await expect(frame).toBeVisible()
   // A collapsed player would still count as visible.
   await expect
     .poll(async () => (await frame.boundingBox())?.height ?? 0)
     .toBeGreaterThanOrEqual(VIDEO_HEIGHT_PX - 1)
+  // Over the player, not clipped out of it or left behind elsewhere.
+  await expect
+    .poll(async () => {
+      const shown = await frame.boundingBox()
+      const bar = await player.boundingBox()
+      if (!shown || !bar) return false
+      return (
+        shown.x >= bar.x - 1 &&
+        shown.y >= bar.y - 1 &&
+        shown.x + shown.width <= bar.x + bar.width + 1 &&
+        shown.y + shown.height <= bar.y + bar.height + 1
+      )
+    })
+    .toBe(true)
 })

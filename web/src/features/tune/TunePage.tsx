@@ -36,6 +36,7 @@ import {
   SCANS_SECTION,
 } from './tuneScreenCopy'
 import { useTuneMedia } from './useTuneMedia'
+import { TuneQueueStartContext, useStartTune } from '../player/usePlaybackQueue'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { RecordingsLine } from './RecordingsLine'
 import { useTuneScreen, type TuneScreenData } from './useTuneScreen'
@@ -448,6 +449,8 @@ function TuneSections({
     media.recordingRows.length > 0 &&
     media.recordingRows.every((row) => heldBack(row.view.recording.id))
   const [unfolded, setUnfolded] = useState(false)
+  // A row's play starts this tune's queue at the row's item.
+  const startTuneQueue = useStartTune(tuneId)
   const recordingRows = folded && !unfolded ? [] : media.recordingRows
   const storage = useStorage() ?? null
   const localOnlyRows = useLocalOnlyRows()
@@ -490,30 +493,32 @@ function TuneSections({
               />
             )}
             {recordingRows.length + media.linkRows.length > 0 && (
-              <MediaList label={RECORDINGS_SECTION}>
-                {recordingRows.map((row) => (
-                  <RecordingRow
-                    key={row.view.recording.id}
-                    row={row}
-                    onRetry={(kind) => media.retry(row.view, kind)}
-                    storage={storage}
-                    localOnlyRows={localOnlyRows}
-                  />
-                ))}
-                {media.linkRows.flatMap((row) => [
-                  <LinkRow key={row.link.id} row={row} />,
-                  // Only the page on screen draws the card, never one held or reading behind it.
-                  ...(row.link.id === firstLinkId && shown && linkTip.present
-                    ? [
-                        tipRowListNote({
-                          name: 'link_options',
-                          tip: linkTip,
-                          returnFocusRowKey: firstLinkId,
-                        }),
-                      ]
-                    : []),
-                ])}
-              </MediaList>
+              <TuneQueueStartContext value={startTuneQueue}>
+                <MediaList label={RECORDINGS_SECTION}>
+                  {recordingRows.map((row) => (
+                    <RecordingRow
+                      key={row.view.recording.id}
+                      row={row}
+                      onRetry={(kind) => media.retry(row.view, kind)}
+                      storage={storage}
+                      localOnlyRows={localOnlyRows}
+                    />
+                  ))}
+                  {media.linkRows.flatMap((row) => [
+                    <LinkRow key={row.link.id} row={row} />,
+                    // Only the page on screen draws the card, never one held or reading behind it.
+                    ...(row.link.id === firstLinkId && shown && linkTip.present
+                      ? [
+                          tipRowListNote({
+                            name: 'link_options',
+                            tip: linkTip,
+                            returnFocusRowKey: firstLinkId,
+                          }),
+                        ]
+                      : []),
+                  ])}
+                </MediaList>
+              </TuneQueueStartContext>
             )}
           </>
         )}

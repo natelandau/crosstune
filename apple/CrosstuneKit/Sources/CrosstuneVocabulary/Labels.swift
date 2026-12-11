@@ -6,7 +6,7 @@
 extension Vocabulary {
     public static let instrumentLabels: [String: String] = [
         "violin": "Violin",
-        "five_string_banjo": "5-String Banjo",
+        "five_string_banjo": "5\u{2011}String Banjo",
         "tenor_banjo": "Tenor Banjo",
         "guitar": "Guitar",
         "mandolin": "Mandolin",

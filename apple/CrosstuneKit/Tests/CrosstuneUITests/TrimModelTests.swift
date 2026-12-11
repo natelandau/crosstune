@@ -504,7 +504,7 @@ struct SelectionStopTests {
             RecordingAudioFile(
                 url: URL(filePath: "/tmp/\(id).m4a"), file: RecordingFile(id: id, localState: .downloaded))
         }
-        player.play(.recording(recording, tuneTitle: nil))
+        player.play(.recording(recording, tuneTitle: nil), page: UUID())
         try await eventually(sourceLocation: sourceLocation) { player.recordingAudio == .loaded }
     }
 

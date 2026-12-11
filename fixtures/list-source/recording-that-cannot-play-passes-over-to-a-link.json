@@ -1,0 +1,33 @@
+{
+  "description": "A recording that cannot play now passes over to a link that can.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": null,
+    "play_first": "recordings",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": false
+      }
+    ],
+    "links": [
+      {
+        "id": "y1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "youtube",
+        "plays_now": true,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "link",
+      "id": "y1"
+    }
+  }
+}

@@ -438,6 +438,14 @@ class _PlayEventFields(_Data):
     list_id: uuid.UUID | None = None
     started_at: datetime
     listened_ms: int = Field(ge=0, le=MAX_EVENT_DURATION_MS)
+    # False only for a play the app cannot time: a link in an embed, or opened in its own
+    # app. Its listened_ms is 0.
+    timed: bool = True
+    # Stored on the row because a play outlives its link.
+    service: Provider | None = None
+    opened_externally: bool = False
+    skipped: bool = False
+    repeated: bool = False
 
 
 class PlayEventData(_PlayEventFields):
@@ -453,6 +461,23 @@ class PlayEventData(_PlayEventFields):
             raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
+    def _play_history_matches_source(self) -> PlayEventData:
+        if self.link_id is None:
+            if not self.timed:
+                msg = "timed is only false on a play of a link"
+                raise ValueError(msg)
+            if self.service is not None:
+                msg = "service is only set on a play of a link"
+                raise ValueError(msg)
+            if self.opened_externally:
+                msg = "opened_externally is only set on a play of a link"
+                raise ValueError(msg)
+        if self.skipped and not self.timed:
+            msg = "skipped is only true on a timed play"
+            raise ValueError(msg)
+        return self
+
 
 class PracticeSessionData(_Data):
     """Client-written fields of one practice session on a recording."""
@@ -464,6 +489,7 @@ class PracticeSessionData(_Data):
     loop_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_LOOPS_PER_RECORDING)
     speed_percent: int = Field(ge=SPEED_PERCENT_MIN, le=SPEED_PERCENT_MAX)
     pitch_cents: int = Field(ge=PITCH_CENTS_MIN, le=PITCH_CENTS_MAX)
+    isolate: IsolateEffect | None = None
 
 
 class ScanViewData(_Data):

@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { useContext, useEffect } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { createPlaybackReporter, playedRows } from '../../usage/playbackReporter'
@@ -27,6 +28,7 @@ async function recordPractice(
     loop_ids: record.loopIds,
     speed_percent: record.speedPercent,
     pitch_cents: record.pitchCents,
+    isolate: record.isolate,
     created_at: iso(createdAt),
   })
 }
@@ -54,8 +56,15 @@ export function usePracticeLog(
     const log = new PracticeLog(
       now,
       (record) => {
-        // A lost session is not worth interrupting the musician over.
-        if (db) void recordPractice(db, record, now()).catch(() => {})
+        // A lost session is not worth interrupting the musician over, only reporting.
+        if (!db) return
+        void recordPractice(db, record, now()).catch((error: unknown) =>
+          Sentry.captureException(
+            new Error(`Failed to record a practice session of recording ${record.recordingId}`, {
+              cause: error,
+            }),
+          ),
+        )
       },
       (visit) => void reporter.practiceEnded(visit),
     )
@@ -73,7 +82,7 @@ export function usePracticeLog(
       if (loaded) {
         log.setSpeed(state.speedPercent)
         log.setPitch(state.pitchCents)
-        log.setIsolate(state.isolateDefault)
+        log.setIsolate(state.isolateEffect)
       }
       const audible = loaded && playing && !trimming()
       log.playing(audible)
@@ -86,7 +95,7 @@ export function usePracticeLog(
       log.open(recordingId, {
         speedPercent: state.speedPercent,
         pitchCents: state.pitchCents,
-        isolateDefault: state.isolateDefault,
+        isolate: state.isolateEffect,
       })
       if (loaded) playing = state.playing
       feed()

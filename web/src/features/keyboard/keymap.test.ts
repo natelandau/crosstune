@@ -31,7 +31,7 @@ describe('matchShortcut', () => {
   })
 
   it('ignores a shifted letter', () => {
-    expect(matchShortcut(press('N', { shift: true }), 'mac')).toBeNull()
+    expect(matchShortcut(press('X', { shift: true }), 'mac')).toBeNull()
   })
 
   it('maps Cmd-K on a Mac and Ctrl-K elsewhere to Quick Find', () => {
@@ -66,7 +66,14 @@ describe('matchShortcut', () => {
   })
 
   it('ignores a shifted letter whatever case Caps Lock gives it', () => {
-    expect(matchShortcut(press('n', { shift: true }), 'other')).toBeNull()
+    expect(matchShortcut(press('x', { shift: true }), 'other')).toBeNull()
+  })
+
+  it('maps Shift with N and P to the queue moves, and only with Shift', () => {
+    expect(matchShortcut(press('n', { shift: true }), 'mac')).toBe('nextTune')
+    expect(matchShortcut(press('P', { shift: true }), 'other')).toBe('previousTune')
+    expect(matchShortcut(press('p'), 'mac')).toBeNull()
+    expect(matchShortcut(press('n', { shift: true, meta: true }), 'mac')).toBeNull()
   })
 
   it('maps Space and Escape', () => {
@@ -89,6 +96,8 @@ describe('keyLabel', () => {
   it('names Escape and Space, and capitalizes letters', () => {
     expect(keyLabel('Escape', 'mac')).toBe('Esc')
     expect(keyLabel('Space', 'mac')).toBe('Space')
+    expect(keyLabel('Shift', 'mac')).toBe('⇧')
+    expect(keyLabel('Shift', 'other')).toBe('Shift')
     expect(keyLabel('n', 'mac')).toBe('N')
     expect(keyLabel('?', 'mac')).toBe('?')
   })
@@ -98,6 +107,7 @@ describe('keySpoken', () => {
   it('speaks the command key as Command on a Mac and Control elsewhere', () => {
     expect(keySpoken('Meta', 'mac')).toBe('Command')
     expect(keySpoken('Meta', 'other')).toBe('Control')
+    expect(keySpoken('Shift', 'mac')).toBe('Shift')
   })
 
   it('speaks symbols by name, and letters as capitals', () => {
@@ -137,7 +147,7 @@ describe('SHORTCUTS', () => {
     expect(SHORTCUTS.map((shortcut) => shortcut.group)).toEqual([
       ...Array<string>(7).fill('General'),
       ...Array<string>(5).fill(GO_TO),
-      'Playback',
+      ...Array<string>(3).fill('Playback'),
     ])
   })
 })

@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it } from 'vitest'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -17,10 +18,8 @@ import {
   REPEAT_OFF,
   REPEAT_TUNE,
 } from '../player/playerCopy'
-import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY } from '../player/transportCopy'
-import { SAVE_TRIM, TRIM_CONFIRM_ACTION, TRIM_CONFIRM_TITLE } from '../practice/trimViewCopy'
-import { TRIM } from '../practice/trimCopy'
-import { START_HANDLE } from '../practice/TrimStrip'
+import { CLOSE_PLAYER, PAUSE, PLAY } from '../player/transportCopy'
+import { NOW_PLAYING, OPEN_RECORDING_PAGE, QUEUE_PLACE } from '../player/fullPlayerCopy'
 import { pauseName, playName } from '../recordings/recordingNames'
 import { openTestDb } from '../../test/db'
 import { fakeMediaForTest } from '../../test/fakeMedia'
@@ -35,12 +34,9 @@ import {
   userTuneRow,
 } from '../../test/rows'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
-import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
-import { NAME_LABEL } from '../recordings/recordingsCopy'
 
 import { renderApp } from '../../test/renderApp'
 import { recordingPage } from '../../test/practice'
-import { LISTEN } from '../recording/recordingPageCopy'
 import { TUNE_LIST, SELECT_TUNES } from '../catalog/catalogCopy'
 
 const PHONE = { width: 390, height: 844 }
@@ -51,8 +47,8 @@ const TITLES = { t1: 'Old Joe Clark', t2: 'Forked Deer', t3: "Soldier's Joy" } a
 type TuneId = keyof typeof TITLES
 
 /** How each tune of Thursday jam plays: a recording this device holds, a recording only the server
- * holds, a link only, or nothing at all. */
-type Media = 'held' | 'server' | 'link' | 'none'
+ * holds, a link that only opens on its own site, a link the player embeds, or nothing at all. */
+type Media = 'held' | 'server' | 'link' | 'embed' | 'none'
 
 async function seed(db: CrosstuneDb, media: Record<TuneId, Media>) {
   const row = { created_at: AT, updated_at: AT, deleted_at: null, server_seq: 0 }
@@ -89,12 +85,22 @@ async function seed(db: CrosstuneDb, media: Record<TuneId, Media>) {
       }
     }
     if (kind === 'link') await db.recording_links.put(linkRow(`k-${id}`, id))
+    if (kind === 'embed') {
+      await db.recording_links.put(
+        linkRow(`k-${id}`, id, {
+          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+          provider: 'youtube',
+          provider_ref: 'dQw4w9WgXcQ',
+        }),
+      )
+    }
   }
   await db.lists.put(list)
 }
 
 const ONE_LINK: Record<TuneId, Media> = { t1: 'held', t2: 'link', t3: 'held' }
 const ALL_HELD: Record<TuneId, Media> = { t1: 'held', t2: 'held', t3: 'held' }
+const ONE_EMBED: Record<TuneId, Media> = { t1: 'held', t2: 'embed', t3: 'held' }
 
 async function mount(
   frame: { width: number; height: number },
@@ -262,9 +268,54 @@ it('steps through the list from the dock', async () => {
   await expect.element(dock.getByRole('button', { name: PREVIOUS_TUNE })).toBeVisible()
   await expect.element(dock.getByRole('button', { name: REPEAT_OFF })).toBeVisible()
   await dock.getByRole('button', { name: NEXT_TUNE }).click()
-  // The link-only tune is not in the queue, so the next tune is the third row.
+  // The tune whose link only opens on its own site is not in the queue, so the next tune is the
+  // third row.
   await expect.element(row('t3')).toHaveAttribute('data-playing')
   await expect.element(row('t1')).not.toHaveAttribute('data-playing')
+})
+
+it('plays a tune whose link the player embeds, and waits on it for Next Tune', async () => {
+  const { engine, endTune } = await mount(WIDE, ONE_EMBED)
+  await expect.element(page.getByText(willPlayLabel(3, 3), { exact: true })).toBeVisible()
+  await startList()
+  await expect.poll(() => engine.getState().playing).toBe(true)
+  endTune()
+  await expect.element(row('t2')).toHaveAttribute('data-playing')
+  // An embed reports no end, so the list moves on from the link only with Next Tune.
+  await player().getByRole('button', { name: NEXT_TUNE }).click()
+  await expect.element(row('t3')).toHaveAttribute('data-playing')
+})
+
+it('holds Pause for the list and its tune in place, disabled, while a link plays in its embed', async () => {
+  const { engine, endTune } = await mount(PHONE, ONE_EMBED)
+  await startList()
+  await expect.poll(() => engine.getState().playing).toBe(true)
+  endTune()
+  await expect.element(row('t2')).toHaveAttribute('data-playing')
+  // As on the player bar: the embed's own controls play and pause the link.
+  const listPage = page.getByRole('main')
+  await expect.element(listPage.getByRole('button', { name: SHUFFLE, exact: true })).toBeEnabled()
+  await expect.element(listPage.getByRole('button', { name: PAUSE, exact: true })).toBeDisabled()
+  await expect.element(row('t2').getByRole('button', { name: pauseName(TITLES.t2) })).toBeDisabled()
+})
+
+it.each([
+  ['dock', WIDE],
+  ['phone bar', PHONE],
+])("disables the %s's Next Tune on the last tune with repeat off", async (_where, frame) => {
+  const { engine } = await mount(frame, ALL_HELD)
+  await playThirdTune(engine)
+  const bar = player()
+  await expect
+    .element(bar.getByRole('button', { name: NEXT_TUNE }))
+    .toHaveAttribute('aria-disabled', 'true')
+  await expect
+    .element(bar.getByRole('button', { name: PREVIOUS_TUNE }))
+    .not.toHaveAttribute('aria-disabled')
+  // A tap on it neither skips nor opens the full player.
+  await bar.getByRole('button', { name: NEXT_TUNE }).click({ force: true })
+  await expect.element(row('t3')).toHaveAttribute('data-playing')
+  expect(page.getByRole('dialog').query()).toBeNull()
 })
 
 it('marks Shuffle pressed while the queue is shuffled', async () => {
@@ -295,29 +346,107 @@ it('cycles Repeat through its modes', async () => {
   await expect.element(dock.getByRole('button', { name: REPEAT_OFF })).toBeVisible()
 })
 
-it('keeps the queue controls off the phone bar and in practice', async () => {
+it('shows where the list is, Previous Tune, and Next Tune on the phone bar', async () => {
   await mount(PHONE, ONE_LINK)
   await startList()
   const bar = player()
   // The queue commits before it loads its first tune, so the row's mark means the list is
   // live, and the bar's Pause means the bar has drawn for it.
   await expect.element(bar.getByRole('button', { name: PAUSE })).toBeVisible()
-  for (const name of [SHUFFLE, PREVIOUS_TUNE, NEXT_TUNE, REPEAT_OFF]) {
+  // The tune whose link only opens on its own site is not in the queue.
+  await expect.element(bar.getByText(QUEUE_PLACE('Thursday jam', 1, 2))).toBeVisible()
+  await expect.element(bar.getByRole('button', { name: NEXT_TUNE })).toBeVisible()
+  await expect.element(bar.getByRole('button', { name: PREVIOUS_TUNE })).toBeVisible()
+  for (const name of [SHUFFLE, REPEAT_OFF]) {
     expect(bar.getByRole('button', { name }).query()).toBeNull()
   }
-  await bar.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} recording`) }).click()
-  const practice = recordingPage()
+})
+
+it('Open Recording ends the list, stops the sound, and opens the page with nothing playing', async () => {
+  const analytics = recordingAnalytics()
+  const { engine } = await mount(WIDE, ALL_HELD, { analytics })
+  await startList()
+  await expect.poll(() => engine.getState().playing).toBe(true)
+  await player().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
+  await page
+    .getByRole('complementary', { name: NOW_PLAYING })
+    .getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true })
+    .click()
+
+  await expect
+    .element(recordingPage().getByRole('heading', { level: 1 }))
+    .toHaveTextContent(recordingLabel('t1'))
+  await expect.element(player()).not.toBeInTheDocument()
+  await expect.poll(() => engine.getState().playing).toBe(false)
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'playlist_ended'))
+    .toEqual([
+      {
+        name: 'playlist_ended',
+        props: { ended_by: 'closed', count_bucket: '1-9', list_id: 'l1' },
+      },
+    ])
+})
+
+it("opening another recording's page leaves the list playing", async () => {
+  const { engine, router } = await mount(WIDE, ALL_HELD)
+  await startList()
+  await expect.poll(() => engine.getState().playing).toBe(true)
+
+  await act(() => router.navigate('/lists/l1/tunes/t2/recordings/r-t2'))
+  await expect
+    .element(recordingPage().getByRole('heading', { level: 1 }))
+    .toHaveTextContent(recordingLabel('t2'))
+  await expect.element(player().getByRole('button', { name: NEXT_TUNE })).toBeVisible()
+  expect(engine.getState().playing).toBe(true)
+})
+
+/** The list plays tune 1 while the page of tune 2's recording is open, then moves on onto it. */
+async function listReachesOpenPage(
+  options: { analytics?: AnalyticsClient; before?: (db: CrosstuneDb) => Promise<unknown> } = {},
+) {
+  const app = await mount(WIDE, ALL_HELD, options)
+  await startList()
+  await act(() => app.router.navigate('/lists/l1/tunes/t2/recordings/r-t2'))
+  await expect
+    .element(recordingPage().getByRole('heading', { level: 1 }))
+    .toHaveTextContent(recordingLabel('t2'))
+  app.endTune()
+  await expect.element(player().getByText(recordingLabel('t2'), { exact: true })).toBeVisible()
+  return app
+}
+
+it('a list reaching the recording of the open page keeps playing it, bar and all', async () => {
+  const { engine } = await listReachesOpenPage()
+
+  await expect.element(player().getByRole('button', { name: NEXT_TUNE })).toBeVisible()
+  expect(engine.getState()).toMatchObject({ playing: true, speedPercent: 100 })
   for (const name of [SHUFFLE, PREVIOUS_TUNE, NEXT_TUNE, REPEAT_OFF]) {
-    await expect.element(practice.getByRole('button', { name })).toBeVisible()
+    expect(recordingPage().getByRole('button', { name }).query()).toBeNull()
   }
-  await practice.getByRole('button', { name: NEXT_TUNE }).click()
+})
+
+it("the page's own controls end the list it was reached by and take the recording over", async () => {
+  const analytics = recordingAnalytics()
+  const { engine } = await listReachesOpenPage({
+    analytics,
+    before: (db) => db.recordings.update('r-t2', { speed_percent: 80 }),
+  })
+
+  await recordingPage().getByRole('button', { name: PAUSE, exact: true }).click()
+  await recordingPage().getByRole('button', { name: PLAY, exact: true }).click()
+
+  await expect.element(player()).not.toBeInTheDocument()
+  await expect.poll(() => engine.getState().playing).toBe(true)
+  await expect.poll(() => engine.getState().speedPercent).toBe(80)
   await expect
-    .element(bar.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t3} recording`) }))
-    .toBeVisible()
-  // The page belongs to the recording it opened on, not to what the list plays next.
-  await expect
-    .element(practice.getByRole('heading', { level: 1 }))
-    .toHaveTextContent(`${TITLES.t1} recording`)
+    .poll(() => analytics.sends().filter((send) => send.name === 'playlist_ended'))
+    .toEqual([
+      {
+        name: 'playlist_ended',
+        props: { ended_by: 'closed', count_bucket: '1-9', list_id: 'l1' },
+      },
+    ])
 })
 
 it('jumps to a tune whose play control is tapped while the list plays', async () => {
@@ -442,70 +571,23 @@ it('disables Play and Shuffle while a recording is under way', async () => {
 
 const recordingLabel = (id: TuneId) => `${TITLES[id]} recording`
 
-/** Practice on the list's first recording, opened from the dock, then Trim from More. */
-async function openTrim(engine: ReturnType<typeof fakePlaybackEngine>) {
-  await player()
-    .getByRole('button', { name: OPEN_RECORDING(recordingLabel('t1')) })
-    .click()
-  await recordingPage().getByRole('button', { name: MORE_ACTIONS }).click()
-  await page.getByRole('menuitem', { name: TRIM }).click()
-  const start = page.getByRole('dialog', { name: TRIM }).getByRole('slider', { name: START_HANDLE })
-  await expect.element(start).toBeVisible()
-  await expect.poll(() => engine.getState().lengthMs).toBeGreaterThan(0)
-  return start
-}
-
-it('holds the list at the end of a tune being trimmed, and saves its own trim', async () => {
-  const { db, engine, endTune } = await mount(WIDE, ALL_HELD)
+it('Shift+N goes to the next tune and Shift+P back', async () => {
+  await mount(WIDE, ALL_HELD)
   await startList()
-  const start = await openTrim(engine)
-  engine.pause()
-  ;(start.element() as HTMLElement).focus()
-  await userEvent.keyboard('{PageUp}')
-  await expect.element(start).toHaveAttribute('aria-valuenow', '1000')
-  endTune()
-  const trim = page.getByRole('dialog', { name: TRIM })
-  await trim.getByRole('button', { name: SAVE_TRIM }).click()
-  const question = page.getByRole('alertdialog', { name: TRIM_CONFIRM_TITLE(2000) })
-  await question.getByRole('button', { name: TRIM_CONFIRM_ACTION }).click()
-  await expect.poll(async () => (await db.recordings.get('r-t1'))?.trim_start_ms).toBe(1000)
-  expect((await db.recordings.get('r-t2'))?.trim_start_ms).toBe(0)
-  // Back on the recording's page, with the list still held on the trimmed tune.
-  await expect.element(recordingPage().getByRole('button', { name: MORE_ACTIONS })).toBeVisible()
-  await expect.element(row('t1', { includeHidden: true })).toHaveAttribute('data-playing')
+  await userEvent.keyboard('{Shift>}N{/Shift}')
+  await expect.element(row('t2')).toHaveAttribute('data-playing')
+  await userEvent.keyboard('{Shift>}P{/Shift}')
+  await expect.element(row('t1')).toHaveAttribute('data-playing')
 })
 
-it('keeps what was typed in the Name editor as the list moves on', async () => {
-  const { db, engine, endTune } = await mount(WIDE, ALL_HELD)
+it('Shift+N at the last tune with repeat off leaves the list playing', async () => {
+  const { engine } = await mount(WIDE, ALL_HELD)
   await startList()
-  await player()
-    .getByRole('button', { name: OPEN_RECORDING(recordingLabel('t1')) })
-    .click()
+  await userEvent.keyboard('{Shift>}N{/Shift}')
+  await userEvent.keyboard('{Shift>}N{/Shift}')
+  await expect.element(row('t3')).toHaveAttribute('data-playing')
   await expect.poll(() => engine.getState().playing).toBe(true)
-  await recordingPage()
-    .getByRole('button', { name: `${NAME_LABEL}, ${recordingLabel('t1')}`, exact: true })
-    .click()
-  const editor = page.getByRole('dialog', { name: NAME_LABEL })
-  const name = editor.getByRole('textbox', { name: RECORDING_NAME_LABEL })
-  await expect.element(name).toHaveValue(recordingLabel('t1'))
-  await name.fill('Slow recording')
-  endTune()
-  await expect
-    .element(player().getByRole('button', { name: OPEN_RECORDING(recordingLabel('t2')) }))
-    .toBeVisible()
-  await expect.element(name).toHaveValue('Slow recording')
-  await userEvent.keyboard('{Enter}')
-  await expect.poll(async () => (await db.recordings.get('r-t1'))?.label).toBe('Slow recording')
-  await expect
-    .element(recordingPage().getByRole('heading', { level: 1 }))
-    .toHaveTextContent('Slow recording')
-})
-
-it("leaves the list's controls out of practice for a recording the list is not playing", async () => {
-  const { router } = await mount(PHONE, ALL_HELD)
-  await startList()
-  await router.navigate('/lists/l1/tunes/t2/recordings/r-t2')
-  await recordingPage().getByRole('tab', { name: LISTEN }).click()
-  await expect.poll(() => document.querySelector('[data-player-transport]')).not.toBeNull()
-  expect(recordingPage().getByRole('button', { name: NEXT_TUNE }).query()).toBeNull()
+  await userEvent.keyboard('{Shift>}N{/Shift}')
+  await expect.element(row('t3')).toHaveAttribute('data-playing')
+  expect(engine.getState().playing).toBe(true)
 })

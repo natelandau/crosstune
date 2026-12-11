@@ -40,7 +40,11 @@ const rootBar = () => document.querySelector<HTMLElement>('[data-root-bar]')
 const rootBarLocator = () => page.getByCss('[data-root-bar]')
 const account = () => page.getByRole('link', { name: ACCOUNT_BUTTON, exact: true })
 
-/** Scrolls the list column and waits for the scroll to be delivered, as a user's would be. */
+/**
+ * Scrolls the list column and waits until the browser's intersection measurement has seen the
+ * title where the scroll put it, as a user's scroll would be seen. The bar's state can read the new
+ * position before any measurement does, so it cannot stand in for this.
+ */
 async function scrollList(top: number) {
   const scroller = listColumn()
   const delivered = new Promise((resolve) =>
@@ -48,6 +52,20 @@ async function scrollList(top: number) {
   )
   scroller.scrollTop = top
   await delivered
+  const title = scroller.querySelector('h1')!
+  await new Promise<void>((resolve) => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const now = Math.round(title.getBoundingClientRect().top)
+        if (!entries.some((entry) => Math.round(entry.boundingClientRect.top) === now)) return
+        observer.disconnect()
+        resolve()
+      },
+      { root: scroller },
+    )
+    observer.observe(title)
+    onTestFinished(() => observer.disconnect())
+  })
 }
 
 it('puts the buttons and the account button in a row over the title on each phone root', async () => {

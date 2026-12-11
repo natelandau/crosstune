@@ -551,6 +551,35 @@ enum Schema {
                 t.column("refused_reason", .text)
             }
         }
+        migrator.registerMigration("v30") { db in
+            // The defaults match the server's, so a row recorded or pulled before the fields
+            // needs no repull.
+            let plays = SyncTable.playEvents.rawValue
+            let practice = SyncTable.practiceSessions.rawValue
+            try db.alter(table: plays) { t in
+                t.add(column: "timed", .boolean).notNull().defaults(sql: "1")
+                t.add(column: "skipped", .boolean).notNull().defaults(sql: "0")
+                t.add(column: "repeated", .boolean).notNull().defaults(sql: "0")
+                t.add(column: "opened_externally", .boolean).notNull().defaults(sql: "0")
+                t.add(column: "service", .text)
+            }
+            try db.alter(table: practice) { t in t.add(column: "isolate", .text) }
+            // A queued insert that predates the fields carries their defaults, so the pushed row
+            // names every field, as one recorded now does.
+            try db.execute(
+                sql: """
+                    UPDATE outbox SET data = json_set(data, '$.timed', json('true'), '$.skipped', json('false'),
+                        '$.repeated', json('false'), '$.opened_externally', json('false'), '$.service', json('null'))
+                    WHERE table_name = ? AND data IS NOT NULL AND json_type(data, '$.timed') IS NULL
+                    """,
+                arguments: [plays])
+            try db.execute(
+                sql: """
+                    UPDATE outbox SET data = json_set(data, '$.isolate', json('null'))
+                    WHERE table_name = ? AND data IS NOT NULL AND json_type(data, '$.isolate') IS NULL
+                    """,
+                arguments: [practice])
+        }
         return migrator
     }()
 

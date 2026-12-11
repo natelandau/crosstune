@@ -21,16 +21,8 @@ public struct ListsScreen: View {
     @Environment(\.openList) private var openList
     @Namespace private var zoom
     @Environment(\.stackPath) private var stackPath
-    @Environment(PlayerModel.self) private var player: PlayerModel?
-    @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
-    @Environment(AccountSession.self) private var session: AccountSession?
-    @Environment(RecorderHost.self) private var recorders: RecorderHost?
-    @Environment(\.plan) private var plan
-    @State private var playable: LiveQuery<ListsPlayability.Snapshot?>?
-    /// Whether this device plays Apple Music in full, nil until read.
-    @State private var appleMusic: AppleMusicAccessState?
-    /// What each list would play now, by list id, rebuilt only when what decides it changes
-    /// rather than on each redraw, since it walks every entry of every list.
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
+    /// What each list would play now, by list id.
     @State private var reports: [String: PlaylistReport] = [:]
     /// The empty state, held while it draws out as the first list arrives.
     @State private var emptyPresence = ListRowPresence.hidden
@@ -42,7 +34,7 @@ public struct ListsScreen: View {
         List {
             ForEach(lists ?? []) { summary in
                 let report = reports[summary.id]
-                let isPlaying = listPlayback?.listID == summary.id
+                let isPlaying = playbackQueue?.listID == summary.id
                 HStack(spacing: spacing(4)) {
                     Button {
                         openList?(summary.id)
@@ -68,7 +60,9 @@ public struct ListsScreen: View {
                 }
                 .listItemRow()
                 .listRowActions(
-                    onPlay: report.map { report in { shuffled in start(summary, report: report, shuffled: shuffled) } },
+                    onPlay: report.map { report in
+                        { shuffled in playbackQueue?.startList(summary, report: report, shuffled: shuffled) }
+                    },
                     onEdit: { listSheets?.name(.rename(listID: summary.id, name: summary.name)) },
                     onDelete: { deleting = summary }
                 )
@@ -110,20 +104,8 @@ public struct ListsScreen: View {
         .task(id: store.map(ObjectIdentifier.init)) {
             guard let store else { return }
             self.lists = LiveQuery(store, initial: nil) { db in try ListSummary.fetchAll(db) }
-            let settingsRow = settingsID(clerkUserID: store.userID)
-            self.playable = LiveQuery(store, initial: nil) { db in
-                try ListsPlayability.Snapshot.fetch(db, settingsID: settingsRow)
-            }
         }
-        .task {
-            guard let access = player?.appleMusic?.access else { return }
-            appleMusic = await access.current()
-        }
-        .onChange(of: playabilityInputs, initial: true) { _, inputs in
-            reports = ListsPlayability.reports(
-                inputs.snapshot, canStart: inputs.canStart, fullTracks: inputs.fullTracks, online: inputs.online,
-                playing: inputs.playing)
-        }
+        .readsListPlayability(into: $reports)
     }
 
     private var emptyState: some View {
@@ -140,26 +122,5 @@ public struct ListsScreen: View {
                 .disabled(listSheets == nil)
                 .emptyStatePart(2)
         }
-    }
-
-    private struct PlayabilityInputs: Equatable {
-        var snapshot: ListsPlayability.Snapshot?
-        var canStart: Bool
-        var fullTracks: Bool?
-        var online: Bool
-        var playing: PlayingRecordings
-    }
-
-    private var playabilityInputs: PlayabilityInputs {
-        PlayabilityInputs(
-            snapshot: playable?.value ?? nil, canStart: listPlayback != nil && !(recorders?.isCapturing ?? false),
-            // Unread until the Apple Music access reads, where there is one to read.
-            fullTracks: player?.appleMusic?.access == nil ? false : appleMusic.map { $0 == .fullTracks },
-            online: session?.hasNetwork ?? true, playing: plan.playing)
-    }
-
-    private func start(_ summary: ListSummary, report: PlaylistReport, shuffled: Bool) {
-        guard let listPlayback else { return }
-        listPlayback.start(listID: summary.id, name: summary.name, report: report, shuffled: shuffled)
     }
 }

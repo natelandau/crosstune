@@ -80,6 +80,12 @@
   --attributes-gap: 8px;
 }
 
+/* The Now Playing panel's width beside the page on wide, as `w-now-playing-panel`. In
+   px, like the page. */
+@theme {
+  --container-now-playing-panel: 320px;
+}
+
 /* The sign-in form's width, as `max-w-auth`. Clerk's card reads the same variable. */
 @theme {
   --container-auth: 25rem;

@@ -1,0 +1,30 @@
+{
+  "description": "A pinned recording that cannot play now passes over to the first recording that can.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": "r1",
+    "play_link_id": null,
+    "play_first": "recordings",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": false
+      },
+      {
+        "id": "r2",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": []
+  },
+  "expected": {
+    "source": {
+      "kind": "recording",
+      "id": "r2"
+    }
+  }
+}

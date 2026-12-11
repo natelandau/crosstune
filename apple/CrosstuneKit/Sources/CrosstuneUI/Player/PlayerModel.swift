@@ -6,6 +6,7 @@ import CrosstuneRecording
 import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
+import OSLog
 import Observation
 
 /// What is loaded in the player, shared by every screen that can start playback. At most one
@@ -13,10 +14,11 @@ import Observation
 /// thing plays at a time: loading a recording takes a link's player away, and loading a link
 /// stops a recording.
 ///
-/// A loaded recording plays its row's trim, speed, pitch, and isolate setting, and follows each
-/// as it changes without reloading. Speed, pitch, and isolate changed here play at once and are
-/// written to the row once they settle, so a slider dragged through dozens of values writes one
-/// change.
+/// A loaded recording plays its row's trim. Only playback a recording page started plays its
+/// row's speed, pitch, isolate setting, and loops, following each as it changes without
+/// reloading; any other plays the recording as recorded. Speed, pitch, and isolate changed here
+/// play at once and are written to the row once they settle, so a slider dragged through dozens
+/// of values writes one change.
 @MainActor
 @Observable
 public final class PlayerModel {
@@ -31,10 +33,10 @@ public final class PlayerModel {
 
     /// The loaded item, or nil when nothing is loaded.
     public internal(set) var item: PlayerItem?
-    /// Whether the loaded link's player shows in full, as a link in its provider's embed does on
-    /// iPhone and iPad. One request shared by every window, which only the window that made it
-    /// answers; see ``showsExpanded(in:)``. A recording never shows in full: its page opens in
-    /// the window's navigation instead.
+    /// Whether the loaded item shows in the full player, as a link in its provider's embed does on
+    /// iPhone and iPad as it starts, and anything the bar's tap shows. One request shared by every
+    /// window, which only the window that made it answers; see ``showsExpanded(in:)``. A
+    /// recording a recording page plays never shows in full: its page is its player.
     public var isExpanded = false {
         didSet {
             guard oldValue && !isExpanded else { return }
@@ -60,6 +62,12 @@ public final class PlayerModel {
     @ObservationIgnored var pageLeaving: Task<Void, Never>?
     /// Where a recording page was last asked for, which its practice visit reports.
     @ObservationIgnored var pageSource = ActionSource.player
+    /// How the loaded item's play reports, which opening the full player or the Now Playing
+    /// panel reports too.
+    @ObservationIgnored private var loadedAttribution: PlayAttribution?
+    /// Whether the loaded recording plays with its saved settings, as a play on its page does, or
+    /// as recorded.
+    public internal(set) var settingsMode = PlaybackSettingsMode.asRecorded
     /// The loaded recording's loops, the selected one, and Repeat.
     public let loops: LoopPlayback
     /// The state of the loaded recording's audio; nil unless a recording is loaded.
@@ -82,8 +90,22 @@ public final class PlayerModel {
     @ObservationIgnored private var releasing: Task<Void, Never>?
     /// Plays a loaded recording's audio.
     public let audio: any AudioPlayback
+    static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "player")
     /// Plays Apple Music links in full; nil plays every link in its embed.
     public let appleMusic: AppleMusic?
+    /// The last Apple Music access read, as whether it plays full tracks; nil until the first.
+    /// Written only through ``noteFullTracks(_:)``.
+    private(set) var readsFullTracks: Bool?
+    /// Counts the access reads begun and the writes to ``readsFullTracks``, so only the read
+    /// begun last writes, and never over a played link's answer that came after its start.
+    @ObservationIgnored private var accessWrites = 0
+    /// Whether Apple Music songs play in full here, the network aside: the one value every row,
+    /// count, and list queue reads for Play first. False until ``readAppleMusicAccess(online:)``
+    /// first finishes, so a row never waits on the read, and where there is no Apple Music.
+    public var playsFullAppleMusicSongs: Bool { appleMusic != nil && readsFullTracks == true }
+    /// Whether ``playsFullAppleMusicSongs`` still waits on its first read. A count and a list's
+    /// Play wait while this is true, so a count never flashes a choice that changes.
+    public var awaitsAppleMusicAccess: Bool { appleMusic != nil && readsFullTracks == nil }
     /// How the loaded link plays; nil unless a link is loaded.
     public internal(set) var linkAudio: LinkAudio?
     /// Where a recording's audio comes from. The shell sets it once it has a store; until then
@@ -291,7 +313,8 @@ public final class PlayerModel {
         return ActivitySnapshot(
             loaded: loadedSubject, playing: playing,
             lengthMs: transport?.duration.map { Int64(($0 * 1000).rounded()) } ?? 0,
-            speedPercent: speedPercent, pitchCents: pitchCents, isolateDefault: effectiveIsolate.isDefault,
+            speedPercent: speedPercent, pitchCents: pitchCents,
+            isolate: effectiveIsolate.isDefault ? nil : effectiveIsolate.effect,
             trimming: item.map { held[$0.id] != nil } ?? false,
             loopID: loops.isRepeating ? loops.selectedID : nil, atEnd: atEnd)
     }
@@ -305,7 +328,9 @@ public final class PlayerModel {
         // An early end is the Split screen's stop on a cut, not the recording finishing.
         guard playbackEndMs == nil else { return }
         activity.trackEnded(end)
-        if queueHearsTrackEnds { queue?.playerTrackEnded(end) }
+        // An embed plays outside the device's player, so an end heard then is not the embed's,
+        // and a queue waits on an embed until next or previous.
+        if queueHearsTrackEnds, linkAudio != .embed { queue?.playerTrackEnded(end) }
     }
 
     /// The recording screen `screen` shows `recordingID`, whose row is `recording` when the
@@ -352,14 +377,17 @@ public final class PlayerModel {
     /// it, carrying on its play. A recording loaded here starts `at` seconds into its trim when
     /// given. `origin` is where the play is logged as asked for, and `source` where it is
     /// reported as started from. Refused, returning false, while a recording is being recorded,
-    /// and for a recording the plan holds back. A play from a recording page
-    /// passes the page, which then owns the playback.
+    /// and for a recording the plan holds back. A play from a recording page passes the page,
+    /// which then owns the playback and plays the recording's saved settings; any other plays it
+    /// as recorded.
     @discardableResult
     public func play(
         _ item: PlayerItem, at position: TimeInterval? = nil, origin: PlayOrigin = .dock,
         source: ActionSource = .player, page: UUID? = nil
     ) -> Bool {
-        load(item, at: position, origin: origin, playing: true, source: source, page: page)
+        load(
+            item, at: position, origin: origin, playing: true, source: source, page: page,
+            settings: page != nil ? .saved : .asRecorded)
     }
 
     /// Loads a recording paused at its start, in place of whatever was loaded, as the trim and
@@ -367,7 +395,10 @@ public final class PlayerModel {
     /// is.
     @discardableResult
     public func loadPaused(_ item: PlayerItem, source: ActionSource = .recording, page: UUID? = nil) -> Bool {
-        guard item.kind == .recording, load(item, at: nil, origin: .dock, playing: false, source: source, page: page)
+        guard item.kind == .recording,
+            load(
+                item, at: nil, origin: .dock, playing: false, source: source, page: page,
+                settings: page != nil ? .saved : .asRecorded)
         else {
             return false
         }
@@ -384,25 +415,35 @@ public final class PlayerModel {
 
     private func load(
         _ item: PlayerItem, at position: TimeInterval?, origin: PlayOrigin, playing: Bool, source: ActionSource,
-        page: UUID?
+        page: UUID?, settings mode: PlaybackSettingsMode
     ) -> Bool {
         guard !isCapturing(), planPlays(item) else { return false }
         loadedUnplayed = false
         owningPage = page
         let same = holds(item.kind, id: item.id)
+        let attribution = PlayAttribution(item, source: source, queue: .single, trigger: .chosen)
+        loadedAttribution = attribution
         activity.begin(
-            PlaySubject(kind: item.kind, id: item.id), origin: origin,
-            attribution: PlayAttribution(item, source: source, queue: .single, trigger: .chosen), keepsSame: same)
+            PlaySubject(kind: item.kind, id: item.id), origin: origin, attribution: attribution,
+            service: item.link?.provider, keepsSame: same, practices: mode == .saved)
         // A queued song sits in a guard queue that reports to the queue; resuming it after the
         // queue is let go would pause on a guard copy, so it loads again unguarded.
         let queued = queue != nil || audio.holdsSession
-        leaveAttachedQueue()
+        leaveAttachedQueue(.replaced)
         onPlayedOutsideQueue?()
         if same, !queued, !loadedGuarded, let music {
             music.play()
             return true
         }
+        // Practice taking over a recording played as recorded carries on in place.
+        if same, mode == .saved, settingsMode == .asRecorded, item.kind == .recording, recordingAudio == .loaded,
+            !audio.hasFailed
+        {
+            playSavedSettingsInPlace(item, at: position, playing: playing)
+            return true
+        }
         stopAudio()
+        settingsMode = mode
         loops.reset(forgettingRows: !same)
         self.item = item
         expandedWindow = nil
@@ -415,38 +456,122 @@ public final class PlayerModel {
         return true
     }
 
+    /// Reads the Apple Music access again into ``playsFullAppleMusicSongs``. Call at launch, when
+    /// the app becomes active, when the network changes, and after access is granted, since a
+    /// subscription or a grant can change while the app is away. Offline it reads nothing: a full
+    /// song needs the network, and the subscription lookup could wait on it without end. Online, a
+    /// lookup that outlasts ``decisionTimeout`` counts as no full tracks, so the list counts that
+    /// wait on the value never wait without end.
+    public func readAppleMusicAccess(online: Bool) async {
+        guard appleMusic != nil else { return }
+        guard online else {
+            noteFullTracks(false)
+            return
+        }
+        // Every read begun makes those still in flight stale, so the one begun last wins.
+        accessWrites += 1
+        let write = accessWrites
+        let timeout = decisionTimeout
+        let state = await firstAccessAnswer(within: timeout)
+        // A newer read, or a played link, has answered since this read began.
+        guard accessWrites == write, !Task.isCancelled else { return }
+        guard let state else {
+            Self.logger.notice(
+                "The Apple Music access read took longer than \(timeout, privacy: .public); full tracks count as off")
+            noteFullTracks(false)
+            return
+        }
+        noteFullTracks(state == .fullTracks)
+    }
+
+    /// The device's Apple Music access, or nil once `timeout` passes or the caller is cancelled
+    /// first. Returns at once then, without waiting for the lookup, which may never stop.
+    private func firstAccessAnswer(within timeout: Duration) async -> AppleMusicAccessState? {
+        let (answers, answer) = AsyncStream.makeStream(of: AppleMusicAccessState?.self)
+        let lookup = Task { answer.yield(await appleMusic?.access.current()) }
+        let deadline = Task {
+            try? await sleep(timeout)
+            answer.yield(nil)
+        }
+        defer {
+            lookup.cancel()
+            deadline.cancel()
+            answer.finish()
+        }
+        var iterator = answers.makeAsyncIterator()
+        // The stream ends, answering nil, when the caller is cancelled.
+        return await iterator.next() ?? nil
+    }
+
+    /// Records whether the Apple Music access last read plays full tracks. Every call counts as a
+    /// write, so an older read still in flight never overwrites it, but only a change re-renders
+    /// the rows and counts that read it.
+    func noteFullTracks(_ plays: Bool) {
+        accessWrites += 1
+        if readsFullTracks != plays { readsFullTracks = plays }
+    }
+
     /// Loads `item` for the queue and starts it, in place of whatever was loaded, even when it is
     /// the item already loaded: a queue's repeat and restart need the track loaded afresh, and a
     /// song's guard queue is spent once it reports an end. The player stays shown in full or not
-    /// as it was, since the queue's controls live there. A track that cannot play here, which
-    /// never falls back to an embed, closes the item and reaches
-    /// ``PlayerQueue/playerCouldNotPlay(wasPaused:)``. Refused, returning false, while a recording is being
-    /// recorded, and for a recording the plan holds back. With `autoplay` false,
-    /// the item loads paused at its start. Each load is a new play, logged as asked for
-    /// from `origin` and reported as a list's track that `trigger` started.
+    /// as it was, since the queue's controls live there. An Apple Music song plays through a
+    /// guard queue. A link that cannot play that way plays in its embed, and waits there for the
+    /// queue's next or previous, since an embed reports no end. A recording that cannot load
+    /// closes and reaches ``PlayerQueue/playerCouldNotPlay(wasPaused:)``. Refused,
+    /// returning false, while a recording is being recorded, and for a recording the plan holds
+    /// back. With `autoplay` false, the item loads paused at its start. Each load is a new play,
+    /// logged as asked for from `origin`, following the play under way as `transition` says, and
+    /// reported as a list's track that `trigger` started.
     @discardableResult
     public func playQueued(
         _ item: PlayerItem, nowPlaying: NowPlaying, autoplay: Bool = true, origin: PlayOrigin = .dock,
-        trigger: PlaybackTrigger
+        trigger: PlaybackTrigger, following transition: PlayTransition = PlayTransition()
     ) -> Bool {
-        loadQueued(item, nowPlaying: nowPlaying, autoplay: autoplay, origin: origin, trigger: trigger, keepsPlay: false)
+        loadQueued(
+            item, nowPlaying: nowPlaying, autoplay: autoplay, origin: origin, trigger: trigger, keepsPlay: false,
+            following: transition)
     }
 
-    /// ``playQueued(_:nowPlaying:autoplay:origin:trigger:)``, carrying on the open play when
-    /// `keepsPlay` and it is of `item`.
+    /// Hands the loaded recording to recording page `page` as practice on it starts: a queue
+    /// playing it ends, and it plays on from where it is with its saved settings, starting when
+    /// `starts` and otherwise playing or paused as it was. Does nothing unless the loaded
+    /// recording `recordingID` plays as recorded.
+    func startPractice(_ recordingID: String, onPage page: UUID, starts: Bool) {
+        guard settingsMode == .asRecorded, holds(.recording, id: recordingID), let item else { return }
+        let playing = starts || transport?.isPlaying == true || (recordingAudio == .fetching && !loadsPaused)
+        // A recording practice takes over in place plays on, so its session must stay active.
+        leaveAttachedQueue(.closed, keepingSession: recordingAudio == .loaded && !audio.hasFailed)
+        _ = load(item, at: nil, origin: .dock, playing: playing, source: .recording, page: page, settings: .saved)
+    }
+
+    /// Plays the loaded `item` on with its saved settings, with no reload, so the hand-off to
+    /// practice has no gap and a trim or split screen's hold stays.
+    private func playSavedSettingsInPlace(_ item: PlayerItem, at position: TimeInterval?, playing: Bool) {
+        self.item = item
+        settingsMode = .saved
+        audio.retitle(nowPlaying(for: item))
+        for setting in PlaybackSetting.allCases { apply(setting) }
+        if let position { audio.seek(to: position) }
+        if playing, !audio.isPlaying { audio.play() }
+    }
+
+    /// ``playQueued(_:nowPlaying:autoplay:origin:trigger:following:)``, carrying on the
+    /// open play when `keepsPlay` and it is of `item`.
     func loadQueued(
         _ item: PlayerItem, nowPlaying: NowPlaying, autoplay: Bool, origin: PlayOrigin, trigger: PlaybackTrigger,
-        keepsPlay: Bool
+        keepsPlay: Bool, following transition: PlayTransition = PlayTransition()
     ) -> Bool {
         guard !isCapturing(), planPlays(item) else { return false }
         loadedUnplayed = false
         owningPage = nil
         let same = holds(item.kind, id: item.id)
+        let attribution = PlayAttribution(queued: item, from: origin, trigger: trigger)
+        loadedAttribution = attribution
         activity.begin(
-            PlaySubject(kind: item.kind, id: item.id), origin: origin,
-            attribution: PlayAttribution(item, source: .list, queue: .playlist, trigger: trigger),
-            keepsSame: keepsPlay)
+            PlaySubject(kind: item.kind, id: item.id), origin: origin, attribution: attribution,
+            service: item.link?.provider, keepsSame: keepsPlay, practices: false, following: transition)
         stopAudio()
+        settingsMode = .asRecorded
         loops.reset(forgettingRows: !same)
         self.item = item
         queuedNowPlaying = nowPlaying
@@ -486,19 +611,23 @@ public final class PlayerModel {
         }
     }
 
-    private func detachQueue() {
+    /// Lets go of the queue and of the audio session it held, unless `keepingSession` for audio
+    /// that plays on.
+    private func detachQueue(keepingSession: Bool = false) {
         queue = nil
         queuedNowPlaying = nil
         queueHearsTrackEnds = false
         audio.skipsByInterval = true
         audio.holdsSession = false
-        audio.releaseSession()
+        if !keepingSession { audio.releaseSession() }
     }
 
-    private func leaveAttachedQueue() {
+    /// Lets go of the queue driving the player, which ends for `reason`. The audio session stays
+    /// active when `keepingSession`.
+    private func leaveAttachedQueue(_ reason: QueueEnd, keepingSession: Bool = false) {
         guard queue != nil || audio.holdsSession else { return }
-        queue?.playerLeftQueue()
-        detachQueue()
+        queue?.playerLeftQueue(reason)
+        detachQueue(keepingSession: keepingSession)
     }
 
     /// The expand control on the dock and the player bar: opens the loaded recording's page on
@@ -512,6 +641,34 @@ public final class PlayerModel {
         }
     }
 
+    /// The phone bar's tap: shows the loaded item in the full player in `window`. Playback a
+    /// recording page started opens that page through `recordingPage` instead, since only the
+    /// page shows its saved settings. Playback is left as it is.
+    func showPlayer(in window: UUID?, recordingPage: RecordingPageOpener?) {
+        guard let item else { return }
+        if playsFromRecordingPage {
+            recordingPage?(item.id, tab: .listen, source: .player)
+            return
+        }
+        expandedWindow = window
+        isExpanded = true
+        reportOpened(.sheet)
+    }
+
+    /// Reports the full player or the Now Playing panel opening, as `presentation` says, over
+    /// what plays and where it was played from. Nothing is reported while nothing is loaded.
+    func reportOpened(_ presentation: PlayerPresentation) {
+        guard let attribution = loadedAttribution else { return }
+        analytics.send(
+            .playerOpened(presentation: presentation, queue: attribution.queue, source: attribution.source))
+    }
+
+    /// Whether the recording page started what plays, so the bar's tap opens that page: only the
+    /// page shows the saved settings the recording plays with.
+    var playsFromRecordingPage: Bool {
+        item?.kind == .recording && settingsMode == .saved
+    }
+
     /// Whether `window` shows the player in full: only the window that asked for it, so every
     /// other window sharing this player carries on as it was.
     public func showsExpanded(in window: UUID?) -> Bool {
@@ -520,19 +677,22 @@ public final class PlayerModel {
         return expandedWindow == window
     }
 
-    /// Unloads the item, which stops it and takes the player off screen.
-    public func close() {
+    /// Unloads the item, which stops it and takes the player off screen. A queue driving the
+    /// player ends for `reason`: closed, unless another play or a recording takes its place.
+    public func close(endingQueue reason: QueueEnd = .closed) {
         diagnostics.note(.playerClosed)
         unloadItem()
-        leaveAttachedQueue()
+        leaveAttachedQueue(reason)
     }
 
     func unloadItem(keepsExpansion: Bool = false) {
         activity.itemGone()
         queuedNowPlaying = nil
         stopAudio()
+        settingsMode = .asRecorded
         loops.reset(forgettingRows: true)
         item = nil
+        loadedAttribution = nil
         owningPage = nil
         loadedUnplayed = false
         if !keepsExpansion { isExpanded = false }
@@ -657,7 +817,10 @@ public final class PlayerModel {
     func stopAudio() {
         flushSettings()
         if let id = item?.recording?.id {
-            settingsLeft = (id, PlayedSettings(speedPercent: speedPercent, pitchCents: pitchCents, isolate: isolate))
+            // A recording played as recorded played none of its settings.
+            settingsLeft =
+                settingsMode == .saved
+                ? (id, PlayedSettings(speedPercent: speedPercent, pitchCents: pitchCents, isolate: isolate)) : nil
         }
         fetch?.cancel()
         fetch = nil

@@ -39,6 +39,7 @@ import {
 } from './trimModel'
 import { useEditorSave } from './useEditorSave'
 import { useZoomGestures } from './useZoomGestures'
+import { useStartPractice } from './practiceStart'
 
 const PREVIEW_MS = 3000
 /**
@@ -120,6 +121,7 @@ export function useTrimEditor({
   isTop,
   frames,
 }: TrimEditorOptions): TrimEditor {
+  const startPractice = useStartPractice()
   const { recording, file } = view
   const db = useDb()
   const analytics = useAnalytics()
@@ -193,6 +195,7 @@ export function useTrimEditor({
   const seek = (ms: number) => engine.seek(ms - low)
   const showInDetail = (edge: TrimHandle) => dispatch({ type: 'focus', handle: edge })
   const playFrom = (ms: number) => {
+    startPractice()
     engine.seek(ms - low)
     stopAtEnd.current = true
     engine.play()

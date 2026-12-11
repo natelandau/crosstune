@@ -1,0 +1,34 @@
+{
+  "description": "Previous on the first item restarts it however little has played, and never wraps.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "list",
+    "steps": [
+      {
+        "op": "start"
+      },
+      {
+        "op": "previous",
+        "elapsedMs": 0
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false,
+        "restart": true
+      }
+    ]
+  }
+}

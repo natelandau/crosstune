@@ -65,13 +65,13 @@ struct CatalogFilterRow: View {
         /// The filter's storage key, or `archived`.
         let id: String
         let label: String
-        var author = RowTextAuthor.app
+        var author = ChipTextAuthor.app
         let remove: @Sendable (inout CatalogFilters) -> Void
     }
 
     /// Who words a facet's token. A tuning counts as the app's: most are its suggestions, and with
     /// the instrument's name one needs more lines than a person's text gets.
-    nonisolated private static func author(of facet: CatalogFacet) -> RowTextAuthor {
+    nonisolated private static func author(of facet: CatalogFacet) -> ChipTextAuthor {
         switch facet {
         case .composer, .learnedFrom, .genre, .tuneType: .person
         case .key, .mode, .tuning, .timeSignature: .app

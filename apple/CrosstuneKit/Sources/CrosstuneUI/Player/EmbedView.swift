@@ -275,6 +275,28 @@ struct EmbedView {
     }
 }
 
+/// An embed at the size its provider lays it out: 16:9 for a video, otherwise the embed's own
+/// height, with rounded corners.
+struct SizedEmbedView: View {
+    let stage: EmbedStage
+    let embed: Embed
+    var prominence: EmbedStage.Prominence = .shown
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        Group {
+            if embed.height == .video {
+                EmbedView(stage: stage, embed: embed, prominence: prominence)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+            } else {
+                EmbedView(stage: stage, embed: embed, prominence: prominence)
+                    .frame(height: CGFloat(embed.points))
+            }
+        }
+        .clipShape(.rect(cornerRadius: cornerRadius))
+    }
+}
+
 #if os(iOS)
     extension EmbedView: UIViewRepresentable {
         func makeUIView(context: Context) -> UIView {

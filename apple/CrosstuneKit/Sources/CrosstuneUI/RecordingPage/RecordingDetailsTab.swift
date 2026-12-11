@@ -1,8 +1,7 @@
 import CrosstuneDesign
 import SwiftUI
 
-/// The Details tab: the recording's attributes, with the list controls while the page's recording
-/// is the loaded one.
+/// The Details tab: the recording's attributes.
 struct RecordingDetailsTab<Attributes: View>: View {
     let practice: PracticeModel?
     let player: PlayerModel
@@ -14,10 +13,6 @@ struct RecordingDetailsTab<Attributes: View>: View {
         let isCurrent = practice?.isCurrent == true
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // The page replaces the dock and player bar while it plays, so a list's controls live here.
-                if RecordingPageArrangement.showsListControls(isCurrent: isCurrent) {
-                    PlaylistControlsRow()
-                }
                 if let message = (isCurrent ? player.failure : nil) ?? notice ?? practice?.failure {
                     PlayerFailureText(message)
                 }

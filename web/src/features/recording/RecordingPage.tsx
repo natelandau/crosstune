@@ -46,11 +46,14 @@ import {
   type PracticeBlock,
 } from '../practice/practiceAvailability'
 import { usePracticeHolds } from '../practice/practiceHolds'
+import { PracticeStartContext } from '../practice/practiceStart'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
 import type { PlaybackEngine } from '../player/playbackEngine'
 import { useShowsRecordingPage } from '../player/pagePlayback'
+import { usePlaybackQueue } from '../player/usePlaybackQueue'
+import { useQueuePlaysRecording } from '../player/useQueuePlaysRecording'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
-import { isPlaying, usePlayer } from '../player/usePlayer'
+import { isPracticing, usePlayer } from '../player/usePlayer'
 import { useRecordingEngine } from '../practice/useRecordingEngine'
 import { PracticeView, type SavedFocus } from '../practice/PracticeView'
 import { SplitPanel } from '../practice/SplitPanel'
@@ -101,6 +104,15 @@ export function RecordingPage({
   const [opening] = useState(() => entryOf(location.state))
   const source: Source = opening.source ?? (parent === RECORDINGS.root ? 'recordings' : 'tune')
   useShowsRecordingPage(recordingId)
+  // Opening the page of the recording a queue already plays ends the queue and stops the
+  // playback, as if the person had browsed here with nothing playing. A queue that reaches the
+  // recording while its page shows keeps playing it.
+  const { end: endQueue } = usePlaybackQueue()
+  const queuePlays = useQueuePlaysRecording(recordingId)
+  const queuePlaysRef = useLatest(queuePlays)
+  useEffect(() => {
+    if (queuePlaysRef.current) endQueue('closed')
+  }, [recordingId, queuePlaysRef, endQueue])
   const state = useRecordingPageView(recordingId)
   const { view, shows } = state
   const plays = !useRecordingHeldBack()(recordingId)
@@ -154,10 +166,11 @@ export function RecordingPage({
   }, [measured, view])
 
   const holds = usePracticeHolds()
-  // Practice of a recording the player has not loaded hears nothing, so what plays meanwhile
-  // stays the dock's own play.
-  const inPlayer = isPlaying(usePlayer(), { kind: 'recording', id: recordingId })
-  usePracticeLog(practiceShown && inPlayer ? recordingId : null, holds)
+  // Practice of a recording the player has not loaded hears nothing, and a list or row play
+  // heard as recorded is only a look, so what plays meanwhile stays the dock's own play.
+  const player = usePlayer()
+  const practicing = isPracticing(player, recordingId)
+  usePracticeLog(practiceShown && practicing ? recordingId : null, holds)
   // One engine for Details, practice, and the editors, so a scrub or loop in one holds in the next.
   const recordingEngine = useRecordingEngine(view)
   // A recording practiced with the device propped up with the hands on the violin, must not dim.
@@ -225,111 +238,114 @@ export function RecordingPage({
   const bodyClass = fills ? 'flex min-h-0 flex-1 flex-col' : ''
 
   return (
-    <div
-      ref={root}
-      className={fills ? 'flex flex-col' : undefined}
-      style={fills ? (editing ? { height: fillHeight } : { minHeight: fillHeight }) : undefined}
-    >
-      {!measured ? null : editing && view ? (
-        <Editor state={state} view={view} engine={recordingEngine.engine} />
-      ) : (
-        <>
-          <PageHeader
-            title={state.title}
-            subtitle={state.subtitle}
-            parent={parent}
-            parentLabel={parentLabel}
-            more={
-              <Menu
-                label={MORE_ACTIONS}
-                trigger={
-                  <IconButton
-                    ref={moreRef}
-                    icon={Ellipsis}
-                    label={MORE_ACTIONS}
-                    isDisabled={!view}
-                  />
-                }
-                items={view ? menuEntries(actions.pageMenuFor(view)) : []}
-              />
-            }
-          />
-          <RecordingPlanGate
-            view={view}
-            plays={plays}
-            error={error}
-            // A page's Plan offers only its own recording's export.
-            onAction={() => {
-              if (view) recordingExport.downloadOne(view)
-            }}
-            className={bodyClass}
-          >
-            {(bodyError) =>
-              view && (
-                <>
-                  {wide ? (
-                    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(var(--container-attributes),100%_-_var(--container-page)_-_var(--attributes-gap),var(--container-attributes-max))] gap-x-(--attributes-gap)">
-                      <PracticeSlot host={practiceHost} />
-                      <RecordingAttributes
-                        ref={attributes}
+    <PracticeStartContext.Provider value={recordingEngine.startPractice}>
+      <div
+        ref={root}
+        className={fills ? 'flex flex-col' : undefined}
+        style={fills ? (editing ? { height: fillHeight } : { minHeight: fillHeight }) : undefined}
+      >
+        {!measured ? null : editing && view ? (
+          <Editor state={state} view={view} engine={recordingEngine.engine} />
+        ) : (
+          <>
+            <PageHeader
+              title={state.title}
+              subtitle={state.subtitle}
+              parent={parent}
+              parentLabel={parentLabel}
+              more={
+                <Menu
+                  label={MORE_ACTIONS}
+                  trigger={
+                    <IconButton
+                      ref={moreRef}
+                      icon={Ellipsis}
+                      label={MORE_ACTIONS}
+                      isDisabled={!view}
+                    />
+                  }
+                  items={view ? menuEntries(actions.pageMenuFor(view)) : []}
+                />
+              }
+            />
+            <RecordingPlanGate
+              view={view}
+              plays={plays}
+              error={error}
+              // A page's Plan offers only its own recording's export.
+              onAction={() => {
+                if (view) recordingExport.downloadOne(view)
+              }}
+              className={bodyClass}
+            >
+              {(bodyError) =>
+                view && (
+                  <>
+                    {wide ? (
+                      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(var(--container-attributes),100%_-_var(--container-page)_-_var(--attributes-gap),var(--container-attributes-max))] gap-x-(--attributes-gap)">
+                        <PracticeSlot host={practiceHost} />
+                        <RecordingAttributes
+                          ref={attributes}
+                          view={view}
+                          location={state.location}
+                          layout="column"
+                        />
+                      </div>
+                    ) : (
+                      <Tabs
+                        label={state.title}
+                        tabs={[
+                          { id: 'practice', label: LISTEN, icon: Play },
+                          { id: 'details', label: DETAILS, icon: Info },
+                        ]}
+                        selected={tab}
+                        onChange={chooseTab}
+                        container="page"
+                        className={bodyClass}
+                        panelClassName={(id) =>
+                          id === 'details'
+                            ? 'flex flex-col gap-6 px-4 pb-12'
+                            : 'flex min-h-0 flex-1 flex-col'
+                        }
+                      >
+                        {(id) =>
+                          id === 'details' ? (
+                            <>
+                              <ErrorLine error={bodyError} place="inline" />
+                              <RecordingAttributes
+                                view={view}
+                                location={state.location}
+                                layout="card"
+                              />
+                            </>
+                          ) : (
+                            <PracticeSlot host={practiceHost} />
+                          )
+                        }
+                      </Tabs>
+                    )}
+                    {createPortal(
+                      <PracticeArea
+                        state={state}
                         view={view}
-                        location={state.location}
-                        layout="column"
-                      />
-                    </div>
-                  ) : (
-                    <Tabs
-                      label={state.title}
-                      tabs={[
-                        { id: 'practice', label: LISTEN, icon: Play },
-                        { id: 'details', label: DETAILS, icon: Info },
-                      ]}
-                      selected={tab}
-                      onChange={chooseTab}
-                      container="page"
-                      className={bodyClass}
-                      panelClassName={(id) =>
-                        id === 'details'
-                          ? 'flex flex-col gap-6 px-4 pb-12'
-                          : 'flex min-h-0 flex-1 flex-col'
-                      }
-                    >
-                      {(id) =>
-                        id === 'details' ? (
-                          <>
-                            <ErrorLine error={bodyError} place="inline" />
-                            <RecordingAttributes
-                              view={view}
-                              location={state.location}
-                              layout="card"
-                            />
-                          </>
-                        ) : (
-                          <PracticeSlot host={practiceHost} />
-                        )
-                      }
-                    </Tabs>
-                  )}
-                  {createPortal(
-                    <PracticeArea
-                      state={state}
-                      view={view}
-                      error={bodyError}
-                      engine={recordingEngine}
-                      blocked={blocked}
-                      keyScope={keyScope}
-                      shownRef={practiceShownRef}
-                    />,
-                    practiceHost,
-                  )}
-                </>
-              )
-            }
-          </RecordingPlanGate>
-        </>
-      )}
-      <RecordingExportSheet {...recordingExport.sheet} />
-    </div>
+                        error={bodyError}
+                        engine={recordingEngine}
+                        blocked={blocked}
+                        keyScope={keyScope}
+                        shownRef={practiceShownRef}
+                        queuePlays={queuePlays}
+                      />,
+                      practiceHost,
+                    )}
+                  </>
+                )
+              }
+            </RecordingPlanGate>
+          </>
+        )}
+        <RecordingExportSheet {...recordingExport.sheet} />
+      </div>
+    </PracticeStartContext.Provider>
   )
 }
 
@@ -395,6 +411,7 @@ function PracticeArea({
   blocked,
   keyScope,
   shownRef,
+  queuePlays,
 }: {
   state: RecordingPageView
   view: RecordingView
@@ -405,6 +422,8 @@ function PracticeArea({
   shownRef: RefObject<boolean>
   /** Why practice cannot play the recording yet. */
   blocked: PracticeBlock | undefined
+  /** Whether a running queue plays the recording now. */
+  queuePlays: boolean
 }) {
   // Escape steps out of what practice holds, such as a rename or the selected loop.
   const escapeRef = useRef<(() => boolean) | null>(null)
@@ -435,6 +454,7 @@ function PracticeArea({
         savedFocus={NO_SAVED_FOCUS}
         isTop={isTop}
         keyScope={keyScope}
+        queuePlays={queuePlays}
         onError={state.setError}
       />
     </div>

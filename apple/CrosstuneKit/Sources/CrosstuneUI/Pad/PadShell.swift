@@ -6,8 +6,8 @@ import CrosstuneDesign
 
     /// The regular-width iPad frame: a tab view that is a sidebar in wide windows and a top bar
     /// in narrow ones, each tab a split of its content and the tune, recording page, or settings
-    /// page it opens, Record in the bar's prominent slot, and the player in a bottom bar at the
-    /// window's lower edge.
+    /// page it opens, Record in the bar's prominent slot, the player in a bottom bar at the
+    /// window's lower edge, and the Now Playing panel at its trailing edge where it fits.
     struct PadShell: View {
         private let player: PlayerModel
         private let stage: EmbedStage
@@ -77,6 +77,12 @@ import CrosstuneDesign
         }
 
         var body: some View {
+            PadNowPlayingColumn(player: player, stage: stage, tabWidth: tabWidth) {
+                tabs
+            }
+        }
+
+        private var tabs: some View {
             TabView(selection: selection) {
                 Tab(
                     Destination.catalog.title, systemImage: Destination.catalog.systemImage,
@@ -222,6 +228,7 @@ import CrosstuneDesign
                 .environment(\.detailTune, destination == .settings ? nil : tabTunes[destination])
                 .environment(\.detailRecording, destination == .settings ? nil : tabRecordings[destination])
                 .environment(\.scrollAnchor, scrollAnchors[destination])
+                .modifier(PadTabWidthReader(width: tabWidth))
                 .background {
                     TabBarPlacementReader { inSidebar = $0 }
                 }
@@ -301,7 +308,7 @@ import CrosstuneDesign
         let onRecord: @MainActor () -> Void
 
         @Environment(\.selecting) private var selecting
-        @Environment(ListPlayback.self) private var playback: ListPlayback?
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(\.playerWindow) private var window
 
         var body: some View {
@@ -328,7 +335,7 @@ import CrosstuneDesign
     private struct PadBottomBarClearance: ViewModifier {
         let player: PlayerModel
 
-        @Environment(ListPlayback.self) private var playback: ListPlayback?
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(\.playerWindow) private var window
 
         func body(content: Content) -> some View {
@@ -343,6 +350,76 @@ import CrosstuneDesign
     @MainActor @Observable
     private final class PadTabWidth {
         var value: CGFloat = 0
+        /// Whether the Now Playing panel fits in the width beside the sidebar, the panel's
+        /// included. The same with the panel shown or not, so showing it never hides it again.
+        /// Kept apart from `value`, so a resize redraws the panel only when the fit changes.
+        var panelFits = false
+    }
+
+    extension EnvironmentValues {
+        /// The width the Now Playing panel takes beside the tabs, 0 while it does not show.
+        @Entry fileprivate var padPanelWidth: CGFloat = 0
+    }
+
+    /// Measures a tab's width, and the room beside the sidebar with the panel's width added back.
+    /// The panel's width is read with the layout it was measured in, so the room never takes a
+    /// stale width.
+    private struct PadTabWidthReader: ViewModifier {
+        let width: PadTabWidth
+
+        @Environment(\.padPanelWidth) private var panelWidth
+
+        func body(content: Content) -> some View {
+            let panelWidth = panelWidth
+            content
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { width.value = $0 }
+                .onGeometryChange(for: Bool.self) {
+                    PadStyle.nowPlayingPanelFits(room: $0.size.width + panelWidth)
+                } action: {
+                    width.panelFits = $0
+                }
+        }
+    }
+
+    /// The tabs beside the Now Playing panel, which shows where it fits and the person left it
+    /// open, at the window's full height, so it stays as the tabs change. Where it fits, the
+    /// player's bar opens and closes it; elsewhere the bar opens the full player.
+    private struct PadNowPlayingColumn<Content: View>: View {
+        let player: PlayerModel
+        let stage: EmbedStage
+        let tabWidth: PadTabWidth
+        @ViewBuilder let content: Content
+
+        @AppStorage(NowPlayingPanel.storageKey) private var isOpen = false
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
+        @Environment(\.playerWindow) private var window
+
+        var body: some View {
+            let fits = tabWidth.panelFits
+            let shown = fits && NowPlayingPanel.isShown(isOpen: isOpen, player, playback, in: window)
+            let isOpen = $isOpen
+            let panel =
+                fits
+                ? NowPlayingPanelToggle(isOpen: isOpen.wrappedValue, player: player) { isOpen.wrappedValue = $0 }
+                : nil
+            HStack(spacing: 0) {
+                content
+                    .environment(\.nowPlayingPanel, panel)
+                    .environment(\.padPanelWidth, shown ? PadStyle.nowPlayingPanelWidth : 0)
+                if shown {
+                    NowPlayingPanel(player: player, stage: stage) { isOpen.wrappedValue = false }
+                        .frame(width: PadStyle.nowPlayingPanelWidth)
+                        .overlay(alignment: .leading) {
+                            Divider().ignoresSafeArea()
+                        }
+                        .phoneTransition(.move(edge: .trailing))
+                }
+            }
+            .phoneAnimation(.snappy, value: shown)
+            .onChange(of: fits && player.showsExpanded(in: window), initial: true) {
+                NowPlayingPanel.answerFullPlayerRequest(player, panel: panel, in: window)
+            }
+        }
     }
 
     /// The content column at its share of the tab's width beside the detail column.
@@ -359,7 +436,6 @@ import CrosstuneDesign
                 detail
                     .frame(maxWidth: .infinity)
             }
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width.value = $0 }
         }
     }
 

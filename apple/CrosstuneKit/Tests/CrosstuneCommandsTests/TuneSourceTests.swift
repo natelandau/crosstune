@@ -7,7 +7,6 @@ import Testing
 
 private let tune = "tune-1"
 private let song = "https://music.apple.com/us/song/x/1"
-private let album = "https://music.apple.com/us/album/x/2"
 
 private func rec(_ id: String, tuneID: String? = tune, deleted: Bool = false) -> Recording {
     Recording(
@@ -29,20 +28,21 @@ private func userTune(recording: String? = nil, link: String? = nil) -> UserTune
 
 private func row(
     _ pin: UserTune = userTune(), recordings: [Recording] = [], links: [RecordingLink] = [],
-    playFirst: String = UserSettings.playFirstRecordings, playing: PlayingRecordings = .unknown
+    playFirst: String = UserSettings.playFirstRecordings, fullSongs: Set<String> = [],
+    playing: PlayingRecordings = .unknown
 ) -> TuneSource? {
     rowSource(
-        userTune: pin, recordings: recordings, links: links, playFirst: playFirst, playing: playing)
+        userTune: pin, recordings: recordings, links: links, fullSongs: fullSongs, playFirst: playFirst,
+        playing: playing)
 }
 
 private func choice(
     _ pin: UserTune = userTune(), recordings: [Recording] = [], playable: Set<String>? = nil,
-    links: [RecordingLink] = [], playFirst: String = UserSettings.playFirstRecordings, fullTracks: Bool = true,
-    online: Bool = true, playing: PlayingRecordings = .unknown
+    playing: PlayingRecordings = .unknown
 ) -> TuneSource? {
     playlistSource(
-        userTune: pin, recordings: recordings, playable: playable ?? Set(recordings.map(\.id)), links: links,
-        playFirst: playFirst, fullTracks: fullTracks, online: online, playing: playing)
+        userTune: pin, recordings: recordings, playable: playable ?? Set(recordings.map(\.id)), links: [],
+        playableLinks: [], fullSongs: [], playFirst: UserSettings.playFirstRecordings, playing: playing)
 }
 
 struct RowSourceTests {
@@ -102,11 +102,11 @@ struct RowSourceTests {
         #expect(row(recordings: [r1, rec("r2")], links: [link("l1", "apple_music")]) == .recording(r1))
     }
 
-    @Test func picksTheFirstAppleMusicLinkWhenPlayFirstIsAppleMusic() {
+    @Test func picksTheFirstAppleMusicFullSongWhenPlayFirstIsAppleMusic() {
         let l2 = link("l2", "apple_music")
         let result = row(
             recordings: [rec("r1")], links: [link("l1", "youtube"), l2, link("l3", "apple_music")],
-            playFirst: UserSettings.playFirstAppleMusic)
+            playFirst: UserSettings.playFirstAppleMusic, fullSongs: ["l2", "l3"])
         #expect(result == .link(l2))
     }
 
@@ -155,6 +155,8 @@ struct RowSourceTests {
     }
 }
 
+/// The order a list chooses in, and which sources can play now, are the shared cases in
+/// fixtures/list-source. These cover how the plan's limit joins them.
 struct PlaylistSourceTests {
     @Test func aPinToARecordingPastTheLimitPassesOverToOneThatPlays() {
         let r1 = rec("r1")
@@ -164,120 +166,7 @@ struct PlaylistSourceTests {
         #expect(row(userTune(recording: "r2"), recordings: [r2, r1], playing: playing) == .recording(r1))
     }
 
-    @Test func aRecordingPlaysOffline() {
-        let r1 = rec("r1")
-        #expect(choice(recordings: [r1], fullTracks: false, online: false) == .recording(r1))
-    }
-
-    @Test func anAlbumLinkIsNotPlaylistCapable() {
-        let album = link("l1", "apple_music", url: album)
-        #expect(choice(links: [album]) == nil)
-    }
-
-    @Test func anAppleMusicSongPlaysWhenSubscribedAndOnline() {
-        let l1 = link("l1", "apple_music")
-        #expect(choice(links: [l1]) == .link(l1))
-    }
-
-    @Test func aPinnedSpotifyLinkPassesOverToARecording() {
-        let r1 = rec("r1")
-        let result = choice(userTune(link: "l2"), recordings: [r1], links: [link("l2", "spotify")])
-        #expect(result == .recording(r1))
-    }
-
-    @Test func aPinnedSongWithoutFullTracksPassesOverToARecording() {
-        let r1 = rec("r1")
-        let result = choice(
-            userTune(link: "l1"), recordings: [r1], links: [link("l1", "apple_music")], fullTracks: false)
-        #expect(result == .recording(r1))
-    }
-
-    @Test func aPinnedAppleMusicAlbumPassesOverToASong() {
-        let song = link("l2", "apple_music")
-        let result = choice(userTune(link: "l1"), links: [link("l1", "apple_music", url: album), song])
-        #expect(result == .link(song))
-    }
-
-    @Test func aPinnedRecordingWinsOverPlayFirst() {
-        let r2 = rec("r2")
-        let result = choice(
-            userTune(recording: "r2"), recordings: [rec("r1"), r2], links: [link("l1", "apple_music")],
-            playFirst: UserSettings.playFirstAppleMusic)
-        #expect(result == .recording(r2))
-    }
-
-    @Test func playFirstAppleMusicPrefersTheSongOverARecording() {
-        let l1 = link("l1", "apple_music")
-        #expect(
-            choice(recordings: [rec("r1")], links: [l1], playFirst: UserSettings.playFirstAppleMusic)
-                == .link(l1))
-    }
-
-    @Test func playFirstAppleMusicFallsBackToARecordingOffline() {
-        let r1 = rec("r1")
-        let result = choice(
-            recordings: [r1], links: [link("l1", "apple_music")], playFirst: UserSettings.playFirstAppleMusic,
-            online: false)
-        #expect(result == .recording(r1))
-    }
-
-    @Test func skipsWhenThereIsNoRecordingOrLink() {
-        #expect(choice() == nil)
-        #expect(
-            choice(recordings: [rec("r1", deleted: true)], links: [link("l1", "youtube", deleted: true)])
-                == nil)
-    }
-
-    @Test func skipsWhenOnlyOtherLinksExist() {
-        #expect(choice(links: [link("l1", "youtube"), link("l2", "spotify")]) == nil)
-    }
-
-    @Test func skipsASongWithoutASubscription() {
-        let links = [link("l1", "apple_music")]
-        #expect(choice(links: links, fullTracks: false, online: false) == nil)
-        #expect(choice(links: links, fullTracks: false) == nil)
-    }
-
-    @Test func skipsASongWhileOffline() {
-        #expect(choice(links: [link("l1", "apple_music")], online: false) == nil)
-    }
-
-    @Test func aPinnedRecordingWithNoAudioHerePassesOverToASong() {
-        let song = link("l1", "apple_music")
-        let result = choice(userTune(recording: "r1"), recordings: [rec("r1")], playable: [], links: [song])
-        #expect(result == .link(song))
-    }
-
-    @Test func skipsRecordingsWithNoAudioHereWhenTheyAreTheOnlySource() {
-        #expect(choice(recordings: [rec("r1")], playable: []) == nil)
-    }
-
-    @Test func skipsRecordingsWithNoAudioHereBesideALinkThatCannotPlay() {
-        let result = choice(recordings: [rec("r1")], playable: [], links: [link("l1", "spotify")])
-        #expect(result == nil)
-    }
-
-    @Test func aSongThatCannotPlayBesideRecordingsWithNoAudioHereSkips() {
-        let links = [link("l1", "apple_music")]
-        #expect(
-            choice(recordings: [rec("r1")], playable: [], links: links, fullTracks: false) == nil)
-        #expect(choice(recordings: [rec("r1")], playable: [], links: links, online: false) == nil)
-    }
-
-    @Test func aPinnedRecordingFallsBackToASongWhileRecordingsCannotPlay() {
-        let song = link("l1", "apple_music")
-        let result = choice(userTune(recording: "r1"), recordings: [rec("r1")], links: [song], playing: .none)
-        #expect(result == .link(song))
-    }
-
-    @Test func skipsATuneWithOnlyRecordingsWhileRecordingsCannotPlay() {
+    @Test func skipsARecordingThePlanDoesNotPlayEvenWithAudioHere() {
         #expect(choice(recordings: [rec("r1")], playing: .none) == nil)
-        #expect(
-            choice(recordings: [rec("r1")], links: [link("l1", "spotify")], playing: .none) == nil)
-        #expect(choice(recordings: [rec("r1")]) == .recording(rec("r1")))
-    }
-
-    @Test func aDeletedRecordingWithNoAudioHereSkips() {
-        #expect(choice(recordings: [rec("r1", deleted: true)], playable: []) == nil)
     }
 }

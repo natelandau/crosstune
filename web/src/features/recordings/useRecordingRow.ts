@@ -8,6 +8,7 @@ import { useOnline } from '../../sync/SyncProvider'
 import { usePremiumSheet } from '../plan/PremiumSheetProvider'
 import { TUNE_ROW_ORIGIN, type PlayOrigin } from '../player/playLog'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
+import { useTuneQueueStart } from '../player/usePlaybackQueue'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { DOWNLOAD_FAILED, formatDuration } from '../../text/format'
@@ -90,6 +91,7 @@ export function useRecordingRow(
 ): RecordingRowData {
   const { recording, file } = view
   const player = usePlayer()
+  const startTuneAt = useTuneQueueStart()
   const premium = usePremiumSheet()
   const online = useOnline()
   const openPage = useOpenRecordingPage()
@@ -134,7 +136,7 @@ export function useRecordingRow(
       ? () => player.close()
       : control === 'play'
         ? plays
-          ? () => player.play(item, { origin: playOrigin })
+          ? () => (startTuneAt ? startTuneAt(item) : player.play(item, { origin: playOrigin }))
           : open
         : control === 'download'
           ? // Refused rather than disabled while offline, so the control keeps its press and

@@ -1,7 +1,13 @@
 import { setAudioSessionType } from '../../platform/audioSession'
-import { DEFAULT_ISOLATE, isIsolateOff, type IsolateSetting } from './isolate/isolateSetting'
+import {
+  DEFAULT_ISOLATE,
+  isIsolateOff,
+  type IsolateEffect,
+  type IsolateSetting,
+} from './isolate/isolateSetting'
 import type { IsolateOutline } from './isolate/isolateStage'
 import { compensatedSemitones, createAudioStage, type AudioStage } from './audioStage'
+import { deviceMediaSession, setActionHandler } from './mediaSession'
 import type { PlaybackWindow } from './playbackWindow'
 import { clamp } from '../../math'
 
@@ -14,6 +20,11 @@ export interface PlaybackSettings {
 
 export interface PlaybackMeta {
   title: string
+}
+
+/** The lock-screen text the engine shows for its audio. */
+interface ShownMetadata extends PlaybackMeta {
+  artist: string | null
 }
 
 export interface PlaybackState {
@@ -30,8 +41,8 @@ export interface PlaybackState {
   repeat: boolean
   speedPercent: number
   pitchCents: number
-  /** Whether the isolate setting is the default, which leaves the sound as it was. */
-  isolateDefault: boolean
+  /** The isolate effect as it sounds, or null when the setting leaves the sound as it was. */
+  isolateEffect: IsolateEffect | null
 }
 
 /** A span of the loaded blob to repeat, in seconds like `PlaybackWindow`. */
@@ -74,28 +85,9 @@ const MEDIA_SESSION_ACTIONS: MediaSessionAction[] = [
 /** Undeclared on HTMLMediaElement; only some Safari builds still read it. */
 type LegacyPitchElement = HTMLAudioElement & { webkitPreservesPitch?: boolean }
 
-function deviceMediaSession(): MediaSession | undefined {
-  return typeof navigator !== 'undefined' && 'mediaSession' in navigator
-    ? navigator.mediaSession
-    : undefined
-}
-
 export interface EngineOptions {
   /** The lock screen's controls and what they show; the device's by default. */
   mediaSession?: () => MediaSession | undefined
-}
-
-/** Not every browser supports every action, so registering or clearing one can throw. */
-function setActionHandler(
-  session: MediaSession,
-  action: MediaSessionAction,
-  handler: MediaSessionActionHandler | null,
-): void {
-  try {
-    session.setActionHandler(action, handler)
-  } catch {
-    // Nothing to fall back to; the control just will not appear for this action.
-  }
 }
 
 /**
@@ -118,6 +110,8 @@ export class PlaybackEngine {
   // revive follows: it belongs to the closed AudioContext.
   #lifetime = 0
   #loads = 0
+  #artist: string | null = null
+  #shown: ShownMetadata | null = null
   private state: PlaybackState = {
     playing: false,
     positionMs: 0,
@@ -128,7 +122,7 @@ export class PlaybackEngine {
     repeat: false,
     speedPercent: 100,
     pitchCents: 0,
-    isolateDefault: true,
+    isolateEffect: null,
   }
   private loop: PlaybackLoop | null = null
   private repeat = false
@@ -229,6 +223,12 @@ export class PlaybackEngine {
     return () => this.systemListeners.delete(fn)
   }
 
+  /** Tells `onSystemAction` listeners that a lock-screen, headset, or media-key control the
+   * engine does not register, such as the queue's next track, is about to act. */
+  noteSystemAction(): void {
+    for (const fn of this.systemListeners) fn()
+  }
+
   /** A stable reference between changes, for `useSyncExternalStore`. */
   getState = (): PlaybackState => {
     return this.state
@@ -271,7 +271,7 @@ export class PlaybackEngine {
         failed: false,
         speedPercent: settings.speedPercent,
         pitchCents: settings.pitchCents,
-        isolateDefault: this.isolateIsDefault(),
+        isolateEffect: this.isolateEffect(),
       },
       { force: true },
     )
@@ -343,7 +343,7 @@ export class PlaybackEngine {
   setIsolate(setting: IsolateSetting, isMono: boolean): void {
     this.applyIsolate(setting, isMono)
     if (!this.isolateIsDefault()) this.ensureStage()
-    this.setState({ isolateDefault: this.isolateIsDefault() })
+    this.setState({ isolateEffect: this.isolateEffect() })
   }
 
   setWindow(span: PlaybackWindow): void {
@@ -367,6 +367,13 @@ export class PlaybackEngine {
    * nor its position. */
   setMetadata(meta: PlaybackMeta): void {
     this.applyMetadata(meta)
+  }
+
+  /** Sets the artist the lock screen shows beside the title, such as the list's name; null
+   * shows none. It stays across loads. */
+  setArtist(artist: string | null): void {
+    this.#artist = artist
+    if (this.#shown) this.applyMetadata(this.#shown)
   }
 
   /**
@@ -642,6 +649,10 @@ export class PlaybackEngine {
     return isIsolateOff(this.#isolate, this.#isMono)
   }
 
+  private isolateEffect(): IsolateEffect | null {
+    return this.isolateIsDefault() ? null : this.#isolate.effect
+  }
+
   private isolateEngaged(): boolean {
     return this.outlineListeners.size > 0
   }
@@ -711,9 +722,15 @@ export class PlaybackEngine {
   }
 
   private applyMetadata(meta: PlaybackMeta): void {
+    this.#shown = { ...meta, artist: this.#artist }
+    this.showMetadata()
+  }
+
+  private showMetadata(): void {
     const session = this.mediaSession()
-    if (!session || typeof MediaMetadata === 'undefined') return
-    session.metadata = new MediaMetadata({ title: meta.title })
+    if (!session || !this.#shown || typeof MediaMetadata === 'undefined') return
+    const { title, artist } = this.#shown
+    session.metadata = new MediaMetadata({ title, ...(artist === null ? {} : { artist }) })
   }
 
   private registerActionHandlers(): void {
@@ -721,7 +738,7 @@ export class PlaybackEngine {
     if (!session) return
     const handle = (action: MediaSessionAction, act: MediaSessionActionHandler) =>
       setActionHandler(session, action, (details) => {
-        for (const fn of this.systemListeners) fn()
+        this.noteSystemAction()
         act(details)
       })
     handle('play', () => this.play())

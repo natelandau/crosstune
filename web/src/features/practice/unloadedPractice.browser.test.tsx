@@ -20,7 +20,7 @@ import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
 import { PLAY, REPEAT_LOOP } from '../player/transportCopy'
 import { useShowsRecordingPage } from '../player/pagePlayback'
 import { RECORDING_SCREEN_ORIGIN } from '../player/playLog'
-import { ListPlaybackProvider } from '../player/ListPlaybackProvider'
+import { PlaybackQueueProvider } from '../player/PlaybackQueueProvider'
 import { PlayerProvider } from '../player/PlayerProvider'
 import { useDockItem, type DockShown } from '../player/useDockItem'
 import { useRecordingTransport } from '../player/useRecordingTransport'
@@ -104,12 +104,14 @@ function DockTransport({
   shown: Extract<DockShown, { kind: 'recording' }>
   title: string
 }) {
-  const start = startOf(usePlayer(), { kind: 'recording', id: shown.recording.id })
+  const player = usePlayer()
+  const start = startOf(player, { kind: 'recording', id: shown.recording.id })
   useRecordingTransport({
     recording: shown.recording,
     file: shown.file,
     title,
     held: () => null,
+    appliesSavedSettings: player.appliesSavedSettings,
     start,
   })
   return null
@@ -182,7 +184,7 @@ async function mount({
               {realPlayer ? (
                 <PlayerProvider>
                   {/* Practice of the loaded recording holds the list's controls. */}
-                  <ListPlaybackProvider>
+                  <PlaybackQueueProvider>
                     {practice}
                     {!noDock && <Dock />}
                     <PlayerProbe
@@ -190,11 +192,11 @@ async function mount({
                         seen.item = item
                       }}
                     />
-                  </ListPlaybackProvider>
+                  </PlaybackQueueProvider>
                 </PlayerProvider>
               ) : (
                 <PlayerContext.Provider value={player}>
-                  <ListPlaybackProvider>{practice}</ListPlaybackProvider>
+                  <PlaybackQueueProvider>{practice}</PlaybackQueueProvider>
                 </PlayerContext.Provider>
               )}
             </PlaybackEngineContext.Provider>

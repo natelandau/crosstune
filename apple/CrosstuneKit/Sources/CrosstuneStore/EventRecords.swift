@@ -40,7 +40,8 @@ extension EventRecord {
     }
 }
 
-/// One listen to a recording or a link, kept once it passes the play threshold.
+/// One listen to a recording or a link: a timed play once it passes the play threshold or is
+/// skipped, and a link the app cannot time once, as it starts or opens in its own app.
 public struct PlayEvent: EventRecord, Hashable {
     public static let table = SyncTable.playEvents
 
@@ -50,11 +51,21 @@ public struct PlayEvent: EventRecord, Hashable {
     /// Where the play started, as the API's `PlayContext` names it.
     public var context: String
     public var startedAt: Timestamp
+    /// 0 for a play that is not timed.
     public var listenedMs: Int64
     public var recordingID: String?
     public var linkID: String?
     public var listID: String?
     public var tuneID: String?
+    /// False for a link the app cannot time: one in its embed or opened in its own app.
+    public var timed: Bool
+    /// The musician moved on before the play ended.
+    public var skipped: Bool
+    /// The play restarts the item that played just before it.
+    public var repeated: Bool
+    public var openedExternally: Bool
+    /// A link's service, as the API's `Provider` names it; nil for a recording.
+    public var service: String?
 
     public enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
         case id
@@ -67,12 +78,18 @@ public struct PlayEvent: EventRecord, Hashable {
         case linkID = "link_id"
         case listID = "list_id"
         case tuneID = "tune_id"
+        case timed
+        case skipped
+        case repeated
+        case openedExternally = "opened_externally"
+        case service
     }
 
     public init(
         id: String = newID(), createdAt: Timestamp = .now, serverSeq: Int64? = nil, context: String,
         startedAt: Timestamp, listenedMs: Int64, recordingID: String? = nil, linkID: String? = nil,
-        listID: String? = nil, tuneID: String? = nil
+        listID: String? = nil, tuneID: String? = nil, timed: Bool = true, skipped: Bool = false,
+        repeated: Bool = false, openedExternally: Bool = false, service: String? = nil
     ) {
         self.id = id
         self.serverSeq = serverSeq
@@ -84,6 +101,31 @@ public struct PlayEvent: EventRecord, Hashable {
         self.linkID = linkID
         self.listID = listID
         self.tuneID = tuneID
+        self.timed = timed
+        self.skipped = skipped
+        self.repeated = repeated
+        self.openedExternally = openedExternally
+        self.service = service
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        serverSeq = try container.decodeIfPresent(Int64.self, forKey: .serverSeq)
+        createdAt = try container.decode(Timestamp.self, forKey: .createdAt)
+        context = try container.decode(String.self, forKey: .context)
+        startedAt = try container.decode(Timestamp.self, forKey: .startedAt)
+        listenedMs = try container.decode(Int64.self, forKey: .listenedMs)
+        recordingID = try container.decodeIfPresent(String.self, forKey: .recordingID)
+        linkID = try container.decodeIfPresent(String.self, forKey: .linkID)
+        listID = try container.decodeIfPresent(String.self, forKey: .listID)
+        tuneID = try container.decodeIfPresent(String.self, forKey: .tuneID)
+        // A row from a server older than these fields reads as the contract's defaults.
+        timed = try container.decodeIfPresent(Bool.self, forKey: .timed) ?? true
+        skipped = try container.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
+        repeated = try container.decodeIfPresent(Bool.self, forKey: .repeated) ?? false
+        openedExternally = try container.decodeIfPresent(Bool.self, forKey: .openedExternally) ?? false
+        service = try container.decodeIfPresent(String.self, forKey: .service)
     }
 }
 
@@ -101,6 +143,9 @@ public struct PracticeSession: EventRecord, Hashable {
     public var speedPercent: Int
     public var pitchCents: Int
     public var loopIDs: [String]
+    /// The isolate effect, as the API's `IsolateEffect` names it, that was on during the
+    /// session, the last one turned on when there were several; nil when it was never on.
+    public var isolate: String?
 
     public enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
         case id
@@ -113,12 +158,13 @@ public struct PracticeSession: EventRecord, Hashable {
         case speedPercent = "speed_percent"
         case pitchCents = "pitch_cents"
         case loopIDs = "loop_ids"
+        case isolate
     }
 
     public init(
         id: String = newID(), createdAt: Timestamp = .now, serverSeq: Int64? = nil, recordingID: String,
         tuneID: String? = nil, startedAt: Timestamp, durationMs: Int64, speedPercent: Int, pitchCents: Int,
-        loopIDs: [String] = []
+        loopIDs: [String] = [], isolate: String? = nil
     ) {
         self.id = id
         self.serverSeq = serverSeq
@@ -130,6 +176,7 @@ public struct PracticeSession: EventRecord, Hashable {
         self.speedPercent = speedPercent
         self.pitchCents = pitchCents
         self.loopIDs = loopIDs
+        self.isolate = isolate
     }
 
     public init(from decoder: any Decoder) throws {
@@ -145,6 +192,7 @@ public struct PracticeSession: EventRecord, Hashable {
         pitchCents = try container.decode(Int.self, forKey: .pitchCents)
         // The contract declares an empty list as the default.
         loopIDs = try container.decodeIfPresent([String].self, forKey: .loopIDs) ?? []
+        isolate = try container.decodeIfPresent(String.self, forKey: .isolate)
     }
 }
 

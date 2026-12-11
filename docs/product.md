@@ -47,8 +47,9 @@ none of them outranks the others.
 
 ## What it promises
 
-- A native app for iPhone, iPad, and Mac, and an installable web app for
-  Android and every browser.
+- A native app for iPhone, iPad, and Mac, and a native Android app, not
+  built yet. An installable web app for every browser, Android
+  included.
 - Each catalog is private to its owner.
 - An account is for syncing. Premium is for unlimited recordings. Neither
   needs the other. The Apple app works without an account, on that device
@@ -60,8 +61,7 @@ none of them outranks the others.
   services whose APIs allow it (`architecture.md`, Links and playback).
 - Tuning fields and filters appear only for the instruments the musician
   plays.
-- A setting syncs unless it describes the device: appearance, text size,
-  recording channels, and sort choices stay per device.
+- A setting syncs unless it describes the device.
 - Export (one zip of tunes, lists, recordings, and scans) and import work
   on any plan.
 
@@ -82,6 +82,8 @@ none of them outranks the others.
   all. The oldest up to the limit play. The others are locked: no
   playback or edits, but download, export, filing under a tune, and
   delete work.
+- A feature the person's plan does not include stays visible. Tapping it
+  opens the Plan sheet.
 - An account without Premium gets two warning emails after a period
   without syncing. The server never deletes its files on its own.
 

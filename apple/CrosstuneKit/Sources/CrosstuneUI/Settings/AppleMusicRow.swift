@@ -1,5 +1,6 @@
 import CrosstuneAnalytics
 import CrosstuneAudio
+import CrosstuneAuth
 import CrosstuneDesign
 import SwiftUI
 
@@ -66,6 +67,8 @@ struct AppleMusicSection: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.analytics) private var analytics
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(PlayerModel.self) private var player: PlayerModel?
+    @Environment(AccountSession.self) private var session: AccountSession?
 
     var body: some View {
         content
@@ -137,6 +140,8 @@ struct AppleMusicSection: View {
                 let answer = await access.request()
                 state = answer
                 analytics.appleMusicAnswered(answer)
+                // A grant changes what Play first plays at once, not only at the next activation.
+                await player?.readAppleMusicAccess(online: session?.hasNetwork ?? true)
             }
         case .openSystemSettings:
             if let url = AppleMusicRowAction.systemSettingsURL { openURL(url) }

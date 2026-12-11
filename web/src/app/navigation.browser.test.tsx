@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { StrictMode, use, useEffect } from 'react'
 import { Outlet, RouterProvider, createMemoryRouter, useLocation } from 'react-router'
 import { PlaybackEngineProvider } from '../features/player/PlaybackEngineProvider'
-import { ListPlaybackProvider } from '../features/player/ListPlaybackProvider'
+import { PlaybackQueueProvider } from '../features/player/PlaybackQueueProvider'
 import { PlayerProvider } from '../features/player/PlayerProvider'
 import { RecordStateProvider } from '../features/capture/RecordState'
 import { APPEARANCE } from '../features/settings/settingsCopy'
@@ -119,13 +119,13 @@ async function mount(
           <ToastProvider>
             <PlaybackEngineProvider>
               <PlayerProvider>
-                <ListPlaybackProvider>
+                <PlaybackQueueProvider>
                   <RecordStateProvider>
                     <AppRouterContext value={router}>
                       <RouterProvider router={router} />
                     </AppRouterContext>
                   </RecordStateProvider>
-                </ListPlaybackProvider>
+                </PlaybackQueueProvider>
               </PlayerProvider>
             </PlaybackEngineProvider>
           </ToastProvider>

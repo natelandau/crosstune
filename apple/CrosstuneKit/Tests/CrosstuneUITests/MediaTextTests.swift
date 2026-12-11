@@ -193,18 +193,6 @@ struct RecordingMetaTests {
         #expect(playing.meta.contains(RecordingText.overFreeLimit) == false)
     }
 
-    /// The local-only status is too long for one line, so its row wraps rather than cutting it.
-    @Test func onlyTheLocalOnlyStatusWraps() {
-        let pending = recording(state: "pending_upload")
-        let localOnly = RecordingRowContent(
-            recording: pending, file: file(.captured), uploadLimits: nil, tuneTitle: nil, isLocalOnly: true,
-            playing: .none)
-        let waiting = RecordingRowContent(
-            recording: pending, file: file(.captured), uploadLimits: nil, tuneTitle: nil, playing: .none)
-        #expect(localOnly.metaWraps)
-        #expect(waiting.metaWraps == false)
-    }
-
     @Test func addsStorageUsageWhenBlockedByTheQuota() {
         let storage = StorageUsage(usedBytes: 1_950_000_000, quotaBytes: 2_000_000_000, maxFileBytes: 100_000_000)
         let meta = RecordingText.meta(
@@ -440,7 +428,7 @@ struct RecordingRowContentTests {
         let loaded = RecordingRowContent(
             recording: recording(), file: nil, uploadLimits: nil, tuneTitle: "Jam", loaded: true)
         #expect(loaded.glyph == .stop)
-        #expect(loaded.actionLabel == MediaText.closePlayer)
+        #expect(loaded.actionLabel == PlayerBar.close)
         #expect(loaded.tap == .close)
     }
 

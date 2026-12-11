@@ -190,10 +190,13 @@ function MenuPopover({ children, onClose, ...props }: PopoverProps & { onClose: 
 function ActionSheet({
   isOpen,
   onClose,
+  onClosed,
   ...list
 }: {
   isOpen: boolean
   onClose: () => void
+  /** Runs once the sheet has finished closing and left the page. */
+  onClosed?: () => void
   label: string
   items: MenuEntry[]
   destructive?: MenuEntry[]
@@ -207,6 +210,7 @@ function ActionSheet({
       }}
       title={list.label}
       height="fit"
+      onClosed={onClosed}
     >
       <MenuList {...list} onDone={onClose} autoFocus />
     </Sheet>
@@ -294,11 +298,17 @@ export function MenuAtPoint({
   items,
   at,
   onClose,
+  onClosed,
 }: {
   label: string
   items: RowAction[]
   at: { x: number; y: number } | null
   onClose: () => void
+  /**
+   * Runs once the touch action sheet has finished closing and left the page, for work that
+   * must wait for its exit. The pointer popover leaves at once, so it never calls this.
+   */
+  onClosed?: () => void
 }) {
   const density = useStampedDensity()
   const triggerRef = useRef<HTMLSpanElement>(null)
@@ -309,7 +319,15 @@ export function MenuAtPoint({
     disabled: disabled !== undefined,
   }))
   if (density === 'touch') {
-    return <ActionSheet isOpen={at !== null} onClose={onClose} label={label} items={entries} />
+    return (
+      <ActionSheet
+        isOpen={at !== null}
+        onClose={onClose}
+        onClosed={onClosed}
+        label={label}
+        items={entries}
+      />
+    )
   }
   if (!at) return null
   return (

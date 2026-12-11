@@ -11,7 +11,7 @@ import { REPEAT_LOOP, REPEATING } from '../player/transportCopy'
 import { stampAxes } from '../../test/render'
 import { openTestDb } from '../../test/db'
 import { fire } from '../../test/gestures'
-import { LONG_PRESS_MS } from '../../ui/RowSwipe'
+import { LONG_PRESS_MS } from '../../ui/useLongPress'
 import {
   mountPlaying,
   openLoopEditing,

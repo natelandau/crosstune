@@ -1,6 +1,8 @@
 import CrosstuneDesign
 
 #if os(macOS)
+    import CrosstuneAudio
+    import CrosstuneCommands
     import CrosstuneStore
     import CrosstuneVocabulary
     import SwiftUI
@@ -18,7 +20,11 @@ import CrosstuneDesign
         let newList: () -> Void
 
         @Environment(\.listSheets) private var listSheets
+        @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
         @State private var deleting: ListSummary?
+        /// What each list would play now, by list id, read by the shell. A list missing here
+        /// offers no Play.
+        @Environment(\.listPlayability) private var reports
 
         var body: some View {
             ScrollViewReader { proxy in
@@ -50,9 +56,12 @@ import CrosstuneDesign
                     ForEach(lists ?? []) { list in
                         row(
                             .list(id: list.id), list.name, glyph: .symbol(Destination.lists.systemImage),
-                            count: list.count
+                            count: list.count, playing: playbackQueue?.listID == list.id
                         )
                         .listRowActions(
+                            onPlay: reports?[list.id].map { report in
+                                { shuffled in playbackQueue?.startList(list, report: report, shuffled: shuffled) }
+                            },
                             onEdit: { listSheets?.name(.rename(listID: list.id, name: list.name)) },
                             onDelete: { deleting = list })
                     }
@@ -112,14 +121,26 @@ import CrosstuneDesign
                 .disabled(listSheets == nil)
         }
 
+        /// A row. When `playing` is true, the row shows the Lists screen's play control at its end; Play
+        /// and Shuffle for the other lists are in the row's menu.
         private func row(
-            _ item: SidebarItem, _ title: String, glyph: MacSidebarLabel.Glyph, count: Int?
+            _ item: SidebarItem, _ title: String, glyph: MacSidebarLabel.Glyph, count: Int?, playing: Bool = false
         ) -> some View {
-            MacSidebarLabel(title: title, glyph: glyph)
-                .macRowSelected(selection == item)
-                .badge(count.flatMap { $0 > 0 ? Text($0, format: .number).monospacedDigit() : nil })
-                // Outermost: a tag under the badge leaves the row never drawn as selected.
-                .tag(item)
+            HStack(spacing: 0) {
+                MacSidebarLabel(title: title, glyph: glyph)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if playing {
+                    RowActionSlot {
+                        RowNowPlayingButton(
+                            pauseLabel: ListsPlayability.pauseLabel(listName: title),
+                            playLabel: ListsPlayability.playLabel(listName: title))
+                    }
+                }
+            }
+            .macRowSelected(selection == item)
+            .badge(count.flatMap { $0 > 0 ? Text($0, format: .number).monospacedDigit() : nil })
+            // Outermost: a tag under the badge leaves the row never drawn as selected.
+            .tag(item)
         }
     }
 

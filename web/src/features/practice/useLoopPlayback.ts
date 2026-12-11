@@ -7,6 +7,7 @@ import type { Span } from '../../domain/loopModel'
 import { loopHolds, loopRange } from './useLoopFollow'
 import { rowSpan } from '../../domain/loopModel'
 import { useLatest } from '../../ui/useLatest'
+import { useStartPractice } from './practiceStart'
 
 export interface LoopPlayback {
   selectedId: string | null
@@ -31,6 +32,7 @@ export function useLoopPlayback(
   const engine = usePlaybackEngine()
   const analytics = useAnalytics()
   const holds = loopHolds(engine)
+  const startPractice = useStartPractice()
   const loopId = useEngineState(engine, (s) => s.loop?.id ?? null)
   // A loop just created is selected before the live query has read its row.
   const [pending, setPending] = useState<string | null>(null)
@@ -73,6 +75,7 @@ export function useLoopPlayback(
         engine.setRepeat(false)
         return
       }
+      startPractice()
       // Every call answers a selection the musician made, so a loop newly selected is one set.
       const latest = latestRef.current
       if (id !== latest.selectedId && id !== reportedId.current) {
@@ -87,7 +90,7 @@ export function useLoopPlayback(
       setPending(null)
       take(row)
     },
-    [engine, holds, take, latestRef, analytics],
+    [engine, holds, take, latestRef, analytics, startPractice],
   )
 
   const hold = useCallback(

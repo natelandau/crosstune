@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { heardLengthMs, PlayLog, type EndedPlay, type PlayRecord } from './playLog'
+import { heardLengthMs, PlayLog, type ReportedPlay, type PlayRecord } from './playLog'
 
 function setup() {
   let t = 1_000_000
   const written: PlayRecord[] = []
-  const ended: EndedPlay[] = []
+  const ended: ReportedPlay[] = []
   const log = new PlayLog(
     () => t,
     (record) => written.push(record),
@@ -39,9 +39,61 @@ describe('PlayLog', () => {
         recordingId: 'rec-1',
         context: 'row',
         listId: null,
+        tuneId: null,
         startedAt,
         listenedMs: 10_000,
+        skipped: false,
+        repeated: false,
       },
+    ])
+  })
+
+  it('a play the queue skips is written at any length, once it started', () => {
+    const { log, written, advance } = setup()
+    log.start('rec-1', { context: 'list', listId: 'list-1' }, 60_000)
+    log.playing(true)
+    advance(2_000)
+    log.start('rec-2', { context: 'list', listId: 'list-1' }, 60_000, { skipsPlayUnderWay: true })
+    // Skipped before it ever played: nothing to write.
+    log.start('rec-3', { context: 'list', listId: 'list-1' }, 60_000, { skipsPlayUnderWay: true })
+    expect(written).toEqual([
+      expect.objectContaining({ recordingId: 'rec-1', listenedMs: 2_000, skipped: true }),
+    ])
+  })
+
+  it.each([
+    { heardMs: 5_000, rows: [[12_000, false, true]] },
+    {
+      heardMs: 20_000,
+      rows: [
+        [20_000, false, false],
+        [12_000, false, true],
+      ],
+    },
+  ])(
+    'a restart after $heardMs ms ends the play as a stop and marks the fresh play repeated',
+    ({ heardMs, rows }) => {
+      const { log, written, advance } = setup()
+      log.start('rec-1', { context: 'list', listId: 'list-1' }, 60_000)
+      log.playing(true)
+      advance(heardMs)
+      // A step back that finds nothing earlier to play restarts the item instead.
+      log.replay({ context: 'list', listId: 'list-1' }, { restartsPrevious: true })
+      log.playing(true)
+      advance(12_000)
+      log.end('closed')
+      expect(written.map((r) => [r.listenedMs, r.skipped, r.repeated])).toEqual(rows)
+    },
+  )
+
+  it('a tune page play keeps its tune', () => {
+    const { log, written, advance } = setup()
+    log.start('rec-1', { context: 'tune', tuneId: 'tune-1' }, 60_000)
+    log.playing(true)
+    advance(11_000)
+    log.end('closed')
+    expect(written).toEqual([
+      expect.objectContaining({ context: 'tune', listId: null, tuneId: 'tune-1' }),
     ])
   })
 

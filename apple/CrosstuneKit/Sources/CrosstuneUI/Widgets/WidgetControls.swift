@@ -8,31 +8,31 @@ import CrosstuneWidgetIntents
 /// so the widget stops offering it.
 @MainActor
 public final class WidgetControls: WidgetPlaybackControl, RecordingControl {
-    private let listPlayback: ListPlayback
+    private let playbackQueue: PlaybackQueue
     private let recorders: RecorderHost
     private let publisher: WidgetPublisher?
 
     /// - Parameter publisher: Nil in a build without the App Group, which has no summary to clear.
-    init(listPlayback: ListPlayback, recorders: RecorderHost, publisher: WidgetPublisher?) {
-        self.listPlayback = listPlayback
+    init(playbackQueue: PlaybackQueue, recorders: RecorderHost, publisher: WidgetPublisher?) {
+        self.playbackQueue = playbackQueue
         self.recorders = recorders
         self.publisher = publisher
     }
 
     public func pauseList() async {
-        guard listPlayback.isActive else {
+        guard playbackQueue.listID != nil else {
             publisher?.clearListPlayback()
             return
         }
-        await listPlayback.pauseList()
+        await playbackQueue.pause()
     }
 
     public func resumeList() async {
-        guard listPlayback.isActive else {
+        guard playbackQueue.listID != nil else {
             publisher?.clearListPlayback()
             return
         }
-        await listPlayback.resumeList()
+        await playbackQueue.resume()
     }
 
     public func stop() async {

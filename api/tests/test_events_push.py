@@ -329,3 +329,45 @@ async def test_an_event_longer_than_a_day_is_invalid_and_the_batch_goes_on(
     )
     assert [result["status"] for result in results] == ["applied", "invalid", "applied"]
     assert results[1]["reason"] == f"invalid fields: {field}"
+
+
+async def test_an_untimed_link_play_lands_with_its_service(
+    client, auth_headers, verify_session: AsyncSession
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, link_id, play_id = uid(), uid(), uid()
+    await push(
+        client,
+        headers,
+        change("tunes", tune_id, T0, title="Angeline the Baker"),
+        change(
+            "recording_links",
+            link_id,
+            T0,
+            tune_id=tune_id,
+            url="https://www.youtube.com/watch?v=abc",
+            provider="youtube",
+            title="x",
+        ),
+    )
+    results = await push(
+        client,
+        headers,
+        play(
+            play_id,
+            link_id=link_id,
+            tune_id=tune_id,
+            listened_ms=0,
+            timed=False,
+            service="youtube",
+            opened_externally=True,
+        ),
+    )
+    assert results[0]["status"] == "applied", results[0]
+    stored = await verify_session.get(PlayEvent, uuid.UUID(play_id))
+    assert stored.listened_ms == 0
+    assert stored.timed is False
+    assert stored.service == "youtube"
+    assert stored.opened_externally is True
+    assert stored.skipped is False
+    assert stored.repeated is False

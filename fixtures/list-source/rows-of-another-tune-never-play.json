@@ -1,0 +1,30 @@
+{
+  "description": "A recording or link of another tune never plays, even when pinned.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": "r9",
+    "play_link_id": "y9",
+    "play_first": "recordings",
+    "recordings": [
+      {
+        "id": "r9",
+        "tune_id": "t2",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "y9",
+        "tune_id": "t2",
+        "deleted_at": null,
+        "provider": "youtube",
+        "plays_now": true,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": null
+  }
+}

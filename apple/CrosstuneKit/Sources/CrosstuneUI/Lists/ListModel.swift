@@ -104,7 +104,8 @@ extension [ListEntry] {
 public final class ListModel {
     /// The screen's progress with its list.
     public enum Phase: Equatable {
-        /// Nothing read yet, which the screen shows as silence.
+        /// Nothing read yet, or a missing item waits for a sync, which the screen shows as
+        /// silence.
         case loading
         case shown(ListContents)
         /// A confirmed delete is running, or has landed while the screen leaves. Holds the name,
@@ -114,6 +115,17 @@ public final class ListModel {
 
         var isShown: Bool {
             if case .shown = self { true } else { false }
+        }
+    }
+
+    /// Where a moved tune landed: its position, counting from 1, among `count` rows.
+    public struct SpokenPlace: Equatable, Sendable {
+        public let position: Int
+        public let count: Int
+
+        public init(position: Int, count: Int) {
+            self.position = position
+            self.count = count
         }
     }
 
@@ -131,7 +143,13 @@ public final class ListModel {
 
     private let store: CrosstuneStore
     private let analytics: AnalyticsClient
-    private let contents: LiveQuery<ListContents??>
+    /// Where the reorders and removals made through this model are reported as made, when it is
+    /// not the list's own screen.
+    private let editSource: ActionSource?
+    /// The list as last read: nil until read, `.some(nil)` once it is gone.
+    private let contents: @MainActor @Sendable () -> ListContents??
+    /// The sync the screen waits for before it calls a missing list gone.
+    private let syncSinceOpen: SyncSinceOpen
     private let storedShowArchived: LiveQuery<Bool?>
     private let storedInstruments: LiveQuery<Set<String>?>
     private let storedPlayFirst: LiveQuery<String?>
@@ -144,11 +162,34 @@ public final class ListModel {
     @ObservationIgnored private var following: Task<Void, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "list")
 
-    public init(store: CrosstuneStore, listID: String, analytics: AnalyticsClient = .noop) {
+    convenience init(
+        store: CrosstuneStore, listID: String, analytics: AnalyticsClient = .noop, editSource: ActionSource? = nil,
+        syncSinceOpen: SyncSinceOpen = SyncSinceOpen()
+    ) {
+        let query = LiveQuery<ListContents??>(store, initial: nil) { db in
+            .some(try ListContents.fetch(db, listID: listID))
+        }
+        self.init(
+            store: store, listID: listID, contents: { query.value }, analytics: analytics, editSource: editSource,
+            syncSinceOpen: syncSinceOpen)
+    }
+
+    /// A model of list `listID` that shows `contents`, a read of the list that another owner
+    /// keeps current, rather than reading the list again.
+    ///
+    /// - Parameter contents: The list as last read: nil until read, `.some(nil)` once it is gone.
+    init(
+        store: CrosstuneStore, listID: String, contents: @escaping @MainActor @Sendable () -> ListContents??,
+        analytics: AnalyticsClient = .noop, editSource: ActionSource? = nil,
+        syncSinceOpen: SyncSinceOpen = SyncSinceOpen()
+    ) {
         self.store = store
+        self.syncSinceOpen = syncSinceOpen
+        syncSinceOpen.follow { contents().map { $0 != nil } }
         self.analytics = analytics
+        self.editSource = editSource
         self.listID = listID
-        contents = LiveQuery(store, initial: nil) { db in .some(try ListContents.fetch(db, listID: listID)) }
+        self.contents = contents
         storedShowArchived = LiveQuery(store, initial: nil) { db in ListContents.showsArchived(in: db) }
         let settingsRow = settingsID(clerkUserID: store.userID)
         storedInstruments = LiveQuery(store, initial: nil) { db in
@@ -158,9 +199,8 @@ public final class ListModel {
         storedPlayFirst = LiveQuery(store, initial: nil) { db in
             CrosstuneCommands.storedPlayFirst(try UserSettings.fetchOne(db, key: settingsRow))
         }
-        let contents = contents
         following = Task { [weak self] in
-            for await value in Observations({ @MainActor in contents.value }) {
+            for await value in Observations({ @MainActor in contents() }) {
                 guard let self, case .some(let read) = value else { continue }
                 revision += 1
                 moves.retire(order: read?.entries.map(\.item.id) ?? [], revision: revision)
@@ -174,9 +214,9 @@ public final class ListModel {
 
     public var phase: Phase {
         if let deletingName { return .deleting(name: deletingName) }
-        switch contents.value {
+        switch contents() {
         case nil: return .loading
-        case .some(nil): return .gone
+        case .some(nil): return syncSinceOpen.presence(foundLocally: false) == .gone ? .gone : .loading
         case .some(.some(let contents)): return .shown(contents)
         }
     }
@@ -216,11 +256,13 @@ public final class ListModel {
         move(from: index, to: place.destination(from: index, count: rows.count))
     }
 
-    /// Moves the row at `from` to where the row at `to` is, among the rows on screen.
-    public func move(from: Int, to: Int) {
+    /// Moves the row at `from` to where the row at `to` is, among the rows on screen. `place`
+    /// is where the tune lands in the rows its screen counts, by default every row of the list.
+    public func move(from: Int, to: Int, spokenPlace place: SpokenPlace? = nil) {
         let rows = rows
         guard let move = ListMove(ids: rows.map(\.item.id), from: from, to: to) else { return }
-        let said = "Moved \(rows[from].tune.title) to position \(to + 1) of \(rows.count)"
+        let landed = place ?? SpokenPlace(position: to + 1, count: rows.count)
+        let said = "Moved \(rows[from].tune.title) to position \(landed.position) of \(landed.count)"
         let spoken = Announcement(id: (announcement?.id ?? 0) + 1, text: said)
         announcement = spoken
         failure = nil
@@ -242,7 +284,7 @@ public final class ListModel {
                 failure = failureMessage(error)
                 return
             }
-            analytics.send(.listReordered(listID: listID))
+            analytics.send(.listReordered(listID: listID, source: editSource))
             // Taken before the read, or a read landing inside it would leave these two describing
             // different moments and neither able to retire the move.
             let shownRevision = revision
@@ -269,7 +311,7 @@ public final class ListModel {
         guard removing.insert(entry.item.id).inserted else { return }
         defer { removing.remove(entry.item.id) }
         if await run({ try await $0.removeFromList(entry.item.id) }) {
-            analytics.send(.tunesRemovedFromList(listID: listID, count: 1))
+            analytics.send(.tunesRemovedFromList(listID: listID, count: 1, source: editSource))
         }
     }
 

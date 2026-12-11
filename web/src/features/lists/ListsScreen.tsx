@@ -15,7 +15,7 @@ import { useListNameLauncher } from './listNameLauncher'
 import { ListRow } from './ListRow'
 import { usePlayableLists } from './usePlayableLists'
 import { useRecordState } from '../capture/RecordState'
-import { useListPlayback } from '../player/useListPlayback'
+import { usePlaybackQueue } from '../player/usePlaybackQueue'
 import { useAction } from '../../ui/useAction'
 import { useHadContent } from '../../ui/useHadContent'
 
@@ -29,7 +29,7 @@ export function ListsScreen() {
   const { lists, error, naming, setNaming, remove } = useListsScreen({ confirm })
   const hadLists = useHadContent(Boolean(lists && lists.length > 0))
   const hadNoLists = useHadContent(lists?.length === 0)
-  const playback = useListPlayback()
+  const playback = usePlaybackQueue()
   const recording = useRecordState().recording
   const readable = usePlayableLists()
   // A recording under way holds the audio, so no list starts until it ends.
@@ -66,7 +66,7 @@ export function ListsScreen() {
               key={list.id}
               list={list}
               playable={playable?.has(list.id)}
-              onPlay={(options) => played.run(() => playback.start(list.id, options))}
+              onPlay={(options) => played.run(() => playback.startList(list.id, options))}
               onRename={() => setNaming({ kind: 'rename', listId: list.id, name: list.name })}
               onDelete={() => void remove(list)}
             />

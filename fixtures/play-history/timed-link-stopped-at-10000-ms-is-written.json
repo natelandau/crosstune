@@ -1,0 +1,24 @@
+{
+  "description": "A link the app can time that passes 10 seconds without a skip is written as a timed play with its service, not skipped.",
+  "input": {
+    "play": {
+      "kind": "link",
+      "timed": true,
+      "listenedMs": 10000,
+      "lengthMs": 180000,
+      "end": "stop",
+      "restartsPrevious": false,
+      "openedExternally": false,
+      "service": "apple_music"
+    }
+  },
+  "expected": {
+    "written": true,
+    "listenedMs": 10000,
+    "timed": true,
+    "skipped": false,
+    "repeated": false,
+    "openedExternally": false,
+    "service": "apple_music"
+  }
+}

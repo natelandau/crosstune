@@ -1,0 +1,18 @@
+{
+  "description": "An untimed link is written only once, at its start. When it ends later, here by a skip, nothing more is written.",
+  "input": {
+    "play": {
+      "kind": "link",
+      "timed": false,
+      "listenedMs": 0,
+      "lengthMs": null,
+      "end": "skip",
+      "restartsPrevious": false,
+      "openedExternally": false,
+      "service": "bandcamp"
+    }
+  },
+  "expected": {
+    "written": false
+  }
+}

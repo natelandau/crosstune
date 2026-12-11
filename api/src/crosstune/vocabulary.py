@@ -47,6 +47,7 @@ class PlayContext(StrEnum):
     LIST = "list"
     DOCK = "dock"
     RECORDING_SCREEN = "recording_screen"
+    TUNE = "tune"
 
 
 class ScanViewContext(StrEnum):

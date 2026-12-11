@@ -37,7 +37,7 @@ public struct LinkRowContent: Hashable, Sendable {
         outboundLabel = LinkText.outboundLabel(link)
         outboundName = LinkText.outboundName(link)
         switch (embeddable, loaded) {
-        case (true, true): (glyph, actionLabel, tap) = (.stop, MediaText.closePlayer, .close)
+        case (true, true): (glyph, actionLabel, tap) = (.stop, PlayerBar.close, .close)
         case (true, false): (glyph, actionLabel, tap) = (.play, MediaText.play, .play)
         case (false, _):
             // Nothing to load in the player, so the row is the link out, as the line under it is.

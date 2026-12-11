@@ -24,6 +24,9 @@ class Boundary extends Component<
 }
 
 afterEach(() => {
+  // A spy on a timer wraps the fake one, and Vitest's next restore of every mock would put the
+  // fake back after the real timers return. Restoring all mocks first drops the spy for good.
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 

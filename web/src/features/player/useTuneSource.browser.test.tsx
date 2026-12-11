@@ -2,10 +2,8 @@ import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
-import { settingsId } from '../../commands/settings'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
-import { testSession } from '../../test/fakeSync'
 import { dataProviders } from '../../test/providers'
 import {
   entitlementRow,
@@ -14,7 +12,6 @@ import {
   recordingFile,
   recordingRow,
   tuneRow,
-  userSettingsRow,
   userTuneRow,
 } from '../../test/rows'
 import { useTuneSource } from './useTuneSource'
@@ -60,16 +57,6 @@ describe('useTuneSource', () => {
     await addRecording()
     await db.recording_links.put(linkRow('L', 't1'))
     await db.user_tunes.put(userTuneRow('u1', 't1', { play_link_id: 'L' }))
-    const { result } = render()
-    await expect.poll(() => result.current).toMatchObject({ kind: 'link', link: { id: 'L' } })
-  })
-
-  it('follows Play first for Apple Music', async () => {
-    await addRecording()
-    await db.recording_links.put(linkRow('L', 't1', { provider: 'apple_music' }))
-    await db.user_settings.put(
-      userSettingsRow(settingsId(testSession.userId), { play_first: 'apple_music' }),
-    )
     const { result } = render()
     await expect.poll(() => result.current).toMatchObject({ kind: 'link', link: { id: 'L' } })
   })

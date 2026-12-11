@@ -1,13 +1,10 @@
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { activeItems, moveItem } from '../../commands/lists'
 import { useDb } from '../../db/DbProvider'
-import { storedPlayFirst } from '../../db/types'
-import type { PlayFirst } from '../../api/vocabulary'
 import type { MenuItem } from '../../ui/menuTypes'
 import { movedAnnouncement } from '../../ui/reorderCopy'
 import { useLatest } from '../../ui/useLatest'
 import { useTunesWithScans } from '../scans/useScans'
-import { useSettingsRow } from '../settings/useSettingsRow'
 import { moveMenuItems } from '../../ui/moveMenu'
 import type { ListItemView } from './useLists'
 import { listShows } from './useListShowArchived'
@@ -24,8 +21,6 @@ export interface ListTunes {
   moveItems: (entry: ListItemView, index: number) => MenuItem[]
   /** What the last move said it did, for a status line. */
   announcement: string
-  /** The user's play-first choice, undefined until the settings row has been read. */
-  playFirst: PlayFirst | undefined
   /** Tunes with live scans, for the row's Scans action. */
   tunesWithScans: ReadonlySet<string>
 }
@@ -53,8 +48,6 @@ export function useListTunes({
 }): ListTunes {
   const db = useDb()
   const analytics = useAnalytics()
-  const settings = useSettingsRow()
-  const playFirst = settings === undefined ? undefined : storedPlayFirst(settings)
   const tunesWithScans = useTunesWithScans()
   const { ordered, move, announcement } = useReplayedOrder({
     items,
@@ -82,7 +75,6 @@ export function useListTunes({
     move: (fromIndex, toIndex) => move(visible, fromIndex, toIndex),
     moveItems,
     announcement,
-    playFirst,
     tunesWithScans,
   }
 }

@@ -12,6 +12,7 @@ import { useLinkRow } from '../links/useLinkRow'
 import { TUNE_ROW_ORIGIN } from '../player/playLog'
 import { PLAY } from '../player/transportCopy'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
+import { useStartTune } from '../player/usePlaybackQueue'
 import { isPlaying, usePlayer } from '../player/usePlayer'
 import { useTuneSource } from '../player/useTuneSource'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
@@ -35,25 +36,35 @@ function PlayButton({ control, onPress }: PlayAction) {
   )
 }
 
-type RowProps = Omit<Parameters<typeof ActionButtons>[0], 'play'>
+type RowProps = Omit<Parameters<typeof ActionButtons>[0], 'play'> & { tuneId: string }
 
 /**
  * A recording not on this device plays too, rather than offering Download: the player fetches
  * it, since a Download at the top of the page reads as downloading the tune. `useTuneSource`
  * offers only a recording that can play now.
  */
-function RecordingActionButtons({ view, ...rest }: { view: RecordingView } & RowProps) {
+function RecordingActionButtons({ view, tuneId, ...rest }: { view: RecordingView } & RowProps) {
   const player = usePlayer()
+  const startTune = useStartTune(tuneId)
   const item = { kind: 'recording' as const, id: view.recording.id }
   const play: PlayAction = isPlaying(player, item)
     ? { control: 'close', onPress: () => player.close() }
-    : { control: 'play', onPress: () => player.play(item, { origin: TUNE_ROW_ORIGIN }) }
+    : {
+        control: 'play',
+        onPress: () =>
+          startTune ? startTune(item) : player.play(item, { origin: TUNE_ROW_ORIGIN }),
+      }
   return <ActionButtons {...rest} play={play} />
 }
 
-function LinkActionButtons({ link, ...rest }: { link: LocalRecordingLink } & RowProps) {
+function LinkActionButtons({ link, tuneId, ...rest }: { link: LocalRecordingLink } & RowProps) {
   const { control, open } = useLinkRow(link)
-  return <ActionButtons {...rest} play={open ? { control, onPress: open.onOpen } : null} />
+  const item = { kind: 'link' as const, id: link.id }
+  const startTune = useStartTune(tuneId)
+  // Play starts the queue at the source `useTuneSource` picked. A link that only opens on its
+  // own site is not in the queue, so it keeps opening there.
+  const onPress = open && (control === 'play' && startTune ? () => startTune(item) : open.onOpen)
+  return <ActionButtons {...rest} play={onPress ? { control, onPress } : null} />
 }
 
 /** The row itself: each button shows only while it can act, and with none there is no row. */
@@ -159,8 +170,13 @@ export function TuneActionButtons({
   const row = { practiceId, onPractice, onLyrics, onEdit }
   if (source === null) return <ActionButtons {...row} play={null} />
   return source.kind === 'recording' ? (
-    <RecordingActionButtons key={source.view.recording.id} view={source.view} {...row} />
+    <RecordingActionButtons
+      key={source.view.recording.id}
+      view={source.view}
+      tuneId={tuneId}
+      {...row}
+    />
   ) : (
-    <LinkActionButtons key={source.link.id} link={source.link} {...row} />
+    <LinkActionButtons key={source.link.id} link={source.link} tuneId={tuneId} {...row} />
   )
 }

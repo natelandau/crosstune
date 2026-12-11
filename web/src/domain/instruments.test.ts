@@ -82,7 +82,7 @@ describe('tuning keys', () => {
   })
 
   it('builds one value per key', () => {
-    expect(byTuningKey(tuningLabel)['tuning:five_string_banjo']).toBe('5-String Banjo Tuning')
+    expect(byTuningKey(tuningLabel)['tuning:five_string_banjo']).toBe('5\u2011String Banjo Tuning')
     expect(Object.keys(byTuningKey(() => 'all'))).toEqual(TUNING_KEYS)
   })
 })
@@ -190,6 +190,6 @@ describe('tuningDisplay', () => {
 })
 
 it('names each tuning and capo after its instrument', () => {
-  expect(tuningLabel('five_string_banjo')).toBe('5-String Banjo Tuning')
+  expect(tuningLabel('five_string_banjo')).toBe('5\u2011String Banjo Tuning')
   expect(capoLabel('guitar')).toBe('Guitar Capo')
 })

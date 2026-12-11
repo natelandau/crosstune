@@ -1,0 +1,41 @@
+{
+  "description": "A pinned link that can play now plays before any recording.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": "y1",
+    "play_first": "recordings",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": false
+      },
+      {
+        "id": "y1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "youtube",
+        "plays_now": true,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "link",
+      "id": "y1"
+    }
+  }
+}

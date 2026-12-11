@@ -18,16 +18,12 @@ extension PlayerModel {
         }
         guard next.link?.appleMusic == item?.link?.appleMusic else {
             if let nowPlaying = queuedNowPlaying {
-                // A queued link plays only as a guarded song, and the queue moves on when it cannot.
-                // A paused song stays paused, as with a single link.
-                if case .song? = next.link?.appleMusic {
-                    // The same link at a new address is still the play under way.
-                    _ = loadQueued(
-                        next, nowPlaying: nowPlaying, autoplay: !isLoadedPaused, origin: activity.plays.origin ?? .dock,
-                        trigger: activity.plays.attribution?.trigger ?? .autoAdvance, keepsPlay: true)
-                } else {
-                    queuedItemCannotPlay(wasPaused: isLoadedPaused)
-                }
+                // A queued link plays as a guarded song, or else in its embed. A paused song stays
+                // paused, as with a single link. The same link at a new address is still the play
+                // under way.
+                _ = loadQueued(
+                    next, nowPlaying: nowPlaying, autoplay: !isLoadedPaused, origin: activity.plays.origin ?? .dock,
+                    trigger: activity.plays.attribution?.trigger ?? .autoAdvance, keepsPlay: true)
                 return
             }
             // A new address can mean another track, or one MusicKit cannot play. The player
@@ -38,8 +34,11 @@ extension PlayerModel {
             let wasPlaying = music?.isPlaying == true
             stopAudio()
             item = next
+            // The same link at a new address is still the play under way: only a play tap still
+            // being decided records its embed as a start.
             startLink(
-                next, autoplay: wasDeciding || wasPlaying, asksAccess: wasDeciding, expandsOnFallBack: wasExpanded)
+                next, autoplay: wasDeciding || wasPlaying, asksAccess: wasDeciding, expandsOnFallBack: wasExpanded,
+                startsPlay: wasDeciding)
             isExpanded = wasExpanded
             return
         }
