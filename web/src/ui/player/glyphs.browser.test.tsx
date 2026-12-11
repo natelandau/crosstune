@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { QueueControls } from '../../features/player/QueueControls'
-import { ListPlaybackContext, type ListPlayback } from '../../features/player/useListPlayback'
+import { ListToggle, QueueControls } from '../../features/player/QueueControls'
+import { PlaybackQueueContext, type PlaybackQueue } from '../../features/player/usePlaybackQueue'
 import { PlayerContext, type Player } from '../../features/player/usePlayer'
 import { NEXT_TUNE, PREVIOUS_TUNE } from '../../features/player/playerCopy'
 import { SKIP_BACK, SKIP_FORWARD } from './Transport'
@@ -14,24 +14,32 @@ import { NextTuneGlyph, PreviousTuneGlyph } from './glyphs'
 const player: Player = {
   item: { kind: 'recording', id: 'r1' },
   start: { at: 0, loop: null },
+  appliesSavedSettings: false,
   play: vi.fn(),
   close: vi.fn(),
   returnFocus: vi.fn(),
 }
 
-const playback: ListPlayback = {
+const playback: PlaybackQueue = {
   active: {
-    listId: 'l1',
-    listName: 'List',
-    tuneId: 't1',
+    source: { kind: 'list', listId: 'l1' },
+    name: 'List',
+    key: 't1',
     position: 0,
     count: 3,
+    upcoming: ['t2', 't3'],
+    passedOver: new Set(),
+    titles: null,
+    listItems: new Map(),
     shuffled: true,
     repeat: 'list',
-    message: null,
+    canGoNext: true,
+    canGoPrevious: true,
     settled: true,
   },
-  start: vi.fn(),
+  endMessage: null,
+  startList: vi.fn(),
+  startTune: vi.fn(),
   jump: vi.fn(),
   next: vi.fn(),
   previous: vi.fn(),
@@ -43,16 +51,16 @@ const playback: ListPlayback = {
 it('every transport button keeps its name with the new glyphs', async () => {
   renderWithProviders(
     <PlayerContext value={player}>
-      <ListPlaybackContext value={playback}>
+      <PlaybackQueueContext value={playback}>
         <TransportRow
           playing
           repeatName={null}
           disabled={false}
           onTogglePlay={() => {}}
           onSkip={() => {}}
-          recordingId="r1"
         />
-      </ListPlaybackContext>
+        <QueueControls />
+      </PlaybackQueueContext>
     </PlayerContext>,
   )
 
@@ -76,9 +84,10 @@ it.each([
   }
   renderWithProviders(
     <PlayerContext value={player}>
-      <ListPlaybackContext value={{ ...playback, active }}>
-        <QueueControls tone="practice" recordingId="r1" />
-      </ListPlaybackContext>
+      <PlaybackQueueContext value={{ ...playback, active }}>
+        <ListToggle kind="shuffle" />
+        <ListToggle kind="repeat" />
+      </PlaybackQueueContext>
     </PlayerContext>,
   )
   for (const name of [SHUFFLE, /^Repeat/]) {

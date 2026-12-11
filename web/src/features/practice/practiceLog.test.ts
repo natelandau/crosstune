@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PracticeLog, type ClosedVisit, type PracticeRecord } from './practiceLog'
+import type { IsolateEffect } from '../../api/vocabulary'
 
 function setup() {
   let t = 2_000_000
@@ -16,7 +17,7 @@ function setup() {
   return { log, written, closed, advance, at: () => t }
 }
 
-const DEFAULTS = { speedPercent: 100, pitchCents: 0, isolateDefault: true }
+const DEFAULTS = { speedPercent: 100, pitchCents: 0, isolate: null }
 
 describe('PracticeLog', () => {
   it('a loop session is practice', () => {
@@ -40,29 +41,20 @@ describe('PracticeLog', () => {
         loopIds: ['loop-1', 'loop-2'],
         speedPercent: 100,
         pitchCents: 0,
+        isolate: null,
       },
     ])
   })
 
-  it('slowed down session is practice with the longest speed', () => {
+  it('a slowed down session is practice', () => {
     const { log, written, advance } = setup()
     log.open('rec-1', DEFAULTS)
     log.playing(true)
     advance(5_000)
     log.setSpeed(75)
-    advance(20_000)
-    log.setSpeed(90)
-    log.setPitch(-100)
     advance(6_000)
     expect(log.close()).toBe('practice')
-    expect(written).toEqual([
-      expect.objectContaining({
-        durationMs: 31_000,
-        loopIds: [],
-        speedPercent: 75,
-        pitchCents: 0,
-      }),
-    ])
+    expect(written).toEqual([expect.objectContaining({ durationMs: 11_000, loopIds: [] })])
   })
 
   it('a setting changed while paused counts only once it plays', () => {
@@ -151,16 +143,49 @@ describe('PracticeLog', () => {
     expect(closed).toEqual([])
   })
 
-  it('a visit that played a non-default isolate setting is practice and reports it', () => {
+  it('a visit that played only Isolate is practice', () => {
     const { log, written, closed, advance } = setup()
     log.open('rec-1', DEFAULTS)
     log.playing(true)
     advance(5_000)
-    log.setIsolate(false)
+    log.setIsolate('solo')
     advance(6_000)
     expect(log.close()).toBe('practice')
     expect(written).toEqual([expect.objectContaining({ durationMs: 11_000 })])
     expect(closed).toEqual([expect.objectContaining({ usedIsolate: true })])
+  })
+
+  type Setting = 'speedPercent' | 'pitchCents' | 'isolate'
+  const apply = (log: PracticeLog, setting: Setting, value: number | IsolateEffect | null) => {
+    if (setting === 'speedPercent') log.setSpeed(value as number)
+    else if (setting === 'pitchCents') log.setPitch(value as number)
+    else log.setIsolate(value as IsolateEffect | null)
+  }
+  it.each<{ setting: Setting; used: (number | IsolateEffect | null)[]; written: unknown }>([
+    { setting: 'speedPercent', used: [], written: 100 },
+    { setting: 'speedPercent', used: [75, 100], written: 75 },
+    { setting: 'speedPercent', used: [75, 90, 100], written: 90 },
+    { setting: 'pitchCents', used: [], written: 0 },
+    { setting: 'pitchCents', used: [-100, 0], written: -100 },
+    { setting: 'pitchCents', used: [-100, 200, 0], written: 200 },
+    { setting: 'isolate', used: [], written: null },
+    { setting: 'isolate', used: ['solo'], written: 'solo' },
+    { setting: 'isolate', used: ['solo', null], written: 'solo' },
+    { setting: 'isolate', used: ['solo', 'mute'], written: 'mute' },
+    { setting: 'isolate', used: ['mute', 'solo', null], written: 'solo' },
+  ])('$setting used as $used is written as $written', ({ setting, used, written: value }) => {
+    const { log, written, advance } = setup()
+    log.open('rec-1', DEFAULTS)
+    log.usedLoop('loop-1')
+    log.playing(true)
+    advance(12_000)
+    for (const next of used) {
+      apply(log, setting, next)
+      // The default plays longest, so only the order of use decides.
+      advance(next === DEFAULTS[setting] ? 30_000 : 2_000)
+    }
+    expect(log.close()).toBe('practice')
+    expect(written).toEqual([expect.objectContaining({ [setting]: value })])
   })
 
   it('an isolate setting set but never played still counts as used', () => {
@@ -170,14 +195,14 @@ describe('PracticeLog', () => {
     log.playing(true)
     advance(3_000)
     log.playing(false)
-    log.setIsolate(false)
+    log.setIsolate('solo')
     log.close()
     expect(closed).toEqual([expect.objectContaining({ usedIsolate: true })])
   })
 
   it('a visit that opens on a non-default isolate setting played it', () => {
     const { log, closed, advance } = setup()
-    log.open('rec-1', { ...DEFAULTS, isolateDefault: false })
+    log.open('rec-1', { ...DEFAULTS, isolate: 'solo' })
     log.playing(true)
     advance(4_000)
     expect(log.close()).toBeNull()

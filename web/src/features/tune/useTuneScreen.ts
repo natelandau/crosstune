@@ -16,7 +16,8 @@ import { useRecordingsWithFiles, type RecordingView } from '../recordings/useRec
 import { useInstruments } from '../settings/useInstruments'
 import { ARCHIVE, UNARCHIVE } from './archiveLabels'
 import { deleteTunesQuestion } from './deleteTuneQuestion'
-import { useTune, type TuneView } from './useTune'
+import { readTuneView, useTune, type TuneView } from './useTune'
+import { useItemPresence } from '../../sync/useItemPresence'
 import { EDIT_ALL_DETAILS } from './tuneScreenCopy'
 import { useTuneActions } from './useTuneActions'
 
@@ -108,6 +109,10 @@ export function useTuneScreen(
     action.clear()
   })
   const deleted = deletion.deletingName !== null
+  const presence = useItemPresence(
+    deleted || view === undefined ? undefined : view !== null,
+    async () => (await readTuneView(db, tuneId)) !== null,
+  )
   const pickerTuneIds = useMemo(() => (userTuneId ? [userTuneId] : []), [userTuneId])
   // A body runs to 20,000 characters, and a page re-renders on every change to the tune.
   const lyrics = view?.tune.lyrics
@@ -170,7 +175,7 @@ export function useTuneScreen(
 
   return {
     tune: view ?? undefined,
-    missing: view === null && !deleted,
+    missing: presence === 'gone',
     ready,
     instruments,
     recordings,

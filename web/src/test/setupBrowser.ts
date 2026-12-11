@@ -4,11 +4,12 @@
 // original URL".
 import { cleanup } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { afterEach, beforeAll, vi } from 'vitest'
-import { commands, locators, type Locator } from 'vitest/browser'
+import { afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { commands, locators, page, server, type Locator } from 'vitest/browser'
 import '../app.css'
 import { resetBackHistoryForTest } from '../layout/backHistory'
 import { resetDestinationsForTest } from '../layout/destinations'
+import { resetNowPlayingPanelForTest } from '../features/player/nowPlayingPanelState'
 import { resetStorageWarningsForTest } from '../platform/storage'
 import { resetOverlayClaimsForTest } from '../ui/overlayClaim'
 import { resetCountedChoicesForTest } from '../ui/countedChoice'
@@ -16,6 +17,7 @@ import { resetCountedChoicesForTest } from '../ui/countedChoice'
 declare module 'vitest/browser' {
   interface BrowserCommands {
     awaitTestFrame: (url: string) => Promise<void>
+    movePointer: (x: number, y: number) => Promise<void>
   }
   interface LocatorSelectors {
     /**
@@ -31,6 +33,53 @@ locators.extend({ getByCss: (selector) => `css=${selector}` })
 // A click or key press before Playwright knows this file's iframe goes to the previous file's.
 beforeAll(() => commands.awaitTestFrame(location.href))
 
+/**
+ * Moves the pointer to `x`, `y` in this frame and tells whether the frame saw it arrive there.
+ * The move resolves only once the browser has handled it, so its event has fired by then.
+ */
+async function pointerLandsAt(x: number, y: number): Promise<boolean> {
+  let landed = false
+  const onMove = (event: PointerEvent) => {
+    landed ||= event.clientX === x && event.clientY === y
+  }
+  window.addEventListener('pointermove', onMove, true)
+  try {
+    await commands.movePointer(x, y)
+  } finally {
+    window.removeEventListener('pointermove', onMove, true)
+  }
+  return landed
+}
+
+/**
+ * Parks the pointer in the frame's corner, so every test starts from the same place: it stays
+ * wherever the previous test left it, and the first move into a frame reports no distance, which
+ * a hover that ignores still pointers skips.
+ *
+ * It returns only once a move lands where it was sent. WebKit on macOS takes a resize into its
+ * input mapping some time after the resize returns, and until then a click lands at the wrong
+ * point, often outside the frame, and the test waits for a page that never opens. Each try moves
+ * to a second point first, since a move to where the pointer already is fires no event.
+ */
+async function parkPointer() {
+  for (;;) {
+    await pointerLandsAt(2, 2)
+    if (await pointerLandsAt(1, 1)) return
+  }
+}
+
+beforeEach(parkPointer)
+
+// Every WebKit resize, at a test's start, end, or middle, returns only once input lands where it
+// is sent. Only WebKit maps input late, so a Chromium test keeps a pointer it placed before a resize.
+if (server.browser === 'webkit') {
+  const resize = page.viewport.bind(page)
+  page.viewport = async (width, height) => {
+    await resize(width, height)
+    await parkPointer()
+  }
+}
+
 afterEach(() => {
   // A test that times out mid-drag would otherwise leave the drag's fake clock behind.
   vi.useRealTimers()
@@ -40,6 +89,7 @@ afterEach(() => {
   resetDestinationsForTest()
   resetBackHistoryForTest()
   resetStorageWarningsForTest()
+  resetNowPlayingPanelForTest()
   sessionStorage.clear()
   localStorage.clear()
 })

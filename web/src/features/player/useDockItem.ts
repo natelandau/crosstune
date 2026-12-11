@@ -21,6 +21,18 @@ export type DockShown =
       tuneTitle: string | null
     }
 
+/** The tune `shown` belongs to, whose page its title opens; null for none. */
+export function tuneIdOf(shown: DockShown): string | null {
+  return shown.kind === 'recording' ? (shown.recording.tune_id ?? null) : shown.link.tune_id
+}
+
+/** The recording or link `shown` plays. */
+export function playerItemOf(shown: DockShown): PlayerItem {
+  return shown.kind === 'recording'
+    ? { kind: 'recording', id: shown.recording.id }
+    : { kind: 'link', id: shown.link.id }
+}
+
 export interface DockRead {
   item: PlayerItem
   link: LocalRecordingLink | null

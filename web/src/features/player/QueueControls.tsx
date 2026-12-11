@@ -1,12 +1,10 @@
-import { Repeat, Repeat1, Shuffle, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SHUFFLE } from '../lists/listPlayCopy'
-import type { RepeatMode } from './listQueue'
+import { hasShuffleAndRepeat, type RepeatMode } from './playQueue'
 import { NEXT_TUNE, PREVIOUS_TUNE, REPEAT_LIST, REPEAT_OFF, REPEAT_TUNE } from './playerCopy'
-import { useListPlayback } from './useListPlayback'
-import { isListRunning, useListPlaysRecording } from './useListPlaysRecording'
+import { usePlaybackQueue, type ActiveQueue, type PlaybackQueue } from './usePlaybackQueue'
 import { IconButton } from '../../ui/IconButton'
-import { TuneStepGlyph } from '../../ui/player/queueGlyphs'
+import { RepeatToggleGlyph, ShuffleToggleGlyph, TuneStepGlyph } from '../../ui/player/queueGlyphs'
 
 const REPEAT_NAME: Record<RepeatMode, string> = {
   off: REPEAT_OFF,
@@ -14,110 +12,126 @@ const REPEAT_NAME: Record<RepeatMode, string> = {
   one: REPEAT_TUNE,
 }
 
-type Tone = 'bar' | 'practice'
-
 interface Control {
   id: string
-  icon?: LucideIcon
-  /** A drawn glyph in place of `icon`. */
+  /** The control's drawn glyph. */
   glyph?: ReactNode
   label: string
   /** Set for a toggle: whether it is on. */
   pressed?: boolean
+  /** The control has nowhere to go, such as Next Tune on the last tune with repeat off. */
+  unavailable?: boolean
   onPress: () => void
 }
 
 /**
- * Shuffle, Previous tune, Next tune, and Repeat for the list that plays: in the dock's bar or
- * practice's transport. Nothing shows while no list plays or one has stopped, nor on a
- * recording's page while the player holds another item.
+ * Shuffle, Previous tune, Next tune, and Repeat for the queue that plays, without Shuffle and
+ * Repeat for a tune, in the dock's bar. Nothing shows while no queue plays.
  */
-export function QueueControls({
-  tone,
-  recordingId,
-}: {
-  tone: Tone
-  /** The recording a page shows, the only one whose list controls it shows. */
-  recordingId?: string
-}) {
-  return recordingId === undefined ? (
-    <ListControls tone={tone} />
-  ) : (
-    <RecordingListControls tone={tone} recordingId={recordingId} />
-  )
-}
-
-function RecordingListControls({ tone, recordingId }: { tone: Tone; recordingId: string }) {
-  return useListPlaysRecording(recordingId) ? <ListControls tone={tone} /> : null
-}
-
-function ListControls({ tone }: { tone: Tone }) {
-  const playback = useListPlayback()
+export function QueueControls() {
+  const playback = usePlaybackQueue()
   const { active } = playback
-  if (!isListRunning(active)) return null
+  if (!active) return null
+  const toggles = hasShuffleAndRepeat(active.source.kind)
+  const { shuffle, repeat } = listToggles(playback, active, false)
   const controls: Control[] = [
-    {
-      id: 'shuffle',
-      icon: Shuffle,
-      label: SHUFFLE,
-      pressed: active.shuffled,
-      onPress: playback.toggleShuffle,
-    },
+    ...(toggles ? [shuffle] : []),
     {
       id: 'previous',
       glyph: <TuneStepGlyph direction="previous" />,
       label: PREVIOUS_TUNE,
+      unavailable: !active.canGoPrevious,
       onPress: playback.previous,
     },
     {
       id: 'next',
       glyph: <TuneStepGlyph direction="next" />,
       label: NEXT_TUNE,
+      unavailable: !active.canGoNext,
       onPress: playback.next,
     },
-    {
-      // Keyed apart from its name, which changes with the mode, so focus stays on it.
-      id: 'repeat',
-      icon: active.repeat === 'one' ? Repeat1 : Repeat,
-      label: REPEAT_NAME[active.repeat],
-      pressed: active.repeat !== 'off',
-      onPress: playback.cycleRepeat,
-    },
+    ...(toggles ? [repeat] : []),
   ]
   return (
-    <div
-      data-queue-controls
-      className={
-        tone === 'bar' ? 'flex shrink-0 items-center' : 'flex items-center justify-center gap-6'
-      }
-    >
-      {controls.map(({ id, icon, glyph, label, pressed, onPress }) => (
-        <IconButton
-          key={id}
-          data-focus-key={tone === 'practice' ? id : undefined}
-          icon={icon}
-          // OnDot is absolutely placed under the icon, anchored to the button's `relative` (TAP_AREA),
-          // so it does not move the icon.
-          glyph={pressed ? <OnDot /> : glyph}
-          label={label}
-          size={tone === 'practice' ? 'large44' : undefined}
-          variant={pressed === undefined ? 'plain' : 'toggle'}
-          isSelected={pressed}
-          onChange={pressed === undefined ? undefined : () => onPress()}
-          onPress={pressed === undefined ? onPress : undefined}
-        />
+    <div data-queue-controls className="flex shrink-0 items-center">
+      {controls.map((control) => (
+        <QueueButton key={control.id} control={control} large={false} />
       ))}
     </div>
   )
 }
 
+/**
+ * Shuffle or Repeat for the list that plays, for a screen that places them itself, such as
+ * either side of the full player's transport. Nothing while a tune plays.
+ */
+export function ListToggle({ kind }: { kind: 'shuffle' | 'repeat' }) {
+  const playback = usePlaybackQueue()
+  const { active } = playback
+  if (!active || !hasShuffleAndRepeat(active.source.kind)) return null
+  return <QueueButton control={listToggles(playback, active, true)[kind]} large />
+}
+
+/** The list's toggles, `large` for the full player's transport rather than the dock's bar. */
+function listToggles(
+  playback: PlaybackQueue,
+  active: ActiveQueue,
+  large: boolean,
+): { shuffle: Control; repeat: Control } {
+  const size = large ? 'large44' : 'regular'
+  return {
+    shuffle: {
+      id: 'shuffle',
+      glyph: <ShuffleToggleGlyph size={size} />,
+      label: SHUFFLE,
+      pressed: active.shuffled,
+      onPress: playback.toggleShuffle,
+    },
+    repeat: {
+      // Keyed apart from its name, which changes with the mode, so focus stays on it.
+      id: 'repeat',
+      glyph: <RepeatToggleGlyph mode={active.repeat} size={size} />,
+      label: REPEAT_NAME[active.repeat],
+      pressed: active.repeat !== 'off',
+      onPress: playback.cycleRepeat,
+    },
+  }
+}
+
+function QueueButton({ control, large }: { control: Control; large: boolean }) {
+  const { id, glyph, label, pressed, unavailable, onPress } = control
+  return (
+    <IconButton
+      data-focus-key={large ? id : undefined}
+      // OnDot is absolutely placed under the glyph, anchored to the button's `relative`
+      // (TAP_AREA), so it does not move the glyph.
+      glyph={
+        <>
+          {glyph}
+          {pressed && <OnDot large={large} />}
+        </>
+      }
+      label={label}
+      size={large ? 'large44' : undefined}
+      variant={pressed === undefined ? 'plain' : 'toggle'}
+      isSelected={pressed}
+      // Focusable while off, so a step to the last tune leaves focus on Next Tune.
+      aria-disabled={unavailable}
+      onChange={pressed === undefined ? undefined : () => onPress()}
+      onPress={pressed === undefined ? onPress : undefined}
+    />
+  )
+}
+
 /** Marks a toggle that is on, under its glyph, so on and off differ by more than color. */
-function OnDot() {
+function OnDot({ large }: { large: boolean }) {
+  // A bar's button has less room under its glyph, so the dot sits nearer its edge.
+  const inset = large ? 'bottom-1' : 'bottom-0.5'
   return (
     <span
       aria-hidden
       data-on-dot
-      className="absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current"
+      className={`absolute ${inset} left-1/2 size-1 -translate-x-1/2 rounded-full bg-current`}
     />
   )
 }

@@ -3,9 +3,13 @@ import type { RecordingState } from '../../api/vocabulary'
 import {
   playlistReport,
   playlistSource,
+  type PlaylistChoice,
   type PlaylistEntry,
   type PlaylistRecording,
 } from './listSource'
+
+// The order a list chooses in, and which rows count, are the shared cases in
+// fixtures/list-source. These cover what can play now on this client.
 
 const TUNE = 'tune-1'
 
@@ -17,7 +21,13 @@ function rec(
 }
 
 function entry(input: Partial<PlaylistEntry> = {}): PlaylistEntry {
-  return { tuneId: TUNE, pin: { recordingId: null }, recordings: [], ...input }
+  return {
+    tuneId: TUNE,
+    pin: { recordingId: null, linkId: null },
+    recordings: [],
+    links: [],
+    ...input,
+  }
 }
 
 const held =
@@ -25,35 +35,26 @@ const held =
   (id: string) =>
     ids.includes(id)
 
-const playsAll = () => true
+function choice(input: Partial<PlaylistChoice>): PlaylistChoice {
+  return {
+    online: true,
+    hasAudio: held(),
+    plays: () => true,
+    embeds: () => true,
+    playsFullSong: () => false,
+    playFirst: 'recordings',
+    ...input,
+  }
+}
 
 describe('playlistSource', () => {
-  it('plays the pinned recording when it can play here', () => {
-    const result = playlistSource({
-      ...entry({ pin: { recordingId: 'r2' }, recordings: [rec('r1'), rec('r2')] }),
-      online: true,
-      plays: playsAll,
-      hasAudio: held(),
-    })
-    expect(result).toEqual({ kind: 'recording', id: 'r2' })
-  })
-
-  it('plays the first recording when nothing is pinned', () => {
-    const result = playlistSource({
-      ...entry({ recordings: [rec('r1'), rec('r2')] }),
-      online: true,
-      plays: playsAll,
-      hasAudio: held(),
-    })
-    expect(result).toEqual({ kind: 'recording', id: 'r1' })
-  })
-
   it('falls through from a pinned recording without audio offline to one with audio', () => {
     const result = playlistSource({
-      ...entry({ pin: { recordingId: 'r1' }, recordings: [rec('r1'), rec('r2'), rec('r3')] }),
-      online: false,
-      plays: playsAll,
-      hasAudio: held('r3'),
+      ...entry({
+        pin: { recordingId: 'r1', linkId: null },
+        recordings: [rec('r1'), rec('r2'), rec('r3')],
+      }),
+      ...choice({ online: false, hasAudio: held('r3') }),
     })
     expect(result).toEqual({ kind: 'recording', id: 'r3' })
   })
@@ -61,9 +62,7 @@ describe('playlistSource', () => {
   it('skips offline when no recording has its audio on this device', () => {
     const result = playlistSource({
       ...entry({ recordings: [rec('r1')] }),
-      online: false,
-      plays: playsAll,
-      hasAudio: held(),
+      ...choice({ online: false }),
     })
     expect(result).toBeNull()
   })
@@ -71,45 +70,17 @@ describe('playlistSource', () => {
   it('skips online when no recording has audio the server can send', () => {
     const result = playlistSource({
       ...entry({ recordings: [rec('r1', { state: 'pending_upload' })] }),
-      online: true,
-      plays: playsAll,
-      hasAudio: held(),
+      ...choice({}),
     })
     expect(result).toBeNull()
   })
 
-  it('skips a tune with no recordings', () => {
-    expect(
-      playlistSource({ ...entry(), online: true, plays: playsAll, hasAudio: held() }),
-    ).toBeNull()
-  })
-
-  it('counts only live rows that belong to the tune', () => {
+  it('skips a tune whose recordings the plan does not play, even with audio here', () => {
     const result = playlistSource({
-      ...entry({
-        pin: { recordingId: 'other' },
-        recordings: [rec('gone', { deleted_at: '2026-01-01' }), rec('other', { tune_id: 'x' })],
-      }),
-      online: true,
-      plays: playsAll,
-      hasAudio: held('gone', 'other'),
+      ...entry({ recordings: [rec('r1')] }),
+      ...choice({ plays: () => false, hasAudio: held('r1') }),
     })
     expect(result).toBeNull()
-  })
-})
-
-describe('playlistSource on a plan that plays some recordings', () => {
-  it.each([
-    ['passes over a pinned recording to one that plays', ['r1', 'r2'], 'r2'],
-    ['skips a tune whose recordings do not play, even with audio here', ['r1'], null],
-  ])('%s', (_, ids, playedId) => {
-    const result = playlistSource({
-      ...entry({ pin: { recordingId: 'r1' }, recordings: ids.map((id) => rec(id)) }),
-      online: true,
-      plays: (id) => id !== 'r1',
-      hasAudio: held('r1', 'r2'),
-    })
-    expect(result?.id ?? null).toBe(playedId)
   })
 })
 
@@ -123,7 +94,7 @@ describe('playlistReport', () => {
         entry({ tuneId: 'd', recordings: [rec('rd', { tune_id: 'd' })] }),
         entry({ tuneId: 'e', recordings: [rec('re', { tune_id: 'e' })] }),
       ],
-      { online: false, plays: playsAll, hasAudio: held('ra', 'rd') },
+      choice({ online: false, hasAudio: held('ra', 'rd') }),
     )
     expect(report).toEqual({
       playable: ['a', 'd'],
@@ -137,7 +108,7 @@ describe('playlistReport', () => {
         entry({ tuneId: 'a', recordings: [rec('ra', { tune_id: 'a' })] }),
         entry({ tuneId: 'b', recordings: [rec('rb', { tune_id: 'b' })] }),
       ],
-      { online: false, plays: playsAll, hasAudio: held() },
+      choice({ online: false }),
     )
     expect(report.playable).toEqual([])
     expect(report.total).toBe(2)

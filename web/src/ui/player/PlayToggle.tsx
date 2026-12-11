@@ -7,11 +7,13 @@ export function PlayToggle({
   label,
   isDisabled,
   onPress,
+  'aria-keyshortcuts': keyShortcuts,
 }: {
   playing: boolean
   label: string
   isDisabled: boolean
   onPress: () => void
+  'aria-keyshortcuts'?: string
 }) {
   return (
     <IconButton
@@ -19,6 +21,7 @@ export function PlayToggle({
       label={label}
       isDisabled={isDisabled}
       onPress={onPress}
+      aria-keyshortcuts={keyShortcuts}
     />
   )
 }

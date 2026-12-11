@@ -102,9 +102,9 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
   list_created: { list_id: ID_1, count_bucket: '0' },
   list_renamed: { list_id: ID_1 },
   list_deleted: { list_id: ID_1, count_bucket: '1-9' },
-  list_reordered: { list_id: ID_1 },
+  list_reordered: { list_id: ID_1, source: 'player' },
   tunes_added_to_list: { list_id: ID_1, count_bucket: '200+' },
-  tunes_removed_from_list: { list_id: ID_1, count_bucket: '1-9' },
+  tunes_removed_from_list: { list_id: ID_1, count_bucket: '1-9', source: 'player' },
   import_started: { entry: 'settings' },
   import_reviewed: {
     reader: 'plain',
@@ -161,6 +161,11 @@ const SAMPLES: { [N in EventName]: EventProps[N] } = {
     list_id: ID_1,
   },
   playlist_started: { shuffle: true, repeat: 'tune', count_bucket: '10-49', list_id: ID_1 },
+  player_opened: { presentation: 'sheet', queue: 'tune', source: 'player' },
+  up_next_opened: { queue: 'playlist' },
+  playlist_ended: { ended_by: 'closed', count_bucket: '1-9', list_id: ID_1 },
+  shuffle_changed: { shuffle: true, queue: 'playlist' },
+  repeat_changed: { repeat: 'tune', queue: 'playlist' },
   practice_ended: {
     source: 'player',
     duration_bucket: '5m+',
@@ -228,6 +233,8 @@ const OPTIONAL_PROPS = {
   'playback_ended.recording_id': true,
   'playback_ended.link_id': true,
   'playback_ended.list_id': true,
+  'list_reordered.source': true,
+  'tunes_removed_from_list.source': true,
   'practice_ended.tune_id': true,
   'purchase_completed.has_account': true,
 } satisfies Record<OptionalProp, true>
@@ -242,7 +249,6 @@ const SETTING_SAMPLES: SettingChange[] = [
   { setting: 'instruments', value: ['violin', 'guitar'] },
   { setting: 'audio_quality', value: 'high' },
   { setting: 'search_providers', value: ['youtube', 'slippery_hill'] },
-  { setting: 'play_first', value: 'recordings' },
   { setting: 'appearance', value: 'system' },
   { setting: 'text_size', value: -1 },
   { setting: 'tuner_a4_hz', value: 442 },
@@ -366,7 +372,7 @@ describe('tracking plan', () => {
     const missing = Object.keys(plan.settings).filter(
       (name) => !(SETTING_NAMES as readonly string[]).includes(name),
     )
-    expect(missing).toEqual(['capture_channels'])
+    expect(missing).toEqual(['play_first', 'capture_channels'])
   })
 
   it("the super properties equal the plan's web set", () => {

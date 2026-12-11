@@ -22,9 +22,9 @@ import {
 // React Aria exports the modality getter only from this path.
 import { getInteractionModality } from 'react-aria/private/interactions/useFocusVisible'
 import { Button as AriaButton, type Key } from 'react-aria-components'
-import { tap } from '../platform/haptics'
 import { ControlDescription, descriptionProps } from './ControlDescription'
 import { useLatest } from './useLatest'
+import { LONG_PRESS_SURFACE, useLongPress, type LongPress } from './useLongPress'
 import { FIRST_RUN_MOTION, SPRING } from '../theme/motion'
 import { ReorderContext, type ReorderDrag } from './reorder'
 import type { RowAction } from './Row'
@@ -32,11 +32,6 @@ import type { RowAction } from './Row'
 /** The width of each swipe action; every action takes the same. */
 export const SWIPE_ACTION_WIDTH = 80
 
-// The menu waits for a still release after the hold, so movement after it can become a
-// reorder drag.
-export const LONG_PRESS_MS = 500
-/** A press that moves this far or less, in px, is still held still. */
-export const LONG_PRESS_SLOP_PX = 10
 // px/s; a flick this fast settles the row by its direction, wherever the finger lifts.
 const FLING_VELOCITY = 500
 
@@ -134,12 +129,7 @@ function useOpenState(rowKey: Key): [boolean, (open: boolean) => void] {
   return [group ? group.openKey === rowKey : ownOpen, setOpen]
 }
 
-interface Gesture {
-  pointerId: number
-  x: number
-  y: number
-  timer: ReturnType<typeof setTimeout> | null
-  held: boolean
+interface Gesture extends LongPress {
   movedAfterHold: boolean
   /** The reorder drag that movement after the hold began, until the finger lifts. */
   reorder: ReorderDrag | null
@@ -180,11 +170,9 @@ export function RowSwipe({
   const dragControls = useDragControls()
   const reduceMotion = useReducedMotionConfig()
   const root = useRef<HTMLDivElement>(null)
-  const gesture = useRef<Gesture | null>(null)
   // The content's offset when the drag began, which Motion measures its offsets from.
   const dragOrigin = useRef(0)
   const lockedAxis = useRef<'x' | 'y' | null>(null)
-  const endListeners = useRef<(() => void) | null>(null)
   const onLongPressRef = useLatest(onLongPress)
   const reasonId = useId()
   const width = actions.length * SWIPE_ACTION_WIDTH
@@ -225,23 +213,53 @@ export function RowSwipe({
     }
   }, [isOpen, setOpen])
 
-  const endGesture = useCallback(() => {
-    const current = gesture.current
-    if (current?.timer) clearTimeout(current.timer)
-    current?.reorder?.end(false)
-    if (current?.held) reorderRef.current?.hold(false)
-    gesture.current = null
-    endListeners.current?.()
-    endListeners.current = null
-  }, [reorderRef])
+  const isOpenRef = useLatest(isOpen)
+  const settleRef = useLatest(settle)
+  const gesture = useLongPress<Gesture>(
+    {
+      onHold: () => {
+        // React Aria's own long press, which selects a row that also has an action, lands on
+        // this tick too; the hold belongs to the menu and the reorder drag.
+        if (root.current) gate?.mark(rowKey, root.current)
+        reorderRef.current?.hold(true)
+        dragControls.cancel()
+        settleRef.current(false)
+      },
+      onMove: (current, e, away) => {
+        if (current.reorder) {
+          current.reorder.move(e.clientY)
+          return
+        }
+        if (!away || !current.held) return
+        current.movedAfterHold = true
+        current.reorder = reorderRef.current?.begin(rowKey, current.y) ?? null
+        current.reorder?.move(e.clientY)
+      },
+      // Sets the mark before React Aria's own release listener sees the lift.
+      onLift: (current) => {
+        if ((current.held || current.locked || current.closing) && root.current) {
+          gate?.mark(rowKey, root.current)
+        }
+        if (current.reorder) {
+          current.reorder.end(true)
+          current.reorder = null
+        } else if (current.held && !current.movedAfterHold) {
+          onLongPressRef.current?.(current.x, current.y)
+        } else if (current.closing && !current.locked) settleRef.current(false)
+      },
+      onEnd: (current) => {
+        current.reorder?.end(false)
+        if (current.held) reorderRef.current?.hold(false)
+      },
+    },
+    // The row is draggable for the mouse, and a browser may start its own drag from a touch
+    // hold too, which this gesture already owns.
+    { blocksNativeDrag: true },
+  )
 
-  useEffect(() => endGesture, [endGesture])
   // A gesture whose press was never reported leaves its mark; a later row under this key must
   // not inherit it.
   useEffect(() => () => gate?.unmark(rowKey), [gate, rowKey])
-
-  const isOpenRef = useLatest(isOpen)
-  const settleRef = useLatest(settle)
 
   useEffect(() => {
     if (!revealHint || reduceMotion) return
@@ -249,7 +267,7 @@ export function RowSwipe({
     let slide: ReturnType<typeof animate> | null = null
     let stopped = false
     // A row the person opened or is swiping is theirs; the demonstration leaves it alone.
-    const theirs = () => isOpenRef.current || gesture.current !== null
+    const theirs = () => isOpenRef.current || gesture.current() !== null
     timer = setTimeout(() => {
       if (theirs()) return
       slide = animate(x, -FIRST_RUN_MOTION.rowSlide, SPRING)
@@ -268,94 +286,22 @@ export function RowSwipe({
         animate(x, 0, SPRING)
       }
     }
-  }, [revealHint, reduceMotion, x, isOpenRef])
+  }, [revealHint, reduceMotion, x, isOpenRef, gesture])
 
   const onPointerDown = (event: ReactPointerEvent) => {
     // Pointer frames use hover actions; a mouse drag here belongs to text selection or reorder.
     // A pen on a touch layout holds and swipes as a finger does.
     const finger = event.pointerType === 'touch' || event.pointerType === 'pen'
     if (!finger || !event.isPrimary || event.button !== 0) return
-    endGesture()
     const closing = isOpenRef.current
-    const current: Gesture = {
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      timer: null,
-      held: false,
-      movedAfterHold: false,
-      reorder: null,
-      locked: false,
-      closing,
-    }
-    if (!closing && (onLongPressRef.current || reorderRef.current)) {
-      current.timer = setTimeout(() => {
-        current.timer = null
-        current.held = true
-        // React Aria's own long press, which selects a row that also has an action, lands on
-        // this tick too; the hold belongs to the menu and the reorder drag.
-        if (root.current) gate?.mark(rowKey, root.current)
-        reorderRef.current?.hold(true)
-        tap()
-        dragControls.cancel()
-        settleRef.current(false)
-      }, LONG_PRESS_MS)
-    }
-    gesture.current = current
+    gesture.begin(
+      event,
+      { movedAfterHold: false, reorder: null, locked: false, closing },
+      !closing && Boolean(onLongPressRef.current || reorderRef.current),
+    )
     dragOrigin.current = x.get()
     lockedAxis.current = null
     dragControls.start(event)
-
-    const ours = (e: PointerEvent) => e.pointerId === current.pointerId && e.isPrimary
-    const onMove = (e: PointerEvent) => {
-      if (!ours(e)) return
-      if (current.reorder) {
-        current.reorder.move(e.clientY)
-        return
-      }
-      if (Math.hypot(e.clientX - current.x, e.clientY - current.y) <= LONG_PRESS_SLOP_PX) return
-      if (current.held) {
-        current.movedAfterHold = true
-        current.reorder = reorderRef.current?.begin(rowKey, current.y) ?? null
-        current.reorder?.move(e.clientY)
-      } else if (current.timer) {
-        clearTimeout(current.timer)
-        current.timer = null
-      }
-    }
-    // Capture, so the mark is set before React Aria's own release listener sees the lift.
-    const onUp = (e: PointerEvent) => {
-      if (!ours(e)) return
-      if ((current.held || current.locked || current.closing) && root.current) {
-        gate?.mark(rowKey, root.current)
-      }
-      if (current.reorder) {
-        current.reorder.end(true)
-        current.reorder = null
-      } else if (current.held && !current.movedAfterHold) {
-        onLongPressRef.current?.(current.x, current.y)
-      } else if (current.closing && !current.locked) settleRef.current(false)
-      endGesture()
-    }
-    const onCancel = (e: PointerEvent) => {
-      if (ours(e)) endGesture()
-    }
-    // The row is draggable for the mouse, and a browser may start its own drag from a touch
-    // hold too, which this gesture already owns.
-    const onDragStart = (e: DragEvent) => {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp, true)
-    window.addEventListener('pointercancel', onCancel)
-    window.addEventListener('dragstart', onDragStart, true)
-    endListeners.current = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp, true)
-      window.removeEventListener('pointercancel', onCancel)
-      window.removeEventListener('dragstart', onDragStart, true)
-    }
   }
 
   const onDragEnd = (_event: unknown, info: PanInfo) => {
@@ -381,7 +327,7 @@ export function RowSwipe({
       // A browser menu mid-gesture would cut the hold short. Firefox on Android reports a touch
       // hold's menu event as a plain mouse event, so the gesture, not the event, decides.
       onContextMenu={(event) => {
-        if (!gesture.current) return
+        if (!gesture.current()) return
         event.preventDefault()
         event.stopPropagation()
       }}
@@ -441,7 +387,8 @@ export function RowSwipe({
         dragDirectionLock
         onDirectionLock={(axis) => {
           lockedAxis.current = axis
-          if (gesture.current) gesture.current.locked = true
+          const current = gesture.current()
+          if (current) current.locked = true
         }}
         dragConstraints={{ left: -width * 1.5, right: 0 }}
         dragElastic={0.1}
@@ -451,7 +398,7 @@ export function RowSwipe({
         style={{ x, touchAction: 'pan-y' }}
         // The tints lie on a layer under the content so they can fade. The press tint waits a
         // beat, so a finger that lands only to scroll never flashes the row.
-        className="bg-page relative isolate flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 select-none [-webkit-touch-callout:none] group-data-[playing]:bg-[linear-gradient(var(--tint-subtle),var(--tint-subtle))] before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-(--tint) before:opacity-0 before:transition-opacity before:duration-(--dur-short) group-data-[current]:before:opacity-100 group-data-[pressed]:before:opacity-100 group-data-[pressed]:before:delay-75 group-data-[selected]:before:opacity-100"
+        className={`bg-page relative isolate flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 ${LONG_PRESS_SURFACE} group-data-[playing]:bg-[linear-gradient(var(--tint-subtle),var(--tint-subtle))] before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-(--tint) before:opacity-0 before:transition-opacity before:duration-(--dur-short) group-data-[current]:before:opacity-100 group-data-[pressed]:before:opacity-100 group-data-[pressed]:before:delay-75 group-data-[selected]:before:opacity-100`}
       >
         {children}
       </motion.div>

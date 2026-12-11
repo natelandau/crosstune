@@ -1,5 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { PlayFirst } from '../../api/vocabulary'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { waitingParentIds } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
@@ -8,7 +7,7 @@ import { holdsSplitAudio } from '../../domain/recordingLimits'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalRecordingLink } from '../../db/types'
 import { linkControl } from '../links/linkControl'
-import { recordingPlaysNow } from '../player/listSource'
+import { recordingPlaysNow, WEB_SOURCE_ORDER } from '../player/listSource'
 import { readTuneSources } from '../player/readPlaylist'
 import { chooseRowSource } from '../player/tuneSource'
 import { playsOrLoaded } from '../player/useRecordingHeldBack'
@@ -79,13 +78,11 @@ export function sourceFor({
   tuneId,
   pin,
   media,
-  playFirst,
   plays,
 }: {
   tuneId: string
   pin: { recordingId: string | null; linkId: string | null }
   media: TuneMedia
-  playFirst: PlayFirst
   plays: (recordingId: string) => boolean
 }): RowSource | null {
   const { views, links } = media
@@ -94,8 +91,8 @@ export function sourceFor({
     pin,
     recordings: views.map((view) => view.recording),
     links,
-    playFirst,
     plays,
+    ...WEB_SOURCE_ORDER,
   })
   if (!chosen) return null
   if (chosen.kind === 'link') {
@@ -114,7 +111,6 @@ export function sourceFor({
  */
 export function useListRowSources(
   rows: readonly ListItemView[],
-  playFirst: PlayFirst | undefined,
   loadedRecordingId: string | null = null,
 ): ReadonlyMap<string, RowSource | null> | undefined {
   const db = useDb()
@@ -123,7 +119,7 @@ export function useListRowSources(
   // reorder changes nothing to read.
   const key = [...new Set(rows.map((row) => row.tune.id))].sort().join(' ')
   const media = useLiveQuery(() => readTuneMedia(db, key ? key.split(' ') : []), [db, key])
-  if (!media || playFirst === undefined) return undefined
+  if (!media) return undefined
   const sources = new Map<string, RowSource | null>()
   for (const row of rows) {
     const tuneMedia = media.get(row.tune.id)
@@ -135,7 +131,6 @@ export function useListRowSources(
           recordingId: row.userTune.play_recording_id ?? null,
           linkId: row.userTune.play_link_id ?? null,
         },
-        playFirst,
         plays: playsOrLoaded(plays, loadedRecordingId),
       }
       // Counted online, so a recording only the server holds keeps its Download, which says

@@ -5,7 +5,9 @@ import * as tunes from '../../commands/tunes'
 import { createTune, deleteTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
+import { fakeEngine, heldSync } from '../../test/fakeSync'
 import { dataProviders } from '../../test/providers'
+import type { SyncEngine } from '../../sync/types'
 import { recordingAnalytics } from '../../usage/testing'
 import { deleteTuneTitle } from './deleteTuneMessage'
 import { ARCHIVE, UNARCHIVE } from './archiveLabels'
@@ -66,7 +68,10 @@ async function press(result: { current: ReturnType<typeof useTuneScreen> }, labe
   )
 }
 
-function mount(tuneId = ids.tuneId, { answer = true }: { answer?: boolean } = {}) {
+function mount(
+  tuneId = ids.tuneId,
+  { answer = true, engine }: { answer?: boolean; engine?: SyncEngine } = {},
+) {
   const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
     confirmed: answer,
     optionSelected: false,
@@ -74,7 +79,7 @@ function mount(tuneId = ids.tuneId, { answer = true }: { answer?: boolean } = {}
   const leave = vi.fn()
   const analytics = recordingAnalytics()
   const hook = renderHook(() => useTuneScreen(tuneId, { confirm, leave }), {
-    wrapper: dataProviders({ db, analytics }),
+    wrapper: dataProviders({ db, analytics, engine }),
   })
   return { ...hook, confirm, leave, analytics }
 }
@@ -129,6 +134,20 @@ describe('useTuneScreen', () => {
     const { result } = mount('no-such-tune')
     await waitFor(() => expect(result.current.missing).toBe(true))
     expect(result.current.tune).toBeUndefined()
+  })
+
+  it('waits for a sync before calling a tune this device lacks missing', async () => {
+    const row = (await db.tunes.get(ids.tuneId))!
+    await db.tunes.delete(ids.tuneId)
+    const run = heldSync()
+    const { result } = mount(ids.tuneId, { engine: fakeEngine({ sync: run.sync }) })
+    await waitFor(() => expect(run.calls).toBe(1))
+    expect(result.current.missing).toBe(false)
+
+    await db.tunes.put(row)
+    run.finish()
+    await waitFor(() => expect(result.current.tune?.tune.id).toBe(ids.tuneId))
+    expect(result.current.missing).toBe(false)
   })
 
   it('reports a tune deleted elsewhere as missing once its row is gone', async () => {

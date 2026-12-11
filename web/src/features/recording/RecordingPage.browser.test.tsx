@@ -21,8 +21,9 @@ import { PHONE, WIDE } from '../../test/practice'
 import { TAB_BAR } from '../../layout/tabs'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
-import { NEXT_TUNE, PLAYER_REGION } from '../player/playerCopy'
+import { PLAYER_REGION } from '../player/playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, REPEAT_LOOP } from '../player/transportCopy'
+import { OPEN_RECORDING_PAGE } from '../player/fullPlayerCopy'
 import { loopName } from '../../domain/loopModel'
 import { WAVEFORM_LABEL } from '../practice/practiceCopy'
 import { WAVEFORM_SLOT_PX } from '../practice/PracticeSurface'
@@ -230,7 +231,7 @@ it('opening a page leaves playback alone', async () => {
 
   await act(() => router.navigate(recordingPath(TUNE_PATH, 'rB')))
   await expect.element(heading(SLOW)).toBeVisible()
-  await expect.element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) })).toBeVisible()
+  await expect.element(dock().getByText(FAST, { exact: true })).toBeVisible()
   await expect.poll(() => engine.getState().playing).toBe(true)
 })
 
@@ -276,10 +277,6 @@ it('plays on practice with no dock, and stops once the page goes', async () => {
   await expect.poll(() => engine.getState().playing).toBe(true)
   await expect.element(practicePause()).toBeVisible()
   await expect.element(dock()).not.toBeInTheDocument()
-  // No list plays, so practice has no list controls.
-  await expect
-    .element(practicePanel().getByRole('button', { name: NEXT_TUNE }))
-    .not.toBeInTheDocument()
 
   const ghosts = watchDockGhosts()
   await act(() => router.navigate(TUNE_PATH))
@@ -335,7 +332,7 @@ it('keeps its playback with no dock across a tab switch, Trim, and the fold', as
   expect(engine.getState().lengthMs).toBeGreaterThan(0)
 })
 
-it("hides the dock on the page of a row's playback, and plays on with the dock after it", async () => {
+it("ends a tune queue's playback on the page of its recording, which no dock then shows", async () => {
   const { engine, router } = await mount(TUNE_PATH)
   await playFromRow(FAST)
   await expect.poll(() => engine.getState().playing).toBe(true)
@@ -343,22 +340,22 @@ it("hides the dock on the page of a row's playback, and plays on with the dock a
   await act(() => router.navigate(recordingPath(TUNE_PATH, 'rA')))
   await expect.element(heading(FAST)).toBeVisible()
   await expect.element(dock()).not.toBeInTheDocument()
-  await expect.element(practicePause()).toBeVisible()
-  // Pausing and resuming on the page leaves the playback the row's.
-  await practicePause().click()
-  await playFromPractice()
-  await expect.poll(() => engine.getState().playing).toBe(true)
+  await expect.poll(() => engine.getState().playing).toBe(false)
 
   await act(() => router.navigate(TUNE_PATH))
-  await expect.element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) })).toBeVisible()
-  await expect.poll(() => engine.getState().playing).toBe(true)
+  await expect.element(rowPlay(FAST)).toBeVisible()
+  await expect.element(dock()).not.toBeInTheDocument()
 })
 
-it("expand opens the loaded recording's page on Listen", async () => {
+it("Open Recording in the full player opens the loaded recording's page on Listen", async () => {
   const { router } = await mount(TUNE_PATH)
   await playFromRow(SLOW)
   await dock()
     .getByRole('button', { name: OPEN_RECORDING(SLOW) })
+    .click()
+  await page
+    .getByRole('dialog', { name: SLOW })
+    .getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true })
     .click()
   await expect.poll(() => router.state.location.pathname).toBe(recordingPath(TUNE_PATH, 'rB'))
   await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
@@ -417,35 +414,25 @@ it('sends recording_page_opened with the layout', async () => {
 })
 
 /** Plays `label` from its row on the tune page, at its own speed and pitch. */
-async function playAtItsSettings(engine: ReturnType<typeof fakePlaybackEngine>) {
-  await playFromRow(FAST)
-  await expect.poll(() => engine.getState().playing).toBe(true)
-  await expect.poll(() => engine.getState().speedPercent).toBe(80)
-  await expect.poll(() => engine.getState().pitchCents).toBe(-200)
-}
-
-const fastAtItsSettings = (db: CrosstuneDb) =>
-  db.recordings.update('rA', { speed_percent: 80, pitch_cents: -200 })
+const slowAtItsSettings = (db: CrosstuneDb) =>
+  db.recordings.update('rB', { speed_percent: 80, pitch_cents: -200 })
 
 it("trims another recording's page without touching what plays", async () => {
-  const { router, engine } = await mount(TUNE_PATH, WIDE, { before: fastAtItsSettings })
-  await playAtItsSettings(engine)
+  const { router, engine } = await mount(TUNE_PATH, WIDE, { before: slowAtItsSettings })
+  await playFromRow(FAST)
+  await expect.poll(() => engine.getState().playing).toBe(true)
   await act(() => router.navigate(recordingPath(TUNE_PATH, 'rB')))
   await more().click()
   await page.getByRole('menuitem', { name: TRIM }).click()
   await expect.element(page.getByRole('slider', { name: START_HANDLE })).toBeVisible()
-  await expect
-    .element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) }))
-    .not.toBeInTheDocument()
-  await expect.poll(() => engine.getState().speedPercent).toBe(80)
-  await expect.poll(() => engine.getState().pitchCents).toBe(-200)
+  await expect.element(dock().getByText(FAST, { exact: true })).not.toBeInTheDocument()
 
   await page.getByRole('dialog', { name: TRIM }).getByRole('button', { name: CANCEL }).click()
   await expect.element(heading(SLOW)).toBeVisible()
-  await expect.element(dock().getByRole('button', { name: OPEN_RECORDING(FAST) })).toBeVisible()
-  await expect.poll(() => engine.getState().speedPercent).toBe(80)
-  await expect.poll(() => engine.getState().pitchCents).toBe(-200)
+  await expect.element(dock().getByText(FAST, { exact: true })).toBeVisible()
   await expect.poll(() => engine.getState().playing).toBe(true)
+  // The page's own speed and pitch never reach what plays, which plays as recorded.
+  expect(engine.getState()).toMatchObject({ speedPercent: 100, pitchCents: 0 })
 })
 
 it('folds by its own width in the split frame', async () => {
@@ -614,18 +601,6 @@ it('keeps the zoom, the selected loop, and the playhead across the fold', async 
   await expect.element(playhead).toHaveAttribute('aria-valuenow', at)
   await expect.poll(pxPerS).toBe(zoomed)
   await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'true')
-})
-
-it("hears practice's keys at once after the dock's Expand opens it", async () => {
-  const { db, router } = await mount(TUNE_PATH, WIDE)
-  await playFromRow(SLOW)
-  await dock()
-    .getByRole('button', { name: OPEN_RECORDING(SLOW) })
-    .click()
-  await playerShown()
-  await userEvent.keyboard('n')
-  await expect.poll(async () => (await liveLoops(db, 'rB')).length).toBe(1)
-  expect(router.state.location.pathname).toBe(recordingPath(TUNE_PATH, 'rB'))
 })
 
 it("hears practice's keys after a press on the Listen tab", async () => {

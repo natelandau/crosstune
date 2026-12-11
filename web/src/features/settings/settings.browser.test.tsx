@@ -23,7 +23,6 @@ import {
 } from '../../theme/appearance'
 import { CONFIRM_LABEL, DELETE_ACCOUNT, DELETE_CONFIRMATION_TEXT } from './deleteAccountCopy'
 import { NEW_TUNE_GENRE_LABEL, NEW_TUNE_STATUS_LABEL, NEW_TUNES_HELP } from './newTunes'
-import { PLAY_FIRST_LABEL } from './playFirst'
 import { setDownloadsHeldForSpace, setKeepOffline } from '../../db/meta'
 import { KEEP_OFFLINE_LABEL } from './recordingCopy'
 import { MUSIC_SERVICES, SEARCHABLE_PROVIDERS } from './searchProviders'
@@ -212,9 +211,6 @@ it('Tunes shows instrument and service switches and new-tune defaults', async ()
       .element(services.getByRole('switch', { name: PROVIDER_LABELS[provider] }))
       .toBeVisible()
   }
-  await expect
-    .element(detail.getByRole('button', { name: new RegExp(PLAY_FIRST_LABEL) }))
-    .toBeVisible()
   // Instruments, then new tunes, then the services, as the Mac's Tunes tab orders them.
   await expect.poll(groupHeadings(detail)).toEqual([INSTRUMENTS, NEW_TUNES, MUSIC_SERVICES])
 })

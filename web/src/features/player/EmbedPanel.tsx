@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import type { Embed } from './embed'
-import { EmbedFrame } from './EmbedFrame'
+import { EmbedBox } from './EmbedHost'
 
 /** The share of the pane an embed may take, so the page above it stays in view. */
 const EMBED_SHARE = 0.4
 
 /**
- * A provider's player, growing up out of the now-playing bar. It never takes more than
- * `EMBED_SHARE` of the pane the bar docks in.
+ * Room for a provider's player, growing up out of the now-playing bar, which the embed host
+ * places the player over. It never takes more than `EMBED_SHARE` of the pane the bar docks in.
  */
 export function EmbedPanel({ embed, title }: { embed: Embed; title: string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -52,10 +52,10 @@ export function EmbedPanel({ embed, title }: { embed: Embed; title: string }) {
     <div
       ref={ref}
       data-embed
-      className="overflow-y-auto px-3 pt-2 [&>iframe]:max-h-(--embed-cap)"
+      className="px-3 pt-2 [&>[data-embed-box]]:max-h-(--embed-cap)"
       style={cap === null ? undefined : ({ '--embed-cap': `${cap}px` } as CSSProperties)}
     >
-      <EmbedFrame embed={embed} title={title} />
+      <EmbedBox embed={embed} title={title} layer="page" />
     </div>
   )
 }

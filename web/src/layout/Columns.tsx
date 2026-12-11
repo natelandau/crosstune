@@ -16,6 +16,7 @@ import { useFrame } from '../platform/frame'
 import { useLocation } from 'react-router'
 import { NowPlayingSlot } from './NowPlayingSlot'
 import { PaneScroller } from './pane'
+import { focusPaneTarget, isFocusLost } from '../ui/paneFocus'
 import { ShownScope } from '../ui/ShownScope'
 import { clamp } from '../math'
 import { readStored, writeStored } from '../platform/storage'
@@ -84,7 +85,7 @@ export function Columns({
     if (!listShown || !scroller) return
     const focused = lastFocus.current
     const stranded =
-      focusLost() || (!wide && detailColumnRef.current?.contains(document.activeElement))
+      isFocusLost() || (!wide && detailColumnRef.current?.contains(document.activeElement))
     if (stranded && focused?.isConnected && scroller.contains(focused)) {
       focused.focus({ preventScroll: true })
     }
@@ -96,13 +97,8 @@ export function Columns({
     const page = pageRef.current
     if (!detailAlone || !page) return
     const active = document.activeElement
-    if (!focusLost() && !listRef.current?.contains(active)) return
-    const title = page.querySelector('h1')
-    const target = title ?? page
-    if (!target.hasAttribute('tabindex')) target.tabIndex = -1
-    // Marked as the pane's hand-off, so focus.css draws it no ring.
-    target.setAttribute('data-pane-focus', '')
-    target.focus({ preventScroll: true })
+    if (!isFocusLost() && !listRef.current?.contains(active)) return
+    focusPaneTarget(page.querySelector('h1') ?? page)
   }, [detailAlone])
 
   // Another page in the detail starts at its top. A page that holds the one before it while
@@ -192,8 +188,6 @@ export function useDetailPage(page: string) {
   }, [setPage, page])
   useLayoutEffect(() => () => setPage?.(null), [setPage])
 }
-
-const focusLost = () => !document.activeElement || document.activeElement === document.body
 
 /**
  * The handle between the columns. React Aria has no splitter, so this follows the ARIA window

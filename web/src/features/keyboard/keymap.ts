@@ -1,3 +1,4 @@
+import { NEXT_TUNE, PREVIOUS_TUNE } from '../player/playerCopy'
 import { RECORD_TEXT, tabLabel } from '../../layout/tabs'
 import { SEARCH_TUNES } from '../catalog/catalogCopy'
 import type { KeyPlatform } from '../../platform/keyPlatform'
@@ -25,6 +26,8 @@ export type ShortcutId =
   | 'goTuner'
   | 'goSettings'
   | 'playPause'
+  | 'nextTune'
+  | 'previousTune'
   | 'stepOut'
 
 export type ShortcutGroup = 'General' | typeof GO_TO | 'Playback'
@@ -39,6 +42,7 @@ export interface Shortcut {
 
 /** The platform's command modifier, Cmd on a Mac and Ctrl elsewhere. */
 const COMMAND_KEY = 'Meta'
+const SHIFT_KEY = 'Shift'
 
 /** Every shortcut, in the order the shortcut sheet shows it. */
 export const SHORTCUTS: readonly Shortcut[] = [
@@ -56,6 +60,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'goTuner', keys: ['G', 'T'], label: tabLabel('tuner'), group: GO_TO },
   { id: 'goSettings', keys: ['G', 'S'], label: tabLabel('settings'), group: GO_TO },
   { id: 'playPause', keys: ['Space'], label: PLAY_OR_PAUSE, group: 'Playback' },
+  { id: 'nextTune', keys: [SHIFT_KEY, 'N'], label: NEXT_TUNE, group: 'Playback' },
+  { id: 'previousTune', keys: [SHIFT_KEY, 'P'], label: PREVIOUS_TUNE, group: 'Playback' },
 ]
 
 /** The shortcut with `id`, from the one table. */
@@ -64,7 +70,7 @@ export const shortcutById = (id: ShortcutId): Shortcut =>
 
 /** Whether a shortcut's keys are pressed one after another, such as G then L, not together. */
 export const isSequence = (shortcut: Shortcut) =>
-  shortcut.keys.length > 1 && shortcut.keys[0] !== COMMAND_KEY
+  shortcut.keys.length > 1 && shortcut.keys[0] !== COMMAND_KEY && shortcut.keys[0] !== SHIFT_KEY
 
 /** The `event.key` a table key arrives as: letters lowercase, Space as a space. */
 const eventKey = (key: string) =>
@@ -76,6 +82,7 @@ const isSymbol = (key: string) => key.length === 1 && !/^[a-z ]$/i.test(key)
 /** A key as the musician sees it on a key cap. */
 export function keyLabel(key: string, platform: KeyPlatform): string {
   if (key === COMMAND_KEY) return platform === 'mac' ? '⌘' : 'Ctrl'
+  if (key === SHIFT_KEY && platform === 'mac') return '⇧'
   if (key === 'Escape') return 'Esc'
   if (key === ' ' || key === 'Space') return 'Space'
   return key.length === 1 ? key.toUpperCase() : key
@@ -87,6 +94,7 @@ const SPOKEN_SYMBOLS: Record<string, string> = { '?': 'Question mark', '/': 'Sla
 export function keySpoken(key: string, platform: KeyPlatform): string {
   if (key === COMMAND_KEY) return platform === 'mac' ? 'Command' : 'Control'
   if (key === 'Escape') return 'Escape'
+  if (key === SHIFT_KEY) return SHIFT_KEY
   return SPOKEN_SYMBOLS[key] ?? keyLabel(key, platform)
 }
 
@@ -120,6 +128,8 @@ export function matchShortcut(event: KeyPress, platform: KeyPlatform): ShortcutI
   for (const { id, keys } of SHORTCUTS) {
     if (keys[0] === COMMAND_KEY) {
       if (command && !event.shiftKey && key === eventKey(keys[1]!)) return id
+    } else if (keys[0] === SHIFT_KEY) {
+      if (!command && event.shiftKey && key === keys[1]) return id
     } else if (keys.length === 1 && !command && key === eventKey(keys[0]!)) {
       if (isSymbol(key) || !event.shiftKey) return id
     }

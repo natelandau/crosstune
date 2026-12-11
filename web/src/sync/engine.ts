@@ -76,6 +76,8 @@ interface Loop<S extends string> {
   status(): S
   subscribe(listener: (status: S) => void): () => void
   cancelRetry(): void
+  runsStarted(): number
+  runsEnded(): number
 }
 
 /**
@@ -108,6 +110,8 @@ function createLoop<S extends string>({
   let failures = 0
   let reportedFailure: S | null = null
   let retry: ReturnType<typeof setTimeout> | null = null
+  let started = 0
+  let ended = 0
 
   function setStatus(next: S) {
     if (status === next) return
@@ -131,14 +135,17 @@ function createLoop<S extends string>({
   }
 
   async function runOnce(): Promise<void> {
+    started++
     setStatus(busy)
     try {
       await run()
+      ended++
       failures = 0
       reportedFailure = null
       cancelRetry()
       setStatus(idle)
     } catch (error) {
+      ended++
       const next = classify(error)
       // Report once until a run succeeds: a retry that fails the same way adds nothing.
       if (next !== 'offline' && failures === 0) Sentry.captureException(error)
@@ -178,6 +185,8 @@ function createLoop<S extends string>({
       return () => listeners.delete(listener)
     },
     cancelRetry,
+    runsStarted: () => started,
+    runsEnded: () => ended,
   }
 }
 
@@ -451,6 +460,8 @@ export function createSyncEngine({
     sync: syncing.trigger,
     status: syncing.status,
     lastSyncedAt: () => syncedAt,
+    syncRunsStarted: syncing.runsStarted,
+    syncRunsEnded: syncing.runsEnded,
     subscribe: syncing.subscribe,
     transfer: transfers.trigger,
     transferStatus: transfers.status,

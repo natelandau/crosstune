@@ -1,9 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useAuthSession } from '../../auth/AuthContext'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
-import { settingsId } from '../../commands/settings'
 import { useDb } from '../../db/DbProvider'
-import { storedPlayFirst } from '../../db/types'
 import { useOnline } from '../../sync/SyncProvider'
 import { playableMedia, readTuneMedia, sourceFor, type RowSource } from '../lists/useListRowSource'
 import { playsOrLoaded } from './useRecordingHeldBack'
@@ -19,23 +16,20 @@ export function useTuneSource(
   loadedRecordingId: string | null = null,
 ): RowSource | null | undefined {
   const db = useDb()
-  const { userId } = useAuthSession()
   const { plays } = usePlayingRecordings()
   const online = useOnline()
   const read = useLiveQuery(async () => {
-    const [media, userTunes, settings] = await Promise.all([
+    const [media, userTunes] = await Promise.all([
       readTuneMedia(db, [tuneId]),
       db.user_tunes.where('tune_id').equals(tuneId).toArray(),
-      db.user_settings.get(settingsId(userId)),
     ])
     return {
       userTune: userTunes.find((row) => !row.deleted_at),
       media: media.get(tuneId) ?? { views: [], links: [] },
-      settings,
     }
-  }, [db, userId, tuneId])
+  }, [db, tuneId])
   if (!read) return undefined
-  const { userTune, media, settings } = read
+  const { userTune, media } = read
   return sourceFor({
     tuneId,
     pin: {
@@ -43,7 +37,6 @@ export function useTuneSource(
       linkId: userTune?.play_link_id ?? null,
     },
     media: playableMedia(media, { online, loadedRecordingId }),
-    playFirst: storedPlayFirst(settings),
     plays: playsOrLoaded(plays, loadedRecordingId),
   })
 }

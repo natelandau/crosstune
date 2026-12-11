@@ -1,6 +1,7 @@
 import type { LocalRecordingLink } from '../../db/types'
 import { SLIPPERY_HILL_ORIGIN, validSlipperyHillRef, youtubeId } from '../links/detect'
 import { WEB_PROTOCOLS } from '../links/display'
+import { VIDEO_HEIGHT_PX } from './playerHeight'
 
 export interface Embed {
   /** A provider page in an iframe, or a plain audio element for a direct file. */
@@ -10,6 +11,16 @@ export interface Embed {
   height: number | 'video'
   allow: string
   sandbox?: string
+}
+
+/**
+ * The width classes and pixel height of `embed` at its own size: a video player at most a phone
+ * wide and centered, anything else across its box.
+ */
+export function embedSize(embed: Embed): { widthClass: string; heightPx: number } {
+  return embed.height === 'video'
+    ? { widthClass: 'mx-auto w-full max-w-[356px]', heightPx: VIDEO_HEIGHT_PX }
+    : { widthClass: 'w-full', heightPx: embed.height }
 }
 
 type EmbeddableLink = Pick<LocalRecordingLink, 'provider' | 'provider_ref' | 'url'>

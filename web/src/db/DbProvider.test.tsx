@@ -70,7 +70,7 @@ describe('DbProvider with a newer database', () => {
   it('shows its fallback instead of the app and keeps the rows', async () => {
     const userId = testUser()
     const newer = new Dexie(databaseName(userId))
-    newer.version(27).stores({ tunes: 'id', meta: 'key' })
+    newer.version(28).stores({ tunes: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: 't1' })
     newer.close()
 

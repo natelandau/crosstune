@@ -92,8 +92,10 @@ async function setup(
     engine = fakeEngine(),
     playback = fakePlaybackEngine(),
     start,
+    appliesSavedSettings = true,
   }: {
     held?: () => HeldSettings | null
+    appliesSavedSettings?: boolean
     engine?: SyncEngine
     playback?: PlaybackEngine
     start?: PlayStart
@@ -106,12 +108,19 @@ async function setup(
     </Data>
   )
   let renders = 0
+  const initialProps: Props & { appliesSavedSettings?: boolean } = await read(id)
   const view = renderHook(
-    (props: Props) => {
+    (props: Props & { appliesSavedSettings?: boolean }) => {
       renders++
-      return useRecordingTransport({ ...props, title: 'Cluck Old Hen', held, start })
+      return useRecordingTransport({
+        appliesSavedSettings,
+        ...props,
+        title: 'Cluck Old Hen',
+        held,
+        start,
+      })
     },
-    { wrapper, initialProps: await read(id) },
+    { wrapper, initialProps },
   )
   return { ...view, playback, renders: () => renders }
 }
@@ -233,6 +242,39 @@ describe('useRecordingTransport', () => {
     await setup(id, { held, playback })
     await expect.poll(() => load.mock.calls.length).toBe(1)
     expect(load.mock.calls[0]![2]).toEqual({ ...playbackSettings, speedPercent: 70 })
+  })
+
+  it('a list play of a recording saved at 75% loads at 100%', async () => {
+    const id = await captureRecording(db, { tuneId, durationMs: 3000, label: 'Jam' })
+    const stored = { ...DEFAULT_ISOLATE, effect: 'mute' as const }
+    await updateRecording(db, id, {
+      speed_percent: 75,
+      pitch_cents: 200,
+      ...isolateToPatch(stored),
+    })
+    const playback = fakePlaybackEngine()
+    const load = vi.spyOn(playback, 'load')
+    const { result } = await setup(id, { playback, appliesSavedSettings: false })
+    await expect.poll(() => load.mock.calls.length).toBe(1)
+    expect(load.mock.calls[0]![2]).toEqual(playbackSettings)
+    expect(result.current).toMatchObject({ speedText: null, pitchText: null })
+  })
+
+  it('a play started on the recording page uses its saved settings', async () => {
+    const id = await captureRecording(db, { tuneId, durationMs: 3000, label: 'Jam' })
+    await updateRecording(db, id, { speed_percent: 75 })
+    const playback = fakePlaybackEngine()
+    const load = vi.spyOn(playback, 'load')
+    const { result, rerender } = await setup(id, { playback, appliesSavedSettings: false })
+    await expect.poll(() => load.mock.calls.length).toBe(1)
+    act(() => playback.seek(1200))
+
+    rerender({ ...(await read(id)), appliesSavedSettings: true })
+    await expect.poll(() => playback.getState().speedPercent).toBe(75)
+    expect(result.current.speedText).toBe(SPEED_BADGE(75))
+    // Taken up in place: the recording keeps its load and its place.
+    expect(load).toHaveBeenCalledOnce()
+    expect(playback.getState().positionMs).toBe(1200)
   })
 
   it('loads a recording with its stored isolate and mono flag', async () => {

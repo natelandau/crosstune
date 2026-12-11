@@ -7,6 +7,7 @@ import {
   type Key,
 } from 'react-aria-components'
 import { ControlDescription } from './ControlDescription'
+import { isContextMenuKey } from './contextMenuKey'
 import { useStampedDensity } from '../platform/density'
 import { useLatest } from './useLatest'
 import { IconButton, type IconButtonVariant } from './IconButton'
@@ -130,7 +131,7 @@ export function Row({
     if (!row) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target !== row) return
-      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+      if (!isContextMenuKey(event)) return
       // With no menu to show, the keys keep their browser meaning.
       if (!hasMenuRef.current) return
       event.preventDefault()
@@ -161,7 +162,7 @@ export function Row({
   const titleText = (
     <span
       data-row-title
-      className="t-body min-w-0 truncate"
+      className="t-body min-w-0 break-words break-keep"
       style={titleTransition ? { viewTransitionName: titleTransition } : undefined}
     >
       {title}
@@ -179,21 +180,24 @@ export function Row({
           {detail && <div className="t-secondary text-secondary min-w-0">{detail}</div>}
         </div>
       ) : (
-        // On pointer the row is one line: the detail wraps to a second line, clipped away,
-        // whenever it would not fit whole beside the title, so it never shows as a fragment.
+        // On pointer the detail sits beside the title only when both fit on one line. Otherwise
+        // it wraps to a line of its own, which its zero height keeps out of the box, so the
+        // clip hides it and it never shows as a fragment. The title wraps to as many lines as
+        // it needs. The margin centers a one-line title in the row's target height and
+        // spaces a longer one from the row's edges.
         <div
           data-row-line
           className={
             touch
               ? 'flex min-w-0 flex-1 flex-col'
-              : 't-body flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline gap-x-3 overflow-hidden'
+              : 't-body my-[max(0px,calc((var(--target)-1lh)/2))] flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 overflow-hidden'
           }
         >
           {titleText}
           {detail && (
             <span
               data-row-detail
-              className={`t-secondary text-secondary min-w-0 ${touch ? 'truncate' : 'whitespace-nowrap'}`}
+              className={`t-secondary text-secondary min-w-0 ${touch ? 'truncate' : 'h-0 whitespace-nowrap'}`}
             >
               {detail}
             </span>

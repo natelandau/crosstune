@@ -5,10 +5,11 @@ import { useLatest } from '../../ui/useLatest'
 import { visibleMain } from '../../platform/visibleMain'
 import { usePlaybackEngine } from './PlaybackEngineProvider'
 import { PagePlaybackContext, type PagePlayback } from './pagePlayback'
-import { tappedFrom, type PlayOrigin } from './playLog'
+import { NO_TRANSITION, tappedFrom, type PlayOrigin, type PlayTransition } from './playLog'
 import { PlayLogContext, usePlayLog } from './usePlayLog'
 import {
   FROM_THE_START,
+  isPlaying,
   PlayerContext,
   type Player,
   type PlayOptions,
@@ -32,8 +33,10 @@ export function PlayerProvider({
     origin: PlayOrigin
     start: PlayStart
     fromPage: boolean
+    transition: PlayTransition
   } | null>(null)
   const item = loaded?.item ?? null
+  const itemRef = useLatest(item)
   const opener = useRef<HTMLElement | null>(null)
 
   // A loaded item belongs to one user's database. Clearing it during the render that sees a
@@ -72,20 +75,35 @@ export function PlayerProvider({
   }, [])
   const pagePlayback = useMemo<PagePlayback>(() => ({ onPage, showPage }), [onPage, showPage])
 
+  const playLog = usePlayLog(engine, item, loaded?.origin ?? DOCK_ORIGIN, {
+    transition: loaded?.transition,
+    now,
+  })
+
   const play = useCallback(
     (
       next: PlayerItem,
-      { origin = DOCK_ORIGIN, at = 0, loop = null, fromPage = false }: PlayOptions = {},
+      {
+        origin = DOCK_ORIGIN,
+        at = 0,
+        loop = null,
+        fromPage = false,
+        transition = NO_TRANSITION,
+      }: PlayOptions = {},
     ) => {
+      if (transition.restartsPrevious && isPlaying({ item: itemRef.current }, next)) {
+        playLog.replay(origin, transition)
+        return
+      }
       if (next.kind === 'recording' && !playingRef.current.plays(next.id)) return
       const active = document.activeElement
       opener.current = active instanceof HTMLElement && active !== document.body ? active : null
       // Synchronous, inside the tap, so iOS has already granted the AudioContext by the
       // time an audio stage needs it.
       if (next.kind === 'recording') engine.prime()
-      setLoaded({ item: next, origin, start: { at, loop }, fromPage })
+      setLoaded({ item: next, origin, start: { at, loop }, fromPage, transition })
     },
-    [engine, playingRef],
+    [engine, playingRef, itemRef, playLog],
   )
   const close = useCallback(() => setLoaded(null), [])
   const returnFocus = useCallback(() => {
@@ -94,11 +112,19 @@ export function PlayerProvider({
   }, [])
 
   const start = loaded?.start ?? FROM_THE_START
+  const appliesSavedSettings = loaded?.fromPage ?? false
   const player = useMemo<Player>(
-    () => ({ item, start, play, close, returnFocus }),
-    [item, start, play, close, returnFocus],
+    () => ({
+      item,
+      start,
+      origin: loaded?.origin,
+      appliesSavedSettings,
+      play,
+      close,
+      returnFocus,
+    }),
+    [item, start, loaded?.origin, appliesSavedSettings, play, close, returnFocus],
   )
-  const playLog = usePlayLog(engine, item, loaded?.origin ?? DOCK_ORIGIN, { now })
   return (
     <PlayerContext.Provider value={player}>
       <PagePlaybackContext.Provider value={pagePlayback}>

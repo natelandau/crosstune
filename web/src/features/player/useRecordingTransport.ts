@@ -24,17 +24,25 @@ import { loopHolds, useLoopFollow } from '../practice/useLoopFollow'
 import { useLoops } from '../practice/useLoops'
 import { DOWNLOAD_FAILED, DOWNLOADING, fileStateLabel, NOT_AVAILABLE } from '../../text/format'
 import type { HeldSettings } from '../practice/practiceHolds'
+import { DEFAULT_ISOLATE } from './isolate/isolateSetting'
 import { useRowIsolate } from './isolate/useRowIsolate'
-import type { PlaybackState } from './playbackEngine'
+import type { PlaybackSettings, PlaybackState } from './playbackEngine'
 import { useEngineState, usePlaybackEngine } from './PlaybackEngineProvider'
 import type { Moving } from '../../ui/moving'
 import { usePlayheadClock, type FrameSource } from './playheadClock'
 import { playbackWindow, type PlaybackWindow } from './playbackWindow'
 import { useCurrentAudio } from './useCurrentAudio'
 import { FROM_THE_START, type PlayStart } from './usePlayer'
-import { LoadFailedContext } from './useListPlayback'
+import { LoadFailedContext } from './usePlaybackQueue'
 import { useRecordingDownload } from './useRecordingDownload'
 import { useUploadLimits } from '../recordings/useUploadLimits'
+
+/** How a recording plays outside its own page: its trim alone applies. */
+const AS_RECORDED: Omit<PlaybackSettings, 'isMono'> = {
+  speedPercent: DEFAULT_SPEED_PERCENT,
+  pitchCents: DEFAULT_PITCH_CENTS,
+  isolate: DEFAULT_ISOLATE,
+}
 
 export interface RecordingTransportOptions {
   recording: LocalRecording
@@ -43,6 +51,9 @@ export interface RecordingTransportOptions {
   title: string
   /** What practice plays ahead of the row, which wins over the row's settings. */
   held: () => HeldSettings | null
+  /** Plays the row's saved speed, pitch, Isolate, and loops; false plays the recording as
+   * recorded, its trim alone applying. */
+  appliesSavedSettings: boolean
   /** Where the first load starts. */
   start?: PlayStart
   /** What the playhead's frames run on, for a test to step them. */
@@ -89,6 +100,7 @@ export function useRecordingTransport({
   file,
   title,
   held,
+  appliesSavedSettings,
   start = FROM_THE_START,
   frames,
 }: RecordingTransportOptions): RecordingTransport {
@@ -98,7 +110,9 @@ export function useRecordingTransport({
   const splits = canSplit(usePlanOrUnknown())
   const { blob, failed, retry } = useRecordingDownload(recording, file)
   useCurrentAudio(recording, file)
-  useLoopFollow(useLoops(recording.id), {
+  // As recorded, no loop plays, so none is followed.
+  const loops = useLoops(recording.id)
+  useLoopFollow(appliesSavedSettings ? loops : undefined, {
     blobStartMs: file?.blob_start_ms ?? 0,
     trimStartMs: recording.trim_start_ms,
   })
@@ -109,6 +123,16 @@ export function useRecordingTransport({
   // kept in sync after every render rather than during it.
   const blobRef = useLatest(blob)
   const rowIsolate = useRowIsolate(recording)
+  // Held settings win over the row's, and neither applies as recorded.
+  const played = (): Omit<PlaybackSettings, 'isMono'> => {
+    if (!appliesSavedSettings) return AS_RECORDED
+    const hold = held()
+    return {
+      speedPercent: hold?.speedPercent ?? recording.speed_percent,
+      pitchCents: hold?.pitchCents ?? recording.pitch_cents,
+      isolate: hold?.isolate ?? rowIsolate.setting,
+    }
+  }
   const hasBlob = !!blob
   // Minted and revoked in the same effect (not useMemo, which StrictMode can
   // double-invoke without a matching cleanup) so every URL is revoked exactly once. Keyed on
@@ -165,20 +189,14 @@ export function useRecordingTransport({
   // Every recording reaches the player from a Play tap, so its first url loads and plays it.
   // Any later url is the same recording's blob replaced (a trim landing), which keeps its
   // place and plays only if it was playing. `src` is the only reactive trigger; the event
-  // always reads the latest span, settings, and title, and held settings win over the row's.
+  // always reads the latest span, settings, and title.
   const onSrcReady = useEffectEvent(() => {
     if (!src || !span) return
     const replaced = loadedBlobIdentity.current === null ? null : engine.getState()
-    const hold = held()
     engine.load(
       src,
       span,
-      {
-        speedPercent: hold?.speedPercent ?? recording.speed_percent,
-        pitchCents: hold?.pitchCents ?? recording.pitch_cents,
-        isolate: hold?.isolate ?? rowIsolate.setting,
-        isMono: rowIsolate.isMono,
-      },
+      { ...played(), isMono: rowIsolate.isMono },
       { title },
       { keepLoop: !!replaced },
     )
@@ -188,7 +206,7 @@ export function useRecordingTransport({
       if (start.at > 0) engine.seek(start.at)
       // Repeating moves a start outside the loop to the loop's start, as selecting it does.
       // The loop follows its row from here, so a range handed over before the row read holds.
-      if (start.loop) {
+      if (start.loop && appliesSavedSettings) {
         engine.setLoop(start.loop)
         engine.setRepeat(true)
       }
@@ -214,30 +232,31 @@ export function useRecordingTransport({
   // adjusts the running graph without restarting or moving playback. One effect per field, so
   // a write of one never re-applies the other's stored value over a newer live one.
   // A value practice is still settling wins over the stored one, which can be
-  // practice's own earlier write landing.
+  // practice's own earlier write landing. The recording's page taking up a playback that played
+  // as recorded applies every saved setting in place, the same way.
   const onSpeedChange = useEffectEvent(() => {
     if (!src || loadedBlobIdentity.current !== blobIdentity) return
-    engine.setSpeed(held()?.speedPercent ?? recording.speed_percent)
+    engine.setSpeed(played().speedPercent)
   })
   useEffect(() => {
     onSpeedChange()
-  }, [recording.speed_percent])
+  }, [recording.speed_percent, appliesSavedSettings])
   const onPitchChange = useEffectEvent(() => {
     if (!src || loadedBlobIdentity.current !== blobIdentity) return
-    engine.setPitch(held()?.pitchCents ?? recording.pitch_cents)
+    engine.setPitch(played().pitchCents)
   })
   useEffect(() => {
     onPitchChange()
-  }, [recording.pitch_cents])
+  }, [recording.pitch_cents, appliesSavedSettings])
 
   // A stored isolate setting or a measured mono flag, applied as speed and pitch are.
   const onIsolateChange = useEffectEvent(() => {
     if (!src || loadedBlobIdentity.current !== blobIdentity) return
-    engine.setIsolate(held()?.isolate ?? rowIsolate.setting, rowIsolate.isMono)
+    engine.setIsolate(played().isolate, rowIsolate.isMono)
   })
   useEffect(() => {
     onIsolateChange()
-  }, [rowIsolate])
+  }, [rowIsolate, appliesSavedSettings])
 
   // A rename touches only what the lock screen shows.
   const onTitleChange = useEffectEvent(() => {
@@ -281,6 +300,15 @@ export function useRecordingTransport({
     engine.setLoop(null)
     engine.setRepeat(false)
   }, [engine])
+  // A playback that goes on as recorded, such as a list taking up the recording the page was
+  // practicing, stops repeating the page's loop.
+  const onPlaysAsRecorded = useEffectEvent(() => {
+    if (appliesSavedSettings || !src || loadedBlobIdentity.current !== blobIdentity) return
+    repeatOff()
+  })
+  useEffect(() => {
+    onPlaysAsRecorded()
+  }, [appliesSavedSettings])
 
   const status = src
     ? null
@@ -292,18 +320,16 @@ export function useRecordingTransport({
             ? DOWNLOADING
             : fileStateLabel(recording, file ?? undefined, uploadLimits, splits)) || NOT_AVAILABLE
 
+  const speedPercent = appliesSavedSettings ? recording.speed_percent : DEFAULT_SPEED_PERCENT
+  const pitchCents = appliesSavedSettings ? recording.pitch_cents : DEFAULT_PITCH_CENTS
   return {
     state,
     playhead,
     toggle,
     seek,
-    speedText:
-      recording.speed_percent !== DEFAULT_SPEED_PERCENT
-        ? SPEED_BADGE(recording.speed_percent)
-        : null,
-    pitchText:
-      recording.pitch_cents !== DEFAULT_PITCH_CENTS ? PITCH_BADGE(recording.pitch_cents) : null,
-    pitchUnavailable: stageUnavailable && recording.pitch_cents !== DEFAULT_PITCH_CENTS,
+    speedText: speedPercent !== DEFAULT_SPEED_PERCENT ? SPEED_BADGE(speedPercent) : null,
+    pitchText: pitchCents !== DEFAULT_PITCH_CENTS ? PITCH_BADGE(pitchCents) : null,
+    pitchUnavailable: stageUnavailable && pitchCents !== DEFAULT_PITCH_CENTS,
     status,
     // Offline refuses the tap by not offering it, rather than leaving a control that cannot work.
     canRetry: !src && failed && online,

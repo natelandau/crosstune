@@ -1,11 +1,11 @@
 import { activeByPosition } from '../../commands/write'
 import { getMeta } from '../../db/meta'
-import { hasLocalAudio } from '../../db/recordings'
+import { hasLocalAudio, type RecordingFile } from '../../db/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalRecording, LocalRecordingLink } from '../../db/types'
 import { listShows, META_LIST_SHOW_ARCHIVED } from '../lists/useListShowArchived'
 import { readListView, type ListItemView } from '../lists/useLists'
-import type { Availability, PlaylistEntry } from './listSource'
+import type { PlaylistEntry } from './listSource'
 
 /** Each tune's live recordings and links, by tune id. */
 export interface TuneSources {
@@ -13,8 +13,7 @@ export interface TuneSources {
   links: ReadonlyMap<string, readonly LocalRecordingLink[]>
 }
 
-export interface PlaylistMedia {
-  recordings: ReadonlyMap<string, readonly LocalRecording[]>
+export interface PlaylistMedia extends TuneSources {
   /** Recordings whose audio this device holds. */
   held: ReadonlySet<string>
 }
@@ -25,23 +24,16 @@ export interface Playlist {
   entries: PlaylistEntry[]
   /** Recordings whose audio this device holds. */
   held: ReadonlySet<string>
-}
-
-/** What `playlist` can play with the network as `online` says, on a plan that plays the
- * recordings `plays` names. */
-export function playlistAvailability(
-  playlist: Playlist,
-  online: boolean,
-  plays: Availability['plays'],
-): Availability {
-  return { online, hasAudio: (id) => playlist.held.has(id), plays }
+  /** Each tune's title and the list item it is, by tune id, for every tune the list holds, shown
+   * or not. A tune listed twice is its first item. */
+  tunes: ReadonlyMap<string, { title: string; listItemId: string }>
 }
 
 /**
  * Each tune's live recordings, in tune-screen order (own recordings first, each group by
  * position), from one query whatever the number of tunes. A tune with none is absent.
  */
-export async function readTuneRecordings(
+async function readTuneRecordings(
   db: CrosstuneDb,
   tuneIds: readonly string[],
 ): Promise<Map<string, LocalRecording[]>> {
@@ -78,16 +70,30 @@ export async function readTuneSources(
   return { recordings, links }
 }
 
-/** A list's recordings, and which of them this device holds. */
+/** `recordings`' stored files, by recording id, and which of them hold audio on this device. */
+async function readFiles(
+  db: CrosstuneDb,
+  recordings: readonly LocalRecording[],
+): Promise<{ files: Map<string, RecordingFile>; held: Set<string> }> {
+  const rows = await db.recording_files.bulkGet(recordings.map((r) => r.id))
+  const files = new Map<string, RecordingFile>()
+  const held = new Set<string>()
+  for (const [index, recording] of recordings.entries()) {
+    const file = rows[index]
+    if (file) files.set(recording.id, file)
+    if (hasLocalAudio(file)) held.add(recording.id)
+  }
+  return { files, held }
+}
+
+/** A list's recordings and links, and which recordings this device holds. */
 export async function readPlaylistMedia(
   db: CrosstuneDb,
   tuneIds: readonly string[],
 ): Promise<PlaylistMedia> {
-  const recordings = await readTuneRecordings(db, tuneIds)
-  const live = [...recordings.values()].flat()
-  const files = await db.recording_files.bulkGet(live.map((r) => r.id))
-  const held = new Set(live.filter((_, i) => hasLocalAudio(files[i])).map((r) => r.id))
-  return { recordings, held }
+  const sources = await readTuneSources(db, tuneIds)
+  const { held } = await readFiles(db, [...sources.recordings.values()].flat())
+  return { ...sources, held }
 }
 
 function groupByTune<T extends { tune_id?: string | null }>(rows: readonly T[]): Map<string, T[]> {
@@ -108,9 +114,45 @@ export function playlistEntries(
 ): PlaylistEntry[] {
   return rows.map(({ tune, userTune }) => ({
     tuneId: tune.id,
-    pin: { recordingId: userTune.play_recording_id ?? null },
+    pin: {
+      recordingId: userTune.play_recording_id ?? null,
+      linkId: userTune.play_link_id ?? null,
+    },
     recordings: media.recordings.get(tune.id) ?? [],
+    links: media.links.get(tune.id) ?? [],
   }))
+}
+
+/** A tune page's sources, in the order the page shows them. */
+export interface TuneQueue {
+  tuneId: string
+  /** The tune's title. */
+  name: string
+  /** Own recordings before imported ones, each group by position. */
+  recordings: readonly LocalRecording[]
+  /** By position, after every recording. */
+  links: readonly LocalRecordingLink[]
+  /** Recordings whose audio this device holds. */
+  held: ReadonlySet<string>
+  /** The recordings' stored files, by recording id. */
+  files: ReadonlyMap<string, RecordingFile>
+}
+
+/** What tune `tuneId`'s page shows to play now, read fresh, or null when the tune is gone. */
+export async function readTuneQueue(db: CrosstuneDb, tuneId: string): Promise<TuneQueue | null> {
+  const tune = await db.tunes.get(tuneId)
+  if (!tune || tune.deleted_at) return null
+  const sources = await readTuneSources(db, [tuneId])
+  const recordings = sources.recordings.get(tuneId) ?? []
+  const { files, held } = await readFiles(db, recordings)
+  return {
+    tuneId,
+    name: tune.title,
+    recordings,
+    links: sources.links.get(tuneId) ?? [],
+    held,
+    files,
+  }
 }
 
 /** What a list can play now, read fresh, or null when the list is gone. */
@@ -139,6 +181,7 @@ async function playlistsOf(
   const showArchived = (await getMeta(db, META_LIST_SHOW_ARCHIVED, false)) === true
   const shown = views.map((view) => ({
     list: view.list,
+    items: view.items,
     rows: view.items.filter((v) => listShows(v, showArchived)),
   }))
   const media = await readPlaylistMedia(
@@ -146,9 +189,24 @@ async function playlistsOf(
     shown.flatMap(({ rows }) => rows.map((v) => v.tune.id)),
   )
   return new Map(
-    shown.map(({ list, rows }) => [
+    shown.map(({ list, items, rows }) => [
       list.id,
-      { name: list.name, entries: playlistEntries(rows, media), held: media.held },
+      {
+        name: list.name,
+        entries: playlistEntries(rows, media),
+        held: media.held,
+        tunes: tunesOf(items),
+      },
     ]),
   )
+}
+
+function tunesOf(
+  items: readonly ListItemView[],
+): Map<string, { title: string; listItemId: string }> {
+  const tunes = new Map<string, { title: string; listItemId: string }>()
+  for (const { item, tune } of items) {
+    if (!tunes.has(tune.id)) tunes.set(tune.id, { title: tune.title, listItemId: item.id })
+  }
+  return tunes
 }

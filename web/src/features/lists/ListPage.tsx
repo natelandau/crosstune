@@ -17,11 +17,9 @@ import type { ListItemView } from './useLists'
 import { useListScreen } from './useListScreen'
 import { useListSelection } from './useListSelection'
 import { useListTunes, type ListTunes as ListTunesState } from './useListTunes'
-import { removedFromListToast } from '../selection/selectionCopy'
 import type { SelectionMode } from '../selection/useSelectionMode'
 import { DELETING } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
-import { messageFor } from '../../ui/useAction'
 import { useLatest } from '../../ui/useLatest'
 import { useLeaveTo } from '../../layout/backHistory'
 import { useScreenCommand } from '../../app/screenCommands'
@@ -111,15 +109,6 @@ export function ListPage({ listId }: { listId: string }) {
   }, [notFound, shown, goneRef])
 
   const title = list?.name ?? deletingName ?? (notFound ? LIST_GONE : '')
-
-  const remove = async (view: ListItemView) => {
-    const name = list?.name
-    const undo = await screen.remove(view)
-    if (!undo || name === undefined) return
-    toast.show(removedFromListToast(1, name), () => {
-      undo().catch((caught: unknown) => setError(messageFor(caught)))
-    })
-  }
 
   useScreenCommand(
     { id: 'selectTunes', label: SELECT_TUNES, run: fromMore },
@@ -213,7 +202,7 @@ export function ListPage({ listId }: { listId: string }) {
                 instruments={instruments}
                 tuneId={tuneId}
                 wide={wide}
-                onRemove={(view) => void remove(view)}
+                onRemove={(view) => void screen.remove(view)}
                 onSelect={(view) => fromRow(view.userTune.id)}
                 announce={announce}
                 arriving={hadNoTunes}
@@ -280,7 +269,6 @@ function ListTunes({
   const player = usePlayer()
   const sources = useListRowSources(
     visible,
-    tunes.playFirst,
     player.item?.kind === 'recording' ? player.item.id : null,
   )
 

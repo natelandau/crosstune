@@ -116,17 +116,6 @@ export async function setAudioQuality(
   })
 }
 
-export async function setPlayFirst(
-  db: CrosstuneDb,
-  clerkUserId: string,
-  playFirst: PlayFirst,
-): Promise<void> {
-  const id = settingsId(clerkUserId)
-  await writeTx(db, async () => {
-    await writeSettings(db, id, await db.user_settings.get(id), { play_first: playFirst })
-  })
-}
-
 /**
  * The genre a new tune starts with; a blank one means none. Kept as typed, since the settings
  * field writes on every keystroke and trimming would drop a space typed between two words.

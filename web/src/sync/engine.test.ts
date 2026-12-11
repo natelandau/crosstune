@@ -306,6 +306,26 @@ describe('createSyncEngine', () => {
     expect(engine.lastSyncedAt()).toBe(after)
   })
 
+  it('counts every sync run that starts and ends, a failed one included', async () => {
+    const engine = createSyncEngine({
+      analytics: noopAnalytics,
+      db,
+      api: fake.api,
+      isOnline: () => true,
+    })
+    const ends: number[] = []
+    engine.subscribe(() => ends.push(engine.syncRunsEnded()))
+    const running = engine.sync()
+    expect([engine.syncRunsStarted(), engine.syncRunsEnded()]).toEqual([1, 0])
+    await running
+    fake.fail(new ApiError(500, null))
+    await engine.sync()
+    engine.stop()
+    expect([engine.syncRunsStarted(), engine.syncRunsEnded()]).toEqual([2, 2])
+    // Each end is counted before listeners hear the status change.
+    expect(ends).toEqual([0, 1, 1, 2])
+  })
+
   it('arms no retry when stop() lands during an in-flight failure', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await createTune(db, { title: 'X' }, { status: 'known' })
@@ -1461,7 +1481,7 @@ describe('createSyncEngine', () => {
 function pulledPlay(id: string, serverSeq: number): EventRow {
   return {
     table: 'play_events',
-    row: { ...playEventRow(id), context: 'row', server_seq: serverSeq },
+    row: { ...playEventRow(id), context: 'row', service: null, server_seq: serverSeq },
   }
 }
 

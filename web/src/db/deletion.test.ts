@@ -63,7 +63,7 @@ describe('settleMarkedDeletion', () => {
   it('keeps and unmarks a marked database a newer build wrote', async () => {
     const userId = `user_${crypto.randomUUID()}`
     const newer = new Dexie(databaseName(userId))
-    newer.version(27).stores({ tunes: 'id', meta: 'key' })
+    newer.version(28).stores({ tunes: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: 't1' })
     newer.close()
     onTestFinished(() => Dexie.delete(databaseName(userId)))

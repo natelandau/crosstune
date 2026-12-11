@@ -74,6 +74,8 @@ function fakeEngine(): SyncEngine & { calls: number } {
     }),
     status: () => 'idle' as const,
     lastSyncedAt: () => null,
+    syncRunsStarted: () => 0,
+    syncRunsEnded: () => 0,
     subscribe: () => () => {},
     transfer: async () => {},
     transferStatus: () => 'idle' as const,

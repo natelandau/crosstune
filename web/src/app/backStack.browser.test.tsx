@@ -155,7 +155,7 @@ it('leaves the recording page on back, still playing', async () => {
 
   expect(android.press()).toMatchObject({ kind: 'history' })
   await expect.poll(practice).toBeNull()
-  await expect.poll(() => router.state.location.pathname).toBe('/catalog/t1')
+  await expect.poll(() => router.state.location.pathname).toBe('/recordings')
   await expect.element(player().getByRole('button', { name: PAUSE })).toBeVisible()
   expect(engine.getState().playing).toBe(true)
 })

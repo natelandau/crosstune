@@ -88,11 +88,11 @@ export function MediaList({
   )
 }
 
-/** A detail line as plain text. */
+/** A detail line as plain text, which wraps rather than cut a long tune title short. */
 function PlainLine({ children }: { children: string }) {
   return (
     <span className={`${LINE} min-h-(--target)`}>
-      <span className="truncate">{children}</span>
+      <span className="min-w-0 break-words break-keep">{children}</span>
     </span>
   )
 }
@@ -260,7 +260,7 @@ export function RecordingRow({
                 onPress={onOpenTune}
                 chevron
               >
-                <span className="truncate">{view.tuneTitle}</span>
+                <span className="min-w-0 break-words break-keep">{view.tuneTitle}</span>
               </PressableRow>
             </span>
           ) : null}

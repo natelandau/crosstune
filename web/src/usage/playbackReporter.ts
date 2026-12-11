@@ -1,16 +1,16 @@
 import * as Sentry from '@sentry/react'
 import type { CrosstuneDb } from '../db/schema'
-import type { RepeatMode } from '../features/player/listQueue'
+import type { RepeatMode } from '../features/player/playQueue'
 import {
   tappedFrom,
-  type EndedPlay,
+  type ReportedPlay,
   type PlayAttribution,
   type PlayOrigin,
 } from '../features/player/playLog'
 import type { ClosedVisit } from '../features/practice/practiceLog'
 import { countBucket, durationBucket, listenedBucket } from './buckets'
 import type { AnalyticsClient } from './client'
-import type { Kind, Repeat } from './events'
+import type { Kind, QueueEnd, Repeat } from './events'
 import { recordingOrigin } from './origin'
 import { serviceOf } from './service'
 
@@ -28,7 +28,7 @@ export function playedRows(db: CrosstuneDb): PlayedRows {
 }
 
 export interface PlaybackReporter {
-  ended: (ended: EndedPlay) => Promise<void>
+  ended: (ended: ReportedPlay) => Promise<void>
   /** An embed gives no timing and no media session, so a link reports neither. */
   linkEnded: (link: {
     linkId: string
@@ -41,6 +41,10 @@ export interface PlaybackReporter {
     count: number
     listId: string
   }) => void
+  /** A list's queue ended; `count` is the tunes it reached. */
+  playlistEnded: (end: { endedBy: QueueEnd; count: number; listId: string }) => void
+  shuffleChanged: (shuffle: boolean) => void
+  repeatChanged: (repeat: RepeatMode) => void
   practiceEnded: (visit: ClosedVisit) => Promise<void>
 }
 
@@ -120,6 +124,17 @@ export function createPlaybackReporter(
         list_id: listId,
       })
     },
+    playlistEnded: ({ endedBy, count, listId }) => {
+      analytics.send('playlist_ended', {
+        ended_by: endedBy,
+        count_bucket: countBucket(count),
+        list_id: listId,
+      })
+    },
+    // Only a list has shuffle and repeat, so both belong to a playlist.
+    shuffleChanged: (shuffle) => analytics.send('shuffle_changed', { shuffle, queue: 'playlist' }),
+    repeatChanged: (repeat) =>
+      analytics.send('repeat_changed', { repeat: REPEAT[repeat], queue: 'playlist' }),
     practiceEnded: async (visit) => {
       const found = await recording(visit.recordingId)
       if (!found) return

@@ -22,6 +22,7 @@ function choose(
     links: LocalRecordingLink[]
     playFirst: PlayFirst
     plays: (recordingId: string) => boolean
+    playsFullSong: (link: { id: string }) => boolean
   }>,
 ) {
   return chooseRowSource({
@@ -31,6 +32,7 @@ function choose(
     links: [],
     playFirst: 'recordings',
     plays: () => true,
+    playsFullSong: () => false,
     ...input,
   })
 }
@@ -43,6 +45,7 @@ describe('chooseRowSource', () => {
         recordings: [rec('r1'), rec('r2')],
         links: [link('l1', 'apple_music')],
         playFirst: 'apple_music',
+        playsFullSong: () => true,
       }),
     ).toEqual({ kind: 'recording', id: 'r2' })
   })
@@ -137,12 +140,13 @@ describe('chooseRowSource', () => {
     ).toEqual({ kind: 'recording', id: 'r1' })
   })
 
-  it('picks the first Apple Music link when playFirst is apple_music', () => {
+  it('picks the first Apple Music full song when playFirst is apple_music', () => {
     expect(
       choose({
         recordings: [rec('r1')],
         links: [link('l1', 'youtube'), link('l2', 'apple_music'), link('l3', 'apple_music')],
         playFirst: 'apple_music',
+        playsFullSong: () => true,
       }),
     ).toEqual({ kind: 'link', id: 'l2' })
   })
@@ -179,6 +183,7 @@ describe('chooseRowSource', () => {
         recordings: [rec('r1', deleted), rec('r2')],
         links: [link('l1', 'apple_music', deleted), link('l2', 'youtube')],
         playFirst: 'apple_music',
+        playsFullSong: () => true,
       }),
     ).toEqual({ kind: 'recording', id: 'r2' })
     expect(

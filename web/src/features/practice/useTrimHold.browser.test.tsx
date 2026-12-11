@@ -3,12 +3,12 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
-import { dataProviders, fakePlaybackEngine } from '../../test/providers'
+import { dataProviders, fakePlaybackEngine, fakePlayer } from '../../test/providers'
 import { captureRecording } from '../../test/recordings'
 import { updateRecording } from '../../commands/recordings'
 import { DEFAULT_ISOLATE, isolateToPatch } from '../player/isolate/isolateSetting'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
-import { PlayerProvider } from '../player/PlayerProvider'
+import { PlayerContext, type Player } from '../player/usePlayer'
 import { PracticeHoldsProvider } from './PracticeHoldsProvider'
 import { usePracticeHolds } from './practiceHolds'
 import { useTrimHold } from './useTrimHold'
@@ -19,14 +19,25 @@ beforeEach(() => {
   db = openTestDb()
 })
 
-function setup(engine: ReturnType<typeof fakePlaybackEngine>) {
+/** The hook's providers, with the player playing recording `playing` from its page unless
+ * `player` says otherwise. */
+function setup(
+  engine: ReturnType<typeof fakePlaybackEngine>,
+  playing: string,
+  player: Partial<Player> = {},
+) {
   const Data = dataProviders({ db })
+  const loaded = fakePlayer({
+    item: { kind: 'recording', id: playing },
+    appliesSavedSettings: true,
+    ...player,
+  })
   return ({ children }: { children: ReactNode }) => (
     <Data>
       <PlaybackEngineContext.Provider value={engine}>
-        <PlayerProvider>
+        <PlayerContext.Provider value={loaded}>
           <PracticeHoldsProvider>{children}</PracticeHoldsProvider>
-        </PlayerProvider>
+        </PlayerContext.Provider>
       </PlaybackEngineContext.Provider>
     </Data>
   )
@@ -38,7 +49,7 @@ describe('useTrimHold', () => {
     const engine = fakePlaybackEngine()
     engine.setSpeed(90)
     engine.setPitch(-200)
-    const wrapper = setup(engine)
+    const wrapper = setup(engine, id)
     const { result, rerender } = renderHook(
       ({ trimming }: { trimming: boolean }) => {
         useTrimHold(id, trimming)
@@ -68,35 +79,55 @@ describe('useTrimHold', () => {
     await updateRecording(db, id, { ...isolateToPatch(stored), is_mono: true })
     const engine = fakePlaybackEngine()
     engine.setIsolate(stored, true)
-    expect(engine.getState().isolateDefault).toBe(false)
+    expect(engine.getState().isolateEffect).toBe('mute')
     const setIsolate = vi.spyOn(engine, 'setIsolate')
     const { rerender } = renderHook(
       ({ trimming }: { trimming: boolean }) => useTrimHold(id, trimming),
-      { wrapper: setup(engine), initialProps: { trimming: false } },
+      { wrapper: setup(engine, id), initialProps: { trimming: false } },
     )
     rerender({ trimming: true })
-    await expect.poll(() => engine.getState().isolateDefault).toBe(true)
+    await expect.poll(() => engine.getState().isolateEffect).toBeNull()
     expect(setIsolate).toHaveBeenLastCalledWith(DEFAULT_ISOLATE, true)
 
     rerender({ trimming: false })
-    await expect.poll(() => engine.getState().isolateDefault).toBe(false)
+    await expect.poll(() => engine.getState().isolateEffect).toBe('mute')
     expect(setIsolate).toHaveBeenLastCalledWith(stored, true)
   })
 
-  it('gives back the settings a caller passes', async () => {
-    const id = await captureRecording(db)
-    const engine = fakePlaybackEngine()
-    const settings = { speed: 80, pitch: 300, isolate: DEFAULT_ISOLATE, isMono: false }
-    const { rerender } = renderHook(
-      ({ trimming }: { trimming: boolean }) => useTrimHold(id, trimming, settings),
-      { wrapper: setup(engine), initialProps: { trimming: false } },
-    )
-    rerender({ trimming: true })
-    await expect.poll(() => engine.getState().speedPercent).toBe(100)
-    expect(engine.getState().pitchCents).toBe(0)
+  it.each([
+    { playerPlays: 'it from its page', given: { speed: 80, pitch: 300 }, same: true },
+    { playerPlays: 'it as recorded', given: { speed: 100, pitch: 0 }, same: true, saved: false },
+    { playerPlays: 'another recording', given: { speed: 100, pitch: 0 }, same: false },
+    { playerPlays: 'nothing', given: { speed: 100, pitch: 0 }, same: false, idle: true },
+  ])(
+    'gives back the settings a caller passes only while the player plays $playerPlays',
+    async ({ given, same, saved = true, idle = false }) => {
+      const id = await captureRecording(db)
+      const engine = fakePlaybackEngine()
+      const settings = { speed: 80, pitch: 300, isolate: DEFAULT_ISOLATE, isMono: false }
+      const player = idle ? { item: null } : { appliesSavedSettings: saved }
+      const { rerender } = renderHook(
+        ({ trimming }: { trimming: boolean }) => useTrimHold(id, trimming, settings),
+        {
+          wrapper: setup(engine, same ? id : 'other', player),
+          initialProps: { trimming: false },
+        },
+      )
+      rerender({ trimming: true })
+      await expect.poll(() => engine.getState().speedPercent).toBe(100)
+      expect(engine.getState().pitchCents).toBe(0)
+      const setSpeed = vi.spyOn(engine, 'setSpeed')
+      const setPitch = vi.spyOn(engine, 'setPitch')
+      const setIsolate = vi.spyOn(engine, 'setIsolate')
 
-    rerender({ trimming: false })
-    await expect.poll(() => engine.getState().speedPercent).toBe(80)
-    expect(engine.getState().pitchCents).toBe(300)
-  })
+      rerender({ trimming: false })
+      if (given.speed === 100) {
+        expect(setSpeed).not.toHaveBeenCalled()
+        expect(setPitch).not.toHaveBeenCalled()
+        expect(setIsolate).not.toHaveBeenCalled()
+      }
+      await expect.poll(() => engine.getState().speedPercent).toBe(given.speed)
+      expect(engine.getState().pitchCents).toBe(given.pitch)
+    },
+  )
 })

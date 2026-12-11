@@ -18,6 +18,7 @@ afterEach(() => {
   cleanup()
   resetStorageWarningsForTest()
   if (typeof sessionStorage !== 'undefined') sessionStorage.clear()
+  if (typeof localStorage !== 'undefined') localStorage.clear()
 })
 
 // The first test in a file pays for opening a database, which under a loaded CPU can outlast

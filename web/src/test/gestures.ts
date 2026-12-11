@@ -1,7 +1,7 @@
 import { frame } from 'motion/react'
 import { vi } from 'vitest'
 import type { Locator } from 'vitest/browser'
-import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from '../ui/RowSwipe'
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from '../ui/useLongPress'
 
 /** The pointer id every gesture here fires with. */
 export const POINTER_ID = 7
@@ -59,7 +59,18 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
  * with a direction lock it spends the first frame that reads a move on the lock, so a drag
  * paced by the browser's frames alone can lift before Motion has moved anything.
  */
-const motionFrame = () => new Promise<void>((resolve) => frame.postRender(() => resolve()))
+export const motionFrame = (): Promise<void> =>
+  new Promise<void>((resolve) => frame.postRender(() => resolve()))
+
+/** How a gesture lifts. */
+export interface LiftOptions {
+  /**
+   * Lifts on the element under the finger rather than the one it pressed. A React Aria
+   * control releases a touch's pointer capture as it is pressed, so a real lift lands on
+   * whatever is under the finger, and only a lift that lands on the control presses it.
+   */
+  liftUnderFinger?: boolean
+}
 
 /**
  * Drags from the element's center by `dx`, `dy` in steps, each read by a Motion frame, then
@@ -71,7 +82,11 @@ export function drag(
   locator: Locator,
   dx: number,
   dy: number,
-  { pointerType = 'touch', steps = 12 }: { pointerType?: PointerKind; steps?: number } = {},
+  {
+    pointerType = 'touch',
+    steps = 12,
+    liftUnderFinger,
+  }: { pointerType?: PointerKind; steps?: number } & LiftOptions = {},
 ): Promise<void> {
   const length = Math.hypot(dx, dy)
   // Just past the slop, along the drag, unless the whole drag is shorter.
@@ -80,7 +95,7 @@ export function drag(
     const share = Math.max((index + 1) / steps, opening)
     return { x: dx * share, y: dy * share }
   })
-  return dragThrough(locator, path, { pointerType })
+  return dragThrough(locator, path, { pointerType, liftUnderFinger })
 }
 
 /**
@@ -91,7 +106,10 @@ export function drag(
 export async function dragThrough(
   locator: Locator,
   path: { x: number; y: number }[],
-  { pointerType = 'touch' }: { pointerType?: PointerKind } = {},
+  {
+    pointerType = 'touch',
+    liftUnderFinger = false,
+  }: { pointerType?: PointerKind } & LiftOptions = {},
 ): Promise<void> {
   const { target, at: start } = touched(locator)
   const ownClock = !vi.isFakeTimers()
@@ -109,7 +127,8 @@ export async function dragThrough(
     if (ownClock) vi.useRealTimers()
   }
   await motionFrame()
-  fire(target, 'pointerup', at, pointerType)
+  const lifted = liftUnderFinger ? (document.elementFromPoint(at.x, at.y) ?? target) : target
+  fire(lifted, 'pointerup', at, pointerType)
   // Motion calls a drag's end handler in the frame after the lift.
   await motionFrame()
 }
@@ -118,7 +137,7 @@ export async function dragThrough(
 export function swipeLeft(
   locator: Locator,
   px: number,
-  options?: { pointerType?: PointerKind },
+  options?: { pointerType?: PointerKind } & LiftOptions,
 ): Promise<void> {
   return drag(locator, -px, 0, options)
 }

@@ -41,7 +41,6 @@ import { useHadContent } from '../../ui/useHadContent'
 import { useToast } from '../../ui/Toast'
 import { unusableWhen } from '../../ui/unusable'
 import type { MarkedLoop } from '../../ui/player/LoopMarkRow'
-import { useListPlaysRecording } from '../player/useListPlaysRecording'
 import { ListenView, type ListenLoops } from './ListenView'
 import { PANEL_NAMES, ToolPanels, type PanelTool } from './ToolPanels'
 import { TransportRow } from './TransportRow'
@@ -72,6 +71,11 @@ interface PracticeViewProps {
   isTop: () => boolean
   /** Where its keys reach; left out, only practice itself. */
   keyScope?: PracticeKeyScope
+  /**
+   * Whether a running queue plays the recording now, so the queue leads its playback and no
+   * line says a loop repeats. Left out, none does.
+   */
+  queuePlays?: boolean
   onError: (message: string | null) => void
 }
 
@@ -106,6 +110,7 @@ function PracticeBody({
   savedFocus,
   isTop,
   keyScope,
+  queuePlays = false,
   onError,
   engine,
   loaded,
@@ -195,7 +200,7 @@ function PracticeBody({
     toolPanelOpen: openTool !== null,
   })
 
-  // A list moving on remounts this view, Play and Next tune included, so focus follows the
+  // A list moving on remounts this view, Play included, so focus follows the
   // control it was on into the new one within the same commit. The saved focus is spent on mount
   // whether or not it lands, so it can never pull focus back later.
   useLayoutEffect(() => {
@@ -211,8 +216,6 @@ function PracticeBody({
   }, [content, savedFocus])
 
   const unusable = !timeline.loaded || isBlocked
-  // A playing list leads the recording's playback, so no line says a loop repeats.
-  const listPlays = useListPlaysRecording(recording.id)
   const { lengthMs, bounds } = timeline
   const { waveformLoops, playback } = loops
   const markedLoops = useMemo<MarkedLoop[]>(
@@ -246,11 +249,11 @@ function PracticeBody({
     () => ({
       marks: shownMarks,
       repeating: markedLoops.find((loop) => loop.id === playback.selectedId) ?? null,
-      showsRepeatingLine: !listPlays,
+      showsRepeatingLine: !queuePlays,
       onRepeat,
       onStopFromLine,
     }),
-    [shownMarks, markedLoops, playback.selectedId, listPlays, onRepeat, onStopFromLine],
+    [shownMarks, markedLoops, playback.selectedId, queuePlays, onRepeat, onStopFromLine],
   )
   const isMono = isMonoFromRow(recording)
   const isolateShown = effectiveIsolate(isolate, isMono)
@@ -304,7 +307,6 @@ function PracticeBody({
         disabled={loaded ? unusable : isBlocked}
         onTogglePlay={timeline.togglePlay}
         onSkip={timeline.skip}
-        recordingId={recording.id}
       />
       {/* iOS suspends a page whose screen locks, and with it the timer that wraps a repeating loop. */}
       {isAppleTouch() ? (

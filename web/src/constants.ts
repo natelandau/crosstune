@@ -20,7 +20,7 @@ import type {
 
 export const INSTRUMENT_LABELS: Record<Instrument, string> = {
   violin: 'Violin',
-  five_string_banjo: '5-String Banjo',
+  five_string_banjo: '5\u2011String Banjo',
   tenor_banjo: 'Tenor Banjo',
   guitar: 'Guitar',
   mandolin: 'Mandolin',

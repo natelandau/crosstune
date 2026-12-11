@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EndedPlay } from '../features/player/playLog'
+import type { ReportedPlay } from '../features/player/playLog'
 import { createPlaybackReporter, type PlayedRows } from './playbackReporter'
 import { recordingAnalytics } from './testing'
 
@@ -13,7 +13,7 @@ const rows: PlayedRows = {
   link: () => Promise.resolve({ tune_id: 'tune-2', provider: 'youtube' }),
 }
 
-const PLAYLIST_PLAY: EndedPlay = {
+const PLAYLIST_PLAY: ReportedPlay = {
   recordingId: 'rec-1',
   origin: {
     context: 'list',

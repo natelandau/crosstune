@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
+import { usePlaybackQueue } from '../player/usePlaybackQueue'
 import { usePlayer } from '../player/usePlayer'
 import { decideBack } from '../../platform/backStack'
 import { keyPlatform } from '../../platform/keyPlatform'
 import { createGoSequence } from './goSequence'
-import { matchShortcut } from './keymap'
+import { matchShortcut, type ShortcutId } from './keymap'
 import { isControl, isRowTarget, isTextEntry } from '../../ui/keyTarget'
 import { useLatest } from '../../ui/useLatest'
 import { readBackEntries } from '../../ui/backEntries'
@@ -15,14 +16,21 @@ import { useQuickFindLauncher } from '../quickFind/quickFindLauncher'
 import { useRecordLauncher } from '../../app/recordLauncher'
 import { newTuneState } from '../tune/newTuneState'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
-import { useOverlayOpen } from '../../ui/overlayClaim'
+import { useOverlayOpen, usePlayerKeysBlocked } from '../../ui/overlayClaim'
 import { useShortcutSheet } from './shortcutSheetLauncher'
+
+const PLAYER_KEYS: ReadonlySet<ShortcutId | null> = new Set<ShortcutId>([
+  'playPause',
+  'nextTune',
+  'previousTune',
+])
 
 /**
  * The app's single-key shortcuts, on one window listener. They run at pointer density only, and
  * turn off while an overlay is open, while a text field holds the keystroke, and under any
- * modifier but Shift. A focused control keeps only Space for itself. `focusSearch` focuses the
- * showing screen's search and says whether one was there.
+ * modifier but Shift. The player's keys (play and pause, next, previous) stay on while the open
+ * overlay is the player itself. A focused control keeps only Space for itself. `focusSearch`
+ * focuses the showing screen's search and says whether one was there.
  *
  * Cmd-K or Ctrl-K opens Quick Find at every density, from a text field too, since a chord types
  * nothing. It turns off while another overlay is open, and puts focus back in Quick Find's
@@ -37,6 +45,8 @@ export function useShortcuts(focusSearch: () => boolean): void {
   const engine = usePlaybackEngine()
   const actionsRef = useLatest({
     overlayOpen: useOverlayOpen(),
+    playerKeysBlocked: usePlayerKeysBlocked(),
+    queue: usePlaybackQueue(),
     recordingLoaded: usePlayer().item?.kind === 'recording',
     focusSearch,
     navigate: useNavigate(),
@@ -53,31 +63,30 @@ export function useShortcuts(focusSearch: () => boolean): void {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       const actions = actionsRef.current
-      if (
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        actions.overlayOpen ||
-        isTextEntry(event.target)
-      ) {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTextEntry(event.target)) {
         go.reset()
         return
       }
-
-      const step = go.press(event)
-      if (step === 'started') {
-        event.preventDefault()
-        return
+      const matched = matchShortcut(event, keyPlatform())
+      if (actions.overlayOpen) {
+        go.reset()
+        if (actions.playerKeysBlocked || !PLAYER_KEYS.has(matched)) return
+      } else {
+        const step = go.press(event)
+        if (step === 'started') {
+          event.preventDefault()
+          return
+        }
+        // The key that breaks the sequence is spent on it, so it runs nothing of its own.
+        if (step === 'ended') return
+        if (step !== null) {
+          event.preventDefault()
+          actions.root(step)
+          return
+        }
       }
-      // The key that breaks the sequence is spent on it, so it runs nothing of its own.
-      if (step === 'ended') return
-      if (step !== null) {
-        event.preventDefault()
-        actions.root(step)
-        return
-      }
 
-      switch (matchShortcut(event, keyPlatform())) {
+      switch (matched) {
         case 'search':
           if (actions.focusSearch()) event.preventDefault()
           return
@@ -103,6 +112,17 @@ export function useShortcuts(focusSearch: () => boolean): void {
           if (engine.getState().playing) engine.pause()
           else engine.play()
           return
+        case 'nextTune':
+        case 'previousTune': {
+          const { active, next, previous } = actions.queue
+          const goes = matched === 'nextTune' ? active?.canGoNext : active?.canGoPrevious
+          if (!goes) return
+          event.preventDefault()
+          if (event.repeat) return
+          if (matched === 'nextTune') next()
+          else previous()
+          return
+        }
       }
     }
     window.addEventListener('keydown', onKey)

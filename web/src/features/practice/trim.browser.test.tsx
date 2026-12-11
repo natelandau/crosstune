@@ -19,7 +19,7 @@ import { START_HANDLE } from './TrimStrip'
 import { NUDGE_LARGE_MS } from './panel'
 import { CANCEL } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
-import { PAUSE } from '../player/transportCopy'
+import { PAUSE, PLAY } from '../player/transportCopy'
 import { TAB_BAR } from '../../layout/tabs'
 import { LOOPS_LABEL } from '../../ui/player/playerToolCopy'
 import { FIT, ZOOM_IN, ZOOM_OUT } from '../../ui/player/ZoomControl'
@@ -231,6 +231,9 @@ it('gives way to a trim written elsewhere, and says so', async () => {
 it("plays at 100% while trimming and at the recording's own speed after", async () => {
   const { engine } = await mountPlaying(WIDE, { recording: { speed_percent: 90 } })
   await openPractice()
+  // Played again from the page, so the recording's own speed applies.
+  await practiceDialog().getByRole('button', { name: PAUSE, exact: true }).click()
+  await practiceDialog().getByRole('button', { name: PLAY, exact: true }).click()
   await expect.poll(() => engine.getState().speedPercent).toBe(90)
   await more().click()
   await page.getByRole('menuitem', { name: TRIM }).click()

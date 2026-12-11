@@ -1,14 +1,15 @@
 import { page } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../test/render'
-import { fakePlaybackEngine } from '../../test/providers'
+import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
 import { RowList } from '../../ui/RowList'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
+import { PlayerContext } from '../player/usePlayer'
 import {
-  ListPlaybackContext,
-  type ListPlayback,
-  type ListPlaybackActive,
-} from '../player/useListPlayback'
+  PlaybackQueueContext,
+  type PlaybackQueue,
+  type ActiveQueue,
+} from '../player/usePlaybackQueue'
 import { playListName } from './listPlayCopy'
 import { ListRow } from './ListRow'
 import type { ListSummary } from './useLists'
@@ -26,21 +27,28 @@ const LIST: ListSummary = {
   lastEditedAt: AT,
 }
 
-function playback(active: Partial<ListPlaybackActive>): ListPlayback {
+function playback(active: Partial<ActiveQueue>): PlaybackQueue {
   return {
     active: {
-      listId: 'l1',
-      listName: 'Thursday jam',
-      tuneId: 't1',
+      source: { kind: 'list', listId: 'l1' },
+      name: 'Thursday jam',
+      key: 't1',
       position: 2,
       count: 3,
+      upcoming: ['t3'],
+      passedOver: new Set(),
+      titles: null,
+      listItems: new Map(),
       shuffled: false,
       repeat: 'off',
-      message: null,
+      canGoNext: true,
+      canGoPrevious: true,
       settled: true,
       ...active,
     },
-    start: vi.fn(),
+    endMessage: null,
+    startList: vi.fn(),
+    startTune: vi.fn(),
     jump: vi.fn(),
     next: vi.fn(),
     previous: vi.fn(),
@@ -50,21 +58,23 @@ function playback(active: Partial<ListPlaybackActive>): ListPlayback {
   }
 }
 
-function idle(): ListPlayback {
+function idle(): PlaybackQueue {
   return { ...playback({}), active: null }
 }
 
-function mount(value: ListPlayback, density: 'pointer' | 'touch' = 'touch') {
+function mount(value: PlaybackQueue, density: 'pointer' | 'touch' = 'touch') {
   const engine = fakePlaybackEngine()
   const play = vi.spyOn(engine, 'play')
   const onPlay = vi.fn()
   renderWithProviders(
     <PlaybackEngineContext.Provider value={engine}>
-      <ListPlaybackContext.Provider value={value}>
-        <RowList label="Lists">
-          <ListRow list={LIST} playable onPlay={onPlay} onRename={vi.fn()} onDelete={vi.fn()} />
-        </RowList>
-      </ListPlaybackContext.Provider>
+      <PlayerContext.Provider value={fakePlayer({ item: { kind: 'recording', id: 'r1' } })}>
+        <PlaybackQueueContext.Provider value={value}>
+          <RowList label="Lists">
+            <ListRow list={LIST} playable onPlay={onPlay} onRename={vi.fn()} onDelete={vi.fn()} />
+          </RowList>
+        </PlaybackQueueContext.Provider>
+      </PlayerContext.Provider>
     </PlaybackEngineContext.Provider>,
     { density },
   )

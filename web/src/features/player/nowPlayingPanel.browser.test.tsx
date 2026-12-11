@@ -1,0 +1,268 @@
+import { act } from 'react'
+import { page } from 'vitest/browser'
+import { expect, it } from 'vitest'
+import type { CrosstuneDb } from '../../db/schema'
+import type { LocalList, LocalListItem } from '../../db/types'
+import { destination } from '../../layout/destinations'
+import { CLOSE } from '../../ui/confirmCopy'
+import { openTestDb } from '../../test/db'
+import { recordingPage } from '../../test/practice'
+import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
+import { renderApp } from '../../test/renderApp'
+import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
+import { recordingAnalytics } from '../../usage/testing'
+import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import type { Player } from './usePlayer'
+import {
+  NOW_PLAYING,
+  NOW_PLAYING_PANEL_LABEL,
+  OPEN_RECORDING_PAGE,
+  QUEUE_PLACE,
+  UP_NEXT,
+} from './fullPlayerCopy'
+import { NOW_PLAYING_PANEL_KEY } from './nowPlayingPanelState'
+import { PLAYER_REGION } from './playerCopy'
+import { OPEN_RECORDING, PLAY } from './transportCopy'
+
+const WIDE = { width: 1280, height: 800 }
+const SPLIT = { width: 900, height: 800 }
+const AT = '2026-01-01T00:00:00.000Z'
+const LIST_NAME = 'Thursday jam'
+const FIRST = 'Old Joe Clark recording'
+const YOUTUBE_TITLE = 'Old Joe Clark on YouTube'
+
+/** Thursday jam: three tunes, each with a three-second recording this device holds. */
+async function seedList(db: CrosstuneDb) {
+  const row = { created_at: AT, updated_at: AT, deleted_at: null, server_seq: 0 }
+  const tunes = [
+    ['t1', 'Old Joe Clark'],
+    ['t2', 'Forked Deer'],
+    ['t3', "Soldier's Joy"],
+  ] as const
+  for (const [position, [id, title]] of tunes.entries()) {
+    await db.tunes.put(tuneRow(id, title))
+    await db.user_tunes.put(userTuneRow(`u-${id}`, id))
+    await db.recordings.put(
+      recordingRow(`r-${id}`, {
+        tune_id: id,
+        label: `${title} recording`,
+        duration_ms: 3000,
+        source_duration_ms: 3000,
+      }),
+    )
+    await db.recording_files.put(
+      recordingFile(`r-${id}`, {
+        blob: new Blob(['x'], { type: 'audio/mp4' }),
+        local_duration_ms: 3000,
+      }),
+    )
+    const item: LocalListItem = {
+      id: `i-${id}`,
+      ...row,
+      list_id: 'l1',
+      user_tune_id: `u-${id}`,
+      position,
+    }
+    await db.list_items.put(item)
+  }
+  const list: LocalList = { id: 'l1', ...row, name: LIST_NAME, position: 0 }
+  await db.lists.put(list)
+}
+
+/** A tune whose one source is a YouTube link, which plays in an embed. */
+async function seedLink(db: CrosstuneDb) {
+  await db.tunes.put(tuneRow('t9', 'Old Joe Clark'))
+  await db.user_tunes.put(userTuneRow('u-t9', 't9'))
+  await db.recording_links.put(
+    linkRow('k1', 't9', {
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      provider: 'youtube',
+      provider_ref: 'dQw4w9WgXcQ',
+      title: YOUTUBE_TITLE,
+    }),
+  )
+}
+
+async function mount(
+  path: string,
+  seed: (db: CrosstuneDb) => Promise<unknown>,
+  { player, frame = WIDE }: { player?: Player; frame?: typeof WIDE } = {},
+) {
+  const db = openTestDb()
+  await seed(db)
+  const engine = fakePlaybackEngine()
+  const analytics = recordingAnalytics()
+  const app = await renderApp({
+    path,
+    db,
+    frame,
+    playbackEngine: engine,
+    player,
+    wrap: (root) => <AnalyticsProvider client={analytics}>{root}</AnalyticsProvider>,
+  })
+  return { ...app, db, engine, analytics }
+}
+
+const bar = () => page.getByRole('region', { name: PLAYER_REGION })
+const panel = () => page.getByRole('complementary', { name: NOW_PLAYING })
+const panelButton = () => bar().getByRole('button', { name: NOW_PLAYING, exact: true })
+const stored = () => localStorage.getItem(NOW_PLAYING_PANEL_KEY)
+const listPlay = () => page.getByRole('button', { name: PLAY, exact: true })
+
+async function startList() {
+  await expect.element(listPlay()).toBeEnabled()
+  await listPlay().click()
+  await expect.element(bar()).toBeVisible()
+}
+
+it.each([
+  ['the panel button', panelButton],
+  ["the bar's item", () => bar().getByRole('button', { name: NOW_PLAYING_PANEL_LABEL(FIRST) })],
+])('%s opens and closes the panel', async (_, control) => {
+  await mount('/lists/l1', seedList)
+  await startList()
+
+  await control().click()
+  await expect.element(panel()).toBeVisible()
+  expect(stored()).toBe('open')
+  await control().click()
+  await expect.element(panel()).not.toBeInTheDocument()
+  expect(stored()).toBe('closed')
+
+  await control().click()
+  await panel().getByRole('button', { name: CLOSE, exact: true }).click()
+  await expect.element(panel()).not.toBeInTheDocument()
+  await expect.poll(() => document.activeElement).toBe(panelButton().element())
+})
+
+it('the dock title and the panel button disclose the panel', async () => {
+  await mount('/lists/l1', seedList)
+  await startList()
+  const controls = [
+    bar().getByRole('button', { name: NOW_PLAYING_PANEL_LABEL(FIRST) }),
+    panelButton(),
+  ]
+  for (const control of controls) {
+    await expect.element(control).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  await panelButton().click()
+  await expect.element(panel()).toBeVisible()
+  const panelId = panel().element().id
+  expect(panelId).not.toBe('')
+  for (const control of controls) {
+    await expect.element(control).toHaveAttribute('aria-expanded', 'true')
+    await expect.element(control).toHaveAttribute('aria-controls', panelId)
+  }
+})
+
+it('the panel stays open across pages', async () => {
+  localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+  const { router } = await mount('/lists/l1', seedList)
+  // Nothing plays, so nothing shows in the panel's place.
+  await expect.element(listPlay()).toBeEnabled()
+  expect(panel().query()).toBeNull()
+
+  await startList()
+  await expect.element(panel()).toBeVisible()
+  const elsewhere = destination('recordings').root
+  await act(() => router.navigate(elsewhere))
+  await expect.poll(() => router.state.location.pathname).toBe(elsewhere)
+  await expect.element(panel()).toBeVisible()
+
+  // The playing recording's own page ends the list, so the panel has nothing to show.
+  await panel().getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true }).click()
+  await expect.element(recordingPage().getByRole('heading', { level: 1 })).toHaveTextContent(FIRST)
+  await expect.element(panel()).not.toBeInTheDocument()
+})
+
+it('the panel shows the playing item and Up Next', async () => {
+  await mount('/lists/l1', seedList)
+  await startList()
+  await panelButton().click()
+
+  await expect.element(panel().getByRole('heading', { name: FIRST })).toBeVisible()
+  await expect
+    .element(panel().getByRole('button', { name: OPEN_RECORDING_PAGE, exact: true }))
+    .toBeVisible()
+  await expect
+    .element(panel().getByRole('link', { name: QUEUE_PLACE(LIST_NAME, 1, 3) }))
+    .toBeVisible()
+  const upNext = panel().getByRole('grid', { name: UP_NEXT })
+  await expect.element(upNext.getByRole('row', { name: /Forked Deer/ })).toBeVisible()
+  await expect.element(upNext.getByRole('row', { name: /Soldier's Joy/ })).toBeVisible()
+})
+
+it('opening and closing the panel keeps the same embed iframe', async () => {
+  const { db } = await mount('/catalog/t9', seedLink)
+  await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
+  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  const frame = document.querySelector('iframe')!
+  const parent = frame.parentElement
+  const src = frame.src
+  const within = (outer: Element) => {
+    const shown = frame.getBoundingClientRect()
+    const over = outer.getBoundingClientRect()
+    return shown.height > 0 && shown.top >= over.top && shown.bottom <= over.bottom
+  }
+
+  await panelButton().click()
+  await expect.poll(() => within(panel().element())).toBe(true)
+  await panel().getByRole('button', { name: CLOSE, exact: true }).click()
+  await expect.element(panel()).not.toBeInTheDocument()
+  await expect.poll(() => within(bar().element())).toBe(true)
+
+  expect(document.querySelectorAll('iframe')).toHaveLength(1)
+  expect(frame.isConnected).toBe(true)
+  expect(frame.parentElement).toBe(parent)
+  expect(frame.src).toBe(src)
+  expect(await db.play_events.count()).toBe(1)
+})
+
+it("a tap on the bar's item after a recording page play opens the recording page", async () => {
+  const player = fakePlayer({
+    item: { kind: 'recording', id: 'r-t1' },
+    appliesSavedSettings: true,
+  })
+  const { router } = await mount('/lists/l1', seedList, { player })
+
+  await bar()
+    .getByRole('button', { name: OPEN_RECORDING(FIRST) })
+    .click()
+  await expect.element(recordingPage().getByRole('heading', { level: 1 })).toHaveTextContent(FIRST)
+  expect(router.state.location.pathname).toMatch(/\/r-t1$/)
+  expect(panel().query()).toBeNull()
+})
+
+it('at split the bar opens the full player, and the panel waits for wide', async () => {
+  localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+  await mount('/lists/l1', seedList, { frame: SPLIT })
+  await startList()
+
+  await bar()
+    .getByRole('button', { name: OPEN_RECORDING(FIRST) })
+    .click()
+  const sheet = page.getByRole('dialog', { name: FIRST })
+  await expect.element(sheet).toBeVisible()
+  expect(panel().query()).toBeNull()
+
+  await page.viewport(WIDE.width, WIDE.height)
+  await expect.element(sheet).not.toBeInTheDocument()
+  await expect.element(panel()).toBeVisible()
+})
+
+it('sends player_opened as the person opens the panel, not as a stored open one restores', async () => {
+  localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+  const { analytics } = await mount('/lists/l1', seedList)
+  await startList()
+  await expect.element(panel()).toBeVisible()
+  expect(analytics.sends()).not.toContainEqual(expect.objectContaining({ name: 'player_opened' }))
+
+  await panelButton().click()
+  await expect.element(panel()).not.toBeInTheDocument()
+  await panelButton().click()
+  await expect.element(panel()).toBeVisible()
+  expect(analytics.sends().filter((send) => send.name === 'player_opened')).toEqual([
+    { name: 'player_opened', props: { presentation: 'panel', queue: 'playlist', source: 'list' } },
+  ])
+})

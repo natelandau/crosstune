@@ -1,3 +1,4 @@
+import type { IsolateEffect } from '../../api/vocabulary'
 import { DEFAULT_PITCH_CENTS, DEFAULT_SPEED_PERCENT } from '../../ui/player/playerToolCopy'
 import { AudibleSpan } from '../player/activity'
 
@@ -7,8 +8,8 @@ const PRACTICE_THRESHOLD_MS = 10_000
 export interface PracticeSettings {
   speedPercent: number
   pitchCents: number
-  /** Whether the isolate setting is the default, which leaves the sound as it was. */
-  isolateDefault: boolean
+  /** The Isolate effect as it sounds, or null when the setting leaves the sound as it was. */
+  isolate: IsolateEffect | null
 }
 
 /** One visit to practice that reached the threshold, timed on the injected clock. */
@@ -17,8 +18,12 @@ export interface PracticeRecord {
   startedAt: number
   durationMs: number
   loopIds: string[]
+  /** The last speed other than normal that played, or normal when none did. */
   speedPercent: number
+  /** The last pitch shift that played, or none when none did. */
   pitchCents: number
+  /** The last Isolate effect that played, or null when Isolate never played. */
+  isolate: IsolateEffect | null
 }
 
 /** A visit that closed after sounding, as it is reported. */
@@ -38,31 +43,20 @@ interface OpenSession {
   span: AudibleSpan
   durationMs: number
   loopIds: Set<string>
-  speedMs: Map<number, number>
-  pitchMs: Map<number, number>
-  isolateOffMs: number
+  /** The last setting away from its default that played, or null while none has. */
+  playedSpeed: number | null
+  playedPitch: number | null
+  playedIsolate: IsolateEffect | null
   setSpeedOff: boolean
   setPitchOff: boolean
   setIsolateOff: boolean
 }
 
-/** The key with the most time; the first to reach it wins a tie. */
-function longest(times: Map<number, number>, fallback: number): number {
-  let best = fallback
-  let bestMs = -1
-  for (const [value, ms] of times) {
-    if (ms > bestMs) {
-      best = value
-      bestMs = ms
-    }
-  }
-  return best
-}
-
 /**
- * Times one practice visit while audio plays, and the loops, speeds, and pitches it
- * played with. A visit that played a loop, or played any time away from the default speed or
- * pitch, is practice. Practice that sounded at all, kept or not, also goes to `onClosed`.
+ * Times one practice visit while audio plays, and the loops and the last speed, pitch, and
+ * Isolate effect away from their defaults it played with. A visit that played a loop, or
+ * played any time away from the default speed, pitch, or Isolate setting, is practice.
+ * Practice that sounded at all, kept or not, also goes to `onClosed`.
  */
 export class PracticeLog {
   #open: OpenSession | null = null
@@ -81,9 +75,9 @@ export class PracticeLog {
       span: new AudibleSpan(),
       durationMs: 0,
       loopIds: new Set(),
-      speedMs: new Map(),
-      pitchMs: new Map(),
-      isolateOffMs: 0,
+      playedSpeed: null,
+      playedPitch: null,
+      playedIsolate: null,
       setSpeedOff: false,
       setPitchOff: false,
       setIsolateOff: false,
@@ -117,12 +111,12 @@ export class PracticeLog {
     if (cents !== DEFAULT_PITCH_CENTS) open.setPitchOff = true
   }
 
-  setIsolate(isDefault: boolean): void {
+  setIsolate(effect: IsolateEffect | null): void {
     const open = this.#open
-    if (!open || open.settings.isolateDefault === isDefault) return
+    if (!open || open.settings.isolate === effect) return
     this.book(open, open.span.take(this.now()))
-    open.settings.isolateDefault = isDefault
-    if (!isDefault) open.setIsolateOff = true
+    open.settings.isolate = effect
+    if (effect !== null) open.setIsolateOff = true
   }
 
   /**
@@ -135,9 +129,9 @@ export class PracticeLog {
     if (!open) return null
     this.playing(false)
     this.#open = null
-    const playedSpeedOff = [...open.speedMs.keys()].some((speed) => speed !== DEFAULT_SPEED_PERCENT)
-    const playedPitchOff = [...open.pitchMs.keys()].some((pitch) => pitch !== DEFAULT_PITCH_CENTS)
-    const playedIsolateOff = open.isolateOffMs > 0
+    const playedSpeedOff = open.playedSpeed !== null
+    const playedPitchOff = open.playedPitch !== null
+    const playedIsolateOff = open.playedIsolate !== null
     if (open.loopIds.size === 0 && !playedSpeedOff && !playedPitchOff && !playedIsolateOff) {
       return 'play'
     }
@@ -158,19 +152,20 @@ export class PracticeLog {
       startedAt,
       durationMs: open.durationMs,
       loopIds: [...open.loopIds],
-      speedPercent: longest(open.speedMs, open.settings.speedPercent),
-      pitchCents: longest(open.pitchMs, open.settings.pitchCents),
+      speedPercent: open.playedSpeed ?? DEFAULT_SPEED_PERCENT,
+      pitchCents: open.playedPitch ?? DEFAULT_PITCH_CENTS,
+      isolate: open.playedIsolate,
     })
     return 'practice'
   }
 
-  /** Books `ms` of playing time to the settings in force over it. */
+  /** Books `ms` of playing time, and notes the settings away from their defaults it played. */
   private book(open: OpenSession, ms: number): void {
     if (ms <= 0) return
     open.durationMs += ms
-    const { speedPercent, pitchCents, isolateDefault } = open.settings
-    open.speedMs.set(speedPercent, (open.speedMs.get(speedPercent) ?? 0) + ms)
-    open.pitchMs.set(pitchCents, (open.pitchMs.get(pitchCents) ?? 0) + ms)
-    if (!isolateDefault) open.isolateOffMs += ms
+    const { speedPercent, pitchCents, isolate } = open.settings
+    if (speedPercent !== DEFAULT_SPEED_PERCENT) open.playedSpeed = speedPercent
+    if (pitchCents !== DEFAULT_PITCH_CENTS) open.playedPitch = pitchCents
+    if (isolate !== null) open.playedIsolate = isolate
   }
 }

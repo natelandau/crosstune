@@ -14,7 +14,7 @@ import { fakePlaybackEngine, fakeStage } from '../../test/providers'
 import { isAppleTouch } from '../../platform/appleTouch'
 import {
   mountPlaying,
-  openButton,
+  openFromBar,
   openLoopEditing,
   openPractice,
   PHONE,
@@ -31,12 +31,6 @@ vi.mock('../../commands/loops', { spy: true })
 const tool = (name: string) => recordingPage().getByRole('button', { name: new RegExp(`^${name}`) })
 
 const announced = () => practice()?.querySelector('[data-practice-announcer]')?.textContent ?? ''
-
-it("opens from the dock's Expand on wide", async () => {
-  await mountPlaying(WIDE)
-  await openPractice()
-  await expect.element(recordingPage()).toBeVisible()
-})
 
 it('plays and pauses with Space', async () => {
   const { engine } = await mountPlaying(WIDE)
@@ -141,7 +135,7 @@ it('shows Trim disabled in More while offline', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   window.dispatchEvent(new Event('offline'))
   await db.recording_files.update('r1', { blob: undefined })
-  await openButton().click()
+  await openFromBar()
   const dialog = recordingPage()
   await dialog.getByRole('button', { name: MORE_ACTIONS }).click()
   const trim = page.getByRole('menuitem', { name: TRIM })

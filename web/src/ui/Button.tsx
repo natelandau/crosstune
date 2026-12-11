@@ -8,6 +8,7 @@ import { SIZE_CLASS, useControlSize, type ControlSize } from './inRow'
 import { PRESS } from './press'
 import { BUTTON_CORNER, BUTTON_TONE, UNFILLED_OFF } from './buttonTone'
 import { InBar } from './inBar'
+import { withKeyShortcuts } from './keyShortcuts'
 import { TAP_AREA } from './tapArea'
 import type { TrackWork } from './useWorking'
 import { isAriaDisabled, useWorkingControl } from './useWorkingControl'
@@ -46,6 +47,18 @@ export interface ButtonProps extends Omit<
   /** A drawn glyph in place of `icon`, such as play and pause that morph into each other. */
   glyph?: ReactNode
   fullWidth?: boolean
+  /**
+   * Lets the button narrow with its row and cut its label short with an ellipsis, for a label
+   * as long as a title.
+   */
+  truncate?: boolean
+  /**
+   * What shows in place of `label`, such as a title that slides in as it changes. `label`
+   * stays the accessible name unless `name` is set.
+   */
+  shownLabel?: ReactNode
+  /** The keys that act on the button besides its own, such as those that open its surface's menu. */
+  'aria-keyshortcuts'?: string
   ref?: Ref<HTMLButtonElement>
 }
 
@@ -81,6 +94,9 @@ export function Button({
   solidIcon,
   glyph,
   fullWidth,
+  truncate = false,
+  shownLabel,
+  'aria-keyshortcuts': keyShortcuts,
   ref,
   ...rest
 }: ButtonProps) {
@@ -102,7 +118,8 @@ export function Button({
         {...descriptionProps(descriptionId, description)}
         {...rest}
         ref={element}
-        aria-label={name}
+        render={withKeyShortcuts(keyShortcuts)}
+        aria-label={name ?? (shownLabel === undefined ? undefined : label)}
         aria-disabled={off || undefined}
         onPress={() => {
           if (off) return
@@ -114,7 +131,7 @@ export function Button({
         }}
         // A filled button rises under the pointer; controls.css holds the lift.
         data-lift={FILLED[variant] || undefined}
-        className={`${type} inline-flex shrink-0 items-center justify-center gap-2 select-none ${TAP_AREA} ${PRESS} ${
+        className={`${type} inline-flex ${truncate ? 'min-w-0 shrink' : 'shrink-0'} items-center justify-center gap-2 select-none ${TAP_AREA} ${PRESS} ${
           // A button in a bar stays round.
           inBar ? 'rounded-(--radius-capsule)' : BUTTON_CORNER
         } ${FILLED[variant] ? '' : `font-medium ${UNFILLED_OFF}`} ${height} ${inset} ${fullWidth ? 'w-full' : ''} ${tone}`}
@@ -128,7 +145,9 @@ export function Button({
             aria-hidden
           />
         )}
-        <span className={content}>{label}</span>
+        <span className={`${content} ${truncate ? 'min-w-0 truncate' : ''}`}>
+          {shownLabel ?? label}
+        </span>
         <WorkingMark state={state} />
         <ControlDescription id={descriptionId} text={description} />
       </AriaButton>

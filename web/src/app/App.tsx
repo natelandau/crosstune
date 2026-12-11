@@ -5,7 +5,7 @@ import {
   PlaybackEngineContext,
   PlaybackEngineProvider,
 } from '../features/player/PlaybackEngineProvider'
-import { ListPlaybackProvider } from '../features/player/ListPlaybackProvider'
+import { PlaybackQueueProvider } from '../features/player/PlaybackQueueProvider'
 import { PlayerProvider } from '../features/player/PlayerProvider'
 import { PlayerContext, type Player } from '../features/player/usePlayer'
 import { RecordStateProvider, useRecordState } from '../features/capture/RecordState'
@@ -91,7 +91,7 @@ export function App({
     </PracticeHoldsProvider>
   )
   // Above the router too, so the bars and practice reach the list that plays.
-  const listed = <ListPlaybackProvider>{practiced}</ListPlaybackProvider>
+  const listed = <PlaybackQueueProvider>{practiced}</PlaybackQueueProvider>
   const played = player ? (
     <PlayerContext.Provider value={player}>{listed}</PlayerContext.Provider>
   ) : (

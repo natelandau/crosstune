@@ -1,18 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import type { CrosstuneDb } from '../../db/schema'
-import type { LocalList, LocalListItem } from '../../db/types'
-import { NEXT_TUNE } from '../player/playerCopy'
-import {
-  OPEN_RECORDING,
-  PLAY,
-  REPEAT_LOOP,
-  REPEATING,
-  STOP_REPEATING_MARK,
-} from '../player/transportCopy'
-import { openTestDb } from '../../test/db'
-import { FakeAudioElement, fakePlaybackEngine } from '../../test/providers'
-import { loopRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import { loopRow } from '../../test/rows'
 import {
   mountPlaying,
   openLoopEditing,
@@ -22,7 +10,6 @@ import {
   recordingPage,
   WIDE,
 } from '../../test/practice'
-import { renderApp } from '../../test/renderApp'
 import { SIDEBAR } from '../../app/Sidebar'
 
 import { DONE } from '../../ui/confirmCopy'
@@ -35,7 +22,6 @@ import {
 } from './practiceCopy'
 import { TAB_BAR } from '../../layout/tabs'
 import { ISOLATE_LABEL, PITCH_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
-import { LISTEN } from '../recording/recordingPageCopy'
 
 const dialog = () => recordingPage()
 const box = (selector: string) =>
@@ -168,107 +154,6 @@ it('keeps playing in place across a frame change, with practice showing', async 
   await expect.poll(scrubber).not.toBeNull()
   expect(engine.getState().playing).toBe(true)
   expect(engine.getState().positionMs).toBe(20_000)
-})
-
-const TITLES = { t1: 'Old Joe Clark', t2: 'Forked Deer', t3: "Soldier's Joy" } as const
-const AT = '2026-01-01T00:00:00.000Z'
-
-type TuneId = keyof typeof TITLES
-
-/** Thursday jam: each tune with a recording this device holds. */
-async function seedList(db: CrosstuneDb, tunes: TuneId[]) {
-  const row = { created_at: AT, updated_at: AT, deleted_at: null, server_seq: 0 }
-  for (const [position, id] of tunes.entries()) {
-    await db.tunes.put(tuneRow(id, TITLES[id]))
-    await db.user_tunes.put(userTuneRow(`u-${id}`, id))
-    const item: LocalListItem = {
-      id: `i-${id}`,
-      ...row,
-      list_id: 'l1',
-      user_tune_id: `u-${id}`,
-      position,
-    }
-    await db.list_items.put(item)
-    await db.recordings.put(
-      recordingRow(`r-${id}`, {
-        tune_id: id,
-        label: `${TITLES[id]} recording`,
-        duration_ms: 3000,
-        source_duration_ms: 3000,
-      }),
-    )
-    await db.recording_files.put(
-      recordingFile(`r-${id}`, {
-        blob: new Blob(['x'], { type: 'audio/mp4' }),
-        local_duration_ms: 3000,
-      }),
-    )
-  }
-  const list: LocalList = { id: 'l1', ...row, name: 'Thursday jam', position: 0 }
-  await db.lists.put(list)
-}
-
-it('stays on its own recording when a playing list moves to the next tune', async () => {
-  const db = openTestDb()
-  await seedList(db, ['t1', 't2', 't3'])
-  const engine = fakePlaybackEngine(new FakeAudioElement() as unknown as HTMLAudioElement)
-  await renderApp({ path: '/lists/l1', db, frame: WIDE, playbackEngine: engine })
-  const play = page.getByRole('button', { name: PLAY, exact: true })
-  await expect.element(play).toBeEnabled()
-  await play.click()
-  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} recording`) }).click()
-  const title = recordingPage().getByRole('heading', { level: 1 })
-  await expect.element(title).toHaveTextContent(`${TITLES.t1} recording`)
-
-  await page.getByRole('button', { name: NEXT_TUNE }).click()
-  await expect
-    .element(page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t2} recording`) }))
-    .toBeVisible()
-  await expect.element(title).toHaveTextContent(`${TITLES.t1} recording`)
-})
-
-it("shows the list's controls in practice only while a list plays the page's recording", async () => {
-  const db = openTestDb()
-  await seedList(db, ['t1', 't2', 't3'])
-  const engine = fakePlaybackEngine(new FakeAudioElement() as unknown as HTMLAudioElement)
-  await renderApp({ path: '/lists/l1', db, frame: PHONE, playbackEngine: engine })
-  const play = page.getByRole('button', { name: PLAY, exact: true })
-  await expect.element(play).toBeEnabled()
-  await play.click()
-  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} recording`) }).click()
-  const practice = page.getByRole('tabpanel', { name: LISTEN })
-  const next = practice.getByRole('button', { name: NEXT_TUNE, exact: true })
-  await expect.element(next).toBeVisible()
-
-  // The list moves on, so the page's own recording is no longer the one it steps.
-  await next.click()
-  await expect
-    .element(page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t2} recording`) }))
-    .toBeVisible()
-  await expect.element(next).not.toBeInTheDocument()
-})
-
-it('a list playing keeps the loop marks and shows no Repeating line', async () => {
-  const db = openTestDb()
-  await seedList(db, ['t1', 't2', 't3'])
-  await db.recording_loops.put(
-    loopRow({ recording_id: 'r-t1', label: 'A part', start_ms: 1000, end_ms: 2000 }),
-  )
-  const engine = fakePlaybackEngine(new FakeAudioElement() as unknown as HTMLAudioElement)
-  await renderApp({ path: '/lists/l1', db, frame: PHONE, playbackEngine: engine })
-  const play = page.getByRole('button', { name: PLAY, exact: true })
-  await expect.element(play).toBeEnabled()
-  await play.click()
-  await page.getByRole('button', { name: OPEN_RECORDING(`${TITLES.t1} recording`) }).click()
-  const listen = page.getByRole('tabpanel', { name: LISTEN })
-  await expect.element(listen.getByRole('slider', { name: WAVEFORM_LABEL })).toBeVisible()
-  await listen.getByRole('button', { name: REPEAT_LOOP('A part'), exact: true }).click()
-  await expect.poll(() => engine.getState().loop?.id).toBe('loop-1')
-
-  await expect
-    .element(listen.getByRole('button', { name: STOP_REPEATING_MARK('A part'), exact: true }))
-    .toBeVisible()
-  expect(listen.getByText(REPEATING('A part'), { exact: true }).query()).toBeNull()
 })
 
 /** A control's reach for a touch: its box, or its tap area where that reaches further. */

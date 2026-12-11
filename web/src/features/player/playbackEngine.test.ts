@@ -320,7 +320,7 @@ describe('PlaybackEngine', () => {
       repeat: false,
       speedPercent: 100,
       pitchCents: 0,
-      isolateDefault: true,
+      isolateEffect: null,
     })
     element.currentTime = 999
     tick()
@@ -812,7 +812,7 @@ describe('PlaybackEngine isolate', () => {
     engine.setIsolate({ ...DEFAULT_ISOLATE, panStart: -50, panEnd: 0 }, true)
 
     expect(createStage).not.toHaveBeenCalled()
-    expect(engine.getState().isolateDefault).toBe(true)
+    expect(engine.getState().isolateEffect).toBeNull()
   })
 
   it('setIsolate forwards the setting and mono flag to the stage', async () => {

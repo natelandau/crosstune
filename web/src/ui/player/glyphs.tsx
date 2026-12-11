@@ -1,4 +1,11 @@
-import { ArrowLeftToLine, ArrowRightToLine, type LucideIcon } from 'lucide-react'
+import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  type LucideIcon,
+} from 'lucide-react'
 import type { ReactElement } from 'react'
 
 interface GlyphProps {
@@ -98,6 +105,20 @@ export function NextTuneGlyph({ className }: GlyphProps): ReactElement {
       </g>
     </svg>
   )
+}
+
+/** Shuffle: two crossing arrows. */
+export function ShuffleGlyph({ className }: GlyphProps): ReactElement {
+  return <Shuffle aria-hidden="true" data-glyph="shuffle" className={className} />
+}
+
+/** Repeat: a loop of arrows, with a 1 when `mode` repeats the one tune. */
+export function RepeatGlyph({
+  mode,
+  className,
+}: GlyphProps & { mode: 'off' | 'list' | 'one' }): ReactElement {
+  const Icon = mode === 'one' ? Repeat1 : Repeat
+  return <Icon aria-hidden="true" data-glyph={`repeat-${mode}`} className={className} />
 }
 
 /** Trim's jump to the start handle: an arrow to a line on the left, for a transport edge's `icon`. */

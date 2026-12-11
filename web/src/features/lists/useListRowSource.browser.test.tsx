@@ -1,6 +1,5 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { PLAY_FIRST, type PlayFirst } from '../../api/vocabulary'
 import { addToList, createList } from '../../commands/lists'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
@@ -22,14 +21,14 @@ beforeEach(async () => {
   await addToList(db, listId, userTuneId)
 })
 
-async function setup(playFirst: PlayFirst | undefined, pin: Partial<LocalUserTune> = {}) {
+async function setup(pin: Partial<LocalUserTune> = {}) {
   const wrapper = dataProviders({ db })
   const list = renderHook(() => useListView(listId), { wrapper })
   await expect.poll(() => list.result.current?.items.length).toBe(1)
   const view = list.result.current!.items[0]!
   const entry = { ...view, userTune: { ...view.userTune, ...pin } }
   tuneId = entry.tune.id
-  const sources = renderHook(() => useListRowSources([entry], playFirst), { wrapper })
+  const sources = renderHook(() => useListRowSources([entry]), { wrapper })
   return {
     result: {
       get current() {
@@ -46,13 +45,8 @@ async function addMedia() {
 }
 
 describe('useListRowSources', () => {
-  it('stays unread until the play-first setting is known', async () => {
-    const { result } = await setup(undefined)
-    await expect.poll(() => result.current).toBeUndefined()
-  })
-
   it('has nothing to play for a tune with no media', async () => {
-    const { result } = await setup(PLAY_FIRST[0])
+    const { result } = await setup()
     await expect.poll(() => result.current).toBeNull()
   })
 
@@ -61,41 +55,34 @@ describe('useListRowSources', () => {
 
   describe('with a recording and an Apple Music link', () => {
     it('plays the recording first by default', async () => {
-      const { result } = await setup(PLAY_FIRST[0])
+      const { result } = await setup()
       await addMedia()
       await expect.poll(() => idOf(result.current)).toBe('rec1')
       expect(result.current).toMatchObject({ kind: 'recording' })
     })
 
-    it('plays the link when the user prefers Apple Music', async () => {
-      const { result } = await setup('apple_music')
-      await addMedia()
-      await expect.poll(() => idOf(result.current)).toBe('link1')
-      expect(result.current).toMatchObject({ kind: 'link' })
-    })
-
     it('plays the pinned link over the play-first choice', async () => {
-      const { result } = await setup(PLAY_FIRST[0], { play_link_id: 'link1' })
+      const { result } = await setup({ play_link_id: 'link1' })
       await addMedia()
       await expect.poll(() => idOf(result.current)).toBe('link1')
     })
 
     it('passes over a pinned recording with no audio anywhere to the link', async () => {
-      const { result } = await setup(PLAY_FIRST[0], { play_recording_id: 'rec1' })
+      const { result } = await setup({ play_recording_id: 'rec1' })
       await addMedia()
       await db.recordings.update('rec1', { state: 'uploaded' })
       await expect.poll(() => idOf(result.current)).toBe('link1')
     })
 
     it('keeps a recording only the server holds, whose row offers its Download', async () => {
-      const { result } = await setup(PLAY_FIRST[0], { play_recording_id: 'rec1' })
+      const { result } = await setup({ play_recording_id: 'rec1' })
       await addMedia()
       await expect.poll(() => idOf(result.current)).toBe('rec1')
     })
   })
 
   it('keeps a recording with no audio anywhere when the tune has nothing else', async () => {
-    const { result } = await setup(PLAY_FIRST[0])
+    const { result } = await setup()
     await db.recordings.put(recordingRow('rec1', { tune_id: tuneId, state: 'uploaded' }))
     await db.recording_files.put(recordingFile('rec1'))
     await expect.poll(() => idOf(result.current)).toBe('rec1')
@@ -113,7 +100,7 @@ describe('useListRowSources across rows', () => {
     await db.recordings.put(recordingRow('rec1', { tune_id: first!.tune.id }))
     await db.recording_links.put(linkRow('link2', second!.tune.id))
 
-    const { result } = renderHook(() => useListRowSources([first!, second!], PLAY_FIRST[0]), {
+    const { result } = renderHook(() => useListRowSources([first!, second!]), {
       wrapper,
     })
 

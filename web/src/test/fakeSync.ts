@@ -1,16 +1,37 @@
 import { STUB_USER_NAME } from '../fixture/clerkStub'
 import type { AuthSession } from '../auth/AuthContext'
-import type { SyncEngine } from '../sync/types'
+import type { SyncEngine, SyncStatus } from '../sync/types'
 import { sessionToken } from './sessionToken'
 
 // Free of Vitest, so a dev-only fixture page can mount the app with the same fakes.
 
+/**
+ * A sync engine that answers every call with a quiet default. It counts the runs of `sync`,
+ * an override included, and tells `subscribe` listeners when each one ends.
+ */
 export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
+  const { sync: run = async () => {}, ...rest } = overrides
+  const listeners = new Set<(status: SyncStatus) => void>()
+  let started = 0
+  let ended = 0
   return {
-    sync: async () => {},
+    sync: async () => {
+      started++
+      try {
+        await run()
+      } finally {
+        ended++
+        for (const listener of listeners) listener('idle')
+      }
+    },
+    syncRunsStarted: () => started,
+    syncRunsEnded: () => ended,
     status: () => 'idle',
     lastSyncedAt: () => null,
-    subscribe: () => () => {},
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     transfer: async () => {},
     transferStatus: () => 'idle',
     subscribeTransfer: () => () => {},
@@ -33,7 +54,7 @@ export function fakeEngine(overrides: Partial<SyncEngine> = {}): SyncEngine {
     stop: () => {},
     resume: () => {},
     pullEvents: async () => {},
-    ...overrides,
+    ...rest,
   }
 }
 
@@ -44,4 +65,22 @@ export const testSession: AuthSession = {
   offline: false,
   name: STUB_USER_NAME,
   createdAt: null,
+}
+
+/** A sync run that stays in flight until the test ends it, as a success or a failure. */
+export function heldSync() {
+  let finish = () => {}
+  let fail = (_error: Error) => {}
+  const held = {
+    calls: 0,
+    sync: () =>
+      new Promise<void>((resolve, reject) => {
+        held.calls++
+        finish = resolve
+        fail = reject
+      }),
+    finish: () => finish(),
+    fail: (error: Error) => fail(error),
+  }
+  return held
 }

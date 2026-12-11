@@ -3,8 +3,8 @@ import { useMemo } from 'react'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import { useDb } from '../../db/DbProvider'
 import { useOnline } from '../../sync/SyncProvider'
-import { playlistReport } from '../player/listSource'
-import { playlistAvailability, readPlaylists } from '../player/readPlaylist'
+import { playlistSource, webPlaylistChoice } from '../player/listSource'
+import { readPlaylists } from '../player/readPlaylist'
 
 /** The ids of the lists with a tune that would play now, kept live; undefined until read. */
 export function usePlayableLists(): ReadonlySet<string> | undefined {
@@ -16,8 +16,10 @@ export function usePlayableLists(): ReadonlySet<string> | undefined {
     if (!playlists) return undefined
     const playable = new Set<string>()
     for (const [listId, playlist] of playlists) {
-      const report = playlistReport(playlist.entries, playlistAvailability(playlist, online, plays))
-      if (report.playable.length > 0) playable.add(listId)
+      const choice = webPlaylistChoice({ online, hasAudio: (id) => playlist.held.has(id), plays })
+      if (playlist.entries.some((entry) => playlistSource({ ...entry, ...choice }))) {
+        playable.add(listId)
+      }
     }
     return playable
   }, [playlists, online, plays])

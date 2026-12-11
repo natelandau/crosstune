@@ -19,7 +19,6 @@ import type {
 } from '../api/types'
 import {
   INSTRUMENTS,
-  PLAY_FIRST,
   type Instrument,
   type PlayFirst,
   type Provider,
@@ -179,19 +178,17 @@ export function storedSearchProviders(row: LocalUserSettings | null | undefined)
   return SEARCHABLE_PROVIDERS.filter((provider) => values.has(provider))
 }
 
-/** The play-first choice a settings row holds, or recordings when there is no usable value. */
-export function storedPlayFirst(row: LocalUserSettings | null | undefined): PlayFirst {
-  return PLAY_FIRST.find((value) => value === row?.play_first) ?? 'recordings'
-}
+/** The play-first choice a settings row without a usable value stands for. */
+export const DEFAULT_PLAY_FIRST: PlayFirst = 'recordings'
 
 /**
  * The play-first value to write back: the stored one even when this client does not know it,
- * so a newer client's choice survives a write, or recordings when there is none.
+ * so a newer client's choice survives a write, or the default when there is none.
  */
 export function storedPlayFirstValue(row: LocalUserSettings | null | undefined): string {
   return row && !row.deleted_at && typeof row.play_first === 'string'
     ? row.play_first
-    : storedPlayFirst(null)
+    : DEFAULT_PLAY_FIRST
 }
 
 /** The genre a new tune starts with, or null when it starts with none. */

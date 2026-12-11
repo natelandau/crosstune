@@ -61,12 +61,7 @@ export function usePaneTitleLine(
     const target = line.current
     const root = scroller?.current
     const covered = bar?.current ? pinnedBottom(bar.current) : 0
-    // Strictly above, as the observer counts a line touching the edge as still showing.
-    setTitleOut(
-      !!target &&
-        !!root &&
-        target.getBoundingClientRect().bottom < root.getBoundingClientRect().top + covered,
-    )
+    setTitleOut(!!target && !!root && scrolledUnder(target, root, covered))
     return () => setTitleOut(null)
   }, [line, scroller, bar, setTitleOut])
 
@@ -86,7 +81,10 @@ export function usePaneTitleLine(
       covered = next
       observer?.disconnect()
       observer = new IntersectionObserver(
-        ([entry]) => setTitleOut(entry ? !entry.isIntersecting : false),
+        // The entry was measured at an earlier frame and can be stale on arrival, as when a
+        // scroll lands in between, and Chromium may then send no newer one. So the callback
+        // only says when to look, and the line's position now decides.
+        () => setTitleOut(scrolledUnder(target, root, covered)),
         { root, rootMargin: `-${covered}px 0px 0px 0px` },
       )
       observer.observe(target)
@@ -99,4 +97,10 @@ export function usePaneTitleLine(
       observer?.disconnect()
     }
   }, [line, scroller, bar, setTitleOut])
+}
+
+/** True once the line has passed wholly above the top `covered` pixels of the scroll. Strictly
+ * above, matching the observer, which counts a line touching the edge as still showing. */
+function scrolledUnder(line: HTMLElement, root: HTMLElement, covered: number) {
+  return line.getBoundingClientRect().bottom < root.getBoundingClientRect().top + covered
 }

@@ -6,7 +6,9 @@ import { splitRecording } from '../../commands/split'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
+import { fakeEngine, heldSync } from '../../test/fakeSync'
 import { dataProviders, fakePlaybackEngine } from '../../test/providers'
+import type { SyncEngine } from '../../sync/types'
 import { captureRecording } from '../../test/recordings'
 import { placeRow } from '../../test/rows'
 import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
@@ -21,8 +23,8 @@ beforeEach(() => {
   db = openTestDb()
 })
 
-function setup(id: string) {
-  const Data = dataProviders({ db })
+function setup(id: string, syncEngine?: SyncEngine) {
+  const Data = dataProviders({ db, engine: syncEngine })
   const engine = fakePlaybackEngine()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Data>
@@ -90,6 +92,21 @@ describe('useRecordingPageView', () => {
     await db.recordings.update(id, { deleted_at: '2026-02-01T00:00:00.000Z' })
     await expect.poll(() => result.current.missing).toBe(true)
     expect(result.current.view).toBeNull()
+  })
+
+  it('waits for a sync before calling a recording this device lacks missing', async () => {
+    const id = await captureRecording(db)
+    const row = (await db.recordings.get(id))!
+    await db.recordings.delete(id)
+    const run = heldSync()
+    const { result } = setup(id, fakeEngine({ sync: run.sync }))
+    await expect.poll(() => run.calls).toBe(1)
+    expect(result.current.missing).toBe(false)
+
+    await db.recordings.put(row)
+    run.finish()
+    await expect.poll(() => result.current.view?.recording.id).toBe(id)
+    expect(result.current.missing).toBe(false)
   })
 
   it('leaves a trim written elsewhere with a notice that the next trim clears', async () => {

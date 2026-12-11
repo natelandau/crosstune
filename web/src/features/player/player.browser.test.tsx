@@ -1,10 +1,12 @@
-import { SPEED_BADGE } from '../../ui/player/playerToolCopy'
 import { act } from 'react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
+import type { Density } from '../../platform/density'
+import { longPress } from '../../test/gestures'
 import type { LocalList, LocalListItem, LocalRecording } from '../../db/types'
 import { REMOVE } from '../lists/listsCopy'
+import { NOW_PLAYING } from './fullPlayerCopy'
 import { PLAYER_REGION } from './playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, PROGRESS } from './transportCopy'
 import { ELAPSED } from '../../ui/player/PlayerTimes'
@@ -96,23 +98,25 @@ async function seedList(db: CrosstuneDb) {
   await db.list_items.bulkPut([item('i1', 't1', 0), item('i2', 't2', 1)])
 }
 
-const embedFrame = () => player().element().querySelector('iframe')
+const embedFrame = () => document.querySelector('iframe')
 
 async function mount(
   path: string,
   frame: { width: number; height: number },
   seed: (db: CrosstuneDb) => Promise<unknown>,
+  density?: Density,
 ) {
   const db = openTestDb()
   await seed(db)
   const engine = fakePlaybackEngine()
-  const app = await renderApp({ path, db, frame, playbackEngine: engine })
+  const app = await renderApp({ path, db, frame, density, playbackEngine: engine })
   return { ...app, db, engine }
 }
 
 const player = () => page.getByRole('region', { name: PLAYER_REGION })
 const box = (element: Element) => element.getBoundingClientRect()
 const tunePage = () => page.getByRole('main', { name: TUNE })
+const openRecording = () => player().getByRole('button', { name: OPEN_RECORDING(RECORDING_LABEL) })
 const playControl = () =>
   tunePage().getByRole('button', { name: playName(RECORDING_LABEL), exact: true })
 
@@ -193,16 +197,71 @@ it('keeps the recording playing as the window crosses from phone to wide', async
   await expect.poll(() => engine.getState()).toMatchObject({ playing: true, positionMs: 1500 })
 })
 
-it('closes, and hands focus back to the control that opened it', async () => {
-  await mount('/catalog/t1', PHONE, async (db) => {
-    await seedTune(db, 't1', 'Old Joe Clark')
-    await seedRecording(db, 't1')
-  })
-  const opener = await playRecording()
+const SHIFT_F10 = async () => {
+  openRecording().element().focus()
+  await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+}
 
-  await player().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+/** Plays the seeded recording on the phone, then waits until the bar has risen into place
+ * over the tab bar, so a finger lands on it. Returns the control that opened the player. */
+async function playOnPhoneBar(density: Density) {
+  const app = await mount(
+    '/catalog/t1',
+    PHONE,
+    async (db) => {
+      await seedTune(db, 't1', 'Old Joe Clark')
+      await seedRecording(db, 't1')
+    },
+    density,
+  )
+  const opener = await playRecording()
+  await expect.poll(() => app.engine.getState().playing).toBe(true)
+  await expect
+    .poll(() => {
+      const at = box(openRecording().element())
+      const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+      return hit !== null && openRecording().element().contains(hit)
+    })
+    .toBe(true)
+  return { ...app, opener }
+}
+
+it.each([
+  ['Shift+F10', 'pointer', SHIFT_F10],
+  ['a right-click', 'pointer', () => openRecording().click({ button: 'right' })],
+  ['a long press', 'touch', () => longPress(openRecording())],
+] as const)(
+  "Close Player in the phone bar's menu from %s ends playback",
+  async (_, density, openMenu) => {
+    const { engine } = await playOnPhoneBar(density)
+    await openMenu()
+    await page.getByRole('menuitem', { name: CLOSE_PLAYER }).click()
+    await expect.element(player()).not.toBeInTheDocument()
+    await expect.poll(() => engine.getState().playing).toBe(false)
+  },
+)
+
+it.each([
+  ['Shift+F10', 'pointer', SHIFT_F10],
+  ['a long press', 'touch', () => longPress(openRecording())],
+] as const)(
+  "closes from the phone bar's menu opened by %s, and hands focus back to the control that opened it",
+  async (_, density, openMenu) => {
+    const { opener } = await playOnPhoneBar(density)
+    await openMenu()
+    await page.getByRole('menuitem', { name: CLOSE_PLAYER }).click()
+    await expect.element(player()).not.toBeInTheDocument()
+    await expect.poll(() => document.activeElement).toBe(opener)
+  },
+)
+
+it('a screen reader on touch reaches Close Player on the phone bar, which ends playback', async () => {
+  const { engine } = await playOnPhoneBar('touch')
+  // A screen reader activates the control by a click with no pointer down before it.
+  const close = player().getByRole('button', { name: CLOSE_PLAYER, exact: true })
+  ;(close.element() as HTMLButtonElement).click()
   await expect.element(player()).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(opener)
+  await expect.poll(() => engine.getState().playing).toBe(false)
 })
 
 it('lets the last catalog row scroll fully above the bar', async () => {
@@ -268,8 +327,15 @@ it('keeps the same embed as the window crosses from phone to wide', async () => 
   await page.viewport(WIDE.width, WIDE.height)
   const detail = () => document.querySelector('[data-column="detail"]')
   await expect.poll(() => !!detail()?.contains(player().element())).toBe(true)
-  // Only an atomic move keeps a frame's document; a browser without one reloads it.
-  if ('moveBefore' in Element.prototype) await expect.poll(embedFrame).toBe(before)
+  await expect.poll(embedFrame).toBe(before)
+  // Still shown, now over the dock's room for it.
+  await expect
+    .poll(() => {
+      const shown = box(before!)
+      const room = box(document.querySelector('[data-embed-box]')!)
+      return shown.height > 0 && shown.top === room.top && shown.left === room.left
+    })
+    .toBe(true)
 })
 
 it('tints the catalog row of the tune that plays', async () => {
@@ -287,18 +353,14 @@ it('tints the catalog row of the tune that plays', async () => {
   await expect.element(row('Forked Deer')).not.toHaveAttribute('data-playing')
 })
 
-it('shows the speed badge only away from the default speed', async () => {
-  const { db } = await mount('/catalog/t1', PHONE, async (db) => {
+it('shows no speed badge for a recording that plays as recorded', async () => {
+  await mount('/catalog/t1', PHONE, async (db) => {
     await seedTune(db, 't1', 'Old Joe Clark')
     await seedRecording(db, 't1', { speed_percent: 90 })
   })
   await playRecording()
-  const badge = () => player().element().querySelector('[data-playback-badge]')
-  await expect.poll(() => badge()?.textContent).toContain(SPEED_BADGE(90))
-
-  await db.recordings.update('r1', { speed_percent: 100 })
   await expect.element(player().getByRole('button', { name: PAUSE })).toBeVisible()
-  await expect.poll(badge).toBeNull()
+  expect(player().element().querySelector('[data-playback-badge]')).toBeNull()
 })
 
 it('sets a toast above the phone bar', async () => {
@@ -371,23 +433,27 @@ it("tints a list row while any of its tune's recordings or links plays", async (
   await expect.element(row('Forked Deer')).not.toHaveAttribute('data-playing')
 })
 
-it.each([
-  ['the dock', WIDE],
-  ['the phone bar', PHONE],
-])("expanding a link from %s opens the link's tune page", async (_, frame) => {
-  const { router } = await mount('/catalog/t1', frame, seedLink)
+/** Opens the Now Playing panel from the dock and presses the playing item's title in it. */
+async function openTitleFromPanel() {
+  await player().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
+  await page
+    .getByRole('complementary', { name: NOW_PLAYING })
+    .getByRole('link', { name: YOUTUBE_TITLE, exact: true })
+    .click()
+}
+
+it("a link played on its own reaches its tune's page from the panel's title", async () => {
+  const { router } = await mount('/catalog/t1', WIDE, seedLink)
   await playLink()
   const elsewhere = destination('recordings').root
   await act(() => router.navigate(elsewhere))
   await expect.poll(() => router.state.location.pathname).toBe(elsewhere)
-  await player()
-    .getByRole('button', { name: OPEN_RECORDING(YOUTUBE_TITLE) })
-    .click()
+  await openTitleFromPanel()
   await expect.poll(() => router.state.location.pathname).toBe('/catalog/t1')
 })
 
 it.each(['/recordings/t1', '/lists/l1/tunes/t1'])(
-  "expanding a link on %s keeps the link's tune in that tab",
+  "the panel's title on %s keeps the link's tune in that tab",
   async (shown) => {
     const { router } = await mount('/catalog/t1', WIDE, async (db) => {
       await seedLink(db)
@@ -396,9 +462,7 @@ it.each(['/recordings/t1', '/lists/l1/tunes/t1'])(
     await playLink()
     await act(() => router.navigate(shown))
     await expect.poll(() => router.state.location.pathname).toBe(shown)
-    await player()
-      .getByRole('button', { name: OPEN_RECORDING(YOUTUBE_TITLE) })
-      .click()
+    await openTitleFromPanel()
     await expect.poll(() => router.state.historyAction).toBe('REPLACE')
     expect(router.state.location.pathname).toBe(shown)
   },

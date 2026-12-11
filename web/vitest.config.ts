@@ -40,7 +40,13 @@ const unstubRequests: BrowserCommand<[pattern: string]> = async (context, patter
 const awaitTestFrame: BrowserCommand<[url: string]> = async ({ page }, url) => {
   while (page.frame('vitest-iframe')?.url() !== url) await page.mainFrame().evaluate(() => 0)
 }
-const commands = { stubRequests, stubbedRequests, unstubRequests, awaitTestFrame }
+// Moves the real pointer to a point given in the test frame's coordinates.
+const movePointer: BrowserCommand<[x: number, y: number]> = async ({ page, iframe }, x, y) => {
+  const frame = await iframe.owner().boundingBox()
+  if (!frame) throw new Error('movePointer: expected the test iframe to have a box, got none')
+  await page.mouse.move(frame.x + x, frame.y + y)
+}
+const commands = { stubRequests, stubbedRequests, unstubRequests, awaitTestFrame, movePointer }
 
 // Each browser project runs headless at the phone viewport, in Chromium unless it names
 // another, which also replaces the Chromium-only provider. A fresh object each, because Vitest

@@ -47,6 +47,7 @@ export function fakePlayer(overrides: Partial<Player> = {}): Player {
   return {
     item: null,
     start: FROM_THE_START,
+    appliesSavedSettings: false,
     play: vi.fn(),
     close: vi.fn(),
     returnFocus: vi.fn(),

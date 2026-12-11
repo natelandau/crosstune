@@ -18,6 +18,7 @@ import {
 import { useRowIsolate } from '../player/isolate/useRowIsolate'
 import { usePlaybackEngine } from '../player/PlaybackEngineProvider'
 import { usePracticeHolds, type HeldSettings } from './practiceHolds'
+import { useStartPractice } from './practiceStart'
 import { useSettledWrite } from './useSettledWrite'
 
 const SPEED_NOT_SAVED = 'The speed could not be saved.'
@@ -150,18 +151,22 @@ export function usePracticeSettings({
     }
   }, [holds, recordingId])
 
+  const startPractice = useStartPractice()
   const changeSpeed = (percent: number) => {
+    startPractice()
     setSpeed(percent)
     onError(null)
     engine.setSpeed(percent)
   }
   const changePitch = (cents: number) => {
+    startPractice()
     setPitch(cents)
     onError(null)
     // Inside the tap that changed it, so iOS grants the audio context an audio stage needs.
     engine.setPitch(cents)
   }
   const changeIsolate = (setting: IsolateSetting) => {
+    startPractice()
     setIsolate(setting)
     onError(null)
     engine.setIsolate(setting, isMonoFromRow(rowRef.current))
