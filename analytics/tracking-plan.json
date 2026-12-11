@@ -97,12 +97,14 @@
     ],
     "queue": [
       "single",
-      "playlist"
+      "playlist",
+      "tune"
     ],
     "trigger": [
       "chosen",
       "auto_advance",
-      "skip"
+      "skip",
+      "previous"
     ],
     "ended_by": [
       "finished",
@@ -377,6 +379,15 @@
       "link_options",
       "loops",
       "archived_tunes"
+    ],
+    "presentation": [
+      "sheet",
+      "panel"
+    ],
+    "queue_end": [
+      "finished",
+      "closed",
+      "replaced"
     ]
   },
   "retired": {
@@ -671,7 +682,10 @@
     "browser_storage_kept": "Does the browser keep the web app's data on devices that hold recordings not yet uploaded?",
     "account_offer": "Where do people who start without an account choose to create one?",
     "walkthrough": "How far do new people get through the first-run walkthrough, and from which page do they skip or sign in?",
-    "tips": "Which one-time tips do people see, and which do they close?"
+    "tips": "Which one-time tips do people see, and which do they close?",
+    "player_found": "Do people find and open the full player?",
+    "up_next_used": "Do people open Up Next, and does it lead them to reorder or remove tunes?",
+    "list_listened_through": "Do people listen to a list through to its end, or stop part way?"
   },
   "events": {
     "signed_in": {
@@ -1213,6 +1227,12 @@
         "list_id": {
           "type": "uuid",
           "required": true
+        },
+        "source": {
+          "type": "string",
+          "enum": "source",
+          "required": false,
+          "description": "`player` when the change comes from Up Next."
         }
       }
     },
@@ -1255,6 +1275,12 @@
           "type": "string",
           "bucket": "count",
           "required": true
+        },
+        "source": {
+          "type": "string",
+          "enum": "source",
+          "required": false,
+          "description": "`player` when the change comes from Up Next."
         }
       }
     },
@@ -1297,7 +1323,8 @@
         "source": {
           "type": "string",
           "enum": "source",
-          "required": true
+          "required": true,
+          "description": "`player` for Open Recording in the full player."
         }
       }
     },
@@ -1763,12 +1790,14 @@
         "queue": {
           "type": "string",
           "enum": "queue",
-          "required": true
+          "required": true,
+          "description": "`tune` when the play came from the tune's own recordings."
         },
         "trigger": {
           "type": "string",
           "enum": "trigger",
-          "required": true
+          "required": true,
+          "description": "`skip` is next. `previous` is back."
         },
         "kind": {
           "type": "string",
@@ -1847,6 +1876,123 @@
         },
         "list_id": {
           "type": "uuid",
+          "required": true
+        }
+      }
+    },
+    "player_opened": {
+      "description": "The full player or the Now Playing panel opened.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "player_found",
+        "feature_usage"
+      ],
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "enum": "presentation",
+          "required": true
+        },
+        "queue": {
+          "type": "string",
+          "enum": "queue",
+          "required": true
+        },
+        "source": {
+          "type": "string",
+          "enum": "source",
+          "required": true
+        }
+      }
+    },
+    "up_next_opened": {
+      "description": "Up Next opened.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "up_next_used",
+        "feature_usage"
+      ],
+      "properties": {
+        "queue": {
+          "type": "string",
+          "enum": "queue",
+          "required": true
+        }
+      }
+    },
+    "playlist_ended": {
+      "description": "A list's queue ended.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "list_listened_through"
+      ],
+      "properties": {
+        "ended_by": {
+          "type": "string",
+          "enum": "queue_end",
+          "required": true,
+          "description": "`replaced` when another queue or a single play took over."
+        },
+        "count_bucket": {
+          "type": "string",
+          "bucket": "count",
+          "required": true,
+          "description": "Tunes played."
+        },
+        "list_id": {
+          "type": "uuid",
+          "required": true
+        }
+      }
+    },
+    "shuffle_changed": {
+      "description": "Shuffle was turned on or off during play.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "shuffle": {
+          "type": "bool",
+          "required": true
+        },
+        "queue": {
+          "type": "string",
+          "enum": "queue",
+          "required": true
+        }
+      }
+    },
+    "repeat_changed": {
+      "description": "Repeat was changed during play.",
+      "clients": [
+        "apple",
+        "web"
+      ],
+      "answers": [
+        "feature_usage"
+      ],
+      "properties": {
+        "repeat": {
+          "type": "string",
+          "enum": "repeat",
+          "required": true
+        },
+        "queue": {
+          "type": "string",
+          "enum": "queue",
           "required": true
         }
       }
