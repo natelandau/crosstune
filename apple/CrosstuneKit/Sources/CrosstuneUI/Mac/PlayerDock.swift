@@ -7,7 +7,7 @@ import CrosstuneDesign
 
     /// The Mac player: an opaque bar docked edge to edge across the foot of the detail column,
     /// so its controls sit under the tune they play. A loaded link's player or the Apple Music card
-    /// grows up out of the bar.
+    /// grows up out of the bar, or shows in the Now Playing panel while that is open.
     struct PlayerDock: View {
         /// How tall an embed or card that wants `wanted` points is drawn in a detail column
         /// `columnHeight` tall: its own height when there is room, otherwise as tall as keeps
@@ -33,10 +33,15 @@ import CrosstuneDesign
         let columnHeight: CGFloat
 
         @Environment(\.appearsActive) private var appearsActive
+        @Environment(\.nowPlayingPanel) private var panel
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
+        @Environment(\.playerWindow) private var window
 
         var body: some View {
             VStack(spacing: 0) {
-                upper
+                if !NowPlayingPanel.isShown(isOpen: panel?.isOpen == true, player, playback, in: window) {
+                    upper
+                }
                 PlayerDockBar(player: player)
             }
             .frame(maxWidth: .infinity)
@@ -83,15 +88,14 @@ import CrosstuneDesign
         }
     }
 
-    /// The dock's one line: play and pause between previous and next while a list plays, the
-    /// item's title, a recording's scrubber, then shuffle and repeat, the link out, Expand, and
-    /// Close.
+    /// The dock's one line: play and pause between previous and next while a list or tune page
+    /// plays, the item's title, which opens and closes the Now Playing panel, a recording's
+    /// scrubber, then a list's shuffle and repeat, the link out, the panel's button, and Close.
     struct PlayerDockBar: View {
         let player: PlayerModel
 
-        @Environment(\.openRecordingPage) private var openRecordingPage
-        @Environment(\.openTune) private var openTune
-        @Environment(ListPlayback.self) private var playback: ListPlayback?
+        @Environment(\.nowPlayingPanel) private var panel
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(AccountSession.self) private var session: AccountSession?
         @Environment(\.openURL) private var openURL
 
@@ -117,13 +121,12 @@ import CrosstuneDesign
         static let nowPlayingSymbol = "waveform"
 
         private var isRecording: Bool { player.item?.kind == .recording }
-        private var listPlays: Bool { playback?.isActive == true }
 
         @ViewBuilder private var loaded: some View {
-            DockPlayGroup(player: player, previous: previousTune, next: nextTune)
+            DockPlayGroup(player: player, previous: previousTune, next: nextTune, skips: QueueSkips(playback))
             // A recording's title keeps its natural width, so a short one leaves the scrubber the
             // room and a long one truncates at no more than half of it.
-            titleBlock
+            PlayerItemButton(player: player) { titleLines }
                 .frame(maxWidth: isRecording ? nil : .infinity, alignment: .leading)
             if isRecording {
                 SettingsBadge(speedPercent: player.speedPercent, pitchCents: player.pitchCents)
@@ -135,52 +138,30 @@ import CrosstuneDesign
                     .padding(.horizontal, 8)
             }
             HStack(spacing: 0) {
-                if listPlays, let playback {
-                    DockButton(
-                        PlaylistControlText.shuffle, systemImage: Transport.symbols.shuffle, isOn: playback.isShuffled
-                    ) {
-                        playback.setShuffled(!playback.isShuffled)
-                    }
-                    DockButton(
-                        PlaylistControlText.repeatLabel(playback.repeatMode),
-                        systemImage: PlaylistControlText.repeatSymbol(playback.repeatMode),
-                        isOn: playback.repeatMode != .off
-                    ) {
-                        playback.cycleRepeat()
-                    }
+                if let playback, PlayerBar.offersShuffleAndRepeat(playback) {
+                    ShuffleToggle(playback: playback, scale: DockButton.scale)
+                    RepeatToggle(playback: playback, scale: DockButton.scale)
                 }
                 if let link = player.item?.link, link.providerURL != nil {
                     DockButton(PlayerBar.openIn(link.providerName), systemImage: "arrow.up.right") {
                         player.openLinkInProvider { openURL($0) }
                     }
                 }
-                if isRecording, PlayerBar.canExpand(player) {
-                    DockButton(
-                        PlayerBar.showLabel(player, playback: playback),
-                        systemImage: "arrow.up.left.and.arrow.down.right", help: PlayerBar.show
-                    ) {
-                        player.openLoaded(recordingPage: openRecordingPage, tune: openTune, source: .player)
-                    }
+                if let panel {
+                    NowPlayingPanelButton(panel: panel, scale: DockButton.scale)
                 }
                 close
             }
         }
 
-        private var previousTune: (() -> Void)? {
-            guard listPlays, let playback else { return nil }
-            return { playback.previous() }
-        }
-
-        private var nextTune: (() -> Void)? {
-            guard listPlays, let playback else { return nil }
-            return { playback.next() }
-        }
+        private var previousTune: (() -> Void)? { PlayerBar.previousItem(playback) }
+        private var nextTune: (() -> Void)? { PlayerBar.nextItem(playback) }
 
         private var close: some View {
             DockButton(PlayerBar.close, systemImage: "xmark") { PlayerBar.closePlayer(player, playback) }
         }
 
-        private var titleBlock: some View {
+        private var titleLines: some View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(PlayerBar.title(player, playback))
                     .font(MacStyle.body.weight(.medium))
@@ -211,20 +192,21 @@ import CrosstuneDesign
         }
     }
 
-    /// Play and pause between previous and next while a list plays. While no transport plays
-    /// the item, what shows in its place stays between the track buttons. Its own view, so a play
-    /// or pause redraws only this group.
+    /// Play and pause between previous and next while a list or tune page plays, each enabled
+    /// as `skips` says. While no transport plays the item, what shows in its place stays between
+    /// the track buttons. Its own view, so a play or pause redraws only this group.
     private struct DockPlayGroup: View {
         let player: PlayerModel
         let previous: (() -> Void)?
         let next: (() -> Void)?
+        let skips: QueueSkips
 
         var body: some View {
             let transport = player.playsInBar ? player.transport : nil
             Transport(
                 isPlaying: transport?.isPlaying ?? false, size: .inline, sides: .hidden,
                 onPlayPause: transport.map { transport in { transport.toggle() } }, onPrevious: previous,
-                onNext: next
+                onNext: next, canGoPrevious: skips.previous, canGoNext: skips.next
             )
             .playPlaceholder { DockPlayPlaceholder(player: player) }
         }
@@ -262,35 +244,33 @@ import CrosstuneDesign
 
     // MARK: Dock buttons
 
-    /// A glyph-only dock control: the Mac icon button, drawn on while the setting it toggles
-    /// is on.
+    /// A glyph-only dock control: the shared toggle at the dock's glyph scale, drawn on while
+    /// the setting it toggles is on.
     private struct DockButton: View {
+        /// The dock's glyph scale, smaller than the iPhone and iPad bar's.
+        static let scale = Image.Scale.medium
+
         let title: String
         let systemImage: String
         /// Whether the setting it toggles is on; false for a button that only acts.
         var isOn: Bool
-        var help: String?
+        /// What VoiceOver reads after `title`, for a title that does not already say the state.
+        var value: String?
         let action: () -> Void
 
         init(
-            _ title: String, systemImage: String, isOn: Bool = false, help: String? = nil,
+            _ title: String, systemImage: String, isOn: Bool = false, value: String? = nil,
             action: @escaping () -> Void
         ) {
             self.title = title
             self.systemImage = systemImage
             self.isOn = isOn
-            self.help = help
+            self.value = value
             self.action = action
         }
 
         var body: some View {
-            Button(action: action) {
-                Image(systemName: systemImage)
-            }
-            .buttonStyle(.icon(isOn: isOn))
-            .onDot(isOn)
-            .accessibilityLabel(title)
-            .help(help ?? title)
+            TransportToggle(title, symbol: systemImage, isOn: isOn, value: value, scale: Self.scale, action: action)
         }
     }
 
@@ -309,7 +289,7 @@ import CrosstuneDesign
         let stage: EmbedStage
 
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @Environment(ListPlayback.self) private var playback: ListPlayback?
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(\.playerWindow) private var window
         @State private var columnHeight: CGFloat = .infinity
 

@@ -136,10 +136,11 @@ enum TabSlot: Hashable {
                 .environment(\.stackPath, stackPath)
         }
 
-        /// On one line with the toolbar buttons, or on a line of its own at the accessibility text
-        /// sizes, where the buttons and the sync badge leave the title too little room.
+        /// On one line with the toolbar buttons at the default text size and smaller, or on a line
+        /// of its own at any larger size, where the buttons grow and leave the title too little
+        /// room on a narrow phone.
         private var titleDisplayMode: ToolbarTitleDisplayMode {
-            dynamicTypeSize.isAccessibilitySize ? .large : .inlineLarge
+            dynamicTypeSize > .large ? .large : .inlineLarge
         }
     }
 
@@ -148,15 +149,17 @@ enum TabSlot: Hashable {
         let player: PlayerModel
         let stage: EmbedStage
 
-        @Environment(ListPlayback.self) private var playback: ListPlayback?
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(\.playerWindow) private var window
+        @Namespace private var playerZoom
 
         func body(content: Content) -> some View {
             content
                 .tabViewBottomAccessory(isEnabled: PlayerBar.isShown(player, playback, in: window)) {
                     PlayerBar(player: player)
+                        .environment(\.playerZoom, playerZoom)
                 }
-                .modifier(PlayerPresentations(player: player, stage: stage))
+                .modifier(PlayerPresentations(player: player, stage: stage, zoom: playerZoom))
         }
     }
 #endif

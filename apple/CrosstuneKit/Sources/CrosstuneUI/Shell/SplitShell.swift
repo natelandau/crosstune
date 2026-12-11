@@ -8,10 +8,22 @@ import CrosstuneDesign
 
     /// The Mac frame: a sidebar of destinations, status filters, and lists, a content column with
     /// the chosen one, and the tune or a recording's page in the detail column. The player docks
-    /// across the foot of the detail column.
+    /// across the foot of the detail column, and the Now Playing panel is the window's trailing
+    /// column.
     struct SplitShell: View {
         static let sidebarIdealWidth: CGFloat = 240
+        nonisolated static let sidebarMinWidth: CGFloat = 200
         static let contentIdealWidth: CGFloat = 340
+        nonisolated static let contentMinWidth: CGFloat = 300
+
+        /// Whether a window `windowWidth` wide holds the Now Playing panel at its least width
+        /// beside a detail page of its least width and the other columns that show at theirs.
+        /// Read from the window's width, which the panel showing or not leaves the same, so a
+        /// close the person makes there is never taken for the system folding the panel.
+        nonisolated static func panelHasRoom(windowWidth: CGFloat, sidebarHidden: Bool, twoColumn: Bool) -> Bool {
+            let columns = (sidebarHidden ? 0 : sidebarMinWidth) + (twoColumn ? 0 : contentMinWidth)
+            return windowWidth - columns >= MacStyle.nowPlayingPanelMinWidth + PageStyle.nowPlayingDetailMinWidth
+        }
 
         let store: CrosstuneStore
         let player: PlayerModel
@@ -38,6 +50,7 @@ import CrosstuneDesign
         @State private var detailTune: ShellValue<String?>
         @State private var detailRecording: ShellValue<String?>
         @State private var openedRow: ShellValue<SidebarItem>
+        @State private var panelRoom = MacPanelRoom()
 
         init(
             store: CrosstuneStore, player: PlayerModel, stage: EmbedStage, place: ShellPlace,
@@ -86,6 +99,14 @@ import CrosstuneDesign
 
         var body: some View {
             split
+                // The sidebar always offers Play for lists, and the Lists screen beside it shares
+                // its read.
+                .sharesListPlayability()
+                .onGeometryChange(for: MacPanelRoom.Fits.self) {
+                    MacPanelRoom.Fits(windowWidth: $0.size.width)
+                } action: {
+                    panelRoom.fits = $0
+                }
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                 // The dock shows a link's player in full, so a play here must not leave a full player
                 // waiting to open.
@@ -116,6 +137,7 @@ import CrosstuneDesign
                     withShellToolbar(DestinationScreen(destination: .tuner))
                         .playerDock(player, stage: stage)
                         .columnBackground()
+                        .modifier(inspector(twoColumn: true))
                         .environment(\.detailTune, detailTune)
                         .environment(\.sidebarSelection, openedRow)
                 }
@@ -125,7 +147,7 @@ import CrosstuneDesign
                 } content: {
                     withShellToolbar(content)
                         .columnBackground()
-                        .navigationSplitViewColumnWidth(min: 300, ideal: Self.contentIdealWidth)
+                        .navigationSplitViewColumnWidth(min: Self.contentMinWidth, ideal: Self.contentIdealWidth)
                         .environment(\.detailTune, detailTune)
                         .environment(\.detailRecording, detailRecording)
                         .environment(\.sidebarSelection, openedRow)
@@ -133,10 +155,17 @@ import CrosstuneDesign
                 } detail: {
                     detail
                         .columnBackground()
+                        .modifier(inspector(twoColumn: false))
                         .environment(\.detailTune, detailTune)
                         .environment(\.sidebarSelection, openedRow)
                 }
             }
+        }
+
+        private func inspector(twoColumn: Bool) -> NowPlayingInspector {
+            NowPlayingInspector(
+                player: player, stage: stage, panelRoom: panelRoom, sidebarHidden: sidebarHidden,
+                twoColumn: twoColumn)
         }
 
         private var sidebar: some View {
@@ -144,7 +173,7 @@ import CrosstuneDesign
                 selection: sidebarSelection, lists: loadedLists, counts: counts?.value ?? nil,
                 canRecord: recordShows, onRecord: onRecord.callAsFunction, newList: newList
             )
-            .navigationSplitViewColumnWidth(min: 200, ideal: Self.sidebarIdealWidth)
+            .navigationSplitViewColumnWidth(min: Self.sidebarMinWidth, ideal: Self.sidebarIdealWidth)
         }
 
         @ViewBuilder private var detail: some View {
@@ -237,6 +266,94 @@ import CrosstuneDesign
                 DestinationScreen(destination: destination)
             }
         }
+    }
+
+    /// The Now Playing panel as the window's trailing column, open or closed as this device keeps
+    /// it, and the panel the dock opens and closes. On the detail column, so the panel sits
+    /// beside the dock rather than under it, and replaces nothing in the sidebar.
+    private struct NowPlayingInspector: ViewModifier {
+        let player: PlayerModel
+        let stage: EmbedStage
+        let panelRoom: MacPanelRoom
+        let sidebarHidden: Bool
+        let twoColumn: Bool
+
+        @AppStorage(NowPlayingPanel.storageKey) private var isOpen = false
+        /// Whether the system folded the open panel away for a narrow window.
+        @State private var collapsed = false
+        @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
+        @Environment(\.playerWindow) private var window
+
+        private var hasRoom: Bool {
+            panelRoom.fits.hasRoom(sidebarHidden: sidebarHidden, twoColumn: twoColumn)
+        }
+
+        func body(content: Content) -> some View {
+            let isOpen = $isOpen
+            let collapsed = $collapsed
+            let shows = NowPlayingPanel.isShown(isOpen: self.isOpen, player, playback, in: window)
+            content
+                .inspector(
+                    isPresented: NowPlayingPanel.presentation(
+                        shows: shows, isOpen: isOpen, collapsed: collapsed, hasRoom: hasRoom)
+                ) {
+                    NowPlayingPanel(player: player, stage: stage) { isOpen.wrappedValue = false }
+                        // The panel's stage scrolls in a lazy list that can let go of its row;
+                        // the embed then plays on here. The only offscreen host while the panel
+                        // shows, since the dock draws nothing above itself then.
+                        .modifier(OffscreenEmbed(player: player, stage: stage))
+                        .inspectorColumnWidth(
+                            min: MacStyle.nowPlayingPanelMinWidth, ideal: MacStyle.nowPlayingPanelWidth,
+                            max: MacStyle.nowPlayingPanelMaxWidth)
+                }
+                .onChange(of: hasRoom) { if hasRoom { self.collapsed = false } }
+                // The dock's button and the embed above the dock follow what shows, so a folded
+                // panel reads as closed there.
+                .environment(
+                    \.nowPlayingPanel,
+                    NowPlayingPanelToggle(
+                        isOpen: self.isOpen && !self.collapsed, player: player, showsOnOpen: hasRoom
+                    ) { open in
+                        collapsed.wrappedValue = false
+                        isOpen.wrappedValue = open
+                    })
+        }
+    }
+
+    /// Whether the Now Playing panel fits the window, which every column's panel reads. A
+    /// reference, so a change redraws only what reads it.
+    @MainActor @Observable
+    final class MacPanelRoom {
+        /// Whether the panel fits a window of one width, for each set of columns the window can
+        /// show. Measured in place of the width, so a resize redraws nothing until a fit changes.
+        nonisolated struct Fits: Equatable {
+            private struct Columns: Hashable {
+                let sidebarHidden: Bool
+                let twoColumn: Bool
+            }
+
+            private let fitting: Set<Columns>
+
+            init(windowWidth: CGFloat) {
+                var fitting = Set<Columns>()
+                for sidebarHidden in [false, true] {
+                    for twoColumn in [false, true]
+                    where SplitShell.panelHasRoom(
+                        windowWidth: windowWidth, sidebarHidden: sidebarHidden, twoColumn: twoColumn)
+                    {
+                        fitting.insert(Columns(sidebarHidden: sidebarHidden, twoColumn: twoColumn))
+                    }
+                }
+                self.fitting = fitting
+            }
+
+            /// Whether the panel fits beside the columns that show.
+            func hasRoom(sidebarHidden: Bool, twoColumn: Bool) -> Bool {
+                fitting.contains(Columns(sidebarHidden: sidebarHidden, twoColumn: twoColumn))
+            }
+        }
+
+        var fits = Fits(windowWidth: .infinity)
     }
 
     extension View {

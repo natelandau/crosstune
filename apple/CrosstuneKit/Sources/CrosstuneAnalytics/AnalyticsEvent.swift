@@ -59,9 +59,10 @@ public enum AnalyticsEvent: Sendable, Equatable {
     /// Never the name.
     case listRenamed(listID: String)
     case listDeleted(listID: String, count: Int)
-    case listReordered(listID: String)
+    /// `source` is `.player` when the change comes from Up Next.
+    case listReordered(listID: String, source: ActionSource? = nil)
     case tunesAddedToList(listID: String, count: Int)
-    case tunesRemovedFromList(listID: String, count: Int)
+    case tunesRemovedFromList(listID: String, count: Int, source: ActionSource? = nil)
 
     case importStarted(entry: ImportEntry)
     case importReviewed(reader: ImportReader, count: Int, duplicates: Int, hasWarnings: Bool)
@@ -100,6 +101,13 @@ public enum AnalyticsEvent: Sendable, Equatable {
 
     case playbackEnded(PlaybackReport)
     case playlistStarted(shuffle: Bool, repeat: RepeatMode, count: Int, listID: String)
+    /// The full player or the Now Playing panel opened.
+    case playerOpened(presentation: PlayerPresentation, queue: PlaybackQueue, source: ActionSource)
+    case upNextOpened(queue: PlaybackQueue)
+    /// `count` is the tunes played.
+    case playlistEnded(endedBy: QueueEnd, count: Int, listID: String)
+    case shuffleChanged(shuffle: Bool, queue: PlaybackQueue)
+    case repeatChanged(repeat: RepeatMode, queue: PlaybackQueue)
     case practiceEnded(PracticeReport)
     case loopSet(recordingID: String)
     case speedChanged(rate: Double, recordingID: String)
@@ -191,6 +199,11 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .appleMusicAuthorized: "apple_music_authorized"
         case .playbackEnded: "playback_ended"
         case .playlistStarted: "playlist_started"
+        case .playerOpened: "player_opened"
+        case .upNextOpened: "up_next_opened"
+        case .playlistEnded: "playlist_ended"
+        case .shuffleChanged: "shuffle_changed"
+        case .repeatChanged: "repeat_changed"
         case .practiceEnded: "practice_ended"
         case .loopSet: "loop_set"
         case .speedChanged: "speed_changed"
@@ -256,10 +269,15 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .catalogSorted(let sort):
             ["sort": .string(sort.rawValue)]
         case .listCreated(let listID, let count), .listDeleted(let listID, let count),
-            .tunesAddedToList(let listID, let count), .tunesRemovedFromList(let listID, let count):
+            .tunesAddedToList(let listID, let count):
             ["list_id": .string(listID), "count_bucket": .count(count)]
-        case .listRenamed(let listID), .listReordered(let listID):
+        case .tunesRemovedFromList(let listID, let count, let source):
+            ["list_id": .string(listID), "count_bucket": .count(count)]
+                .adding("source", source.map { AnalyticsValue.string($0.rawValue) })
+        case .listRenamed(let listID):
             ["list_id": .string(listID)]
+        case .listReordered(let listID, let source):
+            ["list_id": .string(listID)].adding("source", source.map { AnalyticsValue.string($0.rawValue) })
         case .importStarted(let entry):
             ["entry": .string(entry.rawValue)]
         case .importReviewed(let reader, let count, let duplicates, let hasWarnings):
@@ -331,6 +349,19 @@ public enum AnalyticsEvent: Sendable, Equatable {
                 "shuffle": .bool(shuffle), "repeat": .string(repeatMode.rawValue), "count_bucket": .count(count),
                 "list_id": .string(listID),
             ]
+        case .playerOpened(let presentation, let queue, let source):
+            [
+                "presentation": .string(presentation.rawValue), "queue": .string(queue.rawValue),
+                "source": .string(source.rawValue),
+            ]
+        case .upNextOpened(let queue):
+            ["queue": .string(queue.rawValue)]
+        case .playlistEnded(let endedBy, let count, let listID):
+            ["ended_by": .string(endedBy.rawValue), "count_bucket": .count(count), "list_id": .string(listID)]
+        case .shuffleChanged(let shuffle, let queue):
+            ["shuffle": .bool(shuffle), "queue": .string(queue.rawValue)]
+        case .repeatChanged(let repeatMode, let queue):
+            ["repeat": .string(repeatMode.rawValue), "queue": .string(queue.rawValue)]
         case .practiceEnded(let report):
             report.properties
         case .speedChanged(let rate, let recordingID):

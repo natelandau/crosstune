@@ -24,6 +24,9 @@ struct RecordingItem: View {
     var sort: RecordingSort?
     /// Opens the recording's tune from a tune line under the row's meta. Nil leaves the line out.
     var onOpenTune: (() -> Void)?
+    /// Plays the recording within its tune page's sources. Nil plays it on its own, as the
+    /// Recordings screen does.
+    var onPlay: (() -> Void)?
     /// True while the list selects rows, when a press on the row selects it and does nothing
     /// else.
     var isSelecting = false
@@ -82,7 +85,12 @@ struct RecordingItem: View {
         download: @escaping @MainActor (String) async -> Void, premium: PremiumPresenter?
     ) {
         switch tap {
-        case .play: player?.play(.recording(view.recording, tuneTitle: view.tuneTitle), origin: .row, source: source)
+        case .play:
+            if let onPlay {
+                onPlay()
+            } else {
+                player?.play(.recording(view.recording, tuneTitle: view.tuneTitle), origin: .row, source: source)
+            }
         case .close: player?.close()
         // Refused rather than disabled while offline, so the slot keeps its press and its name;
         // Offline in the meta line says why.

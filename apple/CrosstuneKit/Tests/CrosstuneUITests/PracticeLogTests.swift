@@ -42,22 +42,52 @@ struct PracticeLogTests {
         #expect(session.createdAt == clock.timestamp)
     }
 
-    @Test func aSlowedDownSessionIsPracticeAtTheLongestSpeed() throws {
+    /// Plays a looped visit, setting each of `played` in turn for 5 seconds, after setting each
+    /// of `paused` before any audio plays, and returns the session written.
+    private func session(
+        paused: [@MainActor (PracticeLog) -> Void], played: [@MainActor (PracticeLog) -> Void]
+    ) throws -> PracticeSession {
         let log = makeLog()
-        log.open("rec-1", speedPercent: 100, pitchCents: 0)
+        log.open("rec-1", speedPercent: 100, pitchCents: 0, isolate: nil)
+        log.usedLoop("loop-1")
+        for setting in paused { setting(log) }
         log.playing(true)
-        clock.advance(5_000)
-        log.setSpeed(75)
-        clock.advance(20_000)
-        log.setSpeed(90)
-        log.setPitch(-100)
-        clock.advance(6_000)
+        clock.advance(10_000)
+        for setting in played {
+            setting(log)
+            clock.advance(5_000)
+        }
         #expect(log.close() == .practice)
-        let session = try #require(recorded.sessions.only)
-        #expect(session.durationMs == 31_000)
-        #expect(session.loopIDs.isEmpty)
-        #expect(session.speedPercent == 75)
-        #expect(session.pitchCents == 0)
+        return try #require(recorded.sessions.only)
+    }
+
+    @Test(arguments: [
+        ([Int](), [Int](), 100), ([], [75], 75), ([], [75, 90], 90), ([], [75, 100], 75), ([75, 100], [], 100),
+    ])
+    func aSessionKeepsTheLastSpeedPlayedAwayFromNormal(paused: [Int], played: [Int], expected: Int) throws {
+        let set = { (speed: Int) -> @MainActor (PracticeLog) -> Void in { $0.setSpeed(speed) } }
+        #expect(try session(paused: paused.map(set), played: played.map(set)).speedPercent == expected)
+    }
+
+    @Test(arguments: [
+        ([Int](), [Int](), 0), ([], [-100], -100), ([], [-100, 200], 200), ([], [-100, 0], -100), ([-100, 0], [], 0),
+    ])
+    func aSessionKeepsTheLastPitchPlayedAwayFromNormal(paused: [Int], played: [Int], expected: Int) throws {
+        let set = { (cents: Int) -> @MainActor (PracticeLog) -> Void in { $0.setPitch(cents) } }
+        #expect(try session(paused: paused.map(set), played: played.map(set)).pitchCents == expected)
+    }
+
+    @Test(arguments: [
+        ([Vocabulary.IsolateEffect?](), [Vocabulary.IsolateEffect?](), String?.none), ([], [.solo], "solo"),
+        ([], [.solo, .mute], "mute"), ([], [.solo, nil], "solo"), ([.mute, nil], [], nil),
+    ])
+    func aSessionKeepsTheLastIsolateEffectPlayed(
+        paused: [Vocabulary.IsolateEffect?], played: [Vocabulary.IsolateEffect?], expected: String?
+    ) throws {
+        let set = { (effect: Vocabulary.IsolateEffect?) -> @MainActor (PracticeLog) -> Void in
+            { $0.setIsolate(effect) }
+        }
+        #expect(try session(paused: paused.map(set), played: played.map(set)).isolate == expected)
     }
 
     @Test func aSettingChangedWhilePausedCountsOnlyOnceItPlays() {
@@ -76,8 +106,8 @@ struct PracticeLogTests {
         let log = makeLog()
         var ended: [EndedVisit] = []
         log.onEnd = { ended.append($0) }
-        log.open("rec-1", speedPercent: 100, pitchCents: 0, isolateDefault: true)
-        log.setIsolate(isDefault: false)
+        log.open("rec-1", speedPercent: 100, pitchCents: 0, isolate: nil)
+        log.setIsolate(.mute)
         log.playing(true)
         clock.advance(15_000)
         #expect(log.close() == .practice)
@@ -89,9 +119,9 @@ struct PracticeLogTests {
 
     @Test func anIsolateSetAndPutBackWhilePausedIsNoPractice() {
         let log = makeLog()
-        log.open("rec-1", speedPercent: 100, pitchCents: 0, isolateDefault: true)
-        log.setIsolate(isDefault: false)
-        log.setIsolate(isDefault: true)
+        log.open("rec-1", speedPercent: 100, pitchCents: 0, isolate: nil)
+        log.setIsolate(.mute)
+        log.setIsolate(nil)
         log.playing(true)
         clock.advance(30_000)
         #expect(log.close() == .play)
@@ -159,7 +189,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func aSlowedDownVisitIsPracticeAndNotAlsoAPlay() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -174,7 +204,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func onlyTheLatestScreenToOpenClosesTheVisit() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         let first = UUID()
         let second = UUID()
         fixture.player.screenOpened("r1", by: first)
@@ -194,7 +224,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func anotherRecordingPlayingWhileTheScreenShowsCountsTowardNoVisit() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording("r1")
+        try await fixture.playRecording("r1", onPage: true)
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
         fixture.player.screenOpened("r2")
@@ -222,7 +252,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func playingOnInTheDockAfterTheScreenIsAFreshPlay() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -256,7 +286,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func leavingTheForegroundPausedOnTheScreenWritesThePracticeSoFar() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -274,7 +304,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func leavingTheForegroundPlayingOnTheScreenKeepsOneVisit() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -289,7 +319,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func closingThePlayerOnTheScreenDecidesTheVisitOnce() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 }
@@ -300,9 +330,9 @@ private func loop(_ id: String) -> RecordingLoop {
         #expect(fixture.recorded.plays.isEmpty)
     }
 
-    @Test func theVisitFollowsTheLoadedRecordingWhenItChanges() async throws {
+    @Test func aQueueLoadingAnotherRecordingEndsTheVisitAndOpensNoNewOne() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording("r1")
+        try await fixture.playRecording("r1", onPage: true)
         let first = PracticeModel(
             player: fixture.player, recording: loggedRecording("r1"), file: nil, writer: noLoopWrites)
         first.openVisit()
@@ -311,29 +341,22 @@ private func loop(_ id: String) -> RecordingLoop {
         try await fixture.fed { $0.speedPercent == 80 }
         fixture.clock.advance(12_000)
         // A playlist moves on while the screen shows; the screen's view, keyed by recording,
-        // is made again for the new one.
+        // is made again for the new one, which the playlist plays as recorded.
         fixture.player.playQueued(
             .recording(loggedRecording("r2"), tuneTitle: nil), nowPlaying: NowPlaying(title: "r2", tuneTitle: nil),
             trigger: .autoAdvance)
         #expect(fixture.recorded.sessions.map(\.recordingID) == ["r1"])
+        #expect(fixture.recorded.sessions.map(\.durationMs) == [12_000])
         first.leave()
         let second = PracticeModel(
             player: fixture.player, recording: loggedRecording("r2"), file: nil, writer: noLoopWrites)
         second.openVisit()
-        second.showPanel()
-        #expect(fixture.player.activity.screenRecordingID == "r2")
-        try await eventually { fixture.audio.isPlaying && fixture.player.item?.id == "r2" }
-        fixture.player.setSpeed(70)
-        try await fixture.fed { $0.playing && $0.speedPercent == 70 }
-        fixture.clock.advance(15_000)
-        fixture.player.screenClosed()
-        #expect(fixture.recorded.sessions.map(\.recordingID) == ["r1", "r2"])
-        #expect(fixture.recorded.sessions.map(\.durationMs) == [12_000, 15_000])
+        #expect(fixture.player.activity.screenRecordingID == nil)
     }
 
     @Test func showingTheScreenAgainCarriesOnItsVisit() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         let model = PracticeModel(player: fixture.player, recording: loggedRecording(), file: nil, writer: noLoopWrites)
         model.openVisit()
         model.showPanel()
@@ -358,7 +381,7 @@ private func loop(_ id: String) -> RecordingLoop {
 @Suite struct PracticeEndedTests {
     @Test func aPracticeVisitReportsTheToolsUsed() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.loopsChanged(id: "r1", to: [loop("loop1")])
         fixture.player.loops.select("loop1")
@@ -379,11 +402,11 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func usedIsolateIsTrueAfterPlayingOffTheDefault() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setIsolate(
             IsolateSetting(effect: .mute, panStart: -100, panEnd: 100, lowHz: 200, highHz: 4000))
-        try await fixture.fed { !$0.isolateDefault && $0.playing }
+        try await fixture.fed { $0.isolate == .mute && $0.playing }
         fixture.clock.advance(120_000)
         fixture.player.screenClosed()
         try await eventually { !fixture.sent("practice_ended").isEmpty }
@@ -409,7 +432,7 @@ private func loop(_ id: String) -> RecordingLoop {
 
     @Test func aRecordingFiledDuringThePracticeReportsItsNewTune() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording(tuneID: nil)
+        try await fixture.playRecording(tuneID: nil, onPage: true)
         fixture.player.screenOpened("r1")
         fixture.player.setSpeed(80)
         try await fixture.fed { $0.speedPercent == 80 && $0.playing }

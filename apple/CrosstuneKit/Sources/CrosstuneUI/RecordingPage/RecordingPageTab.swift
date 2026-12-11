@@ -49,8 +49,4 @@ enum RecordingPageArrangement {
     static func showsTabs(_ layout: RecordingPageLayout) -> Bool {
         layout != .wide
     }
-
-    /// Whether the Details tab carries the list controls: while the page's recording is the
-    /// loaded one. The row draws only while a list plays.
-    static func showsListControls(isCurrent: Bool) -> Bool { isCurrent }
 }

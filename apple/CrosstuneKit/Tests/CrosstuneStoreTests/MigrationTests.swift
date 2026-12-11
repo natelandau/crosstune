@@ -1533,3 +1533,51 @@ private let v16Schema = """
     }
     #expect(counts == [1, 1, 0])
 }
+
+@Test func theV30MigrationGivesPlayHistoryRowsAndQueuedChangesTheDefaults() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v29")
+    let time = "2026-12-09T12:00:00.000Z"
+    try queue.write { db in
+        try db.execute(
+            sql: """
+                INSERT INTO play_events (id, server_seq, created_at, context, started_at, listened_ms, recording_id)
+                VALUES ('p-1', NULL, ?, 'row', ?, 12000, 'r-1')
+                """,
+            arguments: [time, time])
+        try db.execute(
+            sql: """
+                INSERT INTO practice_sessions (id, server_seq, created_at, recording_id, started_at, duration_ms,
+                    speed_percent, pitch_cents, loop_ids)
+                VALUES ('s-1', NULL, ?, 'r-1', ?, 30000, 80, 0, '[]')
+                """,
+            arguments: [time, time])
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('play_events', 'p-1', 'upsert', ?, '{"context":"row","listened_ms":12000}'),
+                    ('practice_sessions', 's-1', 'upsert', ?, '{"duration_ms":30000}'),
+                    ('tunes', 't-1', 'upsert', ?, '{"title":"Jam"}')
+                """,
+            arguments: [time, time, time])
+    }
+
+    try Schema.migrator.migrate(queue, upTo: "v30")
+
+    try queue.read { db in
+        let play = try #require(try PlayEvent.fetchOne(db, key: "p-1"))
+        #expect(play.timed)
+        #expect(!play.skipped)
+        #expect(!play.repeated)
+        #expect(!play.openedExternally)
+        #expect(play.service == nil)
+        #expect(try #require(try PracticeSession.fetchOne(db, key: "s-1")).isolate == nil)
+        let data = try String?.fetchAll(db, sql: "SELECT data FROM outbox ORDER BY seq")
+        #expect(
+            data == [
+                #"{"context":"row","listened_ms":12000,"timed":true,"skipped":false,"repeated":false,"opened_externally":false,"service":null}"#,
+                #"{"duration_ms":30000,"isolate":null}"#,
+                #"{"title":"Jam"}"#,
+            ])
+    }
+}

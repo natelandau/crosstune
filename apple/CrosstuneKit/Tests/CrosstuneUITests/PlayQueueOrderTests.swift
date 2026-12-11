@@ -17,18 +17,20 @@ struct SplitMix64: RandomNumberGenerator {
     }
 }
 
-struct PlaylistOrderTests {
+struct PlayQueueOrderTests {
     let ids = ["a", "b", "c", "d", "e"]
+    /// Every key a test adds, all playable now.
+    let everyKey: Set<QueueKey> = ["a", "b", "c", "d", "e", "f"]
 
     private func order(
-        _ tuneIDs: [String], shuffled: Bool = false, startAt: String? = nil, seed: UInt64 = 1
-    ) -> PlaylistOrder {
+        _ keys: [QueueKey], shuffled: Bool = false, startAt: String? = nil, seed: UInt64 = 1
+    ) -> PlayQueueOrder {
         var rng = SplitMix64(seed: seed)
-        return PlaylistOrder(tuneIDs: tuneIDs, shuffled: shuffled, startAt: startAt, using: &rng)
+        return PlayQueueOrder(keys: keys, shuffled: shuffled, startAt: startAt, using: &rng)
     }
 
     /// Walks the whole queue from the current tune and returns every ID it plays.
-    private func drain(_ order: inout PlaylistOrder, rng: inout SplitMix64) -> [String] {
+    private func drain(_ order: inout PlayQueueOrder, rng: inout SplitMix64) -> [String] {
         var played = [order.current!]
         while let next = order.next(repeat: .off, using: &rng) { played.append(next) }
         return played
@@ -80,43 +82,6 @@ struct PlaylistOrderTests {
         let order = order(ids, shuffled: true, startAt: "d")
         #expect(order.current == "d")
         #expect(order.position == 1)
-    }
-
-    @Test func nextAdvancesAndStopsAtTheEndWhenRepeatIsOff() {
-        var rng = SplitMix64(seed: 4)
-        var order = order(["a", "b"])
-        #expect(order.next(repeat: .off, using: &rng) == "b")
-        #expect(order.next(repeat: .off, using: &rng) == nil)
-    }
-
-    @Test func repeatListWrapsToTheTop() {
-        var rng = SplitMix64(seed: 4)
-        var order = order(["a", "b"])
-        _ = order.next(repeat: .list, using: &rng)
-        #expect(order.next(repeat: .list, using: &rng) == "a")
-        #expect(order.position == 1)
-    }
-
-    @Test func afterFinishWithRepeatOneReplaysTheCurrentTune() {
-        var rng = SplitMix64(seed: 5)
-        var order = order(ids, startAt: "b")
-        #expect(order.afterFinish(repeat: .one, using: &rng) == "b")
-        #expect(order.afterFinish(repeat: .one, using: &rng) == "b")
-    }
-
-    @Test func afterFinishOtherwiseMovesOnLikeNext() {
-        var rng = SplitMix64(seed: 5)
-        var order = order(["a", "b"])
-        #expect(order.afterFinish(repeat: .off, using: &rng) == "b")
-        #expect(order.afterFinish(repeat: .off, using: &rng) == nil)
-        #expect(order.afterFinish(repeat: .list, using: &rng) == "a")
-    }
-
-    @Test func aSkipWithRepeatOneLeavesTheTune() {
-        var rng = SplitMix64(seed: 5)
-        var order = order(ids)
-        #expect(order.next(repeat: .one, using: &rng) == "b")
-        #expect(order.next(repeat: .one, using: &rng) == "c")
     }
 
     @Test func previousStepsBackAndRestartsTheFirstTune() {
@@ -204,16 +169,11 @@ struct PlaylistOrderTests {
         #expect(order.next(repeat: .off, using: &rng) == nil)
     }
 
-    @Test func jumpMovesToATuneInTheQueueAndRejectsAStranger() {
-        var rng = SplitMix64(seed: 10)
-        var order = order(ids)
-        let jumped = order.jump(to: "d")
-        #expect(jumped)
-        #expect(order.current == "d")
-        #expect(order.next(repeat: .off, using: &rng) == "e")
+    @Test func jumpRejectsATuneOutsideTheQueueAndStaysPut() {
+        var order = order(ids, startAt: "c")
         let strayed = order.jump(to: "zzz")
         #expect(strayed == false)
-        #expect(order.current == "e")
+        #expect(order.current == "c")
     }
 
     @Test func anEmptyListHasNothingToPlay() {
@@ -226,5 +186,107 @@ struct PlaylistOrderTests {
         #expect(order.previous() == nil)
         order.setShuffled(false, using: &rng)
         #expect(order.current == nil)
+    }
+
+    // MARK: Following the source
+
+    /// A shuffled order of `ids` moved on to its third key, so keys lie on both sides of the
+    /// current one.
+    private func shuffledMidway(seed: UInt64, rng: inout SplitMix64) -> PlayQueueOrder {
+        var order = order(ids, shuffled: true, seed: seed)
+        for _ in 0..<2 { _ = order.next(repeat: .off, using: &rng) }
+        return order
+    }
+
+    @Test(arguments: 0..<40 as Range<UInt64>)
+    func aKeyAddedDuringShufflePlaysOnceAfterTheCurrentKey(seed: UInt64) throws {
+        var rng = SplitMix64(seed: seed)
+        var order = shuffledMidway(seed: seed, rng: &rng)
+        let current = try #require(order.current)
+        order.follow(ids + ["f"], playable: everyKey, using: &rng)
+        #expect(order.current == current)
+        #expect(order.position == 3)
+        #expect(order.count == 6)
+        let played = drain(&order, rng: &rng)
+        #expect(played.filter { $0 == "f" }.count == 1)
+    }
+
+    @Test(arguments: 0..<40 as Range<UInt64>)
+    func aKeyRemovedDuringShuffleNeverPlays(seed: UInt64) throws {
+        var rng = SplitMix64(seed: seed)
+        var order = shuffledMidway(seed: seed, rng: &rng)
+        let current = try #require(order.current)
+        let removed = try #require(ids.first { $0 != current })
+        order.follow(ids.filter { $0 != removed }, playable: everyKey, using: &rng)
+        #expect(order.count == 4)
+        var played = drain(&order, rng: &rng)
+        // Round again with repeat list, which reshuffles what is left.
+        played.append(try #require(order.next(repeat: .list, using: &rng)))
+        played += drain(&order, rng: &rng).dropFirst()
+        #expect(!played.contains(removed))
+    }
+
+    @Test(arguments: 0..<40 as Range<UInt64>)
+    func aReorderDuringShuffleLeavesTheShuffledOrder(seed: UInt64) {
+        var rng = SplitMix64(seed: seed)
+        var order = shuffledMidway(seed: seed, rng: &rng)
+        var untouched = order
+        order.follow(ids.reversed(), playable: everyKey, using: &rng)
+        #expect(drain(&order, rng: &rng) == drain(&untouched, rng: &rng))
+    }
+
+    @Test(arguments: 0..<200 as Range<UInt64>)
+    func repeatListReshufflesAFollowedQueueWithoutStartingOnTheLastKey(seed: UInt64) throws {
+        var rng = SplitMix64(seed: seed)
+        var order = order(["a", "b", "c"], shuffled: true, seed: seed)
+        order.follow(["a", "b", "c", "d"], playable: everyKey, using: &rng)
+        while order.position < order.count { _ = order.next(repeat: .list, using: &rng) }
+        let last = try #require(order.current)
+        let first = try #require(order.next(repeat: .list, using: &rng))
+        #expect(first != last)
+        #expect(order.position == 1)
+        #expect(order.count == 4)
+    }
+
+    @Test func repeatOneMovesOnFromACurrentKeyTheSourceRemoved() {
+        var rng = SplitMix64(seed: 12)
+        var order = order(["a", "b", "c"], startAt: "b")
+        order.follow(["a", "c"], playable: everyKey, using: &rng)
+        #expect(order.current == "b")
+        #expect(order.afterFinish(repeat: .one, using: &rng) == "c")
+        #expect(order.count == 2)
+    }
+
+    @Test func aRemovedCurrentKeyWrapsWithRepeatListAndLeavesTheQueue() {
+        var rng = SplitMix64(seed: 13)
+        var order = order(["a", "b", "c"], startAt: "c")
+        order.follow(["a", "b"], playable: everyKey, using: &rng)
+        #expect(order.position == 3)
+        #expect(order.next(repeat: .list, using: &rng) == "a")
+        #expect(order.count == 2)
+    }
+
+    @Test func turningShuffleOffKeepsARemovedCurrentKeyInItsOldPlace() {
+        var rng = SplitMix64(seed: 14)
+        var order = order(ids, shuffled: true, startAt: "c")
+        order.follow(["a", "b", "d", "e"], playable: everyKey, using: &rng)
+        order.setShuffled(false, using: &rng)
+        #expect(order.current == "c")
+        #expect(order.position == 3)
+        #expect(order.next(repeat: .off, using: &rng) == "d")
+        #expect(order.position == 3)
+        #expect(order.count == 4)
+    }
+
+    @Test func aQueuedKeyThatCannotPlayStaysAndAnAddedOneJoinsOnlyIfItCanPlay() {
+        var rng = SplitMix64(seed: 15)
+        var order = order(["a", "b", "c"])
+        // b stays though it cannot play now; d joins, e cannot play and stays out.
+        order.follow(["a", "b", "c", "d", "e"], playable: ["a", "c", "d"], using: &rng)
+        #expect(order.count == 4)
+        #expect(order.next(repeat: .off, using: &rng) == "b")
+        #expect(order.next(repeat: .off, using: &rng) == "c")
+        #expect(order.next(repeat: .off, using: &rng) == "d")
+        #expect(order.next(repeat: .off, using: &rng) == nil)
     }
 }

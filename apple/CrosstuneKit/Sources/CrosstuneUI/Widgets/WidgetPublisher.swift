@@ -60,12 +60,13 @@ public final class WidgetPublisher {
 
     /// Writes `store`'s summary under its user on each change, until the calling task is
     /// cancelled.
-    public func run(store: CrosstuneStore, recorders: RecorderHost, listPlayback: ListPlayback?, plan: PlanModel?) async
+    public func run(store: CrosstuneStore, recorders: RecorderHost, playbackQueue: PlaybackQueue?, plan: PlanModel?)
+        async
     {
         let userID = store.userID
         var draft = WidgetSummaryDraft(leftover: await Self.read(userID: userID, in: container))
         draft.observe(
-            Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback), now: .now)
+            Self.liveInputs(store: store, recorders: recorders, playbackQueue: playbackQueue), now: .now)
         // A summary an earlier run left can say a recording is under way or a list plays. The
         // recorder's and the list player's real state replaces it before anything else, so a
         // widget never shows either after it ended.
@@ -101,12 +102,12 @@ public final class WidgetPublisher {
             // left out of what wakes this loop, and each wake reads the inputs whole.
             let wakes = Observations {
                 Self.liveInputs(
-                    store: store, recorders: recorders, listPlayback: listPlayback,
+                    store: store, recorders: recorders, playbackQueue: playbackQueue,
                     readsRunningElapsed: false)
             }
             for await _ in wakes {
                 continuation.yield(
-                    .live(Self.liveInputs(store: store, recorders: recorders, listPlayback: listPlayback)))
+                    .live(Self.liveInputs(store: store, recorders: recorders, playbackQueue: playbackQueue)))
             }
         }
         let playing = Task {
@@ -258,7 +259,7 @@ public final class WidgetPublisher {
     /// - Parameter readsRunningElapsed: False leaves a running recording's elapsed time at 0
     ///   unread, so an observation does not track it.
     private static func liveInputs(
-        store: CrosstuneStore, recorders: RecorderHost, listPlayback: ListPlayback?,
+        store: CrosstuneStore, recorders: RecorderHost, playbackQueue: PlaybackQueue?,
         readsRunningElapsed: Bool = true
     ) -> WidgetLiveInputs {
         // Only this store's recorder: right after an account switch, the host can still hold the
@@ -271,7 +272,7 @@ public final class WidgetPublisher {
                 errorMessage: recorder.errorMessage)
         }
         return WidgetLiveInputs(
-            recorder: recorder ?? .idle, listPlayback: listPlayback.flatMap(WidgetListPlayback.init))
+            recorder: recorder ?? .idle, listPlayback: playbackQueue.flatMap(WidgetListPlayback.init))
     }
 
     /// The recordings `plan` plays, or nil before its first read, when the unknown plan would show
@@ -306,12 +307,12 @@ struct WidgetLiveInputs: Equatable, Sendable {
 extension WidgetListPlayback {
     /// Nil while no list plays. Playing holds through a tune change, so each change does not
     /// write and reload the widgets twice.
-    @MainActor init?(_ playback: ListPlayback) {
-        guard let listID = playback.listID, let currentTuneID = playback.currentTuneID else { return nil }
+    @MainActor init?(_ playback: PlaybackQueue) {
+        guard let listID = playback.listID, let currentTuneID = playback.currentKey else { return nil }
         self.init(
             listID: listID, currentTuneID: currentTuneID, isPlaying: playback.isPlayingOrStarting,
             position: playback.position,
-            count: playback.count, nextTuneID: playback.nextTuneID)
+            count: playback.count, nextTuneID: playback.nextKey)
     }
 }
 

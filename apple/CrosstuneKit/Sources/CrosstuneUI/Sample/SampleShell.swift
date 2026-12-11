@@ -19,7 +19,7 @@
         @State private var engine: SyncEngine?
         @State private var failure: String?
         @State private var player: PlayerModel
-        @State private var listPlayback: ListPlayback
+        @State private var playbackQueue: PlaybackQueue
         @State private var stage = EmbedStage()
         @State private var recorders: RecorderHost
         @State private var tuner: TunerModel
@@ -70,7 +70,7 @@
             // The playlist must sit on the same player the shell shows.
             let player = PlayerModel()
             _player = State(initialValue: player)
-            _listPlayback = State(initialValue: ListPlayback.device(player: player))
+            _playbackQueue = State(initialValue: PlaybackQueue.device(player: player))
         }
 
         public var body: some View {
@@ -88,7 +88,7 @@
                         store: store, player: player, stage: stage, recorders: recorders, tuner: tuner, place: place
                     )
                     .environment(engine)
-                    .environment(listPlayback)
+                    .environment(playbackQueue)
                     // A capture never shows the system review request.
                     .environment(\.reviewPrompt, nil)
                     .environment(\.plan, plan)
@@ -120,6 +120,7 @@
                     engine = SyncEngine(
                         store: opened, api: OfflineSyncAPI(), uploads: UploadsDisabled(), isOffline: { true })
                     store = opened
+                    playbackQueue.attach(to: opened, online: { true })
                 } catch {
                     failure = String(describing: error)
                 }

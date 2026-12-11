@@ -1,5 +1,4 @@
 import CrosstuneAnalytics
-import CrosstuneAudio
 import CrosstuneAuth
 import CrosstuneCommands
 import CrosstuneDesign
@@ -30,6 +29,8 @@ public struct ListScreen: View {
 
     @Environment(\.analytics) private var analytics
     @Environment(\.store) private var store
+    @Environment(SyncEngine.self) private var engine: SyncEngine?
+    @Environment(AccountSession.self) private var session: AccountSession?
     @State private var model: ListModel?
 
     public init(listID: String) {
@@ -49,7 +50,9 @@ public struct ListScreen: View {
         }
         .task(id: listID) {
             guard let store else { return }
-            model = ListModel(store: store, listID: listID, analytics: analytics)
+            model = ListModel(
+                store: store, listID: listID, analytics: analytics,
+                syncSinceOpen: SyncSinceOpen(engine: engine, session: session))
         }
     }
 }
@@ -111,15 +114,12 @@ private struct ListTunes: View {
     @Environment(SyncEngine.self) private var engine: SyncEngine?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
     @Environment(PlayerModel.self) private var player: PlayerModel?
-    @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
     @Environment(\.plan) private var plan
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(ScanTunes.self) private var scanTunes: ScanTunes?
     @Environment(\.tuneScreenActions) private var tuneScreenActions
-    /// Whether this device plays Apple Music in full, nil until read.
-    @State private var appleMusic: AppleMusicAccessState?
     @State private var pushed: String?
     @State private var picking = false
     @State private var confirmsDelete = false
@@ -134,6 +134,10 @@ private struct ListTunes: View {
     @Environment(\.spacing) private var spacing
     @AccessibilityFocusState private var focusedRow: String?
     @Namespace private var zoom
+
+    /// The play controls' row insets, which the room held for them while the list reads shares,
+    /// so the rows never move when Play appears.
+    private static let playControlsInsets = EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20)
 
     var body: some View {
         let rows = model.rows
@@ -192,11 +196,6 @@ private struct ListTunes: View {
                         rows.map { ($0.tune.id, $0.item.id) }, uniquingKeysWith: { first, _ in first })),
                 focusedRow: $focusedRow
             )
-            .task { await readAppleMusic() }
-            .onChange(of: scenePhase) {
-                if scenePhase == .active { Task { await readAppleMusic() } }
-            }
-            .onChange(of: session?.hasNetwork) { Task { await readAppleMusic() } }
             .modifier(RefreshesBySync(engine: engine))
             .claimsTip(ListOrderTip(), presence: $listOrderTip, when: rows.count > 1 && !selection.isActive)
             .modifier(PushesTune(tuneID: $pushed, isPushing: detailTune == nil, zoom: zoom))
@@ -222,7 +221,7 @@ private struct ListTunes: View {
                 #if os(macOS)
                     MacListTitle(
                         name: macTitle, play: offer(rows), isSelecting: selection.isActive,
-                        waitsForPlay: !rows.isEmpty && !hasReadAppleMusic
+                        waitsForPlay: !rows.isEmpty && awaitsAppleMusic
                     )
                     .listRowInsets(MacStyle.columnRowInsets())
                     .plainListRow()
@@ -235,7 +234,13 @@ private struct ListTunes: View {
                         .plainListRow()
                     if let play = playOffer(rows) {
                         ListPlayControls(offer: play)
-                            .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                            .listRowInsets(Self.playControlsInsets)
+                            .plainListRow()
+                    } else if !selection.isActive, !rows.isEmpty, awaitsAppleMusic {
+                        // Holds the controls' room until the Apple Music access reads, so the rows
+                        // never move down when Play appears.
+                        ListPlayRoom(total: rows.count)
+                            .listRowInsets(Self.playControlsInsets)
                             .plainListRow()
                     }
                 #endif
@@ -264,7 +269,7 @@ private struct ListTunes: View {
     }
 
     /// What Play, Shuffle, and the line under them act on, or nil while they are disabled: with no
-    /// tunes, while selecting, and until the access read.
+    /// tunes, while selecting, and until the Apple Music access has read.
     private func playOffer(_ rows: [ListEntry]) -> ListPlayAvailability? {
         selection.isActive ? nil : offer(rows)
     }
@@ -272,11 +277,11 @@ private struct ListTunes: View {
     /// ``playOffer(_:)`` whether selecting or not, for the Mac's list head, which keeps the
     /// controls' room while selecting.
     private func offer(_ rows: [ListEntry]) -> ListPlayAvailability? {
-        guard !rows.isEmpty, hasReadAppleMusic else { return nil }
+        guard !rows.isEmpty, !awaitsAppleMusic else { return nil }
         let report = playReport(rows)
         let playing = listPlaying
         return ListPlayAvailability(
-            report: report, canStart: listPlayback != nil && !(recorders?.isCapturing ?? false),
+            report: report, canStart: playbackQueue != nil && !(recorders?.isCapturing ?? false),
             playing: playing,
             onPlay: { playing == nil ? startPlaylist(report, shuffled: false) : togglePlaylist() },
             onShuffle: { startPlaylist(report, shuffled: true) })
@@ -284,38 +289,36 @@ private struct ListTunes: View {
 
     /// This list as it plays, or nil while another list or nothing plays.
     private var listPlaying: ListPlayAvailability.Playing? {
-        guard let listPlayback, listPlayback.listID == list.id else { return nil }
+        guard let playbackQueue, playbackQueue.listID == list.id else { return nil }
         // Until the tune loads, the transport still plays the tune being left.
-        let settled = listPlayback.isSettled
+        let settled = playbackQueue.isSettled
         return ListPlayAvailability.Playing(
-            isPlaying: settled && player?.transport?.isPlaying == true, isSettled: settled)
+            isPlaying: settled && player?.transport?.isPlaying == true, isSettled: settled,
+            playsInBar: player?.playsInBar ?? true)
     }
 
     private func togglePlaylist() {
-        guard listPlayback?.isSettled == true, let transport = player?.transport else { return }
+        guard playbackQueue?.isSettled == true, let transport = player?.transport else { return }
         if transport.isPlaying { transport.pause() } else { transport.play() }
     }
 
-    /// Controls wait for the access read, so the count never flashes a subscription skip.
-    private var hasReadAppleMusic: Bool {
-        player?.appleMusic?.access == nil || appleMusic != nil
-    }
-
-    private func readAppleMusic() async {
-        guard let access = player?.appleMusic?.access else { return }
-        appleMusic = await access.current()
+    /// Whether the count and Play wait on the Apple Music access's first read.
+    private var awaitsAppleMusic: Bool {
+        player?.awaitsAppleMusicAccess == true
     }
 
     private func playReport(_ rows: [ListEntry]) -> PlaylistReport {
         let online = session?.hasNetwork ?? true
         return playlistReport(
-            entries: rows.map { $0.playlistEntry(online: online) }, playFirst: model.playFirst,
-            fullTracks: appleMusic == .fullTracks, online: online, playing: plan.playing)
+            entries: rows.map {
+                $0.playlistEntry(online: online, playsFullSongs: player?.playsFullAppleMusicSongs ?? false)
+            },
+            playFirst: model.playFirst, playing: plan.playing)
     }
 
     private func startPlaylist(_ report: PlaylistReport, shuffled: Bool) {
-        guard let listPlayback else { return }
-        listPlayback.start(listID: list.id, name: list.name, report: report, shuffled: shuffled)
+        guard let playbackQueue else { return }
+        playbackQueue.startList(listID: list.id, name: list.name, report: report, shuffled: shuffled)
     }
 
     private func open(_ tuneID: String) {
@@ -392,9 +395,10 @@ private struct ListTunes: View {
         let playAction = ListRowPlay.action(
             for: entry, playFirst: model.playFirst, loaded: { player?.holds(.recording, id: $0) ?? false },
             downloading: { transfers?.isDownloading($0) ?? false }, playing: plan.playing.keeping(loadedIn: player),
-            online: session?.hasNetwork ?? true)
+            // A row never waits on the Apple Music read: it may change its choice once, at launch.
+            online: session?.hasNetwork ?? true, playsFullSongs: player?.playsFullAppleMusicSongs ?? false)
         let isCurrent = ListRowPlay.isNowPlaying(
-            listID: list.id, playingListID: listPlayback?.listID, currentTuneID: listPlayback?.currentTuneID,
+            listID: list.id, playingListID: playbackQueue?.listID, currentTuneID: playbackQueue?.currentKey,
             tuneID: entry.tune.id)
         let note = ListRowText.note(hasAction: playAction != nil, isCurrent: isCurrent)
         let tuneRow = TuneRow(
@@ -410,7 +414,7 @@ private struct ListTunes: View {
                 // The list's selection drives the detail column, or is the selection.
                 tuneRow
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(MoveActions(reorderable: reorderable) { moveButtons(entry, moves) })
+                    .moveAccessibilityActions(reorderable: reorderable, places: moves) { model.move(entry, to: $0) }
                     #if os(macOS)
                         .selectionRow($selection, row: entry.tune.id, title: entry.tune.title)
                     #endif
@@ -426,7 +430,7 @@ private struct ListTunes: View {
                 // The automatic style takes the list's row highlight; the play button beside it
                 // keeps its own tap through its label-only style.
                 .buttonStyle(.automatic)
-                .modifier(MoveActions(reorderable: reorderable) { moveButtons(entry, moves) })
+                .moveAccessibilityActions(reorderable: reorderable, places: moves) { model.move(entry, to: $0) }
                 .matchedTransitionSource(id: entry.tune.id, in: zoom)
             }
             if !selection.isActive {
@@ -443,7 +447,7 @@ private struct ListTunes: View {
         } menu: {
             if let scans { RowMenuButton(.scans, perform: scans) }
             RowMenuButton(.edit, perform: edit)
-            if reorderable { moveItems(entry, moves) }
+            if reorderable { MoveSubmenu(places: moves) { model.move(entry, to: $0) } }
             RowMenuButton(.removeFromList, perform: remove)
             Divider()
             SelectButton { selection.enter(with: entry.tune.id) }
@@ -464,21 +468,6 @@ private struct ListTunes: View {
         #endif
         .tag(entry.tune.id)
         .moveDisabled(!reorderable)
-    }
-
-    /// The row's moves, from its place among the rows the list draws, so building them never
-    /// reads the whole list again.
-    @ViewBuilder private func moveButtons(_ entry: ListEntry, _ moves: [MovePlace]) -> some View {
-        ForEach(moves, id: \.self) { place in
-            Button(place.label, systemImage: place.systemImage) { model.move(entry, to: place) }
-        }
-    }
-
-    /// The row's move menu, in its context menu.
-    private func moveItems(_ entry: ListEntry, _ moves: [MovePlace]) -> some View {
-        Menu(ListScreen.moveSubmenu, systemImage: "arrow.up.arrow.down") {
-            moveButtons(entry, moves)
-        }
     }
 
     private func move(_ indices: IndexSet, _ offset: Int) {
@@ -505,19 +494,6 @@ private struct ListTunes: View {
                 Button(ListScreen.showArchived) { Task { await model.setShowArchived(true) } }
                     .buttonStyle(.filled)
             }
-        }
-    }
-}
-
-/// A list row's moves as accessibility actions, which have no move button on the row, so they
-/// are reachable without the context menu.
-private struct MoveActions<Buttons: View>: ViewModifier {
-    let reorderable: Bool
-    @ViewBuilder let buttons: () -> Buttons
-
-    func body(content: Content) -> some View {
-        content.accessibilityActions {
-            if reorderable { buttons() }
         }
     }
 }

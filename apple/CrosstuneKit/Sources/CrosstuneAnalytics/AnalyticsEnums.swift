@@ -105,17 +105,20 @@ public enum PlaybackKind: String, CaseIterable, Sendable {
     }
 }
 
-/// Whether a play was on its own or was one track of a list played through.
+/// Whether a play was on its own, one track of a list played through, or one of a tune's recordings.
 public enum PlaybackQueue: String, CaseIterable, Sendable {
     case single
     case playlist
+    case tune
 }
 
 /// What started a play.
 public enum PlaybackTrigger: String, CaseIterable, Sendable {
     case chosen
     case autoAdvance = "auto_advance"
+    /// Next.
     case skip
+    case previous
 }
 
 /// What ended a play.
@@ -126,7 +129,7 @@ public enum PlaybackEnd: String, CaseIterable, Sendable {
     case closed
 }
 
-/// A list's repeat setting as its play started.
+/// A list's repeat setting.
 public enum RepeatMode: String, CaseIterable, Sendable {
     case off
     case list
@@ -365,4 +368,17 @@ public enum AccountOfferAnswer: String, CaseIterable, Sendable {
     case signIn = "sign_in"
     case notNow = "not_now"
     case dismissed
+}
+
+/// How the full player opened.
+public enum PlayerPresentation: String, CaseIterable, Sendable {
+    case sheet
+    case panel
+}
+
+/// Why a list's queue ended.
+public enum QueueEnd: String, CaseIterable, Sendable {
+    case finished
+    case closed
+    case replaced
 }

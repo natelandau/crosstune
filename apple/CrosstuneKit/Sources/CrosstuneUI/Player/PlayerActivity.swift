@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneAudio
 import CrosstuneCommands
 import CrosstuneStore
+import CrosstuneVocabulary
 import Foundation
 import os
 
@@ -90,7 +91,8 @@ struct ActivitySnapshot: Equatable, Sendable {
     var lengthMs: Int64 = 0
     var speedPercent = PlaybackField.speed.standard
     var pitchCents = PlaybackField.pitch.standard
-    var isolateDefault = true
+    /// The isolate effect heard; nil while isolate passes the audio unchanged.
+    var isolate: Vocabulary.IsolateEffect?
     /// Whether the trim screen holds the recording at ``PlaybackSettings/normal``.
     var trimming = false
     /// The loop repeating, if any.
@@ -152,15 +154,39 @@ final class PlayerActivity {
         sink.writer = writer
     }
 
-    /// `subject` was loaded from `origin`, reported as `attribution`. Skips the play under way
-    /// unless `keepsSame` and it is of `subject`, or the open screen owns `subject` already.
-    func begin(_ subject: PlaySubject, origin: PlayOrigin, attribution: PlayAttribution, keepsSame: Bool) {
+    /// `subject`, a link stored with `service` or a recording, was loaded from `origin`, reported
+    /// as `attribution`, following the play under way as `transition` says. Ends the play under way
+    /// unless `keepsSame` and it is of `subject`, or the open screen owns `subject` already and
+    /// `practices` says it plays with its saved settings. A play of the screen's recording as
+    /// recorded, as from a list or another window's row, ends the visit, since it is no practice.
+    func begin(
+        _ subject: PlaySubject, origin: PlayOrigin, attribution: PlayAttribution, service: String?, keepsSame: Bool,
+        practices: Bool, following transition: PlayTransition = PlayTransition()
+    ) {
         if let screen = screenRecordingID {
-            if subject == PlaySubject(kind: .recording, id: screen) { return }
-            closeScreen(.skipped, resuming: nil, with: nil)
+            if practices, subject == PlaySubject(kind: .recording, id: screen) { return }
+            closeScreen(.skipped, skipped: transition.skipsPlayUnderWay, resuming: nil, with: nil)
         }
         if keepsSame && plays.current == subject { return }
-        plays.start(subject, origin: origin, attribution: attribution)
+        plays.start(subject, origin: origin, attribution: attribution, service: service, following: transition)
+    }
+
+    /// The queue restarted the loaded item from its start, a replay of its own.
+    func restartedByQueue() {
+        guard screenRecordingID == nil else { return }
+        plays.restart()
+    }
+
+    /// The loaded link plays in its embed, which the app cannot time.
+    func untimedLinkStarted() {
+        guard screenRecordingID == nil else { return }
+        plays.startedUntimed()
+    }
+
+    /// Link `linkID`, stored with `service`, opened in its own app or site from `origin`, or
+    /// from where the open play was asked for when nil.
+    func linkOpenedExternally(_ linkID: String, service: String, origin: PlayOrigin? = nil) {
+        plays.openedExternally(linkID: linkID, origin: origin ?? plays.origin ?? .dock, service: service)
     }
 
     /// The loaded item is gone.
@@ -205,7 +231,7 @@ final class PlayerActivity {
         if screenLoaded {
             practice.setSpeed(snapshot.speedPercent)
             practice.setPitch(snapshot.pitchCents)
-            practice.setIsolate(isDefault: snapshot.isolateDefault)
+            practice.setIsolate(snapshot.isolate)
         }
         // The trim screen forces normal speed and pitch, with nothing isolated, so what is heard
         // is what is cut. That is neither practice nor a listen, so its time counts toward
@@ -238,7 +264,7 @@ final class PlayerActivity {
         plays.start(subject, origin: .recordingScreen, attribution: screenAttribution)
         practice.open(
             recordingID, speedPercent: snapshot.speedPercent, pitchCents: snapshot.pitchCents,
-            isolateDefault: snapshot.isolateDefault)
+            isolate: snapshot.isolate)
         if loaded == subject { feed(snapshot) }
     }
 
@@ -270,12 +296,15 @@ final class PlayerActivity {
         screenRecordingID = nil
     }
 
-    /// Ends the open visit, a play reported as `endedBy` when it was not practice.
-    private func closeScreen(_ endedBy: PlaybackEnd, resuming loaded: PlaySubject?, with snapshot: ActivitySnapshot?) {
+    /// Ends the open visit, a play reported as `endedBy`, and written as skipped when
+    /// `skipped`, when it was not practice.
+    private func closeScreen(
+        _ endedBy: PlaybackEnd, skipped: Bool = false, resuming loaded: PlaySubject?, with snapshot: ActivitySnapshot?
+    ) {
         guard let screen = screenRecordingID else { return }
         screenRecordingID = nil
         if practice.close() == .play {
-            plays.end(endedBy)
+            plays.end(endedBy, skipped: skipped)
         } else {
             plays.drop()
         }
@@ -294,7 +323,7 @@ final class PlayerActivity {
             source: .recording, queue: .single, trigger: .chosen, kind: screenKind, service: nil, tune: screenTune)
     }
 
-    private func report(_ ended: EndedPlay) {
+    private func report(_ ended: ReportedPlay) {
         let recordingID = ended.subject.kind == .recording ? ended.subject.id : nil
         let linkID = ended.subject.kind == .link ? ended.subject.id : nil
         let attribution = ended.attribution

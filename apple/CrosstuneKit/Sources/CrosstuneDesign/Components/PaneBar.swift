@@ -55,7 +55,7 @@
     package struct PaneBarLayout: Layout {
         package static let spacing: CGFloat = 8
         /// The narrowest a leading view gets before it takes the bar's full width.
-        package static let leadingMinWidth: CGFloat = 140
+        package static let leadingMinWidth = PageStyle.textBesideControlsMinWidth
 
         /// The trailing slot's width, which the leading views stop short of.
         package var slot: CGFloat = 0

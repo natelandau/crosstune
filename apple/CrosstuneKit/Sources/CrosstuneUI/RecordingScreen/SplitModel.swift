@@ -48,6 +48,9 @@ final class SplitModel: ZoomableWaveform {
 
     @ObservationIgnored private let write: Write
     @ObservationIgnored private let hold: Hold
+    /// Called before each play: takes over a recording the player plays as recorded, as a list
+    /// does, so the saved settings apply once the screen lets its hold go.
+    @ObservationIgnored private let startPractice: @MainActor () -> Void
     @ObservationIgnored private let analytics: AnalyticsClient
     @ObservationIgnored private var isHolding = false
     @ObservationIgnored private let opened: TrimModel.Patch
@@ -75,8 +78,9 @@ final class SplitModel: ZoomableWaveform {
 
     init(
         recording: Recording, file: RecordingFile?, write: @escaping Write, hold: @escaping Hold,
-        analytics: AnalyticsClient = .noop
+        startPractice: @escaping @MainActor () -> Void = {}, analytics: AnalyticsClient = .noop
     ) {
+        self.startPractice = startPractice
         recordingID = recording.id
         let low = recording.trimStartMs
         let high = max(low, RecordingLimits.sourceEndMs(recording, file: file) ?? low)
@@ -152,6 +156,7 @@ final class SplitModel: ZoomableWaveform {
             apply(.rest)
             return
         }
+        startPractice()
         let piece = selectedPiece.flatMap { state.pieces.indices.contains($0) ? state.pieces[$0] : nil }
         let startMs = piece?.startMs ?? state.lineMs
         apply(.seek(startMs))

@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneAudio
 import CrosstuneCommands
 import CrosstuneStore
@@ -23,7 +24,7 @@ private final class FakeQueue: PlayerQueue {
         calls.append("couldNotPlay")
     }
 
-    func playerLeftQueue() {
+    func playerLeftQueue(_ reason: QueueEnd) {
         calls.append("leftQueue")
     }
 }
@@ -187,45 +188,29 @@ private let queuedNowPlaying = NowPlaying(title: "Jam", tuneTitle: "Kitchen Girl
         #expect(fixture.audio.calls.count(where: { $0 == "play" }) == 2)
     }
 
-    @Test(arguments: [AppleMusicAccessState.noSubscription, .declined, .notAsked])
-    func aQueuedSongWithoutAccessReportsCouldNotPlay(state: AppleMusicAccessState) async throws {
-        let fixture = fixture(state)
-        fixture.player.playQueued(try songItem(), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
-        try await eventually { fixture.queue.calls == ["couldNotPlay"] }
-        #expect(fixture.player.linkAudio == nil)
-        #expect(fixture.player.embed == nil)
-        #expect(fixture.player.isLoaded == false)
-        #expect(fixture.player.isExpanded == false)
-        #expect(fixture.music.loaded.isEmpty)
-        #expect(fixture.music.calls.contains("play") == false)
+    /// Why MusicKit cannot play a queued link.
+    enum MusicKitRefusal: CaseIterable, Sendable {
+        case noSubscription, declined, notAsked, notFound, doesNotStart, album
     }
 
-    @Test func aQueuedSongThatIsNotFoundReportsCouldNotPlay() async throws {
-        let fixture = fixture(.fullTracks, found: false)
-        fixture.player.playQueued(try songItem(), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
-        try await eventually { fixture.queue.calls == ["couldNotPlay"] }
-        #expect(fixture.player.linkAudio == nil)
-        #expect(fixture.player.embed == nil)
-        #expect(fixture.player.isLoaded == false)
-        #expect(fixture.player.isExpanded == false)
-    }
-
-    @Test func aQueuedSongThatDoesNotStartReportsCouldNotPlay() async throws {
-        let fixture = fixture()
-        fixture.music.starts = false
-        fixture.player.playQueued(try songItem(), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
-        try await eventually { fixture.queue.calls == ["couldNotPlay"] }
-        #expect(fixture.player.linkAudio == nil)
-        #expect(fixture.player.isLoaded == false)
-    }
-
-    @Test func aQueuedAlbumReportsCouldNotPlayWithoutLoading() async throws {
-        let fixture = fixture()
-        fixture.player.playQueued(try songItem(queuedAlbum), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
-        try await eventually { fixture.queue.calls == ["couldNotPlay"] }
-        #expect(fixture.music.loaded.isEmpty)
-        #expect(fixture.player.linkAudio == nil)
-        #expect(fixture.player.embed == nil)
+    @Test(arguments: MusicKitRefusal.allCases)
+    func aQueuedLinkMusicKitCannotPlayPlaysInItsEmbed(refusal: MusicKitRefusal) async throws {
+        let fixture =
+            switch refusal {
+            case .noSubscription: fixture(.noSubscription)
+            case .declined: fixture(.declined)
+            case .notAsked: fixture(.notAsked)
+            case .notFound: fixture(found: false)
+            case .doesNotStart, .album: fixture()
+            }
+        if refusal == .doesNotStart { fixture.music.starts = false }
+        let item = try songItem(refusal == .album ? queuedAlbum : queuedSong)
+        fixture.player.playQueued(item, nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
+        try await eventually { fixture.player.linkAudio == .embed }
+        #expect(fixture.player.embed == item.link?.embed)
+        #expect(fixture.player.isLoaded)
+        #expect(fixture.player.isExpanded)
+        #expect(fixture.queue.calls.isEmpty)
     }
 
     @Test func aQueuedRecordingWithNoAudioReportsCouldNotPlay() async throws {
@@ -355,15 +340,15 @@ private let queuedNowPlaying = NowPlaying(title: "Jam", tuneTitle: "Kitchen Girl
         #expect(fixture.player.isLoaded == false)
     }
 
-    @Test func aSongNotDecidedByTheTimeoutReportsCouldNotPlay() async throws {
+    @Test func aSongNotDecidedByTheTimeoutPlaysInItsEmbed() async throws {
         let fixture = fixture()
         fixture.player.decisionTimeout = .milliseconds(20)
         fixture.music.holdsLoads = true
         fixture.player.playQueued(try songItem(), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
         try await eventually { fixture.music.isHoldingLoad }
-        try await eventually { fixture.queue.calls == ["couldNotPlay"] }
-        #expect(fixture.player.isLoaded == false)
-        #expect(fixture.player.embed == nil)
+        try await eventually { fixture.player.linkAudio == .embed }
+        #expect(fixture.player.isLoaded)
+        #expect(fixture.queue.calls.isEmpty)
         fixture.music.release()
     }
 
@@ -585,15 +570,16 @@ private let queuedNowPlaying = NowPlaying(title: "Jam", tuneTitle: "Kitchen Girl
         #expect(fixture.music.guardedLoads == [true, true])
     }
 
-    @Test func aSyncedAddressThatIsNoLongerASongReportsCouldNotPlay() async throws {
+    @Test func aSyncedAddressThatIsNoLongerASongPlaysInItsEmbed() async throws {
         let fixture = fixture()
         try await queueSong(fixture)
         let row = RecordingLink(
             id: "l1", tuneID: "t1", url: queuedAlbum, provider: "apple_music",
             providerRef: detectProvider(queuedAlbum).providerRef)
         fixture.player.linkChanged(id: "l1", to: row)
-        #expect(fixture.queue.calls == ["couldNotPlay"])
-        #expect(fixture.player.isLoaded == false)
+        try await eventually { fixture.player.linkAudio == .embed }
+        #expect(fixture.queue.calls.isEmpty)
+        #expect(fixture.player.isLoaded)
         #expect(fixture.music.loaded.count == 1)
         #expect(fixture.player.queue === fixture.queue)
     }
@@ -675,9 +661,12 @@ private let queuedNowPlaying = NowPlaying(title: "Jam", tuneTitle: "Kitchen Girl
         try await queueRecording(fixture)
         fixture.player.expandedWindow = window
         fixture.player.isExpanded = true
-        fixture.music.found = false
-        fixture.player.playQueued(try songItem(), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
+        fixture.player.audioSource = { _ in nil }
+        fixture.player.playQueued(recordingItem(), nowPlaying: queuedNowPlaying, trigger: .autoAdvance)
         try await eventually { fixture.queue.calls == ["couldNotPlay"] }
+        fixture.player.audioSource = { _ in
+            RecordingAudioFile(url: queuedAudio, file: RecordingFile(id: "r1", localState: .downloaded))
+        }
         try await queueRecording(fixture)
         #expect(fixture.player.showsExpanded(in: window))
     }

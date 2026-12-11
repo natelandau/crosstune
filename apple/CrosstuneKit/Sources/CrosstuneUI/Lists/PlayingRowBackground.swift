@@ -13,6 +13,24 @@ extension View {
                 .selectedRowProminence(isSelected: isSelected && !isPlaying)
         #endif
     }
+
+    /// The same tint behind a row outside a `List`, such as a tune page's source, which a
+    /// list row background cannot reach.
+    func playingSourceBackground(isPlaying: Bool) -> some View {
+        background {
+            if isPlaying { PlayingSourceTint() }
+        }
+    }
+}
+
+/// The playing source's tint, rounded as the page's other rows are.
+private struct PlayingSourceTint: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: PageStyle.attributeRowRadius)
+            .fill(Palette.tintSubtle(colorScheme))
+    }
 }
 
 #if os(macOS)

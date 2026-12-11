@@ -86,9 +86,11 @@ extension PlayerModel {
         }
     }
 
-    /// `field`'s value for the loaded recording, with a change made here ahead of its row.
+    /// `field`'s value for the loaded recording as it plays: its default while it plays as
+    /// recorded, else with a change made here ahead of its row.
     func value<Value>(_ field: PlaybackField<Value>) -> Value {
-        edits[keyPath: field.field] ?? item?.recording?[keyPath: field.row] ?? field.standard
+        guard settingsMode == .saved else { return field.standard }
+        return edits[keyPath: field.field] ?? item?.recording?[keyPath: field.row] ?? field.standard
     }
 
     /// Tells the audio player what `setting` should play now, when that has changed.

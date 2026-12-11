@@ -82,7 +82,7 @@ import Testing
     @Test func eachRootRowSumsUpItsPage() {
         let summaries = SettingsSummaries(
             instruments: ["five_string_banjo", "violin"], audioQuality: "high", tunerA4Hz: 442)
-        #expect(SettingsCategory.tunes.summary(summaries, appearance: .system) == "Violin, 5-String Banjo")
+        #expect(SettingsCategory.tunes.summary(summaries, appearance: .system) == "Violin, 5\u{2011}String Banjo")
         #expect(
             SettingsCategory.recordings.summary(summaries, appearance: .system) == Vocabulary.audioQualityNames["high"])
         #expect(SettingsCategory.tuner.summary(summaries, appearance: .system) == "A4 = 442 Hz")

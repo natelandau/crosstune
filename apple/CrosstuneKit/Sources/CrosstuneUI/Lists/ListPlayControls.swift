@@ -27,6 +27,15 @@ struct ListPlayAvailability {
         let isPlaying: Bool
         /// False while the next tune loads, when the player still holds the one being left.
         let isSettled: Bool
+        /// Whether the player bar carries play and pause for the item; see
+        /// ``PlayerModel/playsInBar``.
+        var playsInBar = true
+
+        /// Whether the list's play and pause controls stay in place, disabled, as Pause: for a
+        /// link in its embed, whose own controls play it, as on the player bar.
+        var isHeld: Bool { isSettled && !playsInBar }
+        /// Whether the list's play and pause controls offer Pause rather than Play.
+        var showsPause: Bool { isPlaying || isHeld }
     }
 
     let report: PlaylistReport
@@ -40,15 +49,16 @@ struct ListPlayAvailability {
 
     /// Play and Shuffle show while the list has a tune to play, or while it plays.
     var showsButtons: Bool { playing != nil || !report.playable.isEmpty }
-    var showsPause: Bool { playing?.isPlaying == true }
+    var showsPause: Bool { playing?.showsPause == true }
     var playLabel: String { showsPause ? ListPlayText.pause : ListPlayText.play }
     var playSymbol: String { showsPause ? Transport.symbols.pause : Transport.symbols.play }
-    var isPlayDisabled: Bool { !canStart || playing?.isSettled == false }
+    var isPlayDisabled: Bool { !canStart || playing?.isSettled == false || playing?.isHeld == true }
     var isShuffleDisabled: Bool { !canStart || report.playable.isEmpty }
 }
 
 /// Play and Shuffle for a list, with the line that says how many of its tunes will play. While
-/// the list plays, Play pauses and resumes it. With nothing to play, and the list not playing,
+/// the list plays, Play pauses and resumes it; while it is on a link in its embed, Pause stays in
+/// place, disabled. With nothing to play, and the list not playing,
 /// only the line shows. It is the list's first row, so it sets no margins of its own.
 struct ListPlayControls: View {
     let offer: ListPlayAvailability
@@ -58,31 +68,63 @@ struct ListPlayControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: spacing.stackGap) {
             if offer.showsButtons { ListPlayButtons(offer: offer) }
-            Text(ListPlayText.line(for: offer.report))
-                .font(.platform(.footnote))
-                .foregroundStyle(.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            ListPlayLine(text: ListPlayText.line(for: offer.report))
         }
     }
 }
 
+/// The room ``ListPlayControls`` takes, held hidden while a list of `total` tunes waits to read
+/// what can play, so the rows never move down when Play appears. It lays out the buttons and the
+/// line as they show when every tune plays.
+struct ListPlayRoom: View {
+    let total: Int
+
+    @Environment(\.spacing) private var spacing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing.stackGap) {
+            ListPlayButtons(offer: nil)
+            ListPlayLine(text: ListPlayText.count(playable: total, total: total))
+        }
+        .hidden()
+        .accessibilityHidden(true)
+    }
+}
+
+/// The line under a list's play buttons.
+private struct ListPlayLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.platform(.footnote))
+            .foregroundStyle(.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// A list's Play and Shuffle in one action button row: Play the main action, Shuffle secondary.
+/// With no `offer`, both are disabled and do nothing, for a room held while the list reads.
 struct ListPlayButtons: View {
-    let offer: ListPlayAvailability
+    let offer: ListPlayAvailability?
 
     var body: some View {
         ActionButtonRow {
-            Button(action: offer.onPlay) {
-                Label(offer.playLabel, systemImage: offer.playSymbol)
+            Button {
+                offer?.onPlay()
+            } label: {
+                Label(offer?.playLabel ?? ListPlayText.play, systemImage: offer?.playSymbol ?? Transport.symbols.play)
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.filled)
-            .disabled(offer.isPlayDisabled)
-            Button(action: offer.onShuffle) {
+            .disabled(offer?.isPlayDisabled ?? true)
+            Button {
+                offer?.onShuffle()
+            } label: {
                 Label(ListPlayText.shuffle, systemImage: "shuffle")
             }
             .buttonStyle(.tinted)
-            .disabled(offer.isShuffleDisabled)
+            .disabled(offer?.isShuffleDisabled ?? true)
         }
     }
 }

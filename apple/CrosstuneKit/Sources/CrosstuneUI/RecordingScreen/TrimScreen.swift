@@ -179,6 +179,7 @@ struct TrimScreen: View {
 
     /// Plays from `ms` up to the end handle, where playback stops.
     private func play(from ms: Int64) {
+        model.startPractice()
         player.audio.seek(to: model.handleSeconds(ms))
         model.armStop()
         player.audio.play()

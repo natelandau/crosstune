@@ -179,6 +179,7 @@ struct ControlLibraryTests {
         "Lyrics/LyricsReader.swift": (2, "the reader and its editor, drawn per platform"),
         "Plan/MembershipCard.swift": (1, "the card, drawn per platform"),
         "Plan/PeriodTiles.swift": (1, "the Mac's segmented control and price line in place of the tiles"),
+        "Player/FullPlayer.swift": (1, "the full player exists only on iPhone and iPad"),
         "RecordingPage/Location/DropPinView.swift": (1, "the sheet, drawn per platform"),
         "Recordings/RenameLocationSheet.swift": (1, "the sheet's field and save, drawn per platform"),
         "Recordings/RecordingSelectionMode.swift": (1, "the selection's actions: a bar on iOS, a menu on the Mac"),

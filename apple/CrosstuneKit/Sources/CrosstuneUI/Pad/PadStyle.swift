@@ -1,3 +1,4 @@
+import CrosstuneDesign
 import SwiftUI
 
 /// The iPad's layout tokens: the proportions and sizes its screens share.
@@ -15,10 +16,26 @@ public enum PadStyle {
         max(width * contentColumnShare, contentColumnMinWidth)
     }
 
+    /// The Now Playing panel's width beside the page.
+    public static let nowPlayingPanelWidth = PageStyle.nowPlayingPanelWidth
+    /// The narrowest the detail page gets beside the Now Playing panel.
+    public static let nowPlayingDetailMinWidth = PageStyle.nowPlayingDetailMinWidth
+
+    /// Whether the Now Playing panel fits in `room`, the width beside the sidebar: only where the
+    /// detail page, once the panel and the content column take their widths, keeps
+    /// ``nowPlayingDetailMinWidth``. Elsewhere the bar opens the full player.
+    public static func nowPlayingPanelFits(room: CGFloat) -> Bool {
+        let columns = room - nowPlayingPanelWidth
+        return columns - contentColumnWidth(in: columns) >= nowPlayingDetailMinWidth
+    }
+
     /// The bottom bar's height, Record and the player alike.
     public static let bottomBarHeight: CGFloat = 52
-    /// The widest the bottom bar grows once the player joins Record.
-    public static let bottomBarMaxWidth: CGFloat = 560
+    /// The widest the bottom bar grows once the player joins Record: room for Record, previous,
+    /// play, next, shuffle, repeat, the panel button, and Close, with about 400 points left for
+    /// the title and a recording's scrubber. The bar is never wider than the window less its side
+    /// margins, so a narrower window gives it that width.
+    public static let bottomBarMaxWidth: CGFloat = 880
     /// The least room between the bottom bar and the window's sides.
     public static let bottomBarSideMargin: CGFloat = 16
     /// The room on each side of Record's dot and name inside the capsule.

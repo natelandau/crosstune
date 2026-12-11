@@ -5,14 +5,15 @@ import SwiftUI
 
 /// The one tune row, wherever tunes are listed. On iPhone and iPad it is one line: status glyph,
 /// title, and the key at the trailing edge, with a second line only for tunings, capos,
-/// archived, or a note from its screen. At the accessibility text sizes the key moves under the
-/// title so nothing clips. An archived row's title is in secondary text. In a list the row speaks its position but never draws it.
+/// archived, or a note from its screen. A long title or second line wraps rather than truncating. At
+/// the accessibility text sizes the key moves under the title so nothing clips. An archived row's title is in secondary text. In a list the row speaks its position but never draws it.
 /// The Mac shows the same row on one line, as ``MacTuneRow``.
 public struct TuneRow: View {
     private let text: TuneRowText
     private let position: Int?
     private let stacked: Bool
     private let showsStatus: Bool
+    private let isDimmed: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.spacing) private var spacing
@@ -23,23 +24,27 @@ public struct TuneRow: View {
     }
 
     /// `stacked` draws the iPhone and iPad row on every platform, for a snapshot of those screens
-    /// rendered on a Mac. `note` ends the second line, as ``TuneRowText/note`` says.
+    /// rendered on a Mac. `note` ends the second line, as ``TuneRowText/note`` says. `dimmed`
+    /// fades a row that cannot act now, all but its note, which says why and so stays readable.
     init(
         tune: Tune, userTune: UserTune, instruments: Set<String>, position: Int? = nil, stacked: Bool = false,
-        note: String? = nil, showsStatus: Bool = true
+        note: String? = nil, showsStatus: Bool = true, dimmed: Bool = false
     ) {
         text = TuneRowText(tune: tune, userTune: userTune, instruments: instruments, note: note)
         self.position = position
         self.stacked = stacked
         self.showsStatus = showsStatus
+        isDimmed = dimmed
     }
+
+    private var fade: Double { isDimmed ? MediaRow.dimmedOpacity : 1 }
 
     public var body: some View {
         #if os(macOS)
             if stacked {
                 phoneRow
             } else {
-                MacTuneRow(text: text, position: position, showsStatus: showsStatus)
+                MacTuneRow(text: text, position: position, showsStatus: showsStatus, dimmed: isDimmed)
             }
         #else
             phoneRow
@@ -66,13 +71,13 @@ public struct TuneRow: View {
 
     private var titleLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: spacing(8)) {
-            if showsStatus { StatusGlyph(text.status) }
+            if showsStatus { StatusGlyph(text.status).opacity(fade) }
             VStack(alignment: .leading, spacing: spacing.rowLineGap) {
                 Text(text.title)
                     .contentMask()
                     .font(.platform(.body))
                     .foregroundStyle(text.isArchived ? .textSecondary : .textPrimary)
-                    .rowLineLimit()
+                    .opacity(fade)
                 if !dynamicTypeSize.isAccessibilitySize { secondLine }
             }
         }
@@ -80,30 +85,41 @@ public struct TuneRow: View {
 
     @ViewBuilder private var secondLine: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            // Apart, so a long typed tuning never cuts the app's words after it.
-            ForEach(text.tuningLines.enumerated(), id: \.offset) { _, line in
-                detailLine(line.text, by: line.isTyped ? .person : .app)
+            ForEach(text.tuningParts.enumerated(), id: \.offset) { _, part in
+                detailLine(Text(part))
+                    .opacity(fade)
             }
-            detailLine(text.stateLine, by: .app)
+            noteLine(text.stateLine, beforeNote: text.archivedLine)
         } else {
-            detailLine(text.secondLine, by: .person)
+            noteLine(text.secondLine, beforeNote: text.secondLineBeforeNote)
         }
     }
 
-    @ViewBuilder private func detailLine(_ line: String?, by author: RowTextAuthor) -> some View {
-        if let line {
-            Text(line)
-                .font(.platform(.subheadline))
-                .monospacedDigit()
-                .foregroundStyle(.textSecondary)
-                .rowLineLimit(author)
+    /// `line`, which ends in the row's note. A faded row fades `beforeNote` and keeps the note at
+    /// full strength.
+    @ViewBuilder private func noteLine(_ line: String?, beforeNote: String?) -> some View {
+        if isDimmed, let note = text.note {
+            let faded = Text(beforeNote.map { $0 + TuneRowText.separator } ?? "")
+                .foregroundStyle(AnyShapeStyle.textSecondary.opacity(MediaRow.dimmedOpacity))
+            detailLine(Text("\(faded)\(note)"))
+        } else if let line {
+            detailLine(Text(line))
+                .opacity(fade)
         }
+    }
+
+    private func detailLine(_ line: Text) -> some View {
+        line
+            .font(.platform(.subheadline))
+            .monospacedDigit()
+            .foregroundStyle(.textSecondary)
     }
 
     @ViewBuilder private var keyPill: some View {
         if let key = text.key {
             KeyPill(key.key, suffix: key.suffix, size: .compact)
                 .fixedSize()
+                .opacity(fade)
         }
     }
 }

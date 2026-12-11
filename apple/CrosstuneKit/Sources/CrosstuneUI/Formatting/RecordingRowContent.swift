@@ -26,8 +26,6 @@ public struct RecordingRowContent: Hashable, Sendable {
     public let titleIsDate: Bool
     /// The second line's parts joined with middle dots.
     public let meta: String
-    /// Whether the second line wraps rather than holding to one line, for a status too long to cut.
-    public let metaWraps: Bool
     /// What the action slot is doing or would do, spoken before the title: "Play", "Downloading".
     public let actionLabel: String?
     /// What a press on the action slot does, or nil when the slot is inert.
@@ -83,7 +81,6 @@ public struct RecordingRowContent: Hashable, Sendable {
             locale: locale, timeZone: timeZone
         )
         meta = metaParts.joined(separator: " · ")
-        metaWraps = metaParts.contains(RecordingText.waitsForRoom)
         let blockedPlay = playBlocked && Self.blocksPlay(control)
         notice = blockedPlay ? MediaText.stopRecordingToPlay : nil
         retry = RecordingText.retry(recording, file: file)
@@ -107,7 +104,7 @@ public struct RecordingRowContent: Hashable, Sendable {
         let shown: Tap?
         switch control {
         case .play: (glyph, shownActionLabel, shown) = (.play, MediaText.play, .play)
-        case .close: (glyph, shownActionLabel, shown) = (.stop, MediaText.closePlayer, .close)
+        case .close: (glyph, shownActionLabel, shown) = (.stop, PlayerBar.close, .close)
         case .download: (glyph, shownActionLabel, shown) = (.download, Self.download, .download)
         case .downloading: (glyph, shownActionLabel, shown) = (.downloading, RecordingText.downloading, nil)
         case .none:

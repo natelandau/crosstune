@@ -177,6 +177,20 @@ private let noLoopWrites = LoopWriter(
         #expect(page.rows == nil)
     }
 
+    @MainActor @Test func waitsForASyncBeforeLeavingAMissingRecording() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let sync = HeldSync()
+        var left = 0
+        let page = RecordingPageModel(
+            recordingID: "b", parent: RecordingPageParent(showsClose: false) { left += 1 }, analytics: .noop)
+        page.follow(store, syncSinceOpen: sync.tracker())
+        try await eventually { sync.started == 1 }
+        #expect(left == 0)
+        sync.finish(clean: true)
+        try await eventually { left == 1 }
+    }
+
     private func editingPage(_ id: String) -> RecordingPageModel {
         RecordingPageModel(recordingID: id, parent: RecordingPageParent(showsClose: false) {}, analytics: .noop)
     }
@@ -348,7 +362,7 @@ private let noLoopWrites = LoopWriter(
 
     @Test func aTabSwitchOrAFoldKeepsThePracticeVisit() async throws {
         let fixture = ActivityFixture()
-        fixture.player.play(.recording(loggedRecording(), tuneTitle: nil))
+        fixture.player.play(.recording(loggedRecording(), tuneTitle: nil), page: UUID())
         try await eventually { fixture.player.recordingAudio == .loaded }
         let practice = PracticeModel(
             player: fixture.player, recording: loggedRecording(), file: nil, writer: noLoopWrites, announce: { _ in })
@@ -505,12 +519,6 @@ private let noLoopWrites = LoopWriter(
         #expect(PadBottomBar.showsPlayer(player, nil, in: window) == false)
     }
 
-    @Test func detailsCarryListControlsOnlyWhileThePageRecordingIsLoaded() async throws {
-        #expect(RecordingPageArrangement.showsListControls(isCurrent: false) == false)
-        let (page, _) = try await playOnPage("b")
-        #expect(RecordingPageArrangement.showsListControls(isCurrent: practice("b", on: page).isCurrent))
-    }
-
     @Test func leavingThePageStopsThePlaybackStartedOnIt() async throws {
         let (page, _) = try await playOnPage("b")
         await pageLeft(page)
@@ -539,14 +547,12 @@ private let noLoopWrites = LoopWriter(
         #expect(PlayerBar.isShown(player, nil, in: window))
     }
 
-    @Test func aPauseAndResumeOnThePageLeavesPlaybackFromElsewhereItsOwn() async throws {
+    @Test func aPauseOnThePageLeavesPlaybackFromElsewhereItsOwn() async throws {
         try await playA()
         let page = shownPage("a")
         let model = practice("a", on: page)
         model.togglePlay()
         try await eventually { !audio.isPlaying }
-        model.togglePlay()
-        try await eventually { audio.isPlaying }
 
         await pageLeft(page)
         #expect(player.item?.id == "a")
@@ -685,7 +691,7 @@ private let noLoopWrites = LoopWriter(
     @Test(arguments: PushOrder.allCases)
     func aPushToTheEditorKeepsOneVisit(_ order: PushOrder) async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         let (page, practice) = visitPage(fixture)
         #expect(fixture.player.activity.screenRecordingID == "r1")
         fixture.clock.advance(5_000)
@@ -705,7 +711,7 @@ private let noLoopWrites = LoopWriter(
     /// no visit.
     @Test func theVisitClosesWhileTheEditorIsAwayAndOpensAgainOnItsReturn() async throws {
         let fixture = ActivityFixture()
-        try await fixture.playRecording()
+        try await fixture.playRecording(onPage: true)
         let (page, practice) = visitPage(fixture)
         page.shown(.editor, on: fixture.player, window: window, practice: practice)
         page.hidden(.page)

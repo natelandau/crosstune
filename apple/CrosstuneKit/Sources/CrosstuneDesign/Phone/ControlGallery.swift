@@ -328,6 +328,8 @@
         @State private var inlinePlaying = false
         @State private var speedOpen = false
         @State private var repeatingMark: String? = "b"
+        @State private var shuffled = true
+        @State private var scrubbed = 0.3
 
         var body: some View {
             GallerySection(heading: "Audio") {
@@ -421,6 +423,29 @@
                         onPlayPause: {}, onBack: {}, onForward: {}
                     )
                     .frame(maxWidth: .infinity)
+                }
+                GalleryItem(heading: "Shuffle and repeat: TransportToggle") {
+                    HStack {
+                        TransportToggle("Shuffle", symbol: Transport.symbols.shuffle, isOn: shuffled) {
+                            shuffled.toggle()
+                        }
+                        TransportToggle("Repeat Off", symbol: Transport.symbols.repeatList, isOn: false) {}
+                    }
+                }
+                GalleryItem(heading: "Waveform scrubber, waveform not yet on hand: WaveformScrubber") {
+                    WaveformScrubber(
+                        peaks: nil, isPlaying: false, position: { .seconds(scrubbed * 190) },
+                        spokenPosition: { .seconds((scrubbed * 190).rounded(.down)) }, duration: .seconds(190),
+                        played: Palette.accent, unplayed: Palette.textTertiary, name: "Waveform",
+                        onSeek: { scrubbed = $0 }, onStep: { scrubbed += $0 ? 0.05 : -0.05 }
+                    )
+                    .frame(height: 120)
+                }
+                GalleryItem(heading: "Times under a scrubber: PlaybackTimes") {
+                    PlaybackTimes(elapsed: scrubbed * 190, duration: 190)
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.textSecondary)
                 }
                 GalleryItem(heading: "Waveform, scrubber") {
                     waveform(.scrubber, levels: Self.waveformLevels).frame(height: 120)

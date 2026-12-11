@@ -1,3 +1,4 @@
+import CrosstuneAudio
 import CrosstuneStore
 import CrosstuneTestSupport
 import Foundation
@@ -5,8 +6,20 @@ import Testing
 
 @testable import CrosstuneUI
 
+/// Remote commands that go nowhere, for a queue whose start is all a test reads.
+@MainActor
+private final class NoTrackCommands: TrackCommands {
+    func enable(
+        nextAvailable: Bool, previousAvailable: Bool, next: @escaping @MainActor () -> Void,
+        previous: @escaping @MainActor () -> Void
+    ) {}
+    func setAvailable(next: Bool, previous: Bool) {}
+    func disable() {}
+}
+
 @MainActor struct TuneActionButtonsTests {
     private let tune = Tune(createdAt: noon, title: "Test")
+    private let suite = TemporaryDefaults("TuneActionButtonsTests")
 
     private var userTune: UserTune { UserTune(createdAt: noon, tuneID: tune.id, status: "learning") }
 
@@ -130,6 +143,28 @@ import Testing
         let layout = buttons(detail(recordings: [recording(state: "uploaded")], links: [video()], userTune: pinned))
         #expect(primaryItemID(layout) == "l1")
         #expect(buttons(detail(recordings: [recording(state: "failed")])) == .buttons([]))
+    }
+
+    @Test func pressingPlayStartsTheTuneQueueAtTheSourcePlayPicks() throws {
+        // The pin is second in page order, so the queue starts there and has one before it.
+        let pinned = UserTune(createdAt: noon, tuneID: tune.id, status: "learning", playRecordingID: "r2")
+        let page = detail(
+            recordings: [recording("r1", held: true), recording("r2", held: true)], links: [video()],
+            userTune: pinned)
+        guard case .buttons(let actions) = buttons(page), case .play(let primary)? = actions.first,
+            case .play(let item) = TuneActionButtons.press(primary.action, links: page.links, holds: { _, _ in false })
+        else {
+            Issue.record("expected Play to play an item")
+            return
+        }
+        let queue = PlaybackQueue(
+            player: PlayerModel(audio: FakeAudio(), appleMusic: nil), commands: NoTrackCommands(),
+            defaults: suite.defaults)
+        queue.playTunePage(page, from: item)
+        #expect(queue.source == .tune(id: tune.id))
+        #expect(queue.currentKey == "recording:r2")
+        #expect(queue.position == 2)
+        #expect(queue.count == 3)
     }
 
     @Test func passesOverARecordingOnlyOnTheServerWhileOffline() {

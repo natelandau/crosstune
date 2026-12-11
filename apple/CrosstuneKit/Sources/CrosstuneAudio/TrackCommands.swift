@@ -4,8 +4,13 @@ import MediaPlayer
 /// buttons, CarPlay, and the Mac's media keys.
 @MainActor
 public protocol TrackCommands: AnyObject {
-    /// Offers next and previous, replacing any handlers given before.
-    func enable(next: @escaping @MainActor () -> Void, previous: @escaping @MainActor () -> Void)
+    /// Registers next and previous, replacing any handlers given before, and offers each one
+    /// only where it is available, so neither shows as available for a moment it is not.
+    func enable(
+        nextAvailable: Bool, previousAvailable: Bool, next: @escaping @MainActor () -> Void,
+        previous: @escaping @MainActor () -> Void)
+    /// Offers or withholds each command, keeping its handler, as the queue's place changes.
+    func setAvailable(next: Bool, previous: Bool)
     /// Stops offering them and drops the handlers.
     func disable()
 }
@@ -22,11 +27,21 @@ public final class RemoteTrackCommands: TrackCommands {
         disable()
     }
 
-    public func enable(next: @escaping @MainActor () -> Void, previous: @escaping @MainActor () -> Void) {
+    public func enable(
+        nextAvailable: Bool, previousAvailable: Bool, next: @escaping @MainActor () -> Void,
+        previous: @escaping @MainActor () -> Void
+    ) {
         disable()
         let center = MPRemoteCommandCenter.shared()
-        register(center.nextTrackCommand, next)
-        register(center.previousTrackCommand, previous)
+        register(center.nextTrackCommand, available: nextAvailable, next)
+        register(center.previousTrackCommand, available: previousAvailable, previous)
+    }
+
+    public func setAvailable(next: Bool, previous: Bool) {
+        guard !registrations.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.isEnabled = next
+        center.previousTrackCommand.isEnabled = previous
     }
 
     public func disable() {
@@ -37,8 +52,10 @@ public final class RemoteTrackCommands: TrackCommands {
         registrations = []
     }
 
-    private func register(_ command: MPRemoteCommand, _ handle: @escaping @MainActor () -> Void) {
-        command.isEnabled = true
+    private func register(
+        _ command: MPRemoteCommand, available: Bool, _ handle: @escaping @MainActor () -> Void
+    ) {
+        command.isEnabled = available
         // The system calls the handler on the main thread.
         let target = command.addTarget { _ in
             MainActor.assumeIsolated {

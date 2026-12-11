@@ -167,7 +167,8 @@ import Testing
             sent.data == [
                 "created_at": .string(noon.iso), "context": .string("row"), "started_at": .string(noon.iso),
                 "listened_ms": .integer(12_000), "recording_id": .string("r1"), "link_id": .null,
-                "list_id": .null, "tune_id": .null,
+                "list_id": .null, "tune_id": .null, "timed": .bool(true), "skipped": .bool(false),
+                "repeated": .bool(false), "opened_externally": .bool(false), "service": .null,
             ])
         let stored = try await store.read { db in try PlayEvent.fetchOne(db, key: "p1") }
         #expect(stored?.serverSeq == 1)

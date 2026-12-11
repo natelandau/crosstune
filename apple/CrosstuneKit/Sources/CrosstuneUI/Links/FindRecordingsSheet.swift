@@ -281,11 +281,9 @@ private struct FindRecordingsForm: View {
                     }
                     Spacer(minLength: 0)
                     if embed != nil {
-                        Button(FindRecordingsSheet.play, systemImage: Transport.symbols.play) { model.play(result) }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.icon)
+                        Button(FindRecordingsSheet.play) { model.play(result) }
+                            .buttonStyle(.tinted)
                             .controlSize(.small)
-                            .help(FindRecordingsSheet.play)
                             .accessibilityLabel("\(FindRecordingsSheet.play) \(result.title)")
                             .accessibilityAddTraits(expanded ? .isSelected : [])
                             // A player sounding now would be recorded along with the instrument.
@@ -308,7 +306,7 @@ private struct FindRecordingsForm: View {
                 .padding(.horizontal, MacRowStyle.labelInset)
                 .frame(minHeight: MacControl.rowMinHeight)
                 if expanded, let embed {
-                    embedView(embed)
+                    SizedEmbedView(stage: stage, embed: embed, cornerRadius: 12)
                         .padding(.horizontal, MacRowStyle.labelInset)
                 }
             }
@@ -323,19 +321,6 @@ private struct FindRecordingsForm: View {
     private func openMusicServices() {
         if settings == nil, let store { settings = SettingsModel(store: store, engine: engine, analytics: analytics) }
         showsMusicServices = true
-    }
-
-    @ViewBuilder private func embedView(_ embed: Embed) -> some View {
-        Group {
-            if embed.height == .video {
-                EmbedView(stage: stage, embed: embed)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-            } else {
-                EmbedView(stage: stage, embed: embed)
-                    .frame(height: CGFloat(embed.points))
-            }
-        }
-        .clipShape(.rect(cornerRadius: 12))
     }
 
     #if os(iOS)
@@ -427,38 +412,34 @@ private struct FindRecordingsForm: View {
             let expanded = embed != nil && model.playing == result.url
             let linked = model.linkedURLs.contains(result.url)
             return VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(result.title)
-                            .contentMask()
-                            .font(.platform(.headline))
-                        if let subtitle = result.subtitle {
-                            Text(subtitle)
-                                .font(.platform(.subheadline))
-                                .foregroundStyle(.textSecondary)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    if embed != nil {
-                        Button(FindRecordingsSheet.play) { model.play(result) }
-                            .accessibilityLabel("\(FindRecordingsSheet.play) \(result.title)")
-                            .accessibilityAddTraits(expanded ? .isSelected : [])
-                            // A player sounding now would be recorded along with the instrument.
-                            .disabled(recorders?.isCapturing ?? false)
-                    }
-                    Button(linked ? FindRecordingsSheet.linked : FindRecordingsSheet.link) {
-                        Task { await model.link(result) }
-                    }
-                    .accessibilityLabel(
-                        "\(linked ? FindRecordingsSheet.linked : FindRecordingsSheet.link) \(result.title)"
-                    )
-                    .disabled(linked)
+                SearchResultHeading(result: result) {
+                    resultButtons(result, hasEmbed: embed != nil, expanded: expanded, linked: linked)
                 }
-                .buttonStyle(.rowLine)
                 if expanded, let embed {
-                    embedView(embed)
+                    SizedEmbedView(stage: stage, embed: embed, cornerRadius: 12)
                 }
             }
+        }
+
+        @ViewBuilder private func resultButtons(
+            _ result: SearchResult, hasEmbed: Bool, expanded: Bool, linked: Bool
+        ) -> some View {
+            if hasEmbed {
+                Button(FindRecordingsSheet.play) { model.play(result) }
+                    .buttonStyle(.tinted)
+                    .controlSize(.small)
+                    .accessibilityLabel("\(FindRecordingsSheet.play) \(result.title)")
+                    .accessibilityAddTraits(expanded ? .isSelected : [])
+                    // A player sounding now would be recorded along with the instrument.
+                    .disabled(recorders?.isCapturing ?? false)
+            }
+            Button(linked ? FindRecordingsSheet.linked : FindRecordingsSheet.link) {
+                Task { await model.link(result) }
+            }
+            .buttonStyle(.tinted)
+            .controlSize(.small)
+            .accessibilityLabel("\(linked ? FindRecordingsSheet.linked : FindRecordingsSheet.link) \(result.title)")
+            .disabled(linked)
         }
 
         /// A service on the list: one the app searches opens its results, and any other opens its
@@ -504,3 +485,87 @@ private struct FindRecordingsForm: View {
         }
     }
 }
+
+#if os(iOS)
+    /// A search result's title and subtitle with its `buttons` beside them, or under them when
+    /// beside them the title would be narrower than a readable width or its widest word.
+    private struct SearchResultHeading<Buttons: View>: View {
+        let result: SearchResult
+        let buttons: Buttons
+        /// The title's and subtitle's words, each once, split when the heading is made rather than
+        /// on every redraw.
+        private let titleWords: [String]
+        private let subtitleWords: [String]
+
+        /// The width of the widest word in the title or subtitle, as last measured.
+        @State private var widestWord: CGFloat = 0
+        /// The narrowest the title and subtitle get beside the buttons, so they never wrap a word
+        /// or two to a line. Scales with the title's text size.
+        @ScaledMetric(relativeTo: .headline) private var readableWidth = PageStyle.textBesideControlsMinWidth
+        @Environment(\.spacing) private var spacing
+
+        init(result: SearchResult, @ViewBuilder buttons: () -> Buttons) {
+            self.result = result
+            self.buttons = buttons()
+            titleWords = Self.words(in: result.title)
+            subtitleWords = Self.words(in: result.subtitle ?? "")
+        }
+
+        var body: some View {
+            // The title reports its least width as its ideal, so the fit check counts only what
+            // it needs.
+            let titleMinWidth = max(widestWord, readableWidth)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: spacing(12)) {
+                    lines
+                        .frame(
+                            minWidth: titleMinWidth, idealWidth: titleMinWidth, maxWidth: .infinity,
+                            alignment: .leading)
+                    buttons
+                }
+                VStack(alignment: .leading, spacing: spacing.stackGap) {
+                    lines
+                    HStack(spacing: spacing(12)) { buttons }
+                }
+            }
+            .background(alignment: .topLeading) { words }
+        }
+
+        private var lines: some View {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.title)
+                    .contentMask()
+                    .font(.platform(.headline))
+                if let subtitle = result.subtitle {
+                    Text(subtitle)
+                        .font(.platform(.subheadline))
+                        .foregroundStyle(.textSecondary)
+                }
+            }
+        }
+
+        /// Every word of the title and subtitle at its own width, hidden, to measure the widest.
+        private var words: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(titleWords, id: \.self) { word in
+                    Text(word).font(.platform(.headline))
+                }
+                ForEach(subtitleWords, id: \.self) { word in
+                    Text(word).font(.platform(.subheadline))
+                }
+            }
+            .fixedSize()
+            .hidden()
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                widestWord = $0
+            }
+        }
+
+        private static func words(in text: String) -> [String] {
+            Set(text.split(whereSeparator: \.isWhitespace).map(String.init)).sorted()
+        }
+    }
+#endif

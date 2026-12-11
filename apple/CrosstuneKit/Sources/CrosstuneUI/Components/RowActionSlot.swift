@@ -134,7 +134,7 @@ struct RowSlotButton<Label: View>: View {
 /// under Reduce Motion, or play once paused. Always `accent`.
 struct RowNowPlayingGlyph: View {
     let isPlaying: Bool
-    /// True while a recording holds the control back, which dims it as a glyph that cannot act.
+    /// True while the control cannot act, such as during a recording, which dims the glyph.
     var isBlocked = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -149,28 +149,31 @@ struct RowNowPlayingGlyph: View {
 
 /// The playing list's control in a row's slot: pauses or resumes the player, and waits until
 /// the list's tune has loaded. Disabled while recording, as the list's Play is. `pauseLabel`
-/// names it while it sounds, `playLabel` once paused.
+/// names it while it sounds, `playLabel` once paused. Held in place as Pause, disabled, for a
+/// link in its embed, as the list's Play is; see ``ListPlayAvailability/Playing/isHeld``.
 struct RowNowPlayingButton: View {
     let pauseLabel: String
     let playLabel: String
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
-    @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
 
     var body: some View {
         // Until the tune loads, the transport still plays the tune being left.
-        let settled = listPlayback?.isSettled ?? false
-        let isPlaying = settled && player?.transport?.isPlaying == true
-        let label = isPlaying ? pauseLabel : playLabel
-        let recording = recorders?.isCapturing == true
+        let settled = playbackQueue?.isSettled ?? false
+        let playing = ListPlayAvailability.Playing(
+            isPlaying: settled && player?.transport?.isPlaying == true, isSettled: settled,
+            playsInBar: player?.playsInBar ?? true)
+        let label = playing.showsPause ? pauseLabel : playLabel
+        let blocked = recorders?.isCapturing == true || playing.isHeld
         RowSlotButton {
             guard settled, let transport = player?.transport else { return }
             if transport.isPlaying { transport.pause() } else { transport.play() }
         } label: {
-            RowNowPlayingGlyph(isPlaying: isPlaying, isBlocked: recording)
+            RowNowPlayingGlyph(isPlaying: playing.showsPause, isBlocked: blocked)
         }
-        .disabled(!settled || recording)
+        .disabled(!settled || blocked)
         .accessibilityLabel(label)
         #if os(macOS)
             .help(label)

@@ -1,3 +1,4 @@
+import CrosstuneAnalytics
 import CrosstuneAudio
 import CrosstuneCommands
 import CrosstuneDesign
@@ -24,6 +25,14 @@ private func loop(_ id: String, _ startMs: Int64, _ endMs: Int64, label: String?
     RecordingLoop(
         id: id, createdAt: noon, updatedAt: noon, recordingID: "r1", label: label, startMs: startMs, endMs: endMs,
         color: 0)
+}
+
+/// A queue that drives the player and does nothing.
+@MainActor
+private final class IdleQueue: PlayerQueue {
+    func playerTrackEnded(_ end: TrackEnd) {}
+    func playerCouldNotPlay(wasPaused: Bool) {}
+    func playerLeftQueue(_ reason: QueueEnd) {}
 }
 
 /// A clock a test moves by hand.
@@ -122,7 +131,7 @@ private final class FakeLoops {
         player.audioSource = { _ in
             RecordingAudioFile(url: audioURL, file: RecordingFile(id: "r1", localState: .downloaded))
         }
-        player.play(.recording(row, tuneTitle: nil))
+        player.play(.recording(row, tuneTitle: nil), page: UUID())
         try await eventually(sourceLocation: sourceLocation) { player.recordingAudio == .loaded }
     }
 
@@ -415,6 +424,19 @@ private final class FakeLoops {
         model.toggleRepeat(loopID: "b")
         #expect(model.selectedID == "b")
         #expect(audio.loop == window(20_000, 25_000))
+    }
+
+    @Test func theRepeatingLineIsHiddenWhileAListPlaysTheRecording() async throws {
+        try await load()
+        let model = practice()
+        let queue = IdleQueue()
+        store.put([loop("a", 5000, 15_000, label: "B part")])
+        model.toggleRepeat(loopID: "a")
+        #expect(model.repeatingLineLoop?.id == "a")
+        player.queue = queue
+        #expect(model.repeatingLineLoop == nil)
+        player.queue = nil
+        #expect(model.repeatingLineLoop?.id == "a")
     }
 
     @Test func tappingTheRepeatingMarkStopsIt() async throws {

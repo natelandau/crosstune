@@ -26,11 +26,14 @@ public enum RecordingPlayerText {
 }
 
 /// Play or pause for the loaded recording or the Apple Music link MusicKit plays, or what shows
-/// instead while a recording's audio is fetched or missing. With `onNext`, next track sits
-/// beside it.
+/// instead while a recording's audio is fetched or missing. With `onPrevious` and `onNext`,
+/// previous and next track sit either side of it.
 struct RecordingPlayButton: View {
     let player: PlayerModel
+    var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
+    var canGoPrevious = true
+    var canGoNext = true
 
     @Environment(AccountSession.self) private var session: AccountSession?
 
@@ -38,7 +41,8 @@ struct RecordingPlayButton: View {
         let transport = player.transport
         Transport(
             isPlaying: transport?.isPlaying ?? false, size: .inline, sides: .hidden,
-            onPlayPause: transport.map { transport in { transport.toggle() } }, onNext: onNext
+            onPlayPause: transport.map { transport in { transport.toggle() } }, onPrevious: onPrevious,
+            onNext: onNext, canGoPrevious: canGoPrevious, canGoNext: canGoNext
         )
         .playPlaceholder { placeholder }
     }

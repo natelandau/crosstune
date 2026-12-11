@@ -240,8 +240,8 @@ package struct ChipLabel: View {
                     // The Mac chip's height is fixed, so its own one-line limit must reach the name.
                     Text(text).contentMask()
                 #else
-                    // Past a row's limit the capsule's round ends would leave letters outside the fill.
-                    Text(text).contentMask().rowLineLimit(.person)
+                    // Past the chip's limit the capsule's round ends would leave letters outside the fill.
+                    Text(text).contentMask().chipLineLimit(.person)
                 #endif
             }
         } else {

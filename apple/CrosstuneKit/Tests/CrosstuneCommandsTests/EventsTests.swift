@@ -30,6 +30,7 @@ import Testing
                 "created_at": .string(noon.iso), "recording_id": .string("r1"), "tune_id": .null,
                 "started_at": .string(later(-60_000).iso), "duration_ms": .integer(60_000),
                 "speed_percent": .integer(80), "pitch_cents": .integer(0), "loop_ids": .array([.string("loop-1")]),
+                "isolate": .null,
             ])
     }
 

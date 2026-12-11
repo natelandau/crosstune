@@ -98,7 +98,7 @@ public struct FlowLayout: Layout {
         Text("Old-time")
         Text("4/4")
         Text("Violin: Cross A (AEAE)")
-        Text("5-String Banjo: Sawmill (gDGCD), capo 2")
+        Text("5\u{2011}String Banjo: Sawmill (gDGCD), capo 2")
     }
     .padding()
     .frame(width: 320)

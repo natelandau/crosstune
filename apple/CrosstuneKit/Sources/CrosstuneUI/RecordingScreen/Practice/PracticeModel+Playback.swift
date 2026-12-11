@@ -3,33 +3,57 @@ import CrosstuneStore
 import CrosstuneVocabulary
 import Foundation
 
-/// Play, skip, speed, pitch, and isolate: the player's while it holds the recording, and the
-/// model's own, written to the row, while it holds another.
+/// Play, skip, speed, pitch, and isolate: the player's while it plays the recording with its
+/// saved settings, and the model's own, written to the row, otherwise. Play, or a change to a
+/// setting, while the player holds the recording as recorded takes its playback over first; see
+/// ``startPractice(starts:)``.
 extension PracticeModel {
-    var speedPercent: Int { isCurrent ? player.speedPercent : ownValue(.speed) }
-    var pitchCents: Int { isCurrent ? player.pitchCents : ownValue(.pitch) }
-    var isolate: IsolateSetting { isCurrent ? player.isolate : ownValue(.isolate) }
+    var speedPercent: Int { isPracticing ? player.speedPercent : ownValue(.speed) }
+    var pitchCents: Int { isPracticing ? player.pitchCents : ownValue(.pitch) }
+    var isolate: IsolateSetting { isPracticing ? player.isolate : ownValue(.isolate) }
     /// Whether the recording's audio is mono, nil while unknown.
     var isMono: Bool? { isCurrent ? player.isMono : recording.isMono }
     /// The isolate setting as it sounds, which an unknown mono flag reads as stereo.
     var effectiveIsolate: IsolateSetting { isolate.effective(isMono: isMono == true) }
 
     func setSpeed(_ percent: Int) {
-        if isCurrent { player.setSpeed(percent) } else { changeOwn(.speed, to: percent) }
+        guard isCurrent else { return changeOwn(.speed, to: percent) }
+        startPractice()
+        player.setSpeed(percent)
     }
 
     func setPitch(_ cents: Int) {
-        if isCurrent { player.setPitch(cents) } else { changeOwn(.pitch, to: cents) }
+        guard isCurrent else { return changeOwn(.pitch, to: cents) }
+        startPractice()
+        player.setPitch(cents)
     }
 
     func setIsolate(_ setting: IsolateSetting) {
-        if isCurrent { player.setIsolate(setting) } else { changeOwn(.isolate, to: setting) }
+        guard isCurrent else { return changeOwn(.isolate, to: setting) }
+        startPractice()
+        player.setIsolate(setting)
     }
 
-    /// The settings the recording plays with: the player's while it holds the recording, or the
-    /// ones it let the recording go with, else the row's with the changes made here.
+    /// Whether the player plays the recording with its saved settings, as after a play here.
+    var isPracticing: Bool { isCurrent && player.settingsMode == .saved }
+
+    /// Whether a running queue plays this recording now, so the queue leads its playback.
+    var listPlaysRecording: Bool { isCurrent && player.queue != nil }
+
+    /// Takes over the recording the player plays as recorded, as a list or a row plays it, before
+    /// Play or a change to how it plays: the queue ends, and the recording plays on in place with
+    /// its saved settings, starting when `starts`. Does nothing otherwise.
+    func startPractice(starts: Bool = false) {
+        guard isCurrent, !isPracticing, let page else { return }
+        player.startPractice(recording.id, onPage: page, starts: starts)
+    }
+
+    /// The settings the recording plays with: the player's while it plays them, or the ones it
+    /// let the recording go with, else the row's with the changes made here.
     var playedSettings: PlayedSettings? {
-        if isCurrent || ownEdits == PlaybackSettings(), let played = player.playedSettings(of: recording.id) {
+        if isPracticing || !isCurrent && ownEdits == PlaybackSettings(),
+            let played = player.playedSettings(of: recording.id)
+        {
             return played
         }
         return PlayedSettings(speedPercent: speedPercent, pitchCents: pitchCents, isolate: isolate)
@@ -39,7 +63,11 @@ extension PracticeModel {
     /// selected here, and plays at the speed, pitch, and isolate set here.
     func togglePlay() {
         guard !isCurrent else {
-            player.audio.toggle()
+            if isPracticing || player.audio.isPlaying {
+                player.audio.toggle()
+            } else {
+                startPractice(starts: true)
+            }
             return
         }
         var row = recording

@@ -9,7 +9,7 @@ import SwiftUI
 struct RootView: View {
     let session: AccountSession
     let player: PlayerModel
-    let listPlayback: ListPlayback
+    let playbackQueue: PlaybackQueue
     let stage: EmbedStage
     let recorders: RecorderHost
     let tuner: TunerModel
@@ -61,7 +61,7 @@ struct RootView: View {
             }
         }
         .environment(session)
-        .environment(listPlayback)
+        .environment(playbackQueue)
         .onChange(of: session.clerkUserID, initial: true) {
             session.clerkUserChanged()
         }
@@ -76,7 +76,7 @@ struct RootView: View {
         .onChange(of: session.store?.userID) { old, _ in
             // Only a store being left has anything to drop; the first one opening has nothing.
             if old != nil {
-                listPlayback.end()
+                playbackQueue.end(.closed)
                 player.leaveStore()
             }
             undoManager?.removeAllActions()

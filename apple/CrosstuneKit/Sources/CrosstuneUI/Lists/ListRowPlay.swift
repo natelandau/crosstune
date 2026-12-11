@@ -19,7 +19,7 @@ public enum ListRowText {
     /// The play button's name: "Play Soldier's Joy", or "Close player for Soldier's Joy" once
     /// its item is loaded.
     public static func playLabel(tuneTitle: String, loaded: Bool) -> String {
-        loaded ? "\(MediaText.closePlayer) for \(tuneTitle)" : "\(MediaText.play) \(tuneTitle)"
+        loaded ? "\(PlayerBar.close) for \(tuneTitle)" : "\(MediaText.play) \(tuneTitle)"
     }
 
     /// The play button's name on the tune a playing list is on: "Pause Soldier's Joy" while it
@@ -65,12 +65,12 @@ public enum ListRowPlay {
     public static func action(
         for entry: ListEntry, playFirst: String, loaded: (String) -> Bool = { _ in false },
         downloading: (String) -> Bool = { _ in false }, playing: PlayingRecordings = .unknown,
-        online: Bool = true
+        online: Bool = true, playsFullSongs: Bool = false
     ) -> Action? {
         action(
             tuneTitle: entry.tune.title, userTune: entry.userTune, recordings: entry.recordings, files: entry.files,
             links: entry.links, playFirst: playFirst, loaded: loaded, downloading: downloading,
-            playing: playing, online: online)
+            playing: playing, online: online, playsFullSongs: playsFullSongs)
     }
 
     /// The same for a tune's parts given loose, which the tune page has in hand rather than a list entry.
@@ -78,18 +78,19 @@ public enum ListRowPlay {
         tuneTitle: String, userTune: UserTune, recordings: [Recording], files: [String: RecordingFile],
         links: [RecordingLink], playFirst: String, loaded: (String) -> Bool = { _ in false },
         downloading: (String) -> Bool = { _ in false }, playing: PlayingRecordings = .unknown,
-        online: Bool = true
+        online: Bool = true, playsFullSongs: Bool = false
     ) -> Action? {
         let usable = playable(recordings: recordings, files: files, links: links, online: online, loaded: loaded)
+        let fullSongs = fullSongLinks(links, playsFullSongs: playsFullSongs, online: online)
         // A tune with nothing playable falls back to all it has, so its row keeps an inert slot
         // rather than reading as a tune with nothing.
         guard
             let source = rowSource(
-                userTune: userTune, recordings: usable.recordings, links: usable.links, playFirst: playFirst,
-                playing: playing)
+                userTune: userTune, recordings: usable.recordings, links: usable.links, fullSongs: fullSongs,
+                playFirst: playFirst, playing: playing)
                 ?? rowSource(
-                    userTune: userTune, recordings: recordings, links: links, playFirst: playFirst,
-                    playing: playing)
+                    userTune: userTune, recordings: recordings, links: links, fullSongs: fullSongs,
+                    playFirst: playFirst, playing: playing)
         else {
             // Inert rather than nil, which would read as a tune with nothing at all.
             return hasLiveRecording(userTune: userTune, recordings: recordings) ? .inert : nil
@@ -143,6 +144,21 @@ public enum ListRowPlay {
         listPlaying ? .jump : .single
     }
 
+    /// Plays a row's `item` of list `listID` by itself, in place of any playlist and whatever
+    /// else `player` holds, or closes it when it is the item `loaded`.
+    @MainActor static func playAlone(
+        _ item: PlayerItem, loaded: Bool, listID: String, player: PlayerModel?, playbackQueue: PlaybackQueue?
+    ) {
+        if loaded {
+            player?.close()
+            return
+        }
+        if playbackQueue?.isActive == true {
+            player?.close(endingQueue: .replaced)
+        }
+        player?.play(item, origin: .list(id: listID), source: .list)
+    }
+
     /// Whether the row is the tune its list is playing now. That row shows the now-playing
     /// button whatever its own play action is, since the playlist chooses its source separately.
     static func isNowPlaying(listID: String, playingListID: String?, currentTuneID: String?, tuneID: String) -> Bool {
@@ -181,14 +197,14 @@ struct ListRowPlayButton: View {
     let listID: String
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
-    @Environment(ListPlayback.self) private var listPlayback: ListPlayback?
+    @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
     @Environment(\.openURL) private var openURL
     @Environment(\.analytics) private var analytics
 
     private var isNowPlaying: Bool {
         ListRowPlay.isNowPlaying(
-            listID: listID, playingListID: listPlayback?.listID, currentTuneID: listPlayback?.currentTuneID,
+            listID: listID, playingListID: playbackQueue?.listID, currentTuneID: playbackQueue?.currentKey,
             tuneID: entry.tune.id)
     }
 
@@ -229,7 +245,7 @@ struct ListRowPlayButton: View {
         case let action?:
             let loaded = ListRowPlay.isLoaded(action) { player?.holds($0, id: $1) ?? false }
             if let symbol = ListRowPlay.symbol(for: action, loaded: loaded) {
-                let listPlaying = listPlayback?.listID == listID
+                let listPlaying = playbackQueue?.listID == listID
                 let blocked = ListRowPlay.isBlocked(action, capturing: recorders?.isCapturing ?? false)
                 let label = ListRowText.label(for: action, tuneTitle: entry.tune.title, loaded: loaded) ?? ""
                 RowActionSlot {
@@ -256,7 +272,7 @@ struct ListRowPlayButton: View {
             switch ListRowPlay.tap(listPlaying: listPlaying) {
             case .jump:
                 Task {
-                    if let listPlayback, await listPlayback.jump(to: entry.tune.id) { return }
+                    if let playbackQueue, await playbackQueue.jump(to: entry.tune.id) { return }
                     playAlone(item, loaded: false)
                 }
             case .single:
@@ -265,21 +281,14 @@ struct ListRowPlayButton: View {
         case .open(let url, _):
             if let link = entry.links.first(where: { LinkText.outboundURL($0.url) == url }) {
                 analytics.linkOpened(link)
+                player?.linkOpenedOutside(link, origin: .list(id: listID))
             }
             openURL(url)
         case .downloading, .inert: break
         }
     }
 
-    /// Plays the row's source by itself, in place of any playlist and whatever else is loaded.
     private func playAlone(_ item: PlayerItem, loaded: Bool) {
-        if loaded {
-            player?.close()
-            return
-        }
-        if listPlayback?.isActive == true {
-            player?.close()
-        }
-        player?.play(item, origin: .list(id: listID), source: .list)
+        ListRowPlay.playAlone(item, loaded: loaded, listID: listID, player: player, playbackQueue: playbackQueue)
     }
 }

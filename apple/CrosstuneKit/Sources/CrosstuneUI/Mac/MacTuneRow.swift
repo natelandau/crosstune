@@ -5,21 +5,27 @@ import CrosstuneDesign
     import SwiftUI
 
     /// The Mac tune row on one line: status glyph, title, tunings, archived, and the row's note,
-    /// then the key pill at the trailing edge, so the keys down a column line up. A list's
-    /// `position` is only spoken.
+    /// then the key pill at the trailing edge, so the keys down a column line up. A title wider
+    /// than the column wraps rather than truncating. A list's `position` is only spoken.
     public struct MacTuneRow: View {
         private let text: TuneRowText
         private let position: Int?
         private let showsStatus: Bool
+        private let isDimmed: Bool
 
         @Environment(\.backgroundProminence) private var prominence
         @Environment(\.macRowSelected) private var rowSelected
 
-        public init(text: TuneRowText, position: Int?, showsStatus: Bool = true) {
+        /// `dimmed` fades a row that cannot act now, all but its note, which says why and so
+        /// stays readable.
+        public init(text: TuneRowText, position: Int?, showsStatus: Bool = true, dimmed: Bool = false) {
             self.text = text
             self.position = position
             self.showsStatus = showsStatus
+            isDimmed = dimmed
         }
+
+        private var fade: Double { isDimmed ? MediaRow.dimmedOpacity : 1 }
 
         /// The tunings' text color: secondary at rest, white on a key window's selection,
         /// and primary on a selection that is not emphasized.
@@ -53,19 +59,20 @@ import CrosstuneDesign
         public var body: some View {
             HStack(spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if showsStatus { StatusGlyph(text.status) }
+                    if showsStatus { StatusGlyph(text.status).opacity(fade) }
                     Text(text.title)
                         .contentMask()
                         .font(MacStyle.body)
                         .foregroundStyle(text.isArchived ? AnyShapeStyle(detailColor) : .textPrimary)
-                        .lineLimit(1)
                         .layoutPriority(1)
+                        .opacity(fade)
                     details
                 }
                 Spacer(minLength: 0)
                 if let key = text.key {
                     KeyPill(key.key, suffix: key.suffix, size: .compact)
                         .fixedSize()
+                        .opacity(fade)
                 }
             }
             .frame(minHeight: MacStyle.rowHeight)
@@ -96,8 +103,9 @@ import CrosstuneDesign
                         Color.clear.frame(width: 0, height: 0)
                     }
                     .monospacedDigit()
+                    .opacity(fade)
                 }
-                if text.isArchived { wholeOrHidden(TuneRowText.archived) }
+                if text.isArchived { wholeOrHidden(TuneRowText.archived).opacity(fade) }
                 if let note = text.note { wholeOrHidden(note) }
             }
             .font(MacStyle.secondary)

@@ -61,6 +61,8 @@ private final class Writes {
     private let writes = Writes()
     private let monos = MonoWrites()
     private let player: PlayerModel
+    /// The recording page every play here starts from, so the saved settings apply.
+    private let page = UUID()
 
     init() {
         player = PlayerModel(audio: audio)
@@ -80,7 +82,7 @@ private final class Writes {
 
     private func load(_ row: Recording = recording(), sourceLocation: SourceLocation = #_sourceLocation) async throws {
         player.audioSource = { _ in audioFile() }
-        player.play(.recording(row, tuneTitle: nil))
+        player.play(.recording(row, tuneTitle: nil), page: page)
         try await eventually(sourceLocation: sourceLocation) { player.recordingAudio == .loaded }
     }
 
@@ -158,7 +160,7 @@ private final class Writes {
         try await load(recording(isolate: leftHalf, isMono: true))
         #expect(player.isolate == leftHalf)
         #expect(player.effectiveIsolate.isDefault)
-        #expect(player.activitySnapshot.isolateDefault)
+        #expect(player.activitySnapshot.isolate == nil)
     }
 
     @Test func reloadingTheSameRecordingReportsWhatPlayedUntilTheAudioIsBack() async throws {
@@ -169,7 +171,7 @@ private final class Writes {
             for await _ in gate.stream { break }
             return audioFile()
         }
-        player.play(.recording(recording(isMono: false), tuneTitle: nil))
+        player.play(.recording(recording(isMono: false), tuneTitle: nil), page: page)
         #expect(player.recordingAudio == .fetching)
         #expect(player.playedSettings(of: "r1")?.isolate == mutedBand)
         gate.continuation.yield()
@@ -244,7 +246,7 @@ private final class Writes {
         try await load(recording(isolate: leftHalf))
         let measurement = try #require(player.measuring["r1"])
         player.audioSource = { id in audioFile(URL(filePath: "/tmp/\(id).m4a")) }
-        player.play(.recording(recording("r2", isMono: false), tuneTitle: nil))
+        player.play(.recording(recording("r2", isMono: false), tuneTitle: nil), page: page)
         try await eventually { player.holds(.recording, id: "r2") && player.recordingAudio == .loaded }
         let before = audio.calls.count
         gate.continuation.yield()
@@ -297,7 +299,7 @@ private final class Writes {
         #expect(audio.calls.contains("setIsolate(custom, mono: false)"))
         player.setIsolate(mutedBand)
         player.audioSource = { id in audioFile(URL(filePath: "/tmp/\(id).m4a")) }
-        player.play(.recording(recording("r2", isMono: true), tuneTitle: nil))
+        player.play(.recording(recording("r2", isMono: true), tuneTitle: nil), page: page)
         try await eventually { player.holds(.recording, id: "r2") && player.recordingAudio == .loaded }
         #expect(audio.calls.suffix(2) == ["setIsolate(default, mono: true)", "play"])
         #expect(player.isolate == .standard)

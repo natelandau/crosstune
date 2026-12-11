@@ -170,42 +170,8 @@ private let noLoopWrites = LoopWriter(
         }
     }
 
-    /// While a list plays the recording, a loop can still repeat from its mark, but the
-    /// Repeating line never shows, and the list's own controls stay.
-    @Test func listPlayingShowsNoRepeatingLine() async throws {
-        let defaults = TemporaryDefaults("ListenLayoutTests")
-        let playback = ListPlayback(player: player, commands: SilentTrackCommands(), defaults: defaults.defaults)
-        playback.resolve = { _, _ in
-            ListPlayback.Turn(title: "Jam", item: .recording(listenRecording(), tuneTitle: nil))
-        }
-        playback.start(listID: "list1", name: "Session", tuneIDs: ["t1"], shuffled: false)
-        try await eventually { player.recordingAudio == .loaded && playback.isSettled }
-        player.loopsChanged(
-            id: "r1",
-            to: [
-                RecordingLoop(
-                    id: "a", createdAt: noon, updatedAt: noon, recordingID: "r1", label: "B part", startMs: 5000,
-                    endMs: 15_000, color: 0)
-            ])
-        let model = practice()
-        #expect(model.isCurrent)
-
-        model.toggleRepeat(loopID: "a")
-        #expect(model.isRepeating)
-        #expect(model.repeatingLineLoop == nil)
-        #expect(PlayerNotices.showsListControls(model, listPlayback: playback))
-        #expect(PlayerNotices.showsListControls(model, listPlayback: nil) == false)
-    }
-
     private func distance(_ x: Double, to mark: LoopMarks.Mark) -> Double {
         if x < mark.markLeft { return mark.markLeft - x }
         return max(0, x - (mark.markLeft + mark.markWidth))
     }
-}
-
-/// Offers no next or previous to the system.
-@MainActor
-private final class SilentTrackCommands: TrackCommands {
-    func enable(next: @escaping @MainActor () -> Void, previous: @escaping @MainActor () -> Void) {}
-    func disable() {}
 }

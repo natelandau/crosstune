@@ -62,6 +62,11 @@
         public static let dockPlayFrame: CGFloat = 28
         /// The dock's inset from the column's edges and around what grows above its bar.
         public static let dockInset: CGFloat = 16
+        /// The Now Playing panel's column: its width as it opens, and how far the person can
+        /// resize it.
+        public static let nowPlayingPanelWidth = PageStyle.nowPlayingPanelWidth
+        public static let nowPlayingPanelMinWidth: CGFloat = 280
+        public static let nowPlayingPanelMaxWidth: CGFloat = 400
         public static let undoBannerHeight: CGFloat = 36
         /// The frame of the feature transport's play glyph.
         public static let transportPlayFrame: CGFloat = 48

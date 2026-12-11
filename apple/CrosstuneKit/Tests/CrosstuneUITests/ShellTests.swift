@@ -250,6 +250,23 @@ struct TabSlotTests {
             }
         }
 
+        /// The Mac panel has room where the window holds it and a detail page of their least widths
+        /// beside the columns that show: sidebar 200, content 300, panel 280, page 320.
+        @Test(
+            arguments: [
+                (1100, false, false, true),
+                (1099, false, false, false),
+                (900, false, false, false),
+                (900, true, false, true),
+                (800, false, true, true),
+                (799, false, true, false),
+                (600, true, true, true),
+            ] as [(CGFloat, Bool, Bool, Bool)])
+        func thePanelHasRoomByTheWindowsWidth(width: CGFloat, sidebarHidden: Bool, twoColumn: Bool, room: Bool) {
+            #expect(
+                SplitShell.panelHasRoom(windowWidth: width, sidebarHidden: sidebarHidden, twoColumn: twoColumn) == room)
+        }
+
         @Test func theSidebarReadsHiddenByTheSplitsColumnCount() {
             #expect(SplitShell.sidebarHidden(.all, twoColumn: false) == false)
             #expect(SplitShell.sidebarHidden(.doubleColumn, twoColumn: false))
@@ -1158,5 +1175,139 @@ struct AccountItemTests {
         #expect(showsAccountItem(showAccount: action, isSelecting: true) == false)
         #expect(showsAccountItem(showAccount: nil, isSelecting: false) == false)
         #expect(showsAccountItem(showAccount: nil, isSelecting: true) == false)
+    }
+}
+
+/// The Now Playing panel on wide layouts: open or closed is the person's choice on this device,
+/// kept until they change it.
+@MainActor
+@Suite final class NowPlayingPanelTests {
+    private let suite = TemporaryDefaults("NowPlayingPanelTests")
+    private var defaults: UserDefaults { suite.defaults }
+
+    /// The panel as a shell builds it from what this device keeps.
+    private func panel(_ player: PlayerModel = PlayerModel()) -> NowPlayingPanelToggle {
+        NowPlayingPanelToggle(isOpen: defaults.bool(forKey: NowPlayingPanel.storageKey), player: player) {
+            [defaults] in
+            defaults.set($0, forKey: NowPlayingPanel.storageKey)
+        }
+    }
+
+    private func playing() -> PlayerModel {
+        let player = PlayerModel()
+        player.play(PlayerItem(kind: .link, id: "l", title: "Soldier's Joy"))
+        return player
+    }
+
+    @Test func thePanelButtonOpensAndClosesThePanel() {
+        let player = playing()
+        let window = UUID()
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window) == false)
+
+        panel().toggle()
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window))
+
+        // A tap on the bar's item opens and closes it too, and never shows the full player.
+        PlayerBar.openItem(player, panel: panel(), window: window, recordingPage: nil)
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window) == false)
+        PlayerBar.openItem(player, panel: panel(), window: window, recordingPage: nil)
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window))
+        #expect(player.showsExpanded(in: window) == false)
+    }
+
+    /// The panel's state lives with the shell, beside every tab and screen, so moving between
+    /// them never closes it: only a shell reads what the device keeps and draws the panel.
+    @Test func thePanelStaysOpenAcrossScreens() throws {
+        let shells: Set = ["Pad/PadShell.swift", "Shell/SplitShell.swift"]
+        for file in SourceScan.files() {
+            let path = SourceScan.relative(file)
+            guard path != "Player/NowPlayingPanel.swift" else { continue }
+            let code = SourceScan.withoutComments(try SourceScan.text(at: file))
+            let holdsPanel = code.contains("NowPlayingPanel.storageKey") || code.contains("NowPlayingPanel(player:")
+            #expect(!holdsPanel || shells.contains(path), "\(path) keeps or draws the Now Playing panel")
+        }
+    }
+
+    @Test func closingThePlayerHidesThePanelAndTheNextPlayShowsIt() {
+        let player = playing()
+        let window = UUID()
+        panel().toggle()
+
+        player.close()
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window) == false)
+        player.play(PlayerItem(kind: .link, id: "l2", title: "Kitchen Girl"))
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window))
+    }
+
+    /// Where the panel fits, a link that starts opens the panel to show its player, never the
+    /// phone's full player; where none fits, the full player stays asked for.
+    @Test func aLinkThatStartsWhereThePanelFitsOpensThePanel() throws {
+        let window = UUID()
+        let player = PlayerModel()
+        player.play(try #require(PlayerItem.link(SampleCatalog.links[0])))
+        #expect(player.showsExpanded(in: window))
+
+        NowPlayingPanel.answerFullPlayerRequest(player, panel: nil, in: window)
+        #expect(player.showsExpanded(in: window))
+
+        NowPlayingPanel.answerFullPlayerRequest(player, panel: panel(), in: window)
+        #expect(panel().isOpen)
+        #expect(player.showsExpanded(in: window) == false)
+    }
+
+    /// Closing the Mac panel's column while the window has room is the person closing it; the
+    /// system folding it for a narrow window keeps their choice, and the column reads as closed
+    /// until there is room again.
+    @Test func onlyThePersonClosesTheMacPanel() {
+        var isOpen = true
+        var collapsed = false
+        let open = Binding {
+            isOpen
+        } set: {
+            isOpen = $0
+        }
+        let folded = Binding {
+            collapsed
+        } set: {
+            collapsed = $0
+        }
+
+        let narrow = NowPlayingPanel.presentation(shows: true, isOpen: open, collapsed: folded, hasRoom: false)
+        narrow.wrappedValue = false
+        #expect(isOpen)
+        #expect(narrow.wrappedValue == false)
+
+        let wide = NowPlayingPanel.presentation(shows: true, isOpen: open, collapsed: folded, hasRoom: true)
+        wide.wrappedValue = true
+        #expect(isOpen && !collapsed)
+        wide.wrappedValue = false
+        #expect(isOpen == false)
+    }
+
+    /// The page's own controls are the player there, so the bar gives way, but the panel stays,
+    /// so the page never shifts.
+    @Test func thePanelStaysOpenOnThePlayingRecordingsPage() {
+        let player = PlayerModel()
+        let window = UUID()
+        let page = UUID()
+        player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"), page: page)
+        player.pageShown(page, surface: .page, recordingID: "r1", window: window) {}
+        panel().toggle()
+
+        #expect(PlayerBar.isShown(player, nil, in: window) == false)
+        #expect(NowPlayingPanel.isShown(isOpen: panel().isOpen, player, nil, in: window))
+    }
+
+    /// Playback the recording page started opens that page from the bar, as on the phone; the
+    /// panel stays as it is.
+    @Test func aTapOnPlaybackThePageStartedOpensThePage() {
+        let player = PlayerModel()
+        let place = ShellPlace()
+        player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"), page: UUID())
+
+        PlayerBar.openItem(player, panel: panel(), window: UUID(), recordingPage: .shell(place, player: player))
+
+        #expect(place.takeUnreportedOpen(of: "r1")?.tab == .listen)
+        #expect(panel().isOpen == false)
     }
 }

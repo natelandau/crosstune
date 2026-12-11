@@ -85,6 +85,9 @@ final class TrimModel: ZoomableWaveform {
     @ObservationIgnored private var writing: Patch?
     @ObservationIgnored private let write: Write
     @ObservationIgnored private let hold: Hold
+    /// Called before each play: takes over a recording the player plays as recorded, as a list
+    /// does, so the saved settings apply once the screen lets its hold go.
+    @ObservationIgnored let startPractice: @MainActor () -> Void
     @ObservationIgnored private let analytics: AnalyticsClient
     @ObservationIgnored private var isHolding = false
     @ObservationIgnored private var isSeeking = false
@@ -92,9 +95,10 @@ final class TrimModel: ZoomableWaveform {
 
     init(
         recording: Recording, file: RecordingFile?, write: @escaping Write, hold: @escaping Hold,
-        analytics: AnalyticsClient = .noop
+        startPractice: @escaping @MainActor () -> Void = {}, analytics: AnalyticsClient = .noop
     ) {
         self.analytics = analytics
+        self.startPractice = startPractice
         recordingID = recording.id
         let low = recording.trimStartMs
         let endMs = RecordingLimits.sourceEndMs(recording, file: file) ?? low

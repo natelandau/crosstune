@@ -20,7 +20,8 @@ final class RecordingPageModel {
     @ObservationIgnored var parent: RecordingPageParent
     /// Where the page's open is reported.
     @ObservationIgnored let analytics: AnalyticsClient
-    /// The recording's rows, nil until the first read and once the recording is gone.
+    /// The recording's rows, nil until the first read, while a missing recording waits for a
+    /// sync, and once it is gone.
     private(set) var rows: ScreenRows?
     /// The attributes column's rows and the header's subtitle, made as the rows are read rather
     /// than on each redraw, since both format dates.
@@ -140,11 +141,11 @@ final class RecordingPageModel {
     /// switch between Details and Practice, or across the fold width, keeps it.
     @ObservationIgnored private var visitPlayer: PlayerModel?
 
-    /// The page is on show, or the player has just taken its recording: opens the visit to the
-    /// recording once the player holds it. A recording the player does not hold, or a page off
-    /// show, has no visit.
+    /// The page is on show, or practice on it has just started: opens the visit to the recording
+    /// once the player plays it with its saved settings. A recording the player does not hold,
+    /// or plays as recorded, or a page off show, has no visit.
     func openVisit(_ practice: PracticeModel?) {
-        guard isOnShow, let practice, practice.isCurrent else { return }
+        guard isOnShow, let practice, practice.isPracticing else { return }
         practice.openVisit(screen: screen)
         visitPlayer = practice.player
     }
@@ -157,8 +158,9 @@ final class RecordingPageModel {
     }
 
     /// Reads the recording's rows from `store` and follows them, leaving the page once the
-    /// recording is deleted, here or on another device.
-    func follow(_ store: CrosstuneStore) {
+    /// recording is deleted, here or on another device. `syncSinceOpen` is the sync the page
+    /// waits for before it leaves a recording missing from this device.
+    func follow(_ store: CrosstuneStore, syncSinceOpen: SyncSinceOpen = SyncSinceOpen()) {
         // A page that a shell built for a new width takes over already follows its store.
         guard followed !== store else { return }
         followed = store
@@ -167,21 +169,30 @@ final class RecordingPageModel {
         fields = RecordingAttributeModel(store: store, recordingID: id, analytics: analytics)
         let query = LiveQuery<ScreenRows??>(store, initial: nil) { .some(try ScreenRows.fetch($0, id: id)) }
         self.query = query
+        syncSinceOpen.follow { query.value.map { $0 != nil } }
         following = Task { [weak self] in
-            for await read in Observations({ @MainActor in query.value }) {
+            for await read in Observations({ @MainActor in
+                query.value.map { PageRead(rows: $0, presence: syncSinceOpen.presence(foundLocally: $0 != nil)) }
+            }) {
                 guard let self, let read else { continue }
                 self.take(read)
             }
         }
     }
 
-    private func take(_ read: ScreenRows?) {
-        if read != rows {
-            rows = read
-            attributeRows = read.map { RecordingPageRows.rows($0) } ?? []
-            subtitle = read.map { RecordingPageRows.subtitle($0) } ?? ""
+    /// One read of the recording's rows, with what the page makes of a missing one.
+    private struct PageRead: Sendable {
+        let rows: ScreenRows?
+        let presence: ItemPresence
+    }
+
+    private func take(_ read: PageRead) {
+        if read.rows != rows {
+            rows = read.rows
+            attributeRows = read.rows.map { RecordingPageRows.rows($0) } ?? []
+            subtitle = read.rows.map { RecordingPageRows.subtitle($0) } ?? ""
         }
-        guard read == nil, !hasLeft else { return }
+        guard read.presence == .gone, !hasLeft else { return }
         hasLeft = true
         parent.leave()
     }
@@ -207,10 +218,13 @@ final class RecordingPageModel {
             canOpenEditor(rows, disabledReason: disabledReason, playing: playing, player: player)
         else { return }
         let id = rows.recording.id
+        let page = screen
         let editor = TrimModel(
             recording: rows.recording, file: rows.file,
             write: { try await commands.updateRecording($0, trimStartMs: .value($1), trimEndMs: .value($2)) },
-            hold: { [player] in player.hold(id, $0) }, analytics: player.analytics)
+            hold: { [player] in player.hold(id, $0) },
+            startPractice: { [player] in player.startPractice(id, onPage: page, starts: false) },
+            analytics: player.analytics)
         editor.open()
         trim = editor
         trimNotice = nil
@@ -226,10 +240,13 @@ final class RecordingPageModel {
             canOpenEditor(rows, disabledReason: disabledReason, playing: playing, player: player)
         else { return }
         let id = rows.recording.id
+        let page = screen
         let editor = SplitModel(
             recording: rows.recording, file: rows.file,
             write: { _ = try await commands.splitRecording($0, cutsMs: $1) },
-            hold: { [player] in player.hold(id, $0) }, analytics: player.analytics)
+            hold: { [player] in player.hold(id, $0) },
+            startPractice: { [player] in player.startPractice(id, onPage: page, starts: false) },
+            analytics: player.analytics)
         editor.open()
         split = editor
         trimNotice = nil
@@ -281,7 +298,7 @@ final class RecordingPageModel {
     /// these are missing or older; the file row it writes reruns this with them.
     func loadPeaks(_ rows: ScreenRows, store: CrosstuneStore, engine: SyncEngine?) async {
         let file = rows.file
-        if let data = store.localPeaks(file), let parsed = try? Peaks(file: data) {
+        if let parsed = WaveformFile.localPeaks(file, recordingID: rows.recording.id, store: store) {
             peaks = LoadedPeaks(peaks: parsed, rev: file?.peaksRev)
         } else {
             peaks = nil

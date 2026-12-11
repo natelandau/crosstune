@@ -297,6 +297,17 @@ struct PendingMovesTests {
         let model = ListModel(store: try await SampleCatalog.copiedStore(root: root.url), listID: "no_such_list")
         try await eventually { model.phase == .gone }
     }
+
+    @Test func waitsForASyncBeforeCallingAMissingListGone() async throws {
+        let sync = HeldSync()
+        let model = ListModel(
+            store: try await SampleCatalog.copiedStore(root: root.url), listID: "no_such_list",
+            syncSinceOpen: sync.tracker())
+        try await eventually { sync.started == 1 }
+        #expect(model.phase == .loading)
+        sync.finish(clean: true)
+        try await eventually { model.phase == .gone }
+    }
 }
 
 @MainActor @Suite struct TunePickerModelTests {
@@ -807,7 +818,7 @@ struct PendingMovesTests {
     @Test func namesTheButtonAfterTheTune() {
         #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: false) == "\(MediaText.play) Tam Lin")
         #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: true).contains("Tam Lin"))
-        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: true).hasPrefix(MediaText.closePlayer))
+        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: true).hasPrefix(PlayerBar.close))
     }
 
     @Test func showsStopForTheLoadedItem() {
@@ -916,6 +927,24 @@ struct ListPlayOfferTests {
         #expect(playing.isShuffleDisabled)
     }
 
+    /// A link in its embed plays and pauses by the embed's own controls, as on the player bar,
+    /// so the list's Pause and the tune's row control stay in place, disabled, while it plays.
+    /// Shuffle stays enabled.
+    @Test func holdsPauseDisabledWhileALinkPlaysInItsEmbed() {
+        let embed = ListPlayAvailability.Playing(isPlaying: false, isSettled: true, playsInBar: false)
+        #expect(embed.showsPause)
+        #expect(embed.isHeld)
+        let offer = offer(playing: embed)
+        #expect(offer.playLabel == ListPlayText.pause)
+        #expect(offer.isPlayDisabled)
+        #expect(offer.isShuffleDisabled == false)
+        // An Apple Music song played natively keeps a working Play and Pause.
+        let native = ListPlayAvailability.Playing(isPlaying: false, isSettled: true, playsInBar: true)
+        #expect(native.isHeld == false)
+        #expect(self.offer(playing: native).playLabel == ListPlayText.play)
+        #expect(self.offer(playing: native).isPlayDisabled == false)
+    }
+
     @Test func holdsBothWhileARecordingIsUnderWay() {
         let recording = offer(canStart: false, playing: .init(isPlaying: true, isSettled: true))
         #expect(recording.isPlayDisabled)
@@ -956,13 +985,12 @@ struct ListRowTapTests {
     }
 
     private func resolve(
-        _ store: CrosstuneStore, listID: String? = nil, tuneID: String, access: AppleMusicAccessState = .fullTracks,
-        online: Bool = true
-    ) async -> ListPlayback.Turn? {
-        let resolver = ListPlayback.resolver(
-            store: store, access: FakeAccess(access), online: { online },
-            playFirst: { UserSettings.playFirstRecordings })
-        return await resolver(listID ?? session, tuneID)
+        _ store: CrosstuneStore, listID: String? = nil, tuneID: String, online: Bool = true
+    ) async -> PlaybackQueue.Turn? {
+        let resolver = PlaybackQueue.resolver(
+            store: store, online: { online }, playFirst: { UserSettings.playFirstRecordings },
+            playsFullSongs: { false })
+        return await resolver(.list(id: listID ?? session), tuneID)
     }
 
     private func putLocalRecording(_ store: CrosstuneStore, tuneID: String) async throws {
@@ -1001,6 +1029,100 @@ struct ListRowTapTests {
         #expect(turn?.title == "Tam Lin")
     }
 
+    /// A link plays as a tune page's does: online, and only when the player can play it.
+    @Test(arguments: [true, false])
+    func playsALinkThePlayerEmbedsOnlyOnline(online: Bool) async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let id = try await tamLin(store)
+        let video = RecordingLink(
+            id: "video", tuneID: id, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", provider: "youtube",
+            providerRef: "dQw4w9WgXcQ")
+        try await store.write { writer in
+            try writer.put(
+                Recording(id: "silent", tuneID: id, source: "microphone", addedAt: noon, state: "pending"),
+                at: noon)
+            try writer.put(
+                RecordingLink(id: "site", tuneID: id, url: "https://example.com/tam-lin", provider: "other"), at: noon)
+            try writer.put(video, at: noon)
+        }
+        let turn = await resolve(store, tuneID: id, online: online)
+        #expect(turn?.item == (online ? PlayerItem.link(video) : nil))
+    }
+
+    /// The player's one Apple Music value decides, with Play first set to Apple Music, whether a
+    /// song plays before a recording: in a list row and in the list queue alike.
+    @Test(arguments: [(AppleMusicAccessState.fullTracks, true), (.noSubscription, false)])
+    func thePlayersAppleMusicValueFeedsTheRowAndTheQueue(access: AppleMusicAccessState, songFirst: Bool)
+        async throws
+    {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let id = try await tamLin(store)
+        try await putLocalRecording(store, tuneID: id)
+        try await store.write { writer in
+            try writer.put(
+                RecordingLink(
+                    id: "song", tuneID: id, url: "https://music.apple.com/us/song/x/1", provider: "apple_music"),
+                at: noon)
+            try writer.setPlayFirst(clerkUserID: store.userID, playFirst: UserSettings.playFirstAppleMusic)
+        }
+        let player = PlayerModel(
+            audio: FakeAudio(), appleMusic: AppleMusic(access: FakeAccess(access), player: FakeMusic()))
+        #expect(player.awaitsAppleMusicAccess)
+        await player.readAppleMusicAccess(online: true)
+        #expect(!player.awaitsAppleMusicAccess)
+        #expect(player.playsFullAppleMusicSongs == songFirst)
+        let expected: PlayerItem.Kind = songFirst ? .link : .recording
+
+        let entry = try #require(
+            try await store.read { db in
+                try ListContents.fetch(db, listID: session)?.entries.first { $0.tune.id == id }
+            })
+        let row = ListRowPlay.action(
+            for: entry, playFirst: UserSettings.playFirstAppleMusic,
+            playsFullSongs: player.playsFullAppleMusicSongs)
+        guard case .play(let rowItem)? = row else {
+            Issue.record("The row offers \(String(describing: row)), not Play")
+            return
+        }
+        #expect(rowItem.kind == expected)
+
+        let defaults = TemporaryDefaults("PlaylistResolverTests-\(access)")
+        let queue = PlaybackQueue(player: player, commands: FakeTrackCommands(), defaults: defaults.defaults)
+        queue.attach(to: store, online: { true })
+        // The play-first setting reads in the background once attached.
+        try await eventually { await queue.resolve(.list(id: session), id)?.item.kind == expected }
+    }
+
+    /// A widget tap can start a list before the launch's Apple Music read finishes. With Play
+    /// first set to Apple Music, the start waits for that read and plays the full song.
+    @Test func aListStartedBeforeTheAppleMusicReadPlaysTheSong() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let id = try await tamLin(store)
+        try await putLocalRecording(store, tuneID: id)
+        try await store.write { writer in
+            try writer.put(
+                RecordingLink(
+                    id: "song", tuneID: id, url: "https://music.apple.com/us/song/x/1", provider: "apple_music"),
+                at: noon)
+            try writer.setPlayFirst(clerkUserID: store.userID, playFirst: UserSettings.playFirstAppleMusic)
+        }
+        let player = PlayerModel(
+            audio: FakeAudio(), appleMusic: AppleMusic(access: FakeAccess(.fullTracks), player: FakeMusic()))
+        #expect(player.awaitsAppleMusicAccess)
+        let defaults = TemporaryDefaults("PlaylistResolverTests-beforeRead")
+        let queue = PlaybackQueue(player: player, commands: FakeTrackCommands(), defaults: defaults.defaults)
+        queue.attach(to: store, online: { true })
+
+        let outcome = try await queue.startList(
+            listID: session, from: store, online: true, playing: .unknown, shuffled: false, at: id)
+        guard case .started = outcome else {
+            Issue.record("The list start found \(outcome), not a start")
+            return
+        }
+        #expect(player.awaitsAppleMusicAccess == false)
+        try await eventually { player.item?.id == "song" }
+    }
+
     @Test func playsARecordingWithAudioOnThisDevice() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let id = try await tamLin(store)
@@ -1022,6 +1144,35 @@ struct ListRowTapTests {
         }
         try await store.write { writer in try writer.removeFromList(itemID, at: noon) }
         #expect(await resolve(store, tuneID: id) == nil)
+    }
+
+    @Test func aDeletedTunesSourcesDoNotResolve() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let tuneID = sample("Soldier's Joy").tune.id
+        let resolver = PlaybackQueue.resolver(
+            store: store, online: { true }, playFirst: { UserSettings.playFirstRecordings },
+            playsFullSongs: { false })
+        let keys = ["recording:sample_recording_ready_here", "link:sample_link_youtube"]
+        for key in keys { #expect(await resolver(.tune(id: tuneID), key) != nil, "\(key)") }
+        // A sync can deliver the tune's delete before its recordings' and links'.
+        try await store.write { writer in
+            var tune = try #require(try Tune.fetchOne(writer.db, key: tuneID))
+            tune.deletedAt = noon
+            try tune.update(writer.db)
+        }
+        for key in keys { #expect(await resolver(.tune(id: tuneID), key) == nil, "\(key)") }
+    }
+
+    @Test func aTunesLinkDoesNotResolveOffline() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let tuneID = sample("Soldier's Joy").tune.id
+        let key = "link:sample_link_youtube"
+        for online in [true, false] {
+            let resolver = PlaybackQueue.resolver(
+                store: store, online: { online }, playFirst: { UserSettings.playFirstRecordings },
+                playsFullSongs: { false })
+            #expect((await resolver(.tune(id: tuneID), key) != nil) == online)
+        }
     }
 
     @Test func skipsATuneThatIsNotInThePlayingList() async throws {
@@ -1046,8 +1197,8 @@ struct ListRowTapTests {
         let contents = try #require(
             try await store.read { db in try ListContents.fetch(db, listID: session) })
         let report = playlistReport(
-            entries: contents.entries.map { $0.playlistEntry(online: online) },
-            playFirst: UserSettings.playFirstRecordings, fullTracks: true, online: online)
+            entries: contents.entries.map { $0.playlistEntry(online: online, playsFullSongs: false) },
+            playFirst: UserSettings.playFirstRecordings)
         #expect(report.playable.contains(id) == false)
         for entry in contents.entries {
             let turn = await resolve(store, tuneID: entry.tune.id, online: online)
@@ -1065,7 +1216,7 @@ struct ListRowTapTests {
         let snapshot = try await store.read { db in
             try ListsPlayability.Snapshot.fetch(db, settingsID: settingsID(clerkUserID: store.userID))
         }
-        return ListsPlayability.reports(snapshot, canStart: true, fullTracks: false, online: online)
+        return ListsPlayability.reports(snapshot, canStart: true, playsFullSongs: false, online: online)
     }
 
     @Test func reportsNothingUntilReadOrWhilePlayingCannotStart() async throws {
@@ -1073,12 +1224,11 @@ struct ListRowTapTests {
         let snapshot = try await store.read { db in
             try ListsPlayability.Snapshot.fetch(db, settingsID: settingsID(clerkUserID: store.userID))
         }
-        #expect(ListsPlayability.reports(snapshot, canStart: true, fullTracks: false, online: false).isEmpty == false)
-        // A recording is under way, or no playlist player is there.
-        #expect(ListsPlayability.reports(snapshot, canStart: false, fullTracks: false, online: false).isEmpty)
-        // The Apple Music access has not read, so a song's count would flash wrong.
-        #expect(ListsPlayability.reports(snapshot, canStart: true, fullTracks: nil, online: false).isEmpty)
-        #expect(ListsPlayability.reports(nil, canStart: true, fullTracks: false, online: false).isEmpty)
+        #expect(
+            ListsPlayability.reports(snapshot, canStart: true, playsFullSongs: false, online: false).isEmpty == false)
+        // A recording is under way, no playlist player is there, or the Apple Music access has not read.
+        #expect(ListsPlayability.reports(snapshot, canStart: false, playsFullSongs: false, online: false).isEmpty)
+        #expect(ListsPlayability.reports(nil, canStart: true, playsFullSongs: false, online: false).isEmpty)
     }
 
     @Test func reportsOnlyTheListsWithATuneThatPlays() async throws {
@@ -1220,5 +1370,19 @@ struct ListsScreenRowTests {
         let source = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: "Lists/ListsScreen.swift")))
         #expect(source.contains("NavigationLink") == false)
         #expect(source.contains(".listItemRow()"))
+    }
+}
+
+struct SidebarListPlayTests {
+    private func macSidebarSource() throws -> String {
+        SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: "Mac/MacSidebar.swift")))
+    }
+
+    @Test("the sidebar list menu offers Play and Shuffle")
+    func theSidebarListMenuOffersPlayAndShuffle() throws {
+        let flat = try macSidebarSource().filter { !$0.isWhitespace }
+        // The shared row actions draw Play and Shuffle whenever `onPlay` is passed.
+        #expect(flat.contains(".listRowActions(onPlay:"))
+        #expect(flat.contains("startList("))
     }
 }

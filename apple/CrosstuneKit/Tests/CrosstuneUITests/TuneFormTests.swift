@@ -374,7 +374,7 @@ struct TuneFormControlTests {
     }
 
     @Test func namesTuningAndCapoRowsInFull() {
-        #expect(TuneFieldLabels.tuning("five_string_banjo") == "5-String Banjo Tuning")
+        #expect(TuneFieldLabels.tuning("five_string_banjo") == "5\u{2011}String Banjo Tuning")
         #expect(TuneFieldLabels.capo("guitar") == "Guitar Capo")
     }
 }
