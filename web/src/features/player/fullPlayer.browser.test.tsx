@@ -241,6 +241,8 @@ it.each([
 /** Waits until a finger at the bar item's center lands on it, once the bar has risen into
  * place and nothing covers it. */
 async function reachable(item: Locator) {
+  // A slow runner can take longer than a poll's limit to show the bar at all.
+  await expect.element(item).toBeInTheDocument()
   await expect
     .poll(() => {
       const box = item.element().getBoundingClientRect()
