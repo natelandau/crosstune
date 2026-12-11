@@ -1,0 +1,33 @@
+{
+  "description": "With repeat off, next at the last item reports ended and keeps it as the current item.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "c"
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "c",
+        "position": 3,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "c",
+        "position": 3,
+        "count": 3,
+        "ended": true
+      }
+    ]
+  }
+}

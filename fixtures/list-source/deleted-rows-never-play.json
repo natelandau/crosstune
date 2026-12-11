@@ -1,0 +1,39 @@
+{
+  "description": "A deleted recording or link never plays, even when pinned or first in the Play first order.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": "r1",
+    "play_link_id": null,
+    "play_first": "apple_music",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": "2026-01-01T00:00:00.000Z",
+        "plays_now": true
+      },
+      {
+        "id": "r2",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": "2026-01-01T00:00:00.000Z",
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": true
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "recording",
+      "id": "r2"
+    }
+  }
+}

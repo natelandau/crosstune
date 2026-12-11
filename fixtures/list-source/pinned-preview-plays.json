@@ -1,0 +1,33 @@
+{
+  "description": "A pinned Apple Music link that can play now plays even when it cannot play as a full song.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": "am1",
+    "play_first": "apple_music",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "link",
+      "id": "am1"
+    }
+  }
+}

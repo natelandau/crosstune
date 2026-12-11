@@ -1,0 +1,42 @@
+{
+  "description": "A tune source keeps repeat off, so cycling repeat does not wrap the queue.",
+  "input": {
+    "source": "tune",
+    "items": ["r1", "r2"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "r2"
+      },
+      {
+        "op": "cycleRepeat"
+      },
+      {
+        "op": "ended"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "r2",
+        "position": 2,
+        "count": 2,
+        "ended": false
+      },
+      {
+        "current": "r2",
+        "position": 2,
+        "count": 2,
+        "ended": false
+      },
+      {
+        "current": "r2",
+        "position": 2,
+        "count": 2,
+        "ended": true
+      }
+    ]
+  }
+}

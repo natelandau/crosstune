@@ -1,0 +1,32 @@
+{
+  "description": "With repeat one, a manual next still goes to the following item.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "one",
+    "steps": [
+      {
+        "op": "start"
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

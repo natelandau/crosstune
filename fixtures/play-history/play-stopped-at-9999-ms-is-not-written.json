@@ -1,0 +1,18 @@
+{
+  "description": "A timed play that is not skipped and stops at 9999 ms is not written.",
+  "input": {
+    "play": {
+      "kind": "recording",
+      "timed": true,
+      "listenedMs": 9999,
+      "lengthMs": 180000,
+      "end": "stop",
+      "restartsPrevious": false,
+      "openedExternally": false,
+      "service": null
+    }
+  },
+  "expected": {
+    "written": false
+  }
+}

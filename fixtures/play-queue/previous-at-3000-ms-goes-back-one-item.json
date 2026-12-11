@@ -1,0 +1,38 @@
+{
+  "description": "Previous at exactly 3000 ms goes to the item before the current one.",
+  "input": {
+    "source": "list",
+    "items": [
+      "a",
+      "b",
+      "c"
+    ],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "previous",
+        "elapsedMs": 3000
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

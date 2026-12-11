@@ -1,0 +1,24 @@
+{
+  "description": "A play that previous restarts after more than 3 seconds is marked repeated.",
+  "input": {
+    "play": {
+      "kind": "recording",
+      "timed": true,
+      "listenedMs": 20000,
+      "lengthMs": 180000,
+      "end": "stop",
+      "restartsPrevious": true,
+      "openedExternally": false,
+      "service": null
+    }
+  },
+  "expected": {
+    "written": true,
+    "listenedMs": 20000,
+    "timed": true,
+    "skipped": false,
+    "repeated": true,
+    "openedExternally": false,
+    "service": null
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "description": "A timed play skipped at once is written with 0 ms, marked skipped.",
+  "input": {
+    "play": {
+      "kind": "recording",
+      "timed": true,
+      "listenedMs": 0,
+      "lengthMs": 180000,
+      "end": "skip",
+      "restartsPrevious": false,
+      "openedExternally": false,
+      "service": null
+    }
+  },
+  "expected": {
+    "written": true,
+    "listenedMs": 0,
+    "timed": true,
+    "skipped": true,
+    "repeated": false,
+    "openedExternally": false,
+    "service": null
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "description": "An item that ends by itself starts the item after it.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "ended"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "c",
+        "position": 3,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

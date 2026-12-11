@@ -1,0 +1,33 @@
+{
+  "description": "With repeat one, an item that ends by itself plays again.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "one",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "ended"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

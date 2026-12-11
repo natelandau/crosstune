@@ -1,0 +1,24 @@
+{
+  "description": "A link that opens in its own app is written once, untimed, marked opened externally.",
+  "input": {
+    "play": {
+      "kind": "link",
+      "timed": false,
+      "listenedMs": 0,
+      "lengthMs": null,
+      "end": "start",
+      "restartsPrevious": false,
+      "openedExternally": true,
+      "service": "spotify"
+    }
+  },
+  "expected": {
+    "written": true,
+    "listenedMs": 0,
+    "timed": false,
+    "skipped": false,
+    "repeated": false,
+    "openedExternally": true,
+    "service": "spotify"
+  }
+}

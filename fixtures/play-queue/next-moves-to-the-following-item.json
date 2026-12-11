@@ -1,0 +1,32 @@
+{
+  "description": "Next goes to the item after the current one.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start"
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

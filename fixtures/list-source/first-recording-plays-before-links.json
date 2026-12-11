@@ -1,0 +1,39 @@
+{
+  "description": "With Play first set to recordings and no pin, the first recording that can play now plays before any link.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": null,
+    "play_first": "recordings",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      },
+      {
+        "id": "r2",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": false
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "recording",
+      "id": "r1"
+    }
+  }
+}

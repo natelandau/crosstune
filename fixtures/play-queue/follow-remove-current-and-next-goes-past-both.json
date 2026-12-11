@@ -1,0 +1,43 @@
+{
+  "description": "When the current item and the one after it are both removed, next goes to the first later item that still exists.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c", "d"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "follow",
+        "items": ["a", "d"]
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 4,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "d",
+        "position": 2,
+        "count": 2,
+        "ended": false
+      }
+    ]
+  }
+}

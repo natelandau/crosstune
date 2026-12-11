@@ -1,0 +1,39 @@
+{
+  "description": "Previous at 3001 ms restarts the current item.",
+  "input": {
+    "source": "list",
+    "items": [
+      "a",
+      "b",
+      "c"
+    ],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "previous",
+        "elapsedMs": 3001
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 2,
+        "count": 3,
+        "ended": false,
+        "restart": true
+      }
+    ]
+  }
+}

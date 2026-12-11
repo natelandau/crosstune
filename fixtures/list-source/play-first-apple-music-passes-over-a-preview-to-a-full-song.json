@@ -1,0 +1,41 @@
+{
+  "description": "With Play first set to Apple Music, the first Apple Music link that can play as a full song plays, passing over a preview listed above it.",
+  "input": {
+    "tune_id": "t1",
+    "play_recording_id": null,
+    "play_link_id": null,
+    "play_first": "apple_music",
+    "recordings": [
+      {
+        "id": "r1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "plays_now": true
+      }
+    ],
+    "links": [
+      {
+        "id": "am1",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": false
+      },
+      {
+        "id": "am2",
+        "tune_id": "t1",
+        "deleted_at": null,
+        "provider": "apple_music",
+        "plays_now": true,
+        "full_song": true
+      }
+    ]
+  },
+  "expected": {
+    "source": {
+      "kind": "link",
+      "id": "am2"
+    }
+  }
+}

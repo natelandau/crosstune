@@ -1,0 +1,24 @@
+{
+  "description": "A repeat-one replay is marked repeated.",
+  "input": {
+    "play": {
+      "kind": "recording",
+      "timed": true,
+      "listenedMs": 180000,
+      "lengthMs": 180000,
+      "end": "ended",
+      "restartsPrevious": true,
+      "openedExternally": false,
+      "service": null
+    }
+  },
+  "expected": {
+    "written": true,
+    "listenedMs": 180000,
+    "timed": true,
+    "skipped": false,
+    "repeated": true,
+    "openedExternally": false,
+    "service": null
+  }
+}

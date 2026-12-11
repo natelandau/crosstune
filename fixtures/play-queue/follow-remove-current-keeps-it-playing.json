@@ -1,0 +1,43 @@
+{
+  "description": "A removed current item keeps playing, and next goes to the first item after its old place that still exists.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c", "d"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start",
+        "at": "b"
+      },
+      {
+        "op": "follow",
+        "items": ["a", "c", "d"]
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "b",
+        "position": 2,
+        "count": 4,
+        "ended": false
+      },
+      {
+        "current": "b",
+        "position": 2,
+        "count": 4,
+        "ended": false
+      },
+      {
+        "current": "c",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}

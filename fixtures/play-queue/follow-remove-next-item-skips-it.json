@@ -1,0 +1,42 @@
+{
+  "description": "An item removed from the source after the current item is not played.",
+  "input": {
+    "source": "list",
+    "items": ["a", "b", "c", "d"],
+    "repeat": "off",
+    "steps": [
+      {
+        "op": "start"
+      },
+      {
+        "op": "follow",
+        "items": ["a", "c", "d"]
+      },
+      {
+        "op": "next"
+      }
+    ]
+  },
+  "expected": {
+    "after": [
+      {
+        "current": "a",
+        "position": 1,
+        "count": 4,
+        "ended": false
+      },
+      {
+        "current": "a",
+        "position": 1,
+        "count": 3,
+        "ended": false
+      },
+      {
+        "current": "c",
+        "position": 2,
+        "count": 3,
+        "ended": false
+      }
+    ]
+  }
+}
