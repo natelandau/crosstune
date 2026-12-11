@@ -6,18 +6,19 @@
 
 ## Stack
 
-| Part              | Choice                                                                                          | Never                                                                                     |
-| ----------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| iPhone, iPad, Mac | One native SwiftUI app                                                                          | Capacitor, which closes the iOS gaps only through native plugins                          |
-| Android, browsers | The web client, an installable PWA. Android's store build is it in a Capacitor shell            | A native Android app: a third client and a third sync engine                              |
-| API               | Python, FastAPI. Server audio work (transcode, trim, split, peaks, mono detection) in Python    | Speed, pitch, or isolate on the server: all play on the device                            |
-| Web client        | React, Vite, React Router in data mode, React Aria Components, Motion, Tailwind `@theme` tokens | A component library (Ionic, daisyUI), or two component systems in one interface           |
-| Apple local store | SQLite through GRDB                                                                             | SwiftData or SQLiteData: the sync rules need exact control of transactions and migrations |
-| Web local store   | IndexedDB through Dexie                                                                         |                                                                                           |
-| Sign-in           | Clerk. Its dashboard sets the sign-in methods                                                   | Magic links, self-hosted auth                                                             |
-| Database          | Postgres on Neon, no extensions                                                                 | A vendor extension: the host changes with a connection string                             |
-| Audio and images  | Cloudflare R2, Standard storage. RustFS in Docker locally                                       | A hosted bucket for local work                                                            |
-| Hosts             | API on Railway. Web client and site on Cloudflare Workers                                       |                                                                                           |
+| Part              | Choice                                                                                               | Never                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| iPhone, iPad, Mac | One native SwiftUI app                                                                               | Capacitor, which closes the iOS gaps only through native plugins                                               |
+| Android           | A native Kotlin app: Jetpack Compose, Material 3, its own local store and sync engine. Not built yet | The web client in a shell (Capacitor, a WebView, a Trusted Web Activity): it cannot record with the screen off |
+| Browsers          | The web client, an installable PWA                                                                   |                                                                                                                |
+| API               | Python, FastAPI. Server audio work (transcode, trim, split, peaks, mono detection) in Python         | Speed, pitch, or isolate on the server: all play on the device                                                 |
+| Web client        | React, Vite, React Router in data mode, React Aria Components, Motion, Tailwind `@theme` tokens      | A component library (Ionic, daisyUI), or two component systems in one interface                                |
+| Apple local store | SQLite through GRDB                                                                                  | SwiftData or SQLiteData: the sync rules need exact control of transactions and migrations                      |
+| Web local store   | IndexedDB through Dexie                                                                              |                                                                                                                |
+| Sign-in           | Clerk. Its dashboard sets the sign-in methods                                                        | Magic links, self-hosted auth                                                                                  |
+| Database          | Postgres on Neon, no extensions                                                                      | A vendor extension: the host changes with a connection string                                                  |
+| Audio and images  | Cloudflare R2, Standard storage. RustFS in Docker locally                                            | A hosted bucket for local work                                                                                 |
+| Hosts             | API on Railway. Web client and site on Cloudflare Workers                                            |                                                                                                                |
 
 - Two UI stacks and two sync engines, TypeScript and Swift, with the same
   behavior. A change to logic written in both follows "Logic written
@@ -132,8 +133,7 @@
   code that needs the store, a command, or a recording's row goes in
   `CrosstuneRecording`.
 - `web/src/platform/` owns the frame, the pointer, reduced motion,
-  haptics, the wake lock, the audio session, and the back button. A
-  Capacitor shell adds one file, its `BackAdapter`.
+  haptics, the wake lock, the audio session, and the back button.
 - Web navigation is browser history, through React Router, never
   `window.location`. Never per-tab stacks apart from history: the
   browser's back and the app's back would disagree.

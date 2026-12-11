@@ -47,8 +47,9 @@ none of them outranks the others.
 
 ## What it promises
 
-- A native app for iPhone, iPad, and Mac, and an installable web app for
-  Android and every browser.
+- A native app for iPhone, iPad, and Mac, and a native Android app, not
+  built yet. An installable web app for every browser, Android
+  included.
 - Each catalog is private to its owner.
 - An account is for syncing. Premium is for unlimited recordings. Neither
   needs the other. The Apple app works without an account, on that device
