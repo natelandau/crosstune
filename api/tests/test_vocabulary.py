@@ -7,6 +7,8 @@ from sqlalchemy import ARRAY, CheckConstraint, String
 from crosstune import vocabulary
 from crosstune.models import (
     Job,
+    PlayEvent,
+    PracticeSession,
     Recording,
     RecordingLink,
     RecordingLoop,
@@ -41,6 +43,13 @@ CHECKS = {
     ),
     (UserSettings, "ck_user_settings_play_first"): ("play_first", vocabulary.PlayFirst, False),
     (Job, "ck_jobs_kind"): ("kind", vocabulary.JobKind, False),
+    (PlayEvent, "ck_play_events_context"): ("context", vocabulary.PlayContext, False),
+    (PlayEvent, "ck_play_events_service"): ("service", vocabulary.Provider, True),
+    (PracticeSession, "ck_practice_sessions_isolate"): (
+        "isolate",
+        vocabulary.IsolateEffect,
+        True,
+    ),
     (Recording, "ck_recordings_isolate_effect"): (
         "isolate_effect",
         vocabulary.IsolateEffect,

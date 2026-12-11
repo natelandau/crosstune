@@ -548,3 +548,79 @@ def test_scan_view_rejects_a_list_outside_the_list_context() -> None:
             viewed_ms=10_000,
             created_at=NOW,
         )
+
+
+def _play_fields(**overrides) -> dict:
+    return {
+        "context": "row",
+        "started_at": NOW,
+        "listened_ms": 10_000,
+        "created_at": NOW,
+        **overrides,
+    }
+
+
+LIST_ID = "018f0000-0000-7000-8000-000000000002"
+LINK_ID = "018f0000-0000-7000-8000-000000000003"
+
+
+@pytest.mark.parametrize(
+    ("fields", "rejected"),
+    [
+        (
+            {
+                "link_id": LINK_ID,
+                "listened_ms": 0,
+                "timed": False,
+                "service": "youtube",
+                "opened_externally": True,
+            },
+            None,
+        ),
+        ({"recording_id": RECORDING_ID, "listened_ms": 0, "timed": False}, "timed"),
+        ({"recording_id": RECORDING_ID, "service": "youtube"}, "service"),
+        ({"recording_id": RECORDING_ID, "opened_externally": True}, "opened_externally"),
+        ({"link_id": LINK_ID, "listened_ms": 0, "timed": False, "skipped": True}, "skipped"),
+        ({"recording_id": RECORDING_ID, "context": "tune"}, None),
+        ({"recording_id": RECORDING_ID, "context": "tune", "list_id": LIST_ID}, "list_id"),
+        ({"recording_id": RECORDING_ID, "skipped": True, "repeated": True}, None),
+    ],
+)
+def test_play_event_play_history_rules(fields: dict, rejected: str | None) -> None:
+    payload = _play_fields(**fields)
+    if rejected is None:
+        PlayEventData(**payload)
+        return
+    with pytest.raises(ValidationError, match=rejected):
+        PlayEventData(**payload)
+
+
+def test_play_event_play_history_defaults_for_an_old_payload() -> None:
+    play = PlayEventData(**_play_fields(recording_id=RECORDING_ID))
+    assert play.timed is True
+    assert play.service is None
+    assert play.opened_externally is False
+    assert play.skipped is False
+    assert play.repeated is False
+
+
+def _practice_fields(isolate: str | None) -> dict:
+    return {
+        "recording_id": RECORDING_ID,
+        "started_at": NOW,
+        "duration_ms": 60_000,
+        "speed_percent": 100,
+        "pitch_cents": 0,
+        "isolate": isolate,
+        "created_at": NOW,
+    }
+
+
+@pytest.mark.parametrize("isolate", ["solo", "mute", None])
+def test_practice_session_isolate(isolate: str | None) -> None:
+    assert PracticeSessionData(**_practice_fields(isolate)).isolate == isolate
+
+
+def test_practice_session_rejects_an_unknown_isolate() -> None:
+    with pytest.raises(ValidationError, match="isolate"):
+        PracticeSessionData(**_practice_fields("both"))

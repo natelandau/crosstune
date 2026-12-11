@@ -30,7 +30,7 @@ export type PlaceKind = (typeof PLACE_KINDS)[number]
 export const PLACE_ORIGINS = ['device', 'file', 'picked'] as const
 export type PlaceOrigin = (typeof PLACE_ORIGINS)[number]
 
-export const PLAY_CONTEXTS = ['row', 'list', 'dock', 'recording_screen'] as const
+export const PLAY_CONTEXTS = ['row', 'list', 'dock', 'recording_screen', 'tune'] as const
 export type PlayContext = (typeof PLAY_CONTEXTS)[number]
 
 export const PLAY_FIRST = ['recordings', 'apple_music'] as const
