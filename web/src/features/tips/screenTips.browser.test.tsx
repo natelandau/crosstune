@@ -21,7 +21,7 @@ import { PAUSE, PLAY } from '../player/transportCopy'
 import { NEW_LOOP } from '../practice/practiceCopy'
 import { TUNE } from '../tune/tunePageCopy'
 import { removeLink } from '../../commands/links'
-import { REMOVE } from '../tune/tuneMediaCopy'
+import { REMOVE_LINK } from '../tune/tuneMediaCopy'
 import { RECORDING } from '../../text/format'
 import { tipCopy, type TipInput } from './tipCopy'
 import { TipProvider } from './TipProvider'
@@ -253,7 +253,7 @@ it.each<[string, (db: CrosstuneDb) => Promise<void>]>([
     async () => {
       // Real clicks, whose time passing only makes the next tip more likely to show.
       await linkRowNamed(LINK_TITLES[0]!).click({ button: 'right' })
-      await page.getByRole('menuitem', { name: REMOVE }).click()
+      await page.getByRole('menuitem', { name: REMOVE_LINK }).click()
     },
   ],
   // As a sync from another device does, with no event here, so the card goes as its tip ends.

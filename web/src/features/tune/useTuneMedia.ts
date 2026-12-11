@@ -2,7 +2,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CircleDot, Download, FolderMinus, Link, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { recordingOrigin } from '../../usage/origin'
 import { serviceOf } from '../../usage/service'
 import type { Source } from '../../usage/events'
 import { removeLink } from '../../commands/links'
@@ -32,13 +31,14 @@ import {
 import { PASTE_LINK } from '../links/pasteLinkCopy'
 import { NEW_RECORDING } from '../capture/recordCopy'
 import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
+import { reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 import { retryKind } from '../recordings/recordingRow'
 import { useRecordingActionsWith } from '../recordings/useRecordingActionsWith'
 import type { RecordingView } from '../recordings/useRecordings'
 import { useSearchProviders } from '../settings/searchProviders'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { pinRowAction } from './playSourceText'
-import { REMOVE } from './tuneMediaCopy'
+import { REMOVE_FROM_TUNE_SHORT, REMOVE_LINK } from './tuneMediaCopy'
 import { useLastPlaceReport } from '../plan/useLastPlaceReport'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 import { useUserTune } from './useUserTune'
@@ -198,7 +198,7 @@ export function useTuneMedia(
         ]
       : []),
     {
-      label: REMOVE,
+      label: REMOVE_LINK,
       icon: Trash2,
       tone: 'error',
       onPress: () =>
@@ -211,16 +211,13 @@ export function useTuneMedia(
 
   const removeFromTune = (view: RecordingView): RowAction => ({
     label: REMOVE_FROM_TUNE,
-    short: REMOVE,
+    short: REMOVE_FROM_TUNE_SHORT,
     icon: FolderMinus,
     tone: 'error',
     onPress: () =>
       run(async () => {
         await updateRecording(db, view.recording.id, { tune_id: null })
-        analytics.send('recording_unfiled', {
-          origin: recordingOrigin(view.recording),
-          recording_id: view.recording.id,
-        })
+        reportRecordingUnfiled(analytics, view.recording)
       }),
   })
 

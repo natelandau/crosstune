@@ -40,8 +40,8 @@ export interface RecordingActions {
   run: (action: () => Promise<unknown>) => void
   /** Retries a stuck recording, or opens the Plan sheet when the plan has no room for it. */
   retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
-  /** A row's swipe, hover, and menu actions: Delete alone, since the row opens the
-   * recording's page. */
+  /** A Recordings screen row's swipe, hover, and menu actions: Delete alone, since the row
+   * opens the recording's page. A tune's page offers Remove from Tune instead. */
   actionsFor: (view: RecordingView) => RowAction[]
   /**
    * The recording page's menu: trim it, split it, pin it, go to its tune, open it on the site
@@ -73,10 +73,10 @@ export interface RecordingActionsOptions {
 }
 
 /**
- * What every list of recordings, and the recording page, does to a recording: delete it and
- * unstick it, and on the page trim, split, pin, and export it, and go to its tune. Pin and Trim
- * need a recording the plan plays, and Split a plan that splits. The caller supplies the
- * confirmation.
+ * What a list of recordings and the recording page do to a recording: unstick it, delete it
+ * from the Recordings screen or the page, and on the page trim, split, pin, and export it, and
+ * go to its tune. Pin and Trim need a recording the plan plays, and Split a plan that splits.
+ * The caller supplies the confirmation.
  */
 export function useRecordingActionsWith({
   confirm,
