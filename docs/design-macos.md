@@ -18,7 +18,7 @@ differ. iPhone and iPad never take a rule from here.
 - Mac type and size tokens: `MacStyle`.
 - Shared views take `Font.platform(_:mac:)`, which keeps the text style on
   iPhone and iPad.
-- No Dynamic Type, so no text size setting.
+- No Dynamic Type.
 
 ## Glass
 

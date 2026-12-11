@@ -132,7 +132,9 @@ Decide any case the rules below do not name.
 - Every gesture has a visible equivalent. Swipe actions are also menu
   items. A drag has Move.
 - Long press or right-click on a row opens its menu.
-- Shortcuts are disabled while a text field or overlay holds the keyboard.
+- Playback shortcuts work wherever playback controls show. Other
+  shortcuts are disabled while a text field or overlay holds the
+  keyboard.
 - Arrow keys move between rows, Enter opens, Escape closes the top
   overlay and then ends selection, Cmd-A or Ctrl-A selects all.
 
@@ -144,7 +146,7 @@ Decide any case the rules below do not name.
 | Toolbar         | Main action first (Add), then one More menu           | Sort, view options     |
 | Under the title | Action button row, or search field then filter row    | Add, More menu         |
 | List header     | Count leading, sort trailing, directly above the rows | Anything else          |
-| App-wide        | Tabs, Record, now playing, selection bar              | A screen's own actions |
+| App-wide        | Controls that act across the whole app                | A screen's own actions |
 
 - A section's button sits trailing on that section's heading.
 - A control sits over the pane it acts on.
@@ -227,8 +229,6 @@ Decide any case the rules below do not name.
 - A toast (a short message that disappears on its own) never holds
   something the person must read or answer. Errors and questions stay on
   the screen until the person acts. One toast at a time.
-- A feature the person's plan does not include stays visible. Tapping it
-  opens the Plan sheet.
 - A one-time tip explains a gesture or behavior the screen cannot show
   on its own, the first time the person can use it. It sits in the
   content, next to what it explains, never over it. It shows once, and

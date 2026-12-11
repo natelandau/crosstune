@@ -153,18 +153,18 @@
 
 ## Sources of truth
 
-| Question                 | Answer                                                                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                                           |
-| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (`sync.md`, Server writes and locks). A pull holds it shared. A cursor never skips a row.                           |
-| Who owns a row           | The token.                                                                                                                                                                             |
-| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                                 |
-| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                                    |
+| Question                 | Answer                                                                                                                                                                                                          |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which write wins         | The client's `updated_at`, capped at server time plus a tolerance on push. Last write wins, per row. Never per-field merges.                                                                                    |
+| What to pull next        | `server_seq`, one Postgres sequence. Bumped only under `lock_user` (`sync.md`, Server writes and locks). A pull holds it shared. A cursor never skips a row.                                                    |
+| Who owns a row           | The token.                                                                                                                                                                                                      |
+| Is a row deleted         | `deleted_at`. Deletes are soft and tombstones are kept forever, so a deletion reaches every device. A delete clears the row's content.                                                                          |
+| History                  | Plays, practice sessions, scan views, and status changes: insert-only, on their own route and cursor (`GET /v1/sync/events`), out of the main pull.                                                             |
 | Which local database     | One per user, so two accounts on one device never share data. Sign-out keeps what the server lacks, hidden (Accounts and sign-in). On Apple without an account, the device catalog (`sync.md`, Local database). |
-| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                                 |
-| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                              |
-| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                            |
-| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                                          |
+| Partial date             | UTC midnight at the start of its period, always shown in UTC, so a year never moves a day west of UTC.                                                                                                          |
+| What an account can add  | Its grants, on the server (Entitlements).                                                                                                                                                                       |
+| Which version is running | Each side's package or bundle version, which is also its Sentry release. Clients send theirs in `X-Client-Version` and `X-Client-Platform`.                                                                     |
+| Host settings            | The host dashboards, never the repository. Configuration says how each deployable reads them.                                                                                                                   |
 
 ## Entitlements
 
@@ -301,18 +301,18 @@
   request that the first charge does not cover, such as a region
   fallback, is charged before it is sent, and is not sent when the limit
   has no room.
-- A result is linked only on a tap, through the paste path. Never an
-  automatic match: traditional tunes sit inside sets.
+- A search result is linked through the paste path.
 - Full Apple Music tracks play only on Apple, through MusicKit's
   `ApplicationMusicPlayer`.
   - Never `SystemMusicPlayer`: it replaces the Music app's queue and plays
     after Crosstune closes.
-  - Never MusicKit JS on the web: a second sign-in, and a new script
-    origin in the CSP.
+  - MusicKit JS on the web costs a second sign-in and a new script origin
+    in the CSP. Adding it is an owner decision.
   - Nothing about MusicKit reaches the API.
-- A list plays only sources that the app's own engine controls. Never an
-  embed: it cannot report a track's end, and it stops when an iPhone
-  locks.
+- An embed cannot report a track's end, and it stops when an iPhone
+  locks. A queue cannot move past one on its own.
+- One playback queue per client. Every view that shows or controls
+  playback reads it. Never a second queue.
 
 ## Files
 
