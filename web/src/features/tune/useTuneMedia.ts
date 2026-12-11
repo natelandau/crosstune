@@ -216,6 +216,9 @@ export function useTuneMedia(
     tone: 'error',
     onPress: () =>
       run(async () => {
+        // A second press finds the recording already out of the tune, with nothing to report.
+        const current = await db.recordings.get(view.recording.id)
+        if (current && !current.deleted_at && !current.tune_id) return
         await updateRecording(db, view.recording.id, { tune_id: null })
         reportRecordingUnfiled(analytics, view.recording)
       }),

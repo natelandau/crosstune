@@ -112,17 +112,18 @@ describe('useTuneMedia', () => {
     expect(row!.actions.map(label)).toEqual([REMOVE_FROM_TUNE])
   })
 
-  it('takes a recording out of the tune without deleting it, and reports it as unfiled', async () => {
+  it('takes a recording out of the tune without deleting it, and reports it as unfiled once', async () => {
     const analytics = recordingAnalytics()
     const id = await captureRecording(db, { tuneId: ids.tuneId })
     const { result } = mount({ analytics })
     await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(1))
-    act(() => {
-      result.current.media.recordingRows[0]!.actions.find(
-        (a) => a.label === REMOVE_FROM_TUNE,
-      )!.onPress()
-    })
+    const remove = result.current.media.recordingRows[0]!.actions.find(
+      (a) => a.label === REMOVE_FROM_TUNE,
+    )!
+    act(() => remove.onPress())
     await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(0))
+    act(() => remove.onPress())
+    await waitFor(() => expect(result.current.media.pending).toBe(false))
     const kept = await db.recordings.get(id)
     expect(kept?.tune_id).toBeNull()
     expect(kept?.deleted_at).toBeFalsy()

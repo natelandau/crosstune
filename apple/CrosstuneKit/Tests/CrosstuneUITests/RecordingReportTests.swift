@@ -237,6 +237,7 @@ import Testing
         let model = try await loadedTune(tuneID, in: store)
 
         await model.removeFromTune(second)
+        await model.removeFromTune(second)
 
         let kept = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r2") })
         #expect(kept.tuneID == nil)
