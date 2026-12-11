@@ -30,10 +30,10 @@ import { useRecordingsWithFiles } from '../recordings/useRecordings'
 import { DONT_PLAY_FIRST, PLAY_FIRST_IN_LISTS } from './playSourceText'
 import { useTune } from './useTune'
 import { useTuneMedia } from './useTuneMedia'
-import { DELETE } from '../../ui/confirmCopy'
+import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
 import { PremiumSheetProvider } from '../plan/PremiumSheetProvider'
 import { entitlementRow, oldestRecordings } from '../../test/rows'
-import { REMOVE_LINK } from './tuneMediaCopy'
+import { REMOVE } from './tuneMediaCopy'
 
 vi.mock('../../commands/links', { spy: true })
 
@@ -109,7 +109,26 @@ describe('useTuneMedia', () => {
     const [row] = result.current.media.recordingRows
     expect(row!.view.recording.id).toBe(id)
     expect(row!.pinned).toBe(false)
-    expect(row!.actions.map(label)).toEqual([DELETE])
+    expect(row!.actions.map(label)).toEqual([REMOVE_FROM_TUNE])
+  })
+
+  it('takes a recording out of the tune without deleting it, and reports it as unfiled', async () => {
+    const analytics = recordingAnalytics()
+    const id = await captureRecording(db, { tuneId: ids.tuneId })
+    const { result } = mount({ analytics })
+    await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(1))
+    act(() => {
+      result.current.media.recordingRows[0]!.actions.find(
+        (a) => a.label === REMOVE_FROM_TUNE,
+      )!.onPress()
+    })
+    await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(0))
+    const kept = await db.recordings.get(id)
+    expect(kept?.tune_id).toBeNull()
+    expect(kept?.deleted_at).toBeFalsy()
+    await expect
+      .poll(() => analytics.sends())
+      .toEqual([{ name: 'recording_unfiled', props: { origin: 'recorded', recording_id: id } }])
   })
 
   it('marks the pinned recording row', async () => {
@@ -223,7 +242,7 @@ describe('useTuneMedia', () => {
     const { result, rerender } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     await act(async () => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE)!.onPress()
     })
     await waitFor(() => expect(result.current.media.error).toBe('Remove refused'))
     act(() => result.current.media.setPasting(true))
@@ -248,7 +267,7 @@ describe('useTuneMedia', () => {
     const { result, rerender } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE)!.onPress()
     })
     await waitFor(() => expect(removal).toHaveBeenCalledTimes(1))
     rerender({ id: other.tuneId })
@@ -328,7 +347,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE)!.onPress()
     })
 
     await expect
@@ -344,7 +363,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE)!.onPress()
     })
 
     await expect.poll(() => result.current.media.error).not.toBeNull()

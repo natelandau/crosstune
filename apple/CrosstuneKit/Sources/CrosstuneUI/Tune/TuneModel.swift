@@ -215,10 +215,11 @@ public final class TuneModel {
         if let recordingID { await places?.saved([recordingID]) }
     }
 
-    /// Deletes one of the tune's recordings.
-    public func deleteRecording(_ recording: Recording) async {
-        let deleted = await run(.media) { try await $0.deleteRecording(recording.id) }
-        if deleted { analytics.recordingDeleted(recording) }
+    /// Takes one of the tune's recordings out of the tune and keeps it, unfiled. Only the
+    /// Recordings screen and the recording's page delete a recording.
+    public func removeFromTune(_ recording: Recording) async {
+        let removed = await run(.media) { try await $0.updateRecording(recording.id, tuneID: .value(nil)) }
+        if removed { analytics.recordingUnfiled(recording) }
     }
 
     /// Reports a link followed out to its provider's own site.

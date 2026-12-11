@@ -21,6 +21,10 @@ struct RowAction {
     /// Acts without asking: removing a tune from a list loses no data, and adding it back undoes it.
     static let removeFromList = RowAction(
         title: RowActionText.remove, systemImage: "text.badge.xmark", swipeFill: .dangerFillStrong, isDestructive: true)
+    /// Acts without asking: the recording stays, unfiled, and filing it again undoes it.
+    static let removeFromTune = RowAction(
+        title: RecordingRowActions.removeFromTune, systemImage: "folder.badge.minus", swipeFill: .dangerFillStrong,
+        isDestructive: true)
     static let scans = RowAction(
         title: TuneRowActions.scans, systemImage: TuneRowActions.scansSystemImage, swipeFill: .neutralFill)
 
@@ -32,7 +36,7 @@ struct RowAction {
 
     /// Every row action, for tests over all of them.
     static let all: [RowAction] = [
-        .edit, .delete, .removeFromList, .scans, .archive(archived: false), .archive(archived: true),
+        .edit, .delete, .removeFromList, .removeFromTune, .scans, .archive(archived: false), .archive(archived: true),
     ]
 
     var swipeRole: ButtonRole? { isDestructive && !asksFirst ? .destructive : nil }
