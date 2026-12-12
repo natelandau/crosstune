@@ -118,6 +118,22 @@ describe('PlayerProvider', () => {
     expect(screen.getByText('none')).toBeInTheDocument()
   })
 
+  it.each([
+    ['another link', { kind: 'link', id: 'l2' }],
+    ['the same link again', { kind: 'link', id: 'l1' }],
+    ['a recording', { kind: 'recording', id: 'r1' }],
+  ] as const)('a stopped link plays again when play loads %s', (_name, next) => {
+    const { player } = renderPlayer()
+    act(() => player().play({ kind: 'link', id: 'l1' }))
+    act(() => player().stopLink())
+    expect(player().linkStopped).toBe(true)
+    act(() => player().restartLink())
+    expect(player().linkStopped).toBe(false)
+    act(() => player().stopLink())
+    act(() => player().play(next))
+    expect(player().linkStopped).toBe(false)
+  })
+
   it('keeps play, close, and returnFocus stable across state changes', () => {
     const { player } = renderPlayer()
     const before = player()

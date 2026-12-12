@@ -130,14 +130,17 @@ export function RecordingPanelTrack({
 export function LinkPanelTrack({
   shown,
   title,
+  stopped,
 }: {
   shown: Extract<DockShown, { kind: 'link' }>
   title: string
+  /** The link's embed is unloaded; the bar holds its Stop and Play. */
+  stopped: boolean
 }) {
   return (
     <div className="flex flex-col items-center gap-4">
       <PlayingLine shown={shown} />
-      <EmbedBox embed={shown.embed} title={title} layer="page" />
+      <EmbedBox embed={shown.embed} title={title} layer="page" stopped={stopped} />
     </div>
   )
 }

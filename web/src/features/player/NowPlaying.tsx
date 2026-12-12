@@ -22,7 +22,7 @@ import { useRecordingTransport } from './useRecordingTransport'
 import { usePracticeHolds } from '../practice/practiceHolds'
 import { useFrame } from '../../platform/frame'
 import { useNowPlaying } from '../../layout/NowPlayingSlot'
-import type { BarProps, PanelToggle } from './barParts'
+import type { BarProps, LinkPlayback, PanelToggle } from './barParts'
 import { DockBar } from './DockBar'
 import { EmbedPanel } from './EmbedPanel'
 import { FullPlayer, LinkTrack, RecordingTrack } from './FullPlayer'
@@ -376,23 +376,38 @@ function LinkBar({
 }) {
   const { body, panelBody } = expansion
   useTrackFocus(expansion.savedFocusRef)
+  const { linkStopped, stopLink, restartLink } = usePlayer()
+  const playback: LinkPlayback = {
+    stopped: linkStopped,
+    toggle: linkStopped ? restartLink : stopLink,
+  }
   return (
     <>
-      {!panelBody && <EmbedPanel embed={shown.embed} title={title} />}
+      {!panelBody && <EmbedPanel embed={shown.embed} title={title} stopped={linkStopped} />}
       <Bar
         title={title}
         detail={providerLabel(shown.link)}
         transport={null}
+        linkPlayback={playback}
         onOpen={expansion.expand}
         panel={expansion.panel}
         entering={entering}
       />
       {body &&
         createPortal(
-          <LinkTrack shown={shown} title={title} onShowUpNext={expansion.showUpNext} />,
+          <LinkTrack
+            shown={shown}
+            title={title}
+            playback={playback}
+            onShowUpNext={expansion.showUpNext}
+          />,
           body,
         )}
-      {panelBody && createPortal(<LinkPanelTrack shown={shown} title={title} />, panelBody)}
+      {panelBody &&
+        createPortal(
+          <LinkPanelTrack shown={shown} title={title} stopped={linkStopped} />,
+          panelBody,
+        )}
     </>
   )
 }

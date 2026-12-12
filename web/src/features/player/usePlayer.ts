@@ -43,6 +43,15 @@ export interface Player {
   /** Unload the player. */
   close: () => void
   /**
+   * The loaded link's embed is unloaded, so its sound stops, while the link stays loaded. A
+   * new load always plays.
+   */
+  linkStopped: boolean
+  /** Unload the loaded link's embed, the only way to silence a service's own player. */
+  stopLink: () => void
+  /** Load the stopped link's embed again, playing from its start as the service decides. */
+  restartLink: () => void
+  /**
    * Focus the control that last called `play`, or the page's main region when that control
    * has left the page.
    */

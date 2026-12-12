@@ -8,7 +8,7 @@ import {
   PITCH_LABEL,
   SPEED_LABEL,
 } from '../../ui/player/playerToolCopy'
-import { NEXT_TUNE } from '../../ui/player/Transport'
+import { NEXT_TUNE, SKIP_BACK, SKIP_FORWARD } from '../../ui/player/Transport'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -21,7 +21,7 @@ import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../.
 import type { Player } from './usePlayer'
 import { OPEN_RECORDING_PAGE, QUEUE_PLACE, UP_NEXT } from './fullPlayerCopy'
 import { NOTHING_LEFT, PLAYER_REGION, RETRY } from './playerCopy'
-import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY } from './transportCopy'
+import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, STOP } from './transportCopy'
 
 const PHONE = { width: 390, height: 844 }
 const AT = '2026-01-01T00:00:00.000Z'
@@ -206,6 +206,22 @@ it('opening the full player keeps the same embed iframe', async () => {
   expect(frame.parentElement).toBe(parent)
   expect(frame.src).toBe(src)
   expect(await db.play_events.count()).toBe(1)
+})
+
+it("a single link's full player stops and plays its embed, with no skips", async () => {
+  await mount('/catalog/t9', seedLink)
+  await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
+  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  const sheet = await openFullPlayer(YOUTUBE_TITLE)
+  // An embed's place belongs to its service, so nothing here can skip through it.
+  for (const skip of [SKIP_BACK, SKIP_FORWARD, NEXT_TUNE]) {
+    expect(sheet.getByRole('button', { name: skip }).query()).toBeNull()
+  }
+
+  await sheet.getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+  await sheet.getByRole('button', { name: PLAY, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')?.src).toContain('autoplay=1')
 })
 
 it('Open Recording ends the list and opens the recording page with nothing playing', async () => {

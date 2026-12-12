@@ -19,6 +19,15 @@ import type { PlayerItem } from '../../domain/playerItem'
 
 const DOCK_ORIGIN: PlayOrigin = { context: 'dock', report: tappedFrom('player') }
 
+/** What `play` loaded, and how it asked. */
+interface LoadedItem {
+  item: PlayerItem
+  origin: PlayOrigin
+  start: PlayStart
+  fromPage: boolean
+  transition: PlayTransition
+}
+
 export function PlayerProvider({
   children,
   now,
@@ -28,13 +37,11 @@ export function PlayerProvider({
   now?: () => number
 }) {
   const engine = usePlaybackEngine()
-  const [loaded, setLoaded] = useState<{
-    item: PlayerItem
-    origin: PlayOrigin
-    start: PlayStart
-    fromPage: boolean
-    transition: PlayTransition
-  } | null>(null)
+  const [loaded, setLoaded] = useState<LoadedItem | null>(null)
+  // The load whose link was stopped, so any later load, even of the same link, plays.
+  const [stoppedLoad, setStoppedLoad] = useState<LoadedItem | null>(null)
+  const linkStopped = loaded !== null && loaded === stoppedLoad
+  const loadedRef = useLatest(loaded)
   const item = loaded?.item ?? null
   const itemRef = useLatest(item)
   const opener = useRef<HTMLElement | null>(null)
@@ -78,6 +85,7 @@ export function PlayerProvider({
   const playLog = usePlayLog(engine, item, loaded?.origin ?? DOCK_ORIGIN, {
     transition: loaded?.transition,
     now,
+    linkStopped,
   })
 
   const play = useCallback(
@@ -106,6 +114,11 @@ export function PlayerProvider({
     [engine, playingRef, itemRef, playLog],
   )
   const close = useCallback(() => setLoaded(null), [])
+  const stopLink = useCallback(() => {
+    const current = loadedRef.current
+    if (current?.item.kind === 'link') setStoppedLoad(current)
+  }, [loadedRef])
+  const restartLink = useCallback(() => setStoppedLoad(null), [])
   const returnFocus = useCallback(() => {
     const target = opener.current?.isConnected ? opener.current : visibleMain()
     target?.focus()
@@ -121,9 +134,23 @@ export function PlayerProvider({
       appliesSavedSettings,
       play,
       close,
+      linkStopped,
+      stopLink,
+      restartLink,
       returnFocus,
     }),
-    [item, start, loaded?.origin, appliesSavedSettings, play, close, returnFocus],
+    [
+      item,
+      start,
+      loaded?.origin,
+      appliesSavedSettings,
+      play,
+      close,
+      linkStopped,
+      stopLink,
+      restartLink,
+      returnFocus,
+    ],
   )
   return (
     <PlayerContext.Provider value={player}>

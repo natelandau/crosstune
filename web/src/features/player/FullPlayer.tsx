@@ -13,7 +13,8 @@ import { useFollowEmbed } from './embedHostContext'
 import { HIDE_PLAYER, OPEN_RECORDING_PAGE, UP_NEXT } from './fullPlayerCopy'
 import { hasShuffleAndRepeat } from './playQueue'
 import { ListToggle } from './QueueControls'
-import { PAUSE, PLAY } from './transportCopy'
+import { PAUSE, PLAY, STOP } from './transportCopy'
+import type { LinkPlayback } from './barParts'
 import { transportNotice } from './transportNotice'
 import type { DockShown } from './useDockItem'
 import { isMultiItemQueueRunning, usePlaybackQueue } from './usePlaybackQueue'
@@ -275,22 +276,37 @@ export function RecordingTrack({
 
 /**
  * A link's part of the full player: the service's own player, which plays, pauses, and seeks,
- * and previous and next while a queue plays.
+ * then Stop and Play, between previous and next while a queue plays.
  */
 export function LinkTrack({
   shown,
   title,
+  playback,
   onShowUpNext,
 }: {
   shown: Extract<DockShown, { kind: 'link' }>
   title: string
+  playback: LinkPlayback
   onShowUpNext: () => void
 }) {
   return (
     <TrackLayout
       line={<PlayingLine shown={shown} />}
-      stage={<EmbedBox embed={shown.embed} title={title} layer="overlay" />}
-      transport={<QueueTransport play={{}} disabled={false} onSkip={null} />}
+      stage={
+        <EmbedBox embed={shown.embed} title={title} layer="overlay" stopped={playback.stopped} />
+      }
+      transport={
+        <QueueTransport
+          play={{
+            playing: !playback.stopped,
+            playLabel: playback.stopped ? PLAY : STOP,
+            onTogglePlay: playback.toggle,
+            stops: true,
+          }}
+          disabled={false}
+          onSkip={null}
+        />
+      }
       actions={
         <TrackActions>
           <UpNextButton onPress={onShowUpNext} />
@@ -303,24 +319,27 @@ export function LinkTrack({
 /**
  * The transport under the stage. While a queue of several items plays: previous and next, with
  * Shuffle and Repeat either side for a list. One item: the 15-second skips, or, for an embed,
- * nothing.
+ * whose place they cannot move, play alone.
  */
 function QueueTransport({
   play,
   disabled,
   onSkip,
 }: {
-  /** Empty for an embed, whose service plays and pauses itself. */
   play: TransportPlay
   disabled: boolean
+  /** Null for an embed. */
   onSkip: ((deltaMs: number) => void) | null
 }) {
   const queue = usePlaybackQueue()
   const { active } = queue
   // A queue of one item plays as one item does.
   if (!isMultiItemQueueRunning(active)) {
-    if (!play.onTogglePlay || !onSkip) return null
-    return <Transport {...play} disabled={disabled} sides="skip15" onSkip={onSkip} />
+    return onSkip ? (
+      <Transport {...play} disabled={disabled} sides="skip15" onSkip={onSkip} />
+    ) : (
+      <Transport {...play} disabled={disabled} sides="none" />
+    )
   }
   return (
     <div className="flex items-center justify-between gap-1">

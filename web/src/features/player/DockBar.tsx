@@ -8,6 +8,7 @@ import type { RecordingTransport } from './useRecordingTransport'
 import { IconButton } from '../../ui/IconButton'
 import {
   CloseButton,
+  LinkPlayToggle,
   MessageLine,
   PlayToggle,
   RetryButton,
@@ -21,14 +22,15 @@ import { transportNotice } from './transportNotice'
 
 /**
  * Now playing on split and wide: a 48px bar across the foot of the detail pane, edge to edge.
- * Play and Pause, the title, the scrubber between the elapsed and remaining times, the list's
- * controls while a list plays, then Now Playing and Close trailing. Wide: the title and Now
+ * Play and Pause (Stop for a link), the title, the scrubber between the elapsed and remaining
+ * times, the list's controls while a list plays, then Now Playing and Close trailing. Wide: the title and Now
  * Playing open and close the Now Playing panel. Split: both open the full player. The title of
  * playback a page started opens that page.
  */
 export function DockBar({
   title,
   transport,
+  linkPlayback,
   onOpen,
   onClose,
   message,
@@ -52,6 +54,7 @@ export function DockBar({
   return (
     <div data-dock-bar className="flex h-12 items-center gap-2 px-3">
       {transport && <PlayToggle transport={transport} />}
+      {linkPlayback && <LinkPlayToggle playback={linkPlayback} />}
       <span className="flex max-w-[40%] min-w-0 shrink">
         {titleOpens ? (
           <Button

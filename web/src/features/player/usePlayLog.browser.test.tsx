@@ -95,6 +95,7 @@ interface HarnessProps {
   origin?: PlayOrigin
   transition?: PlayTransition
   overlayId?: string | null
+  linkStopped?: boolean
 }
 
 function harness(
@@ -111,8 +112,9 @@ function harness(
     origin = { context: 'row' },
     transition,
     overlayId = null,
+    linkStopped,
   }: HarnessProps) {
-    const control = usePlayLog(engine, item, origin, { transition, now })
+    const control = usePlayLog(engine, item, origin, { transition, now, linkStopped })
     useEffect(() => {
       latest.current = control
     })
@@ -754,6 +756,27 @@ describe('usePlayLog reports', () => {
         { name: 'playback_ended', props: { ...report, ended_by: 'skipped' } },
         { name: 'playback_ended', props: { ...report, ended_by: 'closed' } },
       ])
+  })
+
+  it('Stop ends a link as a pause, and Play after Stop is a new play', async () => {
+    const { db, engine, now } = setup()
+    await db.recording_links.put(linkRow('link-1', 'tune-1', { provider: 'youtube' }))
+    const analytics = recordingAnalytics()
+    const LINK: PlayerItem = { kind: 'link', id: 'link-1' }
+    const { rerender } = harness(db, engine, now, { item: null, origin: LIST_ROW }, analytics)
+    rerender({ item: LINK, origin: LIST_ROW })
+    rerender({ item: LINK, origin: LIST_ROW, linkStopped: true })
+    await expect.poll(() => ends(analytics)).toEqual([['link-1', 'paused', false]])
+    rerender({ item: LINK, origin: LIST_ROW, linkStopped: false })
+    rerender({ item: null, origin: LIST_ROW })
+
+    await expect
+      .poll(() => ends(analytics))
+      .toEqual([
+        ['link-1', 'paused', false],
+        ['link-1', 'closed', false],
+      ])
+    await expect.poll(() => db.play_events.count()).toBe(2)
   })
 
   it('a plain practice visit sends only its play from practice', async () => {
