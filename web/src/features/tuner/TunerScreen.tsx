@@ -40,7 +40,9 @@ export function TunerScreen() {
     if (engine.getState().playing) engine.pause()
     if (playerRef.current.item?.kind === 'link') playerRef.current.close()
   }, [engine, playerRef])
-  const playing = useEngineState(engine, (state) => state.playing) || player.item?.kind === 'link'
+  // A link the bar stopped sounds no more, so listening comes back.
+  const linkSounds = player.item?.kind === 'link' && !player.linkStopped
+  const playing = useEngineState(engine, (state) => state.playing) || linkSounds
 
   // The tuner is mounted only at its own route, so leaving it closes the microphone.
   const visible = useDocumentVisible()
