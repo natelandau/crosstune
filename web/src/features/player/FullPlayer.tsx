@@ -161,8 +161,8 @@ function UpNextButton({ onPress }: { onPress: () => void }) {
 }
 
 /**
- * The chevron that lowers the sheet, or Back while Up Next shows, and the list or tune that
- * plays, which opens its page.
+ * The chevron that lowers the sheet, or Back while Up Next shows, the list or tune that plays,
+ * which opens its page, and Close Player, which ends playback.
  */
 function FullPlayerHeader({
   onClose,

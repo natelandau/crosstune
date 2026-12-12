@@ -135,7 +135,7 @@ it.each([
   await expect.poll(() => document.activeElement).toBe(panelButton().element())
 })
 
-it('Close Player in the panel ends the list like the bar does, and keeps focus on the page', async () => {
+it('Close Player in the panel ends the list like the bar does, and returns focus to the Play button that started it', async () => {
   const { engine, analytics } = await mount('/lists/l1', seedList)
   await startList()
   await panelButton().click()
@@ -151,7 +151,7 @@ it('Close Player in the panel ends the list like the bar does, and keeps focus o
         props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
       },
     ])
-  await expect.poll(() => document.activeElement).not.toBe(document.body)
+  await expect.poll(() => document.activeElement).toBe(listPlay().element())
 })
 
 it('the dock title and the panel button disclose the panel', async () => {

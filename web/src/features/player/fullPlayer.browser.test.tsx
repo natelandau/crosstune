@@ -427,7 +427,7 @@ it("lowers the full player and focuses the bar's Close when the list stops", asy
     .toBe(bar().getByRole('button', { name: CLOSE_PLAYER }).element())
 })
 
-it('Close Player in the full player ends the list like the bar does, and keeps focus on the page', async () => {
+it('Close Player in the full player ends the list like the bar does, and returns focus to the Play button that started it', async () => {
   const { engine, analytics } = await mount('/lists/l1', seedList)
   await startList()
   const sheet = await openFullPlayer(FIRST)
@@ -443,7 +443,9 @@ it('Close Player in the full player ends the list like the bar does, and keeps f
         props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
       },
     ])
-  await expect.poll(() => document.activeElement).not.toBe(document.body)
+  await expect
+    .poll(() => document.activeElement)
+    .toBe(page.getByRole('main').getByRole('button', { name: PLAY, exact: true }).element())
 })
 
 it('Hide Player lowers the sheet and keeps the list playing', async () => {

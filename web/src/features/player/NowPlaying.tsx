@@ -260,7 +260,7 @@ function NowPlayingBar({
   }, [panelOpen, reportsRef])
   const { close: closePlayer } = usePlayer()
   const closePanel = useCallback(() => {
-    // Before the panel leaves, so focus moves straight from its Hide Now Playing to the button that opens it.
+    // Before the panel leaves, so focus moves straight from Hide Now Playing to the panel button.
     panelButton()?.focus()
     setNowPlayingPanelOpen(false)
   }, [])
