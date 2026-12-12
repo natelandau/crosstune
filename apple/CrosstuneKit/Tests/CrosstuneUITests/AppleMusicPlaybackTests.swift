@@ -234,6 +234,10 @@ private func appleLink(url: String = songURL) -> RecordingLink {
         #expect(player.embed == nil)
         #expect(player.music === music)
         #expect(player.transport === music)
+        // Pause stays: only a link in its embed stops.
+        #expect(player.playsInEmbed == false)
+        player.toggleEmbed()
+        #expect(music.calls == ["load", "play"])
     }
 
     @Test(arguments: [AppleMusicAccessState.noSubscription, .declined])
@@ -572,7 +576,6 @@ private func appleLink(url: String = songURL) -> RecordingLink {
         music.holdsLoads = true
         player.play(try #require(PlayerItem.link(appleLink())))
         try await eventually { music.isHoldingLoad }
-        #expect(PlayerBar.showsGlyph(player) == false)
         #expect(PlayerBar.canExpand(player) == false)
         music.release()
         try await eventually { player.linkAudio == .native }

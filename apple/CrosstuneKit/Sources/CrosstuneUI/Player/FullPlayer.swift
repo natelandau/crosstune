@@ -30,9 +30,8 @@
                             player: player, stage: stage,
                             waveformHeight: PracticeLayout.waveformHeight(
                                 spare: nil, isCompactHeight: verticalSizeClass == .compact))
-                        if let transport = FullPlayerTransport.of(player, playback) {
-                            FullPlayerControls(player: player, playback: playback, transport: transport)
-                        }
+                        FullPlayerControls(
+                            player: player, playback: playback, transport: FullPlayerTransport.of(player, playback))
                         bottomRow
                     }
                     .padding(.horizontal)
@@ -93,10 +92,11 @@
                     ShuffleToggle(playback: playback)
                     Spacer(minLength: 0)
                 }
+                let play = PlayerPlayState(player)
                 Transport(
-                    isPlaying: player.transport?.isPlaying ?? false, size: .feature, sides: sides,
-                    onPlayPause: playPause, onBack: skipBack, onForward: skipForward, onPrevious: previous,
-                    onNext: next,
+                    isPlaying: play.isPlaying, stopsInsteadOfPausing: play.stopsInsteadOfPausing, size: .feature,
+                    sides: sides, onPlayPause: play.toggle, onBack: skipBack, onForward: skipForward,
+                    onPrevious: previous, onNext: next,
                     canGoPrevious: playback?.canGoPrevious ?? false, canGoNext: playback?.canGoNext ?? false)
                 if transport == .list, let playback {
                     Spacer(minLength: 0)
@@ -116,12 +116,6 @@
 
         private var sides: TransportSides {
             transport == .single(skips: true) ? .skip15 : .hidden
-        }
-
-        /// Nil for an embed, whose own player plays and pauses.
-        private var playPause: (() -> Void)? {
-            guard transport != .embedQueue, let player = player.transport else { return nil }
-            return { player.toggle() }
         }
 
         /// Whether the transport moves through a list's or tune page's items.

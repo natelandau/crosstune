@@ -88,7 +88,7 @@
             let dock = SourceScan.macOSRegions(of: SourceScan.withoutComments(try SourceScan.text(at: file)), in: file)
             #expect(dock.contains("minimumTapTarget") == false)
             // The shared play button frames itself to the touch target.
-            #expect(dock.contains("RecordingPlayButton(") == false)
+            #expect(dock.contains("PlayerPlayButton(") == false)
             #expect(dock.contains("MacStyle.dockPlayFrame"))
         }
 

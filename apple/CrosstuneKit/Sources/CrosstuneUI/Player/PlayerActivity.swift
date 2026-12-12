@@ -183,6 +183,13 @@ final class PlayerActivity {
         plays.startedUntimed()
     }
 
+    /// The loaded link's embed was stopped: its play ends as a pause ends it, and its next start
+    /// is a new play.
+    func untimedLinkStopped() {
+        guard screenRecordingID == nil else { return }
+        plays.flushForNewStart(.paused)
+    }
+
     /// Link `linkID`, stored with `service`, opened in its own app or site from `origin`, or
     /// from where the open play was asked for when nil.
     func linkOpenedExternally(_ linkID: String, service: String, origin: PlayOrigin? = nil) {

@@ -382,6 +382,14 @@ final class PlayLog {
             lengthMs: flushed.lengthMs, service: flushed.service, restartsPrevious: false, timed: flushed.timed)
     }
 
+    /// Ends the open play as `endedBy` says and opens a fresh one, as ``flush(_:)`` does, for an
+    /// item whose next start is a play of its own: a link the app cannot time is written again
+    /// as it starts.
+    func flushForNewStart(_ endedBy: PlaybackEnd) {
+        flush(endedBy)
+        open?.timed = true
+    }
+
     /// The queue's previous restarted the open play's item from its start: the play ends as
     /// stopped, by the threshold, and the replay is a fresh play of the same item, marked
     /// repeated, reported as started by previous, timed on if it was playing.

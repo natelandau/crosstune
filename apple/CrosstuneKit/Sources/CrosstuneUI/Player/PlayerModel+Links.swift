@@ -48,6 +48,27 @@ extension PlayerModel {
         return domains.contains { host == $0 || host.hasSuffix(".\($0)") }
     }
 
+    /// Stops the loaded link's embed, or plays it again after a stop: the play button of a link
+    /// in its embed.
+    public func toggleEmbed() {
+        isEmbedStopped ? playStoppedEmbed() : stopEmbed()
+    }
+
+    /// Unloads the loaded link's embed, so its sound stops, keeping the link, the player, and a
+    /// queue's place. Its play ends as a pause ends it.
+    func stopEmbed() {
+        guard playsInEmbed, !isEmbedStopped else { return }
+        isEmbedStopped = true
+        activity.untimedLinkStopped()
+    }
+
+    /// Loads the stopped embed again, which its provider starts from the beginning as a new play.
+    func playStoppedEmbed() {
+        guard playsInEmbed, isEmbedStopped else { return }
+        isEmbedStopped = false
+        activity.untimedLinkStarted()
+    }
+
     /// Plays a just-loaded link: through MusicKit when it can, otherwise in its embed, in full.
     /// `autoplay` false leaves a MusicKit track paused at its start, `asksAccess` false plays the
     /// embed rather than show the access prompt, and `expandsOnFallBack` false leaves the player

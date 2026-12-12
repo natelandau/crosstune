@@ -32,6 +32,7 @@ extension PlayerModel {
             let wasExpanded = isExpanded
             let wasDeciding = linkAudio == .deciding
             let wasPlaying = music?.isPlaying == true
+            let wasStopped = isEmbedStopped
             stopAudio()
             item = next
             // The same link at a new address is still the play under way: only a play tap still
@@ -39,6 +40,7 @@ extension PlayerModel {
             startLink(
                 next, autoplay: wasDeciding || wasPlaying, asksAccess: wasDeciding, expandsOnFallBack: wasExpanded,
                 startsPlay: wasDeciding)
+            if wasStopped, playsInEmbed { isEmbedStopped = true }
             isExpanded = wasExpanded
             return
         }

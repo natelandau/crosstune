@@ -323,6 +323,43 @@ struct PlayerItemLinkTests {
         #expect(player.isLoaded)
     }
 
+    /// Stop unloads a link's embed and keeps the link loaded and shown, through a sync of its
+    /// row; Play, or a play of the link, loads the embed again, starting.
+    @Test func stopUnloadsTheEmbedAndPlayLoadsItAgain() throws {
+        let player = PlayerModel()
+        let item = try #require(PlayerItem.link(youtube()))
+        player.play(item)
+        let embed = try #require(player.embed)
+
+        player.toggleEmbed()
+        #expect(player.embed == nil)
+        #expect(player.holds(.link, id: "l1"))
+        #expect(player.isExpanded)
+        #expect(player.playsInEmbed)
+        player.linkChanged(id: "l1", to: youtube(title: "Resolved title"))
+        #expect(player.embed == nil)
+
+        player.toggleEmbed()
+        #expect(player.embed == embed)
+        #expect(embed.src.hasSuffix("&autoplay=1"))
+
+        player.toggleEmbed()
+        player.play(item)
+        #expect(player.embed == embed)
+    }
+
+    /// A synced address that changes how the link plays keeps a stopped embed stopped.
+    @Test func aSyncedNewAddressKeepsAStoppedEmbedStopped() throws {
+        let player = PlayerModel()
+        player.play(try #require(PlayerItem.link(youtube())))
+        player.toggleEmbed()
+        let song = link("apple_music", nil, url: "https://music.apple.com/us/album/x/1440833081?i=1440833090")
+        player.linkChanged(id: "l1", to: song)
+        #expect(player.holds(.link, id: "l1"))
+        #expect(player.playsInEmbed)
+        #expect(player.embed == nil)
+    }
+
     @Test(arguments: [Optional<RecordingLink>.none, link("other", nil)])
     func closesWhenTheLoadedLinkIsGoneOrHasNoPlayer(row: RecordingLink?) throws {
         let player = PlayerModel()
@@ -835,8 +872,8 @@ private final class QuietTrackCommands: TrackCommands {
     }
 
     /// Shuffle and repeat only for a list, previous and next for a list or tune page of more than
-    /// one item, the 15-second skips only for a recording played alone, and nothing for an embed
-    /// played alone, whose own player holds play and pause.
+    /// one item, the 15-second skips only for a recording played alone, and Stop and Play alone
+    /// for an embed played alone.
     @Test func theFullPlayersTransportFollowsWhatPlays() async throws {
         let (player, playback) = playingQueue()
         player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
@@ -858,7 +895,9 @@ private final class QuietTrackCommands: TrackCommands {
         playback.end(.closed)
 
         player.play(try #require(PlayerItem.link(link("youtube", "dQw4w9WgXcQ"))))
-        #expect(FullPlayerTransport.of(player, playback) == nil)
+        #expect(FullPlayerTransport.of(player, playback) == .single(skips: false))
+        player.toggleEmbed()
+        #expect(FullPlayerTransport.of(player, playback) == .single(skips: false))
 
         playback.resolve = { _, key in
             let url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -870,6 +909,14 @@ private final class QuietTrackCommands: TrackCommands {
         playback.startTune(tuneID: "t1", title: "Kitchen Girl", keys: ["f", "g"])
         try await eventually { player.item?.id == "lf" && player.embed != nil }
         #expect(FullPlayerTransport.of(player, playback) == .embedQueue)
+
+        // Stop keeps the tune page's place, and next loads the next link playing.
+        player.toggleEmbed()
+        #expect(FullPlayerTransport.of(player, playback) == .embedQueue)
+        #expect(playback.position == 1)
+        playback.next()
+        try await eventually { player.item?.id == "lg" }
+        #expect(player.embed != nil)
         playback.end(.closed)
 
         let music = FakeMusic()

@@ -5,9 +5,12 @@ import SwiftUI
 /// for a bar. Play and pause are plain glyphs, larger than the 15-second arrows, which are larger
 /// than previous and next. Sides `.hidden` leaves play and pause alone, for a
 /// bar with room for one control. No play action draws no play button, for a group whose play
-/// is elsewhere on the screen, or `playPlaceholder` in its place.
+/// is elsewhere on the screen, or `playPlaceholder` in its place. A player that can only stop
+/// and start again shows Stop in place of Pause.
 package struct Transport<Placeholder: View>: View {
     package let isPlaying: Bool
+    /// Whether the play button shows Stop while playing, in place of Pause.
+    package let stopsInsteadOfPausing: Bool
     package let size: TransportSize
     package let sides: TransportSides
     /// The play button's name while paused, for a screen whose play button names its scope.
@@ -34,7 +37,7 @@ package struct Transport<Placeholder: View>: View {
     /// - Parameter placeholder: What shows where play would be while there is no play action,
     ///   such as a spinner while the audio loads.
     package init(
-        isPlaying: Bool, size: TransportSize, sides: TransportSides = .skip15,
+        isPlaying: Bool, stopsInsteadOfPausing: Bool = false, size: TransportSize, sides: TransportSides = .skip15,
         playName: String = Transport<EmptyView>.playName, playGlyph: String = Transport<EmptyView>.defaultPlayGlyph,
         canPlay: Bool = true, canGoBack: Bool = true, canGoForward: Bool = true, onPlayPause: (() -> Void)?,
         onBack: @escaping () -> Void = {}, onForward: @escaping () -> Void = {}, onPrevious: (() -> Void)? = nil,
@@ -43,6 +46,7 @@ package struct Transport<Placeholder: View>: View {
         @ViewBuilder playPlaceholder placeholder: () -> Placeholder
     ) {
         self.isPlaying = isPlaying
+        self.stopsInsteadOfPausing = stopsInsteadOfPausing
         self.size = size
         self.sides = sides
         self.pausedPlayName = playName
@@ -66,11 +70,11 @@ package struct Transport<Placeholder: View>: View {
     /// such as a spinner while the audio loads.
     package func playPlaceholder<Shown: View>(@ViewBuilder _ placeholder: () -> Shown) -> Transport<Shown> {
         Transport<Shown>(
-            isPlaying: isPlaying, size: size, sides: sides, playName: pausedPlayName, playGlyph: pausedPlayGlyph,
-            canPlay: canPlay, canGoBack: canGoBack, canGoForward: canGoForward, onPlayPause: onPlayPause,
-            onBack: onBack, onForward: onForward, onPrevious: onPrevious, onNext: onNext,
-            canGoPrevious: canGoPrevious, canGoNext: canGoNext, previousName: previousName, nextName: nextName,
-            playPlaceholder: placeholder)
+            isPlaying: isPlaying, stopsInsteadOfPausing: stopsInsteadOfPausing, size: size, sides: sides,
+            playName: pausedPlayName, playGlyph: pausedPlayGlyph, canPlay: canPlay, canGoBack: canGoBack,
+            canGoForward: canGoForward, onPlayPause: onPlayPause, onBack: onBack, onForward: onForward,
+            onPrevious: onPrevious, onNext: onNext, canGoPrevious: canGoPrevious, canGoNext: canGoNext,
+            previousName: previousName, nextName: nextName, playPlaceholder: placeholder)
     }
 
     private typealias Names = Transport<EmptyView>
@@ -81,8 +85,14 @@ package struct Transport<Placeholder: View>: View {
     fileprivate var forwardLabel: String { skips ? Names.forwardName : Names.endName }
     fileprivate var backGlyph: String { skips ? Names.symbols.back : TransportSymbols.start }
     fileprivate var forwardGlyph: String { skips ? Names.symbols.forward : TransportSymbols.end }
-    fileprivate var playLabel: String { isPlaying ? Names.pauseName : pausedPlayName }
-    fileprivate var playGlyph: String { isPlaying ? Names.symbols.pause : pausedPlayGlyph }
+    fileprivate var playLabel: String {
+        guard isPlaying else { return pausedPlayName }
+        return stopsInsteadOfPausing ? Names.stopName : Names.pauseName
+    }
+    fileprivate var playGlyph: String {
+        guard isPlaying else { return pausedPlayGlyph }
+        return stopsInsteadOfPausing ? Names.symbols.stop : Names.symbols.pause
+    }
 
     package var body: some View {
         #if os(macOS)
@@ -100,6 +110,7 @@ extension Transport where Placeholder == EmptyView {
 
     package static var playName: String { "Play" }
     package static var pauseName: String { "Pause" }
+    package static var stopName: String { "Stop" }
     package static var backName: String { "Back 15 seconds" }
     package static var forwardName: String { "Forward 15 seconds" }
     package static var startName: String { "Go to Start" }
@@ -113,18 +124,20 @@ extension Transport where Placeholder == EmptyView {
 
     /// A transport with no placeholder where play would be.
     package init(
-        isPlaying: Bool, size: TransportSize, sides: TransportSides = .skip15, playName: String = Self.playName,
-        playGlyph: String = Self.defaultPlayGlyph, canPlay: Bool = true, canGoBack: Bool = true,
-        canGoForward: Bool = true, onPlayPause: (() -> Void)?, onBack: @escaping () -> Void = {},
+        isPlaying: Bool, stopsInsteadOfPausing: Bool = false, size: TransportSize, sides: TransportSides = .skip15,
+        playName: String = Self.playName, playGlyph: String = Self.defaultPlayGlyph, canPlay: Bool = true,
+        canGoBack: Bool = true, canGoForward: Bool = true, onPlayPause: (() -> Void)?,
+        onBack: @escaping () -> Void = {},
         onForward: @escaping () -> Void = {}, onPrevious: (() -> Void)? = nil, onNext: (() -> Void)? = nil,
         canGoPrevious: Bool = true, canGoNext: Bool = true, previousName: String = Self.previousName,
         nextName: String = Self.nextName
     ) {
         self.init(
-            isPlaying: isPlaying, size: size, sides: sides, playName: playName, playGlyph: playGlyph, canPlay: canPlay,
-            canGoBack: canGoBack, canGoForward: canGoForward, onPlayPause: onPlayPause, onBack: onBack,
-            onForward: onForward, onPrevious: onPrevious, onNext: onNext, canGoPrevious: canGoPrevious,
-            canGoNext: canGoNext, previousName: previousName, nextName: nextName, playPlaceholder: { EmptyView() })
+            isPlaying: isPlaying, stopsInsteadOfPausing: stopsInsteadOfPausing, size: size, sides: sides,
+            playName: playName, playGlyph: playGlyph, canPlay: canPlay, canGoBack: canGoBack,
+            canGoForward: canGoForward, onPlayPause: onPlayPause, onBack: onBack, onForward: onForward,
+            onPrevious: onPrevious, onNext: onNext, canGoPrevious: canGoPrevious, canGoNext: canGoNext,
+            previousName: previousName, nextName: nextName, playPlaceholder: { EmptyView() })
     }
 
     #if os(macOS)
@@ -155,6 +168,7 @@ package struct TransportSymbols: Sendable {
     package let next = "forward.fill"
     package let play = "play.fill"
     package let pause = "pause.fill"
+    package let stop = "stop.fill"
     package let shuffle = "shuffle"
     package let repeatList = "repeat"
     package let repeatOne = "repeat.1"

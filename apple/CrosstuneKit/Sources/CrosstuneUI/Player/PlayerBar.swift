@@ -106,12 +106,6 @@ public struct PlayerBar: View {
         return player.isLoaded || playback?.endMessage != nil
     }
 
-    /// Whether the bar leads with a static play glyph: only for a link in its embed, whose
-    /// controls are the provider's.
-    static func showsGlyph(_ player: PlayerModel) -> Bool {
-        player.linkAudio == .embed
-    }
-
     /// Whether a tap on the item shows its player in full. A link still deciding how to play
     /// has no player to show yet.
     static func canExpand(_ player: PlayerModel) -> Bool {
@@ -193,7 +187,7 @@ public struct PlayerBar: View {
 
     /// Whether play, previous, or next lead the regular-width bar.
     private var leadsWithTransport: Bool {
-        player.playsInBar || Self.previousItem(playback) != nil
+        player.playsInBar || player.playsInEmbed || Self.previousItem(playback) != nil
     }
 
     /// A sideways swipe on the accessory skips through the playing list or tune page. A mostly
@@ -329,9 +323,9 @@ private struct RegularBarLayout: View {
     }
 }
 
-/// Play and pause, with previous and next beside it while a list or tune page plays, on every
-/// iPhone and iPad bar. Previous and next stay in place, disabled where the queue has nowhere to
-/// go, so play never moves.
+/// Play and pause, or Stop and Play for a link in its embed, with previous and next beside it
+/// while a list or tune page plays, on every iPhone and iPad bar. Previous and next stay in
+/// place, disabled where the queue has nowhere to go, so play never moves.
 private struct BarPlayGroup: View {
     let player: PlayerModel
 
@@ -342,8 +336,8 @@ private struct BarPlayGroup: View {
         let previous = PlayerBar.previousItem(playback)
         let next = PlayerBar.nextItem(playback)
         Group {
-            if player.playsInBar {
-                RecordingPlayButton(
+            if player.playsInBar || player.playsInEmbed {
+                PlayerPlayButton(
                     player: player, onPrevious: previous, onNext: next, canGoPrevious: skips.previous,
                     canGoNext: skips.next)
             } else if previous != nil {
@@ -369,11 +363,6 @@ private struct PlayerBarItem: View {
     var body: some View {
         PlayerItemButton(player: player) {
             HStack(spacing: 12) {
-                if PlayerBar.showsGlyph(player) {
-                    Image(systemName: Transport.symbols.play)
-                        .foregroundStyle(.textSecondary)
-                        .accessibilityHidden(true)
-                }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(PlayerBar.title(player, playback))
                         .contentMask()
