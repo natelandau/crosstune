@@ -35,7 +35,7 @@ struct PlayerPlayState {
 
     init(_ player: PlayerModel) {
         if player.playsInEmbed {
-            isPlaying = player.isEmbedStopped == false
+            isPlaying = !player.isEmbedStopped
             stopsInsteadOfPausing = true
             toggle = { player.toggleEmbed() }
         } else {

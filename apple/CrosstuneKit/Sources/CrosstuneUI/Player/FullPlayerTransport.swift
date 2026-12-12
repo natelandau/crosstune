@@ -6,7 +6,8 @@ enum FullPlayerTransport: Equatable {
     case tune
     /// Previous, Stop and Play, and next: an embed in a list or tune page of more than one item.
     case embedQueue
-    /// Play and pause alone, with the 15-second skips when `skips`: one item.
+    /// Play and pause alone, or Stop and Play for an embed, with the 15-second skips when `skips`:
+    /// one item.
     case single(skips: Bool)
 
     /// The transport for what `player` plays from `playback`.

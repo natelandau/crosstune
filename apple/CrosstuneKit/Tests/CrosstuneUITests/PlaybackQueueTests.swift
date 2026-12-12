@@ -833,6 +833,21 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         #expect(fixture.audio.isPlaying == false)
     }
 
+    /// Stop on a link in its embed keeps the queue's place, and next loads the next link playing.
+    @Test func stopKeepsTheQueuesPlaceAndNextLoadsTheNextLinkPlaying() async throws {
+        let fixture = fixture([
+            TuneSourceKey.link(id: "v").key: try video("v"), TuneSourceKey.link(id: "w").key: try video("w"),
+        ])
+        startTune(fixture, ["link:v", "link:w"])
+        try await eventually { fixture.player.item?.id == "v" && fixture.player.embed != nil }
+        fixture.player.toggleEmbed()
+        #expect(fixture.playback.isActive)
+        #expect(fixture.playback.currentKey == "link:v")
+        fixture.playback.next()
+        try await eventually { fixture.player.item?.id == "w" }
+        #expect(fixture.player.embed != nil)
+    }
+
     @Test func aTuneQueueOnItsLastSourceCannotGoNext() async throws {
         let fixture = fixture([
             TuneSourceKey.recording(id: "r1").key: recording("1"), TuneSourceKey.link(id: "v").key: try video("v"),

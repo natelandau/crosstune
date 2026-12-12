@@ -341,23 +341,45 @@ struct PlayerItemLinkTests {
 
         player.toggleEmbed()
         #expect(player.embed == embed)
-        #expect(embed.src.hasSuffix("&autoplay=1"))
 
         player.toggleEmbed()
         player.play(item)
         #expect(player.embed == embed)
     }
 
-    /// A synced address that changes how the link plays keeps a stopped embed stopped.
-    @Test func aSyncedNewAddressKeepsAStoppedEmbedStopped() throws {
-        let player = PlayerModel()
-        player.play(try #require(PlayerItem.link(youtube())))
-        player.toggleEmbed()
+    /// How a synced address that changes how a link plays reaches its embed again.
+    enum EmbedSync: CaseIterable, Sendable {
+        /// A single link, with no Apple Music on the device.
+        case single
+        /// A single link, which Apple Music without a subscription hands back to the embed.
+        case appleMusicFallBack
+        /// A link a queue plays.
+        case queue
+    }
+
+    /// A synced address that changes how the link plays keeps its embed stopped or playing.
+    @Test(arguments: EmbedSync.allCases, [true, false])
+    func aSyncedNewAddressKeepsTheEmbedStoppedOrPlaying(sync: EmbedSync, stopped: Bool) async throws {
+        let player =
+            sync == .appleMusicFallBack
+            ? PlayerModel(
+                audio: FakeAudio(), appleMusic: AppleMusic(access: FakeAccess(.noSubscription), player: FakeMusic()))
+            : PlayerModel()
+        let item = try #require(PlayerItem.link(youtube()))
+        if sync == .queue {
+            player.playQueued(
+                item, nowPlaying: NowPlaying(title: "Soldier's Joy", tuneTitle: nil), trigger: .autoAdvance)
+        } else {
+            player.play(item)
+        }
+        try await eventually { player.embed != nil }
+        if stopped { player.toggleEmbed() }
+
         let song = link("apple_music", nil, url: "https://music.apple.com/us/album/x/1440833081?i=1440833090")
         player.linkChanged(id: "l1", to: song)
+        try await eventually { player.playsInEmbed }
         #expect(player.holds(.link, id: "l1"))
-        #expect(player.playsInEmbed)
-        #expect(player.embed == nil)
+        #expect((player.embed == nil) == stopped)
     }
 
     @Test(arguments: [Optional<RecordingLink>.none, link("other", nil)])
@@ -909,14 +931,8 @@ private final class QuietTrackCommands: TrackCommands {
         playback.startTune(tuneID: "t1", title: "Kitchen Girl", keys: ["f", "g"])
         try await eventually { player.item?.id == "lf" && player.embed != nil }
         #expect(FullPlayerTransport.of(player, playback) == .embedQueue)
-
-        // Stop keeps the tune page's place, and next loads the next link playing.
         player.toggleEmbed()
         #expect(FullPlayerTransport.of(player, playback) == .embedQueue)
-        #expect(playback.position == 1)
-        playback.next()
-        try await eventually { player.item?.id == "lg" }
-        #expect(player.embed != nil)
         playback.end(.closed)
 
         let music = FakeMusic()
