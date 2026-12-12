@@ -130,8 +130,10 @@ the code cannot say.
   usage limits of the shared Clerk development instance: run it once,
   when a change to code its specs cover is finished, never while
   iterating. Setup: `docs/operations.md`, End-to-end suite.
-- A renamed label, heading, or group name: check `web/e2e/`. Those specs
-  find elements by accessible name, and only `just e2e` catches a rename.
+- A renamed label, heading, or group name, or a redesigned screen: check
+  `web/e2e/` and `web/scripts/gallery-shots.ts`. Those find elements by
+  accessible name, and only `just e2e` and `just web::gallery-shots`
+  catch a break.
 
 ## Apple app
 

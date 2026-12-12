@@ -42,6 +42,10 @@ const user = {
   primaryEmailAddress: { emailAddress: STUB_USER_EMAIL },
 }
 
+export function useSessionList() {
+  return { isLoaded: true, sessions: [{ status: 'active' }] }
+}
+
 export function useUser() {
   return { isLoaded: true, isSignedIn: true, user }
 }

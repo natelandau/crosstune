@@ -73,6 +73,8 @@ Decide any case the rules below do not name.
 
 ## Words
 
+- Every word in the interface is the same on every platform, unless a
+  platform's own convention requires a different one.
 - Control labels and titles use title case, in the style of Apple's
   style guide (Add to List, Play List from Tune). Break from it when
   title case would be wrong, such as a full sentence or question

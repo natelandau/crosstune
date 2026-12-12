@@ -21,6 +21,20 @@ import {
   type Page,
 } from 'playwright'
 import { createServer } from 'vite'
+import type * as catalogCopy from '../src/features/catalog/catalogCopy.ts'
+import type * as confirmCopy from '../src/ui/confirmCopy.ts'
+import type * as filterCopy from '../src/ui/filterCopy.ts'
+import type * as keymapCopy from '../src/features/keyboard/keymap.ts'
+import type * as menuCopy from '../src/ui/menuCopy.ts'
+import type * as playerToolCopy from '../src/ui/player/playerToolCopy.ts'
+import type * as practiceCopy from '../src/features/practice/practiceCopy.ts'
+import type * as recordingsCopy from '../src/features/recordings/recordingsCopy.ts'
+import type * as scanCopy from '../src/features/scans/scanCopy.ts'
+import type * as selectionCopy from '../src/features/selection/selectionCopy.ts'
+import type * as transportCopy from '../src/features/player/transportCopy.ts'
+import type * as tuneFormCopy from '../src/features/tune/tuneFormCopy.ts'
+import type * as tunePageCopy from '../src/features/tune/tunePageCopy.ts'
+import type * as tuneScreenCopy from '../src/features/tune/tuneScreenCopy.ts'
 
 type Density = 'touch' | 'pointer'
 type SyncState = 'error' | 'offline'
@@ -89,6 +103,48 @@ const PRACTICE_LABEL = 'Slow practice'
 const UNNAMED_LOOP = 'loop-joy-b'
 // Finds Soldier's Joy among tunes beside whatever else it matches.
 const QUICK_FIND_QUERY = 'so'
+
+// The app's own words for the controls the capture finds, loaded through Vite so a renamed
+// label reaches the capture and a removed one fails the type check.
+const COPY_MODULES = {
+  catalog: '/src/features/catalog/catalogCopy.ts',
+  confirm: '/src/ui/confirmCopy.ts',
+  filter: '/src/ui/filterCopy.ts',
+  keymap: '/src/features/keyboard/keymap.ts',
+  menu: '/src/ui/menuCopy.ts',
+  playerTool: '/src/ui/player/playerToolCopy.ts',
+  practice: '/src/features/practice/practiceCopy.ts',
+  recordings: '/src/features/recordings/recordingsCopy.ts',
+  scan: '/src/features/scans/scanCopy.ts',
+  selection: '/src/features/selection/selectionCopy.ts',
+  transport: '/src/features/player/transportCopy.ts',
+  tuneForm: '/src/features/tune/tuneFormCopy.ts',
+  tunePage: '/src/features/tune/tunePageCopy.ts',
+  tuneScreen: '/src/features/tune/tuneScreenCopy.ts',
+} as const
+
+interface Copy {
+  catalog: typeof catalogCopy
+  confirm: typeof confirmCopy
+  filter: typeof filterCopy
+  keymap: typeof keymapCopy
+  menu: typeof menuCopy
+  playerTool: typeof playerToolCopy
+  practice: typeof practiceCopy
+  recordings: typeof recordingsCopy
+  scan: typeof scanCopy
+  selection: typeof selectionCopy
+  transport: typeof transportCopy
+  tuneForm: typeof tuneFormCopy
+  tunePage: typeof tunePageCopy
+  tuneScreen: typeof tuneScreenCopy
+}
+
+/** Set once the Vite server is up, before any capture runs. */
+let copy: Copy
+
+/** A name that starts with `text`, for controls whose name goes on to a value or a count. */
+const startsWith = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
 
 // The fixture's clock: its seed dates count back from here and every label reads it, so a
 // shot changes only when the app does, never with the day it was taken.
@@ -197,8 +253,9 @@ async function openApp(
   return { context, page }
 }
 
-const tuneRows = (page: Page) => page.getByRole('grid', { name: 'Tunes' }).getByRole('row')
-const tunePage = (page: Page) => page.getByRole('main', { name: 'Tune' })
+const tuneRows = (page: Page) =>
+  page.getByRole('grid', { name: copy.catalog.TUNE_LIST }).getByRole('row')
+const tunePage = (page: Page) => page.getByRole('main', { name: copy.tunePage.TUNE })
 
 const grid = (page: Page, name: string) => page.getByRole('grid', { name, exact: true })
 
@@ -327,7 +384,7 @@ async function captureGallery(browser: Browser, origin: string): Promise<void> {
   await page.getByRole('button', { name: 'Show toast', exact: true }).click()
   await page.getByText('Archived 3 items').waitFor()
   // Opened from the keyboard so the shot also shows the focus ring on a menu item.
-  await page.getByRole('button', { name: 'More actions' }).focus()
+  await page.getByRole('button', { name: copy.menu.MORE_ACTIONS }).focus()
   await page.keyboard.press('Enter')
   await page.getByRole('menu').waitFor()
   await shoot(page, '1280-pointer-light-menu-toast')
@@ -367,10 +424,15 @@ async function captureScreens(
   }
   await shoot(page, `${name}-tune-end`)
 
-  await tunePage(page).getByRole('button', { name: 'More actions' }).click()
-  await page.getByRole('menuitem', { name: 'Edit all details' }).click()
-  await page.getByRole('dialog', { name: 'More actions' }).waitFor({ state: 'detached' })
-  await still(page.getByRole('dialog', { name: 'Edit tune' }))
+  // Touch opens the form from Edit in the action buttons; a pointer opens it from More.
+  if (density === 'touch') {
+    await tunePage(page).getByRole('button', { name: copy.confirm.EDIT, exact: true }).click()
+  } else {
+    await tunePage(page).getByRole('button', { name: copy.menu.MORE_ACTIONS }).click()
+    await page.getByRole('menuitem', { name: copy.tuneScreen.EDIT_ALL_DETAILS }).click()
+    await page.getByRole('dialog', { name: copy.menu.MORE_ACTIONS }).waitFor({ state: 'detached' })
+  }
+  await still(page.getByRole('dialog', { name: copy.tuneForm.EDIT_TUNE_TITLE }))
   await settle(page, density)
   await shoot(page, `${name}-form`)
   await context.close()
@@ -381,10 +443,15 @@ async function captureScreens(
     path: '/',
     signIn: true,
   }))
-  await page.getByRole('heading', { level: 1 }).waitFor()
+  await signInFormReady(page)
   await settle(page, density)
   await shoot(page, `${name}-signin`)
   await context.close()
+}
+
+/** The sign-in screen has no page heading, so its form's email field marks it drawn. */
+async function signInFormReady(page: Page): Promise<void> {
+  await page.getByRole('textbox').first().waitFor()
 }
 
 /** Every appearance variable the sign-in screen gives Clerk must name a token that resolves. */
@@ -395,7 +462,7 @@ async function checkClerkAppearance(browser: Browser, origin: string): Promise<v
     path: '/',
     signIn: true,
   })
-  await page.getByRole('heading', { level: 1 }).waitFor()
+  await signInFormReady(page)
   const unresolved = await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement)
     const values = [
@@ -452,20 +519,23 @@ async function captureLibrary(
   await context.close()
   ;({ context, page } = await at('/catalog'))
   await catalogReady(page, density)
-  await page.getByRole('button', { name: 'More actions' }).first().click()
-  await page.getByRole('menuitem', { name: 'Select tunes' }).click()
+  await page.getByRole('button', { name: copy.menu.MORE_ACTIONS }).first().click()
+  await page.getByRole('menuitem', { name: copy.catalog.SELECT_TUNES }).click()
   for (const title of SELECTED_TITLES) {
     await tuneRows(page).filter({ hasText: title }).click()
   }
-  await page.getByText('3 selected', { exact: true }).first().waitFor()
+  await page
+    .getByText(copy.selection.selectedTitle(SELECTED_TITLES.length), { exact: true })
+    .first()
+    .waitFor()
   await settle(page, density)
   await shoot(page, `${name}-selecting`)
   await context.close()
   ;({ context, page } = await at('/recordings'))
   await recordingsReady(page, density)
   await shoot(page, `${name}-recordings`)
-  await page.getByRole('button', { name: /^Filters/ }).click()
-  await still(page.getByRole('dialog', { name: 'Filters' }))
+  await page.getByRole('button', { name: startsWith(copy.filter.FILTERS) }).click()
+  await still(page.getByRole('dialog', { name: copy.filter.FILTERS }))
   await shoot(page, `${name}-recordings-filters`)
   await context.close()
 
@@ -474,14 +544,16 @@ async function captureLibrary(
   ;({ context, page } = await at(`/catalog/${TUNE}`))
   await tuneReady(page, density, { scanned: true })
   await tunePage(page)
-    .getByRole('button', { name: /^Open lyrics/ })
+    .getByRole('button', { name: startsWith(copy.tuneScreen.OPEN_LYRICS) })
     .click()
   await still(page.getByRole('dialog', { name: `${TUNE_TITLE} lyrics` }))
   await shoot(page, `${name}-lyrics`)
   await context.close()
   ;({ context, page } = await at(`/catalog/${TUNE}`))
   await tuneReady(page, density, { scanned: true })
-  await tunePage(page).getByRole('button', { name: 'Open scan 1', exact: true }).click()
+  await tunePage(page)
+    .getByRole('button', { name: copy.scan.openScanName(0), exact: true })
+    .click()
   await still(page.getByRole('dialog', { name: `${TUNE_TITLE} scans` }))
   await imagesDrawn(page)
   await shoot(page, `${name}-scans`)
@@ -514,25 +586,26 @@ async function capturePractice(
     .click()
   const practice = page.locator('[data-practice]')
   await still(practice)
-  await practice.locator('[data-practice-waveform]').waitFor()
   // The waveform scrolls with the playhead, so the shot is taken paused at the start, the one
   // place every run can stop on.
-  const pause = practice.getByRole('button', { name: 'Pause', exact: true })
+  const pause = practice.getByRole('button', { name: copy.transport.PAUSE, exact: true })
   if (await pause.isVisible()) await pause.click()
-  const waveform = practice.getByRole('slider', { name: 'Waveform', exact: true })
+  const waveform = practice.getByRole('slider', { name: copy.practice.WAVEFORM_LABEL, exact: true })
   await waveform.focus()
   await waveform.press('Home')
   await practice.focus()
   await settle(page, density)
   await shoot(page, `${name}-practice`)
 
-  await practice.getByRole('tab', { name: 'Loops', exact: true }).click()
+  // Loops opens loop editing, whose detail waveform carries the loop name tabs.
+  await practice.getByRole('button', { name: copy.playerTool.LOOPS_LABEL, exact: true }).click()
+  await practice.locator('[data-practice-waveform]').waitFor()
   const tab = practice.locator(`button[data-name-tab="${UNNAMED_LOOP}"]`)
   for (let step = 0; step < 3 && !(await tab.isVisible()); step++) {
-    await practice.getByRole('button', { name: 'Next loop', exact: true }).click()
+    await practice.getByRole('button', { name: copy.practice.NEXT_LOOP, exact: true }).click()
   }
   await tab.click()
-  await practice.getByRole('textbox', { name: 'Loop name', exact: true }).waitFor()
+  await practice.getByRole('textbox', { name: copy.practice.LOOP_NAME, exact: true }).waitFor()
   await practice.getByRole('button', { name: 'B part', exact: true }).waitFor()
   await settle(page, density)
   await shoot(page, `${name}-practice-rename`)
@@ -572,7 +645,7 @@ async function captureKeyboard(
   look: Look,
 ): Promise<void> {
   const name = `app-${size.name}-${density}-${look.name}`
-  const quickFind = (page: Page) => page.getByRole('dialog', { name: 'Quick Find' })
+  const quickFind = (page: Page) => page.getByRole('dialog', { name: copy.keymap.QUICK_FIND })
   const openQuickFind = async () => {
     const opened = await openApp(browser, origin, { size, density, look, path: '/catalog' })
     await catalogReady(opened.page, density)
@@ -598,10 +671,10 @@ async function captureKeyboard(
   } else {
     ;({ context, page } = await openQuickFind())
     await quickFind(page)
-      .getByRole('option', { name: /^Keyboard shortcuts/ })
+      .getByRole('option', { name: startsWith(copy.keymap.SHORTCUTS_TITLE) })
       .click()
   }
-  await still(page.getByRole('dialog', { name: 'Keyboard shortcuts' }))
+  await still(page.getByRole('dialog', { name: copy.keymap.SHORTCUTS_TITLE }))
   await settle(page, density)
   await shoot(page, `${name}-shortcuts`)
   await context.close()
@@ -622,7 +695,7 @@ async function captureSettings(
   await shoot(page, `${name}-settings`)
   await context.close()
   ;({ context, page } = await at('/settings/sync'))
-  await page.getByRole('progressbar', { name: 'Storage used' }).waitFor()
+  await page.getByRole('progressbar', { name: copy.recordings.STORAGE_USED }).waitFor()
   await settle(page, density)
   await shoot(page, `${name}-settings-sync`)
   await context.close()
@@ -665,7 +738,7 @@ async function captureExtras(browser: Browser, origin: string): Promise<void> {
     path: '/catalog',
   }))
   await catalogReady(page, 'touch')
-  await page.getByRole('button', { name: /^Filters/ }).click()
+  await page.getByRole('button', { name: startsWith(copy.filter.FILTERS) }).click()
   await still(page.getByRole('dialog'))
   await shoot(page, 'app-820-touch-light-filter-sheet')
   await context.close()
@@ -798,6 +871,13 @@ const server = await createServer({
 let browser: Browser | undefined
 try {
   await server.listen()
+  const entries = await Promise.all(
+    Object.entries(COPY_MODULES).map(async ([key, path]) => [
+      key,
+      await server.ssrLoadModule(path),
+    ]),
+  )
+  copy = Object.fromEntries(entries) as Copy
   const origin = `http://127.0.0.1:${port}`
   await rm(OUT, { recursive: true, force: true })
   await mkdir(OUT, { recursive: true })
