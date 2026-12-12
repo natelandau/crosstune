@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { usePlayer } from './usePlayer'
 
+/** Marks the Close Player buttons outside the bar, whose surfaces leave with the player. */
+export const CLOSES_PLAYER_ATTRIBUTE = 'data-closes-player'
+
 /**
  * Hands focus back to the control that opened the player when the player unloads while focus
  * is inside it. Attach the returned ref to the player's outermost element, and call the hook
@@ -25,7 +28,11 @@ export function usePlayerFocusReturn(): (element: HTMLElement) => () => void {
   // when it takes focus.
   useLayoutEffect(() => {
     if (item !== null) return
-    const held = hadFocus.current || !!shown.current?.contains(document.activeElement)
+    const focused = document.activeElement
+    const held =
+      hadFocus.current ||
+      !!shown.current?.contains(focused) ||
+      !!focused?.closest(`[${CLOSES_PLAYER_ATTRIBUTE}]`)
     hadFocus.current = false
     if (!held) return
     returnFocus()

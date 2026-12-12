@@ -1,15 +1,16 @@
-import { X } from 'lucide-react'
+import { PanelRightClose, X } from 'lucide-react'
 import { useLayoutEffect, useRef, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../../ui/Button'
-import { CLOSE } from '../../ui/confirmCopy'
 import { HeadingLevelContext } from '../../ui/headingLevel'
 import { IconButton } from '../../ui/IconButton'
 import { focusPaneTarget, isFocusLost } from '../../ui/paneFocus'
 import { EmbedBox } from './EmbedHost'
 import { QueuePlaceLink, PlayingLine, PlayingTitle, PlayingWaveform } from './PlayingItem'
-import { NOW_PLAYING, OPEN_RECORDING_PAGE } from './fullPlayerCopy'
+import { HIDE_NOW_PLAYING, NOW_PLAYING, OPEN_RECORDING_PAGE } from './fullPlayerCopy'
 import { panelButton } from './nowPlayingPanelState'
+import { CLOSE_PLAYER } from './transportCopy'
+import { CLOSES_PLAYER_ATTRIBUTE } from './usePlayerFocusReturn'
 import type { DockShown } from './useDockItem'
 import { isMultiItemQueueRunning, usePlaybackQueue } from './usePlaybackQueue'
 import type { RecordingTransport } from './useRecordingTransport'
@@ -27,7 +28,8 @@ export function NowPlayingPanel({
   title,
   tuneId,
   bodyRef,
-  onClose,
+  onHide,
+  onClosePlayer,
 }: {
   /** The id the bar's controls name the panel by. */
   id: string
@@ -38,7 +40,10 @@ export function NowPlayingPanel({
   /** The playing item's tune, whose page its title opens; null for none. */
   tuneId: string | null
   bodyRef: Ref<HTMLDivElement>
-  onClose: () => void
+  /** Hides the panel, leaving playback as it is. */
+  onHide: () => void
+  /** Ends playback and the queue, as the bar's Close Player does. */
+  onClosePlayer: () => void
 }) {
   const { active } = usePlaybackQueue()
   const queue = isMultiItemQueueRunning(active) ? active : null
@@ -52,8 +57,14 @@ export function NowPlayingPanel({
       data-now-playing-panel
       className="border-default bg-page w-now-playing-panel flex shrink-0 flex-col overflow-y-auto border-s"
     >
-      <header className="flex justify-end px-2 pt-2">
-        <IconButton icon={X} label={CLOSE} onPress={onClose} />
+      <header className="flex justify-between px-2 pt-2">
+        <IconButton icon={PanelRightClose} label={HIDE_NOW_PLAYING} onPress={onHide} />
+        <IconButton
+          {...{ [CLOSES_PLAYER_ATTRIBUTE]: '' }}
+          icon={X}
+          label={CLOSE_PLAYER}
+          onPress={onClosePlayer}
+        />
       </header>
       <HeadingLevelContext value={2}>
         <div className="flex flex-col items-center gap-4 px-4 pb-4">
@@ -70,8 +81,8 @@ export function NowPlayingPanel({
 
 /**
  * Puts focus on the bar's panel button, or its first control, or the page, when the panel
- * leaves with focus inside it, such as when the list stops or Close is pressed on the playing
- * recording's page, so focus never drops to the page's body.
+ * leaves with focus inside it, such as when the list stops or Hide Now Playing is pressed on the
+ * playing recording's page, so focus never drops to the page's body.
  */
 function useFocusOnLeave(asideRef: { current: HTMLElement | null }) {
   useLayoutEffect(() => {

@@ -19,7 +19,7 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import type { Player } from './usePlayer'
-import { OPEN_RECORDING_PAGE, QUEUE_PLACE, UP_NEXT } from './fullPlayerCopy'
+import { HIDE_PLAYER, OPEN_RECORDING_PAGE, QUEUE_PLACE, UP_NEXT } from './fullPlayerCopy'
 import { NOTHING_LEFT, PLAYER_REGION, RETRY } from './playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, STOP } from './transportCopy'
 
@@ -425,6 +425,35 @@ it("lowers the full player and focuses the bar's Close when the list stops", asy
   await expect
     .poll(() => document.activeElement)
     .toBe(bar().getByRole('button', { name: CLOSE_PLAYER }).element())
+})
+
+it('Close Player in the full player ends the list like the bar does, and keeps focus on the page', async () => {
+  const { engine, analytics } = await mount('/lists/l1', seedList)
+  await startList()
+  const sheet = await openFullPlayer(FIRST)
+  await sheet.getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  await expect.element(bar()).not.toBeInTheDocument()
+  await expect.poll(() => engine.getState().playing).toBe(false)
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'playlist_ended'))
+    .toEqual([
+      {
+        name: 'playlist_ended',
+        props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
+      },
+    ])
+  await expect.poll(() => document.activeElement).not.toBe(document.body)
+})
+
+it('Hide Player lowers the sheet and keeps the list playing', async () => {
+  const { engine } = await mount('/lists/l1', seedList)
+  await startList()
+  const sheet = await openFullPlayer(FIRST)
+  await sheet.getByRole('button', { name: HIDE_PLAYER, exact: true }).click()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  await expect.element(bar()).toBeVisible()
+  expect(engine.getState().playing).toBe(true)
 })
 
 it('the embed follows its box when content above it grows', async () => {

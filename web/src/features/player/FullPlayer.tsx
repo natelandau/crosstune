@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ListMusic } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ListMusic, X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react'
 import { clamp } from '../../math'
 import { Button } from '../../ui/Button'
@@ -13,7 +13,8 @@ import { useFollowEmbed } from './embedHostContext'
 import { HIDE_PLAYER, OPEN_RECORDING_PAGE, UP_NEXT } from './fullPlayerCopy'
 import { hasShuffleAndRepeat } from './playQueue'
 import { ListToggle } from './QueueControls'
-import { PAUSE, PLAY, STOP } from './transportCopy'
+import { CLOSE_PLAYER, PAUSE, PLAY, STOP } from './transportCopy'
+import { CLOSES_PLAYER_ATTRIBUTE } from './usePlayerFocusReturn'
 import { transportNotice } from './transportNotice'
 import type { DockShown } from './useDockItem'
 import { isMultiItemQueueRunning, usePlaybackQueue } from './usePlaybackQueue'
@@ -33,6 +34,7 @@ export function FullPlayer({
   title,
   tuneId,
   onClose,
+  onClosePlayer,
   onClosed,
   bodyRef,
   showingUpNext,
@@ -43,7 +45,10 @@ export function FullPlayer({
   title: string
   /** The playing item's tune, whose page its title opens; null for none. */
   tuneId: string | null
+  /** Lowers the sheet, leaving playback as it is. */
   onClose: () => void
+  /** Ends playback and the queue, as the bar's Close Player does. */
+  onClosePlayer: () => void
   /** Runs once the sheet has left the page. */
   onClosed: () => void
   bodyRef: Ref<HTMLDivElement>
@@ -80,6 +85,7 @@ export function FullPlayer({
       header={
         <FullPlayerHeader
           onClose={onClose}
+          onClosePlayer={onClosePlayer}
           onBack={upNext ? () => onShowingUpNextChange(false) : undefined}
           leadingRef={leadingRef}
         />
@@ -160,10 +166,12 @@ function UpNextButton({ onPress }: { onPress: () => void }) {
  */
 function FullPlayerHeader({
   onClose,
+  onClosePlayer,
   onBack,
   leadingRef,
 }: {
   onClose: () => void
+  onClosePlayer: () => void
   onBack?: () => void
   /** Whichever of Back and Hide Player shows. */
   leadingRef: Ref<HTMLButtonElement>
@@ -178,6 +186,14 @@ function FullPlayerHeader({
         )}
       </span>
       <QueuePlaceLink onNavigate={onClose} />
+      <span className="flex justify-end">
+        <IconButton
+          {...{ [CLOSES_PLAYER_ATTRIBUTE]: '' }}
+          icon={X}
+          label={CLOSE_PLAYER}
+          onPress={onClosePlayer}
+        />
+      </span>
     </header>
   )
 }

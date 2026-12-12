@@ -4,7 +4,6 @@ import { expect, it } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import { destination } from '../../layout/destinations'
-import { CLOSE } from '../../ui/confirmCopy'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -14,6 +13,7 @@ import { recordingAnalytics } from '../../usage/testing'
 import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import type { Player } from './usePlayer'
 import {
+  HIDE_NOW_PLAYING,
   NOW_PLAYING,
   NOW_PLAYING_PANEL_LABEL,
   OPEN_RECORDING_PAGE,
@@ -22,7 +22,7 @@ import {
 } from './fullPlayerCopy'
 import { NOW_PLAYING_PANEL_KEY } from './nowPlayingPanelState'
 import { PLAYER_REGION } from './playerCopy'
-import { OPEN_RECORDING, PLAY } from './transportCopy'
+import { CLOSE_PLAYER, OPEN_RECORDING, PLAY } from './transportCopy'
 
 const WIDE = { width: 1280, height: 800 }
 const SPLIT = { width: 900, height: 800 }
@@ -130,9 +130,28 @@ it.each([
   expect(stored()).toBe('closed')
 
   await control().click()
-  await panel().getByRole('button', { name: CLOSE, exact: true }).click()
+  await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
   await expect.element(panel()).not.toBeInTheDocument()
   await expect.poll(() => document.activeElement).toBe(panelButton().element())
+})
+
+it('Close Player in the panel ends the list like the bar does, and keeps focus on the page', async () => {
+  const { engine, analytics } = await mount('/lists/l1', seedList)
+  await startList()
+  await panelButton().click()
+  await panel().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+  await expect.element(panel()).not.toBeInTheDocument()
+  await expect.element(bar()).not.toBeInTheDocument()
+  await expect.poll(() => engine.getState().playing).toBe(false)
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'playlist_ended'))
+    .toEqual([
+      {
+        name: 'playlist_ended',
+        props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
+      },
+    ])
+  await expect.poll(() => document.activeElement).not.toBe(document.body)
 })
 
 it('the dock title and the panel button disclose the panel', async () => {
@@ -208,7 +227,7 @@ it('opening and closing the panel keeps the same embed iframe', async () => {
 
   await panelButton().click()
   await expect.poll(() => within(panel().element())).toBe(true)
-  await panel().getByRole('button', { name: CLOSE, exact: true }).click()
+  await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
   await expect.element(panel()).not.toBeInTheDocument()
   await expect.poll(() => within(bar().element())).toBe(true)
 

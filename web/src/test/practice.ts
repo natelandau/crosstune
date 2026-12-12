@@ -3,8 +3,11 @@ import { expect } from 'vitest'
 import { page } from 'vitest/browser'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
-import { NOW_PLAYING, OPEN_RECORDING_PAGE } from '../features/player/fullPlayerCopy'
-import { CLOSE } from '../ui/confirmCopy'
+import {
+  HIDE_NOW_PLAYING,
+  NOW_PLAYING,
+  OPEN_RECORDING_PAGE,
+} from '../features/player/fullPlayerCopy'
 import { PLAYER_REGION } from '../features/player/playerCopy'
 import { OPEN_RECORDING } from '../features/player/transportCopy'
 import { playName } from '../features/recordings/recordingNames'
@@ -121,7 +124,7 @@ export async function openFromBar(title: string = RECORDING_LABEL) {
       .element(recordingPage().getByRole('heading', { level: 1 }))
       .toHaveTextContent(title)
     // Closed again, so the page has the width it has with no panel.
-    await nowPlayingPanel().getByRole('button', { name: CLOSE, exact: true }).click()
+    await nowPlayingPanel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
     await expect.element(nowPlayingPanel()).not.toBeInTheDocument()
     return
   }

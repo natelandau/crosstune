@@ -258,8 +258,9 @@ function NowPlayingBar({
     setNowPlayingPanelOpen(!panelOpen)
     if (!panelOpen) reportsRef.current.playerOpened('panel')
   }, [panelOpen, reportsRef])
+  const { close: closePlayer } = usePlayer()
   const closePanel = useCallback(() => {
-    // Before the panel leaves, so focus moves straight from its Close to the button that opens it.
+    // Before the panel leaves, so focus moves straight from its Hide Now Playing to the button that opens it.
     panelButton()?.focus()
     setNowPlayingPanelOpen(false)
   }, [])
@@ -316,6 +317,7 @@ function NowPlayingBar({
         title={sheetItem.title}
         tuneId={sheetItem.tuneId}
         onClose={collapse}
+        onClosePlayer={closePlayer}
         onClosed={onClosed}
         bodyRef={setBody}
         showingUpNext={showingUpNext}
@@ -328,7 +330,8 @@ function NowPlayingBar({
           tuneId={tuneId}
           title={title}
           bodyRef={setPanelBody}
-          onClose={closePanel}
+          onHide={closePanel}
+          onClosePlayer={closePlayer}
         />
       )}
     </div>
