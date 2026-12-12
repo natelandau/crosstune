@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { clamp } from '../../math'
 import { formatDuration } from '../../text/format'
 import type { Moving } from '../moving'
@@ -24,12 +24,14 @@ export function PlayerTimes({
   playhead,
   lengthMs,
   className,
+  style,
   timeClassName,
   children,
 }: {
   playhead: Moving<number>
   lengthMs: number
   className: string
+  style?: CSSProperties
   timeClassName?: string
   children?: ReactNode
 }) {
@@ -39,7 +41,7 @@ export function PlayerTimes({
   })
   const [elapsed = '', remaining = ''] = shown.split('|')
   return (
-    <span className={className}>
+    <span className={className} style={style}>
       <span role="timer" aria-live="off" aria-label={ELAPSED(elapsed)} className={timeClassName}>
         {elapsed}
       </span>

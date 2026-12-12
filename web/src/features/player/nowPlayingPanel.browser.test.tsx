@@ -323,10 +323,9 @@ it.each<Density>(['pointer', 'touch'])(
     setTextSize(TEXT_SIZES.at(-1)!)
     onTestFinished(() => setTextSize('regular'))
     const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
-    const width =
-      Math.ceil(
-        nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth: COLUMN_DEFAULT, density }),
-      ) + 1
+    const width = Math.ceil(
+      nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth: COLUMN_DEFAULT, density }),
+    )
     localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
     // A recording in a list: the bar with the most controls.
     await mount('/lists/l1', seedList, { frame: { width, height: 800 }, density })
@@ -366,11 +365,30 @@ it.each([
   await expect.element(control(PREVIOUS_TUNE)).toBeVisible()
   await expect.element(control(NEXT_TUNE)).toBeVisible()
   for (const name of [SHUFFLE, REPEAT_OFF]) {
-    expect(control(name).query() !== null, name).toBe(keeps)
+    if (keeps) await expect.element(control(name)).toBeVisible()
+    else await expect.element(control(name)).not.toBeInTheDocument()
   }
   const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
   const title = bar().getByRole('button', { name: new RegExp(FIRST) })
-  expect(title.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(
-    DOCK_TITLE_ROOM_REM * rootFontSize,
-  )
+  await expect
+    .poll(() => title.element().getBoundingClientRect().width)
+    .toBeGreaterThanOrEqual(DOCK_TITLE_ROOM_REM * rootFontSize)
 })
+
+it.each([SHUFFLE, REPEAT_OFF])(
+  'focus on %s moves to a dock control as the dock bar narrows past it',
+  async (name) => {
+    setTextSize(TEXT_SIZES.at(-1)!)
+    onTestFinished(() => setTextSize('regular'))
+    await mount('/lists/l1', seedList)
+    await startList()
+    const toggle = bar().getByRole('button', { name, exact: true })
+    await expect.element(toggle).toBeVisible()
+    toggle.element().focus()
+
+    await page.viewport(NARROW_WIDE.width, NARROW_WIDE.height)
+    await expect.element(toggle).not.toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(bar().element().contains(document.activeElement)).toBe(true)
+  },
+)

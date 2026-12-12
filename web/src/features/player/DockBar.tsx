@@ -3,7 +3,7 @@ import { Maximize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { NOW_PLAYING, NOW_PLAYING_PANEL_LABEL } from './fullPlayerCopy'
 import { PANEL_BUTTON_FOCUS_KEY } from './nowPlayingPanelState'
-import { dockBarFitsListToggles, useRootFontSize } from './nowPlayingPanelRoom'
+import { DOCK_SCRUBBER_REM, dockBarFitsListToggles, useRootFontSize } from './nowPlayingPanelRoom'
 import { useStampedDensity } from '../../platform/density'
 import { useElementSize } from '../../ui/useElementSize'
 import { OPEN_RECORDING } from './transportCopy'
@@ -129,9 +129,9 @@ function Place({ transport, title }: { transport: RecordingTransport; title: str
     <PlayerTimes
       playhead={playhead}
       lengthMs={state.lengthMs}
-      // A floor, so the title truncates before the scrubber narrows past use. Change it with
-      // `DOCK_SCRUBBER_REM`.
-      className="flex min-w-36 flex-1 items-center gap-2"
+      // A floor, so the title truncates before the scrubber narrows past use.
+      className="flex flex-1 items-center gap-2"
+      style={{ minWidth: `${DOCK_SCRUBBER_REM}rem` }}
       timeClassName="t-caption t-num text-secondary shrink-0"
     >
       <Scrubber

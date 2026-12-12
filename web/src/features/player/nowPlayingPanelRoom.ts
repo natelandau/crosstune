@@ -21,9 +21,11 @@ const FULL_DOCK_BAR_REM: Record<Density, number> = {
   pointer: 25.25 + DOCK_TITLE_ROOM_REM,
   touch: 28.75 + DOCK_TITLE_ROOM_REM,
 }
-// The scrubber's narrowest, with its times, in rem: the `min-w-36` on the dock bar's place.
-// A link's bar has no scrubber, so the same controls fit in that much less.
-const DOCK_SCRUBBER_REM = 9
+/**
+ * The dock bar's scrubber at its narrowest, with its times, in rem. A link's bar has no
+ * scrubber, so the same controls fit in that much less.
+ */
+export const DOCK_SCRUBBER_REM = 9
 
 /** What the window shares with the Now Playing panel on wide. */
 export interface PanelNeighbors {
@@ -63,7 +65,7 @@ export function useNowPlayingPanelFits(): boolean {
 
 /** What decides whether the dock bar has room for Shuffle and Repeat. */
 export interface DockBarRoom {
-  /** The dock bar's width in px. */
+  /** The dock bar's width in whole px, as `clientWidth` gives it. */
   barWidth: number
   /** The root font size in px, which the Text Size setting sets. */
   rootFontSize: number
@@ -83,7 +85,9 @@ export function dockBarFitsListToggles({
   hasScrubber,
 }: DockBarRoom): boolean {
   const neededRem = FULL_DOCK_BAR_REM[density] - (hasScrubber ? 0 : DOCK_SCRUBBER_REM)
-  return barWidth >= neededRem * rootFontSize
+  // The bar's width is measured in whole px, so the floor keeps this in step with the panel's
+  // fractional threshold: wherever the panel shows, the bar keeps Shuffle and Repeat.
+  return barWidth >= Math.floor(neededRem * rootFontSize)
 }
 
 /**
