@@ -77,33 +77,37 @@ struct NowPlayingPanelWidthTests {
 
         /// The Mac panel shows only where the detail column beside it keeps the dock's controls
         /// for what is loaded and the title's least width, and never less than the page's own
-        /// least width: 320 for a tune page, 480 for a recording page. `room` is the detail
-        /// column's width with the panel's 320 added back.
+        /// least width: 320 for a tune page, 480 for a recording page, beside the panel at its
+        /// narrowest, 280. `room` is the detail column's width with the panel's added back, the
+        /// same whether the panel shows or not, so a hidden panel comes back at the same room.
         @Test(
             arguments: [
-                (DockLine.link, 320, 640, true),
-                (DockLine.link, 320, 639, false),
-                (DockLine.listLink, 320, 704, true),
-                (DockLine.listLink, 320, 703, false),
-                (DockLine.listLink, 480, 800, true),
-                (DockLine.listLink, 480, 799, false),
-                (DockLine.recording, 320, 736, true),
-                (DockLine.recording, 320, 735, false),
-                (DockLine.listRecording, 480, 860, true),
-                (DockLine.listRecording, 480, 859, false),
+                (DockLine.link, 320, 600, true),
+                (DockLine.link, 320, 599, false),
+                (DockLine.listLink, 320, 664, true),
+                (DockLine.listLink, 320, 663, false),
+                (DockLine.listLink, 480, 760, true),
+                (DockLine.listLink, 480, 759, false),
+                (DockLine.recording, 320, 696, true),
+                (DockLine.recording, 320, 695, false),
+                (DockLine.listRecording, 480, 820, true),
+                (DockLine.listRecording, 480, 819, false),
             ] as [(PlayerDockBar.Controls, CGFloat, CGFloat, Bool)])
         @MainActor func theMacPanelShowsOnlyWhereTheDockKeepsItsControls(
             dock: PlayerDockBar.Controls, pageMinWidth: CGFloat, room: CGFloat, fits: Bool
         ) {
-            #expect(SplitShell.panelFits(room: room, panelWidth: 320, dock: dock, pageMinWidth: pageMinWidth) == fits)
+            #expect(SplitShell.panelFits(room: room, dock: dock, pageMinWidth: pageMinWidth) == fits)
         }
 
         /// Dragging the panel wider stops where the dock and page beside it still fit, never
-        /// past its own widest or under its narrowest.
+        /// past its own widest or under its narrowest, and a narrowing window shrinks the panel
+        /// toward its narrowest while it still fits.
         @Test(
             arguments: [
                 (DockLine.listLink, 1000, 400),
                 (DockLine.listLink, 704, 320),
+                (DockLine.listLink, 680, 296),
+                (DockLine.listLink, 664, 280),
                 (DockLine.listLink, 600, 280),
             ] as [(PlayerDockBar.Controls, CGFloat, CGFloat)])
         @MainActor func theMacPanelWidensOnlyAsFarAsItFits(dock: PlayerDockBar.Controls, room: CGFloat, widest: CGFloat)

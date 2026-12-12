@@ -23,15 +23,14 @@ import CrosstuneDesign
             max(PlayerDockBar.leastWidth(dock), pageMinWidth)
         }
 
-        /// Whether the Now Playing panel `panelWidth` wide fits in `room`, the detail column's
-        /// width with the panel's added back: only where the detail column keeps
+        /// Whether the Now Playing panel fits in `room`, the detail column's width with the panel's
+        /// added back: only where the panel at its narrowest leaves the detail column
         /// ``leastDetailWidth(dock:pageMinWidth:)``. Elsewhere the panel stays hidden and the dock
-        /// drops its button. The same with the panel shown or not, so showing it never hides it
-        /// again.
-        static func panelFits(
-            room: CGFloat, panelWidth: CGFloat, dock: PlayerDockBar.Controls, pageMinWidth: CGFloat
-        ) -> Bool {
-            room - panelWidth >= leastDetailWidth(dock: dock, pageMinWidth: pageMinWidth)
+        /// drops its button. Wider than that, ``panelMaxWidth(room:dock:pageMinWidth:)`` keeps the
+        /// panel within the room, so a narrowing window shrinks it before it hides. The same with
+        /// the panel shown or not, so showing it never hides it again.
+        static func panelFits(room: CGFloat, dock: PlayerDockBar.Controls, pageMinWidth: CGFloat) -> Bool {
+            room - MacStyle.nowPlayingPanelMinWidth >= leastDetailWidth(dock: dock, pageMinWidth: pageMinWidth)
         }
 
         /// The widest the person can drag the panel in `room`: where the detail column still keeps
@@ -307,8 +306,6 @@ import CrosstuneDesign
         @AppStorage(NowPlayingPanel.storageKey) private var isOpen = false
         /// Whether the system folded the open panel away for a narrow window.
         @State private var collapsed = false
-        /// The panel's width as last shown, which it takes again when it next shows.
-        @State private var panelWidth = MacStyle.nowPlayingPanelWidth
         @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(\.playerWindow) private var window
 
@@ -321,8 +318,7 @@ import CrosstuneDesign
             let collapsed = $collapsed
             let room = room
             let dock = PlayerDockBar.Controls(player, playback)
-            let hasRoom = SplitShell.panelFits(
-                room: room, panelWidth: panelWidth, dock: dock, pageMinWidth: pageMinWidth)
+            let hasRoom = SplitShell.panelFits(room: room, dock: dock, pageMinWidth: pageMinWidth)
             let shows = NowPlayingPanel.isShown(isOpen: self.isOpen, player, playback, in: window)
             content
                 .inspector(
@@ -334,9 +330,6 @@ import CrosstuneDesign
                         // the embed then plays on here. The only offscreen host while the panel
                         // shows, since the dock draws nothing above itself then.
                         .modifier(OffscreenEmbed(player: player, stage: stage))
-                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
-                            if width > 0 { panelWidth = width }
-                        }
                         .inspectorColumnWidth(
                             min: MacStyle.nowPlayingPanelMinWidth, ideal: MacStyle.nowPlayingPanelWidth,
                             // A drag stops where the panel still fits, and the system restores it
