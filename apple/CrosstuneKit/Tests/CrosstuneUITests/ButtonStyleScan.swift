@@ -67,8 +67,8 @@ struct ButtonStyleScan {
         let label: String?
         /// The label of the closure after this one, as `content` after a page section's accessory.
         let nextLabel: String?
-        /// Whether this is a call's argument list rather than a closure, so it holds every
-        /// argument closure, whatever its label.
+        /// Whether this is a call's argument list rather than a closure. It holds every argument
+        /// closure, whatever its label, so it never decides a style on its own.
         var isArgumentList = false
     }
 
@@ -199,9 +199,13 @@ struct ButtonStyleScan {
         }
         for index in Self.enclosingOpeners(of: start, in: file, above: bounds?.lowerBound) {
             let placement = Self.placement(of: index, in: file)
-            if Self.isLibraryStyled(placement, look: look) { return true }
-            if look.countsSystemPlaces {
-                if Self.isSystemStyled(placement) || placesInSystem(placement, depth: depth) { return true }
+            // An argument list holds every argument closure whatever its label, so only the
+            // closure's own placement, judged at its brace, says whether a place styles it.
+            if !placement.isArgumentList {
+                if Self.isLibraryStyled(placement, look: look) { return true }
+                if look.countsSystemPlaces {
+                    if Self.isSystemStyled(placement) || placesInSystem(placement, depth: depth) { return true }
+                }
             }
             if file.bytes[index] == UInt8(ascii: "{"), bounds == nil {
                 let opener = Self.lineHead(at: index, in: file)
@@ -255,7 +259,7 @@ struct ButtonStyleScan {
             case "PageSection":
                 placement.label == "accessory" || (placement.label == nil && placement.nextLabel == "content")
             case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
-            case "columnCloseBar": isColumnCloseBarControls(placement)
+            case "columnCloseBar": placement.label == "controls" || placement.label == nil
             default: false
             }
         case .anyStyle: break
@@ -267,17 +271,11 @@ struct ButtonStyleScan {
         // The pane bar's controls: its only closure, or the one after its leading views.
         case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
         // A column's close bar: the icon button on iPhone and iPad, the pane bar's on the Mac.
-        case "columnCloseBar": isColumnCloseBarControls(placement)
+        case "columnCloseBar": placement.label == "controls" || placement.label == nil
         case "sheetActions": placement.label == nil || placement.label == "primary" || placement.label == "secondary"
         case "editorActions": placement.label == nil || placement.label == "cancel" || placement.label == "save"
         default: false
         }
-    }
-
-    /// Whether `placement` is a column close bar's controls: its `controls:` closure, labeled or
-    /// trailing, never its `action:` closure.
-    private static func isColumnCloseBarControls(_ placement: Placement) -> Bool {
-        placement.label == "controls" || (placement.label == nil && !placement.isArgumentList)
     }
 
     /// Whether every declaration of the callee puts the closure parameter it receives, at every
