@@ -296,6 +296,7 @@ function NowPlayingBar({
           title=""
           detail={null}
           transport={null}
+          linkPlayback={null}
           onOpen={null}
           message={message}
           onClose={onEnd}
@@ -460,6 +461,7 @@ function RecordingBar({
         // A recording with no label already takes its tune's name as its title.
         detail={recording.label !== null ? tuneTitle : null}
         transport={transport}
+        linkPlayback={null}
         onOpen={onOpen}
         panel={expansion.panel}
         entering={entering}

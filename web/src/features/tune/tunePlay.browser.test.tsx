@@ -4,7 +4,8 @@ import { openTestDb } from '../../test/db'
 import { FakeAudioElement, fakePlaybackEngine } from '../../test/providers'
 import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
-import { PLAY } from '../player/transportCopy'
+import { PLAYER_REGION } from '../player/playerCopy'
+import { PLAY, STOP } from '../player/transportCopy'
 import { playName } from '../recordings/recordingNames'
 
 const WIDE = { width: 1280, height: 800 }
@@ -102,4 +103,35 @@ it('marks only the playing source row', async () => {
   await page.getByRole('button', { name: playName(LABELS.r3) }).click()
   await expect.element(sourceRow('r3')).toHaveAttribute('data-playing')
   await expect.element(sourceRow('r1')).not.toHaveAttribute('data-playing')
+})
+
+it("shows Play on a stopped link's row and main button, and each plays it again", async () => {
+  await mount({ pinsLink: true })
+  const tunePage = page.getByRole('main')
+  const linkSourceRow = page.getByRole('grid').getByRole('row', { name: new RegExp(LINK_TITLE) })
+  const embedFrame = () => document.querySelector('iframe')
+  const stop = () =>
+    page
+      .getByRole('region', { name: PLAYER_REGION })
+      .getByRole('button', { name: STOP, exact: true })
+      .click()
+  // The link's embed loads again, as after the bar's Play.
+  const playsAgain = () => expect.poll(embedFrame).not.toBeNull()
+  await tunePage.getByRole('button', { name: PLAY, exact: true }).click()
+  await expect.poll(embedFrame).not.toBeNull()
+
+  await stop()
+  await expect.poll(embedFrame).toBeNull()
+  await tunePage.getByRole('button', { name: PLAY, exact: true }).click()
+  await playsAgain()
+  await expect.element(linkSourceRow).toHaveAttribute('data-playing')
+
+  await stop()
+  await expect.poll(embedFrame).toBeNull()
+  // The row is named for what a press on it does.
+  await page
+    .getByRole('grid')
+    .getByRole('row', { name: new RegExp(`^${PLAY} ${LINK_TITLE}`) })
+    .click()
+  await playsAgain()
 })

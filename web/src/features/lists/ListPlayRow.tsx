@@ -15,9 +15,9 @@ import { TransportMark } from '../../ui/rowGlyphs'
 /**
  * Play and Shuffle for a list, over the line that says how many of its tunes will play. While
  * the list plays, Play pauses and resumes it; Shuffle always starts it over shuffled. While the
- * list is on a link, Pause stays in place, disabled: the link plays in its embed, whose own
- * controls play it, as on the player bar. With nothing to play, and the list not playing, only
- * the line shows.
+ * list's link plays, Pause stays in place, disabled: only the embed's own controls pause it. A
+ * link the bar stopped shows Play, which loads it again as the bar's Play does. With nothing to
+ * play, and the list not playing, only the line shows.
  */
 export function ListPlayRow({
   listId,
@@ -38,7 +38,8 @@ export function ListPlayRow({
   const active = run !== null
   const player = usePlayer()
   const onLink = run?.settled === true && player.item?.kind === 'link'
-  const pausing = active && (playing || onLink)
+  const linkPlays = onLink && !player.linkStopped
+  const pausing = active && (playing || linkPlays)
   const nothingPlays = report?.playable.length === 0
   const disabled = !report || nothingPlays || recording
 
@@ -65,13 +66,14 @@ export function ListPlayRow({
               label={pausing ? PAUSE : PLAY}
               fullWidth
               // Until the next tune loads, the engine holds the one being left.
-              isDisabled={run ? !run.settled || recording || onLink : disabled}
+              isDisabled={run ? !run.settled || recording || linkPlays : disabled}
               // Playing is its own confirmation.
               showDone={false}
               onFailed={failed}
               onPress={() => {
                 if (!active) return start(false)
                 if (pausing) engine.pause()
+                else if (onLink) player.restartLink()
                 else engine.play()
               }}
             />

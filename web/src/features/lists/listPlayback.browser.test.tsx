@@ -293,21 +293,33 @@ it('holds Pause for the list and its tune in place, disabled, while a link plays
   await expect.poll(() => engine.getState().playing).toBe(true)
   endTune()
   await expect.element(row('t2')).toHaveAttribute('data-playing')
-  // As on the player bar: the embed's own controls play and pause the link.
+  // While the link plays, only its embed's own controls pause it.
   const listPage = page.getByRole('main')
   await expect.element(listPage.getByRole('button', { name: SHUFFLE, exact: true })).toBeEnabled()
   await expect.element(listPage.getByRole('button', { name: PAUSE, exact: true })).toBeDisabled()
   await expect.element(row('t2').getByRole('button', { name: pauseName(TITLES.t2) })).toBeDisabled()
 })
 
-it('Stop on a link keeps the list in place, and Next Tune plays the next link', async () => {
+it('Stop on a link keeps the list in place, Play loads it again, and Next Tune plays the next link', async () => {
   await mount(PHONE, TWO_EMBEDS)
   await startList()
   const embedFrame = () => document.querySelector('iframe')
   await expect.poll(embedFrame).not.toBeNull()
-  await player().getByRole('button', { name: STOP, exact: true }).click()
+  const listPage = page.getByRole('main')
+  const stop = () => player().getByRole('button', { name: STOP, exact: true }).click()
+  const playsAgain = () => expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await stop()
   await expect.poll(embedFrame).toBeNull()
   await expect.element(row('t1')).toHaveAttribute('data-playing')
+  // The list's Play and the tune's own play each load the stopped link again, like the bar's.
+  await listPage.getByRole('button', { name: PLAY, exact: true }).click()
+  await playsAgain()
+  await stop()
+  await expect.poll(embedFrame).toBeNull()
+  await row('t1')
+    .getByRole('button', { name: playName(TITLES.t1) })
+    .click()
+  await playsAgain()
 
   await player().getByRole('button', { name: NEXT_TUNE }).click()
   await expect.element(row('t2')).toHaveAttribute('data-playing')

@@ -43,7 +43,9 @@ export function useLinkRow(
   const playLog = usePlayLogControl()
   const item = { kind: 'link' as const, id: link.id }
   const loaded = isPlaying(player, item)
-  const { control, href } = linkControl(link, loaded)
+  // A stopped link plays again from its row, as from the bar.
+  const stopped = loaded && player.linkStopped
+  const { control, href } = linkControl(link, loaded && !stopped)
   const reportOpened = () => {
     analytics.send('link_opened_externally', {
       service: serviceOf(link.provider),
@@ -65,7 +67,9 @@ export function useLinkRow(
     open = { onOpen: () => player.close(), openName: CLOSE }
   } else if (control === 'play') {
     open = {
-      onOpen: () => (startTuneAt ? startTuneAt(item) : player.play(item, { origin })),
+      onOpen: stopped
+        ? player.restartLink
+        : () => (startTuneAt ? startTuneAt(item) : player.play(item, { origin })),
       openName: PLAY,
     }
   }

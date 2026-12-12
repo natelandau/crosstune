@@ -16,8 +16,8 @@ export interface BarProps {
   detail: string | null
   /** The recording's transport; null for a link, which plays in its own embed. */
   transport: RecordingTransport | null
-  /** A link's Stop and Play; absent for a recording. */
-  linkPlayback?: LinkPlayback | null
+  /** A link's Stop and Play; null for a recording, and while the bar shows why a list stopped. */
+  linkPlayback: LinkPlayback | null
   /** Opens the recording's page; null leaves the bar's body inert. */
   onOpen: (() => void) | null
   onClose: () => void
