@@ -349,6 +349,14 @@ struct ControlLibraryTests {
         #expect(Self.unstyled(["A": leading]).count == 1)
     }
 
+    @Test func aColumnCloseBarsControlsAreStyled() {
+        let trailing = "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x) { Button(x) {} } }\n}"
+        let labeled =
+            "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x, controls: { Button(x) {} }) }\n}"
+        #expect(Self.unstyled(["A": trailing]).isEmpty)
+        #expect(Self.unstyled(["A": labeled]).isEmpty)
+    }
+
     @Test func aNameThatCollidesWithAPlacerIsFlagged() {
         let placer = "extension View {\nfunc rowActions(_ c: () -> some View) -> some View { swipeActions { c() } }\n}"
         let collider = "extension Text {\nfunc rowActions(_ c: () -> some View) -> some View { VStack { c() } }\n}"

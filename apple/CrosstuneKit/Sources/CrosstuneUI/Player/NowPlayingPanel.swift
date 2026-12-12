@@ -32,12 +32,14 @@ extension EnvironmentValues {
     @Entry var nowPlayingPanel: NowPlayingPanelToggle?
 }
 
-/// Words the Now Playing panel's controls say to VoiceOver.
+/// Words the Now Playing panel's controls show and say to VoiceOver.
 enum NowPlayingPanelText {
     /// The panel's name, and the bar's panel button's: approved copy, shown as the button's tooltip.
     static let name = UpNextText.nowPlaying
     /// The panel button's glyph: a column at the window's trailing side.
     static let symbol = "sidebar.right"
+    /// The panel's own control that hides it and leaves playback as it is.
+    static let hide = "Hide Now Playing"
 
     /// What VoiceOver reads after the panel button's name.
     static func value(isOpen: Bool) -> String {
@@ -48,7 +50,7 @@ enum NowPlayingPanelText {
 /// A column beside the page on a regular-width iPad and the Mac, as music players have: the
 /// playing item's title, what plays, Open Recording and the iPad's AirPlay, where the list or tune
 /// is, and Up Next. It stays open across screens, the playing recording's own page included, until
-/// the person closes it, and plays as recorded, so it holds no practice tools. Its stage scrolls
+/// the person hides it, and plays as recorded, so it holds no practice tools. Its stage scrolls
 /// in a lazy list that can let go of its row, so the shell around it holds the one offscreen host
 /// the embed plays on while the row is gone: `PlayerPresentations` on iPad, the inspector on the
 /// Mac.
@@ -127,10 +129,17 @@ struct NowPlayingPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .columnCloseBar(action: onClose)
+        .columnCloseBar(NowPlayingPanelText.hide, systemImage: NowPlayingPanelText.symbol, action: onClose) {
+            closePlayerButton
+        }
         .pageBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(NowPlayingPanelText.name)
+    }
+
+    /// Close Player in the panel's top bar, which closes the panel with the player.
+    private var closePlayerButton: some View {
+        PlayerCloseButton(player: player).labelStyle(.iconOnly)
     }
 
     /// Everything above Up Next, which scrolls with it.

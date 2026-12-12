@@ -8,8 +8,8 @@ import Foundation
 ///
 /// A style set in another file counts only where it reaches the button's own closure:
 /// - The library containers that style what they hold: everything in a grouped form, a page
-///   section's accessory (never its content), a sheet action bar's primary and secondary, and a
-///   pane bar's controls.
+///   section's accessory (never its content), a sheet action bar's primary and secondary, a
+///   pane bar's controls, and a column close bar's controls.
 /// - A modifier in the button's chain, or a container's, whose every declaration of that name
 ///   applies `buttonStyle` to what it modifies.
 /// - A call the closure is passed to whose every declaration of that name puts that closure
@@ -241,8 +241,9 @@ struct ButtonStyleScan {
         }
     }
 
-    /// Whether a library container gives what it holds `look`. Only a page section's accessory
-    /// draws the icon button, and the pane bar draws its glass controls in place of it.
+    /// Whether a library container gives what it holds `look`. Only a page section's accessory and
+    /// a column close bar draw the icon button, and the pane bar draws its glass controls in place
+    /// of it.
     private static func isLibraryStyled(_ placement: Placement, look: Look) -> Bool {
         switch look {
         case .glyphOnlyLabel: return false
@@ -251,6 +252,7 @@ struct ButtonStyleScan {
             case "PageSection":
                 placement.label == "accessory" || (placement.label == nil && placement.nextLabel == "content")
             case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
+            case "columnCloseBar": placement.label == "controls" || placement.label == nil
             default: false
             }
         case .anyStyle: break
@@ -261,6 +263,8 @@ struct ButtonStyleScan {
             placement.label == "accessory" || (placement.label == nil && placement.nextLabel == "content")
         // The pane bar's controls: its only closure, or the one after its leading views.
         case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
+        // A column's close bar: the icon button on iPhone and iPad, the pane bar's on the Mac.
+        case "columnCloseBar": placement.label == "controls" || placement.label == nil
         case "sheetActions": placement.label == nil || placement.label == "primary" || placement.label == "secondary"
         case "editorActions": placement.label == nil || placement.label == "cancel" || placement.label == "save"
         default: false

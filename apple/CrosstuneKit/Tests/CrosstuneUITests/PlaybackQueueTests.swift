@@ -381,11 +381,21 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         #expect(fixture.music.loaded == [try songKind("b")])
     }
 
-    @Test func closeEndsThePlaylistAndDisablesCommands() async throws {
+    /// Close Player, from the bar, the full player, or the Now Playing panel, ends the list and
+    /// takes down whatever showed it.
+    @Test func closeEndsThePlaylistAndClosesThePlayer() async throws {
         let fixture = fixture()
+        let window = UUID()
         start(fixture)
         try await playing(fixture, "ra")
-        fixture.player.close()
+        fixture.player.showPlayer(in: window, recordingPage: nil)
+        #expect(fixture.player.showsExpanded(in: window))
+        #expect(NowPlayingPanel.isShown(isOpen: true, fixture.player, fixture.playback, in: window))
+
+        PlayerBar.closePlayer(fixture.player, fixture.playback)
+        #expect(fixture.player.showsExpanded(in: window) == false)
+        #expect(NowPlayingPanel.isShown(isOpen: true, fixture.player, fixture.playback, in: window) == false)
+        #expect(PlayerBar.isShown(fixture.player, fixture.playback, in: window) == false)
         #expect(fixture.playback.isActive == false)
         #expect(fixture.playback.listID == nil)
         #expect(fixture.playback.currentKey == nil)

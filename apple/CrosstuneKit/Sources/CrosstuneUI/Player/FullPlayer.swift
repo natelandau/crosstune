@@ -5,7 +5,8 @@
 
     /// The iPhone's and compact iPad's full player: where playback comes from, what plays, its
     /// transport, and Open Recording and AirPlay. It plays as recorded, so it holds no practice
-    /// tools. Swiping it down or the chevron leaves the bar, still playing.
+    /// tools. Swiping it down or the chevron leaves the bar, still playing; Close Player stops
+    /// everything and closes it with the bar.
     struct FullPlayer: View {
         let player: PlayerModel
         let stage: EmbedStage
@@ -43,6 +44,11 @@
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(FullPlayerText.hidePlayer, systemImage: "chevron.down", action: hidePlayer)
+                    }
+                    // Unloading the item lowers this sheet with the bar, so Close needs no
+                    // dismiss of its own.
+                    ToolbarItem(placement: .topBarTrailing) {
+                        PlayerCloseButton(player: player)
                     }
                 }
             }
