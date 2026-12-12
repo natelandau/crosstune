@@ -208,20 +208,24 @@ it('opening the full player keeps the same embed iframe', async () => {
   expect(await db.play_events.count()).toBe(1)
 })
 
-it("a single link's full player stops and plays its embed, with no skips", async () => {
+it("a single link's full player keeps the bar's Stop, plays and stops its embed, with no skips", async () => {
   await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
   await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await bar().getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   // An embed's place belongs to its service, so nothing here can skip through it.
   for (const skip of [SKIP_BACK, SKIP_FORWARD, NEXT_TUNE]) {
     expect(sheet.getByRole('button', { name: skip }).query()).toBeNull()
   }
+  expect(document.querySelector('iframe')).toBeNull()
 
-  await sheet.getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')).toBeNull()
   await sheet.getByRole('button', { name: PLAY, exact: true }).click()
   await expect.poll(() => document.querySelector('iframe')?.src).toContain('autoplay=1')
+  await sheet.getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')).toBeNull()
 })
 
 it('Open Recording ends the list and opens the recording page with nothing playing', async () => {

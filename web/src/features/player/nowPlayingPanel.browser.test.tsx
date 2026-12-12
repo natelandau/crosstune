@@ -118,22 +118,26 @@ async function startList() {
 it.each([
   ['the panel button', panelButton],
   ["the bar's item", () => bar().getByRole('button', { name: NOW_PLAYING_PANEL_LABEL(FIRST) })],
-])('%s opens and closes the panel', async (_, control) => {
-  await mount('/lists/l1', seedList)
-  await startList()
+])(
+  '%s opens and closes the panel, and Hide Now Playing keeps the list playing',
+  async (_, control) => {
+    const { engine } = await mount('/lists/l1', seedList)
+    await startList()
 
-  await control().click()
-  await expect.element(panel()).toBeVisible()
-  expect(stored()).toBe('open')
-  await control().click()
-  await expect.element(panel()).not.toBeInTheDocument()
-  expect(stored()).toBe('closed')
+    await control().click()
+    await expect.element(panel()).toBeVisible()
+    expect(stored()).toBe('open')
+    await control().click()
+    await expect.element(panel()).not.toBeInTheDocument()
+    expect(stored()).toBe('closed')
 
-  await control().click()
-  await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
-  await expect.element(panel()).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(panelButton().element())
-})
+    await control().click()
+    await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
+    await expect.element(panel()).not.toBeInTheDocument()
+    await expect.poll(() => document.activeElement).toBe(panelButton().element())
+    expect(engine.getState().playing).toBe(true)
+  },
+)
 
 it('Close Player in the panel ends the list like the bar does, and returns focus to the Play button that started it', async () => {
   const { engine, analytics } = await mount('/lists/l1', seedList)

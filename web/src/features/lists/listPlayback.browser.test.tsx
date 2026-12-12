@@ -18,7 +18,7 @@ import {
   REPEAT_OFF,
   REPEAT_TUNE,
 } from '../player/playerCopy'
-import { CLOSE_PLAYER, PAUSE, PLAY } from '../player/transportCopy'
+import { CLOSE_PLAYER, PAUSE, PLAY, STOP } from '../player/transportCopy'
 import { NOW_PLAYING, OPEN_RECORDING_PAGE, QUEUE_PLACE } from '../player/fullPlayerCopy'
 import { pauseName, playName } from '../recordings/recordingNames'
 import { openTestDb } from '../../test/db'
@@ -101,6 +101,7 @@ async function seed(db: CrosstuneDb, media: Record<TuneId, Media>) {
 const ONE_LINK: Record<TuneId, Media> = { t1: 'held', t2: 'link', t3: 'held' }
 const ALL_HELD: Record<TuneId, Media> = { t1: 'held', t2: 'held', t3: 'held' }
 const ONE_EMBED: Record<TuneId, Media> = { t1: 'held', t2: 'embed', t3: 'held' }
+const TWO_EMBEDS: Record<TuneId, Media> = { t1: 'embed', t2: 'embed', t3: 'held' }
 
 async function mount(
   frame: { width: number; height: number },
@@ -297,6 +298,21 @@ it('holds Pause for the list and its tune in place, disabled, while a link plays
   await expect.element(listPage.getByRole('button', { name: SHUFFLE, exact: true })).toBeEnabled()
   await expect.element(listPage.getByRole('button', { name: PAUSE, exact: true })).toBeDisabled()
   await expect.element(row('t2').getByRole('button', { name: pauseName(TITLES.t2) })).toBeDisabled()
+})
+
+it('Stop on a link keeps the list in place, and Next Tune plays the next link', async () => {
+  await mount(PHONE, TWO_EMBEDS)
+  await startList()
+  const embedFrame = () => document.querySelector('iframe')
+  await expect.poll(embedFrame).not.toBeNull()
+  await player().getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(embedFrame).toBeNull()
+  await expect.element(row('t1')).toHaveAttribute('data-playing')
+
+  await player().getByRole('button', { name: NEXT_TUNE }).click()
+  await expect.element(row('t2')).toHaveAttribute('data-playing')
+  await expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
 })
 
 it.each([
