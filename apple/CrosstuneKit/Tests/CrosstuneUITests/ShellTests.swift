@@ -257,6 +257,9 @@ struct TabSlotTests {
             player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
             #expect(PlayerBar.canOpen(player, panel: nil) == false)
             #expect(PlayerBar.canOpen(player, panel: NowPlayingPanelToggle(isOpen: false, player: player) { _ in }))
+            // Playback the recording page started still opens that page.
+            player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"), page: UUID())
+            #expect(PlayerBar.canOpen(player, panel: nil))
         }
 
         @Test func theSidebarReadsHiddenByTheSplitsColumnCount() {
