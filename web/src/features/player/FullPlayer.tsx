@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ListMusic, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ListMusic } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react'
 import { clamp } from '../../math'
 import { Button } from '../../ui/Button'
@@ -7,14 +7,14 @@ import { IconButton } from '../../ui/IconButton'
 import { PlayerTimes } from '../../ui/player/PlayerTimes'
 import { Transport, type TransportPlay } from '../../ui/player/Transport'
 import { Sheet } from '../../ui/Sheet'
-import { RetryButton, type LinkPlayback } from './barParts'
+import { CloseButton, RetryButton } from './barParts'
 import { EmbedBox } from './EmbedHost'
 import { useFollowEmbed } from './embedHostContext'
 import { HIDE_PLAYER, OPEN_RECORDING_PAGE, UP_NEXT } from './fullPlayerCopy'
 import { hasShuffleAndRepeat } from './playQueue'
 import { ListToggle } from './QueueControls'
-import { CLOSE_PLAYER, PAUSE, PLAY, STOP } from './transportCopy'
-import { CLOSES_PLAYER_ATTRIBUTE } from './usePlayerFocusReturn'
+import { PAUSE, PLAY } from './transportCopy'
+import { useLinkPlayState } from './usePlayer'
 import { transportNotice } from './transportNotice'
 import type { DockShown } from './useDockItem'
 import { isMultiItemQueueRunning, usePlaybackQueue } from './usePlaybackQueue'
@@ -34,7 +34,6 @@ export function FullPlayer({
   title,
   tuneId,
   onClose,
-  onClosePlayer,
   onClosed,
   bodyRef,
   showingUpNext,
@@ -47,8 +46,6 @@ export function FullPlayer({
   tuneId: string | null
   /** Lowers the sheet, leaving playback as it is. */
   onClose: () => void
-  /** Ends playback and the queue, as the bar's Close Player does. */
-  onClosePlayer: () => void
   /** Runs once the sheet has left the page. */
   onClosed: () => void
   bodyRef: Ref<HTMLDivElement>
@@ -85,7 +82,6 @@ export function FullPlayer({
       header={
         <FullPlayerHeader
           onClose={onClose}
-          onClosePlayer={onClosePlayer}
           onBack={upNext ? () => onShowingUpNextChange(false) : undefined}
           leadingRef={leadingRef}
         />
@@ -166,12 +162,10 @@ function UpNextButton({ onPress }: { onPress: () => void }) {
  */
 function FullPlayerHeader({
   onClose,
-  onClosePlayer,
   onBack,
   leadingRef,
 }: {
   onClose: () => void
-  onClosePlayer: () => void
   onBack?: () => void
   /** Whichever of Back and Hide Player shows. */
   leadingRef: Ref<HTMLButtonElement>
@@ -187,12 +181,7 @@ function FullPlayerHeader({
       </span>
       <QueuePlaceLink onNavigate={onClose} />
       <span className="flex justify-end">
-        <IconButton
-          {...{ [CLOSES_PLAYER_ATTRIBUTE]: '' }}
-          icon={X}
-          label={CLOSE_PLAYER}
-          onPress={onClosePlayer}
-        />
+        <CloseButton />
       </span>
     </header>
   )
@@ -296,26 +285,23 @@ export function RecordingTrack({
 export function LinkTrack({
   shown,
   title,
-  playback,
   onShowUpNext,
 }: {
   shown: Extract<DockShown, { kind: 'link' }>
   title: string
-  playback: LinkPlayback
   onShowUpNext: () => void
 }) {
+  const play = useLinkPlayState()
   return (
     <TrackLayout
       line={<PlayingLine shown={shown} />}
-      stage={
-        <EmbedBox embed={shown.embed} title={title} layer="overlay" stopped={playback.stopped} />
-      }
+      stage={<EmbedBox embed={shown.embed} title={title} layer="overlay" />}
       transport={
         <QueueTransport
           play={{
-            playing: !playback.stopped,
-            playLabel: playback.stopped ? PLAY : STOP,
-            onTogglePlay: playback.toggle,
+            playing: play.playing,
+            playLabel: play.label,
+            onTogglePlay: play.toggle,
             stops: true,
           }}
           disabled={false}

@@ -34,7 +34,7 @@ struct ListPlayAvailability {
         var isEmbedStopped = false
 
         /// Whether the list's play and pause controls stay in place, disabled, as Pause: for a
-        /// link playing in its embed, whose own controls play it, as on the player bar. A stopped
+        /// link playing in its embed, which the player bar stops rather than pauses. A stopped
         /// embed offers Play instead, which plays the link again.
         var isHeld: Bool { isSettled && !playsInBar && !isEmbedStopped }
         /// Whether the list's play and pause controls offer Pause rather than Play.

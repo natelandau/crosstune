@@ -4,7 +4,7 @@ import type { ListItemView } from './useLists'
 import { usePlaylistReport } from './usePlaylistReport'
 import { usePlaybackEngine, useEngineState } from '../player/PlaybackEngineProvider'
 import { PAUSE, PLAY } from '../player/transportCopy'
-import { usePlayer } from '../player/usePlayer'
+import { useLinkPlayState } from '../player/usePlayer'
 import { useActiveQueueFor, usePlaybackQueue } from '../player/usePlaybackQueue'
 import { useRecordState } from '../capture/RecordState'
 import { messageFor } from '../../ui/useAction'
@@ -36,9 +36,9 @@ export function ListPlayRow({
   const report = usePlaylistReport(rows)
   const run = useActiveQueueFor({ kind: 'list', listId })
   const active = run !== null
-  const player = usePlayer()
-  const onLink = run?.settled === true && player.item?.kind === 'link'
-  const linkPlays = onLink && !player.linkStopped
+  const link = useLinkPlayState()
+  const onLink = run?.settled === true && link.loaded
+  const linkPlays = onLink && link.playing
   const pausing = active && (playing || linkPlays)
   const nothingPlays = report?.playable.length === 0
   const disabled = !report || nothingPlays || recording
@@ -73,7 +73,7 @@ export function ListPlayRow({
               onPress={() => {
                 if (!active) return start(false)
                 if (pausing) engine.pause()
-                else if (onLink) player.restartLink()
+                else if (onLink) link.toggle()
                 else engine.play()
               }}
             />

@@ -1,7 +1,10 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { usePlayer } from './usePlayer'
 
-/** Marks the Close Player buttons outside the bar, whose surfaces leave with the player. */
+/**
+ * Marks every Close Player button, so focus goes back to the opener from one outside the bar,
+ * whose surface leaves with the player.
+ */
 export const CLOSES_PLAYER_ATTRIBUTE = 'data-closes-player'
 
 /**

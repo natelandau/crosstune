@@ -4,7 +4,7 @@ import type { LocalRecordingLink } from '../../db/types'
 import { CLOSE } from '../../ui/confirmCopy'
 import { TUNE_ROW_ORIGIN, type PlayOrigin } from '../player/playLog'
 import { useTuneQueueStart } from '../player/usePlaybackQueue'
-import { isPlaying, usePlayer } from '../player/usePlayer'
+import { isPlaying, isSounding, usePlayer } from '../player/usePlayer'
 import { usePlayLogControl } from '../player/usePlayLog'
 import { PLAY } from '../recordings/recordingNames'
 import { displayTitle, providerLabel } from './display'
@@ -43,9 +43,7 @@ export function useLinkRow(
   const playLog = usePlayLogControl()
   const item = { kind: 'link' as const, id: link.id }
   const loaded = isPlaying(player, item)
-  // A stopped link plays again from its row, as from the bar.
-  const stopped = loaded && player.linkStopped
-  const { control, href } = linkControl(link, loaded && !stopped)
+  const { control, href } = linkControl(link, isSounding(player, item))
   const reportOpened = () => {
     analytics.send('link_opened_externally', {
       service: serviceOf(link.provider),
@@ -67,7 +65,8 @@ export function useLinkRow(
     open = { onOpen: () => player.close(), openName: CLOSE }
   } else if (control === 'play') {
     open = {
-      onOpen: stopped
+      // Play on the loaded link means it is stopped, so it plays again in place, as from the bar.
+      onOpen: loaded
         ? player.restartLink
         : () => (startTuneAt ? startTuneAt(item) : player.play(item, { origin })),
       openName: PLAY,

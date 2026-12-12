@@ -1,11 +1,10 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Maximize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { NOW_PLAYING, NOW_PLAYING_PANEL_LABEL } from './fullPlayerCopy'
 import { PANEL_BUTTON_FOCUS_KEY } from './nowPlayingPanelState'
-import { DOCK_SCRUBBER_REM, dockBarFitsListToggles, useRootFontSize } from './nowPlayingPanelRoom'
+import { dockBarFitsListToggles, useRootFontSize } from './nowPlayingPanelRoom'
 import { useStampedDensity } from '../../platform/density'
-import { useElementSize } from '../../ui/useElementSize'
 import { OPEN_RECORDING } from './transportCopy'
 import { PlayerTimes } from '../../ui/player/PlayerTimes'
 import type { RecordingTransport } from './useRecordingTransport'
@@ -53,22 +52,29 @@ export function DockBar({
 function PlayingDockBar({
   title,
   transport,
-  linkPlayback,
   onOpen,
   onClose,
   entering,
   panel,
 }: Omit<BarProps, 'detail' | 'message'> & { panel: PanelToggle | null }) {
   const barRef = useRef<HTMLDivElement>(null)
-  const { width: barWidth } = useElementSize(barRef)
   const density = useStampedDensity()
   const rootFontSize = useRootFontSize()
-  const hasRoomForListToggles = dockBarFitsListToggles({
-    barWidth,
-    rootFontSize,
-    density,
-    hasScrubber: transport !== null,
-  })
+  const hasScrubber = transport !== null
+  // Only the answer is state, so the bar renders again only when it changes, not at every width.
+  const [hasRoomForListToggles, setHasRoomForListToggles] = useState(false)
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const measure = () =>
+      setHasRoomForListToggles(
+        dockBarFitsListToggles({ barWidth: bar.clientWidth, rootFontSize, density, hasScrubber }),
+      )
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [rootFontSize, density, hasScrubber])
   const shownTitle = <TrackTitle title={title} entering={entering} className="" />
   const panelState = panel && {
     'aria-expanded': panel.open,
@@ -77,8 +83,7 @@ function PlayingDockBar({
   const titleOpens = onOpen ?? panel?.onToggle
   return (
     <div ref={barRef} data-dock-bar className="flex h-12 items-center gap-2 px-3">
-      {transport && <PlayToggle transport={transport} />}
-      {linkPlayback && <LinkPlayToggle playback={linkPlayback} />}
+      {transport ? <PlayToggle transport={transport} /> : <LinkPlayToggle />}
       <span className="flex max-w-[40%] min-w-0 shrink">
         {titleOpens ? (
           <Button
@@ -129,9 +134,9 @@ function Place({ transport, title }: { transport: RecordingTransport; title: str
     <PlayerTimes
       playhead={playhead}
       lengthMs={state.lengthMs}
-      // A floor, so the title truncates before the scrubber narrows past use.
-      className="flex flex-1 items-center gap-2"
-      style={{ minWidth: `${DOCK_SCRUBBER_REM}rem` }}
+      // A floor, so the title truncates before the scrubber narrows past use. Matches
+      // `DOCK_SCRUBBER_REM` in `nowPlayingPanelRoom.ts`.
+      className="flex min-w-36 flex-1 items-center gap-2"
       timeClassName="t-caption t-num text-secondary shrink-0"
     >
       <Scrubber

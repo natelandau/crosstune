@@ -124,7 +124,6 @@ export function PhoneBar({
   title,
   detail,
   transport,
-  linkPlayback,
   onOpen,
   onClose,
   message,
@@ -267,19 +266,14 @@ export function PhoneBar({
           <PlaybackBadge transport={transport} />
         ))}
       {queue && skipButton('previous', previous)}
-      {transport && (
+      {transport ? (
         <PlayToggle
           transport={transport}
           ignorePress={gestures.takeLift}
           aria-keyshortcuts={CONTEXT_MENU_KEYS}
         />
-      )}
-      {linkPlayback && (
-        <LinkPlayToggle
-          playback={linkPlayback}
-          ignorePress={gestures.takeLift}
-          aria-keyshortcuts={CONTEXT_MENU_KEYS}
-        />
+      ) : (
+        <LinkPlayToggle ignorePress={gestures.takeLift} aria-keyshortcuts={CONTEXT_MENU_KEYS} />
       )}
       {queue && skipButton('next', next)}
       {/* Close Player for a screen reader on touch, which has neither the hold nor the keys.

@@ -22,10 +22,10 @@ const FULL_DOCK_BAR_REM: Record<Density, number> = {
   touch: 28.75 + DOCK_TITLE_ROOM_REM,
 }
 /**
- * The dock bar's scrubber at its narrowest, with its times, in rem. A link's bar has no
- * scrubber, so the same controls fit in that much less.
+ * The dock bar's scrubber at its narrowest, with its times, in rem: `min-w-36` in `DockBar.tsx`.
+ * A link's bar has no scrubber, so the same controls fit in that much less.
  */
-export const DOCK_SCRUBBER_REM = 9
+const DOCK_SCRUBBER_REM = 9
 
 /** What the window shares with the Now Playing panel on wide. */
 export interface PanelNeighbors {

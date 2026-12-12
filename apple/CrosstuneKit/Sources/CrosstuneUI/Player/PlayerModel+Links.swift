@@ -54,6 +54,13 @@ extension PlayerModel {
         isEmbedStopped ? playStoppedEmbed() : stopEmbed()
     }
 
+    /// Answers a press on the loaded item's own row or button: plays a link stopped in its embed
+    /// again in place, as the bar's Play does, so a queue keeps its place; otherwise closes the
+    /// player.
+    public func closeOrPlayStoppedEmbed() {
+        isEmbedStopped ? playStoppedEmbed() : close()
+    }
+
     /// Unloads the loaded link's embed, so its sound stops, keeping the link, the player, and a
     /// queue's place. Its play ends as a pause ends it.
     func stopEmbed() {
@@ -71,16 +78,15 @@ extension PlayerModel {
     }
 
     /// Plays a just-loaded link: through MusicKit when it can, otherwise in its embed, in full.
-    /// `autoplay` false leaves a MusicKit track paused at its start, and the embed stopped unless
-    /// `embedPlays` says otherwise. `asksAccess` false plays the embed rather than show the access
+    /// `autoplay` false leaves a MusicKit track paused at its start, and `embedPlays` false loads
+    /// the embed stopped. `asksAccess` false plays the embed rather than show the access
     /// prompt, and `expandsOnFallBack` false leaves the player as it is shown when the embed plays
     /// instead. `startsPlay` false, for a link reloaded in place, records no play when the embed
     /// shows.
     func startLink(
-        _ item: PlayerItem, autoplay: Bool = true, embedPlays: Bool? = nil, asksAccess: Bool = true,
+        _ item: PlayerItem, autoplay: Bool = true, embedPlays: Bool, asksAccess: Bool = true,
         expandsOnFallBack: Bool = true, startsPlay: Bool = true
     ) {
-        let embedPlays = embedPlays ?? autoplay
         guard let kind = item.link?.appleMusic, let appleMusic else {
             showEmbed(playing: embedPlays, startsPlay: startsPlay)
             isExpanded = item.link != nil

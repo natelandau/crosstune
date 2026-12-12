@@ -15,8 +15,19 @@ export function readColumnWidth(): number {
   return stored > 0 ? clampColumnWidth(stored) : COLUMN_DEFAULT
 }
 
+// Read from storage on first use, then kept by `settleColumnWidth`.
 let settledWidth: number | null = null
 const listeners = new Set<() => void>()
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+function readSettledWidth(): number {
+  settledWidth ??= readColumnWidth()
+  return settledWidth
+}
 
 /**
  * Keeps the width the list column settles on, after a drag or a key, for the next visit and for
@@ -36,11 +47,5 @@ export function settleColumnWidth(width: number): void {
  * a drag.
  */
 export function useColumnWidth(): number {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
-    () => settledWidth ?? readColumnWidth(),
-  )
+  return useSyncExternalStore(subscribe, readSettledWidth)
 }

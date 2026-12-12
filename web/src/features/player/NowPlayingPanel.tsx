@@ -1,16 +1,15 @@
-import { PanelRightClose, X } from 'lucide-react'
+import { PanelRightClose } from 'lucide-react'
 import { useLayoutEffect, useRef, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '../../ui/Button'
 import { HeadingLevelContext } from '../../ui/headingLevel'
 import { IconButton } from '../../ui/IconButton'
 import { focusPaneTarget, isFocusLost } from '../../ui/paneFocus'
+import { CloseButton } from './barParts'
 import { EmbedBox } from './EmbedHost'
 import { QueuePlaceLink, PlayingLine, PlayingTitle, PlayingWaveform } from './PlayingItem'
 import { HIDE_NOW_PLAYING, NOW_PLAYING, OPEN_RECORDING_PAGE } from './fullPlayerCopy'
 import { panelButton } from './nowPlayingPanelState'
-import { CLOSE_PLAYER } from './transportCopy'
-import { CLOSES_PLAYER_ATTRIBUTE } from './usePlayerFocusReturn'
 import type { DockShown } from './useDockItem'
 import { isMultiItemQueueRunning, usePlaybackQueue } from './usePlaybackQueue'
 import type { RecordingTransport } from './useRecordingTransport'
@@ -29,7 +28,6 @@ export function NowPlayingPanel({
   tuneId,
   bodyRef,
   onHide,
-  onClosePlayer,
 }: {
   /** The id the bar's controls name the panel by. */
   id: string
@@ -42,8 +40,6 @@ export function NowPlayingPanel({
   bodyRef: Ref<HTMLDivElement>
   /** Hides the panel, leaving playback as it is. */
   onHide: () => void
-  /** Ends playback and the queue, as the bar's Close Player does. */
-  onClosePlayer: () => void
 }) {
   const { active } = usePlaybackQueue()
   const queue = isMultiItemQueueRunning(active) ? active : null
@@ -59,12 +55,7 @@ export function NowPlayingPanel({
     >
       <header className="flex justify-between px-2 pt-2">
         <IconButton icon={PanelRightClose} label={HIDE_NOW_PLAYING} onPress={onHide} />
-        <IconButton
-          {...{ [CLOSES_PLAYER_ATTRIBUTE]: '' }}
-          icon={X}
-          label={CLOSE_PLAYER}
-          onPress={onClosePlayer}
-        />
+        <CloseButton />
       </header>
       <HeadingLevelContext value={2}>
         <div className="flex flex-col items-center gap-4 px-4 pb-4">
@@ -141,17 +132,14 @@ export function RecordingPanelTrack({
 export function LinkPanelTrack({
   shown,
   title,
-  stopped,
 }: {
   shown: Extract<DockShown, { kind: 'link' }>
   title: string
-  /** The link's embed is unloaded; the bar holds its Stop and Play. */
-  stopped: boolean
 }) {
   return (
     <div className="flex flex-col items-center gap-4">
       <PlayingLine shown={shown} />
-      <EmbedBox embed={shown.embed} title={title} layer="page" stopped={stopped} />
+      <EmbedBox embed={shown.embed} title={title} layer="page" />
     </div>
   )
 }

@@ -514,11 +514,6 @@ struct LinkRowContentTests {
         let loaded = LinkRowContent(link: youtube, embeddable: true, loaded: true)
         #expect(loaded.glyph == .stop)
         #expect(loaded.tap == .close)
-        // Stopped in its embed, the loaded link plays again as the bar's Play does.
-        let stopped = LinkRowContent(link: youtube, embeddable: true, loaded: true, embedStopped: true)
-        #expect(stopped.glyph == .play)
-        #expect(stopped.actionLabel == MediaText.play)
-        #expect(stopped.tap == .playAgain)
     }
 
     @Test func anyOtherLinkOpensItsSite() throws {

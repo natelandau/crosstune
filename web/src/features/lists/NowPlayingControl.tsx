@@ -1,5 +1,5 @@
 import { usePlaybackEngine, useEngineState } from '../player/PlaybackEngineProvider'
-import { usePlayer } from '../player/usePlayer'
+import { useLinkPlayState } from '../player/usePlayer'
 import { useRecording } from '../capture/RecordState'
 import { NowPlayingGlyph, SlotButton, TransportGlyph } from '../../ui/rowGlyphs'
 
@@ -23,11 +23,11 @@ export function NowPlayingControl({
   const engine = usePlaybackEngine()
   const engineSounds = useEngineState(engine, (state) => state.playing)
   const recording = useRecording()
-  const player = usePlayer()
-  const onLink = settled && player.item?.kind === 'link'
-  const linkPlays = onLink && !player.linkStopped
+  const link = useLinkPlayState()
+  const onLink = settled && link.loaded
+  const linkPlays = onLink && link.playing
   const playing = engineSounds || linkPlays
-  const play = onLink ? player.restartLink : () => engine.play()
+  const play = onLink ? link.toggle : () => engine.play()
   return (
     <SlotButton
       name={playing ? pauseName : playName}

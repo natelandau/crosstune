@@ -324,16 +324,19 @@ struct PlayerItemLinkTests {
     }
 
     /// Stop unloads a link's embed and keeps the link loaded and shown, through a sync of its
-    /// row; Play, or a play of the link, loads the embed again, starting.
+    /// row, where its row offers Play; Play, or a play of the link, loads the embed again,
+    /// starting. The link's row closes the player while the embed plays.
     @Test func stopUnloadsTheEmbedAndPlayLoadsItAgain() throws {
         let player = PlayerModel()
         let item = try #require(PlayerItem.link(youtube()))
         player.play(item)
         let embed = try #require(player.embed)
+        #expect(player.sounds(.link, id: "l1"))
 
         player.toggleEmbed()
         #expect(player.embed == nil)
         #expect(player.holds(.link, id: "l1"))
+        #expect(player.sounds(.link, id: "l1") == false)
         #expect(player.isExpanded)
         #expect(player.playsInEmbed)
         player.linkChanged(id: "l1", to: youtube(title: "Resolved title"))
@@ -345,6 +348,12 @@ struct PlayerItemLinkTests {
         player.toggleEmbed()
         player.play(item)
         #expect(player.embed == embed)
+
+        player.toggleEmbed()
+        player.closeOrPlayStoppedEmbed()
+        #expect(player.embed == embed)
+        player.closeOrPlayStoppedEmbed()
+        #expect(player.isLoaded == false)
     }
 
     /// Nothing may play while a recording is recorded, so Play leaves a stopped embed stopped.

@@ -16,10 +16,10 @@ public enum ListRowText {
         hasAction || isCurrent ? nil : notPlayable
     }
 
-    /// The play button's name: "Play Soldier's Joy", or "Close player for Soldier's Joy" while
-    /// the button shows stop; see ``ListRowPlay/showsStop(_:embedStopped:holds:)``.
-    public static func playLabel(tuneTitle: String, showsStop: Bool) -> String {
-        showsStop ? "\(PlayerBar.close) for \(tuneTitle)" : "\(MediaText.play) \(tuneTitle)"
+    /// The play button's name: "Play Soldier's Joy", or "Close player for Soldier's Joy" once
+    /// its item is loaded.
+    public static func playLabel(tuneTitle: String, loaded: Bool) -> String {
+        loaded ? "\(PlayerBar.close) for \(tuneTitle)" : "\(MediaText.play) \(tuneTitle)"
     }
 
     /// The play button's name on the tune a playing list is on: "Pause Soldier's Joy" while it
@@ -30,9 +30,9 @@ public enum ListRowText {
 
     /// The control's name for an action: the play label, "Open <link>" as the tune screen names
     /// a link with no player, or "Downloading Soldier's Joy". Nil for an inert slot.
-    public static func label(for action: ListRowPlay.Action, tuneTitle: String, showsStop: Bool) -> String? {
+    public static func label(for action: ListRowPlay.Action, tuneTitle: String, loaded: Bool) -> String? {
         switch action {
-        case .play: playLabel(tuneTitle: tuneTitle, showsStop: showsStop)
+        case .play: playLabel(tuneTitle: tuneTitle, loaded: loaded)
         case .open(_, let linkTitle): "\(LinkText.open) \(linkTitle)"
         case .downloading: "\(RecordingText.downloading) \(tuneTitle)"
         case .inert: nil
@@ -145,18 +145,13 @@ public enum ListRowPlay {
     }
 
     /// Plays a row's `item` of list `listID` by itself, in place of any playlist and whatever
-    /// else `player` holds, or closes it when it is the item `loaded`. The loaded link stopped in
-    /// its embed plays again in place instead, as the bar's Play does, so a playlist keeps its
-    /// place.
+    /// else `player` holds. The item `loaded` closes instead, or plays again in place while it
+    /// is a link stopped in its embed.
     @MainActor static func playAlone(
         _ item: PlayerItem, loaded: Bool, listID: String, player: PlayerModel?, playbackQueue: PlaybackQueue?
     ) {
         if loaded {
-            if player?.isEmbedStopped == true {
-                player?.playStoppedEmbed()
-            } else {
-                player?.close()
-            }
+            player?.closeOrPlayStoppedEmbed()
             return
         }
         if playbackQueue?.isActive == true {
@@ -171,16 +166,10 @@ public enum ListRowPlay {
         playingListID == listID && currentTuneID == tuneID
     }
 
-    /// Whether the action's item is the one the player holds.
+    /// Whether `holds` names the action's item, which the button shows as stop.
     static func isLoaded(_ action: Action, holds: (PlayerItem.Kind, String) -> Bool) -> Bool {
         guard case .play(let item) = action else { return false }
         return holds(item.kind, item.id)
-    }
-
-    /// Whether the button shows stop: for the item the player holds, unless `embedStopped` says
-    /// the player's embed is stopped, when the loaded link shows play to play it again.
-    static func showsStop(_ action: Action, embedStopped: Bool, holds: (PlayerItem.Kind, String) -> Bool) -> Bool {
-        isLoaded(action, holds: holds) && !embedStopped
     }
 
     /// Whether a recording being recorded holds the control back. Only playing waits; a link out
@@ -191,19 +180,19 @@ public enum ListRowPlay {
     }
 
     /// The button's symbol, or nil for an action that shows no button.
-    static func symbol(for action: Action, showsStop: Bool) -> String? {
+    static func symbol(for action: Action, loaded: Bool) -> String? {
         switch action {
-        case .play: showsStop ? RowGlyph.stop : RowGlyph.play
+        case .play: loaded ? RowGlyph.stop : RowGlyph.play
         case .open: RowGlyph.linkOut
         case .downloading, .inert: nil
         }
     }
 }
 
-/// A list row's play button: play, stop for the loaded item, play again for the loaded link
-/// stopped in its embed, or the link out; a progress ring while
+/// A list row's play button: play, stop for the loaded item, or the link out; a progress ring while
 /// the chosen recording downloads; or an empty slot of the same width for a choice that cannot
-/// act or a tune with nothing to play, whose row says so in its second line.
+/// act or a tune with nothing to play, whose row says so in its second line. A link stopped in
+/// its embed shows play, which plays it again.
 struct ListRowPlayButton: View {
     let entry: ListEntry
     let action: ListRowPlay.Action?
@@ -231,7 +220,7 @@ struct ListRowPlayButton: View {
         } else {
             RowDownloadGlyph(
                 isDownloading: isDownloading, readySymbol: readySymbol,
-                ringLabel: ListRowText.label(for: .downloading, tuneTitle: entry.tune.title, showsStop: false) ?? ""
+                ringLabel: ListRowText.label(for: .downloading, tuneTitle: entry.tune.title, loaded: false) ?? ""
             ) {
                 rowButton
             }
@@ -245,17 +234,8 @@ struct ListRowPlayButton: View {
     /// The symbol the row's button shows once a download ends.
     private var readySymbol: String? {
         guard let action, case .play = action else { return nil }
-        return ListRowPlay.symbol(for: action, showsStop: showsStop(action))
-    }
-
-    private func isLoaded(_ action: ListRowPlay.Action) -> Bool {
-        ListRowPlay.isLoaded(action) { player?.holds($0, id: $1) ?? false }
-    }
-
-    private func showsStop(_ action: ListRowPlay.Action) -> Bool {
-        ListRowPlay.showsStop(action, embedStopped: player?.isEmbedStopped ?? false) {
-            player?.holds($0, id: $1) ?? false
-        }
+        return ListRowPlay.symbol(
+            for: action, loaded: ListRowPlay.isLoaded(action) { player?.sounds($0, id: $1) ?? false })
     }
 
     @ViewBuilder private var rowButton: some View {
@@ -265,15 +245,14 @@ struct ListRowPlayButton: View {
         case .downloading?:
             RowActionSlot.empty(holdingGlyphHeight: true)
         case let action?:
-            let loaded = isLoaded(action)
-            let stops = showsStop(action)
-            if let symbol = ListRowPlay.symbol(for: action, showsStop: stops) {
+            let loaded = ListRowPlay.isLoaded(action) { player?.sounds($0, id: $1) ?? false }
+            if let symbol = ListRowPlay.symbol(for: action, loaded: loaded) {
                 let listPlaying = playbackQueue?.listID == listID
                 let blocked = ListRowPlay.isBlocked(action, capturing: recorders?.isCapturing ?? false)
-                let label = ListRowText.label(for: action, tuneTitle: entry.tune.title, showsStop: stops) ?? ""
+                let label = ListRowText.label(for: action, tuneTitle: entry.tune.title, loaded: loaded) ?? ""
                 RowActionSlot {
                     RowSlotButton {
-                        tapped(action, loaded: loaded, listPlaying: listPlaying)
+                        tapped(action, listPlaying: listPlaying)
                     } label: {
                         RowGlyphImage(systemName: symbol)
                             // The explicit style overrides a disabled button's dimming, so it dims itself.
@@ -289,7 +268,7 @@ struct ListRowPlayButton: View {
         }
     }
 
-    private func tapped(_ action: ListRowPlay.Action, loaded: Bool, listPlaying: Bool) {
+    private func tapped(_ action: ListRowPlay.Action, listPlaying: Bool) {
         switch action {
         case .play(let item):
             switch ListRowPlay.tap(listPlaying: listPlaying) {
@@ -299,7 +278,7 @@ struct ListRowPlayButton: View {
                     playAlone(item, loaded: false)
                 }
             case .single:
-                playAlone(item, loaded: loaded)
+                playAlone(item, loaded: player?.holds(item.kind, id: item.id) ?? false)
             }
         case .open(let url, _):
             if let link = entry.links.first(where: { LinkText.outboundURL($0.url) == url }) {

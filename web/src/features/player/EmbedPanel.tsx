@@ -10,15 +10,7 @@ const EMBED_SHARE = 0.4
  * Room for a provider's player, growing up out of the now-playing bar, which the embed host
  * places the player over. It never takes more than `EMBED_SHARE` of the pane the bar docks in.
  */
-export function EmbedPanel({
-  embed,
-  title,
-  stopped,
-}: {
-  embed: Embed
-  title: string
-  stopped: boolean
-}) {
+export function EmbedPanel({ embed, title }: { embed: Embed; title: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [cap, setCap] = useState<number | null>(null)
 
@@ -63,7 +55,7 @@ export function EmbedPanel({
       className="px-3 pt-2 [&>[data-embed-box]]:max-h-(--embed-cap)"
       style={cap === null ? undefined : ({ '--embed-cap': `${cap}px` } as CSSProperties)}
     >
-      <EmbedBox embed={embed} title={title} layer="page" stopped={stopped} />
+      <EmbedBox embed={embed} title={title} layer="page" />
     </div>
   )
 }

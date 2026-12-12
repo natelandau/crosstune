@@ -22,7 +22,7 @@ import { useRecordingTransport } from './useRecordingTransport'
 import { usePracticeHolds } from '../practice/practiceHolds'
 import { useFrame } from '../../platform/frame'
 import { useNowPlaying } from '../../layout/NowPlayingSlot'
-import type { BarProps, LinkPlayback, PanelToggle } from './barParts'
+import type { BarProps, PanelToggle } from './barParts'
 import { DockBar } from './DockBar'
 import { EmbedPanel } from './EmbedPanel'
 import { FullPlayer, LinkTrack, RecordingTrack } from './FullPlayer'
@@ -262,7 +262,6 @@ function NowPlayingBar({
     setNowPlayingPanelOpen(!panelOpen)
     if (!panelOpen) reportsRef.current.playerOpened('panel')
   }, [panelOpen, reportsRef])
-  const { close: closePlayer } = usePlayer()
   const closePanel = useCallback(() => {
     // Before the panel leaves, so focus moves straight from Hide Now Playing to the panel button.
     panelButton()?.focus()
@@ -300,7 +299,6 @@ function NowPlayingBar({
           title=""
           detail={null}
           transport={null}
-          linkPlayback={null}
           onOpen={null}
           message={message}
           onClose={onEnd}
@@ -322,7 +320,6 @@ function NowPlayingBar({
         title={sheetItem.title}
         tuneId={sheetItem.tuneId}
         onClose={collapse}
-        onClosePlayer={closePlayer}
         onClosed={onClosed}
         bodyRef={setBody}
         showingUpNext={showingUpNext}
@@ -336,7 +333,6 @@ function NowPlayingBar({
           title={title}
           bodyRef={setPanelBody}
           onHide={closePanel}
-          onClosePlayer={closePlayer}
         />
       )}
     </div>
@@ -384,38 +380,23 @@ function LinkBar({
 }) {
   const { body, panelBody } = expansion
   useTrackFocus(expansion.savedFocusRef)
-  const { linkStopped, stopLink, restartLink } = usePlayer()
-  const playback: LinkPlayback = {
-    stopped: linkStopped,
-    toggle: linkStopped ? restartLink : stopLink,
-  }
   return (
     <>
-      {!panelBody && <EmbedPanel embed={shown.embed} title={title} stopped={linkStopped} />}
+      {!panelBody && <EmbedPanel embed={shown.embed} title={title} />}
       <Bar
         title={title}
         detail={providerLabel(shown.link)}
         transport={null}
-        linkPlayback={playback}
         onOpen={expansion.expand}
         panel={expansion.panel}
         entering={entering}
       />
       {body &&
         createPortal(
-          <LinkTrack
-            shown={shown}
-            title={title}
-            playback={playback}
-            onShowUpNext={expansion.showUpNext}
-          />,
+          <LinkTrack shown={shown} title={title} onShowUpNext={expansion.showUpNext} />,
           body,
         )}
-      {panelBody &&
-        createPortal(
-          <LinkPanelTrack shown={shown} title={title} stopped={linkStopped} />,
-          panelBody,
-        )}
+      {panelBody && createPortal(<LinkPanelTrack shown={shown} title={title} />, panelBody)}
     </>
   )
 }
@@ -465,7 +446,6 @@ function RecordingBar({
         // A recording with no label already takes its tune's name as its title.
         detail={recording.label !== null ? tuneTitle : null}
         transport={transport}
-        linkPlayback={null}
         onOpen={onOpen}
         panel={expansion.panel}
         entering={entering}

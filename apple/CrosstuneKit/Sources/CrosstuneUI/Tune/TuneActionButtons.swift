@@ -54,23 +54,20 @@ struct TuneActionButtons: View {
 
     /// What a press of the main button does.
     enum Press: Equatable {
-        /// Ends what the player holds, the button's own item.
+        /// Answers a press on what the player holds, the button's own item: closes it, or plays it
+        /// again in place while it is a link stopped in its embed.
         case stop
-        /// Plays the button's item, the loaded link stopped in its embed, again in place, as the
-        /// bar's Play does.
-        case playAgain
         case play(PlayerItem)
         /// Goes out to `url`, reporting `link` opened when the tune holds it.
         case open(URL, link: RecordingLink?)
         case nothing
     }
 
-    /// The buttons the tune offers now. `holds` says whether the player holds an item,
-    /// `embedStopped` whether the player's embed is stopped, and `playsFullSongs` whether Apple
-    /// Music songs play in full here.
+    /// The buttons the tune offers now. `holds` says whether the player holds an item that can
+    /// sound, which shows Stop, and `playsFullSongs` whether Apple Music songs play in full here.
     static func buttons(
         detail: TuneDetail, playFirst: String, playing: PlayingRecordings, planRead: Bool, showsLyrics: Bool = true,
-        capturing: Bool = false, online: Bool = true, playsFullSongs: Bool = false, embedStopped: Bool = false,
+        capturing: Bool = false, online: Bool = true, playsFullSongs: Bool = false,
         holds: (PlayerItem.Kind, String) -> Bool
     ) -> Layout {
         guard planRead else {
@@ -83,7 +80,7 @@ struct TuneActionButtons: View {
         let fullSongs = fullSongLinks(detail.links, playsFullSongs: playsFullSongs, online: online)
         if let primary = primary(
             detail: detail, playFirst: playFirst, fullSongs: fullSongs, playing: playing, online: online,
-            embedStopped: embedStopped, holds: holds),
+            holds: holds),
             // Playing waits on a recording being recorded; a link out does not touch the audio session.
             !ListRowPlay.isBlocked(primary.action, capturing: capturing)
         {
@@ -102,11 +99,10 @@ struct TuneActionButtons: View {
     /// play or open now. It passes over what cannot play as a list row does, but with nothing
     /// playable it has no button. A recording only the server holds, or one downloading, plays
     /// too: the player fetches it, and a Download at the top of the page would read as
-    /// downloading the tune. The item the player holds shows Stop, or Play while it is a link
-    /// stopped in its embed.
+    /// downloading the tune.
     private static func primary(
         detail: TuneDetail, playFirst: String, fullSongs: Set<String>, playing: PlayingRecordings, online: Bool,
-        embedStopped: Bool, holds: (PlayerItem.Kind, String) -> Bool
+        holds: (PlayerItem.Kind, String) -> Bool
     ) -> Primary? {
         let files = Dictionary(detail.recordings.compactMap { row in row.file.map { (row.id, $0) } }) { first, _ in
             first
@@ -125,7 +121,7 @@ struct TuneActionButtons: View {
         }
         switch chosen {
         case .play(let item)?:
-            if holds(item.kind, item.id), !embedStopped {
+            if holds(item.kind, item.id) {
                 return Primary(label: TuneActionText.stop, symbol: "stop.fill", action: .play(item))
             }
             return Primary(label: MediaText.play, symbol: Transport.symbols.play, action: .play(item))
@@ -160,8 +156,8 @@ struct TuneActionButtons: View {
             planRead: plan?.isLoaded ?? true, showsLyrics: onReadLyrics != nil,
             capturing: recorders?.isCapturing ?? false, online: session?.hasNetwork ?? true,
             // A row never waits on the Apple Music read: it may change its choice once, at launch.
-            playsFullSongs: player?.playsFullAppleMusicSongs ?? false, embedStopped: player?.isEmbedStopped ?? false,
-            holds: { player?.holds($0, id: $1) ?? false })
+            playsFullSongs: player?.playsFullAppleMusicSongs ?? false,
+            holds: { player?.sounds($0, id: $1) ?? false })
     }
 
     var body: some View {
@@ -211,16 +207,14 @@ struct TuneActionButtons: View {
         .buttonStyle(LibraryButtonStyle(prominent ? .filled : .tinted))
     }
 
-    /// What pressing the main button does: Stop for the item the player holds, or Play it again
-    /// while it is a link stopped in its embed, else Play it, or open a link out.
+    /// What pressing the main button does: Stop for the item the player holds, else Play it, or
+    /// open a link out.
     static func press(
-        _ action: ListRowPlay.Action, links: [RecordingLink], embedStopped: Bool = false,
-        holds: (PlayerItem.Kind, String) -> Bool
+        _ action: ListRowPlay.Action, links: [RecordingLink], holds: (PlayerItem.Kind, String) -> Bool
     ) -> Press {
         switch action {
         case .play(let item):
-            guard holds(item.kind, item.id) else { return .play(item) }
-            return embedStopped ? .playAgain : .stop
+            return holds(item.kind, item.id) ? .stop : .play(item)
         case .open(let url, _):
             return .open(url, link: links.first { LinkText.outboundURL($0.url) == url })
         case .downloading, .inert:
@@ -229,14 +223,10 @@ struct TuneActionButtons: View {
     }
 
     private func press(_ primary: Primary) {
-        let press = Self.press(primary.action, links: detail.links, embedStopped: player?.isEmbedStopped ?? false) {
-            player?.holds($0, id: $1) ?? false
-        }
+        let press = Self.press(primary.action, links: detail.links) { player?.holds($0, id: $1) ?? false }
         switch press {
         case .stop:
-            player?.close()
-        case .playAgain:
-            player?.playStoppedEmbed()
+            player?.closeOrPlayStoppedEmbed()
         case .play(let item):
             if let playbackQueue {
                 playbackQueue.playTunePage(detail, from: item)

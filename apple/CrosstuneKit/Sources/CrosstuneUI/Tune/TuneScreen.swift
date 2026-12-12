@@ -631,8 +631,7 @@ struct TuneMediaRows: View {
                 || detail.links.contains { link in
                     LinkRowContent(
                         link: link, embeddable: Embed.for(link) != nil,
-                        loaded: player?.holds(.link, id: link.id) ?? false,
-                        embedStopped: player?.isEmbedStopped ?? false, playBlocked: true
+                        loaded: player?.sounds(.link, id: link.id) ?? false, playBlocked: true
                     ).notice != nil
                 }
         }
@@ -682,8 +681,8 @@ struct TuneMediaRows: View {
 
     private func linkRow(_ link: RecordingLink) -> some View {
         let row = LinkRowContent(
-            link: link, embeddable: Embed.for(link) != nil, loaded: player?.holds(.link, id: link.id) ?? false,
-            embedStopped: player?.isEmbedStopped ?? false, playBlocked: recorders?.isCapturing ?? false)
+            link: link, embeddable: Embed.for(link) != nil, loaded: player?.sounds(.link, id: link.id) ?? false,
+            playBlocked: recorders?.isCapturing ?? false)
         let pinned = detail.userTune.playLinkID == link.id
         let key = TuneSourceKey.link(id: link.id).key
         let origin = PlayOrigin.tune(id: detail.tune.id)
@@ -700,6 +699,9 @@ struct TuneMediaRows: View {
         return HStack {
             MediaRow(link: row) { tap in
                 switch tap {
+                case .play where player?.holds(.link, id: link.id) == true, .close:
+                    // The loaded link shows Play only while stopped in its embed.
+                    player?.closeOrPlayStoppedEmbed()
                 case .play:
                     guard let item = PlayerItem.link(link) else { break }
                     if let playbackQueue {
@@ -707,8 +709,6 @@ struct TuneMediaRows: View {
                     } else {
                         player?.play(item, origin: origin, source: .tune)
                     }
-                case .close: player?.close()
-                case .playAgain: player?.playStoppedEmbed()
                 case .open(let url):
                     model.reportOpened(link)
                     player?.linkOpenedOutside(link, origin: origin)

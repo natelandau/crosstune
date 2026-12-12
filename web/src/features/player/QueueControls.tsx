@@ -5,7 +5,6 @@ import { NEXT_TUNE, PREVIOUS_TUNE, REPEAT_LIST, REPEAT_OFF, REPEAT_TUNE } from '
 import { usePlaybackQueue, type ActiveQueue, type PlaybackQueue } from './usePlaybackQueue'
 import { IconButton } from '../../ui/IconButton'
 import { isFocusLost } from '../../ui/paneFocus'
-import { useLatest } from '../../ui/useLatest'
 import { RepeatToggleGlyph, ShuffleToggleGlyph, TuneStepGlyph } from '../../ui/player/queueGlyphs'
 
 const REPEAT_NAME: Record<RepeatMode, string> = {
@@ -36,15 +35,16 @@ export function QueueControls({ hasRoomForListToggles }: { hasRoomForListToggles
   const { active } = playback
   const toggles = hasRoomForListToggles && !!active && hasShuffleAndRepeat(active.source.kind)
   const rootRef = useRef<HTMLDivElement>(null)
-  const focusLeftWithControlRef = useRef(false)
-  // A control that leaves while the bar stays, such as Shuffle as the bar narrows, hands its
-  // focus to Next Tune, the nearest control that stays, so focus never drops to the page.
+  const showedTogglesRef = useRef(toggles)
+  // Shuffle or Repeat leaving with focus, such as as the bar narrows, hands it to Next Tune,
+  // the nearest control that stays, so focus never drops to the page.
   useLayoutEffect(() => {
-    if (!focusLeftWithControlRef.current) return
-    focusLeftWithControlRef.current = false
-    if (isFocusLost())
+    const left = showedTogglesRef.current && !toggles
+    showedTogglesRef.current = toggles
+    if (left && isFocusLost()) {
       rootRef.current?.querySelector<HTMLElement>('[data-focus-key="next"]')?.focus()
-  })
+    }
+  }, [toggles])
   if (!active) return null
   const { shuffle, repeat } = listToggles(playback, active, false)
   const controls: Control[] = [
@@ -68,14 +68,7 @@ export function QueueControls({ hasRoomForListToggles }: { hasRoomForListToggles
   return (
     <div ref={rootRef} data-queue-controls className="flex shrink-0 items-center">
       {controls.map((control) => (
-        <QueueButton
-          key={control.id}
-          control={control}
-          large={false}
-          onLeaveWithFocus={() => {
-            focusLeftWithControlRef.current = true
-          }}
-        />
+        <QueueButton key={control.id} control={control} large={false} />
       ))}
     </div>
   )
@@ -118,29 +111,10 @@ function listToggles(
   }
 }
 
-function QueueButton({
-  control,
-  large,
-  onLeaveWithFocus,
-}: {
-  control: Control
-  large: boolean
-  /** Called as the button leaves the page while it holds focus. */
-  onLeaveWithFocus?: () => void
-}) {
+function QueueButton({ control, large }: { control: Control; large: boolean }) {
   const { id, glyph, label, pressed, unavailable, onPress } = control
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const onLeaveWithFocusRef = useLatest(onLeaveWithFocus)
-  // A removed button's layout cleanup runs before it leaves the page, while it still has focus.
-  useLayoutEffect(
-    () => () => {
-      if (buttonRef.current?.contains(document.activeElement)) onLeaveWithFocusRef.current?.()
-    },
-    [onLeaveWithFocusRef],
-  )
   return (
     <IconButton
-      ref={buttonRef}
       data-focus-key={id}
       // OnDot is absolutely placed under the glyph, anchored to the button's `relative`
       // (TAP_AREA), so it does not move the glyph.

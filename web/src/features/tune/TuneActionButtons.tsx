@@ -13,7 +13,7 @@ import { TUNE_ROW_ORIGIN } from '../player/playLog'
 import { PLAY, STOP } from '../player/transportCopy'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { useStartTune } from '../player/usePlaybackQueue'
-import { isPlaying, usePlayer } from '../player/usePlayer'
+import { isSounding, usePlayer } from '../player/usePlayer'
 import { useTuneSource } from '../player/useTuneSource'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
 import type { RecordingView } from '../recordings/useRecordings'
@@ -47,7 +47,7 @@ function RecordingActionButtons({ view, tuneId, ...rest }: { view: RecordingView
   const player = usePlayer()
   const startTune = useStartTune(tuneId)
   const item = { kind: 'recording' as const, id: view.recording.id }
-  const play: PlayAction = isPlaying(player, item)
+  const play: PlayAction = isSounding(player, item)
     ? { control: 'close', onPress: () => player.close() }
     : {
         control: 'play',

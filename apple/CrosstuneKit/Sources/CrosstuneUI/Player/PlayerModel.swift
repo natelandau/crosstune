@@ -376,6 +376,12 @@ public final class PlayerModel {
         item?.kind == kind && item?.id == id
     }
 
+    /// Whether `kind` with `id` is the loaded item and can sound: any loaded item but a link whose
+    /// embed Stop has unloaded. A row shows Stop for it, and Play for anything else.
+    public func sounds(_ kind: PlayerItem.Kind, id: String) -> Bool {
+        holds(kind, id: id) && !isEmbedStopped
+    }
+
     /// Loads an item and starts it, in place of whatever was loaded. Only a play, or
     /// ``loadPaused(_:source:page:)`` of a recording, loads the player; opening a page never does. A
     /// link in its embed opens in full, since its provider's player is what plays it; a recording
@@ -457,7 +463,7 @@ public final class PlayerModel {
             isExpanded = false
             loadAudio(item, at: position, playing: playing)
         } else {
-            startLink(item)
+            startLink(item, embedPlays: true)
         }
         return true
     }
