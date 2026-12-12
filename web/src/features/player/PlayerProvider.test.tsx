@@ -118,6 +118,17 @@ describe('PlayerProvider', () => {
     expect(screen.getByText('none')).toBeInTheDocument()
   })
 
+  it('stops a loaded link, plays it again, and stops it again', () => {
+    const { player } = renderPlayer()
+    act(() => player().play({ kind: 'link', id: 'l1' }))
+    act(() => player().stopLink())
+    expect(player().linkStopped).toBe(true)
+    act(() => player().restartLink())
+    expect(player().linkStopped).toBe(false)
+    act(() => player().stopLink())
+    expect(player().linkStopped).toBe(true)
+  })
+
   it.each([
     ['another link', { kind: 'link', id: 'l2' }],
     ['the same link again', { kind: 'link', id: 'l1' }],
@@ -125,10 +136,6 @@ describe('PlayerProvider', () => {
   ] as const)('a stopped link plays again when play loads %s', (_name, next) => {
     const { player } = renderPlayer()
     act(() => player().play({ kind: 'link', id: 'l1' }))
-    act(() => player().stopLink())
-    expect(player().linkStopped).toBe(true)
-    act(() => player().restartLink())
-    expect(player().linkStopped).toBe(false)
     act(() => player().stopLink())
     act(() => player().play(next))
     expect(player().linkStopped).toBe(false)
