@@ -353,8 +353,11 @@ struct ControlLibraryTests {
         let trailing = "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x) { Button(x) {} } }\n}"
         let labeled =
             "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x, controls: { Button(x) {} }) }\n}"
+        let action =
+            "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x, action: { Button(x) {} }) {} }\n}"
         #expect(Self.unstyled(["A": trailing]).isEmpty)
         #expect(Self.unstyled(["A": labeled]).isEmpty)
+        #expect(Self.unstyled(["A": action]).count == 1)
     }
 
     @Test func aNameThatCollidesWithAPlacerIsFlagged() {
@@ -813,6 +816,11 @@ struct ControlLibraryTests {
             "glyph action without the icon button"
         ),
         ("HStack { Button(x, systemImage: y) {} }\n.labelStyle(.iconOnly)\n.buttonStyle(.icon)", nil),
+        // A label style inside a modifier's closure reaches only that closure's views.
+        (
+            "HStack { Button(x, systemImage: y) {} }\n.overlay { Label(x, systemImage: y).labelStyle(.iconOnly) }\n.buttonStyle(.text)",
+            nil
+        ),
         (
             "struct A: View {\nvar body: some View { PageSection(x) {\nButton(x, systemImage: y) {}.labelStyle(.iconOnly)\n} content: { Text(x) } }\n}",
             nil

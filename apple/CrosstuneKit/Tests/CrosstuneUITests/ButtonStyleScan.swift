@@ -67,6 +67,9 @@ struct ButtonStyleScan {
         let label: String?
         /// The label of the closure after this one, as `content` after a page section's accessory.
         let nextLabel: String?
+        /// Whether this is a call's argument list rather than a closure, so it holds every
+        /// argument closure, whatever its label.
+        var isArgumentList = false
     }
 
     /// How deep the scan follows uses and declarations before it gives up on a button.
@@ -252,7 +255,7 @@ struct ButtonStyleScan {
             case "PageSection":
                 placement.label == "accessory" || (placement.label == nil && placement.nextLabel == "content")
             case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
-            case "columnCloseBar": placement.label == "controls" || placement.label == nil
+            case "columnCloseBar": isColumnCloseBarControls(placement)
             default: false
             }
         case .anyStyle: break
@@ -264,11 +267,17 @@ struct ButtonStyleScan {
         // The pane bar's controls: its only closure, or the one after its leading views.
         case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
         // A column's close bar: the icon button on iPhone and iPad, the pane bar's on the Mac.
-        case "columnCloseBar": placement.label == "controls" || placement.label == nil
+        case "columnCloseBar": isColumnCloseBarControls(placement)
         case "sheetActions": placement.label == nil || placement.label == "primary" || placement.label == "secondary"
         case "editorActions": placement.label == nil || placement.label == "cancel" || placement.label == "save"
         default: false
         }
+    }
+
+    /// Whether `placement` is a column close bar's controls: its `controls:` closure, labeled or
+    /// trailing, never its `action:` closure.
+    private static func isColumnCloseBarControls(_ placement: Placement) -> Bool {
+        placement.label == "controls" || (placement.label == nil && !placement.isArgumentList)
     }
 
     /// Whether every declaration of the callee puts the closure parameter it receives, at every
@@ -386,6 +395,9 @@ struct ButtonStyleScan {
     /// Whether `chain` applies a button style: `.buttonStyle` itself, a hidden button, or a
     /// modifier whose every declaration styles what it modifies.
     private func chainStyles(_ chain: String, look: Look, depth: Int) -> Bool {
+        // A label style reaches only the view whose chain applies it, never the views inside a
+        // modifier's closure, such as a bar's own controls.
+        let chain = look == .glyphOnlyLabel ? Self.withoutClosures(chain) : chain
         if look.isApplied(in: chain) { return true }
         let names =
             Self.matches(#"\.(\w+)\s*[({]"#, in: chain).map { chain.substring($0.range(at: 1)) }
@@ -457,7 +469,7 @@ struct ButtonStyleScan {
     private static func placement(of index: Int, in file: File) -> Placement {
         let head = lineHead(at: index, in: file)
         if file.bytes[index] == UInt8(ascii: "("), let callee = firstMatch(#"(\w+)\s*$"#, in: head) {
-            return Placement(callee: callee, label: nil, nextLabel: nil)
+            return Placement(callee: callee, label: nil, nextLabel: nil, isArgumentList: true)
         }
         // A labeled trailing closure belongs to the call that opens the first closure.
         if let label = firstMatch(#"^\s*\}\s*(\w+):\s*$"#, in: head), let close = head.lastIndex(of: "}") {
@@ -591,6 +603,18 @@ struct ButtonStyleScan {
             index = next
         }
         return file.text(end..<index)
+    }
+
+    /// `chain` with every closure's body taken out, so only the chain's own modifiers remain.
+    static func withoutClosures(_ chain: String) -> String {
+        var kept = ""
+        var depth = 0
+        for character in chain {
+            if character == "}" { depth -= 1 }
+            if depth == 0 { kept.append(character) }
+            if character == "{" { depth += 1 }
+        }
+        return kept
     }
 
     /// The offset of the `(` or `{` that opens a modifier's arguments or trailing closure at

@@ -130,16 +130,11 @@ struct NowPlayingPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .columnCloseBar(NowPlayingPanelText.hide, systemImage: NowPlayingPanelText.symbol, action: onClose) {
-            closePlayerButton
+            PlayerCloseButton(player: player)
         }
         .pageBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(NowPlayingPanelText.name)
-    }
-
-    /// Close Player in the panel's top bar, which closes the panel with the player.
-    private var closePlayerButton: some View {
-        PlayerCloseButton(player: player).labelStyle(.iconOnly)
     }
 
     /// Everything above Up Next, which scrolls with it.
