@@ -24,7 +24,10 @@ import { NOW_PLAYING_PANEL_KEY } from './nowPlayingPanelState'
 import { PLAYER_REGION } from './playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PLAY } from './transportCopy'
 
-const WIDE = { width: 1280, height: 800 }
+// Wide enough for the panel beside the full bar.
+const WIDE = { width: 1600, height: 800 }
+// The narrowest wide frame, too narrow for the panel beside the full bar.
+const NARROW_WIDE = { width: 1100, height: 800 }
 const SPLIT = { width: 900, height: 800 }
 const AT = '2026-01-01T00:00:00.000Z'
 const LIST_NAME = 'Thursday jam'
@@ -257,22 +260,36 @@ it("a tap on the bar's item after a recording page play opens the recording page
   expect(panel().query()).toBeNull()
 })
 
-it('at split the bar opens the full player, and the panel waits for wide', async () => {
-  localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
-  await mount('/lists/l1', seedList, { frame: SPLIT })
-  await startList()
+it.each([
+  ['split', SPLIT],
+  ['a wide window too narrow for the panel beside the full bar', NARROW_WIDE],
+])(
+  'at %s the bar opens the full player, and the panel waits for room',
+  async (_frameName, frame) => {
+    localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+    const { engine } = await mount('/lists/l1', seedList, { frame })
+    await startList()
+    expect(panel().query()).toBeNull()
 
-  await bar()
-    .getByRole('button', { name: OPEN_RECORDING(FIRST) })
-    .click()
-  const sheet = page.getByRole('dialog', { name: FIRST })
-  await expect.element(sheet).toBeVisible()
-  expect(panel().query()).toBeNull()
+    await bar()
+      .getByRole('button', { name: OPEN_RECORDING(FIRST) })
+      .click()
+    const sheet = page.getByRole('dialog', { name: FIRST })
+    await expect.element(sheet).toBeVisible()
+    expect(panel().query()).toBeNull()
 
-  await page.viewport(WIDE.width, WIDE.height)
-  await expect.element(sheet).not.toBeInTheDocument()
-  await expect.element(panel()).toBeVisible()
-})
+    await page.viewport(WIDE.width, WIDE.height)
+    await expect.element(sheet).not.toBeInTheDocument()
+    await expect.element(panel()).toBeVisible()
+
+    // Narrowing again puts the panel away and leaves the list playing.
+    await page.viewport(frame.width, frame.height)
+    await expect.element(panel()).not.toBeInTheDocument()
+    expect(engine.getState().playing).toBe(true)
+    await bar().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
+    await expect.element(sheet).toBeVisible()
+  },
+)
 
 it('sends player_opened as the person opens the panel, not as a stored open one restores', async () => {
   localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')

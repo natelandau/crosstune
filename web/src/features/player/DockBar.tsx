@@ -23,9 +23,9 @@ import { transportNotice } from './transportNotice'
 /**
  * Now playing on split and wide: a 48px bar across the foot of the detail pane, edge to edge.
  * Play and Pause (Stop for a link), the title, the scrubber between the elapsed and remaining
- * times, the list's controls while a list plays, then Now Playing and Close trailing. Wide: the
- * title and Now Playing open and close the Now Playing panel. Split: both open the full player.
- * The title of playback a page started opens that page.
+ * times, the list's controls while a list plays, then Now Playing and Close trailing. Where the
+ * window has room for the Now Playing panel, the title and Now Playing open and close it;
+ * elsewhere both open the full player. The title of playback a page started opens that page.
  */
 export function DockBar({
   title,

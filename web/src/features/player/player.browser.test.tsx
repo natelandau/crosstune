@@ -25,7 +25,8 @@ import { TUNE_LIST } from '../catalog/catalogCopy'
 import { VIDEO_HEIGHT_PX } from './playerHeight'
 
 const PHONE = { width: 390, height: 844 }
-const WIDE = { width: 1280, height: 800 }
+// Wide enough for the Now Playing panel beside the full bar.
+const WIDE = { width: 1600, height: 800 }
 // A short window keeps the phone frame, and leaves an embed less room than it asks for.
 const PHONE_LANDSCAPE = { width: 844, height: 390 }
 

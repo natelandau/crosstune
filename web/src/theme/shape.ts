@@ -8,3 +8,6 @@ export const WALKTHROUGH_CARD_RADIUS_PX = 24
 
 /** `--walkthrough-desktop-min-width` and `--walkthrough-desktop-min-height` in px, for the media query that picks the walkthrough's desktop layout. */
 export const WALKTHROUGH_DESKTOP_MIN_PX = { width: 900, height: 600 } as const
+
+/** `--container-now-playing-panel` in px, for planning the window width the panel needs. */
+export const NOW_PLAYING_PANEL_WIDTH_PX = 320

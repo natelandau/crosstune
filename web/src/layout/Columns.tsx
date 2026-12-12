@@ -18,26 +18,18 @@ import { NowPlayingSlot } from './NowPlayingSlot'
 import { PaneScroller } from './pane'
 import { focusPaneTarget, isFocusLost } from '../ui/paneFocus'
 import { ShownScope } from '../ui/ShownScope'
-import { clamp } from '../math'
-import { readStored, writeStored } from '../platform/storage'
+import {
+  clampColumnWidth,
+  COLUMN_MAX,
+  COLUMN_MIN,
+  readColumnWidth,
+  showColumnWidth,
+  writeColumnWidth,
+} from './listColumnWidth'
 
 export const COLUMN_WIDTH = 'Column width'
 
-export const COLUMN_MIN = 280
-const COLUMN_MAX = 480
-export const COLUMN_DEFAULT = 340
 const STEP = 16
-const WIDTH_KEY = 'crosstune.columnWidth'
-
-const clampWidth = (width: number) => clamp(Math.round(width), COLUMN_MIN, COLUMN_MAX)
-
-function readWidth(): number {
-  const stored = Number(readStored(WIDTH_KEY))
-  return stored > 0 ? clampWidth(stored) : COLUMN_DEFAULT
-}
-
-// Blocked storage drops the write; the width still holds for this page load.
-const writeWidth = (width: number) => writeStored(WIDTH_KEY, String(width))
 
 /** The content column sits at the inline start, so in a right-to-left page the arrows flip. */
 const inlineSign = (element: Element) => (getComputedStyle(element).direction === 'rtl' ? -1 : 1)
@@ -70,13 +62,16 @@ export function Columns({
   const detailShown = wide || detail != null
   const detailAlone = !wide && detail != null
   const { pathname } = useLocation()
-  const [width, setWidth] = useState(readWidth)
+  const [width, setWidth] = useState(readColumnWidth)
   const listId = useId()
   const listRef = useRef<HTMLDivElement>(null)
   const detailRef = useRef<HTMLDivElement>(null)
   const detailColumnRef = useRef<HTMLDivElement>(null)
   const pageRef = useRef<HTMLElement>(null)
   const lastFocus = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (wide) showColumnWidth(width)
+  }, [wide, width])
 
   // Chromium and WebKit keep a hidden scroller's offset, so only focus needs putting back,
   // when the pane that held it has gone.
@@ -143,7 +138,7 @@ export function Columns({
             onResize={setWidth}
             onSettle={(next) => {
               setWidth(next)
-              writeWidth(next)
+              writeColumnWidth(next)
             }}
           />
         )}
@@ -219,7 +214,7 @@ function ColumnSeparator({
     }[event.key]
     if (next === undefined) return
     event.preventDefault()
-    onSettle(clampWidth(next))
+    onSettle(clampColumnWidth(next))
   }
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -236,7 +231,7 @@ function ColumnSeparator({
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current
     if (!start) return
-    start.last = clampWidth(start.width + (event.clientX - start.x) * start.sign)
+    start.last = clampColumnWidth(start.width + (event.clientX - start.x) * start.sign)
     onResize(start.last)
   }
 

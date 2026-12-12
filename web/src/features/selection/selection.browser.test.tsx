@@ -36,7 +36,7 @@ import { CANCEL, DONE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { YEAR_LABEL } from '../../ui/partialDate'
 
-import { COLUMN_DEFAULT, COLUMN_MIN } from '../../layout/Columns'
+import { COLUMN_DEFAULT, COLUMN_MIN } from '../../layout/listColumnWidth'
 
 import { longPress, tap } from '../../test/gestures'
 import { renderApp } from '../../test/renderApp'

@@ -36,6 +36,7 @@ import {
 import { PhoneBar } from './PhoneBar'
 import { useOpenRecordingPage } from './recordingPageOpener'
 import { usePlayerReports } from './usePlayerReports'
+import { useNowPlayingPanelFits } from './nowPlayingPanelRoom'
 import { DURATION, EASE } from '../../theme/motion'
 import { isFocusLost } from '../../ui/paneFocus'
 import { useLatest } from '../../ui/useLatest'
@@ -188,9 +189,9 @@ interface TrackFocus {
 
 /** What a track bar needs to open the full player or the Now Playing panel, and fill them. */
 interface Expansion {
-  /** Opens the full player; null on wide, which has the panel instead. */
+  /** Opens the full player; null where the window has room for the panel instead. */
   expand: (() => void) | null
-  /** Opens and closes the Now Playing panel; null but on wide. */
+  /** Opens and closes the Now Playing panel; null but where the window has room for it. */
   panel: PanelToggle | null
   /** The Now Playing panel's body while it shows. */
   panelBody: HTMLElement | null
@@ -224,11 +225,13 @@ function NowPlayingBar({
   const [seen, setSeen] = useState({ track, changed: false })
   if (track !== null && seen.track !== track) setSeen({ track, changed: seen.track !== null })
   const stopped = message !== null
-  // The full player is the phone's and split's, where the panel has no room: a window grown to
-  // wide, or a list that stops, lowers it.
-  const wide = useFrame() === 'wide'
+  // The full player is for where the panel has no room beside the full bar: the phone, split,
+  // and a narrow wide window. A window grown to room for the panel, or a list that stops,
+  // lowers it.
+  const panelFits = useNowPlayingPanelFits()
+  const roomForPanel = useFrame() === 'wide' && panelFits
   const [expanded, setExpanded] = useState(false)
-  if (expanded && (wide || stopped)) setExpanded(false)
+  if (expanded && (roomForPanel || stopped)) setExpanded(false)
   // The sheet keeps the last title and tune through its close.
   const tuneId = shown === null ? null : tuneIdOf(shown)
   const [sheetItem, setSheetItem] = useState({ title, tuneId })
@@ -247,11 +250,12 @@ function NowPlayingBar({
     setShowingUpNext(true)
     reportsRef.current.upNextOpened()
   }, [reportsRef])
-  // The Now Playing panel shows beside every page on wide while an item plays, the playing
-  // recording's own page too, so the page never jumps sideways as a list moves on.
+  // The Now Playing panel shows beside every page on wide while an item plays and the window
+  // has room for it, the playing recording's own page too, so the page never jumps sideways as
+  // a list moves on.
   const panelSlot = useNowPlayingPanelSlot()
   const panelOpen = useNowPlayingPanelOpen()
-  const panelShown = panelOpen && panelSlot !== null && shown !== null && !stopped
+  const panelShown = panelOpen && roomForPanel && panelSlot !== null && shown !== null && !stopped
   const panelId = useId()
   const [panelBody, setPanelBody] = useState<HTMLDivElement | null>(null)
   const togglePanel = useCallback(() => {
@@ -274,13 +278,13 @@ function NowPlayingBar({
     if (stoppedRef.current) root.current?.querySelector<HTMLElement>('button')?.focus()
   }
   const expansion: Expansion = {
-    expand: wide
+    expand: roomForPanel
       ? null
       : () => {
           setExpanded(true)
           reports.playerOpened('sheet')
         },
-    panel: wide ? { open: panelShown, onToggle: togglePanel, panelId } : null,
+    panel: roomForPanel ? { open: panelShown, onToggle: togglePanel, panelId } : null,
     // Only once the panel's body is on the page, so a link's embed moves from the bar's box to
     // the panel's in one commit and its frame never goes without a box.
     panelBody: panelShown ? panelBody : null,
@@ -365,7 +369,7 @@ function useTrackFocus(savedFocusRef: { current: TrackFocus | null }) {
 
 /**
  * A playing link's embed over its bar, or in the Now Playing panel while it shows. A press on
- * the bar opens the full player on the phone and split, and the panel on wide.
+ * the bar opens the full player, or the panel where the window has room for it.
  */
 function LinkBar({
   shown,

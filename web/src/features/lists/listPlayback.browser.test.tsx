@@ -40,7 +40,8 @@ import { recordingPage } from '../../test/practice'
 import { TUNE_LIST, SELECT_TUNES } from '../catalog/catalogCopy'
 
 const PHONE = { width: 390, height: 844 }
-const WIDE = { width: 1280, height: 800 }
+// Wide enough for the Now Playing panel beside the full bar.
+const WIDE = { width: 1600, height: 800 }
 const AT = '2026-01-01T00:00:00.000Z'
 
 const TITLES = { t1: 'Old Joe Clark', t2: 'Forked Deer', t3: "Soldier's Joy" } as const

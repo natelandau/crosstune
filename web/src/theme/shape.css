@@ -81,7 +81,7 @@
 }
 
 /* The Now Playing panel's width beside the page on wide, as `w-now-playing-panel`. In
-   px, like the page. */
+   px, like the page. `shape.ts` holds it as a number; change both together. */
 @theme {
   --container-now-playing-panel: 320px;
 }

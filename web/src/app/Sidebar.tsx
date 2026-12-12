@@ -113,6 +113,7 @@ export function Sidebar() {
   }
 
   return (
+    // `nowPlayingPanelRoom.ts` holds the width and margin as a number; change both together.
     <nav
       aria-label={SIDEBAR}
       className="bg-surface relative m-2 flex w-60 shrink-0 flex-col gap-4 overflow-y-auto rounded-(--radius) p-3"
