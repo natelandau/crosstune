@@ -1,3 +1,4 @@
+import CrosstuneStore
 import Foundation
 import Testing
 
@@ -59,4 +60,59 @@ struct NowPlayingPanelWidthTests {
     func thePanelShowsOnlyWhereTheDetailPageKeepsItsWidth(room: CGFloat, fits: Bool) {
         #expect(PadStyle.nowPlayingPanelFits(room: room) == fits)
     }
+
+    #if os(macOS)
+        /// The dock's line for a link alone, a link in a list, a recording alone, and a recording
+        /// in a list.
+        private enum DockLine {
+            static let link = PlayerDockBar.Controls(
+                tracks: false, shuffleAndRepeat: false, linkOut: true, scrubber: false)
+            static let listLink = PlayerDockBar.Controls(
+                tracks: true, shuffleAndRepeat: true, linkOut: true, scrubber: false)
+            static let recording = PlayerDockBar.Controls(
+                tracks: false, shuffleAndRepeat: false, linkOut: false, scrubber: true)
+            static let listRecording = PlayerDockBar.Controls(
+                tracks: true, shuffleAndRepeat: true, linkOut: false, scrubber: true)
+        }
+
+        /// The Mac panel shows only where the detail column beside it keeps the dock's controls
+        /// for what is loaded and the title's least width. `room` is the detail column's width
+        /// with the panel's 320 added back.
+        @Test(
+            arguments: [
+                (DockLine.link, 580, true),
+                (DockLine.link, 579, false),
+                (DockLine.listLink, 704, true),
+                (DockLine.listLink, 703, false),
+                (DockLine.recording, 736, true),
+                (DockLine.recording, 735, false),
+                (DockLine.listRecording, 860, true),
+                (DockLine.listRecording, 859, false),
+            ] as [(PlayerDockBar.Controls, CGFloat, Bool)])
+        @MainActor func theMacPanelShowsOnlyWhereTheDockKeepsItsControls(
+            dock: PlayerDockBar.Controls, room: CGFloat, fits: Bool
+        ) {
+            #expect(SplitShell.panelFits(room: room, panelWidth: 320, dock: dock) == fits)
+        }
+
+        /// The dock's controls follow what is loaded: a recording's scrubber, a link's page.
+        @Test @MainActor func theDocksControlsFollowWhatIsLoaded() {
+            let player = PlayerModel()
+            player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
+            #expect(
+                PlayerDockBar.Controls(player, nil)
+                    == .init(tracks: false, shuffleAndRepeat: false, linkOut: false, scrubber: true))
+            let link = RecordingLink(
+                id: "l1", tuneID: "t1", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", provider: "youtube",
+                providerRef: "dQw4w9WgXcQ")
+            guard let item = PlayerItem.link(link) else {
+                Issue.record("expected a playable link")
+                return
+            }
+            player.play(item)
+            #expect(
+                PlayerDockBar.Controls(player, nil)
+                    == .init(tracks: false, shuffleAndRepeat: false, linkOut: true, scrubber: false))
+        }
+    #endif
 }

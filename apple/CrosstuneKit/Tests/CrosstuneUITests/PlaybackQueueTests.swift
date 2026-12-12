@@ -1565,9 +1565,8 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
 
         fixture.player.showPlayer(in: nil, recordingPage: nil)
         panel.toggle()
-        // Closing the panel is no open, nor is opening one the Mac window has no room for.
+        // Closing the panel is no open.
         NowPlayingPanelToggle(isOpen: isOpen, player: fixture.player) { isOpen = $0 }.toggle()
-        NowPlayingPanelToggle(isOpen: false, player: fixture.player, showsOnOpen: false) { _ in }.toggle()
         // With nothing loaded, there is nothing to report the open of.
         PlayerBar.closePlayer(fixture.player, playback)
         NowPlayingPanelToggle(isOpen: false, player: fixture.player) { _ in }.toggle()

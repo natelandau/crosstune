@@ -17,6 +17,12 @@ public struct PlayerBar: View {
     public static let show = "Show player"
     /// The identity the bar's item and the full player share for the zoom between them.
     static let zoomSourceID = "player"
+    /// The least width the item's title keeps on a regular-width bar or the Mac dock, at the
+    /// default text size.
+    nonisolated static let titleMinWidth: CGFloat = 100
+    /// The least width a recording's scrubber, its times included, keeps on a regular-width bar
+    /// or the Mac dock, at the default text size.
+    nonisolated static let scrubberMinWidth: CGFloat = 160
 
     /// The link out to the provider's own page: "Open in YouTube".
     public static func openIn(_ providerName: String) -> String {
@@ -110,6 +116,18 @@ public struct PlayerBar: View {
     /// has no player to show yet.
     static func canExpand(_ player: PlayerModel) -> Bool {
         player.linkAudio != .deciding
+    }
+
+    /// Whether a tap on the item opens anything: `panel` where it fits, otherwise the full
+    /// player, or the recording page for playback that page started. The Mac has no full
+    /// player, so where its panel does not fit only the recording page opens.
+    static func canOpen(_ player: PlayerModel, panel: NowPlayingPanelToggle?) -> Bool {
+        guard canExpand(player) else { return false }
+        #if os(macOS)
+            return panel != nil || player.playsFromRecordingPage
+        #else
+            return true
+        #endif
     }
 
     /// Show player and the item's name, an album's track, then a recording's speed and pitch
@@ -280,7 +298,7 @@ private struct RegularBarLayout: View {
     @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
     @Environment(\.spacing) private var spacing
     /// The least width a recording's scrubber, its times included, keeps on the bar.
-    @ScaledMetric(relativeTo: .caption) private var scrubberMinWidth: CGFloat = 160
+    @ScaledMetric(relativeTo: .caption) private var scrubberMinWidth = PlayerBar.scrubberMinWidth
 
     var body: some View {
         let showsScrubber = showsScrubber
@@ -358,7 +376,7 @@ private struct PlayerBarItem: View {
 
     @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
     /// The least width the title keeps before shuffle and repeat leave the bar.
-    @ScaledMetric(relativeTo: .subheadline) private var titleMinWidth: CGFloat = 100
+    @ScaledMetric(relativeTo: .subheadline) private var titleMinWidth = PlayerBar.titleMinWidth
 
     var body: some View {
         PlayerItemButton(player: player) {
@@ -391,7 +409,8 @@ private struct PlayerBarItem: View {
 
 /// The player's item, which a tap opens: the Now Playing panel's open or close where it fits,
 /// otherwise the full player, or the recording page for playback that page started. An item
-/// with no player to show yet takes no press and is not read as a button.
+/// with nothing to open, see ``PlayerBar/canOpen(_:panel:)``, takes no press and is not read as a
+/// button.
 struct PlayerItemButton<Label: View>: View {
     let player: PlayerModel
     @ViewBuilder let label: Label
@@ -404,10 +423,10 @@ struct PlayerItemButton<Label: View>: View {
 
     var body: some View {
         // Always a button, so the title keeps its identity while a link decides how to play.
-        let canExpand = PlayerBar.canExpand(player)
-        let togglesPanel = canExpand && PlayerBar.togglesPanel(player, panel: panel)
+        let canOpen = PlayerBar.canOpen(player, panel: panel)
+        let togglesPanel = canOpen && PlayerBar.togglesPanel(player, panel: panel)
         Button {
-            guard canExpand else { return }
+            guard canOpen else { return }
             PlayerBar.openItem(player, panel: panel, window: window, recordingPage: openRecordingPage)
         } label: {
             label.contentShape(.rect)
@@ -415,12 +434,12 @@ struct PlayerItemButton<Label: View>: View {
         .zoomSource(id: PlayerBar.zoomSourceID, in: zoom)
         .buttonStyle(.labelOnly)
         .foregroundStyle(.textPrimary)
-        .allowsHitTesting(canExpand)
-        .accessibilityLabel(PlayerBar.showLabel(player, playback: playback, opens: canExpand && !togglesPanel))
+        .allowsHitTesting(canOpen)
+        .accessibilityLabel(PlayerBar.showLabel(player, playback: playback, opens: canOpen && !togglesPanel))
         .accessibilityValue(togglesPanel ? NowPlayingPanelText.value(isOpen: panel?.isOpen == true) : "")
         // Voice Control takes the title people see, as well as the spoken name's lead.
         .accessibilityInputLabels([PlayerBar.title(player, playback), PlayerBar.show])
-        .accessibilityRemoveTraits(canExpand ? [] : .isButton)
+        .accessibilityRemoveTraits(canOpen ? [] : .isButton)
     }
 }
 

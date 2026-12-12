@@ -93,6 +93,11 @@ import CrosstuneDesign
     /// the Now Playing panel, a recording's scrubber, then a list's shuffle and repeat, the link
     /// out, the panel's button, and Close.
     struct PlayerDockBar: View {
+        /// The gap between the line's parts.
+        static let gap: CGFloat = 8
+        /// The room either side of a recording's scrubber.
+        static let scrubberInset: CGFloat = 8
+
         let player: PlayerModel
 
         @Environment(\.nowPlayingPanel) private var panel
@@ -101,7 +106,7 @@ import CrosstuneDesign
         @Environment(\.openURL) private var openURL
 
         var body: some View {
-            HStack(spacing: 8) {
+            HStack(spacing: Self.gap) {
                 if player.isLoaded {
                     loaded
                 } else if let message = playback?.endMessage {
@@ -133,7 +138,7 @@ import CrosstuneDesign
                 }
                 recordingBody
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Self.scrubberInset)
             }
             HStack(spacing: 0) {
                 if let playback, PlayerBar.offersShuffleAndRepeat(playback) {

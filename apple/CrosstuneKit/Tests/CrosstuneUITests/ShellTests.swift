@@ -250,21 +250,13 @@ struct TabSlotTests {
             }
         }
 
-        /// The Mac panel has room where the window holds it and a detail page of their least widths
-        /// beside the columns that show: sidebar 200, content 300, panel 280, page 320.
-        @Test(
-            arguments: [
-                (1100, false, false, true),
-                (1099, false, false, false),
-                (900, false, false, false),
-                (900, true, false, true),
-                (800, false, true, true),
-                (799, false, true, false),
-                (600, true, true, true),
-            ] as [(CGFloat, Bool, Bool, Bool)])
-        func thePanelHasRoomByTheWindowsWidth(width: CGFloat, sidebarHidden: Bool, twoColumn: Bool, room: Bool) {
-            #expect(
-                SplitShell.panelHasRoom(windowWidth: width, sidebarHidden: sidebarHidden, twoColumn: twoColumn) == room)
+        /// The Mac has no full player, so where the panel does not fit the dock's title opens
+        /// nothing.
+        @Test @MainActor func theDocksTitleOpensNothingWithoutThePanel() {
+            let player = PlayerModel()
+            player.play(PlayerItem(kind: .recording, id: "r1", title: "Kitchen Girl"))
+            #expect(PlayerBar.canOpen(player, panel: nil) == false)
+            #expect(PlayerBar.canOpen(player, panel: NowPlayingPanelToggle(isOpen: false, player: player) { _ in }))
         }
 
         @Test func theSidebarReadsHiddenByTheSplitsColumnCount() {
@@ -1282,6 +1274,13 @@ struct AccountItemTests {
         #expect(isOpen && !collapsed)
         wide.wrappedValue = false
         #expect(isOpen == false)
+
+        // Without room the panel never shows, whatever the person left open.
+        isOpen = true
+        collapsed = false
+        #expect(
+            NowPlayingPanel.presentation(shows: true, isOpen: open, collapsed: folded, hasRoom: false).wrappedValue
+                == false)
     }
 
     /// The page's own controls are the player there, so the bar gives way, but the panel stays,

@@ -10,19 +10,16 @@ struct NowPlayingPanelToggle: Equatable {
     let isOpen: Bool
     /// The player the panel shows, which reports the panel opening.
     let player: PlayerModel
-    /// Whether opening the panel shows it now. False while the Mac window has no room, where the
-    /// system keeps it folded until the window grows.
-    var showsOnOpen = true
     let setOpen: @MainActor (Bool) -> Void
 
     /// Opens the panel when it is closed, and closes it when it is open.
     @MainActor func toggle() {
         setOpen(!isOpen)
-        if !isOpen && showsOnOpen { player.reportOpened(.panel) }
+        if !isOpen { player.reportOpened(.panel) }
     }
 
     static func == (lhs: NowPlayingPanelToggle, rhs: NowPlayingPanelToggle) -> Bool {
-        lhs.isOpen == rhs.isOpen && lhs.showsOnOpen == rhs.showsOnOpen && lhs.player === rhs.player
+        lhs.isOpen == rhs.isOpen && lhs.player === rhs.player
     }
 }
 
@@ -69,16 +66,17 @@ struct NowPlayingPanel: View {
         return player.isLoaded || playback?.isActive == true
     }
 
-    /// Whether a column the system presents shows the panel: while it `shows` and the system has
-    /// not folded it away, as `collapsed` says. Closing it while the window `hasRoom`, as the
-    /// person does by dragging it shut or with Hide Inspector, closes it for good through
-    /// `isOpen`. Closing it with no room is the system folding it for a narrow window: the
-    /// person's choice stays, and the column comes back once the window has room again.
+    /// Whether a column the system presents shows the panel: while it `shows`, the window
+    /// `hasRoom`, and the system has not folded it away, as `collapsed` says. Closing it while the
+    /// window has room, as the person does by dragging it shut or with Hide Inspector, closes it
+    /// for good through `isOpen`. Closing it with no room is the system folding it for a narrow
+    /// window: the person's choice stays, and the column comes back once the window has room
+    /// again.
     @MainActor static func presentation(
         shows: Bool, isOpen: Binding<Bool>, collapsed: Binding<Bool>, hasRoom: Bool
     ) -> Binding<Bool> {
         Binding {
-            shows && !collapsed.wrappedValue
+            shows && hasRoom && !collapsed.wrappedValue
         } set: { presented in
             if presented {
                 collapsed.wrappedValue = false
