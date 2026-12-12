@@ -703,7 +703,7 @@ struct PendingMovesTests {
         #expect(action == .open(url, linkTitle: LinkText.title(hen.links[0])))
         let open = try #require(action)
         #expect(
-            ListRowText.label(for: open, tuneTitle: hen.tune.title, loaded: false)
+            ListRowText.label(for: open, tuneTitle: hen.tune.title, showsStop: false)
                 == "\(LinkText.open) \(LinkText.title(hen.links[0]))")
     }
 
@@ -816,9 +816,9 @@ struct PendingMovesTests {
     }
 
     @Test func namesTheButtonAfterTheTune() {
-        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: false) == "\(MediaText.play) Tam Lin")
-        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: true).contains("Tam Lin"))
-        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", loaded: true).hasPrefix(PlayerBar.close))
+        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", showsStop: false) == "\(MediaText.play) Tam Lin")
+        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", showsStop: true).contains("Tam Lin"))
+        #expect(ListRowText.playLabel(tuneTitle: "Tam Lin", showsStop: true).hasPrefix(PlayerBar.close))
     }
 
     @Test func showsStopForTheLoadedItem() {
@@ -828,6 +828,11 @@ struct PendingMovesTests {
         #expect(
             ListRowPlay.isLoaded(.open(URL(string: "https://example.com")!, linkTitle: "x"), holds: { _, _ in true })
                 == false)
+        // The loaded link stopped in its embed shows play, which plays it again.
+        let link = PlayerItem(kind: .link, id: "l1", title: "x")
+        let holdsLink: (PlayerItem.Kind, String) -> Bool = { $0 == .link && $1 == "l1" }
+        #expect(ListRowPlay.showsStop(.play(link), embedStopped: false, holds: holdsLink))
+        #expect(ListRowPlay.showsStop(.play(link), embedStopped: true, holds: holdsLink) == false)
     }
 }
 

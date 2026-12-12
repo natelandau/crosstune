@@ -189,15 +189,16 @@ private final class NoTrackCommands: TrackCommands {
         #expect(buttons(detail(lyrics: "Grasshopper sitting"), planRead: false, showsLyrics: false) == .buttons([]))
     }
 
-    @Test func pressingPlayStopsTheItemThePlayerHoldsElsePlaysIt() {
+    @Test func pressingPlayStopsTheItemThePlayerHoldsElsePlaysIt() throws {
         let item = PlayerItem.recording(Recording(id: "r1", tuneID: tune.id, source: "microphone"), tuneTitle: "Test")
         #expect(TuneActionButtons.press(.play(item), links: []) { _, _ in false } == .play(item))
         #expect(TuneActionButtons.press(.play(item), links: []) { $0 == item.kind && $1 == item.id } == .stop)
         // The loaded link stopped in its embed plays again in place, as the bar's Play does.
+        let link = try #require(PlayerItem.link(video()))
         #expect(
-            TuneActionButtons.press(.play(item), links: [], embedStopped: true) { $0 == item.kind && $1 == item.id }
+            TuneActionButtons.press(.play(link), links: [], embedStopped: true) { $0 == link.kind && $1 == link.id }
                 == .playAgain)
-        #expect(TuneActionButtons.press(.play(item), links: [], embedStopped: true) { _, _ in false } == .play(item))
+        #expect(TuneActionButtons.press(.play(link), links: [], embedStopped: true) { _, _ in false } == .play(link))
     }
 
     @Test func pressingOpenReportsTheLinkItOpens() throws {
