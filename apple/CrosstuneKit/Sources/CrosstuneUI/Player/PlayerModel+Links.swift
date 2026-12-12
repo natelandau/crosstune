@@ -63,8 +63,9 @@ extension PlayerModel {
     }
 
     /// Loads the stopped embed again, which its provider starts from the beginning as a new play.
+    /// Refused while a recording is being recorded, when nothing may play.
     func playStoppedEmbed() {
-        guard playsInEmbed, isEmbedStopped else { return }
+        guard playsInEmbed, isEmbedStopped, !isCapturing() else { return }
         isEmbedStopped = false
         activity.untimedLinkStarted()
     }

@@ -347,6 +347,17 @@ struct PlayerItemLinkTests {
         #expect(player.embed == embed)
     }
 
+    /// Nothing may play while a recording is recorded, so Play leaves a stopped embed stopped.
+    @Test func playLeavesAStoppedEmbedStoppedWhileRecording() throws {
+        let player = PlayerModel()
+        player.play(try #require(PlayerItem.link(youtube())))
+        player.toggleEmbed()
+        player.isCapturing = { true }
+        player.toggleEmbed()
+        #expect(player.embed == nil)
+        #expect(player.isEmbedStopped)
+    }
+
     /// How a synced address that changes how a link plays reaches its embed again.
     enum EmbedSync: CaseIterable, Sendable {
         /// A single link, with no Apple Music on the device.
