@@ -15,27 +15,25 @@ export function readColumnWidth(): number {
   return stored > 0 ? clampColumnWidth(stored) : COLUMN_DEFAULT
 }
 
-/** Keeps the list column's width for the next visit. Blocked storage drops the write; the
- * width still holds for this page load. */
-export const writeColumnWidth = (width: number) => writeStored(WIDTH_KEY, String(width))
-
-let shownWidth: number | null = null
+let settledWidth: number | null = null
 const listeners = new Set<() => void>()
 
 /**
- * Records the width the list column shows on wide, a drag's included, so a layout that shares
- * the window with it can follow it.
+ * Keeps the width the list column settles on, after a drag or a key, for the next visit and for
+ * a layout that shares the window with the column. Blocked storage drops the write; the width
+ * still holds for this page load.
  */
-export function showColumnWidth(width: number): void {
-  if (width === shownWidth) return
-  shownWidth = width
+export function settleColumnWidth(width: number): void {
+  writeStored(WIDTH_KEY, String(width))
+  if (width === settledWidth) return
+  settledWidth = width
   for (const listener of listeners) listener()
 }
 
 /**
- * The list column's width on wide: as it last showed, or as stored before it has shown. Read it
- * to plan room beside the column, also on a page without one, so that room holds still as pages
- * change.
+ * The list column's settled width: as it last settled, or as stored. Read it to plan room beside
+ * the column, also on a page without one, so that room holds still as pages change and through
+ * a drag.
  */
 export function useColumnWidth(): number {
   return useSyncExternalStore(
@@ -43,6 +41,6 @@ export function useColumnWidth(): number {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    () => shownWidth ?? readColumnWidth(),
+    () => settledWidth ?? readColumnWidth(),
   )
 }

@@ -1,9 +1,12 @@
 import { act } from 'react'
 import { page } from 'vitest/browser'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import { destination } from '../../layout/destinations'
+import { COLUMN_DEFAULT } from '../../layout/listColumnWidth'
+import type { Density } from '../../platform/density'
+import { setTextSize, TEXT_SIZES } from '../../theme/appearance'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -21,6 +24,7 @@ import {
   UP_NEXT,
 } from './fullPlayerCopy'
 import { NOW_PLAYING_PANEL_KEY } from './nowPlayingPanelState'
+import { nowPlayingPanelMinWidth } from './nowPlayingPanelRoom'
 import { PLAYER_REGION } from './playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PLAY } from './transportCopy'
 
@@ -89,7 +93,11 @@ async function seedLink(db: CrosstuneDb) {
 async function mount(
   path: string,
   seed: (db: CrosstuneDb) => Promise<unknown>,
-  { player, frame = WIDE }: { player?: Player; frame?: typeof WIDE } = {},
+  {
+    player,
+    frame = WIDE,
+    density,
+  }: { player?: Player; frame?: typeof WIDE; density?: Density } = {},
 ) {
   const db = openTestDb()
   await seed(db)
@@ -101,6 +109,7 @@ async function mount(
     frame,
     playbackEngine: engine,
     player,
+    density,
     wrap: (root) => <AnalyticsProvider client={analytics}>{root}</AnalyticsProvider>,
   })
   return { ...app, db, engine, analytics }
@@ -306,3 +315,35 @@ it('sends player_opened as the person opens the panel, not as a stored open one 
     { name: 'player_opened', props: { presentation: 'panel', queue: 'playlist', source: 'list' } },
   ])
 })
+
+it.each<Density>(['pointer', 'touch'])(
+  'the fullest dock bar fits beside the panel at the narrowest window that shows it, with %s',
+  async (density) => {
+    setTextSize(TEXT_SIZES.at(-1)!)
+    onTestFinished(() => setTextSize('regular'))
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const width =
+      Math.ceil(
+        nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth: COLUMN_DEFAULT, density }),
+      ) + 1
+    localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+    // A recording in a list: the bar with the most controls.
+    await mount('/lists/l1', seedList, { frame: { width, height: 800 }, density })
+    await startList()
+    await expect.element(panel()).toBeVisible()
+
+    const dockBar = document.querySelector<HTMLElement>('[data-dock-bar]')!
+    const barBox = dockBar.getBoundingClientRect()
+    const panelLeft = panel().element().getBoundingClientRect().left
+    expect(dockBar.scrollWidth).toBeLessThanOrEqual(dockBar.clientWidth)
+    const controls = [...dockBar.querySelectorAll('button, [role="slider"]')]
+    expect(controls.length).toBeGreaterThan(0)
+    for (const control of controls) {
+      const box = control.getBoundingClientRect()
+      const name = control.getAttribute('aria-label') ?? control.textContent
+      expect(box.left, name ?? '').toBeGreaterThanOrEqual(barBox.left)
+      expect(box.right, name ?? '').toBeLessThanOrEqual(Math.min(barBox.right, panelLeft))
+      expect(box.width, name ?? '').toBeGreaterThan(0)
+    }
+  },
+)

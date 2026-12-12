@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useStampedDensity, type Density } from '../../platform/density'
 import { useMediaQuery } from '../../platform/mediaQuery'
 import { useColumnWidth } from '../../layout/listColumnWidth'
@@ -43,13 +44,17 @@ export function nowPlayingPanelMinWidth({
  * size and density in use. Below it, a wide window opens the full player as split does.
  */
 export function useNowPlayingPanelFits(): boolean {
-  // Renders again as the setting changes, so the root font size below is read afresh.
-  useTextSize()
+  const textSize = useTextSize()
   const density = useStampedDensity()
   const listColumnWidth = useColumnWidth()
   // The Text Size setting scales the root font, which a media query's rem does not follow, so
-  // the query names the px the root font comes to now.
-  const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  // the query names the px the root font comes to. Read again only as the setting changes,
+  // which applies it to the root before this renders.
+  const rootFontSize = useMemo(
+    () => parseFloat(getComputedStyle(document.documentElement).fontSize),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the root's font follows the setting
+    [textSize],
+  )
   const minWidth = nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth, density })
   return useMediaQuery(`(min-width: ${minWidth}px)`)
 }

@@ -23,8 +23,7 @@ import {
   COLUMN_MAX,
   COLUMN_MIN,
   readColumnWidth,
-  showColumnWidth,
-  writeColumnWidth,
+  settleColumnWidth,
 } from './listColumnWidth'
 
 export const COLUMN_WIDTH = 'Column width'
@@ -69,9 +68,6 @@ export function Columns({
   const detailColumnRef = useRef<HTMLDivElement>(null)
   const pageRef = useRef<HTMLElement>(null)
   const lastFocus = useRef<HTMLElement | null>(null)
-  useLayoutEffect(() => {
-    if (wide) showColumnWidth(width)
-  }, [wide, width])
 
   // Chromium and WebKit keep a hidden scroller's offset, so only focus needs putting back,
   // when the pane that held it has gone.
@@ -138,7 +134,7 @@ export function Columns({
             onResize={setWidth}
             onSettle={(next) => {
               setWidth(next)
-              writeColumnWidth(next)
+              settleColumnWidth(next)
             }}
           />
         )}
