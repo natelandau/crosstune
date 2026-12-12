@@ -1,7 +1,11 @@
+import { useRef } from 'react'
 import { Maximize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { Button } from '../../ui/Button'
 import { NOW_PLAYING, NOW_PLAYING_PANEL_LABEL } from './fullPlayerCopy'
 import { PANEL_BUTTON_FOCUS_KEY } from './nowPlayingPanelState'
+import { dockBarFitsListToggles, useRootFontSize } from './nowPlayingPanelRoom'
+import { useStampedDensity } from '../../platform/density'
+import { useElementSize } from '../../ui/useElementSize'
 import { OPEN_RECORDING } from './transportCopy'
 import { PlayerTimes } from '../../ui/player/PlayerTimes'
 import type { RecordingTransport } from './useRecordingTransport'
@@ -28,23 +32,43 @@ import { transportNotice } from './transportNotice'
  * elsewhere both open the full player. The title of playback a page started opens that page.
  */
 export function DockBar({
-  title,
-  transport,
-  linkPlayback,
-  onOpen,
-  onClose,
   message,
-  entering,
-  panel,
+  ...props
 }: Omit<BarProps, 'detail'> & { panel: PanelToggle | null }) {
   if (message) {
     return (
       <div data-dock-bar className="flex h-12 items-center gap-2 px-3">
         <MessageLine message={message} />
-        <CloseButton onClose={onClose} />
+        <CloseButton onClose={props.onClose} />
       </div>
     )
   }
+  return <PlayingDockBar {...props} />
+}
+
+/**
+ * The dock bar while an item is loaded. Shuffle and Repeat leave it first where the title would
+ * have less than its least room, so the title stays readable at every text size and width.
+ */
+function PlayingDockBar({
+  title,
+  transport,
+  linkPlayback,
+  onOpen,
+  onClose,
+  entering,
+  panel,
+}: Omit<BarProps, 'detail' | 'message'> & { panel: PanelToggle | null }) {
+  const barRef = useRef<HTMLDivElement>(null)
+  const { width: barWidth } = useElementSize(barRef)
+  const density = useStampedDensity()
+  const rootFontSize = useRootFontSize()
+  const hasRoomForListToggles = dockBarFitsListToggles({
+    barWidth,
+    rootFontSize,
+    density,
+    hasScrubber: transport !== null,
+  })
   const shownTitle = <TrackTitle title={title} entering={entering} className="" />
   const panelState = panel && {
     'aria-expanded': panel.open,
@@ -52,7 +76,7 @@ export function DockBar({
   }
   const titleOpens = onOpen ?? panel?.onToggle
   return (
-    <div data-dock-bar className="flex h-12 items-center gap-2 px-3">
+    <div ref={barRef} data-dock-bar className="flex h-12 items-center gap-2 px-3">
       {transport && <PlayToggle transport={transport} />}
       {linkPlayback && <LinkPlayToggle playback={linkPlayback} />}
       <span className="flex max-w-[40%] min-w-0 shrink">
@@ -70,7 +94,7 @@ export function DockBar({
         )}
       </span>
       {transport ? <Place transport={transport} title={title} /> : <span className="flex-1" />}
-      <QueueControls />
+      <QueueControls hasRoomForListToggles={hasRoomForListToggles} />
       {panel ? (
         <IconButton
           data-focus-key={PANEL_BUTTON_FOCUS_KEY}
@@ -105,7 +129,8 @@ function Place({ transport, title }: { transport: RecordingTransport; title: str
     <PlayerTimes
       playhead={playhead}
       lengthMs={state.lengthMs}
-      // A floor, so the title truncates before the scrubber narrows past use.
+      // A floor, so the title truncates before the scrubber narrows past use. Change it with
+      // `DOCK_SCRUBBER_REM`.
       className="flex min-w-36 flex-1 items-center gap-2"
       timeClassName="t-caption t-num text-secondary shrink-0"
     >

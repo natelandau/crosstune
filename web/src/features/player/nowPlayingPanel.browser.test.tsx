@@ -24,8 +24,9 @@ import {
   UP_NEXT,
 } from './fullPlayerCopy'
 import { NOW_PLAYING_PANEL_KEY } from './nowPlayingPanelState'
-import { nowPlayingPanelMinWidth } from './nowPlayingPanelRoom'
-import { PLAYER_REGION } from './playerCopy'
+import { DOCK_TITLE_ROOM_REM, nowPlayingPanelMinWidth } from './nowPlayingPanelRoom'
+import { NEXT_TUNE, PLAYER_REGION, PREVIOUS_TUNE, REPEAT_OFF } from './playerCopy'
+import { SHUFFLE } from '../lists/listPlayCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING, PLAY } from './transportCopy'
 
 // Wide enough for the panel beside the full bar.
@@ -331,6 +332,9 @@ it.each<Density>(['pointer', 'touch'])(
     await mount('/lists/l1', seedList, { frame: { width, height: 800 }, density })
     await startList()
     await expect.element(panel()).toBeVisible()
+    for (const name of [SHUFFLE, REPEAT_OFF]) {
+      await expect.element(bar().getByRole('button', { name, exact: true })).toBeVisible()
+    }
 
     const dockBar = document.querySelector<HTMLElement>('[data-dock-bar]')!
     const barBox = dockBar.getBoundingClientRect()
@@ -347,3 +351,26 @@ it.each<Density>(['pointer', 'touch'])(
     }
   },
 )
+
+it.each([
+  ['a narrow dock bar drops', NARROW_WIDE, false],
+  ['a wide dock bar keeps', WIDE, true],
+])('%s Shuffle and Repeat and keeps the title readable', async (_case, frame, keeps) => {
+  setTextSize(TEXT_SIZES.at(-1)!)
+  onTestFinished(() => setTextSize('regular'))
+  await mount('/lists/l1', seedList, { frame })
+  await startList()
+  expect(panel().query()).toBeNull()
+
+  const control = (name: string) => bar().getByRole('button', { name, exact: true })
+  await expect.element(control(PREVIOUS_TUNE)).toBeVisible()
+  await expect.element(control(NEXT_TUNE)).toBeVisible()
+  for (const name of [SHUFFLE, REPEAT_OFF]) {
+    expect(control(name).query() !== null, name).toBe(keeps)
+  }
+  const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const title = bar().getByRole('button', { name: new RegExp(FIRST) })
+  expect(title.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(
+    DOCK_TITLE_ROOM_REM * rootFontSize,
+  )
+})

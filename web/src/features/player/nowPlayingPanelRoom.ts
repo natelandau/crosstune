@@ -9,13 +9,21 @@ import { useTextSize } from '../../theme/appearance'
 const SIDEBAR_REM = 16
 // The hairline between the list column and the detail column.
 const COLUMN_SEPARATOR_PX = 1
+/** The title's least room in the dock bar, in rem, enough for a few words. */
+export const DOCK_TITLE_ROOM_REM = 6
 /**
- * The dock bar at its fullest, in rem, as for a recording in a list: Play, the title with room
- * for a few words, the scrubber at its narrowest, the list's controls, Now Playing, and Close
- * Player. Every part of it scales with the text size. Measured in the app; measure again when
- * the bar gains a control or a control changes size.
+ * The dock bar at its fullest, in rem, as for a recording in a list: Play, the title at its
+ * least room, the scrubber at its narrowest, the list's controls, Now Playing, and Close Player.
+ * Every part of it scales with the text size. Measured in the app; measure again when the bar
+ * gains a control or a control changes size.
  */
-const FULL_DOCK_BAR_REM: Record<Density, number> = { pointer: 31.25, touch: 34.75 }
+const FULL_DOCK_BAR_REM: Record<Density, number> = {
+  pointer: 25.25 + DOCK_TITLE_ROOM_REM,
+  touch: 28.75 + DOCK_TITLE_ROOM_REM,
+}
+// The scrubber's narrowest, with its times, in rem: the `min-w-36` on the dock bar's place.
+// A link's bar has no scrubber, so the same controls fit in that much less.
+const DOCK_SCRUBBER_REM = 9
 
 /** What the window shares with the Now Playing panel on wide. */
 export interface PanelNeighbors {
@@ -44,17 +52,49 @@ export function nowPlayingPanelMinWidth({
  * size and density in use. Below it, a wide window opens the full player as split does.
  */
 export function useNowPlayingPanelFits(): boolean {
-  const textSize = useTextSize()
   const density = useStampedDensity()
   const listColumnWidth = useColumnWidth()
   // The Text Size setting scales the root font, which a media query's rem does not follow, so
-  // the query names the px the root font comes to. Read again only as the setting changes,
-  // which applies it to the root before this renders.
-  const rootFontSize = useMemo(
+  // the query names the px the root font comes to.
+  const rootFontSize = useRootFontSize()
+  const minWidth = nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth, density })
+  return useMediaQuery(`(min-width: ${minWidth}px)`)
+}
+
+/** What decides whether the dock bar has room for Shuffle and Repeat. */
+export interface DockBarRoom {
+  /** The dock bar's width in px. */
+  barWidth: number
+  /** The root font size in px, which the Text Size setting sets. */
+  rootFontSize: number
+  density: Density
+  /** The bar shows a recording's scrubber, which a link's bar does not. */
+  hasScrubber: boolean
+}
+
+/**
+ * Whether the dock bar keeps Shuffle and Repeat with the title still at its least room. Without
+ * room, they leave the bar first and stay in the full player.
+ */
+export function dockBarFitsListToggles({
+  barWidth,
+  rootFontSize,
+  density,
+  hasScrubber,
+}: DockBarRoom): boolean {
+  const neededRem = FULL_DOCK_BAR_REM[density] - (hasScrubber ? 0 : DOCK_SCRUBBER_REM)
+  return barWidth >= neededRem * rootFontSize
+}
+
+/**
+ * The root font size in px, for room counted in rem outside CSS. Read again only as the Text
+ * Size setting changes, which applies it to the root before this renders.
+ */
+export function useRootFontSize(): number {
+  const textSize = useTextSize()
+  return useMemo(
     () => parseFloat(getComputedStyle(document.documentElement).fontSize),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the root's font follows the setting
     [textSize],
   )
-  const minWidth = nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth, density })
-  return useMediaQuery(`(min-width: ${minWidth}px)`)
 }

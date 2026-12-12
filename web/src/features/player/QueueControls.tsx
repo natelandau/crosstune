@@ -25,14 +25,15 @@ interface Control {
 }
 
 /**
- * Shuffle, Previous tune, Next tune, and Repeat for the queue that plays, without Shuffle and
- * Repeat for a tune, in the dock's bar. Nothing shows while no queue plays.
+ * Shuffle, Previous tune, Next tune, and Repeat for the queue that plays, in the dock's bar.
+ * Shuffle and Repeat show only for a list, and only while `hasRoomForListToggles`; the full
+ * player keeps them. Nothing shows while no queue plays.
  */
-export function QueueControls() {
+export function QueueControls({ hasRoomForListToggles }: { hasRoomForListToggles: boolean }) {
   const playback = usePlaybackQueue()
   const { active } = playback
   if (!active) return null
-  const toggles = hasShuffleAndRepeat(active.source.kind)
+  const toggles = hasRoomForListToggles && hasShuffleAndRepeat(active.source.kind)
   const { shuffle, repeat } = listToggles(playback, active, false)
   const controls: Control[] = [
     ...(toggles ? [shuffle] : []),

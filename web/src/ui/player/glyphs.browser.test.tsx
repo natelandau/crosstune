@@ -62,7 +62,7 @@ it('every transport button keeps its name with the new glyphs', async () => {
           onTogglePlay={() => {}}
           onSkip={() => {}}
         />
-        <QueueControls />
+        <QueueControls hasRoomForListToggles />
       </PlaybackQueueContext>
     </PlayerContext>,
   )

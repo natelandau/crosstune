@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { nowPlayingPanelMinWidth } from './nowPlayingPanelRoom'
+import { dockBarFitsListToggles, nowPlayingPanelMinWidth } from './nowPlayingPanelRoom'
 
 const REGULAR = { rootFontSize: 16, listColumnWidth: 340, density: 'pointer' } as const
 
@@ -11,4 +11,13 @@ it.each([
   expect(nowPlayingPanelMinWidth({ ...REGULAR, ...change })).toBeGreaterThan(
     nowPlayingPanelMinWidth(REGULAR),
   )
+})
+
+it("a link's dock bar keeps Shuffle and Repeat in less width than a recording's", () => {
+  const room = { rootFontSize: 16, density: 'pointer' } as const
+  const fitsAt = (hasScrubber: boolean) =>
+    [...Array(1000).keys()].find((barWidth) =>
+      dockBarFitsListToggles({ ...room, barWidth, hasScrubber }),
+    )
+  expect(fitsAt(false)).toBeLessThan(fitsAt(true)!)
 })
