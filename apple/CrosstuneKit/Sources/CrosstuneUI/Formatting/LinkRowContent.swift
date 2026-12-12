@@ -8,6 +8,8 @@ public struct LinkRowContent: Hashable, Sendable {
     public enum Tap: Hashable, Sendable {
         case play
         case close
+        /// Plays the loaded link stopped in its embed again, in place, as the bar's Play does.
+        case playAgain
         case open(URL)
     }
 
@@ -29,21 +31,26 @@ public struct LinkRowContent: Hashable, Sendable {
     public let notice: String?
 
     /// `embeddable` says whether the player can play this link in the app; `loaded` whether it
-    /// is the item the player holds now; `playBlocked` whether a recording is being recorded, when
-    /// nothing may play.
-    public init(link: RecordingLink, embeddable: Bool, loaded: Bool = false, playBlocked: Bool = false) {
+    /// is the item the player holds now; `embedStopped` whether the player's embed is stopped, so
+    /// the loaded link offers Play rather than Close Player; `playBlocked` whether a recording is
+    /// being recorded, when nothing may play.
+    public init(
+        link: RecordingLink, embeddable: Bool, loaded: Bool = false, embedStopped: Bool = false,
+        playBlocked: Bool = false
+    ) {
         title = LinkText.title(link)
         outboundURL = LinkText.outboundURL(link.url)
         outboundLabel = LinkText.outboundLabel(link)
         outboundName = LinkText.outboundName(link)
         switch (embeddable, loaded) {
+        case (true, true) where embedStopped: (glyph, actionLabel, tap) = (.play, MediaText.play, .playAgain)
         case (true, true): (glyph, actionLabel, tap) = (.stop, PlayerBar.close, .close)
         case (true, false): (glyph, actionLabel, tap) = (.play, MediaText.play, .play)
         case (false, _):
             // Nothing to load in the player, so the row is the link out, as the line under it is.
             (glyph, actionLabel, tap) = (.none, outboundURL == nil ? nil : LinkText.open, outboundURL.map { .open($0) })
         }
-        let blockedPlay = playBlocked && tap == .play
+        let blockedPlay = playBlocked && (tap == .play || tap == .playAgain)
         isDimmed = blockedPlay
         notice = blockedPlay ? MediaText.stopRecordingToPlay : nil
     }

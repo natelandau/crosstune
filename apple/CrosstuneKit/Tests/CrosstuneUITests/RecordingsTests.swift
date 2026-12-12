@@ -1727,6 +1727,9 @@ struct RecordingsScreenPartsTests {
         link.providerRef = "dQw4w9WgXcQ"
         let linkRow = LinkRowContent(link: link, embeddable: true, playBlocked: true)
         #expect(linkRow.isDimmed && linkRow.notice == MediaText.stopRecordingToPlay && linkRow.tap == .play)
+        let stoppedRow = LinkRowContent(
+            link: link, embeddable: true, loaded: true, embedStopped: true, playBlocked: true)
+        #expect(stoppedRow.isDimmed && stoppedRow.notice == MediaText.stopRecordingToPlay)
         let opened = LinkRowContent(link: link, embeddable: false, playBlocked: true)
         #expect(opened.isDimmed == false)
         #expect(opened.notice == nil)

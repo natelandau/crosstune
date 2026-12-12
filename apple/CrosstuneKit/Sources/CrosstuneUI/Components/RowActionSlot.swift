@@ -150,7 +150,8 @@ struct RowNowPlayingGlyph: View {
 /// The playing list's control in a row's slot: pauses or resumes the player, and waits until
 /// the list's tune has loaded. Disabled while recording, as the list's Play is. `pauseLabel`
 /// names it while it sounds, `playLabel` once paused. Held in place as Pause, disabled, for a
-/// link in its embed, as the list's Play is; see ``ListPlayAvailability/Playing/isHeld``.
+/// link playing in its embed, as the list's Play is; see ``ListPlayAvailability/Playing/isHeld``.
+/// A link stopped in its embed shows play, which plays it again as the bar's Play does.
 struct RowNowPlayingButton: View {
     let pauseLabel: String
     let playLabel: String
@@ -164,12 +165,12 @@ struct RowNowPlayingButton: View {
         let settled = playbackQueue?.isSettled ?? false
         let playing = ListPlayAvailability.Playing(
             isPlaying: settled && player?.transport?.isPlaying == true, isSettled: settled,
-            playsInBar: player?.playsInBar ?? true)
+            playsInBar: player?.playsInBar ?? true, isEmbedStopped: player?.isEmbedStopped ?? false)
         let label = playing.showsPause ? pauseLabel : playLabel
         let blocked = recorders?.isCapturing == true || playing.isHeld
         RowSlotButton {
-            guard settled, let transport = player?.transport else { return }
-            if transport.isPlaying { transport.pause() } else { transport.play() }
+            guard settled, let player else { return }
+            PlayerPlayState(player).toggle?()
         } label: {
             RowNowPlayingGlyph(isPlaying: playing.showsPause, isBlocked: blocked)
         }

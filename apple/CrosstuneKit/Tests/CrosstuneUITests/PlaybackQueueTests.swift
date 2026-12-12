@@ -858,6 +858,23 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         #expect(fixture.player.embed != nil)
     }
 
+    /// A row's Play on the loaded link stopped in its embed plays it again in place, as the bar's
+    /// Play does, so the queue keeps its place.
+    @Test func aRowsPlayOnTheStoppedLinkPlaysItAgainInPlace() async throws {
+        let fixture = fixture([
+            TuneSourceKey.link(id: "v").key: try video("v"), TuneSourceKey.link(id: "w").key: try video("w"),
+        ])
+        startTune(fixture, ["link:v", "link:w"])
+        try await eventually { fixture.player.item?.id == "v" && fixture.player.embed != nil }
+        let item = try #require(fixture.player.item)
+        fixture.player.toggleEmbed()
+        ListRowPlay.playAlone(
+            item, loaded: true, listID: "list1", player: fixture.player, playbackQueue: fixture.playback)
+        #expect(fixture.player.embed != nil)
+        #expect(fixture.playback.isActive)
+        #expect(fixture.playback.currentKey == "link:v")
+    }
+
     @Test func aTuneQueueOnItsLastSourceCannotGoNext() async throws {
         let fixture = fixture([
             TuneSourceKey.recording(id: "r1").key: recording("1"), TuneSourceKey.link(id: "v").key: try video("v"),

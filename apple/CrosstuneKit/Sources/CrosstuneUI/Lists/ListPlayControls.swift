@@ -30,10 +30,13 @@ struct ListPlayAvailability {
         /// Whether the player bar carries play and pause for the item; see
         /// ``PlayerModel/playsInBar``.
         var playsInBar = true
+        /// Whether the link in the player's embed is stopped; see ``PlayerModel/isEmbedStopped``.
+        var isEmbedStopped = false
 
         /// Whether the list's play and pause controls stay in place, disabled, as Pause: for a
-        /// link in its embed, whose own controls play it, as on the player bar.
-        var isHeld: Bool { isSettled && !playsInBar }
+        /// link playing in its embed, whose own controls play it, as on the player bar. A stopped
+        /// embed offers Play instead, which plays the link again.
+        var isHeld: Bool { isSettled && !playsInBar && !isEmbedStopped }
         /// Whether the list's play and pause controls offer Pause rather than Play.
         var showsPause: Bool { isPlaying || isHeld }
     }
@@ -57,7 +60,7 @@ struct ListPlayAvailability {
 }
 
 /// Play and Shuffle for a list, with the line that says how many of its tunes will play. While
-/// the list plays, Play pauses and resumes it; while it is on a link in its embed, Pause stays in
+/// the list plays, Play pauses and resumes it; while a link plays in its embed, Pause stays in
 /// place, disabled. With nothing to play, and the list not playing,
 /// only the line shows. It is the list's first row, so it sets no margins of its own.
 struct ListPlayControls: View {

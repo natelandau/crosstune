@@ -294,12 +294,13 @@ private struct ListTunes: View {
         let settled = playbackQueue.isSettled
         return ListPlayAvailability.Playing(
             isPlaying: settled && player?.transport?.isPlaying == true, isSettled: settled,
-            playsInBar: player?.playsInBar ?? true)
+            playsInBar: player?.playsInBar ?? true, isEmbedStopped: player?.isEmbedStopped ?? false)
     }
 
+    /// Pauses or resumes the list, or plays a link stopped in its embed again, as the bar's Play does.
     private func togglePlaylist() {
-        guard playbackQueue?.isSettled == true, let transport = player?.transport else { return }
-        if transport.isPlaying { transport.pause() } else { transport.play() }
+        guard playbackQueue?.isSettled == true, let player else { return }
+        PlayerPlayState(player).toggle?()
     }
 
     /// Whether the count and Play wait on the Apple Music access's first read.

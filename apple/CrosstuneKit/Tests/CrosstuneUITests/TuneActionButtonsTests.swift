@@ -50,12 +50,12 @@ private final class NoTrackCommands: TrackCommands {
 
     private func buttons(
         _ detail: TuneDetail, playing: PlayingRecordings = .unknown, planRead: Bool = true, showsLyrics: Bool = true,
-        capturing: Bool = false, online: Bool = true, loaded: Set<String> = []
+        capturing: Bool = false, online: Bool = true, loaded: Set<String> = [], embedStopped: Bool = false
     ) -> TuneActionButtons.Layout {
         TuneActionButtons.buttons(
             detail: detail, playFirst: UserSettings.playFirstRecordings, playing: playing,
             planRead: planRead, showsLyrics: showsLyrics, capturing: capturing, online: online,
-            holds: { loaded.contains($1) })
+            embedStopped: embedStopped, holds: { loaded.contains($1) })
     }
 
     private func names(_ layout: TuneActionButtons.Layout) -> [String] {
@@ -193,6 +193,11 @@ private final class NoTrackCommands: TrackCommands {
         let item = PlayerItem.recording(Recording(id: "r1", tuneID: tune.id, source: "microphone"), tuneTitle: "Test")
         #expect(TuneActionButtons.press(.play(item), links: []) { _, _ in false } == .play(item))
         #expect(TuneActionButtons.press(.play(item), links: []) { $0 == item.kind && $1 == item.id } == .stop)
+        // The loaded link stopped in its embed plays again in place, as the bar's Play does.
+        #expect(
+            TuneActionButtons.press(.play(item), links: [], embedStopped: true) { $0 == item.kind && $1 == item.id }
+                == .playAgain)
+        #expect(TuneActionButtons.press(.play(item), links: [], embedStopped: true) { _, _ in false } == .play(item))
     }
 
     @Test func pressingOpenReportsTheLinkItOpens() throws {
@@ -217,6 +222,7 @@ private final class NoTrackCommands: TrackCommands {
         #expect(names(buttons(detail(links: [page()]))).first == "Open")
         #expect(names(buttons(detail(recordings: [recording(held: true)]), loaded: ["r1"])).first == "Stop")
         #expect(names(buttons(detail(links: [video()]), loaded: ["l1"])).first == "Stop")
+        #expect(names(buttons(detail(links: [video()]), loaded: ["l1"], embedStopped: true)).first == "Play")
     }
 
     @Test func offersPlayWhileTheRecordingDownloads() {
