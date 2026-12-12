@@ -8,7 +8,7 @@ import { messageFor } from '../../ui/useAction'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { AnalyticsClient } from '../../usage/client'
 import { recordingOrigin } from '../../usage/origin'
-import { reportRecordingFiled } from '../recordings/reportRecordingFiled'
+import { reportRecordingFiled, reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 
 /** The fields a recording's row editors write. */
 export type RecordingPatch = Partial<
@@ -35,7 +35,7 @@ function reportPatch(analytics: AnalyticsClient, before: LocalRecording, patch: 
   }
   if (patch.tune_id === undefined) return
   if (patch.tune_id) reportRecordingFiled(analytics, before, patch.tune_id)
-  else if (before.tune_id) analytics.send('recording_unfiled', props)
+  else if (before.tune_id) reportRecordingUnfiled(analytics, before)
 }
 
 /** Writes one recording's fields from its row editors, under the same rules as every edit. */

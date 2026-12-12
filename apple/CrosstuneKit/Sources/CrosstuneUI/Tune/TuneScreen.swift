@@ -574,7 +574,6 @@ struct TuneMediaRows: View {
     @Environment(\.plan) private var plan
     /// Whether the recordings line is open to the rows below it, for this visit only.
     @State private var showsRecordings = false
-    @State private var deleting: RecordingView?
 
     var body: some View {
         let collapses = Self.collapses(detail.recordings, playing: plan.playing.keeping(loadedIn: player))
@@ -658,16 +657,15 @@ struct TuneMediaRows: View {
         }
         .playingSourceBackground(isPlaying: playbackQueue?.plays(key, ofTune: detail.tune.id) == true)
         .newRecordingHighlight(view.id)
-        .recordingRowActions(
-            onDelete: { deleting = view }, deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view)
-        )
-        .confirmsRecordingDelete($deleting.matching(view.id), delete: delete)
+        .selectableRowActions(isSelecting: false) {
+            SwipeActionButton(.removeFromTune) { removeFromTune(view) }
+        } menu: {
+            RowMenuButton(.removeFromTune) { removeFromTune(view) }
+        }
     }
 
-    private func delete(_ view: RecordingView) {
-        // The player lets go of the audio before its file goes.
-        if player?.holds(.recording, id: view.id) == true { player?.close() }
-        Task { await model.deleteRecording(view.recording) }
+    private func removeFromTune(_ view: RecordingView) {
+        Task { await model.removeFromTune(view.recording) }
     }
 
     /// Whether the tune's recordings fold into one line, which they do only when the plan holds all

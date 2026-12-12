@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
 import { page, userEvent } from 'vitest/browser'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
@@ -181,7 +182,7 @@ it('the download glyph downloads without opening the page', async () => {
   expect(router.state.location.pathname).toBe(TUNE_PATH)
 })
 
-it("a row's only swipe and menu action is Delete", async () => {
+it("a tune page row's only swipe and menu action is Remove from Tune", async () => {
   await mount(TUNE_PATH)
   const target = row(HELD)
   await expect.element(target).toBeVisible()
@@ -192,9 +193,9 @@ it("a row's only swipe and menu action is Delete", async () => {
         .elements()
         .map((button) => button.getAttribute('aria-label')),
     )
-    .toEqual([DELETE, playName(HELD)])
+    .toEqual([REMOVE_FROM_TUNE, playName(HELD)])
   await target.click({ button: 'right' })
-  await expect.element(page.getByRole('menuitem', { name: DELETE })).toBeVisible()
+  await expect.element(page.getByRole('menuitem', { name: REMOVE_FROM_TUNE })).toBeVisible()
   await expect
     .poll(() =>
       page
@@ -202,7 +203,7 @@ it("a row's only swipe and menu action is Delete", async () => {
         .elements()
         .map((item) => item.textContent),
     )
-    .toEqual([DELETE])
+    .toEqual([REMOVE_FROM_TUNE])
 })
 
 it('the page menu holds Pin, Go to tune, Trim, Split, Download, and Delete, and pins the recording', async () => {

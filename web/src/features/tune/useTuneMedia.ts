@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CircleDot, Download, Link, Search, Trash2 } from 'lucide-react'
+import { CircleDot, Download, FolderMinus, Link, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { serviceOf } from '../../usage/service'
 import type { Source } from '../../usage/events'
 import { removeLink } from '../../commands/links'
-import { addRecordingFromLink } from '../../commands/recordings'
+import { addRecordingFromLink, updateRecording } from '../../commands/recordings'
 import { setPlaySource } from '../../commands/tunes'
 import { PROVIDER_LABELS } from '../../constants'
 import type { Provider } from '../../api/vocabulary'
@@ -30,13 +30,15 @@ import {
 } from '../links/serviceSearch'
 import { PASTE_LINK } from '../links/pasteLinkCopy'
 import { NEW_RECORDING } from '../capture/recordCopy'
+import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
+import { reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 import { retryKind } from '../recordings/recordingRow'
 import { useRecordingActionsWith } from '../recordings/useRecordingActionsWith'
 import type { RecordingView } from '../recordings/useRecordings'
 import { useSearchProviders } from '../settings/searchProviders'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { pinRowAction } from './playSourceText'
-import { REMOVE_LINK } from './tuneMediaCopy'
+import { REMOVE_FROM_TUNE_SHORT, REMOVE_LINK } from './tuneMediaCopy'
 import { useLastPlaceReport } from '../plan/useLastPlaceReport'
 import { useRecordingLimitGate } from '../plan/useRecordingLimitGate'
 import { useUserTune } from './useUserTune'
@@ -44,7 +46,8 @@ import { useUserTune } from './useUserTune'
 export interface RecordingMediaRow {
   view: RecordingView
   pinned: boolean
-  /** The row's swipe, hover, and menu actions. */
+  /** The row's swipe, hover, and menu actions: Remove from Tune alone, which keeps the
+   * recording. Only the Recordings screen and the recording's page delete one. */
   actions: RowAction[]
   /** The file's upload refusal, when the row's retry is an upload. */
   error: string | null | undefined
@@ -117,7 +120,7 @@ export function useTuneMedia(
   const userTune = useUserTune(tuneId)
   const pinnedRecordingId = userTune?.play_recording_id ?? null
   const pinnedLinkId = userTune?.play_link_id ?? null
-  const { error, pending, run, retry, actionsFor, setUploadError } = useRecordingActionsWith({
+  const { error, pending, run, retry, setUploadError } = useRecordingActionsWith({
     confirm,
     subject: tuneId,
   })
@@ -206,6 +209,21 @@ export function useTuneMedia(
     },
   ]
 
+  const removeFromTune = (view: RecordingView): RowAction => ({
+    label: REMOVE_FROM_TUNE,
+    short: REMOVE_FROM_TUNE_SHORT,
+    icon: FolderMinus,
+    tone: 'error',
+    onPress: () =>
+      run(async () => {
+        // A second press finds the recording already out of the tune, with nothing to report.
+        const current = await db.recordings.get(view.recording.id)
+        if (current && !current.deleted_at && !current.tune_id) return
+        await updateRecording(db, view.recording.id, { tune_id: null })
+        reportRecordingUnfiled(analytics, view.recording)
+      }),
+  })
+
   const findItem: MenuItem = { ...find, refused: online ? undefined : SEARCH_NEEDS_CONNECTION }
 
   return {
@@ -213,7 +231,7 @@ export function useTuneMedia(
     recordingRows: recordings.map((view) => ({
       view,
       pinned: view.recording.id === pinnedRecordingId,
-      actions: actionsFor(view),
+      actions: [removeFromTune(view)],
       error: retryKind(view) === 'upload' ? view.file?.error : null,
     })),
     linkRows: links.map((link) => {

@@ -30,7 +30,7 @@ import { useRecordingsWithFiles } from '../recordings/useRecordings'
 import { DONT_PLAY_FIRST, PLAY_FIRST_IN_LISTS } from './playSourceText'
 import { useTune } from './useTune'
 import { useTuneMedia } from './useTuneMedia'
-import { DELETE } from '../../ui/confirmCopy'
+import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
 import { PremiumSheetProvider } from '../plan/PremiumSheetProvider'
 import { entitlementRow, oldestRecordings } from '../../test/rows'
 import { REMOVE_LINK } from './tuneMediaCopy'
@@ -109,7 +109,27 @@ describe('useTuneMedia', () => {
     const [row] = result.current.media.recordingRows
     expect(row!.view.recording.id).toBe(id)
     expect(row!.pinned).toBe(false)
-    expect(row!.actions.map(label)).toEqual([DELETE])
+    expect(row!.actions.map(label)).toEqual([REMOVE_FROM_TUNE])
+  })
+
+  it('takes a recording out of the tune without deleting it, and reports it as unfiled once', async () => {
+    const analytics = recordingAnalytics()
+    const id = await captureRecording(db, { tuneId: ids.tuneId })
+    const { result } = mount({ analytics })
+    await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(1))
+    const remove = result.current.media.recordingRows[0]!.actions.find(
+      (a) => a.label === REMOVE_FROM_TUNE,
+    )!
+    act(() => remove.onPress())
+    await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(0))
+    act(() => remove.onPress())
+    await waitFor(() => expect(result.current.media.pending).toBe(false))
+    const kept = await db.recordings.get(id)
+    expect(kept?.tune_id).toBeNull()
+    expect(kept?.deleted_at).toBeFalsy()
+    await expect
+      .poll(() => analytics.sends())
+      .toEqual([{ name: 'recording_unfiled', props: { origin: 'recorded', recording_id: id } }])
   })
 
   it('marks the pinned recording row', async () => {

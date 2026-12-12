@@ -229,19 +229,23 @@ import Testing
         return model
     }
 
-    @Test func theTunePageReportsDeletingARecording() async throws {
+    @Test func theTunePageUnfilesARecordingAndKeepsIt() async throws {
         let store = try root.open()
         let tuneID = try await tune("Kitchen Girl", in: store)
         let second = recording("r2", tuneID: tuneID, source: "upload")
         try await put(second, in: store)
         let model = try await loadedTune(tuneID, in: store)
 
-        await model.deleteRecording(second)
+        await model.removeFromTune(second)
+        await model.removeFromTune(second)
 
+        let kept = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r2") })
+        #expect(kept.tuneID == nil)
+        #expect(kept.deletedAt == nil)
         #expect(
             sink.captures == [
                 .init(
-                    name: "recording_deleted",
+                    name: "recording_unfiled",
                     properties: ["origin": .string("imported"), "recording_id": .string("r2")])
             ])
     }

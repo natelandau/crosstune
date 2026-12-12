@@ -117,7 +117,7 @@ struct RecordingTuneSheet: View {
                     .buttonStyle(.text)
             }
             Button(
-                RecordingRowActions.removeFromTune, systemImage: "folder.badge.minus", role: .destructive,
+                RowAction.removeFromTune.title, systemImage: RowAction.removeFromTune.systemImage, role: .destructive,
                 action: removeFromTune
             )
             .buttonStyle(.text)

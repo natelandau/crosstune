@@ -77,6 +77,7 @@ import { destination } from '../../layout/destinations'
 import { renderApp } from '../../test/renderApp'
 import { COLUMN_GAP } from '../../ui/attributes/attributesLayout'
 import { DELETE } from '../../ui/Confirm'
+import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
 import type { TuneFormLauncher } from './formLauncher'
 import { tuneTitleTransition } from './TuneHeader'
 
@@ -871,9 +872,11 @@ it("folds a tune's recordings into one line that opens to dimmed rows when none 
 
   const gatedRow = section.getByRole('row', { name: /^Recording 1/ })
   await gatedRow.click({ button: 'right' })
-  await expect.element(page.getByRole('menuitem', { name: DELETE })).toBeVisible()
+  await expect.element(page.getByRole('menuitem', { name: REMOVE_FROM_TUNE })).toBeVisible()
   await userEvent.keyboard('{Escape}')
-  await expect.element(page.getByRole('menuitem', { name: DELETE })).not.toBeInTheDocument()
+  await expect
+    .element(page.getByRole('menuitem', { name: REMOVE_FROM_TUNE }))
+    .not.toBeInTheDocument()
 
   await gatedRow.getByRole('button', { name: playName('Recording 1'), exact: true }).click()
   await expect
