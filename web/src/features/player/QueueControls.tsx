@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { SHUFFLE } from '../lists/listPlayCopy'
 import { hasShuffleAndRepeat, type RepeatMode } from './playQueue'
 import { NEXT_TUNE, PREVIOUS_TUNE, REPEAT_LIST, REPEAT_OFF, REPEAT_TUNE } from './playerCopy'
 import { usePlaybackQueue, type ActiveQueue, type PlaybackQueue } from './usePlaybackQueue'
 import { IconButton } from '../../ui/IconButton'
+import { isFocusLost } from '../../ui/paneFocus'
 import { RepeatToggleGlyph, ShuffleToggleGlyph, TuneStepGlyph } from '../../ui/player/queueGlyphs'
 
 const REPEAT_NAME: Record<RepeatMode, string> = {
@@ -25,14 +26,26 @@ interface Control {
 }
 
 /**
- * Shuffle, Previous tune, Next tune, and Repeat for the queue that plays, without Shuffle and
- * Repeat for a tune, in the dock's bar. Nothing shows while no queue plays.
+ * Shuffle, Previous tune, Next tune, and Repeat for the queue that plays, in the dock's bar.
+ * Shuffle and Repeat show only for a list, and only while `hasRoomForListToggles`; the full
+ * player keeps them. Nothing shows while no queue plays.
  */
-export function QueueControls() {
+export function QueueControls({ hasRoomForListToggles }: { hasRoomForListToggles: boolean }) {
   const playback = usePlaybackQueue()
   const { active } = playback
+  const toggles = hasRoomForListToggles && !!active && hasShuffleAndRepeat(active.source.kind)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const showedTogglesRef = useRef(toggles)
+  // Shuffle or Repeat leaving with focus, such as as the bar narrows, hands it to Next Tune,
+  // the nearest control that stays, so focus never drops to the page.
+  useLayoutEffect(() => {
+    const left = showedTogglesRef.current && !toggles
+    showedTogglesRef.current = toggles
+    if (left && isFocusLost()) {
+      rootRef.current?.querySelector<HTMLElement>('[data-focus-key="next"]')?.focus()
+    }
+  }, [toggles])
   if (!active) return null
-  const toggles = hasShuffleAndRepeat(active.source.kind)
   const { shuffle, repeat } = listToggles(playback, active, false)
   const controls: Control[] = [
     ...(toggles ? [shuffle] : []),
@@ -53,7 +66,7 @@ export function QueueControls() {
     ...(toggles ? [repeat] : []),
   ]
   return (
-    <div data-queue-controls className="flex shrink-0 items-center">
+    <div ref={rootRef} data-queue-controls className="flex shrink-0 items-center">
       {controls.map((control) => (
         <QueueButton key={control.id} control={control} large={false} />
       ))}
@@ -102,7 +115,7 @@ function QueueButton({ control, large }: { control: Control; large: boolean }) {
   const { id, glyph, label, pressed, unavailable, onPress } = control
   return (
     <IconButton
-      data-focus-key={large ? id : undefined}
+      data-focus-key={id}
       // OnDot is absolutely placed under the glyph, anchored to the button's `relative`
       // (TAP_AREA), so it does not move the glyph.
       glyph={

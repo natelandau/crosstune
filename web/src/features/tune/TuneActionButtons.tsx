@@ -10,15 +10,15 @@ import { OPEN } from '../links/linkNames'
 import type { LinkControl } from '../links/linkControl'
 import { useLinkRow } from '../links/useLinkRow'
 import { TUNE_ROW_ORIGIN } from '../player/playLog'
-import { PLAY } from '../player/transportCopy'
+import { PLAY, STOP } from '../player/transportCopy'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { useStartTune } from '../player/usePlaybackQueue'
-import { isPlaying, usePlayer } from '../player/usePlayer'
+import { isSounding, usePlayer } from '../player/usePlayer'
 import { useTuneSource } from '../player/useTuneSource'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
 import type { RecordingView } from '../recordings/useRecordings'
 import { LYRICS_SECTION } from './tuneScreenCopy'
-import { PRACTICE, STOP } from './tuneActionsCopy'
+import { PRACTICE } from './tuneActionsCopy'
 import type { TuneMediaData } from './useTuneMedia'
 
 /** What the main button does now. */
@@ -47,7 +47,7 @@ function RecordingActionButtons({ view, tuneId, ...rest }: { view: RecordingView
   const player = usePlayer()
   const startTune = useStartTune(tuneId)
   const item = { kind: 'recording' as const, id: view.recording.id }
-  const play: PlayAction = isPlaying(player, item)
+  const play: PlayAction = isSounding(player, item)
     ? { control: 'close', onPress: () => player.close() }
     : {
         control: 'play',
@@ -58,12 +58,14 @@ function RecordingActionButtons({ view, tuneId, ...rest }: { view: RecordingView
 }
 
 function LinkActionButtons({ link, tuneId, ...rest }: { link: LocalRecordingLink } & RowProps) {
-  const { control, open } = useLinkRow(link)
+  const { control, open, loaded } = useLinkRow(link)
   const item = { kind: 'link' as const, id: link.id }
   const startTune = useStartTune(tuneId)
-  // Play starts the queue at the source `useTuneSource` picked. A link that only opens on its
-  // own site is not in the queue, so it keeps opening there.
-  const onPress = open && (control === 'play' && startTune ? () => startTune(item) : open.onOpen)
+  // Play starts the queue at the source `useTuneSource` picked, and plays a stopped link again
+  // in place. A link that only opens on its own site is not in the queue, so it keeps opening
+  // there.
+  const onPress =
+    open && (control === 'play' && !loaded && startTune ? () => startTune(item) : open.onOpen)
   return <ActionButtons {...rest} play={onPress ? { control, onPress } : null} />
 }
 

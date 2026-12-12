@@ -24,6 +24,7 @@ import { NEXT_TUNE, PREVIOUS_TUNE } from './playerCopy'
 import { CLOSE_PLAYER, OPEN_RECORDING } from './transportCopy'
 import {
   CloseButton,
+  LinkPlayToggle,
   MessageLine,
   PlaybackBadge,
   PlayToggle,
@@ -114,11 +115,10 @@ function useBarGestures({
 /**
  * Now playing on the phone: a card floating directly above the tab bar. The title leads over its
  * tune or source, or over where the queue is while one plays, then the speed and pitch badge,
- * then Previous Tune, Play and Pause, and Next Tune while a queue plays, each skip disabled while
- * the queue has nowhere to go. A
- * press on the body opens the full player, or the page of playback a page started. A sideways
- * swipe skips as those buttons do. Close Player is in the bar's menu, which a long press,
- * right-click, Shift+F10, or the ContextMenu key opens.
+ * then Previous Tune, Play and Pause (Stop for a link), and Next Tune while a queue plays, each
+ * skip disabled while the queue has nowhere to go. A press on the body opens the full player, or
+ * the page of playback a page started. A sideways swipe skips as those buttons do. Close Player
+ * is in the bar's menu, which a long press, right-click, Shift+F10, or the ContextMenu key opens.
  */
 export function PhoneBar({
   title,
@@ -266,12 +266,14 @@ export function PhoneBar({
           <PlaybackBadge transport={transport} />
         ))}
       {queue && skipButton('previous', previous)}
-      {transport && (
+      {transport ? (
         <PlayToggle
           transport={transport}
           ignorePress={gestures.takeLift}
           aria-keyshortcuts={CONTEXT_MENU_KEYS}
         />
+      ) : (
+        <LinkPlayToggle ignorePress={gestures.takeLift} aria-keyshortcuts={CONTEXT_MENU_KEYS} />
       )}
       {queue && skipButton('next', next)}
       {/* Close Player for a screen reader on touch, which has neither the hold nor the keys.

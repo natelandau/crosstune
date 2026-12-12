@@ -108,6 +108,8 @@ public final class PlayerModel {
     public var awaitsAppleMusicAccess: Bool { appleMusic != nil && readsFullTracks == nil }
     /// How the loaded link plays; nil unless a link is loaded.
     public internal(set) var linkAudio: LinkAudio?
+    /// Whether Stop has unloaded the loaded link's embed, which Play loads again.
+    public internal(set) var isEmbedStopped = false
     /// Where a recording's audio comes from. The shell sets it once it has a store; until then
     /// a recording has no audio to play, and a recording loaded before it arrives looks again.
     @ObservationIgnored public var audioSource: AudioSource? {
@@ -213,8 +215,12 @@ public final class PlayerModel {
 
     public var isLoaded: Bool { item != nil }
 
-    /// The loaded link's embed, only while the embed is what plays it.
-    public var embed: Embed? { linkAudio == .embed ? item?.link?.embed : nil }
+    /// The loaded link's embed, only while the embed is what plays it and Stop has not unloaded it.
+    public var embed: Embed? { playsInEmbed && !isEmbedStopped ? item?.link?.embed : nil }
+
+    /// Whether the loaded link plays in its embed, stopped or not. Its play button shows Stop in
+    /// place of Pause, since an embed can only be unloaded, never paused from outside.
+    public var playsInEmbed: Bool { linkAudio == .embed }
 
     /// The MusicKit player while it plays the loaded link.
     public var music: (any MusicPlayback)? { linkAudio == .native ? appleMusic?.player : nil }
@@ -370,6 +376,12 @@ public final class PlayerModel {
         item?.kind == kind && item?.id == id
     }
 
+    /// Whether `kind` with `id` is the loaded item and can sound: any loaded item but a link whose
+    /// embed Stop has unloaded. A row shows Stop for it, and Play for anything else.
+    public func sounds(_ kind: PlayerItem.Kind, id: String) -> Bool {
+        holds(kind, id: id) && !isEmbedStopped
+    }
+
     /// Loads an item and starts it, in place of whatever was loaded. Only a play, or
     /// ``loadPaused(_:source:page:)`` of a recording, loads the player; opening a page never does. A
     /// link in its embed opens in full, since its provider's player is what plays it; a recording
@@ -451,7 +463,7 @@ public final class PlayerModel {
             isExpanded = false
             loadAudio(item, at: position, playing: playing)
         } else {
-            startLink(item)
+            startLink(item, embedPlays: true)
         }
         return true
     }
@@ -827,6 +839,7 @@ public final class PlayerModel {
         finishDeciding()
         if linkAudio == .native || linkAudio == .deciding { appleMusic?.player.stop() }
         linkAudio = nil
+        isEmbedStopped = false
         loadedGuarded = false
         releasing?.cancel()
         releasing = nil

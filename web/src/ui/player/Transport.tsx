@@ -20,10 +20,12 @@ export const PREVIOUS_TUNE = 'Previous Tune'
 export const NEXT_TUNE = 'Next Tune'
 
 /**
- * The controls beside play: 15-second skips, Trim's jumps to its start and end handles, or steps
- * to the previous and next tune, each disabled when it has nowhere to go.
+ * The controls beside play: 15-second skips, Trim's jumps to its start and end handles, steps
+ * to the previous and next tune, each disabled when it has nowhere to go, or none, for a player
+ * whose place nothing here can move, such as an embed.
  */
 export type TransportSides =
+  | { sides: 'none' }
   | { sides: 'skip15'; onSkip: (deltaMs: number) => void }
   | { sides: 'trimEdges'; onGoToStart: () => void; onGoToEnd: () => void }
   | {
@@ -47,7 +49,8 @@ interface Side {
 // down in one proportion at every density.
 const SKIP_GLYPH_SIZE = 'size-[calc(var(--size-large)*11/12)]'
 
-function sideControls(props: TransportSides): [Side, Side] {
+function sideControls(props: TransportSides): [Side, Side] | null {
+  if (props.sides === 'none') return null
   if (props.sides === 'skip15') {
     return [
       {
@@ -84,15 +87,15 @@ function sideControls(props: TransportSides): [Side, Side] {
   ]
 }
 
-/** Play and pause, left out for a player whose own controls play and pause, such as an embed. */
-export type TransportPlay =
-  | {
-      playing: boolean
-      /** Play's name while paused or playing, such as Pause, Play, or Play Selection. */
-      playLabel: string
-      onTogglePlay: () => void
-    }
-  | { playing?: undefined; playLabel?: undefined; onTogglePlay?: undefined }
+/** Play and pause, or play and stop. */
+export interface TransportPlay {
+  playing: boolean
+  /** Play's name while paused or playing, such as Pause, Stop, Play, or Play Selection. */
+  playLabel: string
+  onTogglePlay: () => void
+  /** While playing, the button stops rather than pauses, for a player that cannot pause. */
+  stops?: boolean
+}
 
 /**
  * The player's transport on every screen where the player is the screen: a control on each side
@@ -108,18 +111,30 @@ export function Transport({
   disabled,
   disabledStaysFocusable = false,
   onTogglePlay,
+  stops = false,
   ...sides
 }: {
   disabled: boolean
   disabledStaysFocusable?: boolean
 } & TransportPlay &
   TransportSides) {
-  const [back, forward] = sideControls(sides)
+  const controls = sideControls(sides)
   const disabledPropsFor = (off: boolean) =>
     disabledStaysFocusable ? { 'aria-disabled': off } : { isDisabled: off }
   const disabledProps = disabledPropsFor(disabled)
   // A tune that cannot play can still be stepped past.
   const sidesDisabled = sides.sides !== 'tunes' && disabled
+  const side = (control: Side, focusKey: string) => (
+    <IconButton
+      size="transport"
+      glyph={control.glyph}
+      icon={control.icon}
+      label={control.label}
+      data-focus-key={focusKey}
+      {...disabledPropsFor(sidesDisabled || control.unavailable === true)}
+      onPress={control.onPress}
+    />
+  )
   return (
     // On a narrow screen, such as a zoomed-in phone, the gaps close up first, then the buttons
     // step down a size, so the skips never leave the screen.
@@ -127,42 +142,24 @@ export function Transport({
       <div
         data-player-transport
         className={`mx-auto flex max-w-[calc(var(--size-large)*5.5)] items-center ${
-          onTogglePlay ? 'justify-between gap-1' : 'justify-center gap-6'
+          controls ? 'justify-between gap-1' : 'justify-center'
         }`}
       >
+        {controls && side(controls[0], 'back')}
         <IconButton
-          size="transport"
-          glyph={back.glyph}
-          icon={back.icon}
-          label={back.label}
-          data-focus-key="back"
-          {...disabledPropsFor(sidesDisabled || back.unavailable === true)}
-          onPress={back.onPress}
+          size="feature"
+          glyph={
+            <TransportMark
+              shape={playing ? (stops ? 'stop' : 'pause') : 'play'}
+              className="size-[calc(var(--size-large)*7/6)] @max-[13rem]/transport:size-11"
+            />
+          }
+          label={playLabel}
+          data-focus-key="play"
+          {...disabledProps}
+          onPress={onTogglePlay}
         />
-        {onTogglePlay && (
-          <IconButton
-            size="feature"
-            glyph={
-              <TransportMark
-                shape={playing ? 'pause' : 'play'}
-                className="size-[calc(var(--size-large)*7/6)] @max-[13rem]/transport:size-11"
-              />
-            }
-            label={playLabel}
-            data-focus-key="play"
-            {...disabledProps}
-            onPress={onTogglePlay}
-          />
-        )}
-        <IconButton
-          size="transport"
-          glyph={forward.glyph}
-          icon={forward.icon}
-          label={forward.label}
-          data-focus-key="forward"
-          {...disabledPropsFor(sidesDisabled || forward.unavailable === true)}
-          onPress={forward.onPress}
-        />
+        {controls && side(controls[1], 'forward')}
       </div>
     </div>
   )

@@ -1,10 +1,12 @@
 import { act } from 'react'
 import { page } from 'vitest/browser'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import { destination } from '../../layout/destinations'
-import { CLOSE } from '../../ui/confirmCopy'
+import { COLUMN_DEFAULT } from '../../layout/listColumnWidth'
+import type { Density } from '../../platform/density'
+import { setTextSize, TEXT_SIZES } from '../../theme/appearance'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -14,6 +16,7 @@ import { recordingAnalytics } from '../../usage/testing'
 import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import type { Player } from './usePlayer'
 import {
+  HIDE_NOW_PLAYING,
   NOW_PLAYING,
   NOW_PLAYING_PANEL_LABEL,
   OPEN_RECORDING_PAGE,
@@ -21,10 +24,15 @@ import {
   UP_NEXT,
 } from './fullPlayerCopy'
 import { NOW_PLAYING_PANEL_KEY } from './nowPlayingPanelState'
-import { PLAYER_REGION } from './playerCopy'
-import { OPEN_RECORDING, PLAY } from './transportCopy'
+import { DOCK_TITLE_ROOM_REM, nowPlayingPanelMinWidth } from './nowPlayingPanelRoom'
+import { NEXT_TUNE, PLAYER_REGION, PREVIOUS_TUNE, REPEAT_OFF } from './playerCopy'
+import { SHUFFLE } from '../lists/listPlayCopy'
+import { CLOSE_PLAYER, OPEN_RECORDING, PLAY } from './transportCopy'
 
-const WIDE = { width: 1280, height: 800 }
+// Wide enough for the panel beside the full bar.
+const WIDE = { width: 1600, height: 800 }
+// The narrowest wide frame, too narrow for the panel beside the full bar.
+const NARROW_WIDE = { width: 1100, height: 800 }
 const SPLIT = { width: 900, height: 800 }
 const AT = '2026-01-01T00:00:00.000Z'
 const LIST_NAME = 'Thursday jam'
@@ -86,7 +94,11 @@ async function seedLink(db: CrosstuneDb) {
 async function mount(
   path: string,
   seed: (db: CrosstuneDb) => Promise<unknown>,
-  { player, frame = WIDE }: { player?: Player; frame?: typeof WIDE } = {},
+  {
+    player,
+    frame = WIDE,
+    density,
+  }: { player?: Player; frame?: typeof WIDE; density?: Density } = {},
 ) {
   const db = openTestDb()
   await seed(db)
@@ -98,6 +110,7 @@ async function mount(
     frame,
     playbackEngine: engine,
     player,
+    density,
     wrap: (root) => <AnalyticsProvider client={analytics}>{root}</AnalyticsProvider>,
   })
   return { ...app, db, engine, analytics }
@@ -118,21 +131,44 @@ async function startList() {
 it.each([
   ['the panel button', panelButton],
   ["the bar's item", () => bar().getByRole('button', { name: NOW_PLAYING_PANEL_LABEL(FIRST) })],
-])('%s opens and closes the panel', async (_, control) => {
-  await mount('/lists/l1', seedList)
+])(
+  '%s opens and closes the panel, and Hide Now Playing keeps the list playing',
+  async (_, control) => {
+    const { engine } = await mount('/lists/l1', seedList)
+    await startList()
+
+    await control().click()
+    await expect.element(panel()).toBeVisible()
+    expect(stored()).toBe('open')
+    await control().click()
+    await expect.element(panel()).not.toBeInTheDocument()
+    expect(stored()).toBe('closed')
+
+    await control().click()
+    await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
+    await expect.element(panel()).not.toBeInTheDocument()
+    await expect.poll(() => document.activeElement).toBe(panelButton().element())
+    expect(engine.getState().playing).toBe(true)
+  },
+)
+
+it('Close Player in the panel ends the list like the bar does, and returns focus to the Play button that started it', async () => {
+  const { engine, analytics } = await mount('/lists/l1', seedList)
   await startList()
-
-  await control().click()
-  await expect.element(panel()).toBeVisible()
-  expect(stored()).toBe('open')
-  await control().click()
+  await panelButton().click()
+  await panel().getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
   await expect.element(panel()).not.toBeInTheDocument()
-  expect(stored()).toBe('closed')
-
-  await control().click()
-  await panel().getByRole('button', { name: CLOSE, exact: true }).click()
-  await expect.element(panel()).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(panelButton().element())
+  await expect.element(bar()).not.toBeInTheDocument()
+  await expect.poll(() => engine.getState().playing).toBe(false)
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'playlist_ended'))
+    .toEqual([
+      {
+        name: 'playlist_ended',
+        props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
+      },
+    ])
+  await expect.poll(() => document.activeElement).toBe(listPlay().element())
 })
 
 it('the dock title and the panel button disclose the panel', async () => {
@@ -208,7 +244,7 @@ it('opening and closing the panel keeps the same embed iframe', async () => {
 
   await panelButton().click()
   await expect.poll(() => within(panel().element())).toBe(true)
-  await panel().getByRole('button', { name: CLOSE, exact: true }).click()
+  await panel().getByRole('button', { name: HIDE_NOW_PLAYING, exact: true }).click()
   await expect.element(panel()).not.toBeInTheDocument()
   await expect.poll(() => within(bar().element())).toBe(true)
 
@@ -234,22 +270,36 @@ it("a tap on the bar's item after a recording page play opens the recording page
   expect(panel().query()).toBeNull()
 })
 
-it('at split the bar opens the full player, and the panel waits for wide', async () => {
-  localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
-  await mount('/lists/l1', seedList, { frame: SPLIT })
-  await startList()
+it.each([
+  ['split', SPLIT],
+  ['a wide window too narrow for the panel beside the full bar', NARROW_WIDE],
+])(
+  'at %s the bar opens the full player, and the panel waits for room',
+  async (_frameName, frame) => {
+    localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+    const { engine } = await mount('/lists/l1', seedList, { frame })
+    await startList()
+    expect(panel().query()).toBeNull()
 
-  await bar()
-    .getByRole('button', { name: OPEN_RECORDING(FIRST) })
-    .click()
-  const sheet = page.getByRole('dialog', { name: FIRST })
-  await expect.element(sheet).toBeVisible()
-  expect(panel().query()).toBeNull()
+    await bar()
+      .getByRole('button', { name: OPEN_RECORDING(FIRST) })
+      .click()
+    const sheet = page.getByRole('dialog', { name: FIRST })
+    await expect.element(sheet).toBeVisible()
+    expect(panel().query()).toBeNull()
 
-  await page.viewport(WIDE.width, WIDE.height)
-  await expect.element(sheet).not.toBeInTheDocument()
-  await expect.element(panel()).toBeVisible()
-})
+    await page.viewport(WIDE.width, WIDE.height)
+    await expect.element(sheet).not.toBeInTheDocument()
+    await expect.element(panel()).toBeVisible()
+
+    // Narrowing again puts the panel away and leaves the list playing.
+    await page.viewport(frame.width, frame.height)
+    await expect.element(panel()).not.toBeInTheDocument()
+    expect(engine.getState().playing).toBe(true)
+    await bar().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
+    await expect.element(sheet).toBeVisible()
+  },
+)
 
 it('sends player_opened as the person opens the panel, not as a stored open one restores', async () => {
   localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
@@ -266,3 +316,79 @@ it('sends player_opened as the person opens the panel, not as a stored open one 
     { name: 'player_opened', props: { presentation: 'panel', queue: 'playlist', source: 'list' } },
   ])
 })
+
+it.each<Density>(['pointer', 'touch'])(
+  'the fullest dock bar fits beside the panel at the narrowest window that shows it, with %s',
+  async (density) => {
+    setTextSize(TEXT_SIZES.at(-1)!)
+    onTestFinished(() => setTextSize('regular'))
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const width = Math.ceil(
+      nowPlayingPanelMinWidth({ rootFontSize, listColumnWidth: COLUMN_DEFAULT, density }),
+    )
+    localStorage.setItem(NOW_PLAYING_PANEL_KEY, 'open')
+    // A recording in a list: the bar with the most controls.
+    await mount('/lists/l1', seedList, { frame: { width, height: 800 }, density })
+    await startList()
+    await expect.element(panel()).toBeVisible()
+    for (const name of [SHUFFLE, REPEAT_OFF]) {
+      await expect.element(bar().getByRole('button', { name, exact: true })).toBeVisible()
+    }
+
+    const dockBar = document.querySelector<HTMLElement>('[data-dock-bar]')!
+    const barBox = dockBar.getBoundingClientRect()
+    const panelLeft = panel().element().getBoundingClientRect().left
+    expect(dockBar.scrollWidth).toBeLessThanOrEqual(dockBar.clientWidth)
+    const controls = [...dockBar.querySelectorAll('button, [role="slider"]')]
+    expect(controls.length).toBeGreaterThan(0)
+    for (const control of controls) {
+      const box = control.getBoundingClientRect()
+      const name = control.getAttribute('aria-label') ?? control.textContent
+      expect(box.left, name ?? '').toBeGreaterThanOrEqual(barBox.left)
+      expect(box.right, name ?? '').toBeLessThanOrEqual(Math.min(barBox.right, panelLeft))
+      expect(box.width, name ?? '').toBeGreaterThan(0)
+    }
+  },
+)
+
+it.each([
+  ['a narrow dock bar drops', NARROW_WIDE, false],
+  ['a wide dock bar keeps', WIDE, true],
+])('%s Shuffle and Repeat and keeps the title readable', async (_case, frame, keeps) => {
+  setTextSize(TEXT_SIZES.at(-1)!)
+  onTestFinished(() => setTextSize('regular'))
+  await mount('/lists/l1', seedList, { frame })
+  await startList()
+  expect(panel().query()).toBeNull()
+
+  const control = (name: string) => bar().getByRole('button', { name, exact: true })
+  await expect.element(control(PREVIOUS_TUNE)).toBeVisible()
+  await expect.element(control(NEXT_TUNE)).toBeVisible()
+  for (const name of [SHUFFLE, REPEAT_OFF]) {
+    if (keeps) await expect.element(control(name)).toBeVisible()
+    else await expect.element(control(name)).not.toBeInTheDocument()
+  }
+  const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const title = bar().getByRole('button', { name: new RegExp(FIRST) })
+  await expect
+    .poll(() => title.element().getBoundingClientRect().width)
+    .toBeGreaterThanOrEqual(DOCK_TITLE_ROOM_REM * rootFontSize)
+})
+
+it.each([SHUFFLE, REPEAT_OFF])(
+  'focus on %s moves to a dock control as the dock bar narrows past it',
+  async (name) => {
+    setTextSize(TEXT_SIZES.at(-1)!)
+    onTestFinished(() => setTextSize('regular'))
+    await mount('/lists/l1', seedList)
+    await startList()
+    const toggle = bar().getByRole('button', { name, exact: true })
+    await expect.element(toggle).toBeVisible()
+    toggle.element().focus()
+
+    await page.viewport(NARROW_WIDE.width, NARROW_WIDE.height)
+    await expect.element(toggle).not.toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(bar().element().contains(document.activeElement)).toBe(true)
+  },
+)

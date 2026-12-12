@@ -4,16 +4,16 @@ enum FullPlayerTransport: Equatable {
     case list
     /// Previous, play and pause, and next: a tune page of more than one source.
     case tune
-    /// Previous and next alone, beside an embed whose own player plays, pauses, and seeks.
+    /// Previous, Stop and Play, and next: an embed in a list or tune page of more than one item.
     case embedQueue
-    /// Play and pause alone, with the 15-second skips when `skips`: one item.
+    /// Play and pause alone, or Stop and Play for an embed, with the 15-second skips when `skips`:
+    /// one item.
     case single(skips: Bool)
 
-    /// The transport for what `player` plays from `playback`, or nil for an embed played alone,
-    /// whose own player holds every control.
-    @MainActor static func of(_ player: PlayerModel, _ playback: PlaybackQueue?) -> FullPlayerTransport? {
+    /// The transport for what `player` plays from `playback`.
+    @MainActor static func of(_ player: PlayerModel, _ playback: PlaybackQueue?) -> FullPlayerTransport {
         let source = playback.flatMap { $0.isActive && $0.count > 1 ? $0.source : nil }
-        if player.embed != nil { return source == nil ? nil : .embedQueue }
+        if player.playsInEmbed { return source == nil ? .single(skips: false) : .embedQueue }
         switch source {
         case .list?: return .list
         case .tune?: return .tune

@@ -153,10 +153,11 @@ async function recordLinkPlay(db: CrosstuneDb, play: LinkPlay, at: number): Prom
 
 /**
  * Logs each recording the player plays, timed while the engine reports it playing. An embed
- * gives no play, pause, or end signal, so a link is written once, untimed, as it loads, and
- * reported when it leaves the player. Reaching the end closes the play, so playing it again is
- * another. `transition` says how the loaded item's play follows the one before it. A play open when the page goes away is written then, since the page may never come
- * back; a tab merely hidden while it plays keeps its play going.
+ * gives no play, pause, or end signal, so a link is written once, untimed, as it loads or plays
+ * again after Stop, and reported when it leaves the player or stops. Reaching the end closes the
+ * play, so playing it again is another. `transition` says how the loaded item's play follows
+ * the one before it. A play open when the page goes away is written then, since the page may
+ * never come back; a tab merely hidden while it plays keeps its play going.
  */
 export function usePlayLog(
   engine: PlaybackEngine,
@@ -165,13 +166,21 @@ export function usePlayLog(
   {
     transition = NO_TRANSITION,
     now = Date.now,
-  }: { transition?: PlayTransition; now?: () => number } = {},
+    linkStopped = false,
+  }: {
+    transition?: PlayTransition
+    now?: () => number
+    /** The loaded link's embed is unloaded: its play ends as a pause, and playing it again is
+     * a new play. */
+    linkStopped?: boolean
+  } = {},
 ): PlayerPlayLog {
   const db = useContext(DbContext)
   const analytics = useAnalytics()
   const itemRef = useLatest(item)
   const originRef = useLatest(origin)
   const transitionRef = useLatest(transition)
+  const linkStoppedRef = useLatest(linkStopped)
   // Set by the effect below, which builds a log per database: a play belongs to the database
   // that was open while it played, never the one a new user brings in.
   const logRef = useRef<PlayLog | null>(null)
@@ -223,7 +232,9 @@ export function usePlayLog(
     const loaded = itemRef.current
     if (loaded?.kind === 'recording') log.start(loaded.id, originRef.current)
     openLink.current =
-      loaded?.kind === 'link' ? { linkId: loaded.id, origin: originRef.current } : null
+      loaded?.kind === 'link' && !linkStoppedRef.current
+        ? { linkId: loaded.id, origin: originRef.current }
+        : null
     const unsubscribeSystem = engine.onSystemAction(() => log.systemControlled())
 
     // Following the engine, not the player, so a pause from the lock screen or a headset
@@ -260,7 +271,7 @@ export function usePlayLog(
       writeLinkPlayRef.current = null
       openLink.current = null
     }
-  }, [db, engine, now, itemRef, originRef, analytics])
+  }, [db, engine, now, itemRef, originRef, linkStoppedRef, analytics])
 
   // Subscribed apart from the log, and only again for a new engine, so it stays ahead of the
   // queue's end listener: a replay the queue starts at an end must find the ended play closed.
@@ -283,11 +294,14 @@ export function usePlayLog(
     if (!log) return
     const endedBy = itemRef.current === null ? 'closed' : 'skipped'
     const link = openLink.current
-    if (link && link.linkId !== linkId) {
+    if (link && (link.linkId !== linkId || linkStopped)) {
       openLink.current = null
-      void reporterRef.current?.linkEnded({ ...link, endedBy })
+      void reporterRef.current?.linkEnded({
+        ...link,
+        endedBy: link.linkId === linkId ? 'paused' : endedBy,
+      })
     }
-    if (linkId !== null && openLink.current === null) {
+    if (linkId !== null && !linkStopped && openLink.current === null) {
       openLink.current = { linkId, origin: originRef.current }
       writeLinkPlayRef.current?.({ linkId, origin: originRef.current, openedExternally: false })
     }
@@ -299,7 +313,7 @@ export function usePlayLog(
     }
     lengthReady.current = engine.getState().lengthMs === 0
     log.start(recordingId, originRef.current, 0, transitionRef.current)
-  }, [recordingId, linkId, engine, itemRef, originRef, transitionRef])
+  }, [recordingId, linkId, linkStopped, engine, itemRef, originRef, transitionRef])
 
   // After the item effect, so a recording unloaded in this render has already left the log.
   useEffect(() => {

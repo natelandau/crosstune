@@ -54,7 +54,8 @@ struct TuneActionButtons: View {
 
     /// What a press of the main button does.
     enum Press: Equatable {
-        /// Ends what the player holds, the button's own item.
+        /// Answers a press on what the player holds, the button's own item: closes it, or plays it
+        /// again in place while it is a link stopped in its embed.
         case stop
         case play(PlayerItem)
         /// Goes out to `url`, reporting `link` opened when the tune holds it.
@@ -62,8 +63,8 @@ struct TuneActionButtons: View {
         case nothing
     }
 
-    /// The buttons the tune offers now. `holds` says whether the player holds an item, and
-    /// `playsFullSongs` whether Apple Music songs play in full here.
+    /// The buttons the tune offers now. `holds` says whether the player holds an item that can
+    /// sound, which shows Stop, and `playsFullSongs` whether Apple Music songs play in full here.
     static func buttons(
         detail: TuneDetail, playFirst: String, playing: PlayingRecordings, planRead: Bool, showsLyrics: Bool = true,
         capturing: Bool = false, online: Bool = true, playsFullSongs: Bool = false,
@@ -156,7 +157,7 @@ struct TuneActionButtons: View {
             capturing: recorders?.isCapturing ?? false, online: session?.hasNetwork ?? true,
             // A row never waits on the Apple Music read: it may change its choice once, at launch.
             playsFullSongs: player?.playsFullAppleMusicSongs ?? false,
-            holds: { player?.holds($0, id: $1) ?? false })
+            holds: { player?.sounds($0, id: $1) ?? false })
     }
 
     var body: some View {
@@ -225,7 +226,7 @@ struct TuneActionButtons: View {
         let press = Self.press(primary.action, links: detail.links) { player?.holds($0, id: $1) ?? false }
         switch press {
         case .stop:
-            player?.close()
+            player?.closeOrPlayStoppedEmbed()
         case .play(let item):
             if let playbackQueue {
                 playbackQueue.playTunePage(detail, from: item)

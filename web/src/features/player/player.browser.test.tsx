@@ -8,7 +8,7 @@ import type { LocalList, LocalListItem, LocalRecording } from '../../db/types'
 import { REMOVE } from '../lists/listsCopy'
 import { NOW_PLAYING } from './fullPlayerCopy'
 import { PLAYER_REGION } from './playerCopy'
-import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, PROGRESS } from './transportCopy'
+import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, PROGRESS, STOP } from './transportCopy'
 import { ELAPSED } from '../../ui/player/PlayerTimes'
 import { formatDuration } from '../../text/format'
 import { playName } from '../recordings/recordingNames'
@@ -25,7 +25,8 @@ import { TUNE_LIST } from '../catalog/catalogCopy'
 import { VIDEO_HEIGHT_PX } from './playerHeight'
 
 const PHONE = { width: 390, height: 844 }
-const WIDE = { width: 1280, height: 800 }
+// Wide enough for the Now Playing panel beside the full bar.
+const WIDE = { width: 1600, height: 800 }
 // A short window keeps the phone frame, and leaves an embed less room than it asks for.
 const PHONE_LANDSCAPE = { width: 844, height: 390 }
 
@@ -336,6 +337,32 @@ it('keeps the same embed as the window crosses from phone to wide', async () => 
       return shown.height > 0 && shown.top === room.top && shown.left === room.left
     })
     .toBe(true)
+})
+
+it("Stop unloads a link's embed through frame and panel changes, and Play loads it again", async () => {
+  const { db } = await mount('/catalog/t1', PHONE, seedLink)
+  await playLink()
+  await expect.poll(embedFrame).not.toBeNull()
+  const room = document.querySelector('[data-embed-box]')!
+  const roomHeight = box(room).height
+
+  await player().getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(embedFrame).toBeNull()
+  // The link stays loaded, its room held where the embed was.
+  await expect.element(player().getByRole('button', { name: PLAY, exact: true })).toBeVisible()
+  expect(box(room).height).toBe(roomHeight)
+
+  await page.viewport(WIDE.width, WIDE.height)
+  const detail = () => document.querySelector('[data-column="detail"]')
+  await expect.poll(() => !!detail()?.contains(player().element())).toBe(true)
+  await player().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
+  await expect.element(page.getByRole('complementary', { name: NOW_PLAYING })).toBeVisible()
+  expect(embedFrame()).toBeNull()
+
+  await player().getByRole('button', { name: PLAY, exact: true }).click()
+  await expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
+  await expect.poll(() => db.play_events.count()).toBe(2)
 })
 
 it('tints the catalog row of the tune that plays', async () => {

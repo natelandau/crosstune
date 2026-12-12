@@ -88,10 +88,16 @@ import CrosstuneDesign
         }
     }
 
-    /// The dock's one line: play and pause between previous and next while a list or tune page
-    /// plays, the item's title, which opens and closes the Now Playing panel, a recording's
-    /// scrubber, then a list's shuffle and repeat, the link out, the panel's button, and Close.
+    /// The dock's one line: play and pause, or Stop and Play for a link in its embed, between
+    /// previous and next while a list or tune page plays, the item's title, which opens and closes
+    /// the Now Playing panel, a recording's scrubber, then a list's shuffle and repeat, the link
+    /// out, the panel's button, and Close.
     struct PlayerDockBar: View {
+        /// The gap between the line's parts.
+        static let gap: CGFloat = 8
+        /// The room either side of a recording's scrubber.
+        static let scrubberInset: CGFloat = 8
+
         let player: PlayerModel
 
         @Environment(\.nowPlayingPanel) private var panel
@@ -100,7 +106,7 @@ import CrosstuneDesign
         @Environment(\.openURL) private var openURL
 
         var body: some View {
-            HStack(spacing: 8) {
+            HStack(spacing: Self.gap) {
                 if player.isLoaded {
                     loaded
                 } else if let message = playback?.endMessage {
@@ -117,9 +123,6 @@ import CrosstuneDesign
             .frame(height: MacStyle.dockHeight)
         }
 
-        /// What shows where play would be while an embed's own controls play it.
-        static let nowPlayingSymbol = "waveform"
-
         private var isRecording: Bool { player.item?.kind == .recording }
 
         @ViewBuilder private var loaded: some View {
@@ -135,7 +138,7 @@ import CrosstuneDesign
                 }
                 recordingBody
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Self.scrubberInset)
             }
             HStack(spacing: 0) {
                 if let playback, PlayerBar.offersShuffleAndRepeat(playback) {
@@ -192,9 +195,10 @@ import CrosstuneDesign
         }
     }
 
-    /// Play and pause between previous and next while a list or tune page plays, each enabled
-    /// as `skips` says. While no transport plays the item, what shows in its place stays between
-    /// the track buttons. Its own view, so a play or pause redraws only this group.
+    /// Play and pause, or Stop and Play for a link in its embed, between previous and next while a
+    /// list or tune page plays, each enabled as `skips` says. While no transport plays the item,
+    /// what shows in its place stays between the track buttons. Its own view, so a play or pause
+    /// redraws only this group.
     private struct DockPlayGroup: View {
         let player: PlayerModel
         let previous: (() -> Void)?
@@ -202,19 +206,18 @@ import CrosstuneDesign
         let skips: QueueSkips
 
         var body: some View {
-            let transport = player.playsInBar ? player.transport : nil
+            let play = PlayerPlayState(player)
             Transport(
-                isPlaying: transport?.isPlaying ?? false, size: .inline, sides: .hidden,
-                onPlayPause: transport.map { transport in { transport.toggle() } }, onPrevious: previous,
-                onNext: next, canGoPrevious: skips.previous, canGoNext: skips.next
+                isPlaying: play.isPlaying, stopsInsteadOfPausing: play.stopsInsteadOfPausing, size: .inline,
+                sides: .hidden, onPlayPause: play.toggle, onPrevious: previous, onNext: next,
+                canGoPrevious: skips.previous, canGoNext: skips.next
             )
             .playPlaceholder { DockPlayPlaceholder(player: player) }
         }
     }
 
     /// What shows where play would be while no transport plays the item: a spinner while a
-    /// recording's audio is fetched, a mark while it is missing, and a mark of what plays while an
-    /// embed's own controls play it, so it never looks like a play button.
+    /// recording's audio is fetched, and a mark while it is missing.
     private struct DockPlayPlaceholder: View {
         let player: PlayerModel
 
@@ -228,8 +231,6 @@ import CrosstuneDesign
                 } else {
                     mark(Image(systemName: "exclamationmark.circle"), font: MacStyle.lead)
                 }
-            } else if PlayerBar.showsGlyph(player) {
-                mark(Image(systemName: PlayerDockBar.nowPlayingSymbol), font: MacStyle.body.weight(.medium))
             }
         }
 

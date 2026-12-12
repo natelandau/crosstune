@@ -3,6 +3,8 @@
 export const CLOSE_PLAYER = 'Close Player'
 export const PLAY = 'Play'
 export const PAUSE = 'Pause'
+/** In place of Pause for a link that plays in an embed, which the player can only unload. */
+export const STOP = 'Stop'
 export const PITCH_UNAVAILABLE = "Pitch shift isn't available here"
 
 /** `Repeat B part`, what selecting a loop does. */

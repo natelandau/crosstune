@@ -29,11 +29,12 @@ export function playedRows(db: CrosstuneDb): PlayedRows {
 
 export interface PlaybackReporter {
   ended: (ended: ReportedPlay) => Promise<void>
-  /** An embed gives no timing and no media session, so a link reports neither. */
+  /** An embed gives no timing and no media session, so a link reports neither. Stop ends it
+   * as `paused`. */
   linkEnded: (link: {
     linkId: string
     origin: PlayOrigin
-    endedBy: 'skipped' | 'closed'
+    endedBy: 'skipped' | 'closed' | 'paused'
   }) => Promise<void>
   playlistStarted: (start: {
     shuffle: boolean

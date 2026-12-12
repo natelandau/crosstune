@@ -5,7 +5,8 @@
 
     /// The iPhone's and compact iPad's full player: where playback comes from, what plays, its
     /// transport, and Open Recording and AirPlay. It plays as recorded, so it holds no practice
-    /// tools. Swiping it down or the chevron leaves the bar, still playing.
+    /// tools. Swiping it down or the chevron leaves the bar, still playing; Close Player stops
+    /// everything and closes it with the bar.
     struct FullPlayer: View {
         let player: PlayerModel
         let stage: EmbedStage
@@ -30,9 +31,8 @@
                             player: player, stage: stage,
                             waveformHeight: PracticeLayout.waveformHeight(
                                 spare: nil, isCompactHeight: verticalSizeClass == .compact))
-                        if let transport = FullPlayerTransport.of(player, playback) {
-                            FullPlayerControls(player: player, playback: playback, transport: transport)
-                        }
+                        FullPlayerControls(
+                            player: player, playback: playback, transport: FullPlayerTransport.of(player, playback))
                         bottomRow
                     }
                     .padding(.horizontal)
@@ -44,6 +44,11 @@
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(FullPlayerText.hidePlayer, systemImage: "chevron.down", action: hidePlayer)
+                    }
+                    // Unloading the item lowers this sheet with the bar, so Close needs no
+                    // dismiss of its own.
+                    ToolbarItem(placement: .topBarTrailing) {
+                        PlayerCloseButton(player: player)
                     }
                 }
             }
@@ -93,10 +98,11 @@
                     ShuffleToggle(playback: playback)
                     Spacer(minLength: 0)
                 }
+                let play = PlayerPlayState(player)
                 Transport(
-                    isPlaying: player.transport?.isPlaying ?? false, size: .feature, sides: sides,
-                    onPlayPause: playPause, onBack: skipBack, onForward: skipForward, onPrevious: previous,
-                    onNext: next,
+                    isPlaying: play.isPlaying, stopsInsteadOfPausing: play.stopsInsteadOfPausing, size: .feature,
+                    sides: sides, onPlayPause: play.toggle, onBack: skipBack, onForward: skipForward,
+                    onPrevious: previous, onNext: next,
                     canGoPrevious: playback?.canGoPrevious ?? false, canGoNext: playback?.canGoNext ?? false)
                 if transport == .list, let playback {
                     Spacer(minLength: 0)
@@ -116,12 +122,6 @@
 
         private var sides: TransportSides {
             transport == .single(skips: true) ? .skip15 : .hidden
-        }
-
-        /// Nil for an embed, whose own player plays and pauses.
-        private var playPause: (() -> Void)? {
-            guard transport != .embedQueue, let player = player.transport else { return nil }
-            return { player.toggle() }
         }
 
         /// Whether the transport moves through a list's or tune page's items.

@@ -18,7 +18,7 @@ import {
   REPEAT_OFF,
   REPEAT_TUNE,
 } from '../player/playerCopy'
-import { CLOSE_PLAYER, PAUSE, PLAY } from '../player/transportCopy'
+import { CLOSE_PLAYER, PAUSE, PLAY, STOP } from '../player/transportCopy'
 import { NOW_PLAYING, OPEN_RECORDING_PAGE, QUEUE_PLACE } from '../player/fullPlayerCopy'
 import { pauseName, playName } from '../recordings/recordingNames'
 import { openTestDb } from '../../test/db'
@@ -40,7 +40,8 @@ import { recordingPage } from '../../test/practice'
 import { TUNE_LIST, SELECT_TUNES } from '../catalog/catalogCopy'
 
 const PHONE = { width: 390, height: 844 }
-const WIDE = { width: 1280, height: 800 }
+// Wide enough for the Now Playing panel beside the full bar.
+const WIDE = { width: 1600, height: 800 }
 const AT = '2026-01-01T00:00:00.000Z'
 
 const TITLES = { t1: 'Old Joe Clark', t2: 'Forked Deer', t3: "Soldier's Joy" } as const
@@ -101,6 +102,7 @@ async function seed(db: CrosstuneDb, media: Record<TuneId, Media>) {
 const ONE_LINK: Record<TuneId, Media> = { t1: 'held', t2: 'link', t3: 'held' }
 const ALL_HELD: Record<TuneId, Media> = { t1: 'held', t2: 'held', t3: 'held' }
 const ONE_EMBED: Record<TuneId, Media> = { t1: 'held', t2: 'embed', t3: 'held' }
+const TWO_EMBEDS: Record<TuneId, Media> = { t1: 'embed', t2: 'embed', t3: 'held' }
 
 async function mount(
   frame: { width: number; height: number },
@@ -292,11 +294,38 @@ it('holds Pause for the list and its tune in place, disabled, while a link plays
   await expect.poll(() => engine.getState().playing).toBe(true)
   endTune()
   await expect.element(row('t2')).toHaveAttribute('data-playing')
-  // As on the player bar: the embed's own controls play and pause the link.
+  // While the link plays, only its embed's own controls pause it.
   const listPage = page.getByRole('main')
   await expect.element(listPage.getByRole('button', { name: SHUFFLE, exact: true })).toBeEnabled()
   await expect.element(listPage.getByRole('button', { name: PAUSE, exact: true })).toBeDisabled()
   await expect.element(row('t2').getByRole('button', { name: pauseName(TITLES.t2) })).toBeDisabled()
+})
+
+it('Stop on a link keeps the list in place, Play loads it again, and Next Tune plays the next link', async () => {
+  await mount(PHONE, TWO_EMBEDS)
+  await startList()
+  const embedFrame = () => document.querySelector('iframe')
+  await expect.poll(embedFrame).not.toBeNull()
+  const listPage = page.getByRole('main')
+  const stop = () => player().getByRole('button', { name: STOP, exact: true }).click()
+  const playsAgain = () => expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await stop()
+  await expect.poll(embedFrame).toBeNull()
+  await expect.element(row('t1')).toHaveAttribute('data-playing')
+  // The list's Play and the tune's own play each load the stopped link again, like the bar's.
+  await listPage.getByRole('button', { name: PLAY, exact: true }).click()
+  await playsAgain()
+  await stop()
+  await expect.poll(embedFrame).toBeNull()
+  await row('t1')
+    .getByRole('button', { name: playName(TITLES.t1) })
+    .click()
+  await playsAgain()
+
+  await player().getByRole('button', { name: NEXT_TUNE }).click()
+  await expect.element(row('t2')).toHaveAttribute('data-playing')
+  await expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
 })
 
 it.each([

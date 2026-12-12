@@ -5,13 +5,8 @@
 
     @testable import CrosstuneUI
 
-    /// The Mac's practice view, recordings, record sheet, media sheets, and dock.
+    /// The Mac's practice view, recordings, record sheet, and media sheets.
     struct MacPracticeSurfaceTests {
-        private static func macSource(_ path: String) throws -> String {
-            SourceScan.macCompiled(
-                SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: path))))
-        }
-
         // MARK: Practice
 
         /// A ruler label that would run past either end of the waveform is left off; its tick stays.
@@ -79,15 +74,6 @@
             #expect(MacPickGlyph.shows(.addOnHighlight, highlighted: false) == false)
             #expect(MacPickGlyph.shows(.addOnHighlight, highlighted: true))
             #expect(MacPickGlyph.shows(.add, highlighted: false))
-        }
-
-        // MARK: Recordings and dock
-
-        /// With an embed playing, a now-playing glyph shows where play would be.
-        @Test func dockShowsNowPlayingWherePlayWouldBe() throws {
-            let text = try Self.macSource("Mac/PlayerDock.swift")
-            #expect(text.contains("DockGlyph") == false)
-            #expect(text.contains("Image(systemName: PlayerDockBar.nowPlayingSymbol)"))
         }
     }
 #endif

@@ -12,17 +12,33 @@ import CrosstuneDesign
     /// column.
     struct SplitShell: View {
         static let sidebarIdealWidth: CGFloat = 240
-        nonisolated static let sidebarMinWidth: CGFloat = 200
+        static let sidebarMinWidth: CGFloat = 200
         static let contentIdealWidth: CGFloat = 340
-        nonisolated static let contentMinWidth: CGFloat = 300
+        static let contentMinWidth: CGFloat = 300
 
-        /// Whether a window `windowWidth` wide holds the Now Playing panel at its least width
-        /// beside a detail page of its least width and the other columns that show at theirs.
-        /// Read from the window's width, which the panel showing or not leaves the same, so a
-        /// close the person makes there is never taken for the system folding the panel.
-        nonisolated static func panelHasRoom(windowWidth: CGFloat, sidebarHidden: Bool, twoColumn: Bool) -> Bool {
-            let columns = (sidebarHidden ? 0 : sidebarMinWidth) + (twoColumn ? 0 : contentMinWidth)
-            return windowWidth - columns >= MacStyle.nowPlayingPanelMinWidth + PageStyle.nowPlayingDetailMinWidth
+        /// The least width the detail column keeps beside the Now Playing panel: the dock's for
+        /// `dock`, what is loaded, and never less than the page's own, `pageMinWidth`, which the
+        /// column cannot shrink past.
+        static func leastDetailWidth(dock: PlayerDockBar.Controls, pageMinWidth: CGFloat) -> CGFloat {
+            max(PlayerDockBar.leastWidth(dock), pageMinWidth)
+        }
+
+        /// Whether the Now Playing panel fits in `room`, the detail column's width with the panel's
+        /// added back: only where the panel at its narrowest leaves the detail column
+        /// ``leastDetailWidth(dock:pageMinWidth:)``. Elsewhere the panel stays hidden and the dock
+        /// drops its button. Wider than that, ``panelMaxWidth(room:dock:pageMinWidth:)`` keeps the
+        /// panel within the room, so a narrowing window shrinks it before it hides. The same with
+        /// the panel shown or not, so showing it never hides it again.
+        static func panelFits(room: CGFloat, dock: PlayerDockBar.Controls, pageMinWidth: CGFloat) -> Bool {
+            room - MacStyle.nowPlayingPanelMinWidth >= leastDetailWidth(dock: dock, pageMinWidth: pageMinWidth)
+        }
+
+        /// The widest the person can drag the panel in `room`: where the detail column still keeps
+        /// its least width, within the panel's own range, so a drag stops before the panel would
+        /// no longer fit.
+        static func panelMaxWidth(room: CGFloat, dock: PlayerDockBar.Controls, pageMinWidth: CGFloat) -> CGFloat {
+            let fitting = room - leastDetailWidth(dock: dock, pageMinWidth: pageMinWidth)
+            return max(MacStyle.nowPlayingPanelMinWidth, min(MacStyle.nowPlayingPanelMaxWidth, fitting))
         }
 
         let store: CrosstuneStore
@@ -50,7 +66,7 @@ import CrosstuneDesign
         @State private var detailTune: ShellValue<String?>
         @State private var detailRecording: ShellValue<String?>
         @State private var openedRow: ShellValue<SidebarItem>
-        @State private var panelRoom = MacPanelRoom()
+        @State private var columnWidths = MacColumnWidths()
 
         init(
             store: CrosstuneStore, player: PlayerModel, stage: EmbedStage, place: ShellPlace,
@@ -99,14 +115,10 @@ import CrosstuneDesign
 
         var body: some View {
             split
+                .onGeometryChange(for: CGFloat.self, of: \.size.width) { columnWidths.window = $0 }
                 // The sidebar always offers Play for lists, and the Lists screen beside it shares
                 // its read.
                 .sharesListPlayability()
-                .onGeometryChange(for: MacPanelRoom.Fits.self) {
-                    MacPanelRoom.Fits(windowWidth: $0.size.width)
-                } action: {
-                    panelRoom.fits = $0
-                }
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                 // The dock shows a link's player in full, so a play here must not leave a full player
                 // waiting to open.
@@ -147,6 +159,7 @@ import CrosstuneDesign
                 } content: {
                     withShellToolbar(content)
                         .columnBackground()
+                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { columnWidths.content = $0 }
                         .navigationSplitViewColumnWidth(min: Self.contentMinWidth, ideal: Self.contentIdealWidth)
                         .environment(\.detailTune, detailTune)
                         .environment(\.detailRecording, detailRecording)
@@ -164,8 +177,15 @@ import CrosstuneDesign
 
         private func inspector(twoColumn: Bool) -> NowPlayingInspector {
             NowPlayingInspector(
-                player: player, stage: stage, panelRoom: panelRoom, sidebarHidden: sidebarHidden,
-                twoColumn: twoColumn)
+                player: player, stage: stage, columnWidths: columnWidths, sidebarHidden: sidebarHidden,
+                twoColumn: twoColumn, pageMinWidth: pageMinWidth(twoColumn: twoColumn))
+        }
+
+        /// The least width the detail column's page takes: a recording page's, which holds the
+        /// practice view's fixed controls, or any other page's beside the Now Playing panel.
+        private func pageMinWidth(twoColumn: Bool) -> CGFloat {
+            if !twoColumn, case .recording = place.detailPath.detail { return RecordingScreen.minimumWidth }
+            return PageStyle.nowPlayingDetailMinWidth
         }
 
         private var sidebar: some View {
@@ -173,6 +193,7 @@ import CrosstuneDesign
                 selection: sidebarSelection, lists: loadedLists, counts: counts?.value ?? nil,
                 canRecord: recordShows, onRecord: onRecord.callAsFunction, newList: newList
             )
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { columnWidths.sidebar = $0 }
             .navigationSplitViewColumnWidth(min: Self.sidebarMinWidth, ideal: Self.sidebarIdealWidth)
         }
 
@@ -270,13 +291,17 @@ import CrosstuneDesign
 
     /// The Now Playing panel as the window's trailing column, open or closed as this device keeps
     /// it, and the panel the dock opens and closes. On the detail column, so the panel sits
-    /// beside the dock rather than under it, and replaces nothing in the sidebar.
+    /// beside the dock rather than under it, and replaces nothing in the sidebar. It shows only
+    /// where it fits beside the dock; elsewhere it stays hidden, the dock drops its button, and the
+    /// person's choice stays for a wider window.
     private struct NowPlayingInspector: ViewModifier {
         let player: PlayerModel
         let stage: EmbedStage
-        let panelRoom: MacPanelRoom
+        let columnWidths: MacColumnWidths
         let sidebarHidden: Bool
         let twoColumn: Bool
+        /// The least width of the page in the detail column.
+        let pageMinWidth: CGFloat
 
         @AppStorage(NowPlayingPanel.storageKey) private var isOpen = false
         /// Whether the system folded the open panel away for a narrow window.
@@ -284,13 +309,13 @@ import CrosstuneDesign
         @Environment(PlaybackQueue.self) private var playback: PlaybackQueue?
         @Environment(\.playerWindow) private var window
 
-        private var hasRoom: Bool {
-            panelRoom.fits.hasRoom(sidebarHidden: sidebarHidden, twoColumn: twoColumn)
-        }
-
         func body(content: Content) -> some View {
             let isOpen = $isOpen
             let collapsed = $collapsed
+            let layout = MacColumnWidths.Layout(
+                sidebarHidden: sidebarHidden, twoColumn: twoColumn,
+                dock: PlayerDockBar.Controls(player, playback), pageMinWidth: pageMinWidth)
+            let hasRoom = columnWidths.panelFits
             let shows = NowPlayingPanel.isShown(isOpen: self.isOpen, player, playback, in: window)
             content
                 .inspector(
@@ -302,58 +327,72 @@ import CrosstuneDesign
                         // the embed then plays on here. The only offscreen host while the panel
                         // shows, since the dock draws nothing above itself then.
                         .modifier(OffscreenEmbed(player: player, stage: stage))
-                        .inspectorColumnWidth(
-                            min: MacStyle.nowPlayingPanelMinWidth, ideal: MacStyle.nowPlayingPanelWidth,
-                            max: MacStyle.nowPlayingPanelMaxWidth)
+                        .modifier(NowPlayingPanelColumnWidth(columnWidths: columnWidths))
                 }
+                .onChange(of: layout, initial: true) { columnWidths.layout = layout }
                 .onChange(of: hasRoom) { if hasRoom { self.collapsed = false } }
                 // The dock's button and the embed above the dock follow what shows, so a folded
-                // panel reads as closed there.
+                // panel reads as closed there. Where the panel does not fit, the dock has no button.
                 .environment(
                     \.nowPlayingPanel,
-                    NowPlayingPanelToggle(
-                        isOpen: self.isOpen && !self.collapsed, player: player, showsOnOpen: hasRoom
-                    ) { open in
-                        collapsed.wrappedValue = false
-                        isOpen.wrappedValue = open
-                    })
+                    hasRoom
+                        ? NowPlayingPanelToggle(isOpen: self.isOpen && !self.collapsed, player: player) { open in
+                            collapsed.wrappedValue = false
+                            isOpen.wrappedValue = open
+                        } : nil)
         }
     }
 
-    /// Whether the Now Playing panel fits the window, which every column's panel reads. A
-    /// reference, so a change redraws only what reads it.
+    /// The Now Playing panel's width range in the inspector column. Apart from the inspector, so
+    /// a resize that moves the widest redraws only this, never the panel.
+    private struct NowPlayingPanelColumnWidth: ViewModifier {
+        let columnWidths: MacColumnWidths
+
+        func body(content: Content) -> some View {
+            content.inspectorColumnWidth(
+                min: MacStyle.nowPlayingPanelMinWidth, ideal: MacStyle.nowPlayingPanelWidth,
+                // A drag stops where the panel still fits, and the system restores it no wider.
+                max: columnWidths.panelMaxWidth)
+        }
+    }
+
+    /// The window's width and the sidebar's and content column's, which give the room the detail
+    /// column has for the Now Playing panel. None of them changes as the panel shows or hides,
+    /// so the room is the same either way. A reference that publishes only whether the panel fits
+    /// and its widest, so a resize redraws only what reads those as they change.
     @MainActor @Observable
-    final class MacPanelRoom {
-        /// Whether the panel fits a window of one width, for each set of columns the window can
-        /// show. Measured in place of the width, so a resize redraws nothing until a fit changes.
-        nonisolated struct Fits: Equatable {
-            private struct Columns: Hashable {
-                let sidebarHidden: Bool
-                let twoColumn: Bool
-            }
-
-            private let fitting: Set<Columns>
-
-            init(windowWidth: CGFloat) {
-                var fitting = Set<Columns>()
-                for sidebarHidden in [false, true] {
-                    for twoColumn in [false, true]
-                    where SplitShell.panelHasRoom(
-                        windowWidth: windowWidth, sidebarHidden: sidebarHidden, twoColumn: twoColumn)
-                    {
-                        fitting.insert(Columns(sidebarHidden: sidebarHidden, twoColumn: twoColumn))
-                    }
-                }
-                self.fitting = fitting
-            }
-
-            /// Whether the panel fits beside the columns that show.
-            func hasRoom(sidebarHidden: Bool, twoColumn: Bool) -> Bool {
-                fitting.contains(Columns(sidebarHidden: sidebarHidden, twoColumn: twoColumn))
-            }
+    final class MacColumnWidths {
+        /// The columns that show and what the detail column keeps beside the panel.
+        struct Layout: Equatable {
+            let sidebarHidden: Bool
+            let twoColumn: Bool
+            let dock: PlayerDockBar.Controls
+            /// The least width of the page in the detail column.
+            let pageMinWidth: CGFloat
         }
 
-        var fits = Fits(windowWidth: .infinity)
+        @ObservationIgnored var layout: Layout? { didSet { update() } }
+        @ObservationIgnored var window: CGFloat = .infinity { didSet { update() } }
+        @ObservationIgnored var sidebar: CGFloat = 0 { didSet { update() } }
+        @ObservationIgnored var content: CGFloat = 0 { didSet { update() } }
+
+        /// Whether the panel fits beside the dock; see ``SplitShell/panelFits(room:dock:pageMinWidth:)``.
+        private(set) var panelFits = true
+        /// The widest the person can drag the panel; see
+        /// ``SplitShell/panelMaxWidth(room:dock:pageMinWidth:)``.
+        private(set) var panelMaxWidth = MacStyle.nowPlayingPanelMaxWidth
+
+        /// Publishes a new fit or widest only when it differs, since every resize sets the widths.
+        private func update() {
+            guard let layout else { return }
+            // The detail column's width with the panel's added back: the window less the columns
+            // that show.
+            let room = window - (layout.sidebarHidden ? 0 : sidebar) - (layout.twoColumn ? 0 : content)
+            let fits = SplitShell.panelFits(room: room, dock: layout.dock, pageMinWidth: layout.pageMinWidth)
+            if fits != panelFits { panelFits = fits }
+            let maxWidth = SplitShell.panelMaxWidth(room: room, dock: layout.dock, pageMinWidth: layout.pageMinWidth)
+            if maxWidth != panelMaxWidth { panelMaxWidth = maxWidth }
+        }
     }
 
     extension View {

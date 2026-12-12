@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { PlayerItem } from '../../domain/playerItem'
 import type { PlaybackLoop } from './playbackEngine'
 import type { PlayOrigin, PlayTransition } from './playLog'
+import { PLAY, STOP } from './transportCopy'
 
 export interface PlayOptions {
   /** The surface that asked, for the play log; omitted, it is the dock. */
@@ -43,6 +44,15 @@ export interface Player {
   /** Unload the player. */
   close: () => void
   /**
+   * The loaded link's embed is unloaded, so its sound stops, while the link stays loaded. A
+   * new load always plays.
+   */
+  linkStopped: boolean
+  /** Unload the loaded link's embed, the only way to silence a service's own player. */
+  stopLink: () => void
+  /** Load the stopped link's embed again, playing from its start as the service decides. */
+  restartLink: () => void
+  /**
    * Focus the control that last called `play`, or the page's main region when that control
    * has left the page.
    */
@@ -51,6 +61,14 @@ export interface Player {
 
 export function isPlaying(player: Pick<Player, 'item'>, item: PlayerItem): boolean {
   return player.item?.kind === item.kind && player.item.id === item.id
+}
+
+/** Whether `item` is loaded and sounds: loaded, and not a link whose embed is stopped. */
+export function isSounding(
+  player: Pick<Player, 'item' | 'linkStopped'>,
+  item: PlayerItem,
+): boolean {
+  return isPlaying(player, item) && !(item.kind === 'link' && player.linkStopped)
 }
 
 /** Whether the player plays recording `recordingId` from its own page, with its saved settings:
@@ -76,4 +94,30 @@ export function usePlayer(): Player {
   const player = useContext(PlayerContext)
   if (!player) throw new Error('usePlayer must be used inside PlayerProvider')
   return player
+}
+
+/**
+ * Stop and Play for the loaded link. A service's embed pauses only from inside its own player,
+ * so the player's one control unloads the embed and loads it again.
+ */
+export interface LinkPlayState {
+  /** A link is the loaded item. */
+  loaded: boolean
+  /** The link's embed is loaded, so it sounds. */
+  playing: boolean
+  /** Stop while the link plays, Play while it is stopped. */
+  label: string
+  /** Stops a playing link, or plays a stopped one. */
+  toggle: () => void
+}
+
+/** Read what a play control for the loaded link shows and does, so every such control agrees. */
+export function useLinkPlayState(): LinkPlayState {
+  const { item, linkStopped, stopLink, restartLink } = usePlayer()
+  return {
+    loaded: item?.kind === 'link',
+    playing: !linkStopped,
+    label: linkStopped ? PLAY : STOP,
+    toggle: linkStopped ? restartLink : stopLink,
+  }
 }

@@ -145,12 +145,13 @@ public enum ListRowPlay {
     }
 
     /// Plays a row's `item` of list `listID` by itself, in place of any playlist and whatever
-    /// else `player` holds, or closes it when it is the item `loaded`.
+    /// else `player` holds. The item `loaded` closes instead, or plays again in place while it
+    /// is a link stopped in its embed.
     @MainActor static func playAlone(
         _ item: PlayerItem, loaded: Bool, listID: String, player: PlayerModel?, playbackQueue: PlaybackQueue?
     ) {
         if loaded {
-            player?.close()
+            player?.closeOrPlayStoppedEmbed()
             return
         }
         if playbackQueue?.isActive == true {
@@ -165,7 +166,7 @@ public enum ListRowPlay {
         playingListID == listID && currentTuneID == tuneID
     }
 
-    /// Whether the action's item is the one the player holds, which the button shows as stop.
+    /// Whether `holds` names the action's item, which the button shows as stop.
     static func isLoaded(_ action: Action, holds: (PlayerItem.Kind, String) -> Bool) -> Bool {
         guard case .play(let item) = action else { return false }
         return holds(item.kind, item.id)
@@ -190,7 +191,8 @@ public enum ListRowPlay {
 
 /// A list row's play button: play, stop for the loaded item, or the link out; a progress ring while
 /// the chosen recording downloads; or an empty slot of the same width for a choice that cannot
-/// act or a tune with nothing to play, whose row says so in its second line.
+/// act or a tune with nothing to play, whose row says so in its second line. A link stopped in
+/// its embed shows play, which plays it again.
 struct ListRowPlayButton: View {
     let entry: ListEntry
     let action: ListRowPlay.Action?
@@ -233,7 +235,7 @@ struct ListRowPlayButton: View {
     private var readySymbol: String? {
         guard let action, case .play = action else { return nil }
         return ListRowPlay.symbol(
-            for: action, loaded: ListRowPlay.isLoaded(action) { player?.holds($0, id: $1) ?? false })
+            for: action, loaded: ListRowPlay.isLoaded(action) { player?.sounds($0, id: $1) ?? false })
     }
 
     @ViewBuilder private var rowButton: some View {
@@ -243,14 +245,14 @@ struct ListRowPlayButton: View {
         case .downloading?:
             RowActionSlot.empty(holdingGlyphHeight: true)
         case let action?:
-            let loaded = ListRowPlay.isLoaded(action) { player?.holds($0, id: $1) ?? false }
+            let loaded = ListRowPlay.isLoaded(action) { player?.sounds($0, id: $1) ?? false }
             if let symbol = ListRowPlay.symbol(for: action, loaded: loaded) {
                 let listPlaying = playbackQueue?.listID == listID
                 let blocked = ListRowPlay.isBlocked(action, capturing: recorders?.isCapturing ?? false)
                 let label = ListRowText.label(for: action, tuneTitle: entry.tune.title, loaded: loaded) ?? ""
                 RowActionSlot {
                     RowSlotButton {
-                        tapped(action, loaded: loaded, listPlaying: listPlaying)
+                        tapped(action, listPlaying: listPlaying)
                     } label: {
                         RowGlyphImage(systemName: symbol)
                             // The explicit style overrides a disabled button's dimming, so it dims itself.
@@ -266,7 +268,7 @@ struct ListRowPlayButton: View {
         }
     }
 
-    private func tapped(_ action: ListRowPlay.Action, loaded: Bool, listPlaying: Bool) {
+    private func tapped(_ action: ListRowPlay.Action, listPlaying: Bool) {
         switch action {
         case .play(let item):
             switch ListRowPlay.tap(listPlaying: listPlaying) {
@@ -276,7 +278,7 @@ struct ListRowPlayButton: View {
                     playAlone(item, loaded: false)
                 }
             case .single:
-                playAlone(item, loaded: loaded)
+                playAlone(item, loaded: player?.holds(item.kind, id: item.id) ?? false)
             }
         case .open(let url, _):
             if let link = entry.links.first(where: { LinkText.outboundURL($0.url) == url }) {

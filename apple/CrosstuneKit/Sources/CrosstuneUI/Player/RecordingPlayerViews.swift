@@ -25,10 +25,32 @@ public enum RecordingPlayerText {
     }
 }
 
-/// Play or pause for the loaded recording or the Apple Music link MusicKit plays, or what shows
-/// instead while a recording's audio is fetched or missing. With `onPrevious` and `onNext`,
-/// previous and next track sit either side of it.
-struct RecordingPlayButton: View {
+/// What the player's play button shows and does: Stop and Play for a link in its embed, otherwise
+/// play and pause for what ``PlayerModel/transport`` plays, with no action while nothing can play.
+@MainActor
+struct PlayerPlayState {
+    let isPlaying: Bool
+    let stopsInsteadOfPausing: Bool
+    let toggle: (() -> Void)?
+
+    init(_ player: PlayerModel) {
+        if player.playsInEmbed {
+            isPlaying = !player.isEmbedStopped
+            stopsInsteadOfPausing = true
+            toggle = { player.toggleEmbed() }
+        } else {
+            let transport = player.transport
+            isPlaying = transport?.isPlaying ?? false
+            stopsInsteadOfPausing = false
+            toggle = transport.map { transport in { transport.toggle() } }
+        }
+    }
+}
+
+/// Play and pause for the loaded recording or the Apple Music link MusicKit plays, Stop and Play
+/// for a link in its embed, or what shows instead while a recording's audio is fetched or
+/// missing. With `onPrevious` and `onNext`, previous and next track sit either side of it.
+struct PlayerPlayButton: View {
     let player: PlayerModel
     var onPrevious: (() -> Void)?
     var onNext: (() -> Void)?
@@ -38,11 +60,11 @@ struct RecordingPlayButton: View {
     @Environment(AccountSession.self) private var session: AccountSession?
 
     var body: some View {
-        let transport = player.transport
+        let play = PlayerPlayState(player)
         Transport(
-            isPlaying: transport?.isPlaying ?? false, size: .inline, sides: .hidden,
-            onPlayPause: transport.map { transport in { transport.toggle() } }, onPrevious: onPrevious,
-            onNext: onNext, canGoPrevious: canGoPrevious, canGoNext: canGoNext
+            isPlaying: play.isPlaying, stopsInsteadOfPausing: play.stopsInsteadOfPausing, size: .inline,
+            sides: .hidden, onPlayPause: play.toggle, onPrevious: onPrevious, onNext: onNext,
+            canGoPrevious: canGoPrevious, canGoNext: canGoNext
         )
         .playPlaceholder { placeholder }
     }

@@ -10,19 +10,16 @@ struct NowPlayingPanelToggle: Equatable {
     let isOpen: Bool
     /// The player the panel shows, which reports the panel opening.
     let player: PlayerModel
-    /// Whether opening the panel shows it now. False while the Mac window has no room, where the
-    /// system keeps it folded until the window grows.
-    var showsOnOpen = true
     let setOpen: @MainActor (Bool) -> Void
 
     /// Opens the panel when it is closed, and closes it when it is open.
     @MainActor func toggle() {
         setOpen(!isOpen)
-        if !isOpen && showsOnOpen { player.reportOpened(.panel) }
+        if !isOpen { player.reportOpened(.panel) }
     }
 
     static func == (lhs: NowPlayingPanelToggle, rhs: NowPlayingPanelToggle) -> Bool {
-        lhs.isOpen == rhs.isOpen && lhs.showsOnOpen == rhs.showsOnOpen && lhs.player === rhs.player
+        lhs.isOpen == rhs.isOpen && lhs.player === rhs.player
     }
 }
 
@@ -32,12 +29,14 @@ extension EnvironmentValues {
     @Entry var nowPlayingPanel: NowPlayingPanelToggle?
 }
 
-/// Words the Now Playing panel's controls say to VoiceOver.
+/// Words the Now Playing panel's controls show and say to VoiceOver.
 enum NowPlayingPanelText {
     /// The panel's name, and the bar's panel button's: approved copy, shown as the button's tooltip.
     static let name = UpNextText.nowPlaying
     /// The panel button's glyph: a column at the window's trailing side.
     static let symbol = "sidebar.right"
+    /// The panel's own control that hides it and leaves playback as it is.
+    static let hide = "Hide Now Playing"
 
     /// What VoiceOver reads after the panel button's name.
     static func value(isOpen: Bool) -> String {
@@ -48,7 +47,7 @@ enum NowPlayingPanelText {
 /// A column beside the page on a regular-width iPad and the Mac, as music players have: the
 /// playing item's title, what plays, Open Recording and the iPad's AirPlay, where the list or tune
 /// is, and Up Next. It stays open across screens, the playing recording's own page included, until
-/// the person closes it, and plays as recorded, so it holds no practice tools. Its stage scrolls
+/// the person hides it, and plays as recorded, so it holds no practice tools. Its stage scrolls
 /// in a lazy list that can let go of its row, so the shell around it holds the one offscreen host
 /// the embed plays on while the row is gone: `PlayerPresentations` on iPad, the inspector on the
 /// Mac.
@@ -67,16 +66,17 @@ struct NowPlayingPanel: View {
         return player.isLoaded || playback?.isActive == true
     }
 
-    /// Whether a column the system presents shows the panel: while it `shows` and the system has
-    /// not folded it away, as `collapsed` says. Closing it while the window `hasRoom`, as the
-    /// person does by dragging it shut or with Hide Inspector, closes it for good through
-    /// `isOpen`. Closing it with no room is the system folding it for a narrow window: the
-    /// person's choice stays, and the column comes back once the window has room again.
+    /// Whether a column the system presents shows the panel: while it `shows`, the window
+    /// `hasRoom`, and the system has not folded it away, as `collapsed` says. Closing it while the
+    /// window has room, as the person does by dragging it shut or with Hide Inspector, closes it
+    /// for good through `isOpen`. Closing it with no room is the system folding it for a narrow
+    /// window: the person's choice stays, and the column comes back once the window has room
+    /// again.
     @MainActor static func presentation(
         shows: Bool, isOpen: Binding<Bool>, collapsed: Binding<Bool>, hasRoom: Bool
     ) -> Binding<Bool> {
         Binding {
-            shows && !collapsed.wrappedValue
+            shows && hasRoom && !collapsed.wrappedValue
         } set: { presented in
             if presented {
                 collapsed.wrappedValue = false
@@ -127,7 +127,9 @@ struct NowPlayingPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .columnCloseBar(action: onClose)
+        .columnCloseBar(NowPlayingPanelText.hide, systemImage: NowPlayingPanelText.symbol, action: onClose) {
+            PlayerCloseButton(player: player)
+        }
         .pageBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(NowPlayingPanelText.name)

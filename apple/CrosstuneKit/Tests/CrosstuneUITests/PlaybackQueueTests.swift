@@ -381,11 +381,21 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         #expect(fixture.music.loaded == [try songKind("b")])
     }
 
-    @Test func closeEndsThePlaylistAndDisablesCommands() async throws {
+    /// Close Player, from the bar, the full player, or the Now Playing panel, ends the list and
+    /// takes down whatever showed it.
+    @Test func closeEndsThePlaylistAndClosesThePlayer() async throws {
         let fixture = fixture()
+        let window = UUID()
         start(fixture)
         try await playing(fixture, "ra")
-        fixture.player.close()
+        fixture.player.showPlayer(in: window, recordingPage: nil)
+        #expect(fixture.player.showsExpanded(in: window))
+        #expect(NowPlayingPanel.isShown(isOpen: true, fixture.player, fixture.playback, in: window))
+
+        PlayerBar.closePlayer(fixture.player, fixture.playback)
+        #expect(fixture.player.showsExpanded(in: window) == false)
+        #expect(NowPlayingPanel.isShown(isOpen: true, fixture.player, fixture.playback, in: window) == false)
+        #expect(PlayerBar.isShown(fixture.player, fixture.playback, in: window) == false)
         #expect(fixture.playback.isActive == false)
         #expect(fixture.playback.listID == nil)
         #expect(fixture.playback.currentKey == nil)
@@ -831,6 +841,38 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
         try await eventually { !fixture.playback.isActive }
         #expect(fixture.player.item?.id == "r2")
         #expect(fixture.audio.isPlaying == false)
+    }
+
+    /// Stop on a link in its embed keeps the queue's place, and next loads the next link playing.
+    @Test func stopKeepsTheQueuesPlaceAndNextLoadsTheNextLinkPlaying() async throws {
+        let fixture = fixture([
+            TuneSourceKey.link(id: "v").key: try video("v"), TuneSourceKey.link(id: "w").key: try video("w"),
+        ])
+        startTune(fixture, ["link:v", "link:w"])
+        try await eventually { fixture.player.item?.id == "v" && fixture.player.embed != nil }
+        fixture.player.toggleEmbed()
+        #expect(fixture.playback.isActive)
+        #expect(fixture.playback.currentKey == "link:v")
+        fixture.playback.next()
+        try await eventually { fixture.player.item?.id == "w" }
+        #expect(fixture.player.embed != nil)
+    }
+
+    /// A row's Play on the loaded link stopped in its embed plays it again in place, as the bar's
+    /// Play does, so the queue keeps its place.
+    @Test func aRowsPlayOnTheStoppedLinkPlaysItAgainInPlace() async throws {
+        let fixture = fixture([
+            TuneSourceKey.link(id: "v").key: try video("v"), TuneSourceKey.link(id: "w").key: try video("w"),
+        ])
+        startTune(fixture, ["link:v", "link:w"])
+        try await eventually { fixture.player.item?.id == "v" && fixture.player.embed != nil }
+        let item = try #require(fixture.player.item)
+        fixture.player.toggleEmbed()
+        ListRowPlay.playAlone(
+            item, loaded: true, listID: "list1", player: fixture.player, playbackQueue: fixture.playback)
+        #expect(fixture.player.embed != nil)
+        #expect(fixture.playback.isActive)
+        #expect(fixture.playback.currentKey == "link:v")
     }
 
     @Test func aTuneQueueOnItsLastSourceCannotGoNext() async throws {
@@ -1523,9 +1565,8 @@ private func songKind(_ tune: String, sourceLocation: SourceLocation = #_sourceL
 
         fixture.player.showPlayer(in: nil, recordingPage: nil)
         panel.toggle()
-        // Closing the panel is no open, nor is opening one the Mac window has no room for.
+        // Closing the panel is no open.
         NowPlayingPanelToggle(isOpen: isOpen, player: fixture.player) { isOpen = $0 }.toggle()
-        NowPlayingPanelToggle(isOpen: false, player: fixture.player, showsOnOpen: false) { _ in }.toggle()
         // With nothing loaded, there is nothing to report the open of.
         PlayerBar.closePlayer(fixture.player, playback)
         NowPlayingPanelToggle(isOpen: false, player: fixture.player) { _ in }.toggle()

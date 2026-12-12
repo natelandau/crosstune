@@ -945,6 +945,18 @@ struct ListPlayOfferTests {
         #expect(self.offer(playing: native).isPlayDisabled == false)
     }
 
+    /// A link stopped in its embed has nothing playing, so the list's control and the tune's row
+    /// control offer Play, which plays the link again.
+    @Test func offersPlayWhileALinkIsStoppedInItsEmbed() {
+        let stopped = ListPlayAvailability.Playing(
+            isPlaying: false, isSettled: true, playsInBar: false, isEmbedStopped: true)
+        #expect(stopped.isHeld == false)
+        #expect(stopped.showsPause == false)
+        let offer = offer(playing: stopped)
+        #expect(offer.playLabel == ListPlayText.play)
+        #expect(offer.isPlayDisabled == false)
+    }
+
     @Test func holdsBothWhileARecordingIsUnderWay() {
         let recording = offer(canStart: false, playing: .init(isPlaying: true, isSettled: true))
         #expect(recording.isPlayDisabled)

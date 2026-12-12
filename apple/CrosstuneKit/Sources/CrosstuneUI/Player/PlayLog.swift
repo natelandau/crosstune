@@ -239,6 +239,9 @@ final class PlayLog {
         /// Cleared once the play turns out to be a link the app cannot time, which is then
         /// written at once.
         var timed = true
+        /// Whether the play was written as it started, as a link the app cannot time is. A start
+        /// written once is not written again.
+        var startWritten = false
         var span = AudibleSpan()
         var listenedMs: Int64 = 0
         var systemControlled = false
@@ -309,8 +312,9 @@ final class PlayLog {
     /// The open play is a link the app cannot time, which has started: it is written now, once,
     /// and nothing it does later is written. A play already timed while it played stays timed.
     func startedUntimed() {
-        guard let started = open, started.timed, started.span.startedAt == nil else { return }
+        guard let started = open, !started.startWritten, started.span.startedAt == nil else { return }
         open?.timed = false
+        open?.startWritten = true
         let play = EndedPlay(
             kind: started.subject.kind, timed: false, listenedMs: 0, lengthMs: nil, end: .start,
             restartsPrevious: started.restartsPrevious, openedExternally: false, service: started.service)
@@ -379,7 +383,16 @@ final class PlayLog {
         end(endedBy)
         open = Open(
             subject: flushed.subject, origin: flushed.origin, attribution: flushed.attribution,
-            lengthMs: flushed.lengthMs, service: flushed.service, restartsPrevious: false, timed: flushed.timed)
+            lengthMs: flushed.lengthMs, service: flushed.service, restartsPrevious: false, timed: flushed.timed,
+            startWritten: flushed.startWritten)
+    }
+
+    /// Ends the open play as `endedBy` says and opens a fresh one, as ``flush(_:)`` does, for an
+    /// item whose next start is a play of its own: a link the app cannot time is written again
+    /// as it starts.
+    func flushForNewStart(_ endedBy: PlaybackEnd) {
+        flush(endedBy)
+        open?.startWritten = false
     }
 
     /// The queue's previous restarted the open play's item from its start: the play ends as
@@ -394,7 +407,7 @@ final class PlayLog {
         open = Open(
             subject: restarted.subject, origin: restarted.origin, attribution: attribution,
             lengthMs: restarted.lengthMs, service: restarted.service, restartsPrevious: true,
-            timed: restarted.timed)
+            timed: restarted.timed, startWritten: restarted.startWritten)
         if wasTiming { playing(true) }
     }
 

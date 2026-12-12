@@ -410,6 +410,24 @@ struct PlayLogTests {
         #expect(!play.openedExternally)
     }
 
+    /// Stop ends an embed's play as a pause does, and Play, or a play of the link from a row,
+    /// starts a new one.
+    @Test func eachStartAfterStoppingAnEmbedIsANewPlay() async throws {
+        let fixture = ActivityFixture()
+        let video = try #require(
+            PlayerItem.link(link(url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", provider: "youtube")))
+        fixture.player.play(video, origin: .row)
+        fixture.player.toggleEmbed()
+        #expect(fixture.recorded.plays.count == 1)
+        fixture.player.toggleEmbed()
+        #expect(fixture.recorded.plays.count == 2)
+        fixture.player.toggleEmbed()
+        fixture.player.play(video, origin: .row)
+        fixture.player.close()
+        #expect(fixture.recorded.plays.count == 3)
+        #expect(fixture.recorded.plays.allSatisfy { $0.timed == false && $0.context == "row" })
+    }
+
     @Test func anAppleMusicSongPlayedThroughMusicKitIsTimed() async throws {
         let fixture = ActivityFixture()
         fixture.music.duration = 200

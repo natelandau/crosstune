@@ -8,8 +8,8 @@ import Foundation
 ///
 /// A style set in another file counts only where it reaches the button's own closure:
 /// - The library containers that style what they hold: everything in a grouped form, a page
-///   section's accessory (never its content), a sheet action bar's primary and secondary, and a
-///   pane bar's controls.
+///   section's accessory (never its content), a sheet action bar's primary and secondary, a
+///   pane bar's controls, and a column close bar's controls.
 /// - A modifier in the button's chain, or a container's, whose every declaration of that name
 ///   applies `buttonStyle` to what it modifies.
 /// - A call the closure is passed to whose every declaration of that name puts that closure
@@ -67,6 +67,9 @@ struct ButtonStyleScan {
         let label: String?
         /// The label of the closure after this one, as `content` after a page section's accessory.
         let nextLabel: String?
+        /// Whether this is a call's argument list rather than a closure. It holds every argument
+        /// closure, whatever its label, so it never decides a style on its own.
+        var isArgumentList = false
     }
 
     /// How deep the scan follows uses and declarations before it gives up on a button.
@@ -196,9 +199,13 @@ struct ButtonStyleScan {
         }
         for index in Self.enclosingOpeners(of: start, in: file, above: bounds?.lowerBound) {
             let placement = Self.placement(of: index, in: file)
-            if Self.isLibraryStyled(placement, look: look) { return true }
-            if look.countsSystemPlaces {
-                if Self.isSystemStyled(placement) || placesInSystem(placement, depth: depth) { return true }
+            // An argument list holds every argument closure whatever its label, so only the
+            // closure's own placement, judged at its brace, says whether a place styles it.
+            if !placement.isArgumentList {
+                if Self.isLibraryStyled(placement, look: look) { return true }
+                if look.countsSystemPlaces {
+                    if Self.isSystemStyled(placement) || placesInSystem(placement, depth: depth) { return true }
+                }
             }
             if file.bytes[index] == UInt8(ascii: "{"), bounds == nil {
                 let opener = Self.lineHead(at: index, in: file)
@@ -241,8 +248,9 @@ struct ButtonStyleScan {
         }
     }
 
-    /// Whether a library container gives what it holds `look`. Only a page section's accessory
-    /// draws the icon button, and the pane bar draws its glass controls in place of it.
+    /// Whether a library container gives what it holds `look`. Only a page section's accessory and
+    /// a column close bar draw the icon button, and the pane bar draws its glass controls in place
+    /// of it.
     private static func isLibraryStyled(_ placement: Placement, look: Look) -> Bool {
         switch look {
         case .glyphOnlyLabel: return false
@@ -251,6 +259,7 @@ struct ButtonStyleScan {
             case "PageSection":
                 placement.label == "accessory" || (placement.label == nil && placement.nextLabel == "content")
             case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
+            case "columnCloseBar": placement.label == "controls" || placement.label == nil
             default: false
             }
         case .anyStyle: break
@@ -261,6 +270,8 @@ struct ButtonStyleScan {
             placement.label == "accessory" || (placement.label == nil && placement.nextLabel == "content")
         // The pane bar's controls: its only closure, or the one after its leading views.
         case "paneBar": placement.label == "_" || (placement.label == nil && placement.nextLabel == nil)
+        // A column's close bar: the icon button on iPhone and iPad, the pane bar's on the Mac.
+        case "columnCloseBar": placement.label == "controls" || placement.label == nil
         case "sheetActions": placement.label == nil || placement.label == "primary" || placement.label == "secondary"
         case "editorActions": placement.label == nil || placement.label == "cancel" || placement.label == "save"
         default: false
@@ -382,6 +393,9 @@ struct ButtonStyleScan {
     /// Whether `chain` applies a button style: `.buttonStyle` itself, a hidden button, or a
     /// modifier whose every declaration styles what it modifies.
     private func chainStyles(_ chain: String, look: Look, depth: Int) -> Bool {
+        // A label style reaches only the view whose chain applies it, never the views inside a
+        // modifier's closure, such as a bar's own controls.
+        let chain = look == .glyphOnlyLabel ? Self.withoutClosures(chain) : chain
         if look.isApplied(in: chain) { return true }
         let names =
             Self.matches(#"\.(\w+)\s*[({]"#, in: chain).map { chain.substring($0.range(at: 1)) }
@@ -453,7 +467,7 @@ struct ButtonStyleScan {
     private static func placement(of index: Int, in file: File) -> Placement {
         let head = lineHead(at: index, in: file)
         if file.bytes[index] == UInt8(ascii: "("), let callee = firstMatch(#"(\w+)\s*$"#, in: head) {
-            return Placement(callee: callee, label: nil, nextLabel: nil)
+            return Placement(callee: callee, label: nil, nextLabel: nil, isArgumentList: true)
         }
         // A labeled trailing closure belongs to the call that opens the first closure.
         if let label = firstMatch(#"^\s*\}\s*(\w+):\s*$"#, in: head), let close = head.lastIndex(of: "}") {
@@ -587,6 +601,18 @@ struct ButtonStyleScan {
             index = next
         }
         return file.text(end..<index)
+    }
+
+    /// `chain` with every closure's body taken out, so only the chain's own modifiers remain.
+    static func withoutClosures(_ chain: String) -> String {
+        var kept = ""
+        var depth = 0
+        for character in chain {
+            if character == "}" { depth -= 1 }
+            if depth == 0 { kept.append(character) }
+            if character == "{" { depth += 1 }
+        }
+        return kept
     }
 
     /// The offset of the `(` or `{` that opens a modifier's arguments or trailing closure at

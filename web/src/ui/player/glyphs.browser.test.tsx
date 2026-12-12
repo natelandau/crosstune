@@ -17,6 +17,9 @@ const player: Player = {
   appliesSavedSettings: false,
   play: vi.fn(),
   close: vi.fn(),
+  linkStopped: false,
+  stopLink: vi.fn(),
+  restartLink: vi.fn(),
   returnFocus: vi.fn(),
 }
 
@@ -59,7 +62,7 @@ it('every transport button keeps its name with the new glyphs', async () => {
           onTogglePlay={() => {}}
           onSkip={() => {}}
         />
-        <QueueControls />
+        <QueueControls hasRoomForListToggles />
       </PlaybackQueueContext>
     </PlayerContext>,
   )

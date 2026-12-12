@@ -5,6 +5,8 @@ import { DURATION, EASE } from '../../theme/motion'
 import { PlayToggle as SmallPlayToggle } from '../../ui/player/PlayToggle'
 import { RETRY } from './playerCopy'
 import { CLOSE_PLAYER, PAUSE, PLAY } from './transportCopy'
+import { useLinkPlayState, usePlayer } from './usePlayer'
+import { CLOSES_PLAYER_ATTRIBUTE } from './usePlayerFocusReturn'
 import type { RecordingTransport } from './useRecordingTransport'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
@@ -90,6 +92,33 @@ export function PlayToggle({
   )
 }
 
+/**
+ * The bar's Stop and Play, for a link's embed. `ignorePress` returning true drops a press, such
+ * as the lift of a gesture the bar handles itself.
+ */
+export function LinkPlayToggle({
+  ignorePress,
+  'aria-keyshortcuts': keyShortcuts,
+}: {
+  ignorePress?: () => boolean
+  /** The keys that open the bar's menu. */
+  'aria-keyshortcuts'?: string
+}) {
+  const play = useLinkPlayState()
+  return (
+    <SmallPlayToggle
+      playing={play.playing}
+      stops
+      label={play.label}
+      isDisabled={false}
+      onPress={() => {
+        if (!ignorePress?.()) play.toggle()
+      }}
+      aria-keyshortcuts={keyShortcuts}
+    />
+  )
+}
+
 /** A list that stopped: its message where the item was, and Close player. */
 export function MessageLine({ message }: { message: string }) {
   return (
@@ -99,8 +128,17 @@ export function MessageLine({ message }: { message: string }) {
   )
 }
 
-export function CloseButton({ onClose }: { onClose: () => void }) {
-  return <IconButton icon={X} label={CLOSE_PLAYER} onPress={onClose} />
+/** Close Player, which unloads the player, unless `onClose` gives the bar's own close. */
+export function CloseButton({ onClose }: { onClose?: () => void }) {
+  const { close } = usePlayer()
+  return (
+    <IconButton
+      {...{ [CLOSES_PLAYER_ATTRIBUTE]: '' }}
+      icon={X}
+      label={CLOSE_PLAYER}
+      onPress={onClose ?? close}
+    />
+  )
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   PITCH_LABEL,
   SPEED_LABEL,
 } from '../../ui/player/playerToolCopy'
-import { NEXT_TUNE } from '../../ui/player/Transport'
+import { NEXT_TUNE, SKIP_BACK, SKIP_FORWARD } from '../../ui/player/Transport'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -19,9 +19,9 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { linkRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import type { Player } from './usePlayer'
-import { OPEN_RECORDING_PAGE, QUEUE_PLACE, UP_NEXT } from './fullPlayerCopy'
+import { HIDE_PLAYER, OPEN_RECORDING_PAGE, QUEUE_PLACE, UP_NEXT } from './fullPlayerCopy'
 import { NOTHING_LEFT, PLAYER_REGION, RETRY } from './playerCopy'
-import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY } from './transportCopy'
+import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, STOP } from './transportCopy'
 
 const PHONE = { width: 390, height: 844 }
 const AT = '2026-01-01T00:00:00.000Z'
@@ -206,6 +206,26 @@ it('opening the full player keeps the same embed iframe', async () => {
   expect(frame.parentElement).toBe(parent)
   expect(frame.src).toBe(src)
   expect(await db.play_events.count()).toBe(1)
+})
+
+it("a single link's full player keeps the bar's Stop, plays and stops its embed, with no skips", async () => {
+  await mount('/catalog/t9', seedLink)
+  await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
+  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await bar().getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+
+  const sheet = await openFullPlayer(YOUTUBE_TITLE)
+  // An embed's place belongs to its service, so nothing here can skip through it.
+  for (const skip of [SKIP_BACK, SKIP_FORWARD, NEXT_TUNE]) {
+    expect(sheet.getByRole('button', { name: skip }).query()).toBeNull()
+  }
+  expect(document.querySelector('iframe')).toBeNull()
+
+  await sheet.getByRole('button', { name: PLAY, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')?.src).toContain('autoplay=1')
+  await sheet.getByRole('button', { name: STOP, exact: true }).click()
+  await expect.poll(() => document.querySelector('iframe')).toBeNull()
 })
 
 it('Open Recording ends the list and opens the recording page with nothing playing', async () => {
@@ -409,6 +429,37 @@ it("lowers the full player and focuses the bar's Close when the list stops", asy
   await expect
     .poll(() => document.activeElement)
     .toBe(bar().getByRole('button', { name: CLOSE_PLAYER }).element())
+})
+
+it('Close Player in the full player ends the list like the bar does, and returns focus to the Play button that started it', async () => {
+  const { engine, analytics } = await mount('/lists/l1', seedList)
+  await startList()
+  const sheet = await openFullPlayer(FIRST)
+  await sheet.getByRole('button', { name: CLOSE_PLAYER, exact: true }).click()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  await expect.element(bar()).not.toBeInTheDocument()
+  await expect.poll(() => engine.getState().playing).toBe(false)
+  await expect
+    .poll(() => analytics.sends().filter((send) => send.name === 'playlist_ended'))
+    .toEqual([
+      {
+        name: 'playlist_ended',
+        props: { ended_by: 'closed', count_bucket: expect.any(String), list_id: 'l1' },
+      },
+    ])
+  await expect
+    .poll(() => document.activeElement)
+    .toBe(page.getByRole('main').getByRole('button', { name: PLAY, exact: true }).element())
+})
+
+it('Hide Player lowers the sheet and keeps the list playing', async () => {
+  const { engine } = await mount('/lists/l1', seedList)
+  await startList()
+  const sheet = await openFullPlayer(FIRST)
+  await sheet.getByRole('button', { name: HIDE_PLAYER, exact: true }).click()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  await expect.element(bar()).toBeVisible()
+  expect(engine.getState().playing).toBe(true)
 })
 
 it('the embed follows its box when content above it grows', async () => {

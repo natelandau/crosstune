@@ -17,6 +17,7 @@ import {
   type EmbedReservation,
 } from './embedHostContext'
 import { EmbedFrame } from './EmbedFrame'
+import { usePlayer } from './usePlayer'
 
 interface Reservation extends EmbedReservation {
   /**
@@ -251,7 +252,8 @@ export function EmbedHostProvider({ children }: { children: ReactNode }) {
 
 /**
  * Reserves room for a playing link's embed where it shows, the bar or a sheet, and has the
- * host place the one frame over it. The newest box mounted wins.
+ * host place the one frame over it. The newest box mounted wins. A stopped link keeps its room
+ * with no frame, so the layout holds still until it plays again.
  */
 export function EmbedBox({
   embed,
@@ -264,13 +266,14 @@ export function EmbedBox({
   layer: EmbedLayer
   className?: string
 }) {
+  const stopped = usePlayer().linkStopped
   const reserve = useContext(EmbedHostContext)?.reserve
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const box = ref.current
-    if (!reserve || !box) return
+    if (!reserve || !box || stopped) return
     return reserve({ box, embed, title, layer })
-  }, [reserve, embed, title, layer])
+  }, [reserve, embed, title, layer, stopped])
   const size = embedSize(embed)
   return (
     <div

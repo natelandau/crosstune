@@ -130,6 +130,18 @@ it('closes a link playing in its embed on entry', async () => {
   await expect.poll(() => vi.mocked(embed.close).mock.calls.length).toBe(1)
 })
 
+it.each([
+  ['stops listening while a link plays in its embed', false, 0],
+  ['listens while a link is stopped', true, 1],
+])('%s', async (_name, linkStopped, openTracks) => {
+  // A fake player's close leaves the link loaded, as a play after entry does.
+  const { fake } = await mount({
+    player: fakePlayer({ item: { kind: 'link', id: 'l1' }, linkStopped }),
+  })
+  await expect.element(tuner()).toBeVisible()
+  await expect.poll(() => fake.openTracks()).toBe(openTracks)
+})
+
 it('keeps a loaded recording on entry', async () => {
   const recording = fakePlayer({ item: { kind: 'recording', id: 'r1' } })
   // A recording the dock can play, so nothing closes it. The dock showing it means its read

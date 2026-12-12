@@ -349,6 +349,30 @@ struct ControlLibraryTests {
         #expect(Self.unstyled(["A": leading]).count == 1)
     }
 
+    @Test func aColumnCloseBarsControlsAreStyled() {
+        let trailing = "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x) { Button(x) {} } }\n}"
+        let labeled =
+            "struct A: View {\nvar body: some View { Text(x).columnCloseBar(x, controls: { Button(x) {} }) }\n}"
+        #expect(Self.unstyled(["A": trailing]).isEmpty)
+        #expect(Self.unstyled(["A": labeled]).isEmpty)
+    }
+
+    /// A call's argument list holds all of its closures, so only the closure a button sits in
+    /// decides whether a library container or a system place styles it.
+    @Test(arguments: [
+        "Text(x).columnCloseBar(x, action: { Button(x) {} }) {}",
+        "Text(x).paneBar(slot: 1, leading: { Button(x) {} }) {}",
+        "Text(x).sheetActions(line: x, title: { Button(x) {} }, primary: {}, secondary: {})",
+        "Text(x).editorActions(cancel: {}, save: {}, leading: { Button(x) {} })",
+        "PageSection(x, content: { Button(x) {} })",
+        "Menu(content: {}, label: { Button(x) {} })",
+        "Text(x).alert(x, isPresented: $p, actions: {}, message: { Button(x) {} })",
+    ])
+    func aButtonInAnUnstyledArgumentClosureIsFlagged(call: String) {
+        let code = "struct A: View {\nvar body: some View { \(call) }\n}"
+        #expect(Self.unstyled(["A": code]).count == 1)
+    }
+
     @Test func aNameThatCollidesWithAPlacerIsFlagged() {
         let placer = "extension View {\nfunc rowActions(_ c: () -> some View) -> some View { swipeActions { c() } }\n}"
         let collider = "extension Text {\nfunc rowActions(_ c: () -> some View) -> some View { VStack { c() } }\n}"
@@ -805,6 +829,11 @@ struct ControlLibraryTests {
             "glyph action without the icon button"
         ),
         ("HStack { Button(x, systemImage: y) {} }\n.labelStyle(.iconOnly)\n.buttonStyle(.icon)", nil),
+        // A label style inside a modifier's closure reaches only that closure's views.
+        (
+            "HStack { Button(x, systemImage: y) {} }\n.overlay { Label(x, systemImage: y).labelStyle(.iconOnly) }\n.buttonStyle(.text)",
+            nil
+        ),
         (
             "struct A: View {\nvar body: some View { PageSection(x) {\nButton(x, systemImage: y) {}.labelStyle(.iconOnly)\n} content: { Text(x) } }\n}",
             nil

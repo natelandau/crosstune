@@ -3,6 +3,8 @@
 export const OPEN_RECORDING_PAGE = 'Open Recording'
 /** The chevron that lowers the full player back into the bar, leaving playback as it is. */
 export const HIDE_PLAYER = 'Hide Player'
+/** The panel's button that hides it, leaving playback as it is. */
+export const HIDE_NOW_PLAYING = 'Hide Now Playing'
 
 /** `Thursday jam · 3 of 14`, the list or tune that plays and where in it. */
 export function QUEUE_PLACE(name: string, position: number, count: number): string {

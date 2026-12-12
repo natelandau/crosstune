@@ -7,13 +7,14 @@ import { IconButton } from '../../ui/IconButton'
 import { PlayerTimes } from '../../ui/player/PlayerTimes'
 import { Transport, type TransportPlay } from '../../ui/player/Transport'
 import { Sheet } from '../../ui/Sheet'
-import { RetryButton } from './barParts'
+import { CloseButton, RetryButton } from './barParts'
 import { EmbedBox } from './EmbedHost'
 import { useFollowEmbed } from './embedHostContext'
 import { HIDE_PLAYER, OPEN_RECORDING_PAGE, UP_NEXT } from './fullPlayerCopy'
 import { hasShuffleAndRepeat } from './playQueue'
 import { ListToggle } from './QueueControls'
 import { PAUSE, PLAY } from './transportCopy'
+import { useLinkPlayState } from './usePlayer'
 import { transportNotice } from './transportNotice'
 import type { DockShown } from './useDockItem'
 import { isMultiItemQueueRunning, usePlaybackQueue } from './usePlaybackQueue'
@@ -43,6 +44,7 @@ export function FullPlayer({
   title: string
   /** The playing item's tune, whose page its title opens; null for none. */
   tuneId: string | null
+  /** Lowers the sheet, leaving playback as it is. */
   onClose: () => void
   /** Runs once the sheet has left the page. */
   onClosed: () => void
@@ -155,8 +157,8 @@ function UpNextButton({ onPress }: { onPress: () => void }) {
 }
 
 /**
- * The chevron that lowers the sheet, or Back while Up Next shows, and the list or tune that
- * plays, which opens its page.
+ * The chevron that lowers the sheet, or Back while Up Next shows, the list or tune that plays,
+ * which opens its page, and Close Player, which ends playback.
  */
 function FullPlayerHeader({
   onClose,
@@ -178,6 +180,9 @@ function FullPlayerHeader({
         )}
       </span>
       <QueuePlaceLink onNavigate={onClose} />
+      <span className="flex justify-end">
+        <CloseButton />
+      </span>
     </header>
   )
 }
@@ -275,7 +280,7 @@ export function RecordingTrack({
 
 /**
  * A link's part of the full player: the service's own player, which plays, pauses, and seeks,
- * and previous and next while a queue plays.
+ * then Stop and Play, between previous and next while a queue plays.
  */
 export function LinkTrack({
   shown,
@@ -286,11 +291,23 @@ export function LinkTrack({
   title: string
   onShowUpNext: () => void
 }) {
+  const play = useLinkPlayState()
   return (
     <TrackLayout
       line={<PlayingLine shown={shown} />}
       stage={<EmbedBox embed={shown.embed} title={title} layer="overlay" />}
-      transport={<QueueTransport play={{}} disabled={false} onSkip={null} />}
+      transport={
+        <QueueTransport
+          play={{
+            playing: play.playing,
+            playLabel: play.label,
+            onTogglePlay: play.toggle,
+            stops: true,
+          }}
+          disabled={false}
+          onSkip={null}
+        />
+      }
       actions={
         <TrackActions>
           <UpNextButton onPress={onShowUpNext} />
@@ -303,24 +320,27 @@ export function LinkTrack({
 /**
  * The transport under the stage. While a queue of several items plays: previous and next, with
  * Shuffle and Repeat either side for a list. One item: the 15-second skips, or, for an embed,
- * nothing.
+ * whose place they cannot move, play alone.
  */
 function QueueTransport({
   play,
   disabled,
   onSkip,
 }: {
-  /** Empty for an embed, whose service plays and pauses itself. */
   play: TransportPlay
   disabled: boolean
+  /** Null for an embed. */
   onSkip: ((deltaMs: number) => void) | null
 }) {
   const queue = usePlaybackQueue()
   const { active } = queue
   // A queue of one item plays as one item does.
   if (!isMultiItemQueueRunning(active)) {
-    if (!play.onTogglePlay || !onSkip) return null
-    return <Transport {...play} disabled={disabled} sides="skip15" onSkip={onSkip} />
+    return onSkip ? (
+      <Transport {...play} disabled={disabled} sides="skip15" onSkip={onSkip} />
+    ) : (
+      <Transport {...play} disabled={disabled} sides="none" />
+    )
   }
   return (
     <div className="flex items-center justify-between gap-1">
