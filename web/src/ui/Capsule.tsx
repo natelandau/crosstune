@@ -37,6 +37,11 @@ interface CapsuleProps extends Omit<
    * rest, and while selected, a ring in `ring` over `tint`.
    */
   chartColor?: { ring: string; tint: string }
+  /**
+   * Draws a button or link with a thin outline and no fill, wrapping its text onto more lines
+   * when it does not fit: `solid` holds a value, `dashed` offers to add one.
+   */
+  outline?: 'solid' | 'dashed'
 }
 
 // The visual capsule can be shorter than the target; ::after extends the hit area to it.
@@ -50,9 +55,18 @@ const CAPSULE_UNSET_TONE = 'bg-field text-primary'
 /** A capsule's fill and text holding a value, without its hover. */
 const CAPSULE_SET_TONE = 'bg-tint font-medium text-on-tint'
 
+/** An outlined capsule's shape: as tall as a capsule at least, taller as its text wraps. */
+const OUTLINE_SHAPE =
+  't-secondary inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 py-1 text-start'
+const OUTLINE_TONE: Record<NonNullable<CapsuleProps['outline']>, string> = {
+  solid: 'border-default text-primary border font-medium hover:bg-tint-subtle',
+  dashed: 'border-strong text-secondary border-[1.5px] border-dashed hover:bg-tint-subtle',
+}
+
 const UNSET_TONE = `${CAPSULE_UNSET_TONE} hover:bg-field-hover`
 const SET_TONE = `${CAPSULE_SET_TONE} hover:bg-tint-strong`
 const PRESSABLE = `${CAPSULE_SHAPE} ${CAPSULE_HIT} ${PRESS} gap-1.5`
+const OUTLINE_PRESSABLE = `${OUTLINE_SHAPE} ${CAPSULE_HIT} ${PRESS} gap-1.5`
 // The ring is an inset shadow, so the outline stays free for the focus ring. The tint is an image
 // over the hover's fill, so a hovered chip keeps both.
 const CHART_CHIP = `t-caption text-primary hover:bg-tint-subtle inline-flex min-h-(--size-compact) items-center rounded-(--radius-capsule) px-3 ${CAPSULE_HIT} ${PRESS} data-[selected]:bg-[image:linear-gradient(var(--chip-tint),var(--chip-tint))] data-[selected]:shadow-[inset_0_0_0_var(--chip-ring-width)_var(--chip-ring)]`
@@ -67,6 +81,7 @@ export function Capsule({
   isSelected,
   onChange,
   chartColor,
+  outline,
   ref,
   ...rest
 }: CapsuleProps) {
@@ -74,6 +89,7 @@ export function Capsule({
   const buttonRef = ref as Ref<HTMLButtonElement> | undefined
   const name = children === undefined ? undefined : label
   const tone = set ? SET_TONE : UNSET_TONE
+  const look = outline ? `${OUTLINE_PRESSABLE} ${OUTLINE_TONE[outline]}` : `${PRESSABLE} ${tone}`
   if (to !== undefined) {
     return (
       <CapsuleLink
@@ -81,7 +97,7 @@ export function Capsule({
         ref={ref as Ref<HTMLAnchorElement> | undefined}
         href={to}
         aria-label={name}
-        className={`${PRESSABLE} ${tone}`}
+        className={look}
       >
         {children ?? label}
       </CapsuleLink>
@@ -118,7 +134,7 @@ export function Capsule({
         ref={buttonRef}
         aria-label={name}
         data-set={set ? label : undefined}
-        className={`${PRESSABLE} ${tone} disabled:opacity-40`}
+        className={`${look} disabled:opacity-40`}
       >
         {children ?? label}
       </AriaButton>

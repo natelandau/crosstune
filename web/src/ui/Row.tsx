@@ -1,5 +1,14 @@
-import { ArrowUpDown, type LucideIcon } from 'lucide-react'
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
+import { ArrowUpDown, Ellipsis, type LucideIcon } from 'lucide-react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Button as AriaButton,
   GridListItem,
@@ -10,8 +19,10 @@ import { ControlDescription } from './ControlDescription'
 import { isContextMenuKey } from './contextMenuKey'
 import { useStampedDensity } from '../platform/density'
 import { useLatest } from './useLatest'
-import { IconButton, type IconButtonVariant } from './IconButton'
-import { MenuAtPoint } from './Menu'
+import { IconButton, type IconButtonProps, type IconButtonVariant } from './IconButton'
+import { ActionSheet, Menu, MenuAtPoint } from './Menu'
+import { actionEntries } from './sharedActions'
+import { MORE } from './menuCopy'
 import { ReorderContext } from './reorder'
 import { RowSwipe } from './RowSwipe'
 
@@ -41,7 +52,39 @@ const ACTION_VARIANT = {
   danger: 'destructive',
 } as const satisfies Record<NonNullable<RowAction['tone']>, IconButtonVariant>
 
+/** Keeps a menu's presses, which reach the row through React's portals, from acting on the row. */
+function KeepFromRow({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="contents"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  )
+}
+
 /** Set `name` on the row element while `value` is defined, and remove it after. */
+/**
+ * A row's hover action that reports being taken away while it holds focus. Its cleanup runs before
+ * React removes the button, so focus is still on it.
+ */
+function HoverAction({
+  onRemovedWhileFocused,
+  ...props
+}: IconButtonProps & { onRemovedWhileFocused: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const element = button.current
+    return () => {
+      if (element && document.activeElement === element) onRemovedWhileFocused()
+    }
+  }, [onRemovedWhileFocused])
+  return <IconButton {...props} ref={button} />
+}
+
 function useRowAttribute(row: HTMLElement | null, name: string, value: string | undefined) {
   useEffect(() => {
     if (!row || value === undefined) return
@@ -53,8 +96,10 @@ function useRowAttribute(row: HTMLElement | null, name: string, value: string | 
 /**
  * A list row. Pointer actions lie over the trailing edge, transparent until hover or focus
  * within; opacity, unlike visibility, keeps them in the tab order and the accessibility tree. On touch they sit
- * behind the content and a left swipe reveals them. Right-click, Shift+F10, the ContextMenu
- * key, or a touch long press opens `menu ?? actions` at the pointer or the row.
+ * behind the content and a left swipe reveals them; `leadingActions` sit behind its leading
+ * edge, and a right swipe reveals them. `more` adds a More action that opens those items as a
+ * menu. Right-click, Shift+F10, the ContextMenu key, or a touch long press opens
+ * `menu ?? actions` at the pointer or the row.
  */
 export function Row({
   id,
@@ -65,11 +110,14 @@ export function Row({
   detail,
   trailing,
   actions = [],
+  leadingActions = [],
+  more = [],
   menu,
   dimmed = false,
   playing = false,
   fresh = false,
   stacked = false,
+  accentTitle = false,
   titleEnd,
   titleTransition,
   current = false,
@@ -85,6 +133,10 @@ export function Row({
   detail?: ReactNode
   trailing?: ReactNode
   actions?: RowAction[]
+  /** Touch only: revealed by a right swipe. */
+  leadingActions?: RowAction[]
+  /** A More action's menu: on touch beside `actions` in the swipe, on pointer after them. */
+  more?: RowAction[]
   menu?: RowAction[]
   dimmed?: boolean
   /** The row of the item the player has loaded, under a light tint. */
@@ -93,6 +145,8 @@ export function Row({
   fresh?: boolean
   /** Two lines or more on every density, as a recording row is: the title, then `detail`. */
   stacked?: boolean
+  /** Draws the title in the accent color, as the playing row of a tune's page does. */
+  accentTitle?: boolean
   /** Sits right after the title, such as a pin mark. */
   titleEnd?: ReactNode
   /** The view-transition name the title carries, so a page title can grow out of it. */
@@ -113,6 +167,8 @@ export function Row({
   const density = useStampedDensity()
   const reorder = useContext(ReorderContext)
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null)
+  // Touch only: the pointer's More is a menu button of its own.
+  const [moreOpen, setMoreOpen] = useState(false)
   const items = menu ?? actions
   // State, not a ref: the collection mounts the real row element after this component's first effect.
   const [row, setRow] = useState<HTMLDivElement | null>(null)
@@ -124,6 +180,21 @@ export function Row({
     setAnchor({ x, y })
   }
   const openAtRef = useLatest(openAt)
+
+  // A hover action can take itself away when pressed, such as Play First on the row it pins.
+  // The browser then drops focus to the page, so it moves to the next button or the row.
+  const hoverActions = useRef<HTMLDivElement>(null)
+  const rowRef = useLatest(row)
+  const keepFocusInRow = useCallback(
+    () =>
+      queueMicrotask(() => {
+        if (document.activeElement && document.activeElement !== document.body) return
+        const next = hoverActions.current?.querySelector('button')
+        if (next) next.focus()
+        else rowRef.current?.focus()
+      }),
+    [rowRef],
+  )
   const hasMenuRef = useLatest(items.length > 0)
 
   // GridListItem does not forward key handlers to its row element.
@@ -159,10 +230,14 @@ export function Row({
   useRowAttribute(row, 'aria-selected', chosen && !listSelects ? 'true' : undefined)
   useRowAttribute(row, 'aria-describedby', description ? descriptionId : undefined)
   const touch = density === 'touch'
+  const swipeActions: RowAction[] =
+    more.length > 0
+      ? [{ id: 'more', label: MORE, icon: Ellipsis, onAction: () => setMoreOpen(true) }, ...actions]
+      : actions
   const titleText = (
     <span
       data-row-title
-      className="t-body min-w-0 break-words break-keep"
+      className={`t-body min-w-0 break-words break-keep ${accentTitle ? 'text-accent' : ''}`}
       style={titleTransition ? { viewTransitionName: titleTransition } : undefined}
     >
       {title}
@@ -247,7 +322,8 @@ export function Row({
         <RowSwipe
           key={id}
           rowKey={id}
-          actions={actions}
+          actions={swipeActions}
+          leadingActions={leadingActions}
           onLongPress={items.length > 0 ? openAt : undefined}
           revealHint={revealHint}
         >
@@ -259,14 +335,18 @@ export function Row({
           {/* The actions lie over the title's end, never over the trailing slot, which holds
               data such as the key. Resting, they take no width, so the title keeps it all. Their
               faded pad takes no clicks, so a click beside the buttons still reaches the row. */}
-          {(trailing || actions.length > 0) && (
+          {(trailing || actions.length > 0 || more.length > 0) && (
             <div className="relative flex max-w-1/2 shrink-0 items-center self-stretch">
-              {actions.length > 0 && (
-                <div className="pointer-events-none absolute inset-y-0 end-full flex items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--row-tint)_1.5rem),linear-gradient(to_right,transparent,var(--page-background)_1.5rem)] ps-8 pe-2 opacity-0 transition-opacity duration-(--dur-short) ease-(--ease) *:pointer-events-auto group-hover:opacity-100 focus-within:opacity-100">
+              {(actions.length > 0 || more.length > 0) && (
+                <div
+                  ref={hoverActions}
+                  className="pointer-events-none absolute inset-y-0 end-full flex items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--row-tint)_1.5rem),linear-gradient(to_right,transparent,var(--page-background)_1.5rem)] ps-8 pe-2 opacity-0 transition-opacity duration-(--dur-short) ease-(--ease) *:pointer-events-auto group-hover:opacity-100 focus-within:opacity-100"
+                >
                   {actions.map(
                     ({ id: actionId, label, icon, tone = 'neutral', disabled, onAction }) => (
-                      <IconButton
+                      <HoverAction
                         key={actionId}
+                        onRemovedWhileFocused={keepFocusInRow}
                         variant={ACTION_VARIANT[tone]}
                         icon={icon}
                         label={label}
@@ -278,6 +358,15 @@ export function Row({
                       />
                     ),
                   )}
+                  {more.length > 0 && (
+                    <KeepFromRow>
+                      <Menu
+                        label={title}
+                        trigger={<IconButton variant="plain" icon={Ellipsis} label={MORE} />}
+                        items={actionEntries(more)}
+                      />
+                    </KeepFromRow>
+                  )}
                 </div>
               )}
               {trailing}
@@ -287,14 +376,19 @@ export function Row({
       )}
       <ControlDescription id={descriptionId} text={description} />
       {items.length > 0 && (
-        <div
-          className="contents"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
+        <KeepFromRow>
           <MenuAtPoint label={title} items={items} at={anchor} onClose={() => setAnchor(null)} />
-        </div>
+        </KeepFromRow>
+      )}
+      {touch && more.length > 0 && (
+        <KeepFromRow>
+          <ActionSheet
+            isOpen={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            label={title}
+            items={actionEntries(more)}
+          />
+        </KeepFromRow>
       )}
     </GridListItem>
   )

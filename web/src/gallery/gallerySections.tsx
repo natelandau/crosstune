@@ -356,6 +356,9 @@ export function ActionsSection({ components }: { components: Record<string, { na
           <Button variant="destructiveFill" label="Remove" />
           <Button variant="warningFill" label="Archive" />
         </Demo>
+        <Demo label="Add: a dashed outline that offers what is missing">
+          <Button variant="add" icon={Plus} label="Add Item" />
+        </Demo>
         <Demo label="Disabled">
           <Button variant="primary" label="Save" isDisabled />
           <Button variant="secondary" label="Share" isDisabled />
@@ -631,6 +634,16 @@ export function ChoicesSection({ components }: { components: Record<string, { na
             </Capsule>
           ))}
           <Capsule label="Tag" isSelected={tag} onChange={setTag} />
+        </Demo>
+        <Demo label="Outlined, and dashed for an empty value">
+          <Capsule label="Size: Large" outline="solid" onPress={() => {}}>
+            <span className="text-secondary">Size</span>
+            Large
+          </Capsule>
+          <Capsule label="Add Color" outline="dashed" onPress={() => {}}>
+            <Plus className="size-3.5" aria-hidden />
+            Color
+          </Capsule>
         </Demo>
       </ControlSection>
       <ControlSection
@@ -986,6 +999,7 @@ function MenuDemo() {
   const confirm = useConfirm()
   const [answer, setAnswer] = useState('')
   const [sort, setSort] = useState('name')
+  const [direction, setDirection] = useState('ascending')
   const ask = async (options: ConfirmOptions) => {
     setAnswer((await confirm(options)) ? 'Confirmed' : 'Declined')
   }
@@ -1017,7 +1031,26 @@ function MenuDemo() {
         label="Sort By"
         choiceMode="single"
         trigger={<Button variant="secondary" label="Sort By" />}
-        items={[choice('name', 'Name'), choice('date', 'Date'), choice('size', 'Size')]}
+        items={[
+          choice('name', 'Name'),
+          choice('date', 'Date'),
+          choice('size', 'Size'),
+          {
+            id: 'direction',
+            label: 'Direction',
+            separatorBefore: true,
+            submenu: {
+              label: 'Direction',
+              choiceMode: 'single',
+              items: ['Ascending', 'Descending'].map((label) => ({
+                id: label.toLowerCase(),
+                label,
+                checked: direction === label.toLowerCase(),
+                onAction: () => setDirection(label.toLowerCase()),
+              })),
+            },
+          },
+        ]}
       />
       <Button variant="secondary" label="Confirm delete" onPress={() => void ask(DELETE_ITEM)} />
       <Button variant="secondary" label="Confirm caution" onPress={() => void ask(ARCHIVE_ITEM)} />

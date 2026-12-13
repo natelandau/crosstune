@@ -24,6 +24,8 @@ export const BUTTON_TONE: Record<ButtonVariant, string> = {
   // The on-status label inverts with the scheme: white on red in light, dark on a lighter red in
   // dark. Hover mixes toward primary text, darker in light, lighter in dark.
   destructiveFill: `bg-danger font-semibold text-on-status hover:bg-danger-hover ${OFF}`,
+  // A dashed outline offers to add what a screen still lacks.
+  add: 'border-strong text-primary border-[1.5px] border-dashed font-medium hover:bg-tint-subtle',
   warningFill: `bg-warning-fill font-semibold text-on-warning-fill hover:bg-warning-fill-hover ${OFF}`,
 }
 

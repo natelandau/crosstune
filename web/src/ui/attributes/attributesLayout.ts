@@ -17,8 +17,3 @@ export const COLUMN_TOP = 'calc(1rem + (2.75rem - 1lh) / 2)'
 export function attributesLayout(detailWidth: number): 'column' | 'card' {
   return detailWidth >= COLUMN_WIDTH + COLUMN_GAP + MIN_CONTENT_WIDTH ? 'column' : 'card'
 }
-
-/** Classes that set a tune page's header in line with the columns under it. */
-export function headerGutter(layout: 'column' | 'card'): string {
-  return layout === 'column' ? 'px-7' : 'max-w-page mx-auto w-full px-4'
-}

@@ -41,7 +41,7 @@ function rowInListOf(card: Element, key: string): HTMLElement | null {
 
 /**
  * A one-time tip inline in the content, on the inverse surface so it stands apart from the page:
- * its icon on a faint accent disc, its title and line, and a round close button. Put it in an
+ * its icon on a faint accent disc, its title and any line, and a round close button. Put it in an
  * `AnimatePresence`: it opens a gap and rises into it, and on removal sinks and closes the gap.
  * Under reduced motion it appears and goes in place. It is no live region: the caller announces
  * its words, from a region mounted before the card, which a screen reader hears. Closing it
@@ -60,7 +60,7 @@ export function TipCard({
 }: {
   icon: LucideIcon
   title: string
-  line: string
+  line?: string
   onClose: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
   /** For a card between a list's rows: the key of the row it explains. */
@@ -114,7 +114,7 @@ export function TipCard({
         </span>
         <div className="t-secondary flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="font-semibold">{title}</p>
-          <p className="opacity-78">{line}</p>
+          {line && <p className="opacity-78">{line}</p>}
         </div>
         <Button
           aria-label={CLOSE_TIP}

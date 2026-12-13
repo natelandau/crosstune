@@ -24,6 +24,16 @@ export function menuEntries(items: readonly MenuItem[]): MenuEntry[] {
   }))
 }
 
+/** Row actions as menu items. A disabled action reads its reason under its label, as a disabled
+ * menu item does. */
+export function actionEntries(items: readonly RowAction[]): MenuEntry[] {
+  return items.map(({ disabled, ...item }): MenuEntry => ({
+    ...item,
+    description: disabled,
+    disabled: disabled !== undefined,
+  }))
+}
+
 /** Row actions from a shared hook, as the row draws them. */
 export function rowActions(actions: readonly SharedRowAction[]): RowAction[] {
   return actions.map((action) => ({
