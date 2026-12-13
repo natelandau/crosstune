@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { afterAll, expect, it, vi } from 'vitest'
 import { createTune } from '../../commands/tunes'
-import { STATUS_LABELS } from '../../constants'
 import { capoLabel, tuningLabel } from '../../domain/instruments'
 import { openTestDb } from '../../test/db'
 import { pressPage } from '../../test/pressPage'
@@ -12,7 +11,7 @@ import { spokenKey } from '../../ui/keyName'
 import { DAY_LABEL, MONTH_LABEL, MONTH_LABELS, YEAR_LABEL } from '../../ui/partialDate'
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
-import type { AttributeId } from './attributeRows'
+import type { EditorId } from './attributeRows'
 import { AttributeEditorBody } from './attributeEditors'
 import { LEARNED_ON_INCOMPLETE, valuesFromRows } from './tuneFormValues'
 import { useAttributeWrite, type AttributePatch } from './useAttributeWrite'
@@ -30,7 +29,7 @@ function Harness({
   onCommit,
 }: {
   tuneId: string
-  id: AttributeId
+  id: EditorId
   onCommit: (patch: AttributePatch) => void
 }) {
   const view = useTune(tuneId)
@@ -61,14 +60,10 @@ function Harness({
   )
 }
 
-async function open(
-  id: AttributeId,
-  tune: Parameters<typeof createTune>[1] = { title: 'Reel' },
-  status: 'known' | 'learning' | 'want_to_learn' = 'learning',
-) {
+async function open(id: EditorId, tune: Parameters<typeof createTune>[1] = { title: 'Reel' }) {
   await page.viewport(1280, 800)
   const db = openTestDb()
-  const { tuneId } = await createTune(db, tune, { status })
+  const { tuneId } = await createTune(db, tune, { status: 'learning' })
   const Data = dataProviders({ db })
   const onCommit = vi.fn<(patch: AttributePatch) => void>()
   renderWithProviders(
@@ -85,15 +80,6 @@ async function open(
 const dismiss = () => pressPage({ position: { x: 1200, y: 700 } })
 const closed = () =>
   expect.element(page.getByRole('dialog', { name: LABEL })).not.toBeInTheDocument()
-
-it('saves a status pick and closes', async () => {
-  const { db, tuneId } = await open('status')
-  await page.getByRole('radio', { name: STATUS_LABELS.known }).click()
-  await closed()
-  await expect
-    .poll(async () => (await db.user_tunes.where('tune_id').equals(tuneId).first())?.status)
-    .toBe('known')
-})
 
 it('saves a key pick and keeps modes reachable', async () => {
   const { db, tuneId } = await open('key')
@@ -208,11 +194,11 @@ const tuneRow = async (db: Awaited<ReturnType<typeof open>>['db'], tuneId: strin
 
 it.each([
   ['tune_type', () => page.getByRole('combobox', { name: DETAIL_LABELS.tune_type })],
+  ['part_structure', () => page.getByRole('combobox', { name: DETAIL_LABELS.part_structure })],
   ['alternate_titles', () => page.getByRole('textbox', { name: DETAIL_LABELS.alternate_titles })],
   ['tuning:violin', () => page.getByRole('combobox', { name: tuningLabel('violin') })],
   ['learned_on', () => page.getByRole('textbox', { name: YEAR_LABEL })],
   ['key', () => page.getByRole('option', { name: spokenKey('A'), exact: true })],
-  ['status', () => page.getByRole('radio', { name: STATUS_LABELS.learning })],
   [
     'time_signature',
     () => page.getByRole('button', { name: new RegExp(DETAIL_LABELS.time_signature) }),
@@ -263,26 +249,6 @@ it('saves a suggestion picked from the keyboard and closes', async () => {
   await expect.poll(async () => (await tuneRow(db, tuneId))?.genre).toBe('Bluegrass')
 })
 
-it('turns crooked on from the parts editor at once', async () => {
-  const { db, tuneId } = await open('part_structure')
-  await page.getByRole('dialog', { name: LABEL }).getByText(DETAIL_LABELS.is_crooked).click()
-  await expect.element(page.getByRole('switch', { name: DETAIL_LABELS.is_crooked })).toBeChecked()
-  await expect.poll(async () => (await tuneRow(db, tuneId))?.is_crooked).toBe(true)
-  await expect.element(page.getByRole('dialog', { name: LABEL })).toBeVisible()
-  await page.getByRole('combobox', { name: DETAIL_LABELS.part_structure }).fill('AABB')
-  await userEvent.keyboard('{Enter}')
-  await closed()
-  await expect.poll(async () => (await tuneRow(db, tuneId))?.part_structure).toBe('AABB')
-  expect((await tuneRow(db, tuneId))?.is_crooked).toBe(true)
-})
-
-it('closes on a press of the status already chosen, writing nothing', async () => {
-  const { onCommit } = await open('status')
-  await page.getByRole('radio', { name: STATUS_LABELS.learning }).click()
-  await closed()
-  expect(onCommit).not.toHaveBeenCalled()
-})
-
 it('saves a time signature pick and closes', async () => {
   const { db, tuneId } = await open('time_signature')
   await page
@@ -305,10 +271,4 @@ it('saves learned from on dismiss', async () => {
   await expect
     .poll(async () => (await db.user_tunes.where('tune_id').equals(tuneId).first())?.learned_from)
     .toBe('Uncle Dave')
-})
-
-it('turns crooked off from its own row at once', async () => {
-  const { db, tuneId } = await open('is_crooked', { title: 'Reel', is_crooked: true })
-  await page.getByRole('dialog', { name: LABEL }).getByText(DETAIL_LABELS.is_crooked).click()
-  await expect.poll(async () => (await tuneRow(db, tuneId))?.is_crooked).toBe(false)
 })

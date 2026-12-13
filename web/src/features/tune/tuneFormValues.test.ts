@@ -13,8 +13,10 @@ import {
   learnedOnText,
   modeRows,
   partModeChanged,
+  timeSignatureChanged,
   typeChanged,
   valuesFromRows,
+  type TuneFormValues,
 } from './tuneFormValues'
 
 describe('tuneFormValues', () => {
@@ -64,10 +66,20 @@ describe('tuneFormValues', () => {
     expect(values).toMatchObject({ modes: [], time_signature: '', status: 'want_to_learn' })
   })
 
-  it('saves an unrecognized stored time signature and mode as not set', () => {
-    const tune = tuneRow('t1', 'Odd', { modes: ['lydian'], time_signature: '7/8' })
+  it.each([
+    ['a save that leaves it', (values: TuneFormValues) => values, '7/8'],
+    ['a type pick', (values: TuneFormValues) => typeChanged(values, 'Jig'), '7/8'],
+    ['None', (values: TuneFormValues) => timeSignatureChanged(values, ''), null],
+    ['a pick', (values: TuneFormValues) => timeSignatureChanged(values, '3/4'), '3/4'],
+  ] as const)('saves an unrecognized stored time signature after %s', (_, edit, want) => {
+    const tune = tuneRow('t1', 'Odd', { time_signature: '7/8' })
+    const { tune: out } = inputsFromValues(edit(valuesFromRows(tune, userTuneRow('u1', 't1'))))
+    expect(out.time_signature).toBe(want)
+  })
+
+  it('saves an unrecognized stored mode as not set', () => {
+    const tune = tuneRow('t1', 'Odd', { modes: ['lydian'] })
     const { tune: out } = inputsFromValues(valuesFromRows(tune, userTuneRow('u1', 't1')))
-    expect(out.time_signature).toBeNull()
     expect(out.modes).toEqual([])
   })
 
@@ -119,6 +131,10 @@ describe('tuneFormValues', () => {
 
     it('sets the first part of a tune with no mode', () => {
       expect(partModeChanged([], 0, 'dorian')).toEqual(['dorian'])
+    })
+
+    it('sets the next part after the last one set', () => {
+      expect(partModeChanged(['major'], 1, 'dorian')).toEqual(['major', 'dorian'])
     })
 
     it('empties a part set to a mode this client does not know', () => {

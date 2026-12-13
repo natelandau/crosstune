@@ -26,7 +26,7 @@ import {
 } from '../src/features/links/findRecordingsCopy'
 import { DONE } from '../src/ui/confirmCopy'
 import { TUNES } from '../src/features/settings/settingsCopy'
-import { FIND_A_RECORDING } from '../src/features/tune/tuneMediaCopy'
+import { SEARCH_ONLINE } from '../src/features/tune/tuneMediaCopy'
 import { RECORDINGS_SECTION } from '../src/features/tune/tuneScreenCopy'
 
 const HIT_TITLE = 'The Silver Spear'
@@ -71,11 +71,11 @@ async function chooseServices(page: Page, chosen: string[]): Promise<void> {
   }
 }
 
-/** Opens the tune page left on the Catalog tab, then presses Find a recording on its start card. */
+/** Opens the tune page left on the Catalog tab, then presses Search Online on its start card. */
 async function openFind(page: Page, title: string): Promise<void> {
   await openTab(page, 'catalog', { root: false })
   await expect(tunePage(page).getByRole('heading', { name: title, level: 1 })).toBeVisible()
-  await tunePage(page).getByRole('button', { name: FIND_A_RECORDING, exact: true }).click()
+  await tunePage(page).getByRole('button', { name: SEARCH_ONLINE, exact: true }).click()
 }
 
 /** The signed-in user is shared with other specs, so put the setting back. A reload first
@@ -169,7 +169,7 @@ test('go straight to the one chosen service', async ({ page }) => {
   try {
     await chooseServices(page, ['TIDAL'])
     await openFind(page, title)
-    // With one service chosen, Find a recording searches it in place of listing the services.
+    // With one service chosen, Search Online searches it in place of listing the services.
     const service = page.getByRole('dialog', { name: 'TIDAL' })
     await expect(service).toBeVisible()
     await expect(service.getByText(NO_RESULTS)).toBeVisible()

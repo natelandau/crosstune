@@ -44,7 +44,7 @@ import type { Density } from '../../platform/density'
 import { fakeStore } from '../../test/fakeStore'
 import { SPLIT } from '../practice/splitCopy'
 import { DELETE } from '../../ui/confirmCopy'
-import { DONT_PLAY_FIRST, PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
+import { PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
 import { playName } from '../recordings/recordingNames'
 import { TUNE } from '../tune/tunePageCopy'
 import { liveLoops } from '../../test/recordings'
@@ -671,7 +671,7 @@ it.each(LAYOUTS)('keeps the header live (%s)', async (layout, frame) => {
   await more().click()
   for (const name of [GO_TO_TUNE, SHARE, DOWNLOAD, DELETE])
     await expect.element(menuItem(name)).toBeVisible()
-  for (const name of [PLAY_FIRST_IN_LISTS, DONT_PLAY_FIRST, TRIM, SPLIT])
+  for (const name of [PLAY_FIRST_IN_LISTS, TRIM, SPLIT])
     await expect.element(menuItem(name)).not.toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   await expect.element(menuItem(DOWNLOAD)).not.toBeInTheDocument()

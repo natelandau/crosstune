@@ -1,3 +1,4 @@
+import { INSTRUMENTS, type Instrument } from '../../api/vocabulary'
 import { TUNE_NOT_FOUND } from '../../commands/messages'
 import { updateTuneEntry, type TuneInput, type UserTuneInput } from '../../commands/tunes'
 import { writeTx } from '../../commands/write'
@@ -13,16 +14,41 @@ import {
   inputsFromValues,
   learnedOnError,
   TITLE_REQUIRED,
+  timeSignatureChanged,
+  tuningValuesOf,
   typeChanged,
   valuesFromRows,
   type TuneFormValues,
+  type TuningValues,
 } from './tuneFormValues'
 
 export type AttributePatch = Partial<TuneFormValues>
 
+/**
+ * A write's fields. A tuning entry may name only the part it changes: the other part keeps the
+ * value stored when the write lands, so a pick made from an older render never writes it back.
+ */
+export type AttributeWritePatch = Omit<AttributePatch, 'tunings'> & {
+  tunings?: Partial<Record<Instrument, Partial<TuningValues>>>
+}
+
+/** The stored tunings with each changed entry's named parts written over them. */
+function patchTunings(
+  stored: TuneFormValues['tunings'],
+  changes: AttributeWritePatch['tunings'],
+): TuneFormValues['tunings'] {
+  if (!changes) return stored
+  const tunings = { ...stored }
+  for (const instrument of INSTRUMENTS) {
+    const change = changes[instrument]
+    if (change) tunings[instrument] = { ...tuningValuesOf(stored, instrument), ...change }
+  }
+  return tunings
+}
+
 export interface AttributeWrite {
   /** Writes the patched attribute to the tune the hook was opened for, under the form's rules. */
-  write: (patch: AttributePatch) => void
+  write: (patch: AttributeWritePatch) => void
   /** The last write's rejection. */
   error: string | null
   pending: boolean
@@ -52,7 +78,7 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
   const tuneRef = useLatest(tuneId)
   useResetOnChange(tuneId, clear)
 
-  const write = (patch: AttributePatch) => {
+  const write = (patch: AttributeWritePatch) => {
     const mine = tuneId
     run(async () => {
       let edit: Parameters<typeof reportEdit> | undefined
@@ -65,7 +91,15 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
           if (!tune || tune.deleted_at || !userTune || userTune.deleted_at) {
             throw new Error(TUNE_NOT_FOUND)
           }
-          let values = { ...valuesFromRows(tune, userTune), ...patch }
+          const stored = valuesFromRows(tune, userTune)
+          let values: TuneFormValues = {
+            ...stored,
+            ...patch,
+            tunings: patchTunings(stored.tunings, patch.tunings),
+          }
+          if (patch.time_signature !== undefined) {
+            values = timeSignatureChanged(values, patch.time_signature)
+          }
           if (patch.tune_type !== undefined) {
             values = typeChanged(values, patch.tune_type)
           }

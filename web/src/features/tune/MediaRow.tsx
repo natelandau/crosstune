@@ -1,4 +1,4 @@
-import { ArrowUpRight, ExternalLink, ListChecks } from 'lucide-react'
+import { ArrowUpRight, AudioLines, ExternalLink, SquareArrowOutUpRight } from 'lucide-react'
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { Key, Selection } from 'react-aria-components'
 import { closeLinkName, linkOutText, openOnProviderName } from '../links/linkNames'
@@ -15,7 +15,6 @@ import {
 } from '../recordings/recordingNames'
 import { useRecordingRow } from '../recordings/useRecordingRow'
 import { applySelection } from '../selection/applySelection'
-import { SELECT } from '../selection/selectionCopy'
 import type { SelectionMode } from '../selection/useSelectionMode'
 import type { PlayOrigin } from '../player/playLog'
 import type { LinkMediaRow, RecordingMediaRow } from './useTuneMedia'
@@ -34,8 +33,14 @@ import { useNewRecording } from '../capture/useNewRecording'
 import { Button } from '../../ui/Button'
 import { Row, type RowAction } from '../../ui/Row'
 import { RowList } from '../../ui/RowList'
-import { rowActions } from '../../ui/sharedActions'
 import { PressableRow } from '../../ui/PressableRow'
+import { PlayingLevelBars } from '../../ui/PlayingLevelBars'
+import { useStampedDensity } from '../../platform/density'
+import { clamp } from '../../math'
+import { formatDuration } from '../../text/format'
+import { useEngineState, usePlaybackEngine } from '../player/PlaybackEngineProvider'
+import { usePlayhead, usePlayheadClock } from '../player/playheadClock'
+import { playingTime } from './tuneMediaCopy'
 
 // The row, its lines, and its slot answer different taps, so a line or slot that is its own
 // control keeps its press from reaching the row. Other keys still reach the list, so the
@@ -50,6 +55,24 @@ const keepPress = {
 
 const LINE = 't-secondary inline-flex min-h-6 max-w-full items-center gap-1'
 
+/** A row's actions by where each shows. */
+export interface MediaRowActions {
+  /** On hover, with a pointer. */
+  hover: RowAction[]
+  /** Revealed by a left swipe, on touch. */
+  swipe: RowAction[]
+  /** Revealed by a right swipe, on touch. */
+  leading?: RowAction[]
+  /** Behind a More action beside `swipe`, and beside `hover` unless `hoverMore` is given. */
+  more?: RowAction[]
+  /** Behind the More action beside `hover`, where it differs from the swipe's. */
+  hoverMore?: RowAction[]
+  /** Every action, from a right-click, Shift+F10, the menu key, or a touch hold. */
+  menu: RowAction[]
+}
+
+const NO_ACTIONS: MediaRowActions = { hover: [], swipe: [], menu: [] }
+
 // The list hears a row's tap, so it looks the row's own action up by key.
 const MediaOpens = createContext<Map<Key, () => void> | null>(null)
 
@@ -61,18 +84,22 @@ export function MediaList({
   label,
   children,
   selection,
+  boxed = false,
 }: {
   label: string
   children: ReactNode
   /** The screen's selection, which the rows join while it is on. */
   selection?: SelectionMode
+  /** Draws the rows in an outlined box with a line between rows, as a tune's page does. */
+  boxed?: boolean
 }) {
   const [opens] = useState(() => new Map<Key, () => void>())
   return (
     <MediaOpens value={opens}>
       <RowList
         label={label}
-        bleed
+        bleed={!boxed}
+        boxed={boxed}
         {...(selection?.active
           ? {
               selectionMode: 'multiple',
@@ -103,21 +130,25 @@ function PlainLine({ children }: { children: string }) {
  */
 function MediaRow({
   id,
+  kind,
   name,
   description,
   glyph,
   loaded,
+  levelBars,
   title,
   pinned,
   details,
   action,
   actions,
-  menu,
   dimmed,
   fresh,
   onOpen,
 }: {
   id: string
+  /** The tune page's rows: a leading icon for the kind, and the playing row's level bars and
+   * accent title. Absent elsewhere. */
+  kind?: 'recording' | 'link'
   /** The row's accessible name: the lines it shows, after the action label where the row's
    * tap is the slot's action. */
   name: string
@@ -126,19 +157,20 @@ function MediaRow({
   /** Stands for the row's own tap in the slot, where no `action` takes its place. */
   glyph?: ReactNode
   loaded: boolean
+  /** The level bars a loaded row shows in place of its kind, on the tune page. */
+  levelBars: ReactNode
   title: string
   pinned: boolean
   details: ReactNode
   /** A control that takes the glyph's slot, such as a recording's play or a stuck one's Retry. */
   action?: ReactNode
-  actions: RowAction[]
-  /** The row's menu, when it holds more than `actions`. */
-  menu?: RowAction[]
+  actions: MediaRowActions
   dimmed?: boolean
   fresh?: boolean
   onOpen?: () => void
 }) {
   const opens = useContext(MediaOpens)
+  const touch = useStampedDensity() === 'touch'
   const onOpenRef = useLatest(onOpen)
   useLayoutEffect(() => {
     opens?.set(id, () => onOpenRef.current?.())
@@ -150,7 +182,12 @@ function MediaRow({
       textValue={name}
       description={description}
       stacked
+      leading={
+        kind &&
+        (loaded ? levelBars : <KindIcon className="text-secondary size-4 shrink-0" kind={kind} />)
+      }
       title={title}
+      accentTitle={loaded && kind !== undefined}
       titleEnd={pinned ? <PinnedMark /> : undefined}
       detail={details}
       trailing={
@@ -160,13 +197,39 @@ function MediaRow({
           </ActionSlot>
         )
       }
-      actions={actions}
-      menu={menu}
+      actions={touch ? actions.swipe : actions.hover}
+      leadingActions={actions.leading}
+      more={touch ? actions.more : (actions.hoverMore ?? actions.more)}
+      menu={actions.menu}
       dimmed={dimmed}
       fresh={fresh}
       playing={loaded}
     />
   )
+}
+
+function KindIcon({ kind, className }: { kind: 'recording' | 'link'; className: string }) {
+  // A recording takes the Recordings tab's icon.
+  const Icon = kind === 'recording' ? AudioLines : SquareArrowOutUpRight
+  return <Icon aria-hidden className={className} />
+}
+
+/** The loaded recording's level bars, which move while the engine plays. Only the loaded row
+ * reads the engine, so a play or pause renders one row. */
+function RecordingLevelBars() {
+  const playing = useEngineState(usePlaybackEngine(), (state) => state.playing)
+  return <PlayingLevelBars moving={playing} />
+}
+
+/** The loaded recording's time, counting up: 1:12 of 3:04. */
+function PlayingTime() {
+  const engine = usePlaybackEngine()
+  const clock = usePlayheadClock(engine)
+  const lengthMs = useEngineState(engine, (state) => state.lengthMs)
+  const elapsed = usePlayhead(clock, (ms) => formatDuration(clamp(ms, 0, lengthMs)))
+  // Nothing to count until the audio has loaded.
+  if (lengthMs <= 0) return null
+  return <span className="t-num block">{playingTime(elapsed, formatDuration(lengthMs))}</span>
 }
 
 /**
@@ -175,6 +238,7 @@ function MediaRow({
  */
 export function RecordingRow({
   row: { view, pinned, actions, error },
+  kindShown = false,
   onRetry,
   tuneNamedAbove = true,
   sort,
@@ -184,9 +248,10 @@ export function RecordingRow({
   storage,
   localOnlyRows,
   selecting = false,
-  onSelect,
 }: {
   row: RecordingMediaRow
+  /** Shows the row's kind as its leading icon, where links share the list. */
+  kindShown?: boolean
   onRetry: (kind: 'upload' | 'transcode') => void
   /** True where a heading above the row already names the recording's tune. */
   tuneNamedAbove?: boolean
@@ -204,8 +269,6 @@ export function RecordingRow({
   localOnlyRows: ReadonlySet<string> | undefined
   /** The screen is selecting, and acts on its rows from its own bar, so the row offers nothing. */
   selecting?: boolean
-  /** Opens selection with this row selected, from the row's menu. */
-  onSelect?: () => void
 }) {
   const data = useRecordingRow(view, {
     tuneNamedAbove,
@@ -220,20 +283,25 @@ export function RecordingRow({
   const { title, control, slot, retry, origin } = data
   const meta = data.meta.join(' · ')
   const glyph = <RecordingControlGlyph control={control} offline={data.offlineDownload} />
-  const rowMenu = selecting ? [] : rowActions(actions)
   return (
     <MediaRow
       id={view.recording.id}
+      kind={kindShown ? 'recording' : undefined}
       name={[title, meta].filter(Boolean).join(', ')}
       description={data.locked ? LOCKED : undefined}
       loaded={data.loaded}
+      levelBars={<RecordingLevelBars />}
       title={title}
       pinned={pinned}
       dimmed={data.offlineDownload || data.disabled}
       fresh={fresh}
       details={
         <>
-          {meta && <span className="t-num block truncate">{meta}</span>}
+          {data.loaded && kindShown ? (
+            <PlayingTime />
+          ) : (
+            meta && <span className="t-num block truncate">{meta}</span>
+          )}
           {/* While selecting a tap anywhere on the row toggles it, so the lines show as text. */}
           {origin && selecting ? (
             <PlainLine>{origin.site}</PlainLine>
@@ -288,15 +356,7 @@ export function RecordingRow({
           <ActionSlot />
         )
       }
-      actions={rowMenu}
-      menu={
-        selecting
-          ? []
-          : onSelect && [
-              { id: 'select', label: SELECT, icon: ListChecks, onAction: onSelect },
-              ...rowMenu,
-            ]
-      }
+      actions={selecting ? NO_ACTIONS : actions}
       onOpen={data.open}
     />
   )
@@ -310,9 +370,11 @@ export function LinkRow({ row: { link, pinned, actions } }: { row: LinkMediaRow 
   return (
     <MediaRow
       id={link.id}
+      kind="link"
       name={`${actionLabel}, ${href ? linkOutText(provider) : provider}`}
       glyph={<LinkControlGlyph control={control} />}
       loaded={loaded}
+      levelBars={<PlayingLevelBars moving={control === 'close'} />}
       title={title}
       pinned={pinned}
       details={
@@ -336,7 +398,7 @@ export function LinkRow({ row: { link, pinned, actions } }: { row: LinkMediaRow 
           <span className={LINE}>{provider}</span>
         )
       }
-      actions={rowActions(actions)}
+      actions={actions}
       onOpen={open?.onOpen}
     />
   )

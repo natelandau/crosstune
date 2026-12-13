@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
+import { MODES, TIME_SIGNATURES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { CAPO_INSTRUMENTS, GENRES, PART_STRUCTURES } from '../../constants'
 import { tuningKeyInstrument } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
@@ -8,9 +8,7 @@ import { Group } from '../../ui/form/Group'
 import { PartialDateField } from '../../ui/form/PartialDateField'
 import { Picker } from '../../ui/form/Picker'
 import { asOptions } from '../../ui/form/pickerOptions'
-import { StatusSegmentedControl } from '../../ui/form/StatusSegmentedControl'
 import { SuggestField } from '../../ui/form/SuggestField'
-import { Switch } from '../../ui/form/Switch'
 import { TextField } from '../../ui/form/TextField'
 import { KeyGrid } from '../../ui/KeyGrid'
 import { KEY } from '../../ui/keyName'
@@ -21,10 +19,15 @@ import {
   useEnterKey,
   type AttributeEdit,
 } from '../../ui/attributes/AttributeEditor'
-import type { AttributeId } from './attributeRows'
+import {
+  attributeLabel,
+  isPartModeId,
+  partModeIndex,
+  type EditorId,
+  type PartModeId,
+} from './attributeRows'
 import { suggestionsFor } from './attributeSuggestions'
 import { ModeRows, TuningRows } from './tuneFieldRows'
-import { STATUS_HEADER } from './tuneFormCopy'
 import {
   asTimeSignature,
   learnedOnError,
@@ -33,6 +36,7 @@ import {
   learnedOnText,
   modeRows,
   partModeChanged,
+  tuningValuesOf,
   valuesFromRows,
   type TuneFormValues,
 } from './tuneFormValues'
@@ -40,7 +44,7 @@ import type { AttributePatch, AttributeWrite } from './useAttributeWrite'
 import type { TuneView } from './useTune'
 
 export interface AttributeEditorBodyProps {
-  id: AttributeId
+  id: EditorId
   view: TuneView
   write: AttributeWrite
 }
@@ -58,16 +62,8 @@ export function AttributeEditorBody({ id, view, write }: AttributeEditorBodyProp
   if (instrument) {
     return <TuningBody instrument={instrument} view={view} write={write} edit={edit} />
   }
+  if (isPartModeId(id)) return <PartModeBody id={id} view={view} edit={edit} />
   switch (id) {
-    case 'status':
-      return (
-        <StatusSegmentedControl
-          label={STATUS_HEADER}
-          value={view.userTune.status}
-          autoFocus
-          onChange={(status) => edit.done({ status })}
-        />
-      )
     case 'key':
       return <KeyBody view={view} write={write} />
     case 'time_signature':
@@ -82,39 +78,31 @@ export function AttributeEditorBody({ id, view, write }: AttributeEditorBodyProp
           onChoose={() => edit.done()}
         />
       )
-    case 'is_crooked':
-      return <CrookedBody view={view} write={write} />
     case 'learned_on':
       return <LearnedOnBody view={view} edit={edit} />
     case 'alternate_titles':
       return <AlternateTitlesBody view={view} edit={edit} />
     case 'tune_type':
+    case 'part_structure':
     case 'genre':
     case 'composer':
     case 'learned_from':
       return <SuggestBody field={id} view={view} edit={edit} />
-    case 'part_structure':
-      return (
-        <>
-          <SuggestBody field={id} view={view} edit={edit} />
-          <Group>
-            <CrookedBody view={view} write={write} />
-          </Group>
-        </>
-      )
   }
 }
 
-function CrookedBody({ view, write }: Pick<AttributeEditorBodyProps, 'view' | 'write'>) {
-  const [on, setOn] = useState(view.tune.is_crooked)
+function PartModeBody({ id, view, edit }: { id: PartModeId } & BodyProps) {
+  const { modes } = valuesFromRows(view.tune, view.userTune)
+  const index = partModeIndex(id)
   return (
-    <Switch
-      label={DETAIL_LABELS.is_crooked}
-      isSelected={on}
-      onChange={(next) => {
-        setOn(next)
-        write.write({ is_crooked: next })
-      }}
+    <Picker
+      label={attributeLabel(id)}
+      value={modes[index] || null}
+      options={asOptions(MODES)}
+      emptyLabel={NOT_SET}
+      autoFocus
+      onChange={(value) => edit.done({ modes: partModeChanged(modes, index, value ?? '') })}
+      onChoose={() => edit.done()}
     />
   )
 }
@@ -160,7 +148,7 @@ function TuningBody({
   edit,
 }: { instrument: Instrument; write: AttributeWrite } & BodyProps) {
   const [tunings, setTunings] = useState(() => valuesFromRows(view.tune, view.userTune).tunings)
-  const entry = tunings[instrument] ?? { tuning: '', capo: '' }
+  const entry = tuningValuesOf(tunings, instrument)
   useEnterKey()
   const change = (patch: Partial<typeof entry>) => {
     const next = { ...tunings, [instrument]: { ...entry, ...patch } }
@@ -221,7 +209,9 @@ function SuggestBody({ field, view, edit }: { field: SuggestAttribute } & BodyPr
 }
 
 function AlternateTitlesBody({ view, edit }: BodyProps) {
-  const [value, setValue] = useState(view.tune.alternate_titles.join(', '))
+  const [value, setValue] = useState(
+    () => valuesFromRows(view.tune, view.userTune).alternate_titles,
+  )
   useEnterKey()
   return (
     <Group footer={DETAILS_FOOTER}>

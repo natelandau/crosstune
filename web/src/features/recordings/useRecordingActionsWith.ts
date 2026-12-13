@@ -185,10 +185,9 @@ export function useRecordingActionsWith({
 
   const pinAction = (view: RecordingView): RowAction | null => {
     const id = view.recording.id
-    if (!pin || holdsBack(id)) return null
-    const pinned = pin.recordingId === id
-    return pinRowAction(pinned, () =>
-      run(() => setPlaySource(db, pin.userTuneId, pinned ? null : { kind: 'recording', id })),
+    if (!pin || holdsBack(id) || pin.recordingId === id) return null
+    return pinRowAction(() =>
+      run(() => setPlaySource(db, pin.userTuneId, { kind: 'recording', id })),
     )
   }
 

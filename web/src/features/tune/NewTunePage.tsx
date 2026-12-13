@@ -4,17 +4,16 @@ import { TUNE_LIMITS } from '../../api/vocabulary'
 import { destination } from '../../layout/destinations'
 import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { tuneHomePath } from '../../layout/tuneHome'
-import { attributesLayout, headerGutter } from '../../ui/attributes/attributesLayout'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { TextField } from '../../ui/form/TextField'
 import { useToast } from '../../ui/Toast'
 import { messageFor, useAction } from '../../ui/useAction'
-import { useElementSize } from '../../ui/useElementSize'
 import { useLatest } from '../../ui/useLatest'
 import { onPageLeave } from '../player/activity'
 import { markKeyFocus } from './freshTune'
 import { newTuneSource } from './newTuneState'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
+import { TUNE_COLUMN } from './tuneColumn'
 import { useAddTune } from './useAddTune'
 
 const CATALOG = destination('catalog')
@@ -32,9 +31,6 @@ export function NewTunePage() {
   const addTune = useAddTune()
   const toast = useToast()
   const [title, setTitle] = useState('')
-  // Measured as the tune page measures, so the header keeps its gutter as the tune is created.
-  const root = useRef<HTMLDivElement>(null)
-  const gutter = headerGutter(attributesLayout(useElementSize(root).width))
   // Settled once a create starts, by Enter or by leaving, so nothing creates the tune twice.
   const submitted = useRef(false)
   const mounted = useRef(true)
@@ -96,12 +92,12 @@ export function NewTunePage() {
   }
 
   return (
-    <div ref={root}>
+    <div>
       <PaneBar leading={<BackLink to={CATALOG.root} label={CATALOG.label} />} />
       <article>
         <header className="pt-2 pb-5">
           <form
-            className={`flex flex-col gap-2 ${gutter}`}
+            className={`flex flex-col gap-2 ${TUNE_COLUMN}`}
             onSubmit={(event) => {
               event.preventDefault()
               create()

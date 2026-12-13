@@ -170,6 +170,19 @@ describe('useAttributeWrite', () => {
     await expect.poll(async () => (await stored(tuneId))?.composer).toBe('Kenny Baker')
   })
 
+  it('keeps the stored part of a tuning the write does not name', async () => {
+    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
+    // As a sync might have stored it after the menu last rendered.
+    await db.tunes.update(tuneId, {
+      tunings: { guitar: { tuning: 'DADGAD' }, violin: { tuning: 'AEAE' } },
+    })
+    const { result } = setup(tuneId)
+    result.current.write({ tunings: { guitar: { capo: '3' } } })
+    await expect
+      .poll(async () => (await stored(tuneId))?.tunings)
+      .toEqual({ guitar: { tuning: 'DADGAD', capo: 3 }, violin: { tuning: 'AEAE' } })
+  })
+
   it('writes an attribute on a tune whose stored learned-on date is partial', async () => {
     const { tuneId, userTuneId } = await createTune(db, { title: 'Reel' }, { status: 'known' })
     // As another client might have stored it.

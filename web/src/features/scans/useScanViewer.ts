@@ -1,20 +1,24 @@
 import * as Sentry from '@sentry/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState } from 'react'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { moveScan } from '../../commands/scans'
 import { useDb } from '../../db/DbProvider'
-import type { ScanFile } from '../../db/scans'
+import { sortScans, type ScanFile } from '../../db/scans'
 import type { LocalScan } from '../../db/types'
+import { canShare, shareUnlessCancelled } from '../../platform/share'
 import { useWakeLock } from '../../platform/wakeLock'
 import type { ConfirmQuestion } from '../../ui/confirmQuestion'
+import { useAction } from '../../ui/useAction'
 import { useLatest } from '../../ui/useLatest'
-import { SCANS, scanViewerName } from './scanCopy'
+import type { TrackWork } from '../../ui/useWorking'
+import { useAnalytics } from '../../usage/AnalyticsProvider'
+import { useReplayedOrder } from '../lists/useReplayedOrder'
+import { scanErrorLabel, scanMovedAnnouncement, scanName, SCANS, scanViewerName } from './scanCopy'
 import type { ScanViewOrigin } from './scanViewLog'
 import { useDeleteScan } from './useDeleteScan'
 import { useInvert } from './useInvert'
 import { useScans } from './useScans'
 import { useScanViewLog } from './useScanViewLog'
-import type { TrackWork } from '../../ui/useWorking'
 
 // Two taps closer together than this, in time and in distance, are one double tap.
 export const DOUBLE_TAP_MS = 300
@@ -22,6 +26,7 @@ const DOUBLE_TAP_PX = 30
 
 const NO_SCANS: LocalScan[] = []
 const NO_FILES = new Map<string, ScanFile>()
+const scanIdOf = (scan: LocalScan) => scan.id
 
 interface Tap {
   at: number
@@ -56,6 +61,14 @@ export interface ScanViewer {
    * delete to `track`.
    */
   remove: (at?: number, track?: TrackWork) => void
+  /** Moves the scan shown one place earlier (-1) or later (1); the viewer stays on it. */
+  move: (by: -1 | 1) => void
+  /** What the last move said it did, for a status line. */
+  announcement: string
+  /** Shares the scan shown as an image file, or undefined where the browser cannot share it. */
+  share: (() => Promise<void>) | undefined
+  /** Why the scan shown has not uploaded, or null when it needs no word. */
+  status: string | null
   error: string | null
   /** Ends the view and hands off to `onClose`. */
   close: () => void
@@ -94,14 +107,41 @@ export function useScanViewer({
   const [invert, setInvert] = useInvert()
   const [index, setIndex] = useState(startIndex)
   const [zoom, setZoom] = useState<'fit' | 2>('fit')
-  const { error, remove } = useDeleteScan({ confirm })
+  const { error: deleteError, clear: clearDeleteError, remove } = useDeleteScan({ confirm })
+  const [moveError, setMoveError] = useState<string | null>(null)
+  const sharing = useAction()
+  // One error line for three actions: each clears it as it starts, so an old failure never
+  // hides a newer one.
+  const clearErrors = () => {
+    setMoveError(null)
+    clearDeleteError()
+    sharing.clear()
+  }
   const reported = useRef(new Set<string>())
   const lastTap = useRef<Tap | null>(null)
   useWakeLock(true)
 
-  const scans = data?.scans ?? NO_SCANS
   const files = data?.files ?? NO_FILES
+  const {
+    ordered: scans,
+    move,
+    announcement,
+  } = useReplayedOrder({
+    items: data?.scans ?? NO_SCANS,
+    idOf: scanIdOf,
+    write: (scanId, targetId) => moveScan(db, scanId, targetId),
+    readOrder: async () =>
+      sortScans(
+        (await db.scans.where('tune_id').equals(tuneId).toArray()).filter((row) => !row.deleted_at),
+      ).map(scanIdOf),
+    announce: (rows, from, to) => scanMovedAnnouncement(from, to, rows.length),
+    onMoveStart: () => clearErrors(),
+    onMoved: () => analytics.send('scans_reordered', { tune_id: tuneId }),
+    onError: setMoveError,
+  })
   const shown = Math.min(index, Math.max(0, scans.length - 1))
+  const shownFile = files.get(scans[shown]?.id ?? '')
+  const shareFile = useMemo(() => shareableScan(shownFile, scanName(shown)), [shownFile, shown])
 
   // Reported once per opening, when scans are first on screen: scans that sync in while the
   // viewer is open count, and a page turn does not report again. This runs ahead of the view
@@ -165,9 +205,33 @@ export function useScanViewer({
     },
     remove: (at = shown, track) => {
       const scan = scans[at]
-      if (scan) void remove(scan, files.get(scan.id), track)
+      if (!scan) return
+      clearErrors()
+      void remove(scan, files.get(scan.id), track)
     },
-    error,
+    // The pager follows the moved scan to its new place, so the viewer stays on it.
+    move: (by) => move(scans, shown, shown + by),
+    announcement,
+    share: shareFile
+      ? () => {
+          clearErrors()
+          return sharing.attempt(() => shareUnlessCancelled({ files: [shareFile] }))
+        }
+      : undefined,
+    status: shownFile ? scanErrorLabel(shownFile) : null,
+    error: deleteError ?? moveError ?? sharing.error,
     close,
   }
+}
+
+const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg' }
+
+/** The scan's image as a file named `name`, or null where there is none or the browser cannot
+ * share it. */
+function shareableScan(file: ScanFile | undefined, name: string): File | null {
+  if (!file || typeof navigator.canShare !== 'function' || !canShare()) return null
+  const { type } = file.blob
+  const extension = EXTENSIONS[type] ?? type.split('/')[1] ?? 'jpg'
+  const shared = new File([file.blob], `${name}.${extension}`, { type })
+  return navigator.canShare({ files: [shared] }) ? shared : null
 }

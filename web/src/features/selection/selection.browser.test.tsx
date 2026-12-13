@@ -28,7 +28,7 @@ import {
 } from './selectionCopy'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { ADD_TO_LIST_TITLE } from '../tune/tuneScreenCopy'
-import { ATTRIBUTES_LABEL } from '../tune/attributeCopy'
+import { LISTS_GROUP } from '../tune/attributeCopy'
 import { applyPullPage } from '../../sync/apply'
 import { openTestDb } from '../../test/db'
 import { tuneRow, userTuneRow } from '../../test/rows'
@@ -437,11 +437,11 @@ it("adds the tune page's tune to a list from the picker", async () => {
   const listId = await createList(db, 'Thursday jam')
   await renderApp({ path: `/catalog/${ids['Forked Deer']}`, db, frame: WIDE })
   const tunePage = page.getByRole('main', { name: TUNE })
-  const attributes = tunePage.getByRole('complementary', { name: ATTRIBUTES_LABEL })
+  const lists = tunePage.getByRole('region', { name: LISTS_GROUP })
   const more = tunePage.getByRole('button', { name: MORE_ACTIONS })
   await expect.element(more).toBeVisible()
-  await expect.element(attributes).toBeVisible()
-  expect(attributes.getByRole('link').elements()).toHaveLength(0)
+  // A tune in no list has no Lists section until it joins one.
+  expect(lists.query()).toBeNull()
   await more.click()
   await page.getByRole('menuitem', { name: ADD_TO_LIST }).click()
 
@@ -453,5 +453,5 @@ it("adds the tune page's tune to a list from the picker", async () => {
   await jam.click()
   await expect.element(picker).not.toBeInTheDocument()
   await expect.poll(async () => await db.list_items.where('list_id').equals(listId).count()).toBe(1)
-  await expect.element(attributes.getByRole('link', { name: 'Thursday jam' })).toBeVisible()
+  await expect.element(lists.getByRole('link', { name: 'Thursday jam' })).toBeVisible()
 })

@@ -1,40 +1,134 @@
 import type { Instrument } from '../../api/vocabulary'
 import { STATUS_LABELS } from '../../constants'
 import {
-  isTuningKey,
+  capoLabel,
   tuningDisplay,
+  tuningEntry,
   tuningInstruments,
+  isTuningKey,
   tuningKey,
+  tuningKeyInstrument,
   tuningLabel,
+  TUNING_KEYS,
   type TuningKey,
 } from '../../domain/instruments'
-import { KEY } from '../../ui/keyName'
-import { DETAIL_LABELS } from './detailFields'
+import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { isMode } from './keyMode'
 import { STATUS_HEADER } from './tuneFormCopy'
+import { valuesFromRows, type TuneFormValues } from './tuneFormValues'
+import { KEY } from '../../ui/keyName'
 import type { TuneView } from './useTune'
+
+/** The modes of a tune's later parts; the first part's mode shows with the key. */
+const PART_MODE_IDS = ['b_part_mode', 'c_part_mode', 'd_part_mode'] as const
+export type PartModeId = (typeof PART_MODE_IDS)[number]
+
+export const isPartModeId = (id: string): id is PartModeId =>
+  PART_MODE_IDS.some((partModeId) => partModeId === id)
+
+/** Where a part's mode sits in the tune's modes: B Part Mode is the second. */
+export const partModeIndex = (id: PartModeId): number => PART_MODE_IDS.indexOf(id) + 1
+
+const PART_MODE_LABEL = {
+  b_part_mode: PART_MODE_LABELS[1],
+  c_part_mode: PART_MODE_LABELS[2],
+  d_part_mode: PART_MODE_LABELS[3],
+} satisfies Record<PartModeId, string>
 
 export type AttributeId =
   | 'status'
-  | 'key'
-  | TuningKey
   | 'tune_type'
-  | 'time_signature'
   | 'part_structure'
   | 'is_crooked'
+  | 'key'
+  | 'alternate_titles'
+  | TuningKey
+  | 'time_signature'
+  | PartModeId
   | 'genre'
   | 'composer'
-  | 'alternate_titles'
   | 'learned_from'
   | 'learned_on'
 
-export interface AttributeRow {
-  id: AttributeId
-  label: string
-  /** Null when the tune holds no value, so the row can offer to add one. */
-  text: string | null
-  /** The attributes column's group the row sits under. */
-  group: 'details' | 'about' | 'learned'
+/** The fields a menu picks: every field whose value comes from a fixed list, and Crooked. */
+const MENU_IDS = [
+  'status',
+  'tune_type',
+  'part_structure',
+  'is_crooked',
+  ...TUNING_KEYS,
+  'time_signature',
+  ...PART_MODE_IDS,
+  'genre',
+] as const satisfies readonly AttributeId[]
+
+export type AttributeMenuId = (typeof MENU_IDS)[number]
+
+export const isMenuId = (id: string): id is AttributeMenuId =>
+  MENU_IDS.some((menuId) => menuId === id)
+
+/** The fields whose Details row opens an editor rather than a menu. */
+export type DetailId = Exclude<AttributeId, AttributeMenuId>
+
+/**
+ * The fields an editor sets. Crooked is only ever on or off, so its menu holds the switch, and
+ * status always holds one of a few values, so its menu holds them all.
+ */
+export type EditorId = Exclude<AttributeId, 'is_crooked' | 'status'>
+
+/** The fields Add Detail… can offer: every one but status, which always holds a value. */
+export type AddableId = Exclude<AttributeId, 'status'>
+
+/** An instrument's capo, which Details shows as a row of its own. */
+export type CapoKey = `capo:${Instrument}`
+
+/** A Details row: a field that holds a value, and that value as text. */
+export type AttributeRow =
+  | { kind: 'editor'; id: DetailId; label: string; text: string }
+  | {
+      kind: 'menu'
+      id: AttributeMenuId | CapoKey
+      menu: AttributeMenuId
+      label: string
+      text: string
+    }
+
+/**
+ * The fields Add Detail… sets at once to the value given here, rather than opening their editor.
+ */
+export const SET_WHEN_ADDED = {
+  is_crooked: { is_crooked: true },
+} as const satisfies Partial<Record<AddableId, Partial<TuneFormValues>>>
+
+export const isSetWhenAdded = (id: AddableId): id is keyof typeof SET_WHEN_ADDED =>
+  Object.hasOwn(SET_WHEN_ADDED, id)
+
+/** The fields after the tunings that Details lists, in its order. */
+const LATER_DETAIL_IDS = [
+  'time_signature',
+  ...PART_MODE_IDS,
+  'genre',
+  'composer',
+  'learned_from',
+  'learned_on',
+] as const satisfies readonly AddableId[]
+
+/** Every field Details lists, in its order. */
+const DETAIL_IDS = [
+  'status',
+  'tune_type',
+  'part_structure',
+  'is_crooked',
+  'key',
+  'alternate_titles',
+  ...TUNING_KEYS,
+  ...LATER_DETAIL_IDS,
+] as const satisfies readonly AttributeId[]
+
+/** A button under a tune's title. `value` is null while the field is empty. */
+export interface PropertyButton {
+  id: 'status' | 'tune_type' | 'time_signature' | 'genre' | TuningKey
+  value: string | null
 }
 
 const LEARNED_ON_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -51,27 +145,9 @@ export function formatLearnedOn(value: string): string {
   return LEARNED_ON_FORMAT.format(new Date(Number(year), Number(month) - 1, Number(day)))
 }
 
-// A tune holds at most four modes: the tune's own, then one each for parts B to D.
-const PART_LETTERS = 'ABCD'
-
 /** A mode worth showing: a real one, and not `other`, which says nothing. */
 export const namedMode = (mode: string | undefined): mode is string =>
   isMode(mode) && mode !== 'other'
-
-/**
- * The key with each part's mode: the first mode is the tune's, later ones name their part.
- * A mode `namedMode` refuses is left out.
- */
-function keyText(key: string | null | undefined, modes: readonly string[]): string | null {
-  if (!key) return null
-  const [first, ...rest] = modes
-  return [
-    namedMode(first) ? `${key} ${first}` : key,
-    ...rest.flatMap((mode, index) =>
-      namedMode(mode) ? [`${PART_LETTERS.charAt(index + 1)} part ${mode}`] : [],
-    ),
-  ].join(', ')
-}
 
 /** An unrecognized status reads as Unknown, as the status glyph does. */
 const statusText = (status: string) =>
@@ -81,62 +157,116 @@ const statusText = (status: string) =>
 
 const orNull = (value: string | null | undefined) => value || null
 
-export function attributeRows(
-  view: TuneView,
-  instruments: ReadonlySet<Instrument>,
-): AttributeRow[] {
+/** What a field is called: on its button, row, menu, and editor, and in Add Detail…'s menu. */
+export function attributeLabel(id: AttributeId): string {
+  if (isTuningKey(id)) return tuningLabel(tuningKeyInstrument(id)!)
+  if (isPartModeId(id)) return PART_MODE_LABEL[id]
+  if (id === 'status') return STATUS_HEADER
+  if (id === 'key') return KEY
+  return DETAIL_LABELS[id]
+}
+
+// The modes the editors read and write, in part order: a value this client does not know drops
+// out, as the form drops it.
+const knownModes = (view: TuneView) => view.tune.modes.filter(isMode)
+
+/** A field's value as its Details row shows it, or null while it holds none. */
+function detailText(view: TuneView, id: Exclude<AttributeId, TuningKey>): string | null {
   const { tune, userTune } = view
-  const row = (
-    id: AttributeId,
+  if (isPartModeId(id)) return knownModes(view)[partModeIndex(id)] ?? null
+  switch (id) {
+    case 'status':
+      return statusText(userTune.status)
+    case 'is_crooked':
+      return tune.is_crooked ? DETAIL_LABELS.is_crooked : null
+    case 'key': {
+      // The key editor sets the first part's mode beside the key, so the row shows both.
+      const mode = tune.modes[0]
+      return [tune.key, namedMode(mode) ? mode : null].filter(Boolean).join(' ') || null
+    }
+    case 'alternate_titles':
+      return orNull(valuesFromRows(tune, userTune).alternate_titles)
+    case 'learned_from':
+      return orNull(userTune.learned_from)
+    case 'learned_on':
+      return userTune.learned_on ? formatLearnedOn(userTune.learned_on) : null
+    default:
+      return orNull(tune[id])
+  }
+}
+
+/**
+ * The Details rows of a tune: every field that holds a value, in their usual order. A row of a
+ * field a menu picks opens that menu; any other opens its field's editor.
+ */
+export function detailRows(view: TuneView): AttributeRow[] {
+  const menuRow = (
+    id: AttributeMenuId | CapoKey,
+    menu: AttributeMenuId,
     label: string,
     text: string | null,
-    group: AttributeRow['group'] = 'details',
-  ): AttributeRow => ({ id, label, text, group })
+  ): AttributeRow[] => (text ? [{ kind: 'menu', id, menu, label, text }] : [])
+  return DETAIL_IDS.flatMap((id): AttributeRow[] => {
+    if (isTuningKey(id)) {
+      const instrument = tuningKeyInstrument(id)!
+      const { tuning, capo } = tuningEntry(view.tune.tunings, instrument)
+      return [
+        ...menuRow(id, id, attributeLabel(id), tuning),
+        ...menuRow(
+          `capo:${instrument}`,
+          id,
+          capoLabel(instrument),
+          capo === null ? null : String(capo),
+        ),
+      ]
+    }
+    const text = detailText(view, id)
+    if (isMenuId(id)) return menuRow(id, id, attributeLabel(id), text)
+    return text === null ? [] : [{ kind: 'editor', id, label: attributeLabel(id), text }]
+  })
+}
+
+/**
+ * The fields a tune leaves empty, in Details' order, for Add Detail…'s menu: a tuning for each
+ * instrument a tuning button shows that holds none. Modes are stored in part order with no gaps,
+ * so only the part after the last one set can take a mode.
+ */
+export function addableDetails(view: TuneView, instruments: readonly Instrument[]): AddableId[] {
+  const { tune } = view
+  const nextPart = knownModes(view).length
+  const isEmpty = (id: Exclude<AttributeId, TuningKey>) =>
+    isPartModeId(id) ? partModeIndex(id) === nextPart : detailText(view, id) === null
   return [
-    row('status', STATUS_HEADER, statusText(userTune.status)),
-    row('key', KEY, keyText(tune.key, tune.modes)),
-    ...tuningInstruments(instruments, tune).map((instrument) =>
-      row(tuningKey(instrument), tuningLabel(instrument), tuningDisplay(instrument, tune.tunings)),
-    ),
-    row('tune_type', DETAIL_LABELS.tune_type, orNull(tune.tune_type)),
-    row('time_signature', DETAIL_LABELS.time_signature, orNull(tune.time_signature)),
-    row('part_structure', DETAIL_LABELS.part_structure, orNull(tune.part_structure)),
-    ...(tune.is_crooked
-      ? [row('is_crooked', DETAIL_LABELS.is_crooked, DETAIL_LABELS.is_crooked)]
-      : []),
-    row('genre', DETAIL_LABELS.genre, orNull(tune.genre), 'about'),
-    row('composer', DETAIL_LABELS.composer, orNull(tune.composer), 'about'),
-    row(
-      'alternate_titles',
-      DETAIL_LABELS.alternate_titles,
-      tune.alternate_titles.length > 0 ? tune.alternate_titles.join(', ') : null,
-      'about',
-    ),
-    row('learned_from', DETAIL_LABELS.learned_from, orNull(userTune.learned_from), 'learned'),
-    row(
-      'learned_on',
-      DETAIL_LABELS.learned_on,
-      userTune.learned_on ? formatLearnedOn(userTune.learned_on) : null,
-      'learned',
-    ),
+    ...(tune.tune_type ? [] : (['tune_type'] as const)),
+    ...(tune.part_structure ? [] : (['part_structure'] as const)),
+    ...(tune.is_crooked ? [] : (['is_crooked'] as const)),
+    ...(['key', 'alternate_titles'] as const).filter(isEmpty),
+    ...tuningInstruments(new Set(instruments), tune)
+      .filter((instrument) => tuningEntry(tune.tunings, instrument).tuning === null)
+      .map(tuningKey),
+    ...LATER_DETAIL_IDS.filter(isEmpty),
   ]
 }
 
-const CARD_IDS = new Set<AttributeId>(['status', 'key', 'tune_type'])
-
 /**
- * The rows a narrow card shows up front: status, key, tunings, and type with its parts folded
- * in. Everything else waits behind "more", the parts row too, so it stays editable.
+ * The buttons under a tune's title: status, then type, time signature, and genre when set, then a
+ * tuning for each instrument the musician plays, and for any other instrument whose tuning the
+ * tune holds, so a stored tuning never goes out of sight.
  */
-export function cardRows(rows: AttributeRow[]): { shown: AttributeRow[]; more: AttributeRow[] } {
-  const parts = rows.find((r) => r.id === 'part_structure')?.text ?? null
-  const shown: AttributeRow[] = []
-  const more: AttributeRow[] = []
-  for (const r of rows) {
-    if (r.id === 'tune_type') {
-      shown.push({ ...r, text: [r.text, parts].filter(Boolean).join(' · ') || null })
-    } else if (CARD_IDS.has(r.id) || isTuningKey(r.id)) shown.push(r)
-    else more.push(r)
+export function propertyButtons(view: TuneView, instruments: Instrument[]): PropertyButton[] {
+  const { tune, userTune } = view
+  const button = (id: PropertyButton['id'], value: string | null): PropertyButton => ({ id, value })
+  const whenSet = (id: 'tune_type' | 'time_signature' | 'genre'): PropertyButton[] => {
+    const value = orNull(tune[id])
+    return value === null ? [] : [button(id, value)]
   }
-  return { shown, more }
+  return [
+    button('status', statusText(userTune.status)),
+    ...whenSet('tune_type'),
+    ...whenSet('time_signature'),
+    ...whenSet('genre'),
+    ...tuningInstruments(new Set(instruments), tune).map((instrument) =>
+      button(tuningKey(instrument), tuningDisplay(instrument, tune.tunings)),
+    ),
+  ]
 }

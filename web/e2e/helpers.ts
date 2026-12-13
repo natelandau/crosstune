@@ -16,6 +16,7 @@ import {
   TUNES,
 } from '../src/features/settings/settingsCopy'
 import { TUNE_TITLE_LABEL } from '../src/features/tune/tuneFormCopy'
+import { PLAY_FIRST } from '../src/features/tune/playSourceText'
 import { KEY_TILE_EMPTY } from '../src/features/tune/tuneScreenCopy'
 import { TUNE } from '../src/features/tune/tunePageCopy'
 import {
@@ -545,7 +546,10 @@ export const recordingAttribute = (page: Page, label: string, value?: string): L
  */
 export async function playRecording(row: Locator): Promise<void> {
   const download = row.getByRole('button', { name: /^Download / })
-  const play = row.getByRole('button', { name: /^Play / })
+  // The slot reads Play and the recording's name; the row's Play First action is not it.
+  const play = row.getByRole('button', {
+    name: new RegExp(`^(?!${escapeRegExp(PLAY_FIRST)}$)Play `),
+  })
   await expect(play.or(download)).toBeVisible({ timeout: 30_000 })
   if (await download.isVisible()) await download.click()
   await play.click({ timeout: 30_000 })

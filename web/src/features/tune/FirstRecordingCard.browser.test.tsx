@@ -1,15 +1,15 @@
 import { page } from 'vitest/browser'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { renderWithProviders } from '../../test/render'
 import { FirstRecordingCard } from './FirstRecordingCard'
-import { FIND_A_RECORDING, PASTE_LINK, RECORD } from './tuneMediaCopy'
+import { FIRST_RECORDING_HINT, SEARCH_ONLINE, PASTE_LINK, RECORD } from './tuneMediaCopy'
 
 function mount(recordAvailable: boolean) {
   const handlers = { onRecord: vi.fn(), onPaste: vi.fn(), find: vi.fn() }
   renderWithProviders(
     <FirstRecordingCard
       recordAvailable={recordAvailable}
-      find={{ label: FIND_A_RECORDING, onPress: handlers.find }}
+      find={{ label: SEARCH_ONLINE, onPress: handlers.find }}
       onRecord={handlers.onRecord}
       onPaste={handlers.onPaste}
     />,
@@ -19,11 +19,11 @@ function mount(recordAvailable: boolean) {
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 
-it('offers Record, Paste link, and Find a recording where recording is available', async () => {
+it('offers Record, Paste Link, and Search Online where recording is available', async () => {
   const handlers = mount(true)
   await button(RECORD).click()
   await button(PASTE_LINK).click()
-  await button(FIND_A_RECORDING).click()
+  await button(SEARCH_ONLINE).click()
   await expect.poll(() => handlers.onRecord).toHaveBeenCalledOnce()
   await expect.poll(() => handlers.onPaste).toHaveBeenCalledOnce()
   await expect.poll(() => handlers.find).toHaveBeenCalledOnce()
@@ -32,7 +32,7 @@ it('offers Record, Paste link, and Find a recording where recording is available
 it('leaves Record out where recording is unavailable', async () => {
   mount(false)
   await expect.element(button(PASTE_LINK)).toBeVisible()
-  await expect.element(button(FIND_A_RECORDING)).toBeVisible()
+  await expect.element(button(SEARCH_ONLINE)).toBeVisible()
   expect(button(RECORD).query()).toBeNull()
 })
 
@@ -41,18 +41,73 @@ it('shows the refusal only after a tap, and not again on a later offline spell',
   const card = (refused?: string) => (
     <FirstRecordingCard
       recordAvailable
-      find={{ label: FIND_A_RECORDING, onPress: vi.fn(), refused }}
+      find={{ label: SEARCH_ONLINE, onPress: vi.fn(), refused }}
       onRecord={vi.fn()}
       onPaste={vi.fn()}
     />
   )
   const { rerender } = renderWithProviders(card(REASON))
   expect(page.getByText(REASON).query()).toBeNull()
-  await button(FIND_A_RECORDING).click()
+  await button(SEARCH_ONLINE).click()
   await expect.element(page.getByText(REASON)).toBeVisible()
   rerender(card(undefined))
   await expect.poll(() => page.getByText(REASON).query()).toBeNull()
   rerender(card(REASON))
-  await expect.element(button(FIND_A_RECORDING)).toBeVisible()
+  await expect.element(button(SEARCH_ONLINE)).toBeVisible()
   expect(page.getByText(REASON).query()).toBeNull()
 })
+
+/** How many lines a button's label takes. */
+function labelLines(button: HTMLElement, label: string): number {
+  const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+  let text = walker.nextNode()
+  while (text && text.textContent !== label) text = walker.nextNode()
+  if (!text) throw new Error(`labelLines: expected the text "${label}" in the button, found none`)
+  const range = document.createRange()
+  range.selectNodeContents(text)
+  return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+}
+
+it.each([
+  ['two columns at a phone width', 380, '100%', true, 2, 'pointer'],
+  ['two columns on touch at a phone width', 380, '100%', true, 2, 'touch'],
+  ['one column once the text is larger', 380, '125%', true, 1, 'pointer'],
+  ['one column in a narrow window', 260, '100%', true, 1, 'pointer'],
+  ['one column with no gap where Record would be', 260, '100%', false, 1, 'pointer'],
+] as const)(
+  'lays its buttons out in %s, never wrapping a label',
+  async (_, width, rootSize, record, columns, density) => {
+    const root = document.documentElement
+    root.style.fontSize = rootSize
+    onTestFinished(() => void root.style.removeProperty('font-size'))
+    renderWithProviders(
+      <div style={{ width }}>
+        <FirstRecordingCard
+          recordAvailable={record}
+          find={{ label: SEARCH_ONLINE, onPress: vi.fn() }}
+          onRecord={vi.fn()}
+          onPaste={vi.fn()}
+        />
+      </div>,
+      { density },
+    )
+    const names = record ? [RECORD, PASTE_LINK, SEARCH_ONLINE] : [PASTE_LINK, SEARCH_ONLINE]
+    await expect.element(button(SEARCH_ONLINE)).toBeVisible()
+    const boxes = names.map((name) => button(name).element() as HTMLElement)
+    names.forEach((name, at) => expect(labelLines(boxes[at]!, name)).toBe(1))
+    const rects = boxes.map((box) => box.getBoundingClientRect())
+    expect(new Set(rects.map((rect) => Math.round(rect.left))).size).toBe(columns)
+    // The first button sits right under the hint, with no empty cell above it.
+    const hint = page.getByText(FIRST_RECORDING_HINT).element()
+    const cardGap = parseFloat(getComputedStyle(hint.parentElement!).rowGap)
+    expect(Math.round(rects[0]!.top - hint.getBoundingClientRect().bottom)).toBe(
+      Math.round(cardGap),
+    )
+    if (columns === 1) {
+      // Stacked with one even gap between each pair, so no empty cell leaves a blank row.
+      const gaps = rects.slice(1).map((rect, at) => Math.round(rect.top - rects[at]!.bottom))
+      expect(new Set(gaps).size).toBe(1)
+      expect(gaps[0]).toBeLessThan(rects[0]!.height)
+    }
+  },
+)

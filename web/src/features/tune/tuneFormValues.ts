@@ -33,6 +33,11 @@ export interface TuneFormValues {
   tune_type: string
   part_structure: string
   time_signature: TimeSignature | ''
+  /**
+   * A stored time signature this client does not offer, which `time_signature` reads as empty,
+   * or null. A save keeps it until a time signature is chosen or cleared.
+   */
+  unknown_time_signature: string | null
   is_crooked: boolean
   lyrics: string
   status: TuneStatus
@@ -53,6 +58,7 @@ export function emptyValues(): TuneFormValues {
     tune_type: '',
     part_structure: '',
     time_signature: '4/4',
+    unknown_time_signature: null,
     is_crooked: false,
     lyrics: '',
     status: 'want_to_learn',
@@ -69,6 +75,12 @@ const asMode = (value: string | null | undefined): Mode | '' =>
 
 export const asTimeSignature = (value: string | null | undefined): TimeSignature | '' =>
   TIME_SIGNATURES.find((signature) => signature === value) ?? ''
+
+/** One instrument's tuning and capo, both empty when the form holds none. */
+export const tuningValuesOf = (
+  tunings: TuneFormValues['tunings'],
+  instrument: Instrument,
+): TuningValues => tunings[instrument] ?? { tuning: '', capo: '' }
 
 export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFormValues {
   return {
@@ -87,6 +99,8 @@ export function valuesFromRows(tune: LocalTune, userTune: LocalUserTune): TuneFo
     tune_type: tune.tune_type ?? '',
     part_structure: tune.part_structure ?? '',
     time_signature: asTimeSignature(tune.time_signature),
+    unknown_time_signature:
+      tune.time_signature && !asTimeSignature(tune.time_signature) ? tune.time_signature : null,
     is_crooked: tune.is_crooked,
     lyrics: tune.lyrics ?? '',
     status: isTuneStatus(userTune.status) ? userTune.status : 'want_to_learn',
@@ -136,7 +150,7 @@ export function inputsFromValues(
       genre: blankToNull(values.genre),
       tune_type: blankToNull(values.tune_type),
       part_structure: blankToNull(values.part_structure),
-      time_signature: values.time_signature || null,
+      time_signature: values.time_signature || values.unknown_time_signature,
       is_crooked: values.is_crooked,
       lyrics: blankToNull(values.lyrics),
     },
@@ -159,20 +173,33 @@ export function canAddPartMode(modes: readonly (Mode | '')[]): boolean {
   return rows.length < TUNE_LIMITS.modes && rows.at(-1) !== ''
 }
 
-/** The mode rows with one part's mode set, or emptied for a value this client does not know. */
+/**
+ * The mode rows with one part's mode set, or emptied for a value this client does not know. A
+ * part past the last row adds rows up to it.
+ */
 export function partModeChanged(
   modes: readonly (Mode | '')[],
   index: number,
   value: string,
 ): (Mode | '')[] {
-  return modeRows(modes).map((mode, i) => (i === index ? asMode(value) : mode))
+  const rows = modeRows(modes)
+  return Array.from({ length: Math.max(rows.length, index + 1) }, (_, i) =>
+    i === index ? asMode(value) : (rows[i] ?? ''),
+  )
 }
+
+/** The values after choosing a time signature, or clearing it with '', which also drops an unknown one. */
+export const timeSignatureChanged = (
+  values: TuneFormValues,
+  timeSignature: TimeSignature | '',
+): TuneFormValues => ({ ...values, time_signature: timeSignature, unknown_time_signature: null })
 
 /** The values after choosing a type, whose time signature fills one the tune does not have. */
 export function typeChanged(values: TuneFormValues, type: string): TuneFormValues {
   const next = { ...values, tune_type: type }
   const fill = timeSignatureFor(type)
-  return fill && values.time_signature === '' ? { ...next, time_signature: fill } : next
+  const hasNone = values.time_signature === '' && values.unknown_time_signature === null
+  return fill && hasNone ? timeSignatureChanged(next, fill) : next
 }
 
 export const TITLE_REQUIRED = 'A title is required'

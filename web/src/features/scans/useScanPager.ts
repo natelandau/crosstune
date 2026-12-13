@@ -57,6 +57,27 @@ export function useScanPager(
     return () => observer.disconnect()
   }, [pagerShown, startIndex, shownRef])
 
+  // When the order changes under the scan on screen, such as by a move, the pager follows that
+  // scan to its new place. A scan that left, such as by a delete, leaves the pager where it is,
+  // on the scan that took its place.
+  const order = scans.map((scan) => scan.id).join(' ')
+  const shownId = scans[shown]?.id
+  const followed = useRef({ order, id: shownId })
+  const viewerRef = useLatest(viewer)
+  useLayoutEffect(() => {
+    const before = followed.current
+    followed.current = { order, id: shownId }
+    if (before.order === order || before.id === undefined || before.id === shownId) return
+    const element = pager.current
+    const at = order.split(' ').indexOf(before.id)
+    if (at < 0 || !element || element.clientWidth === 0) return
+    // A zoomed scan cannot scroll sideways, so following it returns it to its fitted size.
+    if (viewerRef.current.zoom !== 'fit') viewerRef.current.toggleZoom()
+    element.scrollLeft = at * element.clientWidth
+    viewerRef.current.setIndex(at)
+    followed.current = { order, id: before.id }
+  }, [order, shownId, viewerRef])
+
   // A zoomed scan opens on its middle, where a fitted scan's center was.
   useLayoutEffect(() => {
     if (zoom === 'fit' || !fitted) return

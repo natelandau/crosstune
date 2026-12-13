@@ -1,7 +1,7 @@
-import { Contrast, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Contrast, Ellipsis, Share, Trash2, X } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
-import { deleteScanName, INVERT, scanCount } from './scanCopy'
+import { deleteScanName, INVERT, MOVE_EARLIER, MOVE_LATER, scanCount } from './scanCopy'
 import type { ScanViewOrigin } from './scanViewLog'
 import { useScanViewer } from './useScanViewer'
 import { CLOSE, DELETE } from '../../ui/confirmCopy'
@@ -10,12 +10,17 @@ import { FullScreenCover } from '../../ui/FullScreenCover'
 import { IconButton } from '../../ui/IconButton'
 import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
+import { Menu, type MenuEntry } from '../../ui/Menu'
+import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { SHARE } from '../recordings/export/exportCopy'
 import { ScanPages } from './ScanPages'
 
 interface Shown {
   tuneId: string
   startIndex: number
   origin: ScanViewOrigin
+  /** The `ZoomOrigin` the viewer zooms out of and back into. */
+  zoomName?: string
 }
 
 /**
@@ -27,6 +32,7 @@ export function ScanViewer({
   tuneId,
   startIndex,
   origin,
+  zoomName,
   isOpen,
   onOpenChange,
   onClosed,
@@ -41,15 +47,16 @@ export function ScanViewer({
 }) {
   // What it opened on, held through the fade out, since a caller may clear the tune as it
   // closes.
-  const [shown, setShown] = useState<Shown>({ tuneId, startIndex, origin })
+  const [shown, setShown] = useState<Shown>({ tuneId, startIndex, origin, zoomName })
   if (
     isOpen &&
     (shown.tuneId !== tuneId ||
       shown.startIndex !== startIndex ||
+      shown.zoomName !== zoomName ||
       shown.origin.context !== origin.context ||
       shown.origin.listId !== origin.listId)
   ) {
-    setShown({ tuneId, startIndex, origin })
+    setShown({ tuneId, startIndex, origin, zoomName })
   }
   return (
     <AnimatePresence onExitComplete={onClosed}>
@@ -69,24 +76,51 @@ function ViewerSurface({
   tuneId,
   startIndex,
   origin,
+  zoomName,
   now = Date.now,
   onClose,
 }: Shown & { now?: () => number; onClose: () => void }) {
   const confirm = useConfirm()
   const viewer = useScanViewer({ tuneId, startIndex, origin, now, confirm, onClose })
-  const { name, count, index, ready, invert, error } = viewer
+  const { name, count, index, ready, invert, error, share } = viewer
+  const items: MenuEntry[] = [
+    {
+      id: 'move-earlier',
+      label: MOVE_EARLIER,
+      icon: ArrowLeft,
+      disabled: index === 0,
+      onAction: () => viewer.move(-1),
+    },
+    {
+      id: 'move-later',
+      label: MOVE_LATER,
+      icon: ArrowRight,
+      disabled: index >= count - 1,
+      onAction: () => viewer.move(1),
+    },
+    ...(share ? [{ id: 'share', label: SHARE, icon: Share, onAction: () => void share() }] : []),
+  ]
   return (
-    <FullScreenCover label={name} onClose={viewer.close}>
+    <FullScreenCover label={name} onClose={viewer.close} zoomName={zoomName}>
       <header className="flex items-center gap-1 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-        <p className="t-heading t-num min-w-0 flex-1 px-2">
-          {count > 0 ? scanCount(index, count) : ''}
-        </p>
+        <div className="min-w-0 flex-1 px-2">
+          <p className="t-heading t-num">{count > 0 ? scanCount(index, count) : ''}</p>
+          {viewer.status && <p className="t-secondary text-secondary">{viewer.status}</p>}
+        </div>
         <IconButton
           icon={Contrast}
           label={INVERT}
           variant="toggle"
           isSelected={invert}
           onChange={viewer.setInvert}
+        />
+        <Menu
+          label={MORE_ACTIONS}
+          trigger={<IconButton icon={Ellipsis} label={MORE_ACTIONS} isDisabled={count === 0} />}
+          items={items}
+          destructive={[
+            { id: 'delete', label: DELETE, icon: Trash2, onAction: () => viewer.remove() },
+          ]}
         />
         <IconButton icon={X} label={CLOSE} onPress={viewer.close} />
       </header>
@@ -106,6 +140,9 @@ function ViewerSurface({
           )}
         />
       )}
+      <p role="status" className="sr-only">
+        {viewer.announcement}
+      </p>
     </FullScreenCover>
   )
 }

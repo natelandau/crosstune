@@ -51,7 +51,9 @@ import { sortCommand, useScreenCommand } from '../../app/screenCommands'
 import { useStampedDensity } from '../../platform/density'
 import { useFrame } from '../../platform/frame'
 import { RootBar } from '../../layout/RootBar'
-import { MediaList, RecordingRow } from '../tune/MediaRow'
+import { MediaList, RecordingRow, type MediaRowActions } from '../tune/MediaRow'
+import { rowActions } from '../../ui/sharedActions'
+import { SELECT } from '../selection/selectionCopy'
 import { tunePick } from '../tune/tunePick'
 import { IconButton } from '../../ui/IconButton'
 import { FiltersBarButton } from '../../ui/FiltersBarButton'
@@ -164,19 +166,35 @@ export function RecordingsScreen() {
 
   const storage = useStorage() ?? null
   const localOnlyRows = useLocalOnlyRows()
+  // Delete alone, on hover and swipe; the row's menu also starts selection with it.
+  const rowActionsFor = (view: RecordingView): MediaRowActions => {
+    const actions = rowActions(actionsFor(view))
+    return {
+      hover: actions,
+      swipe: actions,
+      menu: [
+        {
+          id: 'select',
+          label: SELECT,
+          icon: ListChecks,
+          onAction: () => fromRow(view.recording.id),
+        },
+        ...actions,
+      ],
+    }
+  }
   const row = (view: RecordingView, { grouped }: { grouped: boolean }) => (
     <RecordingRow
       key={view.recording.id}
       row={{
         view,
         pinned: false,
-        actions: actionsFor(view),
+        actions: rowActionsFor(view),
         error: retryKind(view) === 'upload' ? view.file?.error : null,
       }}
       tuneNamedAbove={grouped}
       sort={sort.sort}
       selecting={selecting}
-      onSelect={() => fromRow(view.recording.id)}
       onOpenTune={!grouped && view.tuneId ? () => openTune(view.tuneId!) : undefined}
       onRetry={(kind) => retry(view, kind)}
       playOrigin={RECORDINGS_ROW_ORIGIN}

@@ -1,60 +1,73 @@
-import { ExternalLink, Gauge, Play, Square, SquarePen, TextQuote } from 'lucide-react'
+import { ExternalLink, Gauge } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { usePlayingRecordingsSettled } from '../../billing/usePlayingRecordings'
 import type { LocalRecordingLink } from '../../db/types'
 import { useFrame } from '../../platform/frame'
 import { Button } from '../../ui/Button'
 import { ActionButtonRow } from '../../ui/ActionButtonRow'
-import { EDIT } from '../../ui/confirmCopy'
+import { TransportMark } from '../../ui/rowGlyphs'
 import { OPEN } from '../links/linkNames'
-import type { LinkControl } from '../links/linkControl'
 import { useLinkRow } from '../links/useLinkRow'
+import { usePlaybackEngine, useEngineState } from '../player/PlaybackEngineProvider'
 import { TUNE_ROW_ORIGIN } from '../player/playLog'
-import { PLAY, STOP } from '../player/transportCopy'
+import { PAUSE, PLAY, STOP } from '../player/transportCopy'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { useStartTune } from '../player/usePlaybackQueue'
-import { isSounding, usePlayer } from '../player/usePlayer'
+import { isPlaying, usePlayer } from '../player/usePlayer'
 import { useTuneSource } from '../player/useTuneSource'
 import { useOpenRecordingPage } from '../player/recordingPageOpener'
 import type { RecordingView } from '../recordings/useRecordings'
-import { LYRICS_SECTION } from './tuneScreenCopy'
 import { PRACTICE } from './tuneActionsCopy'
+import { tuneActions, type TuneAction, type TuneMainSource } from './tuneActions'
 import type { TuneMediaData } from './useTuneMedia'
 
-/** What the main button does now. */
-interface PlayAction {
-  control: LinkControl
-  onPress: () => void
-}
+/** What a press on the main button does, or null when there is nothing to press. */
+type MainPress = (() => void) | null
 
-/** The main button, named for what a press does: play, stop, or open a link on its own site. */
-function PlayButton({ control, onPress }: PlayAction) {
-  const [label, icon] =
-    control === 'close' ? [STOP, Square] : control === 'open' ? [OPEN, ExternalLink] : [PLAY, Play]
-  return (
-    <Button variant="primary" icon={icon} solidIcon label={label} fullWidth onPress={onPress} />
+/** The main button, named for what a press does. One glyph morphs between play, pause, and stop. */
+function MainButton({
+  action,
+  onPress,
+}: {
+  action: Exclude<TuneAction, 'practice'>
+  onPress: () => void
+}) {
+  const label = { play: PLAY, pause: PAUSE, stop: STOP, open: OPEN }[action]
+  return action === 'open' ? (
+    <Button variant="primary" icon={ExternalLink} label={label} fullWidth onPress={onPress} />
+  ) : (
+    <Button
+      variant="primary"
+      glyph={<TransportMark shape={action} className="size-4" />}
+      label={label}
+      fullWidth
+      onPress={onPress}
+    />
   )
 }
 
-type RowProps = Omit<Parameters<typeof ActionButtons>[0], 'play'> & { tuneId: string }
+type RowProps = Omit<Parameters<typeof ActionButtons>[0], 'main' | 'onMain'> & { tuneId: string }
 
 /**
  * A recording not on this device plays too, rather than offering Download: the player fetches
  * it, since a Download at the top of the page reads as downloading the tune. `useTuneSource`
- * offers only a recording that can play now.
+ * offers only a recording that can play now. Loaded, the button pauses and resumes it in place.
  */
 function RecordingActionButtons({ view, tuneId, ...rest }: { view: RecordingView } & RowProps) {
   const player = usePlayer()
+  const engine = usePlaybackEngine()
+  const engineSounds = useEngineState(engine, (state) => state.playing)
   const startTune = useStartTune(tuneId)
   const item = { kind: 'recording' as const, id: view.recording.id }
-  const play: PlayAction = isSounding(player, item)
-    ? { control: 'close', onPress: () => player.close() }
-    : {
-        control: 'play',
-        onPress: () =>
-          startTune ? startTune(item) : player.play(item, { origin: TUNE_ROW_ORIGIN }),
-      }
-  return <ActionButtons {...rest} play={play} />
+  const loaded = isPlaying(player, item)
+  const playing = loaded && engineSounds
+  const onMain = () => {
+    if (playing) engine.pause()
+    else if (loaded) engine.play()
+    else if (startTune) startTune(item)
+    else player.play(item, { origin: TUNE_ROW_ORIGIN })
+  }
+  return <ActionButtons {...rest} main={{ kind: 'recording', loaded, playing }} onMain={onMain} />
 }
 
 function LinkActionButtons({ link, tuneId, ...rest }: { link: LocalRecordingLink } & RowProps) {
@@ -64,88 +77,58 @@ function LinkActionButtons({ link, tuneId, ...rest }: { link: LocalRecordingLink
   // Play starts the queue at the source `useTuneSource` picked, and plays a stopped link again
   // in place. A link that only opens on its own site is not in the queue, so it keeps opening
   // there.
-  const onPress =
+  const onMain =
     open && (control === 'play' && !loaded && startTune ? () => startTune(item) : open.onOpen)
-  return <ActionButtons {...rest} play={onPress ? { control, onPress } : null} />
+  return (
+    <ActionButtons
+      {...rest}
+      main={onMain ? { kind: 'link', control } : null}
+      onMain={onMain ?? null}
+    />
+  )
 }
 
 /** The row itself: each button shows only while it can act, and with none there is no row. */
 function ActionButtons({
-  play,
+  main,
+  onMain,
   practiceId,
   onPractice,
-  onLyrics,
-  onEdit,
 }: {
-  play: PlayAction | null
+  main: TuneMainSource | null
+  onMain: MainPress
   practiceId: string | null
   onPractice: (recordingId: string) => void
-  /** Opens the lyrics reader, or null when the tune has no lyrics. */
-  onLyrics: (() => void) | null
-  /** Opens the whole tune form, or null to leave Edit out. */
-  onEdit: (() => void) | null
 }) {
   const phone = useFrame() === 'phone'
-  if (!play && !practiceId && !onLyrics && !onEdit) return null
-  const buttons: ReactNode[] = []
-  if (play) buttons.push(<PlayButton key="play" {...play} />)
-  if (practiceId) {
-    buttons.push(
+  const actions = tuneActions({ main, practiceable: practiceId !== null })
+  if (actions.length === 0) return null
+  const buttons: ReactNode[] = actions.map((action) =>
+    action === 'practice' ? (
       <Button
         key="practice"
         variant="secondary"
         icon={Gauge}
         label={PRACTICE}
         fullWidth
-        onPress={() => onPractice(practiceId)}
-      />,
-    )
-  }
-  if (onLyrics) {
-    buttons.push(
-      <Button
-        key="lyrics"
-        variant="secondary"
-        icon={TextQuote}
-        label={LYRICS_SECTION}
-        fullWidth
-        onPress={onLyrics}
-      />,
-    )
-  }
-  if (onEdit) {
-    buttons.push(
-      <Button
-        key="edit"
-        variant="secondary"
-        icon={SquarePen}
-        label={EDIT}
-        fullWidth
-        onPress={onEdit}
-      />,
-    )
-  }
+        onPress={() => {
+          if (practiceId) onPractice(practiceId)
+        }}
+      />
+    ) : (
+      // One key for every main action, so the glyph morphs rather than remounts.
+      <MainButton key="main" action={action} onPress={() => onMain?.()} />
+    ),
+  )
   return <ActionButtonRow tight={phone}>{buttons}</ActionButtonRow>
 }
 
 /**
- * What a musician does with the tune, under its title: play what it plays, practice it, read
- * its lyrics, or edit it. A button shows only when it can act, and a tune with none has no row;
- * its Recordings start card is the way on.
+ * What a musician does with the tune, under its title: play what it plays, or practice it. A
+ * button shows only when it can act, and a tune with none has no row; its Recordings start card
+ * is the way on.
  */
-export function TuneActionButtons({
-  tuneId,
-  media,
-  onLyrics,
-  onEdit,
-}: {
-  tuneId: string
-  media: TuneMediaData
-  /** Opens the lyrics reader, or null when the tune has no lyrics. */
-  onLyrics: (() => void) | null
-  /** Opens the whole tune form, or null to leave Edit out. */
-  onEdit: (() => void) | null
-}) {
+export function TuneActionButtons({ tuneId, media }: { tuneId: string; media: TuneMediaData }) {
   const player = usePlayer()
   const source = useTuneSource(tuneId, player.item?.kind === 'recording' ? player.item.id : null)
   const openPage = useOpenRecordingPage()
@@ -169,8 +152,8 @@ export function TuneActionButtons({
 
   const onPractice = (recordingId: string) =>
     openPage?.(recordingId, { tab: 'practice', source: 'tune', tuneId })
-  const row = { practiceId, onPractice, onLyrics, onEdit }
-  if (source === null) return <ActionButtons {...row} play={null} />
+  const row = { practiceId, onPractice }
+  if (source === null) return <ActionButtons {...row} main={null} onMain={null} />
   return source.kind === 'recording' ? (
     <RecordingActionButtons
       key={source.view.recording.id}
