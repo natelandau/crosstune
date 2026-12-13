@@ -33,6 +33,33 @@ const EVENTS = {
   loopSet: ['loop_set', { recording_id: ID }],
   filteredArchived: ['catalog_filtered', { filter: 'archived' }],
   filteredStatus: ['catalog_filtered', { filter: 'status' }],
+  linkAdded: ['link_added', { service: 'youtube', via: 'paste', link_id: ID, tune_id: ID }],
+  recordingSavedFiled: [
+    'recording_saved',
+    { duration_bucket: '30s-2m', filed: true, recording_id: ID, tune_id: ID },
+  ],
+  recordingSavedUnfiled: [
+    'recording_saved',
+    { duration_bucket: '30s-2m', filed: false, recording_id: ID },
+  ],
+  recordingFiled: [
+    'recording_filed',
+    { from: 'unfiled', origin: 'recorded', recording_id: ID, tune_id: ID },
+  ],
+  archiveRecordingSaved: [
+    'archive_recording_saved',
+    { source_archive: 'slippery_hill', recording_id: ID, tune_id: ID },
+  ],
+  recordingUnfiled: ['recording_unfiled', { origin: 'recorded', recording_id: ID }],
+  statusChanged: ['tune_status_changed', { from: 'learning', to: 'known', tune_id: ID }],
+  typeEdited: ['tune_edited', { fields_changed: ['tune_type'], tune_id: ID }],
+  partsEdited: ['tune_edited', { fields_changed: ['part_structure'], tune_id: ID }],
+  tuningEdited: ['tune_edited', { fields_changed: ['tuning'], tune_id: ID }],
+  crookedEdited: ['tune_edited', { fields_changed: ['is_crooked'], tune_id: ID }],
+  capoEdited: ['tune_edited', { fields_changed: ['capo'], tune_id: ID }],
+  timeSignatureEdited: ['tune_edited', { fields_changed: ['time_signature'], tune_id: ID }],
+  genreEdited: ['tune_edited', { fields_changed: ['genre'], tune_id: ID }],
+  notesEdited: ['tune_edited', { fields_changed: ['notes'], tune_id: ID }],
 } satisfies Record<string, SentEvent>
 
 type EventKey = keyof typeof EVENTS
@@ -41,17 +68,31 @@ const ALL = Object.keys(EVENTS) as EventKey[]
 const UNLOCKS: Record<TipName, EventKey[]> = {
   tune_actions: ['tuneCreated', 'importAddedTunes'],
   list_order: ['tunesAddedToList', 'listCreatedWithTunes'],
-  link_options: [],
   loops: [],
   archived_tunes: ['tuneArchived', 'bulkArchived'],
+  tune_details: [],
+  recording_actions: [
+    'linkAdded',
+    'recordingSavedFiled',
+    'recordingFiled',
+    'archiveRecordingSaved',
+  ],
 }
 
 const ENDS: Record<TipName, EventKey[]> = {
   tune_actions: ['tuneArchived'],
   list_order: ['listReordered'],
-  link_options: ['linkRemoved'],
   loops: ['loopSet'],
   archived_tunes: ['filteredArchived'],
+  tune_details: [
+    'statusChanged',
+    'typeEdited',
+    'tuningEdited',
+    'capoEdited',
+    'timeSignatureEdited',
+    'genreEdited',
+  ],
+  recording_actions: [],
 }
 
 describe.each(APP_TIPS)('%s', (tip) => {
@@ -68,5 +109,5 @@ describe.each(APP_TIPS)('%s', (tip) => {
 
 it('unlocks from the start exactly the tips that wait for no event', () => {
   const fromStart = APP_TIPS.filter((tip) => TIP_RULES[tip].unlockedFromStart)
-  expect(fromStart).toEqual(['link_options', 'loops'])
+  expect(fromStart).toEqual(['loops', 'tune_details'])
 })

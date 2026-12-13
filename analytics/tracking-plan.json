@@ -376,9 +376,10 @@
     "app_tip": [
       "tune_actions",
       "list_order",
-      "link_options",
       "loops",
-      "archived_tunes"
+      "archived_tunes",
+      "tune_details",
+      "recording_actions"
     ],
     "presentation": [
       "sheet",
@@ -410,7 +411,8 @@
     "place=recordings_reminder": "recordings",
     "place=save_audio": "save_archive_recording",
     "via=picker": "files",
-    "trigger=tap": "chosen"
+    "trigger=tap": "chosen",
+    "tip=link_options": "recording_actions"
   },
   "super_properties": {
     "product": {

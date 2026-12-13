@@ -68,7 +68,7 @@ function TipShowing({
   const { icon, title, line } = tipCopy(name, input)
   useEffect(() => {
     if (!scheduler) return
-    const text = `${title} ${line}`
+    const text = line ? `${title} ${line}` : title
     scheduler.announce(text)
     return () => scheduler.withdrawAnnouncement(text)
   }, [scheduler, title, line])

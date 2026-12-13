@@ -1,4 +1,4 @@
-import type { EventName, SentEvent, TipName } from '../../usage/events'
+import type { EventName, SentEvent, TipName, TuneField } from '../../usage/events'
 
 /** When a tip may show and when its lesson is learned, read from the events the app sends. */
 export interface TipRule {
@@ -11,6 +11,19 @@ export interface TipRule {
 }
 
 const never = () => false
+
+/**
+ * The fields the buttons under a tune's title change: status, type, time signature, genre, and
+ * tunings with their capos.
+ */
+const PROPERTY_BUTTON_FIELDS: ReadonlySet<TuneField> = new Set([
+  'status',
+  'tune_type',
+  'time_signature',
+  'genre',
+  'tuning',
+  'capo',
+])
 const isEvent =
   (target: EventName) =>
   (...[name]: SentEvent) =>
@@ -31,11 +44,6 @@ export const TIP_RULES: Record<TipName, TipRule> = {
       name === 'tunes_added_to_list' || (name === 'list_created' && props.count_bucket !== '0'),
     endsOn: isEvent('list_reordered'),
   },
-  link_options: {
-    unlocksOn: never,
-    endsOn: isEvent('link_removed'),
-    unlockedFromStart: true,
-  },
   // The web sends no event as playback starts, so the loop controls' screen shows this tip only
   // while a recording plays.
   loops: {
@@ -48,6 +56,23 @@ export const TIP_RULES: Record<TipName, TipRule> = {
       name === 'tune_archived' ||
       (name === 'bulk_edit_applied' && props.action === 'archive' && props.archived === true),
     endsOn: (name, props) => name === 'catalog_filtered' && props.filter === 'archived',
+  },
+  tune_details: {
+    unlocksOn: never,
+    endsOn: (name, props) =>
+      name === 'tune_status_changed' ||
+      (name === 'tune_edited' &&
+        props.fields_changed.some((field) => PROPERTY_BUTTON_FIELDS.has(field))),
+    unlockedFromStart: true,
+  },
+  // Only closing the tip ends it: a swipe sends no event of its own.
+  recording_actions: {
+    unlocksOn: (name, props) =>
+      name === 'link_added' ||
+      name === 'recording_filed' ||
+      name === 'archive_recording_saved' ||
+      (name === 'recording_saved' && props.filed),
+    endsOn: never,
   },
 }
 

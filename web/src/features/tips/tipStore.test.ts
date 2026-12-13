@@ -19,9 +19,9 @@ it('keeps a tip that waits for an event closed until it unlocks', () => {
 
 it('opens a tip unlocked from the start until it is done', () => {
   const store = createTipStore(USER)
-  expect(store.isEligible('link_options')).toBe(true)
-  store.markDone('link_options')
-  expect(store.isEligible('link_options')).toBe(false)
+  expect(store.isEligible('tune_details')).toBe(true)
+  store.markDone('tune_details')
+  expect(store.isEligible('tune_details')).toBe(false)
 })
 
 it('remembers unlocked and done tips across stores for the same user only', () => {

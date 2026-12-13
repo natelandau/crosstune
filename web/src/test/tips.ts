@@ -21,9 +21,12 @@ export function stubPrimaryPointer(input: TipInput): void {
   })
 }
 
-/** The card of tip `name`, found by its title as worded for `input`. */
+/**
+ * The card of tip `name`, found by its title as worded for `input`. Not the live region, which
+ * announces only the title for a tip without a line.
+ */
 export const card = (name: TipName, input: TipInput = 'mouse') =>
-  page.getByText(tipCopy(name, input).title, { exact: true })
+  page.getByText(tipCopy(name, input).title, { exact: true }).and(page.getByRole('paragraph'))
 
 /** Moves a held Motion clock on by `ms`. */
 export const frames = (ms = MOTION_MS) => act(async () => motionFrames(ms))
@@ -38,3 +41,8 @@ export const doneTips = (userId: string): string[] =>
       done: string[]
     }
   ).done
+
+/** Ends tips `names` for good in the store of `userId`, so a test's own tip gets the one place. */
+export function markTipsDone(userId: string, names: TipName[]): void {
+  localStorage.setItem(tipStorageKey(userId), JSON.stringify({ unlocked: [], done: names }))
+}

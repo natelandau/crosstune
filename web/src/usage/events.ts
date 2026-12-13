@@ -139,9 +139,10 @@ const WALKTHROUGH_PAGES = [
 export const APP_TIPS = [
   'tune_actions',
   'list_order',
-  'link_options',
   'loops',
   'archived_tunes',
+  'tune_details',
+  'recording_actions',
 ] as const
 
 /** The plan's `screen` enum without the iPad practice screen, which only the Apple apps have. */
