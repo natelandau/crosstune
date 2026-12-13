@@ -34,6 +34,8 @@ package struct SwipeBlock: View {
         self.action = action
     }
 
+    private var isOneWord: Bool { !action.title.contains(" ") }
+
     package var body: some View {
         Button(action: action.perform) {
             VStack(spacing: 4) {
@@ -44,7 +46,10 @@ package struct SwipeBlock: View {
                 Text(action.title)
                     .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    // Words wrap only at spaces, and a title too wide for its lines shrinks rather
+                    // than breaking a word in the middle or being cut short.
+                    .lineLimit(isOneWord ? 1 : 2)
+                    .minimumScaleFactor(0.7)
                     .allowsTightening(true)
                     .fixedSize(horizontal: false, vertical: true)
             }

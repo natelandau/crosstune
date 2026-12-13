@@ -25,5 +25,13 @@
             #expect(short.width == SwipeSettle.blockWidth)
             #expect(long.height > short.height)
         }
+
+        /// A one-word title too wide for the block shrinks to fit on one line, rather than
+        /// breaking in the middle of the word.
+        @Test func oneWordShrinksInsteadOfSplitting() {
+            let short = size(title: "Edit")
+            let wide = size(title: "Unarchivedtunes")
+            #expect(wide.height <= short.height)
+        }
     }
 #endif
