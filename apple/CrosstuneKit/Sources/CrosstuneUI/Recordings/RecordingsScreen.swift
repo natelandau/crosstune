@@ -731,7 +731,8 @@ private struct RecordingsContent: View {
             .accessibilityFocused($focusedRow, equals: view.id)
             .tag(view.id)
             .recordingRowActions(
-                onDelete: { deleting = view }, deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view),
+                id: view.id, onDelete: { deleting = view },
+                deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view),
                 isSelecting: selection.isActive, onSelect: { selection.enter(with: view.id) }
             )
             .confirmsRecordingDelete($deleting.matching(view.id), delete: delete)
@@ -802,8 +803,8 @@ private struct RecordingsContent: View {
         )
         .listItemRow(macVerticalInset: Self.macRowInset)
         .unselectedRowBackground(isSelected: false)
-        .selectableRowActions(isSelecting: isSelecting) {
-            SwipeActionButton(.delete) { discarding = capture }
+        .selectableRowActions(id: capture.id, isSelecting: isSelecting) {
+            RowSwipeAction(.delete) { discarding = capture }
         } menu: {
             RowMenuButton(.delete) { discarding = capture }
         }

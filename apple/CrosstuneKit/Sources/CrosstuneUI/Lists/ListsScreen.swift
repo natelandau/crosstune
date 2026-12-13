@@ -58,6 +58,7 @@ public struct ListsScreen: View {
                 }
                 .listItemRow()
                 .listRowActions(
+                    id: summary.id,
                     onPlay: report.map { report in
                         { shuffled in playbackQueue?.startList(summary, report: report, shuffled: shuffled) }
                     },

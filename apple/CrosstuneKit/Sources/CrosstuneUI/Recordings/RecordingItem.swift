@@ -179,11 +179,11 @@ extension View {
     /// Select, and none while the row is selecting. A tune's page offers Remove from Tune
     /// instead. Delete shows disabled with `deleteDisabledReason` while it cannot be used.
     func recordingRowActions(
-        onDelete: @escaping @MainActor () -> Void, deleteDisabledReason: String?, isSelecting: Bool,
+        id: some Hashable, onDelete: @escaping @MainActor () -> Void, deleteDisabledReason: String?, isSelecting: Bool,
         onSelect: @escaping () -> Void
     ) -> some View {
-        selectableRowActions(isSelecting: isSelecting) {
-            SwipeActionButton(.delete, disabledReason: deleteDisabledReason, perform: onDelete)
+        selectableRowActions(id: id, isSelecting: isSelecting) {
+            RowSwipeAction(.delete, disabledReason: deleteDisabledReason, perform: onDelete)
         } menu: {
             RowMenuButton(.delete, disabledReason: deleteDisabledReason, perform: onDelete)
             Divider()

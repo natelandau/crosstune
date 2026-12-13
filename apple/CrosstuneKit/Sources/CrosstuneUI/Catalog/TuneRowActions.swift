@@ -57,11 +57,11 @@ extension View {
         onSelect: (() -> Void)? = nil
     ) -> some View {
         let archived = entry.isArchived
-        return selectableRowActions(isSelecting: isSelecting) {
+        return selectableRowActions(id: entry.id, isSelecting: isSelecting) {
             // The first action sits at the trailing edge, so Edit reads first from the left.
-            SwipeActionButton(.archive(archived: archived), perform: onArchive)
-            SwipeActionButton(.edit, perform: onEdit)
-            if let onScans { SwipeActionButton(.scans, perform: onScans) }
+            RowSwipeAction(.archive(archived: archived), perform: onArchive)
+            RowSwipeAction(.edit, perform: onEdit)
+            if let onScans { RowSwipeAction(.scans, perform: onScans) }
         } menu: {
             if let onScans { RowMenuButton(.scans, perform: onScans) }
             RowMenuButton(.edit, perform: onEdit)

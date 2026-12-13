@@ -669,13 +669,16 @@ struct TuneMediaRows: View {
                 .accessibilityFocused($focusedRow, equals: row.id)
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     if let swipe = TuneRowMenu.leadingSwipe(for: row) {
-                        SwipeActionButton(swipe.action(on: row)) { perform(swipe.item, on: row) }
+                        SystemSwipeButtons(swipes: [
+                            RowSwipeAction(swipe.action(on: row)) { perform(swipe.item, on: row) }
+                        ])
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    ForEach(TuneRowMenu.trailingSwipes, id: \.self) { swipe in
-                        SwipeActionButton(swipe.action(on: row)) { perform(swipe.item, on: row) }
-                    }
+                    SystemSwipeButtons(
+                        swipes: TuneRowMenu.trailingSwipes.map { swipe in
+                            RowSwipeAction(swipe.action(on: row)) { perform(swipe.item, on: row) }
+                        })
                 }
                 .coversShell(moreRow?.id == row.id)
                 .confirmationDialog(rowTitle(row), item: $moreRow.matching(row.id), titleVisibility: .hidden) { row in

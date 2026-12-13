@@ -1394,7 +1394,7 @@ struct SidebarListPlayTests {
     func theSidebarListMenuOffersPlayAndShuffle() throws {
         let flat = try macSidebarSource().filter { !$0.isWhitespace }
         // The shared row actions draw Play and Shuffle whenever `onPlay` is passed.
-        #expect(flat.contains(".listRowActions(onPlay:"))
+        #expect(flat.contains(".listRowActions(id:list.id,onPlay:"))
         #expect(flat.contains("startList("))
     }
 }
