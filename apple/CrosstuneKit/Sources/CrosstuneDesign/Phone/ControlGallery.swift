@@ -314,8 +314,46 @@
                         }
                     }
                 #endif
+                GalleryItem(heading: "Swipe action: SwipeBlock") {
+                    HStack(spacing: 0) {
+                        ForEach(GallerySwipe.trailing) { SwipeBlock(action: $0) }
+                        SwipeBlock(action: GallerySwipe.disabled)
+                        SwipeBlock(action: GallerySwipe.longWord)
+                    }
+                    .frame(height: 64)
+                }
+                #if os(iOS)
+                    GalleryItem(heading: "Swipe row: swipeRow") {
+                        VStack(spacing: 0) {
+                            ForEach(["First", "Second"], id: \.self) { name in
+                                Text(verbatim: "\(name) row")
+                                    .swipeRow(
+                                        id: name, leading: [GallerySwipe.leading], trailing: GallerySwipe.trailing)
+                                Divider()
+                            }
+                        }
+                        .swipeGroup()
+                    }
+                #endif
             }
         }
+    }
+
+    /// Placeholder swipe actions: two trailing, one leading, one disabled, and one whose word
+    /// wraps.
+    private enum GallerySwipe {
+        static let trailing = [
+            SwipeAction(id: "remove", title: "Remove", systemImage: "trash", fill: .dangerFillStrong) {},
+            SwipeAction(id: "more", title: "More", systemImage: "ellipsis", fill: .neutralFill) {},
+        ]
+        static let leading = SwipeAction(id: "pin", title: "Play First", systemImage: "pin", fill: .accentFill) {}
+        static let disabled = SwipeAction(
+            id: "disabled", title: "Delete", systemImage: "trash", fill: .dangerFillStrong,
+            disabledReason: "Not available"
+        ) {}
+        static let longWord = SwipeAction(
+            id: "long", title: "Remove from Tune", systemImage: "folder.badge.minus", fill: .warningFillStrong
+        ) {}
     }
 
     private struct GalleryFailure: Error {}
