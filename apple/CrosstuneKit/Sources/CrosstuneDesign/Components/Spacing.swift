@@ -18,6 +18,9 @@ public struct Spacing: Equatable, Sendable {
 
     /// Above and below a list row's content.
     public var rowInset: CGFloat { self(10) }
+    /// Beside a list row's content: the system's own, which lines up with the navigation title,
+    /// at every text size.
+    package static let rowSideInset: CGFloat = 16
     /// Between the lines of one row.
     public var rowLineGap: CGFloat { self(2) }
     /// Between the chips of a segmented control.
@@ -131,6 +134,8 @@ private struct ScaledRowInsets: ViewModifier {
 
     func body(content: Content) -> some View {
         content.listRowInsets(
-            EdgeInsets(top: spacing.rowInset, leading: 16, bottom: spacing.rowInset, trailing: 16))
+            EdgeInsets(
+                top: spacing.rowInset, leading: Spacing.rowSideInset, bottom: spacing.rowInset,
+                trailing: Spacing.rowSideInset))
     }
 }

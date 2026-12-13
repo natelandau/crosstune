@@ -146,9 +146,6 @@ package enum Motion {
     /// The line width of a control's attention ring.
     package static let pulseRingWidth: CGFloat = 2
 
-    /// How far a row slides to show its swipe actions when a tip demonstrates the swipe.
-    package static let swipeHintDistance: CGFloat = 148
-
     /// How long a tip waits after it appears before it demonstrates a swipe.
     package static let swipeHintDelay: Duration = .milliseconds(800)
 

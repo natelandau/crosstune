@@ -5,13 +5,16 @@
     extension EnvironmentValues {
         /// The swipe rows' shared state for the list around them; nil outside a `swipeGroup()`.
         @Entry var swipeGroup: SwipeGroupState?
+        /// Whether a closed swipe row shows its trailing actions, as a tip that demonstrates the
+        /// swipe does. Animate the change to slide the row.
+        @Entry package var showsTrailingSwipeActions = false
     }
 
     extension View {
         /// A list row that a swipe slides aside to show its actions as full-height blocks:
         /// `leading` on a swipe right, `trailing` on a swipe left, the first action of each at
         /// the outer edge. A long swipe only opens the row. Every action is also one of the row's
-        /// accessibility actions. The row draws its own insets, so its list insets are zero.
+        /// accessibility actions. The row takes the list item insets, and its blocks fill them.
         package func swipeRow(id: some Hashable, leading: [SwipeAction] = [], trailing: [SwipeAction]) -> some View {
             modifier(SwipeRowModifier(id: AnyHashable(id), leading: leading, trailing: trailing))
         }
@@ -44,6 +47,7 @@
         let trailing: [SwipeAction]
 
         @Environment(\.swipeGroup) private var sharedGroup
+        @Environment(\.showsTrailingSwipeActions) private var showsTrailing
         @Environment(\.spacing) private var spacing
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var ownGroup = SwipeGroupState()
@@ -60,7 +64,7 @@
             switch group.edge(of: id) {
             case .leading: leadingWidth
             case .trailing: -trailingWidth
-            case nil: 0
+            case nil: showsTrailing ? -trailingWidth : 0
             }
         }
 
@@ -72,9 +76,12 @@
         private var settle: Animation? { reduceMotion ? nil : Motion.spring }
 
         func body(content: Content) -> some View {
+            // The row draws over the list's insets, so the blocks reach the row's edges, and lays
+            // out inside them. An inset set inside the row wins over one set outside, so the row
+            // cannot clear the list item insets that its content already set.
             content
                 .padding(.vertical, spacing.rowInset)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Spacing.rowSideInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay {
                     // While any row of the group is open, a tap on a row only closes it.
@@ -106,7 +113,9 @@
                     }
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: isOpen) { wasOpen, isOpen in !wasOpen && isOpen }
-                .listRowInsets(EdgeInsets())
+                .padding(.vertical, -spacing.rowInset)
+                .padding(.horizontal, -Spacing.rowSideInset)
+                .scaledRowInsets()
                 .onChange(of: hasActions) { if !hasActions { group.rowLeft(id) } }
                 .onDisappear { group.rowLeft(id) }
         }

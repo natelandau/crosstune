@@ -254,6 +254,9 @@ private struct ListTunes: View {
                 }
             }
             .keepsScrollAnchor(rows: rows.map(\.id))
+            #if os(iOS)
+                .swipeGroup()
+            #endif
         } else {
             Color.clear
         }

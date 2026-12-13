@@ -274,6 +274,9 @@ private struct UpNextList<Header: View>: View {
         }
         .listStyle(.plain)
         .pageBackground()
+        #if os(iOS)
+            .swipeGroup()
+        #endif
         .onChange(of: model?.announcement) { _, announcement in
             if let announcement { AccessibilityNotification.Announcement(announcement.text).post() }
         }

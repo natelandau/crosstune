@@ -324,6 +324,7 @@ private struct RecordingsContent: View {
             .listStyle(.plain)
             .columnListBackground()
             .accentSelectionTint()
+            .swipeGroup()
         #endif
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.

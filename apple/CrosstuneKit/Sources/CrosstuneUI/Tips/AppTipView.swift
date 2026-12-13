@@ -18,25 +18,6 @@ extension EnvironmentValues {
     @Entry var tipsEnabled = true
 }
 
-/// A row's swipe actions as the swipe would show them, drawn for a tip that demonstrates the
-/// swipe. Hidden from VoiceOver, which reaches the real actions through the row.
-struct SwipeActionsPreview: View {
-    let actions: [RowAction]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(actions.indices, id: \.self) { index in
-                let action = actions[index]
-                Image(systemName: action.systemImage)
-                    .font(.platform(.body).weight(.semibold))
-                    .foregroundStyle(Palette.onStatusStrong)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Palette.color(action.swipeFill))
-            }
-        }
-    }
-}
-
 #if os(iOS)
     /// A tip inline, on the shared tip card. In a stack, show it while its presence `isShown`, with
     /// the `.topEdgeCollapse` transition so the views below move with it. In a list, use
@@ -79,10 +60,10 @@ struct SwipeActionsPreview: View {
             modifier(TipClaim(tip: tip, presence: presence, isRelevant: isRelevant))
         }
 
-        /// Slides the view to the leading edge and back once each time `trigger` changes, showing
-        /// `revealed` in the room it leaves, as a swipe would. Reduce Motion leaves it still.
-        func swipeHint(trigger: Int, @ViewBuilder revealed: () -> some View) -> some View {
-            modifier(SwipeHint(trigger: trigger, revealed: revealed()))
+        /// Opens the swipe row inside to show its trailing actions, and closes it, once each time
+        /// `trigger` changes. Reduce Motion leaves it closed.
+        func swipeHint(trigger: Int) -> some View {
+            modifier(SwipeHint(trigger: trigger))
         }
 
         /// Spreads and fades a ring around the view `repeats` times each time `trigger` changes, to
@@ -179,41 +160,32 @@ struct SwipeActionsPreview: View {
         }
     }
 
-    private struct SwipeHint<Revealed: View>: ViewModifier {
+    private struct SwipeHint: ViewModifier {
         let trigger: Int
-        let revealed: Revealed
 
-        @State private var offset: CGFloat = 0
+        @State private var showsActions = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         func body(content: Content) -> some View {
             content
-                .offset(x: offset)
-                .background(alignment: .trailing) {
-                    if offset < 0 {
-                        revealed
-                            .frame(width: -offset)
-                            .clipped()
-                            .accessibilityHidden(true)
-                    }
-                }
+                .environment(\.showsTrailingSwipeActions, showsActions)
                 .task(id: trigger) {
-                    // A row that stops being the one demonstrated slides home, from wherever the
-                    // slide left it.
+                    // A row that stops being the one demonstrated closes, from wherever the slide
+                    // left it.
                     guard trigger > 0, !reduceMotion else {
-                        if offset != 0 {
+                        if showsActions {
                             withAnimation(Motion.stateChange(phone: Motion.exit, reduceMotion: reduceMotion)) {
-                                offset = 0
+                                showsActions = false
                             }
                         }
                         return
                     }
                     // A moment after the tip shows, so the slide reads as the row's own.
                     guard await motionPause(for: Motion.swipeHintDelay) else { return }
-                    guard await animateToEnd(Motion.entrance, { offset = -Motion.swipeHintDistance }),
+                    guard await animateToEnd(Motion.entrance, { showsActions = true }),
                         await motionPause(for: Motion.swipeHintHold)
                     else { return }
-                    withAnimation(Motion.entrance) { offset = 0 }
+                    withAnimation(Motion.entrance) { showsActions = false }
                 }
         }
     }
@@ -272,7 +244,7 @@ struct SwipeActionsPreview: View {
         }
 
         /// The Mac shows no tip that demonstrates a swipe, so the view stays still.
-        func swipeHint(trigger _: Int, @ViewBuilder revealed _: () -> some View) -> some View {
+        func swipeHint(trigger _: Int) -> some View {
             self
         }
 
