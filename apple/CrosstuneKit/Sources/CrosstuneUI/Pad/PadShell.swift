@@ -243,7 +243,7 @@ import CrosstuneDesign
                 .toolbarTitleDisplayMode(.inlineLarge)
                 .modifier(PadBottomBarClearance(player: player))
             if PadTab.hasDetailColumn(destination) {
-                PadColumns(width: tabWidth) {
+                PadColumns(width: tabWidth, listIsLeftmost: !inSidebar) {
                     column
                 } detail: {
                     detail(destination)
@@ -422,9 +422,11 @@ import CrosstuneDesign
         }
     }
 
-    /// The content column at its share of the tab's width beside the detail column.
+    /// The content column at its share of the tab's width beside the detail column. The column
+    /// sits on `surface` where it is the leftmost, that is, where no sidebar shows.
     private struct PadColumns<Content: View, Detail: View>: View {
         let width: PadTabWidth
+        let listIsLeftmost: Bool
         @ViewBuilder let content: Content
         @ViewBuilder let detail: Detail
 
@@ -432,6 +434,7 @@ import CrosstuneDesign
             HStack(spacing: 0) {
                 content
                     .frame(width: PadStyle.contentColumnWidth(in: width.value))
+                    .environment(\.columnIsLeftmost, listIsLeftmost)
                 Divider().ignoresSafeArea()
                 detail
                     .frame(maxWidth: .infinity)

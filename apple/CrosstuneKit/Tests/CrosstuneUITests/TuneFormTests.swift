@@ -69,7 +69,7 @@ struct TuneFormValuesTests {
         #expect(values.modes == [])
         #expect(values.timeSignature == "")
         #expect(values.status == "want_to_learn")
-        #expect(values.tuneInput.timeSignature == nil)
+        #expect(values.tuneInput.timeSignature == "7/8")
         #expect(values.tuneInput.modes == [])
     }
 

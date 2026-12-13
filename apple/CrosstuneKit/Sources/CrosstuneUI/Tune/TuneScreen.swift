@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneAuth
 import CrosstuneCommands
 import CrosstuneDesign
+import CrosstuneExport
 import CrosstuneStore
 import CrosstuneSync
 import SwiftUI
@@ -13,11 +14,9 @@ public struct TuneScreen: View {
     public static let gone = "This tune is gone"
     public static let recordingsHeader = "Recordings"
     /// The section that holds a tune's scans and images.
-    public static let scansHeader = "Scans and images"
+    public static let scansHeader = "Scans and Images"
     public static let notesHeader = TuneFieldLabels.notes
     public static let addRecording = "Add Recording"
-    public static let newRecording = "New Recording"
-    public static let addLink = "Add Link…"
     public static let addToList = "Add to List"
     /// The toolbar menu's item, which opens the list picker.
     public static let addToListItem = "Add to List…"
@@ -29,16 +28,12 @@ public struct TuneScreen: View {
     static func formTarget(_ detail: TuneDetail, focus: TuneFormFocus?) -> TuneFormTarget {
         .edit(tuneID: detail.tune.id, userTuneID: detail.userTune.id, focus: focus)
     }
-    /// The add line, which offers the sections a tune lacks: its name, then each action's
-    /// name and the words it shows after its plus.
-    public static let addToTune = "Add to this tune"
-    public static let addScan = "Add scan or image"
-    public static let addScanText = "Scan or Image"
-    public static let addLyrics = "Add lyrics"
-    public static let addLyricsText = "Lyrics"
+    /// The dashed buttons for the lyrics and scans a tune lacks.
+    public static let addScan = "Add Scan"
+    public static let addLyrics = "Add Lyrics"
     public static let moreActions = "More Actions"
     public static let remove = RowActionText.remove
-    public static let addToRecordings = "Add to Recordings"
+    nonisolated public static let addToRecordings = "Add to Recordings"
 
     /// Wide layouts put More on the title's row, as the tune's own control; the phone keeps it
     /// in the bar.
@@ -157,7 +152,7 @@ public struct TuneScreen: View {
 
     private func content(_ model: TuneModel) -> some View {
         let held = held.flatMap { $0.tuneID == model.tuneID ? $0 : nil }
-        return TuneContent(model: model, draftLayout: held?.attributesLayout)
+        return TuneContent(model: model, replacesDraft: held != nil)
             .environment(\.focusesKeyTile, held?.created.byReturn == true)
     }
 
@@ -222,8 +217,8 @@ private struct PageFade: Transition {
 
 private struct TuneContent: View {
     let model: TuneModel
-    /// The layout the new-tune draft this page replaces read, nil for any other page.
-    var draftLayout: AttributesLayout?
+    /// Whether the page replaces the new-tune draft its tune was made on.
+    var replacesDraft = false
 
     @Environment(\.detailTune) private var detailTune
     @Environment(\.spacing) private var spacing
@@ -278,9 +273,8 @@ private struct TuneContent: View {
             .navigationTitle(title)
         case .shown(let detail):
             TunePage(
-                model: model, detail: detail, draftLayout: draftLayout,
-                more: moreOnPage ? moreHandlers(detail) : nil,
-                onEdit: Self.editInActions ? { edit(detail) } : nil, onAddLyrics: { addLyrics(detail) }
+                model: model, detail: detail, replacesDraft: replacesDraft,
+                more: moreOnPage ? moreHandlers(detail) : nil, onAddLyrics: { addLyrics(detail) }
             )
             .screenView(.tune, visit: $visited, stillShown: { model.phase.isShown })
             .modifier(RefreshesBySync(engine: engine))
@@ -316,28 +310,15 @@ private struct TuneContent: View {
         #endif
     }
 
-    /// Whether Edit sits in the action buttons, which then is the page's one way to the tune's
-    /// form: More drops Edit all details and the title drops its rename button. The Mac keeps both.
-    #if os(macOS)
-        private static let editInActions = false
-    #else
-        private static let editInActions = true
-    #endif
-
-    /// Edit all details for More, or nil where the action buttons carry Edit.
-    private func editAll(_ detail: TuneDetail) -> (() -> Void)? {
-        Self.editInActions ? nil : { edit(detail) }
-    }
-
     private func moreHandlers(_ detail: TuneDetail) -> TuneMoreHandlers {
-        TuneMoreHandlers(editAll: editAll(detail), confirmsDelete: $confirmsDelete, delete: delete)
+        TuneMoreHandlers(editAll: { edit(detail) }, confirmsDelete: $confirmsDelete, delete: delete)
     }
 
     #if os(iOS)
         @ToolbarContentBuilder private func toolbar(_ detail: TuneDetail) -> some ToolbarContent {
             ToolbarItem(placement: .primaryAction) {
                 TuneMoreMenu(
-                    model: model, detail: detail, onEditAll: editAll(detail), confirmsDelete: $confirmsDelete,
+                    model: model, detail: detail, onEditAll: { edit(detail) }, confirmsDelete: $confirmsDelete,
                     onDelete: delete
                 )
                 .disabled(leaving)
@@ -388,7 +369,7 @@ private struct TuneContent: View {
                 .opensForSample(
                     .musicServices, step: "find recordings", when: SampleScreen.musicServicesFromFindRecordings
                 ) { actions.findRecordings?(tuneID, nil) }
-                .opensForSample(.lyrics) { actions.readLyrics?(tuneID, .section) }
+                .opensForSample(.lyrics) { actions.readLyrics?(tuneID) }
                 .opensForSample(.scans) { actions.viewScans?(tuneID, 0, .tune) }
         }
     }
@@ -501,7 +482,7 @@ struct TunePresentations: ViewModifier {
     }
 }
 
-/// The Recordings header's add control: record, paste a link, or find a recording.
+/// The Recordings header's add control: record, paste a link, or search online.
 struct TuneMediaAddMenu: View {
     let model: TuneModel
     let detail: TuneDetail
@@ -513,11 +494,11 @@ struct TuneMediaAddMenu: View {
 
     var body: some View {
         Menu {
-            Button(TuneScreen.newRecording, systemImage: RecordControl.systemImage) {
+            Button(FirstRecordingCard.record, systemImage: RecordControl.systemImage) {
                 actions.record?(detail.tune.id)
             }
             .disabled(actions.record == nil)
-            Button(TuneScreen.addLink, systemImage: "link") {
+            Button(FirstRecordingCard.pasteLink, systemImage: "link") {
                 actions.addLink?(detail.tune.id)
             }
             .disabled(actions.addLink == nil)
@@ -546,7 +527,7 @@ struct TuneMediaAddMenu: View {
                 open: { openURL($0) })
         } label: {
             Label {
-                Text(entry.label)
+                Text(FirstRecordingCard.searchOnline)
                 if offline { Text(FindRecordingsModel.searchNeedsConnection) }
             } icon: {
                 Image(systemName: "magnifyingglass")
@@ -556,65 +537,224 @@ struct TuneMediaAddMenu: View {
     }
 }
 
-/// The tune's recordings, then its links, one row each with its context actions.
+/// The tune's recordings, then its links, in one outlined box with a line between rows. Each row
+/// shows its kind, plays from its play button, and opens on a tap. On iPhone and iPad a row swipes
+/// right to Play First and left to Remove and More; on the Mac, Play First and More show as the
+/// pointer is over the row. Press and hold or a right-click opens every action. Remove asks first.
 struct TuneMediaRows: View {
     let model: TuneModel
     let detail: TuneDetail
-    /// Whether the press and hold tip shows, under the first link, or under the recordings on a
-    /// page with no link.
+    /// Whether the swipe tip shows under the rows.
     var showsTip = false
+    /// Hears that Copy Link put a link's address on the pasteboard.
+    var onLinkCopied: () -> Void = {}
 
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(PlaybackQueue.self) private var playbackQueue: PlaybackQueue?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
     @Environment(RecorderHost.self) private var recorders: RecorderHost?
     @Environment(RecordingPlaces.self) private var places: RecordingPlaces?
+    @Environment(SyncEngine.self) private var engine: SyncEngine?
+    @Environment(AccountSession.self) private var session: AccountSession?
+    @Environment(\.store) private var store
     @Environment(\.openURL) private var openURL
     @Environment(\.premium) private var premium
     @Environment(\.plan) private var plan
     /// Whether the recordings line is open to the rows below it, for this visit only.
     @State private var showsRecordings = false
+    /// The row whose Remove waits on the musician's answer.
+    @State private var removing: TunePageRow?
+    /// The row whose More menu is open, from its swipe.
+    @State private var moreRow: TunePageRow?
+    @State private var exporting: ExportSheetItem?
+    /// A link's address while the share sheet has it.
+    @State private var sharing: URL?
+    /// Counts the pins, so each one taps once.
+    @State private var pins = 0
+    /// The row VoiceOver lands on once its Play First is gone: the row itself, or on the Mac
+    /// its More.
+    @AccessibilityFocusState private var focusedRow: String?
+    #if os(macOS)
+        /// The row whose More takes keyboard focus once its Play First is gone.
+        @FocusState private var keyboardFocusedRow: String?
+    #endif
+    @Environment(\.spacing) private var spacing
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let collapses = Self.collapses(detail.recordings, playing: plan.playing.keeping(loadedIn: player))
-        #if os(macOS)
-            if blocksPlay(showsRecordings: !collapses || showsRecordings) {
-                Text(MediaText.stopRecordingToPlay)
-                    .font(MacStyle.secondary)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-        #endif
-        if collapses {
-            RecordingsLine(count: detail.recordings.count, isExpanded: $showsRecordings)
+        let playing = plan.playing.keeping(loadedIn: player)
+        let collapses = Self.collapses(detail.recordings, playing: playing)
+        let showsRecordingRows = !collapses || showsRecordings
+        let rows = TunePageRow.rows(for: detail, heldBack: playing.holdsBack).filter { row in
+            if case .recording = row { showsRecordingRows } else { true }
         }
-        if !collapses || showsRecordings {
+        VStack(alignment: .leading, spacing: TunePageColumn.mediaRowGap) {
             #if os(macOS)
-                ForEach(detail.recordings) { recording in
-                    recordingRow(recording)
+                if blocksPlay(showsRecordings: showsRecordingRows) {
+                    Text(MediaText.stopRecordingToPlay)
+                        .font(MacStyle.secondary)
+                        .foregroundStyle(Palette.textSecondary)
                 }
-            #else
-                SwipeRows(data: detail.recordings, rowGap: TunePageColumn.mediaRowGap) { recording in
-                    recordingRow(recording)
+            #endif
+            if collapses {
+                RecordingsLine(count: detail.recordings.count, isExpanded: $showsRecordings)
+            }
+            if !rows.isEmpty {
+                box(rows)
+            }
+            #if os(iOS)
+                if showsTip {
+                    AppTipView(tip: RecordingActionsTip())
+                        .transition(.topEdgeCollapse)
                 }
             #endif
         }
-        if detail.links.isEmpty { tip }
-        ForEach(detail.links) { link in
-            linkRow(link)
-            if link.id == detail.links.first?.id { tip }
-        }
+        .exportSheet($exporting)
+        .sensoryFeedback(.impact(weight: .light), trigger: pins)
+        #if os(iOS)
+            .coversShell(sharing != nil)
+            .shareSheet(sharing) { _ in sharing = nil }
+        #endif
     }
 
-    @ViewBuilder private var tip: some View {
-        #if os(iOS)
-            if showsTip {
-                AppTipView(tip: LinkOptionsTip())
-                    .transition(.topEdgeCollapse)
+    /// Whether the tune's recordings fold into one line, which they do only when the plan holds all
+    /// of them back.
+    static func collapses(_ recordings: [TuneRecording], playing: PlayingRecordings) -> Bool {
+        !recordings.isEmpty && recordings.allSatisfy { playing.holdsBack($0.id) }
+    }
+
+    /// Where a line between rows starts: past the kind icon, under the row's text.
+    private static let separatorInset = PageStyle.attributesCardInset + MediaKindIcon.leadingWidth
+
+    @ViewBuilder private func box(_ rows: [TunePageRow]) -> some View {
+        Group {
+            #if os(macOS)
+                AttributesGroup(outlined: true, separatorInset: Self.separatorInset) {
+                    ForEach(rows) { row in
+                        rowWithActions(row)
+                    }
+                }
+            #else
+                // The swiping list is one piece to the group, so each row draws its own line, and
+                // the group's clip stops the swipe actions at its rounded corners.
+                AttributesGroup(outlined: true) {
+                    SwipeRows(data: rows, rowGap: 0) { row in
+                        rowWithActions(row)
+                            .overlay(alignment: .top) {
+                                if row.id != rows.first?.id {
+                                    Rectangle()
+                                        .fill(Palette.border)
+                                        .frame(height: 1)
+                                        .padding(.leading, Self.separatorInset)
+                                }
+                            }
+                    }
+                    .environment(\.mediaRowGlyphSize, Self.playGlyphSize)
+                }
+            #endif
+        }
+        // A removed row closes up, and the box shrinks with it.
+        .animation(Motion.stateChange(phone: Motion.state, reduceMotion: reduceMotion), value: rows.map(\.id))
+    }
+
+    #if os(iOS)
+        /// The row's play button, inside its 44 point target.
+        private static let playGlyphSize: CGFloat = 30
+    #endif
+
+    private func rowWithActions(_ row: TunePageRow) -> some View {
+        let confirmation = RemoveConfirmation(for: row, tuneTitle: detail.tune.title)
+        return rowContent(row)
+            #if os(iOS)
+                .accessibilityFocused($focusedRow, equals: row.id)
+                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                    if let swipe = TuneRowMenu.leadingSwipe(for: row) {
+                        SwipeActionButton(swipe.action(on: row)) { perform(swipe.item, on: row) }
+                    }
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    ForEach(TuneRowMenu.trailingSwipes, id: \.self) { swipe in
+                        SwipeActionButton(swipe.action(on: row)) { perform(swipe.item, on: row) }
+                    }
+                }
+                .coversShell(moreRow?.id == row.id)
+                .confirmationDialog(rowTitle(row), item: $moreRow.matching(row.id), titleVisibility: .hidden) { row in
+                    ForEach(TuneRowMenu.items(for: row), id: \.self) { item in
+                        Button(item.label) { perform(item, on: row) }
+                    }
+                }
+            #endif
+            .contextMenu {
+                menuItems(TuneRowMenu.contextItems(for: row), on: row)
             }
+            .coversShell(removing?.id == row.id)
+            .confirmationDialog(confirmation.title, item: $removing.matching(row.id), titleVisibility: .visible) {
+                row in
+                Button(confirmation.button, role: .destructive) {
+                    Task { await model.remove(row) }
+                }
+                .contentMask()
+            } message: { _ in
+                Text(confirmation.message)
+                    .contentMask()
+            }
+    }
+
+    private func rowContent(_ row: TunePageRow) -> some View {
+        let current = playbackQueue?.plays(row.sourceKey.key, ofTune: detail.tune.id) == true
+        return HStack(spacing: MediaKindIcon.gap) {
+            MediaKindIcon(isRecording: row.isRecording, isCurrent: current, player: player)
+            switch row {
+            case .recording(let entry, let pinned, _):
+                recordingRow(entry, pinned: pinned, current: current)
+            case .link(let link, let pinned, _):
+                linkRow(link, pinned: pinned, current: current)
+            }
+            #if os(macOS)
+                hoverActions(row)
+            #endif
+        }
+        .padding(.horizontal, PageStyle.attributesCardInset)
+        #if os(iOS)
+            .padding(.vertical, spacing.stackGap)
+        #else
+            .padding(.vertical, spacing(4))
+            .macRevealRegion()
         #endif
     }
 
     #if os(macOS)
+        /// Play First and More beside the play button, shown while the pointer is over the row.
+        @ViewBuilder private func hoverActions(_ row: TunePageRow) -> some View {
+            let title = rowTitle(row)
+            HStack(spacing: spacing.rowLineGap) {
+                if let pin = TuneRowMenu.leadingSwipe(for: row)?.item {
+                    Button {
+                        perform(pin, on: row)
+                    } label: {
+                        Label(pin.label, systemImage: pin.systemImage(on: row))
+                            .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.icon)
+                    .help(pin.label)
+                    .accessibilityLabel("\(pin.label) \(title)")
+                    .macRevealedOnHoverOrFocus()
+                }
+                Menu {
+                    menuItems(TuneRowMenu.contextItems(for: row), on: row)
+                } label: {
+                    Label(RowAction.more.title, systemImage: RowAction.more.systemImage)
+                        .labelStyle(.iconOnly)
+                }
+                .iconButtonMenuAppearance()
+                .help(RowAction.more.title)
+                .accessibilityLabel("\(RowAction.more.title) \(title)")
+                .accessibilityFocused($focusedRow, equals: row.id)
+                .macFocusTarget($keyboardFocusedRow, equals: row.id)
+                .macRevealedOnHoverOrFocus()
+            }
+        }
+
         /// Whether a recording under way disables a shown row's play, which the Mac says once
         /// above the rows rather than under each.
         private func blocksPlay(showsRecordings: Bool) -> Bool {
@@ -637,41 +777,112 @@ struct TuneMediaRows: View {
         }
     #endif
 
-    private func recordingRow(_ entry: TuneRecording) -> some View {
-        let view = RecordingView(
+    /// `items` as menu buttons, Remove in red after a separator.
+    @ViewBuilder private func menuItems(_ items: [TuneRowMenuItem], on row: TunePageRow) -> some View {
+        ForEach(items, id: \.self) { item in
+            switch item {
+            case .remove:
+                Divider()
+                RowMenuButton(row.removeAction) { perform(item, on: row) }
+            case .share:
+                shareItem(row)
+            default:
+                Button(item.label, systemImage: item.systemImage(on: row)) { perform(item, on: row) }
+            }
+        }
+    }
+
+    @ViewBuilder private func shareItem(_ row: TunePageRow) -> some View {
+        let item = TuneRowMenuItem.share
+        #if os(macOS)
+            // The Mac shares a link from its menu's own list of services.
+            if case .link(let link, _, _) = row, let url = URL(string: link.url) {
+                ShareLink(item: url) { Label(item.label, systemImage: item.systemImage(on: row)) }
+            } else {
+                Button(item.label, systemImage: item.systemImage(on: row)) { perform(item, on: row) }
+            }
+        #else
+            Button(item.label, systemImage: item.systemImage(on: row)) { perform(item, on: row) }
+        #endif
+    }
+
+    private func perform(_ item: TuneRowMenuItem, on row: TunePageRow) {
+        switch item {
+        case .playFirst, .playFirstInLists:
+            Task {
+                guard await model.setPlaySource(row.pin) else { return }
+                pins += 1
+                // The pinned row no longer offers the control that pinned it, so focus stays on
+                // the row rather than jumping to the top of the page.
+                focusedRow = row.id
+                #if os(macOS)
+                    keyboardFocusedRow = row.id
+                #endif
+            }
+        case .addToRecordings:
+            guard case .link(let link, _, _) = row,
+                premium?.gateAddition(for: .saveArchiveRecording) != true
+            else { return }
+            Task { await model.addRecordingFromLink(link.id, places: places) }
+        case .share:
+            share(row)
+        case .copyLink:
+            guard case .link(let link, _, _) = row else { return }
+            Task {
+                if await model.runMediaAction({ try copyToPasteboard(link.url) }) { onLinkCopied() }
+            }
+        case .more:
+            moreRow = row
+        case .remove:
+            removing = row
+        }
+    }
+
+    /// Shares a recording's audio file, as its own page's Share does, or a link's address.
+    private func share(_ row: TunePageRow) {
+        switch row {
+        case .recording(let entry, _, _):
+            let view = recordingView(entry)
+            let readiness = ExportReadiness(view, store: store, engine: engine, session: session)
+            exporting = .recordings(
+                RecordingExportRequest(
+                    items: [RecordingExportItem(view, readiness: readiness)], delivery: .share,
+                    title: RecordingText.title(view.recording, tuneTitle: view.tuneTitle)))
+        case .link(let link, _, _):
+            sharing = URL(string: link.url)
+        }
+    }
+
+    /// The row's name, for the menus and dialogs that act on it.
+    private func rowTitle(_ row: TunePageRow) -> String {
+        switch row {
+        case .recording(let entry, _, _):
+            RecordingText.title(entry.recording, tuneTitle: detail.tune.title, tuneNamedAbove: true)
+        case .link(let link, _, _):
+            LinkRowContent(link: link, embeddable: Embed.for(link) != nil).title
+        }
+    }
+
+    private func recordingView(_ entry: TuneRecording) -> RecordingView {
+        RecordingView(
             recording: entry.recording, file: entry.file, tuneID: detail.tune.id, tuneTitle: detail.tune.title,
             holdsSplitAudio: entry.holdsSplitAudio)
+    }
+
+    private func recordingRow(_ entry: TuneRecording, pinned: Bool, current: Bool) -> some View {
+        let view = recordingView(entry)
         // The screen's own title above already names the tune.
-        let pinned = detail.userTune.playRecordingID == view.id
-        let key = TuneSourceKey.recording(id: view.id).key
-        return HStack {
-            RecordingItem(
-                view: view, source: .tune, tuneNamedAbove: true, uploadLimits: detail.uploadLimits,
-                onPlay: playbackQueue == nil
-                    ? nil
-                    : {
-                        playbackQueue?.playTunePage(detail, from: .recording(view.recording, tuneTitle: view.tuneTitle))
-                    },
-                onRetry: { kind in retry(view.id, kind) })
-            if pinned { PinnedMark() }
-        }
-        .playingSourceBackground(isPlaying: playbackQueue?.plays(key, ofTune: detail.tune.id) == true)
+        return RecordingItem(
+            view: view, source: .tune, tuneNamedAbove: true, uploadLimits: detail.uploadLimits,
+            onPlay: playbackQueue == nil
+                ? nil
+                : {
+                    playbackQueue?.playTunePage(detail, from: .recording(view.recording, tuneTitle: view.tuneTitle))
+                },
+            isPinned: pinned, isCurrent: current,
+            onRetry: { kind in retry(view.id, kind) }
+        )
         .newRecordingHighlight(view.id)
-        .selectableRowActions(isSelecting: false) {
-            SwipeActionButton(.removeFromTune) { removeFromTune(view) }
-        } menu: {
-            RowMenuButton(.removeFromTune) { removeFromTune(view) }
-        }
-    }
-
-    private func removeFromTune(_ view: RecordingView) {
-        Task { await model.removeFromTune(view.recording) }
-    }
-
-    /// Whether the tune's recordings fold into one line, which they do only when the plan holds all
-    /// of them back.
-    static func collapses(_ recordings: [TuneRecording], playing: PlayingRecordings) -> Bool {
-        !recordings.isEmpty && recordings.allSatisfy { playing.holdsBack($0.id) }
     }
 
     private func retry(_ recordingID: String, _ kind: RecordingText.Retry) {
@@ -679,58 +890,72 @@ struct TuneMediaRows: View {
         Task { await model.runMediaAction { try await transfers.retry(recordingID, kind) } }
     }
 
-    private func linkRow(_ link: RecordingLink) -> some View {
+    private func linkRow(_ link: RecordingLink, pinned: Bool, current: Bool) -> some View {
         let row = LinkRowContent(
             link: link, embeddable: Embed.for(link) != nil, loaded: player?.sounds(.link, id: link.id) ?? false,
             playBlocked: recorders?.isCapturing ?? false)
-        let pinned = detail.userTune.playLinkID == link.id
-        let key = TuneSourceKey.link(id: link.id).key
         let origin = PlayOrigin.tune(id: detail.tune.id)
-        let togglePin: () -> Void = { Task { await model.setPlaySource(.link(id: link.id), pinned: pinned) } }
-        let remove = Button(TuneScreen.remove, systemImage: "trash", role: .destructive) {
-            Task { await model.removeLink(link.id) }
-        }
-        let addToRecordings: (() -> Void)? =
-            canAddToRecordings(link: link, recordings: detail.recordings.map(\.recording))
-            ? {
-                guard premium?.gateAddition(for: .saveArchiveRecording) != true else { return }
-                Task { await model.addRecordingFromLink(link.id, places: places) }
-            } : nil
-        return HStack {
-            MediaRow(link: row) { tap in
-                switch tap {
-                case .play where player?.holds(.link, id: link.id) == true, .close:
-                    // The loaded link shows Play only while stopped in its embed.
-                    player?.closeOrPlayStoppedEmbed()
-                case .play:
-                    guard let item = PlayerItem.link(link) else { break }
-                    if let playbackQueue {
-                        playbackQueue.playTunePage(detail, from: item)
-                    } else {
-                        player?.play(item, origin: origin, source: .tune)
-                    }
-                case .open(let url):
-                    model.reportOpened(link)
-                    player?.linkOpenedOutside(link, origin: origin)
-                    openURL(url)
+        return MediaRow(link: row, isPinned: pinned, isCurrent: current) { tap in
+            switch tap {
+            case .play where player?.holds(.link, id: link.id) == true, .close:
+                // The loaded link shows Play only while stopped in its embed.
+                player?.closeOrPlayStoppedEmbed()
+            case .play:
+                guard let item = PlayerItem.link(link) else { break }
+                if let playbackQueue {
+                    playbackQueue.playTunePage(detail, from: item)
+                } else {
+                    player?.play(item, origin: origin, source: .tune)
                 }
+            case .open(let url):
+                model.reportOpened(link)
+                player?.linkOpenedOutside(link, origin: origin)
+                openURL(url)
             }
-            .environment(
-                \.openURL,
-                OpenURLAction { url in
-                    model.reportOpened(link)
-                    player?.linkOpenedOutside(link, origin: origin)
-                    return .systemAction
-                })
-            if pinned { PinnedMark() }
         }
-        .playingSourceBackground(isPlaying: playbackQueue?.plays(key, ofTune: detail.tune.id) == true)
-        .contextMenu {
-            PinAction(pinned: pinned, onTogglePin: togglePin)
-            if let addToRecordings {
-                Button(TuneScreen.addToRecordings, systemImage: "square.and.arrow.down", action: addToRecordings)
+        .environment(
+            \.openURL,
+            OpenURLAction { _ in
+                model.reportOpened(link)
+                player?.linkOpenedOutside(link, origin: origin)
+                return .systemAction
+            })
+    }
+}
+
+extension TunePageRow {
+    fileprivate var isRecording: Bool {
+        if case .recording = self { true } else { false }
+    }
+}
+
+/// A row's kind: a waveform for a recording, an arrow out of a box for a link, in an outlined
+/// tile. On the row the player is on, level bars take the glyph's place.
+private struct MediaKindIcon: View {
+    let isRecording: Bool
+    let isCurrent: Bool
+    /// Read here rather than by the rows' parent, so a play or pause redraws only this icon.
+    let player: PlayerModel?
+
+    static let size = PageStyle.mediaKindIconSize
+    static let gap = PageStyle.mediaKindIconGap
+    /// The icon and the space after it, where a row's separator starts.
+    static var leadingWidth: CGFloat { size + gap }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Self.size / 4)
+        ZStack {
+            shape.strokeBorder(Palette.border, lineWidth: 1)
+            if isCurrent {
+                PlayingLevelBars(isPlaying: player.map { PlayerPlayState($0).isPlaying } == true)
+                    .frame(width: Self.size / 2, height: Self.size / 2)
+            } else {
+                Image(systemName: isRecording ? "waveform" : "arrow.up.right.square")
+                    .font(.system(size: Self.size / 2, weight: .semibold))
             }
-            remove
         }
+        .foregroundStyle(isRecording || isCurrent ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.textSecondary))
+        .frame(width: Self.size, height: Self.size)
+        .accessibilityHidden(true)
     }
 }

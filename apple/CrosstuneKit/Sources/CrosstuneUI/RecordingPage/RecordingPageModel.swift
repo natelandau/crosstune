@@ -314,10 +314,10 @@ final class RecordingPageModel {
 
     // MARK: Writes
 
-    /// Plays the recording first in lists of its tune, or stops that while it is `pinned`.
-    func togglePin(pinned: Bool, rows: ScreenRows, commands: CrosstuneCommands.Commands?) {
+    /// Plays the recording first in lists of its tune.
+    func pin(rows: ScreenRows, commands: CrosstuneCommands.Commands?) {
         guard let userTuneID = rows.userTuneID else { return }
-        let source = RecordingMenuItem.playSource(togglingPinned: pinned, recordingID: rows.recording.id)
+        let source = PlaySourcePin.recording(id: rows.recording.id)
         Task { await run(commands) { try await $0.setPlaySource(userTuneID, to: source) } }
     }
 

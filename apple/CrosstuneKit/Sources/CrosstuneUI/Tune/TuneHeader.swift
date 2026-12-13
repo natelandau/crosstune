@@ -3,8 +3,9 @@ import CrosstuneVocabulary
 import SwiftUI
 
 /// The top of a tune's page, on the page background: the key tile in the key's color, the title in
-/// the page title role with the tune's other names, Archived when it is, and the action button row. The
-/// title renames in place, and the tile opens the key editor.
+/// the page title role with the tune's other names, Archived when it is, the property buttons,
+/// and the action button row. The title renames in place, and the tile opens the key editor, a
+/// dashed "+ Key" while the tune has no key.
 struct TuneHeader: View {
     /// The title's control, named with the title it renames.
     static let rename = "Rename"
@@ -15,10 +16,6 @@ struct TuneHeader: View {
     let detail: TuneDetail
     /// More's items the screen carries out; nil leaves More off the title's row.
     var more: TuneMoreHandlers?
-    /// Opens the whole tune form; nil leaves Edit out of the action buttons.
-    var onEdit: (() -> Void)?
-    /// Opens the lyrics reader; nil leaves Lyrics out of the action buttons.
-    var onReadLyrics: (() -> Void)?
     /// Hears whether the title is on screen as the page scrolls.
     let onTitleShows: (Bool) -> Void
 
@@ -84,10 +81,8 @@ struct TuneHeader: View {
                 KeyTile(model: model, detail: detail, size: size)
             } title: {
                 HStack(alignment: .top, spacing: 8) {
-                    // Edit in the action buttons replaces the rename button: beside the title it
-                    // wraps most tune names.
                     HeaderTitle(
-                        model: model, title: detail.tune.title, showsRenameButton: onEdit == nil,
+                        model: model, title: detail.tune.title, showsRenameButton: Self.showsRenameButton,
                         onTitleShows: onTitleShows)
                     if let more, !compact {
                         Spacer(minLength: 0)
@@ -109,11 +104,9 @@ struct TuneHeader: View {
             if let failure = model.failure(at: .screen) {
                 FailureText(failure)
             }
-            TuneActionButtons(
-                detail: detail, playFirst: detail.playFirst, onReadLyrics: onReadLyrics,
-                onEdit: onEdit
-            )
-            .frame(maxWidth: compact ? .infinity : Self.actionRowMaxWidth, alignment: .leading)
+            TunePropertyButtons(model: model, detail: detail)
+            TuneActionButtons(detail: detail, playFirst: detail.playFirst)
+                .frame(maxWidth: compact ? .infinity : Self.actionRowMaxWidth, alignment: .leading)
         }
     }
 
@@ -133,6 +126,14 @@ struct TuneHeader: View {
                 .disabled(leaving)
             }
     }
+
+    /// Only the Mac shows the rename button, on hover or focus. On touch the title renames on a tap,
+    /// and a button beside it would wrap most tune names.
+    #if os(macOS)
+        private static let showsRenameButton = true
+    #else
+        private static let showsRenameButton = false
+    #endif
 
     /// Beside a wide page's content the action buttons keep a button's width rather than stretching.
     private static let actionRowMaxWidth: CGFloat = 520
@@ -203,7 +204,7 @@ private struct KeyTile: View {
                 .background(background(tileLabel), in: shape)
                 .overlay {
                     if tileLabel == .empty {
-                        shape.strokeBorder(Palette.borderStrong, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        shape.strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
                     }
                 }
                 .contentShape(shape)

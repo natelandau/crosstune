@@ -121,18 +121,22 @@ extension CaptureTestCase {
         if let timeline { timeline.tap(details) } else { details.tap() }
     }
 
-    /// Opens the attributes card's More details, which holds the Crooked row.
-    func showCrooked(_ app: XCUIApplication) {
-        shown(app.buttons["More Details"]).tap()
-        shown(button(app, startingWith: "Crooked"))
+    /// The open tune's page. Queries start here so none walks the whole app.
+    func tunePage(_ app: XCUIApplication) -> XCUIElement {
+        app.scrollViews["tune-page"].firstMatch
     }
 
-    /// Opens the attributes card's More details where the card folds them away, so the Learned
-    /// group shows. The column layout shows it already.
-    func showLearned(_ app: XCUIApplication) {
-        let more = app.buttons["More Details"]
-        if more.exists { more.tap() }
-        shown(button(app, startingWith: "Learned From"))
+    /// Sail Away Ladies' recording row, which shows once the tune's page has loaded. The row's
+    /// button names the recording, or names its play action where the row plays on a press.
+    func sailAwayLoaded(_ app: XCUIApplication) -> XCUIElement {
+        tunePage(app).buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Joe at Clifftop' OR label BEGINSWITH 'Play Joe at Clifftop'")
+        ).firstMatch
+    }
+
+    /// Waits for the Crooked row in Details, which shows only once the tune is crooked.
+    func showCrooked(_ app: XCUIApplication) {
+        shown(app.buttons.matching(NSPredicate(format: "label == 'Crooked' AND value == 'Crooked'")).firstMatch)
     }
 
     /// Opens a recording's page from its row in the Recordings list.

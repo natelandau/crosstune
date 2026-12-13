@@ -55,7 +55,8 @@ public enum ScanAddChoice: String, Hashable, Sendable, Identifiable {
 }
 
 /// A control that adds scans: a menu of the ways this device adds them, or a plain button
-/// where there is only one.
+/// where there is only one. The caller styles it: the Scans heading's "+", or a dashed Add Scan
+/// with `labelMenuAppearance(ring: .surface)`.
 struct ScanAddMenu<Label: View>: View {
     let isEnabled: Bool
     @Binding var choice: ScanAddChoice?
@@ -72,15 +73,25 @@ struct ScanAddMenu<Label: View>: View {
                 }
             } else {
                 Menu {
-                    ForEach(choices) { option in
-                        Button(option.label, systemImage: option.systemImage) { choice = option }
-                    }
+                    ScanAddChoices(choices: choices, choice: $choice)
                 } label: {
                     label
                 }
             }
         }
         .disabled(!isEnabled)
+    }
+}
+
+/// One item per way to add scans.
+private struct ScanAddChoices: View {
+    let choices: [ScanAddChoice]
+    @Binding var choice: ScanAddChoice?
+
+    var body: some View {
+        ForEach(choices) { option in
+            Button(option.label, systemImage: option.systemImage) { choice = option }
+        }
     }
 }
 

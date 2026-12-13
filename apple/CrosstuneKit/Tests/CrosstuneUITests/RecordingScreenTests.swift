@@ -519,12 +519,13 @@ private final class Writes {
         #expect(code.contains(try Regex(onEditor)))
     }
 
+    /// A pinned recording offers no unpin: the musician pins another one instead.
     @Test func theMoreMenuOffersTrimSplitAndExportBeforeDelete() {
         #expect(
             RecordingMenuItem.items(
                 pinned: true, goesToTune: true, trimDisabledReason: RecordingScreenText.trimBusy,
                 exportDisabledReason: nil, splits: true) == [
-                    .pin(pinned: true), .goToTune, .trim(disabledReason: RecordingScreenText.trimBusy),
+                    .goToTune, .trim(disabledReason: RecordingScreenText.trimBusy),
                     .split(disabledReason: nil),
                 ] + exportItems() + [.delete(disabledReason: nil)])
         #expect(RecordingMenuItem.delete(disabledReason: nil).label == RecordingRowActions.delete)
@@ -534,7 +535,7 @@ private final class Writes {
         #expect(
             RecordingMenuItem.items(
                 pinned: false, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, splits: false)
-                == [.pin(pinned: false), .goToTune, .trim(disabledReason: nil)] + exportItems()
+                == [.pin, .goToTune, .trim(disabledReason: nil)] + exportItems()
                 + [.delete(disabledReason: nil)])
     }
 
@@ -583,7 +584,7 @@ private final class Writes {
             RecordingMenuItem.items(
                 pinned: true, goesToTune: true, trimDisabledReason: nil, exportDisabledReason: nil, openOrigin: open,
                 splits: true)
-                == [.pin(pinned: true), .goToTune, open, .trim(disabledReason: nil), .split(disabledReason: nil)]
+                == [.goToTune, open, .trim(disabledReason: nil), .split(disabledReason: nil)]
                 + exportItems() + [.delete(disabledReason: nil)])
         #expect(RecordingMenuItem.openOrigin(for: imported("javascript:alert(1)")) == nil)
         #expect(RecordingMenuItem.openOrigin(for: imported(nil, origin: "own")) == nil)

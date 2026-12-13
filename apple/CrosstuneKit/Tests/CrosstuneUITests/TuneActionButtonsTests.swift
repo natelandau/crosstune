@@ -48,50 +48,69 @@ private final class NoTrackCommands: TrackCommands {
         return TuneDetail(tune: tune, userTune: userTune ?? self.userTune, links: links, recordings: recordings)
     }
 
+    private func state(
+        _ detail: TuneDetail, playing: PlayingRecordings = .unknown, planRead: Bool = true, capturing: Bool = false,
+        online: Bool = true, loaded: TuneActionButtons.LoadedItem? = nil
+    ) -> TuneActionButtons.ButtonInputs {
+        TuneActionButtons.ButtonInputs(
+            detail: detail, playFirst: UserSettings.playFirstRecordings, playing: playing, planRead: planRead,
+            capturing: capturing, online: online, loaded: loaded)
+    }
+
     private func buttons(
-        _ detail: TuneDetail, playing: PlayingRecordings = .unknown, planRead: Bool = true, showsLyrics: Bool = true,
-        capturing: Bool = false, online: Bool = true, loaded: Set<String> = []
+        _ detail: TuneDetail, playing: PlayingRecordings = .unknown, planRead: Bool = true, capturing: Bool = false,
+        online: Bool = true, loaded: TuneActionButtons.LoadedItem? = nil
     ) -> TuneActionButtons.Layout {
-        TuneActionButtons.buttons(
-            detail: detail, playFirst: UserSettings.playFirstRecordings, playing: playing,
-            planRead: planRead, showsLyrics: showsLyrics, capturing: capturing, online: online,
-            holds: { loaded.contains($1) })
+        TuneActionButtons.layout(
+            for: state(
+                detail, playing: playing, planRead: planRead, capturing: capturing, online: online, loaded: loaded))
     }
 
-    private func names(_ layout: TuneActionButtons.Layout) -> [String] {
-        guard case .buttons(let buttons) = layout else { return ["holding"] }
-        return buttons.map {
-            switch $0 {
-            case .play(let primary): primary.label
-            case .practice: "Practice"
-            case .lyrics: "Lyrics"
-            }
-        }
+    private func actions(
+        _ detail: TuneDetail, playing: PlayingRecordings = .unknown, capturing: Bool = false, online: Bool = true,
+        loaded: TuneActionButtons.LoadedItem? = nil
+    ) -> [TuneAction] {
+        TuneActionButtons.actions(
+            for: state(detail, playing: playing, capturing: capturing, online: online, loaded: loaded))
     }
 
-    @Test func showsNoRowForATuneWithNothingToPlayOrRead() {
-        #expect(buttons(detail()) == .buttons([]))
+    nonisolated private static func playing(_ id: String, kind: PlayerItem.Kind = .recording)
+        -> TuneActionButtons.LoadedItem
+    {
+        TuneActionButtons.LoadedItem(kind: kind, id: id, isPlaying: true, pauses: kind == .recording)
     }
 
-    @Test func offersPlayForALinkOnly() {
-        #expect(names(buttons(detail(links: [video()]))) == ["Play"])
+    nonisolated private static func paused(_ id: String, kind: PlayerItem.Kind = .recording)
+        -> TuneActionButtons.LoadedItem
+    {
+        TuneActionButtons.LoadedItem(kind: kind, id: id, isPlaying: false, pauses: kind == .recording)
     }
 
-    @Test func offersPlayAndPracticeForARecordingOnTheDevice() {
-        #expect(names(buttons(detail(recordings: [recording(held: true)]))) == ["Play", "Practice"])
-    }
-
-    @Test func offersLyricsLastWhenTheTuneHasThem() {
-        let words = "Grasshopper sitting on a sweet potato vine"
-        #expect(names(buttons(detail(lyrics: words))) == ["Lyrics"])
-        #expect(
-            names(buttons(detail(recordings: [recording(held: true)], lyrics: words)))
-                == ["Play", "Practice", "Lyrics"])
-    }
-
-    @Test func leavesLyricsOutWithBlankLyricsOrNoWayToShowThem() {
-        #expect(buttons(detail(lyrics: " \n\t ")) == .buttons([]))
-        #expect(buttons(detail(lyrics: "Grasshopper sitting"), showsLyrics: false) == .buttons([]))
+    /// The actions under the title: Play when something can play, Pause or Stop in its place while
+    /// its audio plays, and Practice only for a recording this device holds that the plan plays.
+    /// Lyrics and Edit are never actions.
+    @Test(
+        arguments: [
+            ("a new tune", [], [], nil, .unknown, nil, []),
+            ("links only", [], ["video"], nil, .unknown, nil, [.play]),
+            ("lyrics only", [], [], "Grasshopper sitting on a sweet potato vine", .unknown, nil, []),
+            ("one recording on this device", ["held"], [], nil, .unknown, nil, [.play, .practice]),
+            ("a recording only on the server", ["server"], [], nil, .unknown, nil, [.play]),
+            ("a recording over the plan limit", ["held"], ["video"], nil, PlayingRecordings.none, nil, [.play]),
+            ("a recording that can pause, playing", ["held"], [], nil, .unknown, playing("r1"), [.pause, .practice]),
+            ("a recording that can pause, paused", ["held"], [], nil, .unknown, paused("r1"), [.play, .practice]),
+            ("an embed that cannot pause, playing", [], ["video"], nil, .unknown, playing("l1", kind: .link), [.stop]),
+            ("an embed stopped", [], ["video"], nil, .unknown, paused("l1", kind: .link), [.play]),
+            ("a page link that opens outside", [], ["page"], nil, .unknown, nil, [.open]),
+        ] as [(String, [String], [String], String?, PlayingRecordings, TuneActionButtons.LoadedItem?, [TuneAction])])
+    func offersTheActionsTheTuneCanTakeNow(
+        _ name: String, _ recordings: [String], _ links: [String], _ lyrics: String?, _ playing: PlayingRecordings,
+        _ loaded: TuneActionButtons.LoadedItem?, _ expected: [TuneAction]
+    ) {
+        let rows = recordings.map { recording(held: $0 == "held") }
+        let linkRows = links.map { $0 == "page" ? page() : video() }
+        let detail = detail(recordings: rows, links: linkRows, lyrics: lyrics)
+        #expect(actions(detail, playing: playing, loaded: loaded) == expected, "\(name)")
     }
 
     @Test func showsNoRowWithOnlyRecordingsThePlanHoldsBack() {
@@ -102,14 +121,9 @@ private final class NoTrackCommands: TrackCommands {
         let recordings = [recording("r2", held: true), recording("r1", held: true)]
         let playing = PlayingRecordings.from(recordings.map(\.recording), limit: 1)
         let layout = buttons(detail(recordings: recordings), playing: playing)
-        guard case .buttons(let actions) = layout else {
-            Issue.record("expected buttons, got \(layout)")
-            return
-        }
         let first = PlayerItem.recording(recordings[1].recording, tuneTitle: tune.title)
-        #expect(actions.contains(.practice(first)))
-        #expect(
-            actions.contains { if case .play(let primary) = $0 { primary.action == .play(first) } else { false } })
+        #expect(practiceID(layout) == first.id)
+        #expect(primaryItemID(layout) == first.id)
     }
 
     @Test(arguments: [(0, true), (1, false), (2, false)])
@@ -122,20 +136,9 @@ private final class NoTrackCommands: TrackCommands {
         #expect(TuneMediaRows.collapses(recordings, playing: gone) == false)
     }
 
-    @Test func keepsALinkWithoutPracticeWhenThePlanHoldsTheRecordingsBack() {
-        let layout = buttons(detail(recordings: [recording(held: true)], links: [video()]), playing: .none)
-        #expect(names(layout) == ["Play"])
-    }
-
     @Test func dropsPlayAndPracticeWhileARecordingIsUnderWay() {
         #expect(buttons(detail(recordings: [recording(held: true)]), capturing: true) == .buttons([]))
-        #expect(names(buttons(detail(links: [page()]), capturing: true)) == ["Open"])
-    }
-
-    @Test func offersPlayForARecordingOnlyOnTheServer() {
-        #expect(names(buttons(detail(recordings: [recording()]))) == ["Play"])
-        #expect(
-            names(buttons(detail(recordings: [recording(), recording("r2", held: true)]))) == ["Play", "Practice"])
+        #expect(actions(detail(links: [page()]), capturing: true) == [.open])
     }
 
     @Test func passesOverARecordingWithNoAudioAnywhereToTheNextSource() {
@@ -151,8 +154,8 @@ private final class NoTrackCommands: TrackCommands {
         let page = detail(
             recordings: [recording("r1", held: true), recording("r2", held: true)], links: [video()],
             userTune: pinned)
-        guard case .buttons(let actions) = buttons(page), case .play(let primary)? = actions.first,
-            case .play(let item) = TuneActionButtons.press(primary.action, links: page.links, holds: { _, _ in false })
+        guard case .buttons(let items) = buttons(page), case .primary(let primary)? = items.first,
+            case .play(let item) = TuneActionButtons.press(primary, links: page.links)
         else {
             Issue.record("expected Play to play an item")
             return
@@ -172,64 +175,63 @@ private final class NoTrackCommands: TrackCommands {
         #expect(buttons(detail(recordings: [recording()]), online: false) == .buttons([]))
     }
 
-    @Test func keepsStopForTheLoadedRecordingThoughItCanNoLongerPlay() {
-        let layout = buttons(detail(recordings: [recording(state: "uploaded")], links: [video()]), loaded: ["r1"])
-        #expect(names(layout).first == "Stop")
+    @Test func keepsPauseForTheLoadedRecordingThoughItCanNoLongerPlay() {
+        let layout = buttons(
+            detail(recordings: [recording(state: "uploaded")], links: [video()]), loaded: Self.playing("r1"))
+        #expect(TuneActionButtons.actions(for: layout) == [.pause])
         #expect(primaryItemID(layout) == "r1")
     }
 
     @Test func holdsTheRowWhileThePlanIsUnread() {
         #expect(buttons(detail(links: [video()]), planRead: false) == .holding)
         #expect(buttons(detail(recordings: [recording()]), planRead: false) == .holding)
-        #expect(buttons(detail(lyrics: "Grasshopper sitting"), planRead: false) == .holding)
     }
 
     @Test func holdsNoRowForATuneNoButtonCouldActOn() {
         #expect(buttons(detail(), planRead: false) == .buttons([]))
-        #expect(buttons(detail(lyrics: "Grasshopper sitting"), planRead: false, showsLyrics: false) == .buttons([]))
+        #expect(buttons(detail(lyrics: "Grasshopper sitting"), planRead: false) == .buttons([]))
     }
 
-    @Test func pressingPlayStopsTheItemThePlayerHoldsElsePlaysIt() {
-        let item = PlayerItem.recording(Recording(id: "r1", tuneID: tune.id, source: "microphone"), tuneTitle: "Test")
-        #expect(TuneActionButtons.press(.play(item), links: []) { _, _ in false } == .play(item))
-        #expect(TuneActionButtons.press(.play(item), links: []) { $0 == item.kind && $1 == item.id } == .stop)
+    /// A press acts on what the button shows: Pause and Stop on the loaded item, Play on a loaded
+    /// item resumes it in place, and Play on anything else starts it.
+    @Test func pressingTheMainButtonActsOnWhatItShows() throws {
+        let held = detail(recordings: [recording(held: true)])
+        let item = PlayerItem.recording(held.recordings[0].recording, tuneTitle: tune.title)
+        let embed = detail(links: [video()])
+        #expect(press(held) == .play(item))
+        #expect(press(held, loaded: Self.playing("r1")) == .pause)
+        #expect(press(held, loaded: Self.paused("r1")) == .resume(item))
+        #expect(press(embed, loaded: Self.playing("l1", kind: .link)) == .stop)
     }
 
     @Test func pressingOpenReportsTheLinkItOpens() throws {
         let link = page()
         let url = try #require(LinkText.outboundURL(link.url))
         #expect(
-            TuneActionButtons.press(.open(url, linkTitle: "Tune"), links: [video(), link]) { _, _ in false }
+            TuneActionButtons.press(primary(.open(url, linkTitle: "Tune")), links: [video(), link])
                 == .open(url, link: link))
         let elsewhere = try #require(URL(string: "https://example.org/other"))
         #expect(
-            TuneActionButtons.press(.open(elsewhere, linkTitle: "Other"), links: [link]) { _, _ in false }
+            TuneActionButtons.press(primary(.open(elsewhere, linkTitle: "Other")), links: [link])
                 == .open(elsewhere, link: nil))
     }
 
     @Test func pressingAButtonWithNothingToDoDoesNothing() {
-        #expect(TuneActionButtons.press(.downloading, links: []) { _, _ in false } == .nothing)
-        #expect(TuneActionButtons.press(.inert, links: []) { _, _ in false } == .nothing)
-    }
-
-    @Test func namesThePrimaryForWhatAPressDoes() {
-        #expect(names(buttons(detail(recordings: [recording(held: true)]))).first == "Play")
-        #expect(names(buttons(detail(links: [page()]))).first == "Open")
-        #expect(names(buttons(detail(recordings: [recording(held: true)]), loaded: ["r1"])).first == "Stop")
-        #expect(names(buttons(detail(links: [video()]), loaded: ["l1"])).first == "Stop")
+        #expect(TuneActionButtons.press(primary(.downloading), links: []) == .nothing)
+        #expect(TuneActionButtons.press(primary(.inert), links: []) == .nothing)
     }
 
     @Test func offersPlayWhileTheRecordingDownloads() {
         let downloading = TuneRecording(
             recording: Recording(id: "r1", tuneID: tune.id, source: "microphone", state: "ready"),
             file: RecordingFile(id: "r1", localState: .downloading))
-        #expect(names(buttons(detail(recordings: [downloading]))) == ["Play"])
+        #expect(actions(detail(recordings: [downloading])) == [.play])
     }
 
     @Test func offersPracticeOnlyForARecordingOnTheDevice() {
-        #expect(names(buttons(detail(recordings: [recording(state: "pending_upload")]))) == [])
+        #expect(actions(detail(recordings: [recording(state: "pending_upload")])) == [])
         let held = detail(recordings: [recording(state: "pending_upload", held: true)])
-        #expect(names(buttons(held)).contains("Practice"))
+        #expect(actions(held).contains(.practice))
     }
 
     @Test func practicesThePinnedRecordingOnTheDeviceElseTheFirstOnTheDevice() {
@@ -243,17 +245,29 @@ private final class NoTrackCommands: TrackCommands {
         #expect(practiceID(buttons(detail(recordings: [first, second, third], userTune: pinnedAway))) == "b")
     }
 
+    private func primary(_ action: ListRowPlay.Action) -> TuneActionButtons.Primary {
+        TuneActionButtons.Primary(kind: .play, action: action, isLoaded: false)
+    }
+
+    private func press(
+        _ detail: TuneDetail, links: [RecordingLink] = [], loaded: TuneActionButtons.LoadedItem? = nil
+    ) -> TuneActionButtons.Press? {
+        guard case .buttons(let items) = buttons(detail, loaded: loaded), case .primary(let primary)? = items.first
+        else { return nil }
+        return TuneActionButtons.press(primary, links: links.isEmpty ? detail.links : links)
+    }
+
     private func primaryItemID(_ layout: TuneActionButtons.Layout) -> String? {
-        guard case .buttons(let buttons) = layout else { return nil }
-        for case .play(let primary) in buttons {
+        guard case .buttons(let items) = layout else { return nil }
+        for case .primary(let primary) in items {
             if case .play(let item) = primary.action { return item.id }
         }
         return nil
     }
 
     private func practiceID(_ layout: TuneActionButtons.Layout) -> String? {
-        guard case .buttons(let buttons) = layout else { return nil }
-        for case .practice(let item) in buttons { return item.id }
+        guard case .buttons(let items) = layout else { return nil }
+        for case .practice(let item) in items { return item.id }
         return nil
     }
 }

@@ -44,9 +44,6 @@ public struct ScansSectionLayout: Equatable, Sendable {
         self.scanCount = scanCount
     }
 
-    public var showsEmptyState: Bool { scanCount == 0 }
-    /// Edit reorders and deletes, so it waits for a scan to act on.
-    public var showsEdit: Bool { scanCount > 0 }
     public var canAdd: Bool { scanCount < maxScansPerTune }
     public var limitNote: String? { canAdd ? nil : ScanCopy.limitNote }
 }
@@ -207,13 +204,6 @@ public final class ScansModel {
             Self.logger.warning("Deleting a scan failed: \(error)")
             failure = failureMessage(error)
         }
-    }
-
-    /// The moves that go somewhere from this scan among the scans on screen.
-    func places(for scan: Scan) -> [MovePlace] {
-        let scans = scans
-        guard let index = scans.firstIndex(where: { $0.id == scan.id }) else { return [] }
-        return MovePlace.places(at: index, count: scans.count)
     }
 
     /// Sends a scan where the menu says, among the scans on screen when it is chosen.

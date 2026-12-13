@@ -4,15 +4,15 @@ import CrosstuneSync
 import SwiftUI
 
 /// An empty Recordings section's start card, the one way to add while there is nothing in it:
-/// record, paste a link, or find one. Find goes where the add menu's Find goes, and refuses on
-/// tap while it needs a connection.
+/// record, paste a link, or search online. Search goes where the add menu's Search goes, and
+/// refuses on tap while it needs a connection.
 struct FirstRecordingCard: View {
     static let title = "Add the first recording"
-    static let hint = "Record it, paste a link, or find a version to learn from."
+    static let hint = "Record it, add one you have, or find one online."
     static let record = RecordControl.shortLabel
     static let pasteLink = LinkSheet.pasteTitle
     /// Generic, whatever services the musician searches.
-    static let findARecording = "Find a Recording"
+    static let searchOnline = "Search Online"
 
     let model: TuneModel
     let detail: TuneDetail
@@ -27,9 +27,11 @@ struct FirstRecordingCard: View {
         case record, pasteLink, find
     }
 
-    /// The card's buttons: each only where it can act.
-    nonisolated static func actions(record: Bool, pasteLink: Bool, find: Bool) -> [Action] {
-        (record ? [.record] : []) + (pasteLink ? [.pasteLink] : []) + (find ? [.find] : [])
+    /// The card's 2 by 2 grid in reading order: each button only where it can act. The second
+    /// cell is the empty place kept for a Link Recording button, so adding it moves nothing. A
+    /// card too narrow for the grid's labels lists the buttons in this order in one column.
+    nonisolated static func slots(record: Bool, pasteLink: Bool, find: Bool) -> [Action?] {
+        [record ? .record : nil, nil, pasteLink ? .pasteLink : nil, find ? .find : nil]
     }
 
     /// Whether Find has been pressed since the connection last changed, so its reason shows only
@@ -49,7 +51,7 @@ struct FirstRecordingCard: View {
     var body: some View {
         let offline = session?.isOffline ?? false
         let entry = FindRecordingsEntry(providers: detail.searchProviders)
-        let shown = Self.actions(
+        let slots = Self.slots(
             record: actions.record != nil, pasteLink: actions.addLink != nil,
             find: !entry.isDisabled(sheetAvailable: actions.findRecordings != nil))
         VStack(alignment: .leading, spacing: 12) {
@@ -61,10 +63,26 @@ struct FirstRecordingCard: View {
                     .foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !shown.isEmpty {
-                FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(shown, id: \.self) { action in
-                        button(action, entry: entry, offline: offline)
+            if slots.contains(where: { $0 != nil }) {
+                // One column once a label no longer fits on one line in the grid, as at large text.
+                ViewThatFits(in: .horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+                        ForEach([0, 2], id: \.self) { row in
+                            GridRow {
+                                ForEach([row, row + 1], id: \.self) { index in
+                                    if let action = slots[index] {
+                                        button(action, entry: entry, offline: offline)
+                                    } else {
+                                        Color.clear.frame(width: 0, height: 0)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(slots.compactMap(\.self), id: \.self) { action in
+                            button(action, entry: entry, offline: offline)
+                        }
                     }
                 }
             }
@@ -76,7 +94,7 @@ struct FirstRecordingCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay {
             RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
-                .strokeBorder(Palette.borderStrong, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
         }
         .onChange(of: offline) { find.connectionChanged() }
     }
@@ -98,7 +116,7 @@ struct FirstRecordingCard: View {
             Button(Self.pasteLink) { actions.addLink?(detail.tune.id) }
                 .buttonStyle(.tinted)
         case .find:
-            Button(Self.findARecording) {
+            Button(Self.searchOnline) {
                 find.press()
                 model.findRecordings(
                     entry, for: detail, offline: offline,

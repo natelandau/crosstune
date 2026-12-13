@@ -155,7 +155,12 @@ public final class TuneFormModel {
     }
 
     public func setTimeSignature(_ timeSignature: String) {
-        values.timeSignature = TuneFormValues.timeSignature(timeSignature)
+        let offered = TuneFormValues.timeSignature(timeSignature)
+        if offered.isEmpty {
+            values.clearTimeSignature()
+        } else {
+            values.timeSignature = offered
+        }
     }
 
     /// Saves the edit. The tune's id once the save lands; nil when it could not run or failed,

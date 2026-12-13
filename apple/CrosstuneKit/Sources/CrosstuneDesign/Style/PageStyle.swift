@@ -19,6 +19,8 @@ package enum PageStyle {
         package static let rowGlyphSize = MacStyle.bodySize
         /// The action glyph's point size in a media row, which always holds at least two lines.
         package static let mediaRowGlyphSize: CGFloat = 20
+        /// The tile that marks a media row as a recording or a link, as wide as an icon button.
+        package static let mediaKindIconSize = MacButtonStyle.Size.small.iconDiameter
         /// A pointer needs no hit area past a control's drawn edge.
         package static let minTarget: CGFloat = 0
         package static let pullDownChevron = Font.system(size: 9, weight: .semibold)
@@ -35,8 +37,6 @@ package enum PageStyle {
         package static let headingControlHeight = MacButtonStyle.Size.small.iconDiameter
         /// A Mac sheet keeps its actions in its form, with the platform's own buttons.
         package static let pinsSheetActions = false
-        /// A tune page's section, heading and controls included, keeps a readable measure.
-        package static let sectionMaxWidth = MacStyle.pageRowMaxWidth
         /// An attribute row on the tune page, a list row's height with a list row's rounded tint.
         package static let attributeRowHeight = MacStyle.rowHeight
         package static let attributeRowRadius = MacStyle.rowRadius
@@ -53,6 +53,9 @@ package enum PageStyle {
         /// A list's count and sort line.
         package static let listHeaderHeight = MacStyle.headerRowHeight
         package static let listHeaderInsets = MacStyle.columnRowInsets()
+        /// A tune page's property button: the Mac chip's type and inset, in an outlined capsule.
+        package static let propertyButtonFont = MacStyle.chip
+        package static let propertyButtonPadding = MacChip.Size.standalone.horizontalPadding
     #else
         package static let body = Font.body
         package static let secondary = Font.subheadline
@@ -66,6 +69,7 @@ package enum PageStyle {
         package static let smallControlHeight: CGFloat = 32
         package static let rowGlyphSize: CGFloat = 24
         package static let mediaRowGlyphSize: CGFloat = 24
+        package static let mediaKindIconSize = smallControlHeight
         package static let minTarget = minimumTapTarget
         package static let pullDownChevron = Font.caption2.weight(.semibold)
         /// The popover opens below its control, where a phone has the most room.
@@ -84,7 +88,6 @@ package enum PageStyle {
         /// A sheet's actions pin to its bottom edge, a full-width primary over centered
         /// secondaries, and Close is the system close button.
         package static let pinsSheetActions = true
-        package static let sectionMaxWidth = CGFloat.infinity
         package static let attributeRowHeight = minimumTapTarget
         package static let attributeRowRadius: CGFloat = 8
         package static let surfaceRadius: CGFloat = 12
@@ -95,6 +98,9 @@ package enum PageStyle {
         package static let groupLabel = Font.footnote.bold()
         package static let listHeaderHeight = minimumTapTarget
         package static let listHeaderInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+        /// A tune page's property button: the chip's type and inset, in an outlined capsule.
+        package static let propertyButtonFont = Font.subheadline.weight(.medium)
+        package static let propertyButtonPadding: CGFloat = 12
     #endif
 
     /// The narrowest text, such as a title or a search field, gets beside trailing controls
@@ -107,20 +113,28 @@ package enum PageStyle {
     package static let cardColumnMinWidth: CGFloat = 320
     /// The widest a card that floats over a page's body grows.
     package static let overlayCardMaxWidth: CGFloat = 480
-    /// The tune page's attributes column at its narrowest, its hairline included, beside the
-    /// content once the detail column has room for both.
+    /// The dashed outline of an empty control that offers to add a value, such as a property
+    /// button with no value or a dashed add button.
+    package static let dashedOutline = StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+    /// The status dot beside a status word.
+    package static let statusDotSize: CGFloat = 8
+
+    /// The content width from which a tune page's parts take their wide layout: wider than an
+    /// iPhone's page in portrait, narrower than an iPad's detail page at regular width.
+    package static let tunePageWideMinWidth: CGFloat = 440
+
+    /// The space between a media row's kind tile and its title.
+    package static let mediaKindIconGap: CGFloat = 12
+    /// The narrowest column of a page's grid of details, label over value, before the grid
+    /// takes one fewer column.
+    package static let detailsGridMinColumnWidth: CGFloat = 180
+    /// The recording page's attributes column, its hairline included, beside the player once
+    /// the page has room for both.
     package static let attributesColumnWidth: CGFloat = 236
-    /// The widest the attributes column grows, once the content beside it has the page's
-    /// readable width.
-    package static let attributesColumnMaxWidth: CGFloat = 320
     /// The attributes column's width from which a row sets its value beside its label.
     package static let attributesColumnBesideWidth: CGFloat = 288
     /// The space between the content and the attributes column.
     package static let attributesColumnGap: CGFloat = 8
-    /// The narrowest the tune page's content column reads at beside the attributes column: room
-    /// enough that an 11-inch or larger iPad in landscape, with the sidebar hidden, takes the
-    /// attributes column, while the open iPhone Duo and a narrow Mac window take the card.
-    package static let contentMinWidth: CGFloat = 340
 
     /// The space between lines of tokens drawn at ``smallControlHeight``: at least `base`, and
     /// enough that their hit areas, reaching to ``minTarget``, meet without overlapping.

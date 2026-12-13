@@ -92,18 +92,6 @@ public struct TuneDetail: Hashable, Sendable {
         Self.present(userTune.notes)
     }
 
-    /// "Learned from Tommy Jarrell on Mar 4, 2024", either half left out when unset or empty, or
-    /// nil when both are.
-    public func learned(locale: Locale = .current) -> String? {
-        let from = Self.present(userTune.learnedFrom)
-        let on = Self.present(userTune.learnedOn)
-        guard from != nil || on != nil else { return nil }
-        var text = AttributeCopy.learnedGroup
-        if let from { text += " from \(from)" }
-        if let on { text += " on \(Self.learnedOn(on, locale: locale))" }
-        return text
-    }
-
     private static func present(_ value: String?) -> String? {
         guard let value, value.contains(where: { !$0.isWhitespace }) else { return nil }
         return value

@@ -166,18 +166,6 @@ extension PlayerLayout where RepeatingView == EmptyView, ToolsView == EmptyView 
     }
 }
 
-extension PlayerLayout where RepeatingView == EmptyView {
-    init(
-        @ViewBuilder header: () -> HeaderView, @ViewBuilder stage: () -> StageView,
-        @ViewBuilder readout: () -> ReadoutView, @ViewBuilder transport: () -> TransportView,
-        @ViewBuilder tools: () -> ToolsView
-    ) {
-        self.init(
-            header: header, stage: stage, readout: readout, repeating: { EmptyView() }, transport: transport,
-            tools: tools)
-    }
-}
-
 /// The height of a player's notices and the gap under them, which the stage's waveform never
 /// gives up its height to.
 struct PlayerNoticesHeight: PreferenceKey {

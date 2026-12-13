@@ -105,9 +105,6 @@ package struct Transport<Placeholder: View>: View {
 }
 
 extension Transport where Placeholder == EmptyView {
-    package typealias Size = TransportSize
-    package typealias Sides = TransportSides
-
     package static var playName: String { "Play" }
     package static var pauseName: String { "Pause" }
     package static var stopName: String { "Stop" }

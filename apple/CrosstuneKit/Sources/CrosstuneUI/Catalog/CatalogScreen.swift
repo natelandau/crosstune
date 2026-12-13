@@ -160,7 +160,7 @@ private struct CatalogContent: View {
                 .measuresMacEmptyStateRoom($emptyStateRoom, isMeasuring: isEmptyCatalog)
             #else
                 .listStyle(.plain)
-                .pageBackground()
+                .columnListBackground()
                 .accentSelectionTint()
                 // Above the list rather than in it, so the rows move with the tip in one animation.
                 .safeAreaInset(edge: .top, spacing: 0) {
@@ -168,7 +168,7 @@ private struct CatalogContent: View {
                         AppTipView(tip: ArchivedTunesTip())
                         .padding(.horizontal, 16)
                         .padding(.vertical, spacing.stackGap)
-                        .background(Palette.pageBackground)
+                        .columnBandBackground()
                         .transition(.topEdgeCollapse)
                     }
                 }

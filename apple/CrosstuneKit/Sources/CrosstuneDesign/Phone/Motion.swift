@@ -89,6 +89,12 @@ package enum Motion {
     /// repeats while the empty screen that holds it is on view.
     package static let placeholderPulse: Animation = .easeInOut(duration: 1.2)
 
+    /// One swing of a playing level bar, from low to high or back. Each bar runs at its own
+    /// pace, so the bars never move as one.
+    package static func levelBarSwing(_ index: Int) -> Animation {
+        .easeInOut(duration: 0.6 / (1 + Double(index) * 0.35))
+    }
+
     /// A placeholder row's opacity at the faint end of its pulse, and at rest under Reduce Motion.
     package static let placeholderFaint: Double = 0.35
 

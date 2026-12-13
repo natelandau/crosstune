@@ -1,5 +1,4 @@
 import CrosstuneAnalytics
-import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
 import Foundation
@@ -7,6 +6,7 @@ import GRDB
 import ImageIO
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
 import os
 
 /// Which scan the pager shows and what its indicator says.
@@ -15,6 +15,14 @@ enum ScanPager {
     static func initialScan(ids: [String], startIndex: Int) -> String? {
         guard !ids.isEmpty else { return nil }
         return ids[min(max(0, startIndex), ids.count - 1)]
+    }
+
+    /// The scan to show once the scans change: the same scan wherever it moved, else the one
+    /// that took its place, else the one before it when the last went, or nil when none is left.
+    static func shownAfterChange(_ shown: String?, from old: [String], to new: [String]) -> String? {
+        guard let shown, !new.contains(shown) else { return shown }
+        guard !new.isEmpty else { return nil }
+        return new[min(old.firstIndex(of: shown) ?? 0, new.count - 1)]
     }
 
     /// "2 of 3" for the scan on show, counting a scan that has left the tune as the first.
@@ -60,7 +68,66 @@ enum ScanZoom {
     }
 }
 
-/// The viewer's live read of a tune: its title and scans, or gone.
+/// An item in the viewer's More menu, which acts on the scan on show.
+enum ScanViewerAction: CaseIterable {
+    case moveEarlier
+    case moveLater
+    case share
+    case delete
+
+    static let moveEarlierTitle = "Move Earlier"
+    static let moveLaterTitle = "Move Later"
+
+    var label: String {
+        switch self {
+        case .moveEarlier: Self.moveEarlierTitle
+        case .moveLater: Self.moveLaterTitle
+        case .share: RecordingExportText.share
+        case .delete: ScanCopy.delete
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .moveEarlier: "arrow.left"
+        case .moveLater: "arrow.right"
+        case .share: "square.and.arrow.up"
+        case .delete: "trash"
+        }
+    }
+
+    /// What choosing the item does to the scan on show.
+    enum Response: Equatable {
+        /// Moves it one place along, at once.
+        case move(MovePlace)
+        case share
+        /// Asks first; only the question's own Delete removes the scan.
+        case askToDelete
+    }
+
+    var response: Response {
+        switch self {
+        case .moveEarlier: .move(.up)
+        case .moveLater: .move(.down)
+        case .share: .share
+        case .delete: .askToDelete
+        }
+    }
+
+    /// Whether the item acts on the scan at `index` of `count`: a move only where there is a
+    /// place to go, and Share only once the scan's image is on this device.
+    func isEnabled(index: Int, count: Int, hasFile: Bool) -> Bool {
+        switch self {
+        case .moveEarlier: index > 0
+        case .moveLater: index < count - 1
+        case .share: hasFile
+        case .delete: true
+        }
+    }
+}
+
+/// The viewer's live read of a tune: its title and scans, or gone. The scans, their moves, and
+/// their deletes are the Scans section's own, so a move shows at once here as it does there.
 @MainActor
 @Observable
 final class ScanViewerModel {
@@ -71,37 +138,52 @@ final class ScanViewerModel {
         case gone
     }
 
-    private(set) var failure: String?
+    /// The tune's title once read, or that the tune is gone.
+    private enum TuneRead: Equatable {
+        case loading
+        case titled(String)
+        case gone
+    }
 
+    let scans: ScansModel
     private let store: CrosstuneStore
-    private let tuneID: String
-    private let analytics: AnalyticsClient
-    private let query: LiveQuery<Phase>
+    private let tune: LiveQuery<TuneRead>
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "scan-viewer")
 
     init(store: CrosstuneStore, tuneID: String, analytics: AnalyticsClient = .noop) {
         self.store = store
-        self.tuneID = tuneID
-        self.analytics = analytics
-        query = LiveQuery(store, initial: .loading) { db in
+        scans = ScansModel(store: store, tuneID: tuneID, analytics: analytics)
+        tune = LiveQuery(store, initial: .loading) { db in
             guard let tune = try Tune.fetchOne(db, key: tuneID), tune.deletedAt == nil else { return .gone }
-            let scans = try Scan.fetch(db, tuneID: tuneID)
-            return scans.isEmpty ? .gone : .shown(title: tune.title, scans: scans)
+            return .titled(tune.title)
         }
     }
 
-    var phase: Phase { query.value }
+    var phase: Phase {
+        switch tune.value {
+        case .loading: return .loading
+        case .gone: return .gone
+        case .titled(let title):
+            guard scans.isLoaded else { return .loading }
+            let shown = scans.scans
+            return shown.isEmpty ? .gone : .shown(title: title, scans: shown)
+        }
+    }
+
     var folder: URL { store.scansFolder }
+    /// Why the last move or delete failed, until the next one.
+    var failure: String? { scans.failure }
 
     func delete(_ scanID: String) async {
-        failure = nil
-        do {
-            try await Commands(store: store).deleteScan(scanID)
-            analytics.send(.scanDeleted(scanID: scanID, tuneID: tuneID))
-        } catch {
-            Self.logger.warning("Deleting a scan from the viewer failed: \(error)")
-            failure = failureMessage(error)
+        await scans.delete(scanID)
+    }
+
+    /// Moves the scan one place earlier or later, as the More menu's `action` says.
+    func move(_ scanID: String, _ action: ScanViewerAction) {
+        guard case .move(let place) = action.response, let scan = scans.scans.first(where: { $0.id == scanID }) else {
+            return
         }
+        scans.move(scan, to: place)
     }
 
     /// Notes a scan whose file will not decode, once per scan while the viewer is open.
@@ -199,6 +281,8 @@ private struct ScanViewerBody: View {
     @State private var scale = ScanZoom.fit
     /// The side safe areas the pager runs under, given back to each page as padding.
     @State private var sideInsets = EdgeInsets()
+    /// The scan the More menu's Delete asks about.
+    @State private var deleting: Scan?
 
     private func turn(by step: Int, ids: [String]) {
         let index = (shown.flatMap { ids.firstIndex(of: $0) } ?? 0) + step
@@ -230,7 +314,13 @@ private struct ScanViewerBody: View {
     /// The scans side by side, one to a page, turned by a swipe, the arrows, or the edge buttons.
     private var pager: some View {
         let shownIndex = shownIndex
-        return ScrollView(.horizontal) {
+        return ScrollViewReader { proxy in
+            pages(shownIndex: shownIndex, proxy: proxy)
+        }
+    }
+
+    private func pages(shownIndex: Int, proxy: ScrollViewProxy) -> some View {
+        ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(scans.enumerated(), id: \.element.id) { index, scan in
                     ScanSlide(
@@ -274,13 +364,73 @@ private struct ScanViewerBody: View {
         // A zoomed scan pans under the finger rather than turning to the next.
         .scrollDisabled(scale > ScanZoom.fit)
         .onChange(of: shown) { scale = ScanZoom.fit }
-        // A deleted scan hands its place to the one that took its position.
         .onChange(of: ids) { old, new in
-            guard let shown, !new.contains(shown) else { return }
-            let index = old.firstIndex(of: shown) ?? 0
-            self.shown = new.isEmpty ? nil : new[min(index, new.count - 1)]
+            let next = ScanPager.shownAfterChange(shown, from: old, to: new)
+            if next != shown {
+                shown = next
+            } else if let next, old.firstIndex(of: next) != new.firstIndex(of: next) {
+                // A moved scan stays on screen in its new place, where the pager's offset alone
+                // would show the scan that took its old one.
+                proxy.scrollTo(next)
+            }
         }
         .onChange(of: shownIndex, initial: true) { onShow(shownIndex) }
+        .onChange(of: model.scans.announcement) { _, announcement in
+            if let announcement { AccessibilityNotification.Announcement(announcement.text).post() }
+        }
+    }
+
+    /// The scan on show, which the More menu acts on.
+    private var shownScan: Scan? { scans.first { $0.id == shown } }
+
+    /// Move Earlier, Move Later, and Share, then Delete in its own group, each acting on the scan
+    /// on show. Delete asks first, from the menu, so the question points there.
+    private var moreMenu: some View {
+        let scan = shownScan
+        let index = shownIndex
+        return Menu {
+            ForEach(ScanViewerAction.allCases, id: \.self) { action in
+                let isEnabled =
+                    scan != nil
+                    && action.isEnabled(index: index, count: ids.count, hasFile: scan?.file != nil)
+                if action == .delete { Divider() }
+                menuItem(action, scan: scan, index: index)
+                    .disabled(!isEnabled)
+            }
+        } label: {
+            Label(TuneScreen.moreActions, systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+        }
+        #if os(macOS)
+            .iconButtonMenuAppearance()
+            .help(TuneScreen.moreActions)
+        #endif
+        .confirmsScanDelete($deleting) { scan in
+            Task { await model.delete(scan.id) }
+        }
+    }
+
+    @ViewBuilder private func menuItem(_ action: ScanViewerAction, scan: Scan?, index: Int) -> some View {
+        if action == .share, let scan, let file = scan.file {
+            let name = ScanCopy.scan(index)
+            ShareLink(
+                item: SharedScan(url: model.folder.appending(path: file.fileName), name: name),
+                preview: SharePreview(name)
+            ) {
+                Label(action.label, systemImage: action.systemImage)
+            }
+        } else {
+            Button(role: action == .delete ? .destructive : nil) {
+                guard let scan else { return }
+                switch action.response {
+                case .move: model.move(scan.id, action)
+                case .askToDelete: deleting = scan
+                case .share: break
+                }
+            } label: {
+                Label(action.label, systemImage: action.systemImage)
+            }
+        }
     }
 
     private var failureBar: some View {
@@ -313,6 +463,7 @@ private struct ScanViewerBody: View {
                     toggle(ScanCopy.zoom, systemImage: "plus.magnifyingglass", isOn: zoomed)
                     toggle(ScanCopy.invert, systemImage: "circle.lefthalf.filled", isOn: $invert)
                 }
+                moreMenu
                 Button(SheetCloseButton.close, action: close)
                     .buttonStyle(.macSecondary)
                     .padding(.leading, 4)
@@ -384,11 +535,24 @@ private struct ScanViewerBody: View {
                             Toggle(isOn: $invert) {
                                 Label(ScanCopy.invert, systemImage: "circle.lefthalf.filled")
                             }
+                            moreMenu
                         }
                     }
             }
         }
     #endif
+}
+
+/// A scan's image shared as a file named for its place, such as "Scan 2.jpg", rather than by
+/// the name it is stored under.
+private struct SharedScan: Transferable {
+    let url: URL
+    let name: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .jpeg) { SentTransferredFile($0.url) }
+            .suggestedFileName { "\($0.name).jpg" }
+    }
 }
 
 /// One scan at full size: fitted to its container, zoomed by a pinch or a double tap, and panned

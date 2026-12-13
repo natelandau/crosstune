@@ -2,18 +2,18 @@
     import SwiftUI
 
     /// A one-time tip on the inverse surface, so it stands apart from the page's cards: its icon
-    /// on a faint disc of the inverse accent, its title and line, and a round close button.
+    /// on a faint disc of the inverse accent, its title and any line, and a round close button.
     package struct TipCard: View {
         let systemImage: String
         let title: String
-        let message: String
+        let message: String?
         let onClose: () -> Void
 
         @Environment(\.spacing) private var spacing
         @ScaledMetric(relativeTo: .subheadline) private var iconDiameter: CGFloat = 32
         @ScaledMetric(relativeTo: .subheadline) private var closeDiameter: CGFloat = 28
 
-        package init(systemImage: String, title: String, message: String, onClose: @escaping () -> Void) {
+        package init(systemImage: String, title: String, message: String?, onClose: @escaping () -> Void) {
             self.systemImage = systemImage
             self.title = title
             self.message = message
@@ -32,9 +32,11 @@
                     Text(title)
                         .font(.platform(.subheadline).weight(.semibold))
                         .foregroundStyle(Palette.onInverseSurface)
-                    Text(message)
-                        .font(.platform(.subheadline))
-                        .foregroundStyle(Palette.onInverseSurfaceSecondary)
+                    if let message {
+                        Text(message)
+                            .font(.platform(.subheadline))
+                            .foregroundStyle(Palette.onInverseSurfaceSecondary)
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

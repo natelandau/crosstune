@@ -30,6 +30,10 @@ struct RecordingItem: View {
     /// True while the list selects rows, when a press on the row selects it and does nothing
     /// else.
     var isSelecting = false
+    /// Marks the recording its tune plays first in lists.
+    var isPinned = false
+    /// The recording the player is on, on its tune's page.
+    var isCurrent = false
     /// Retries a stuck upload or transcode; the slot's press and its Retry both land here.
     let onRetry: (RecordingText.Retry) -> Void
 
@@ -62,7 +66,7 @@ struct RecordingItem: View {
                     tap, player: player, offline: offline, download: { await transfers?.download($0) },
                     premium: premium)
             },
-            onRetry: { retry($0, premium: premium) }
+            onRetry: { retry($0, premium: premium) }, isPinned: isPinned, isCurrent: isCurrent
         )
         .allowsHitTesting(!isSelecting)
         .modifier(

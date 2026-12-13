@@ -22,3 +22,16 @@ extension Optional where Wrapped: Identifiable {
         }
     }
 }
+
+extension Binding where Value == Bool {
+    /// True while `selection` holds `item`, to present one of several editors from one optional.
+    /// Dismissal clears `selection` only while it still holds `item`, so an editor that closes as
+    /// another opens leaves the new one shown.
+    static func presenting<Item: Equatable & Sendable>(_ item: Item, in selection: Binding<Item?>) -> Binding<Bool> {
+        Binding {
+            selection.wrappedValue == item
+        } set: { shown in
+            if !shown, selection.wrappedValue == item { selection.wrappedValue = nil }
+        }
+    }
+}

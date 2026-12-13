@@ -1,6 +1,5 @@
 import CrosstuneStore
 import CrosstuneTestSupport
-import CrosstuneVocabulary
 import Foundation
 import Testing
 
@@ -22,64 +21,55 @@ struct AttributeRowsTests {
         AttributeRows.rows(detail, locale: Locale(identifier: "en_US")).first { $0.id == id }
     }
 
-    @Test func ordersTheRowsAsTheSpecListsThem() {
-        let rows = AttributeRows.rows(detail())
+    @Test func ordersEveryFacet() {
+        let rows = AttributeRows.rows(detail(Tune(createdAt: noon, title: "T", key: "D", modes: ["major"])))
         #expect(
             rows.map(\.id) == [
-                .status, .key, .tuning("violin"), .tuneType, .timeSignature, .partStructure, .genre, .composer,
-                .alternateTitles, .learnedFrom, .learnedOn,
+                .status, .tuneType, .partStructure, .isCrooked, .key, .alternateTitles, .tuning("violin"),
+                .timeSignature, .partMode(1), .genre, .composer, .learnedFrom, .learnedOn,
             ])
         #expect(rows.first { $0.id == .status }?.text == "Learning")
-        #expect(rows.filter { $0.group == .learned }.map(\.id) == [.learnedFrom, .learnedOn])
-    }
-
-    @Test func namesAPartForEveryModeATuneCanHold() {
-        #expect(AttributeRows.partLetters == Array("ABCD"))
-        #expect(AttributeRows.partLetters.count == Vocabulary.Limits.Tune.modes)
     }
 
     @Test func readsAnUnrecognizedStatusAsWantToLearn() {
         #expect(row(.status, in: detail(status: "mastered"))?.text == "Unknown")
     }
 
-    @Test func showsCrookedOnlyWhenOnAndRightAfterParts() throws {
-        let crooked = detail(Tune(createdAt: noon, title: "T", isCrooked: true))
-        let on = AttributeRows.rows(crooked).map(\.id)
-        let at = try #require(on.firstIndex(of: .partStructure))
-        #expect(on[at + 1] == .isCrooked)
-        #expect(row(.isCrooked, in: crooked)?.text == "Crooked")
-        #expect(AttributeRows.rows(detail()).map(\.id).contains(.isCrooked) == false)
+    /// Crooked and the key are empty until set; the key reads with its first mode's full name, and
+    /// a first mode with no key still shows.
+    @Test(
+        arguments: [
+            (Tune(createdAt: noon, title: "T", isCrooked: true), AttributeID.isCrooked, "Crooked"),
+            (Tune(createdAt: noon, title: "T"), .isCrooked, nil),
+            (Tune(createdAt: noon, title: "T", key: "E", modes: ["dorian", "minor"]), .key, "E dorian"),
+            (Tune(createdAt: noon, title: "T", key: "G"), .key, "G"),
+            (Tune(createdAt: noon, title: "T"), .key, nil),
+            (Tune(createdAt: noon, title: "T", modes: ["dorian", "minor"]), .key, "dorian"),
+        ] as [(Tune, AttributeID, String?)])
+    func writesCrookedAndTheKey(_ tune: Tune, _ id: AttributeID, _ text: String?) {
+        #expect(row(id, in: detail(tune))?.text == text)
     }
 
-    @Test func leavesOutAModeOfOtherAndKeepsTheKey() {
-        func text(_ modes: [String]) -> String? {
-            row(.key, in: detail(Tune(createdAt: noon, title: "T", key: "A", modes: modes)))?.text
-        }
-        #expect(text(["other"]) == "A")
-        #expect(text(["dorian", "other"]) == "A dorian")
-        #expect(text(["major"]) == "A major")
-        #expect(text([]) == "A")
-    }
-
-    @Test func formatsTheKeyWithEveryMode() {
-        let tune = Tune(createdAt: noon, title: "T", key: "A", modes: ["dorian", "mixolydian"])
-        #expect(row(.key, in: detail(tune))?.text == "A dorian, B part mixolydian")
-    }
-
-    @Test func leavesTheKeyNilWithoutOne() {
-        #expect(row(.key, in: detail())?.text == nil)
-    }
-
-    @Test func writesACapoAlone() {
-        let tune = Tune(createdAt: noon, title: "T", tunings: ["violin": .object(["capo": .integer(2)])])
-        #expect(row(.tuning("violin"), in: detail(tune))?.text == "Capo 2")
-    }
-
-    @Test func writesTheTuningWithItsCapo() {
-        let tune = Tune(
-            createdAt: noon, title: "T",
-            tunings: ["violin": .object(["tuning": .string("Open G (gDGBD)"), "capo": .integer(2)])])
-        #expect(row(.tuning("violin"), in: detail(tune))?.text == "Open G (gDGBD), capo 2")
+    /// A tuning and its capo are rows of their own: the capo row only on an instrument that takes
+    /// a capo or holds one, its value the fret.
+    @Test(
+        arguments: [
+            ("violin", ["tuning": JSONValue.string("Cross A (AEAE)")], "Cross A (AEAE)", nil, false),
+            ("violin", ["capo": .integer(2)], nil, "2", true),
+            (
+                "five_string_banjo", ["tuning": .string("Open G (gDGBD)"), "capo": .integer(2)], "Open G (gDGBD)", "2",
+                true
+            ),
+            ("five_string_banjo", ["tuning": .string("Open G (gDGBD)")], "Open G (gDGBD)", nil, true),
+        ] as [(String, JSONObject, String?, String?, Bool)])
+    func writesTheTuningAndCapoAsTheirOwnRows(
+        _ instrument: String, _ entry: JSONObject, _ tuning: String?, _ capo: String?, _ hasCapoRow: Bool
+    ) {
+        let tuned = detail(
+            Tune(createdAt: noon, title: "T", tunings: [instrument: .object(entry)]), instruments: [instrument])
+        #expect(row(.tuning(instrument), in: tuned)?.text == tuning)
+        #expect(row(.capo(instrument), in: tuned)?.text == capo)
+        #expect((row(.capo(instrument), in: tuned) != nil) == hasCapoRow)
     }
 
     @Test func hasNoRowForAnUnplayedInstrumentWithNoValue() {
@@ -109,28 +99,6 @@ struct AttributeRowsTests {
         #expect(row(.learnedOn, in: detail(learnedOn: "2024-03-05"))?.text == "Mar 5, 2024")
     }
 
-    @Test func foldsPartsIntoTypeOnTheCard() {
-        let tune = Tune(createdAt: noon, title: "T", genre: "Old-time", tuneType: "Reel", partStructure: "AABB")
-        let (shown, more) = AttributeRows.card(AttributeRows.rows(detail(tune)))
-        #expect(shown.map(\.id) == [.status, .key, .tuning("violin"), .tuneType])
-        #expect(shown.first { $0.id == .tuneType }?.text == "Reel · AABB")
-        #expect(
-            more.map(\.id) == [
-                .timeSignature, .partStructure, .genre, .composer, .alternateTitles, .learnedFrom, .learnedOn,
-            ])
-    }
-
-    @Test func readsPartsAloneOnTheCardWhenTheTypeIsEmpty() {
-        let tune = Tune(createdAt: noon, title: "T", partStructure: "AABB")
-        let (shown, _) = AttributeRows.card(AttributeRows.rows(detail(tune)))
-        #expect(shown.first { $0.id == .tuneType }?.text == "AABB")
-    }
-
-    @Test func leavesTheCardTypeNilWhenBothAreEmpty() {
-        let (shown, _) = AttributeRows.card(AttributeRows.rows(detail()))
-        #expect(shown.first { $0.id == .tuneType }?.text == nil)
-    }
-
     @Test func wordsTheDayAdded() {
         let locale = Locale(identifier: "en_US")
         let date = Date(timeIntervalSince1970: 1_709_640_000)
@@ -146,31 +114,7 @@ struct AttributeRowsTests {
         #expect(banjo?.text == "gDGBD")
     }
 
-    @Test func capsTheKeyAtFourModes() {
-        let tune = Tune(
-            createdAt: noon, title: "T", key: "A", modes: ["major", "minor", "dorian", "mixolydian", "modal"])
-        #expect(
-            row(.key, in: detail(tune))?.text
-                == "A major, B part minor, C part dorian, D part mixolydian")
-    }
-
-    @Test func skipsAnUnknownLaterMode() {
-        let tune = Tune(createdAt: noon, title: "T", key: "A", modes: ["major", "lydian", "minor"])
-        #expect(row(.key, in: detail(tune))?.text == "A major, C part minor")
-    }
-
     @Test func showsAnUnparsableLearnedOnAsStored() {
         #expect(row(.learnedOn, in: detail(learnedOn: "last spring"))?.text == "last spring")
-    }
-
-    @Test func keepsEveryTuningOnTheCard() {
-        let tune = Tune(
-            createdAt: noon, title: "T",
-            tunings: ["mandolin": .object(["tuning": .string("Standard (GDAE)")])])
-        let (shown, _) = AttributeRows.card(AttributeRows.rows(detail(tune, instruments: ["violin", "guitar"])))
-        #expect(
-            shown.map(\.id) == [
-                .status, .key, .tuning("violin"), .tuning("guitar"), .tuning("mandolin"), .tuneType,
-            ])
     }
 }

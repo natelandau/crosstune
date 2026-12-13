@@ -48,36 +48,10 @@ struct AttributesColumnTests {
 
     // MARK: Card
 
-    private typealias Section = AttributeCardSection<String>
-
-    @Test func theCardHoldsBackRowsBehindMoreDetails() {
-        let closed = Section.sections(
-            groups: ["Details", "Place"], rows: Self.rows, beforeMoreDetails: ["name", "players"], expanded: false)
-        #expect(closed.map(\.heading) == [nil])
-        #expect(closed[0].rows.map(\.id) == ["name", "players"])
-        #expect(closed[0].hasMoreDetails)
-        #expect(closed[0].more.isEmpty)
-
-        let open = Section.sections(
-            groups: ["Details", "Place"], rows: Self.rows, beforeMoreDetails: ["name", "players"], expanded: true)
-        #expect(open.map(\.heading) == [nil, "Place"])
-        #expect(open[0].more.map(\.id) == ["added"])
-        #expect(open[1].rows.map(\.id) == ["location"])
-    }
-
-    @Test func aLaterGroupBeforeMoreDetailsShowsWhileClosed() {
-        let closed = Section.sections(
-            groups: ["Details", "Place"], rows: Self.rows, beforeMoreDetails: ["name", "location"], expanded: false)
-        #expect(closed.map(\.heading) == [nil, "Place"])
-        #expect(closed[1].rows.map(\.id) == ["location"])
-    }
-
-    @Test(arguments: [nil, Set(Self.rows.map(\.id))] as [Set<String>?])
-    func aCardWithNothingHeldBackHasNoMoreDetails(upFront: Set<String>?) {
-        let sections = Section.sections(
-            groups: ["Details", "Place"], rows: Self.rows, beforeMoreDetails: upFront, expanded: false)
+    @Test func eachGroupIsACardHeadedAfterTheFirst() {
+        let sections = AttributeCardSection.sections(groups: ["Details", "Empty", "Place"], rows: Self.rows)
         #expect(sections.map(\.heading) == [nil, "Place"])
-        #expect(sections.allSatisfy { !$0.hasMoreDetails && $0.more.isEmpty })
         #expect(sections[0].rows.map(\.id) == ["name", "players", "added"])
+        #expect(sections[1].rows.map(\.id) == ["location"])
     }
 }

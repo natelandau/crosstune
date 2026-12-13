@@ -593,6 +593,28 @@
                         ChipLabel("Learning", kind: .tone(.statusLearning), isCompact: true)
                     }
                 }
+                GalleryItem(heading: "Property button: PropertyButtonFace, PropertyMenu") {
+                    FlowLayout(spacing: 8, lineSpacing: PageStyle.tokenLineGap(8)) {
+                        PropertyMenu(
+                            items: { Toggle("Known", isOn: $isOn) },
+                            label: { PropertyButtonFace(value: "Known", name: "Status") { StatusDot("known") } })
+                        Button {
+                        } label: {
+                            PropertyButtonFace(value: "Reel · AABB", name: "Type")
+                        }
+                        .buttonStyle(.property)
+                        Button {
+                        } label: {
+                            PropertyButtonFace(value: nil, name: "Violin Tuning")
+                        }
+                        .buttonStyle(.property)
+                    }
+                }
+                GalleryItem(heading: "Menu of accent words: LabelMenu") {
+                    LabelMenu(
+                        items: { Toggle("Filtered", isOn: $isOn) },
+                        label: { Text("Add Detail…").foregroundStyle(Palette.accent).padding(.vertical, 8) })
+                }
                 GalleryItem(heading: "Switch") {
                     HStack(spacing: 16) {
                         Toggle("On", isOn: $isOn)

@@ -71,6 +71,10 @@ public struct MediaRow: View {
     private let retry: Retry?
     /// Spoken after the lines the row shows, and not shown.
     private let spokenState: String?
+    /// Marks the row its tune plays first in lists, after the title.
+    private let isPinned: Bool
+    /// The row the player is on: its title in the accent, and its time in place of its meta.
+    private let isCurrent: Bool
     /// How far a row that cannot act fades.
     static let dimmedOpacity = 0.6
     private let isDimmed: Bool
@@ -82,16 +86,21 @@ public struct MediaRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
     @Environment(\.mediaNoticeInHeading) private var noticeInHeading
+    @Environment(\.mediaRowGlyphSize) private var glyphBase
+    @Environment(PlayerModel.self) private var player: PlayerModel?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     /// `actionLabel` names what the row does or would do, "Play" or
     /// "Downloading"; with no `action` the row is inert. `open`, when set, is the row's own press,
     /// and `action` moves to the glyph in the action slot. `dimmed` marks a row whose control
-    /// cannot act right now, such as a download offline.
+    /// cannot act right now, such as a download offline. `isPinned` marks the row its tune plays
+    /// first; `isCurrent` the row the player is on.
     public init(
         glyph: MediaGlyph, title: String, secondLine: SecondLine?,
         actionLabel: String? = nil, action: (() -> Void)? = nil, open: (() -> Void)? = nil,
         sourceLine: SourceLine? = nil, tuneLine: TuneLine? = nil, error: String? = nil, notice: String? = nil,
-        retry: Retry? = nil, spokenState: String? = nil, dimmed: Bool = false
+        retry: Retry? = nil, spokenState: String? = nil, dimmed: Bool = false, isPinned: Bool = false,
+        isCurrent: Bool = false
     ) {
         self.glyph = glyph
         self.title = title
@@ -106,6 +115,8 @@ public struct MediaRow: View {
         self.retry = retry
         self.spokenState = spokenState
         isDimmed = dimmed
+        self.isPinned = isPinned
+        self.isCurrent = isCurrent
     }
 
     /// The row control's spoken name: the actionLabel and the lines it shows, a comma between
@@ -116,22 +127,47 @@ public struct MediaRow: View {
     }
 
     public var body: some View {
+        // One clock for the playing row's time and its spoken value. Only the current row reads
+        // the player, so a play or pause redraws no other row.
+        let isPlaying = isCurrent && player.map { PlayerPlayState($0).isPlaying } == true
+        let showsTime = if case .text = secondLine { true } else { false }
+        let timeRuns = isCurrent && player?.transport?.isPlaying == true
+        TimelineView(.animation(minimumInterval: 0.5, paused: !(timeRuns && (showsTime || voiceOverEnabled)))) { _ in
+            rowBody(isPlaying: isPlaying)
+        }
+    }
+
+    private func rowBody(isPlaying: Bool) -> some View {
         HStack(alignment: .center, spacing: spacing(4)) {
             VStack(alignment: .leading, spacing: spacing.rowLineGap) {
-                Text(title)
-                    .contentMask()
-                    .font(Self.titleFont)
+                HStack(spacing: spacing(4)) {
+                    Text(title)
+                        .contentMask()
+                        .font(Self.titleFont)
+                        .modifier(CurrentTitle(isCurrent: isCurrent))
+                    if isPinned {
+                        Image(systemName: RowAction.playFirst.systemImage)
+                            .font(Self.smallFont)
+                            .foregroundStyle(.textSecondary)
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .opacity(fade)
+                if case .text(let meta) = secondLine {
+                    Group {
+                        if isCurrent {
+                            playingTime(fallback: meta)
+                        } else {
+                            Text(meta)
+                        }
+                    }
+                    .font(Self.lineFont)
+                    .monospacedDigit()
+                    .foregroundStyle(.textSecondary)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .opacity(fade)
-                if case .text(let meta) = secondLine {
-                    Text(meta)
-                        .font(Self.lineFont)
-                        .monospacedDigit()
-                        .foregroundStyle(.textSecondary)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .opacity(fade)
                 }
                 ForEach(lineControls) { control in
                     innerControl(control)
@@ -167,10 +203,10 @@ public struct MediaRow: View {
                     if !dynamicTypeSize.isAccessibilitySize { retryButton(retry) }
                 } else if open != nil {
                     slotControl
-                        .environment(\.rowGlyphBase, PageStyle.mediaRowGlyphSize)
+                        .environment(\.rowGlyphBase, glyphBase)
                 } else {
                     glyphSlot
-                        .environment(\.rowGlyphBase, PageStyle.mediaRowGlyphSize)
+                        .environment(\.rowGlyphBase, glyphBase)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -181,21 +217,49 @@ public struct MediaRow: View {
             .frame(minHeight: MacStyle.mediaRowMinHeight)
         #endif
         // The whole row answers a tap, under the link out and Retry, which keep their own.
-        .background { rowControl }
+        .background { rowControl(isPlaying: isPlaying) }
         .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private var rowControl: some View {
+    @ViewBuilder private func rowControl(isPlaying: Bool) -> some View {
         // A row that opens a page presses to open it, and its slot keeps the action.
         if let press = open ?? action {
             Button(action: press) { Color.clear.contentShape(.rect) }
                 .buttonStyle(.labelOnly)
                 .accessibilityLabel(rowName)
+                .accessibilityValue(playingValue(isPlaying: isPlaying))
         } else {
             Color.clear
                 .accessibilityElement()
                 .accessibilityLabel(rowName)
+                .accessibilityValue(playingValue(isPlaying: isPlaying))
         }
+    }
+
+    /// The playing row's spoken state, then its time while VoiceOver runs; nothing for any other
+    /// row.
+    private func playingValue(isPlaying: Bool) -> String {
+        guard isCurrent, let player else { return "" }
+        let transport = voiceOverEnabled ? player.transport : nil
+        return Self.playingValue(isPlaying: isPlaying, elapsed: transport?.elapsed, duration: transport?.duration)
+    }
+
+    /// The playing row's time, "1:12 of 3:04", counting up with digits that do not shift;
+    /// `fallback` until the player knows the length.
+    @ViewBuilder private func playingTime(fallback: String) -> some View {
+        if let transport = player?.transport, let duration = transport.duration, duration > 0 {
+            Text(ScrubDrag.positionText(transport.elapsed, duration: duration))
+        } else {
+            Text(fallback)
+        }
+    }
+
+    /// What VoiceOver says of the row the player is on: whether it plays, then its time when the
+    /// player knows its length, as the row shows it.
+    nonisolated static func playingValue(isPlaying: Bool, elapsed: Double?, duration: Double?) -> String {
+        let state = isPlaying ? MediaText.playing : MediaText.paused
+        guard let elapsed, let duration, duration > 0 else { return state }
+        return "\(state), \(ScrubDrag.positionText(elapsed, duration: duration))"
     }
 
     /// A control inside the row, over the row's own.
@@ -355,6 +419,7 @@ public struct MediaRow: View {
         if let notice { details.append(notice) }
         if let error { details.append(error) }
         if let spokenState { details.append(spokenState) }
+        if isPinned { details.append(PlaySourceText.playsFirst) }
         guard open == nil else { return Self.accessibilityName(actionLabel: nil, title: title, details: details) }
         return Self.accessibilityName(actionLabel: actionLabel, title: title, details: details)
     }
@@ -434,9 +499,24 @@ public struct MediaRow: View {
     }
 }
 
+/// The playing row's title in the accent; any other row's keeps the style around it.
+private struct CurrentTitle: ViewModifier {
+    let isCurrent: Bool
+
+    func body(content: Content) -> some View {
+        if isCurrent {
+            content.foregroundStyle(Palette.accent)
+        } else {
+            content
+        }
+    }
+}
+
 extension EnvironmentValues {
     /// True where a section says its rows' notice once, so each row only speaks it.
     @Entry var mediaNoticeInHeading = false
+    /// The action glyph's size in a media row at the default text size.
+    @Entry var mediaRowGlyphSize = PageStyle.mediaRowGlyphSize
 }
 
 extension View {
@@ -466,23 +546,26 @@ extension MediaRow {
     public init(
         recording row: RecordingRowContent, sourceLine: SourceLine? = nil, tuneLine: TuneLine? = nil,
         open: @escaping () -> Void, perform: @escaping (RecordingRowContent.Tap) -> Void,
-        onRetry: @escaping (RecordingText.Retry) -> Void
+        onRetry: @escaping (RecordingText.Retry) -> Void, isPinned: Bool = false, isCurrent: Bool = false
     ) {
         self.init(
             glyph: row.glyph, title: row.title, secondLine: .text(row.meta), actionLabel: row.actionLabel,
             action: row.tap.map { tap in { perform(tap) } }, open: open,
             sourceLine: sourceLine, tuneLine: tuneLine, error: row.error, notice: row.notice,
             retry: row.retry.flatMap { retry in row.retryName.map { Retry(name: $0) { onRetry(retry) } } },
-            spokenState: row.lockedLabel, dimmed: row.isDimmed)
+            spokenState: row.lockedLabel, dimmed: row.isDimmed, isPinned: isPinned, isCurrent: isCurrent)
     }
 
     /// A linked recording's row. `perform` runs what a tap on the row does.
-    public init(link row: LinkRowContent, perform: @escaping (LinkRowContent.Tap) -> Void) {
+    public init(
+        link row: LinkRowContent, isPinned: Bool = false, isCurrent: Bool = false,
+        perform: @escaping (LinkRowContent.Tap) -> Void
+    ) {
         self.init(
             glyph: row.glyph, title: row.title,
             secondLine: row.outboundURL.map { .link(row.outboundLabel, $0, name: row.outboundName) },
             actionLabel: row.actionLabel, action: row.tap.map { tap in { perform(tap) } }, notice: row.notice,
-            dimmed: row.isDimmed)
+            dimmed: row.isDimmed, isPinned: isPinned, isCurrent: isCurrent)
     }
 }
 

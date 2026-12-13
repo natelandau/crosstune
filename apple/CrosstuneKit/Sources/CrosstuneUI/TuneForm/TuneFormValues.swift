@@ -33,6 +33,10 @@ public struct TuneFormValues: Hashable, Sendable {
     public var partStructure = ""
     /// A new tune starts in 4/4; empty is not set.
     public var timeSignature = "4/4"
+    /// A stored time signature this build does not offer, which `timeSignature` reads as empty.
+    /// Kept so a save that leaves the field alone keeps it, and cleared only by
+    /// ``clearTimeSignature()``.
+    public private(set) var unknownTimeSignature: String?
     public var isCrooked = false
     public var lyrics = ""
     public var status = "want_to_learn"
@@ -62,6 +66,7 @@ public struct TuneFormValues: Hashable, Sendable {
         tuneType = tune.tuneType ?? ""
         partStructure = tune.partStructure ?? ""
         timeSignature = Self.timeSignature(tune.timeSignature)
+        if timeSignature.isEmpty, tune.timeSignature?.isEmpty == false { unknownTimeSignature = tune.timeSignature }
         isCrooked = tune.isCrooked
         lyrics = tune.lyrics ?? ""
         status = StatusStyle.normalized(userTune.status)
@@ -75,6 +80,15 @@ public struct TuneFormValues: Hashable, Sendable {
         value.flatMap { Vocabulary.timeSignatures.contains($0) ? $0 : nil } ?? ""
     }
 
+    /// Empties the time signature, a stored one this build does not offer included.
+    public mutating func clearTimeSignature() {
+        timeSignature = ""
+        unknownTimeSignature = nil
+    }
+
+    /// Whether no time signature is set, counting one this build does not offer as set.
+    public var hasNoTimeSignature: Bool { timeSignature.isEmpty && unknownTimeSignature == nil }
+
     /// The form's mode rows: one per part, and one empty row for a tune with no mode.
     public var modeRows: [String] { modes.isEmpty ? [""] : modes }
 
@@ -84,6 +98,17 @@ public struct TuneFormValues: Hashable, Sendable {
         guard rows.indices.contains(index) else { return }
         rows[index] = Vocabulary.modes.contains(mode) ? mode : ""
         modes = rows
+    }
+
+    /// Sets one part's mode from a tune page edit, adding the rows up to it, or takes the part's
+    /// mode away for nil, as the form's Remove does.
+    public mutating func setPartMode(_ mode: String?, part index: Int) {
+        guard let mode else {
+            removeModeRow(at: index)
+            return
+        }
+        while modeRows.count <= index { addModeRow() }
+        setMode(mode, part: index)
     }
 
     /// Adds an empty row for the next part.
@@ -110,7 +135,7 @@ public struct TuneFormValues: Hashable, Sendable {
     /// set stays.
     public mutating func setType(_ type: String) {
         tuneType = type
-        if timeSignature.isEmpty, let fill = TuneSuggestions.timeSignature(for: type) { timeSignature = fill }
+        if hasNoTimeSignature, let fill = TuneSuggestions.timeSignature(for: type) { timeSignature = fill }
     }
 
     /// The instrument's tuning and capo, empty when unset.
@@ -124,8 +149,8 @@ public struct TuneFormValues: Hashable, Sendable {
             title: trimmed(title), alternateTitles: splitTitles(alternateTitles), genre: genre.nilIfBlank,
             lyrics: lyrics.nilIfBlank, key: key.nilIfBlank, tuneType: tuneType.nilIfBlank,
             modes: modes.filter { !$0.isEmpty }, composer: composer.nilIfBlank, tunings: tuningsMap(stored: [:]),
-            partStructure: partStructure.nilIfBlank, timeSignature: timeSignature.isEmpty ? nil : timeSignature,
-            isCrooked: isCrooked)
+            partStructure: partStructure.nilIfBlank,
+            timeSignature: timeSignature.isEmpty ? unknownTimeSignature : timeSignature, isCrooked: isCrooked)
     }
 
     /// The musician's own row fields as the form holds them, trimmed.

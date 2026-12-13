@@ -271,8 +271,7 @@ import Testing
     }
 
     @Test func theHeldDraftLastsOnlyWhileItsTuneShows() {
-        let held = HeldDraft(
-            created: NewTuneDraft.Created(tuneID: "t1", title: "Angeline", byReturn: true), attributesLayout: .column)
+        let held = HeldDraft(created: NewTuneDraft.Created(tuneID: "t1", title: "Angeline", byReturn: true))
         #expect(TuneScreen.keptHeld(held, showing: "t1") == held)
         // Another tune, then the made tune again: it arrives as any page does.
         #expect(TuneScreen.keptHeld(held, showing: "t2") == nil)

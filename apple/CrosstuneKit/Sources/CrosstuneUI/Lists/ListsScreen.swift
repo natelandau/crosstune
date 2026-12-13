@@ -1,5 +1,3 @@
-import CrosstuneAudio
-import CrosstuneAuth
 import CrosstuneCommands
 import CrosstuneDesign
 import CrosstuneStore
@@ -79,7 +77,7 @@ public struct ListsScreen: View {
             }
         }
         .listStyle(.plain)
-        .pageBackground()
+        .columnListBackground()
         .navigationDestination(for: ListRoute.self) { route in
             ListScreen(listID: route.id)
                 // A destination takes the stack's environment, not this screen's.
