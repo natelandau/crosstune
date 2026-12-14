@@ -98,7 +98,22 @@ build-tests:
 [group('test')]
 [arg("args", help="Arguments for xcodebuild, such as -only-testing:CrosstuneStoreTests")]
 test *args:
-    {{ gate }} apple-test {{ paths }} --path fixtures/ --path api/openapi.json --path analytics/tracking-plan.json {{ web_copy_paths }} --argc "$#" --tool 'swift --version' bash -c '{{ package_test }} test "$@"' _ "$@"
+    {{ gate }} apple-test {{ paths }} --path fixtures/ --path api/openapi.json --path analytics/tracking-plan.json {{ web_copy_paths }} --argc "$#" --tool 'swift --version' --junit .build/junit/apple-test just _test "$@"
+
+# xcodebuild writes no JUnit report, so the result bundle is converted into one for gate-cache.
+[script]
+_test *args:
+    bundle="$(mktemp -d)/apple-test.xcresult"
+    trap 'rm -rf "$(dirname "$bundle")"' EXIT
+    status=0
+    ({{ package_test }} test -resultBundlePath "$bundle" "$@") || status=$?
+    # A build that fails leaves no test results to convert
+    if [ -d "$bundle" ]; then
+        mkdir -p .build/junit/apple-test
+        xcrun xcresulttool get test-results tests --path "$bundle" \
+            | uv run --project .. python scripts/xcresult_junit.py > .build/junit/apple-test/tests.xml
+    fi
+    exit "$status"
 
 # The package tests never compile the app targets, so a broken app file passes them. Only the
 # pre-push hook runs this, since a full app build on every test run costs minutes. CI builds the
