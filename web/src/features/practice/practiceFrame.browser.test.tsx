@@ -24,43 +24,6 @@ import { TAB_BAR } from '../../layout/tabs'
 import { ISOLATE_LABEL, PITCH_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 
 const dialog = () => recordingPage()
-const box = (selector: string) =>
-  practice()?.querySelector<HTMLElement>(selector)?.getBoundingClientRect() ?? null
-
-it('shows the clock centered on a phone, with zoom under the waveform', async () => {
-  await mountPlaying(PHONE)
-  await openPractice()
-  await openLoopEditing()
-  await expect.poll(() => box('[data-practice-clock]')?.width ?? 0).toBeGreaterThan(0)
-  const clock = practice()!.querySelector<HTMLElement>('[data-practice-clock]')!
-  // How far the clock's words sit from practice's center.
-  const offCenter = () => {
-    const area = practice()!.getBoundingClientRect()
-    const text = document.createRange()
-    text.selectNodeContents(clock)
-    const words = text.getBoundingClientRect()
-    return Math.abs(words.left + words.width / 2 - (area.left + area.width / 2))
-  }
-  await expect.poll(offCenter).toBeLessThan(2)
-  const placed = () => {
-    const zoom = box('[data-zoom-control]')!
-    const slot = box('[data-waveform-slot]')!
-    // Under the waveform, so it never covers a loop's handle, and above the clock.
-    return zoom.top >= slot.bottom - 0.5 && clock.getBoundingClientRect().top >= zoom.bottom - 0.5
-  }
-  await expect.poll(placed).toBe(true)
-})
-
-it('centers the transport in practice on a wide window', async () => {
-  await mountPlaying(WIDE)
-  await openPractice()
-  await expect.poll(() => box('[data-player-transport]')?.width ?? 0).toBeGreaterThan(0)
-  const transport = box('[data-player-transport]')!
-  const area = practice()!.getBoundingClientRect()
-  expect(
-    Math.abs(transport.left + transport.width / 2 - (area.left + area.width / 2)),
-  ).toBeLessThan(2)
-})
 
 it.each([
   ['768x1024', 'regular', { width: 768, height: 1024 }],

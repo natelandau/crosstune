@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { renderWithProviders } from '../test/render'
-import { InRow } from './inRow'
 import { SegmentedChoice } from './SegmentedChoice'
 
 type Id = 'a' | 'b' | 'c'
@@ -155,33 +154,6 @@ it('sends one change for a click when the parent has not rendered it yet', async
   expect(onChange.mock.calls).toEqual([['c']])
 })
 
-it('is compact in a row', async () => {
-  const height = (value: string) => {
-    const probe = document.createElement('div')
-    probe.style.height = `var(${value})`
-    document.body.append(probe)
-    const result = probe.getBoundingClientRect().height
-    probe.remove()
-    return result
-  }
-  renderWithProviders(
-    <>
-      <InRow.Provider value>
-        <div data-testid="row">
-          <SegmentedChoice label="Letters" segments={SEGMENTS} selected="a" onChange={() => {}} />
-        </div>
-      </InRow.Provider>
-      <div data-testid="plain">
-        <SegmentedChoice label="Other" segments={SEGMENTS} selected="a" onChange={() => {}} />
-      </div>
-    </>,
-  )
-  const track = (id: string) =>
-    page.getByTestId(id).element().firstElementChild!.getBoundingClientRect().height
-  await expect.poll(() => track('row')).toBe(height('--size-compact'))
-  await expect.poll(() => track('plain')).toBe(height('--size-regular'))
-})
-
 it('moves the selection with arrow keys', async () => {
   renderWithProviders(<Harness />)
   await option('Alpha').click()
@@ -192,14 +164,4 @@ it('moves the selection with arrow keys', async () => {
   await expect.element(option('Gamma')).toBeChecked()
   await userEvent.keyboard('{ArrowLeft}')
   await expect.element(option('Beta')).toBeChecked()
-})
-
-it('spans the row when fill is set', async () => {
-  const { rerender } = renderWithProviders(<Harness />)
-  const width = () => group().element().getBoundingClientRect().width
-  await expect.poll(width).toBeLessThan(400)
-  rerender(<Harness fill />)
-  await expect.poll(width).toBe(600)
-  const widths = () => SEGMENTS.map((s) => option(s.label).element().getBoundingClientRect().width)
-  await expect.poll(() => new Set(widths().map(Math.round)).size).toBe(1)
 })

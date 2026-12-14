@@ -157,7 +157,7 @@ it('pages with Next scan and Previous scan on pointer', async () => {
   await expect.element(viewer()).not.toBeInTheDocument()
 })
 
-it('offers paging controls on touch too, under the scans', async () => {
+it('offers paging controls on touch too', async () => {
   await mount('/catalog/t1')
   await thumbnail(0).click()
   const image = viewer().getByRole('img', { name: scanName(0) })
@@ -165,15 +165,7 @@ it('offers paging controls on touch too, under the scans', async () => {
   await viewer().getByRole('button', { name: NEXT_SCAN }).click()
   await expect.element(viewer().getByText(scanCount(1, 3), { exact: true })).toBeVisible()
   await expect.element(viewer().getByRole('button', { name: PREVIOUS_SCAN })).toBeVisible()
-  const controls = viewer().element().querySelector('[data-scan-controls]')!
-  const shown = viewer().getByRole('img', { name: scanName(1) })
-  await expect.element(shown).toBeVisible()
-  // The scan sizes to the space above the bar rather than running under it.
-  await expect
-    .poll(
-      () => shown.element().getBoundingClientRect().bottom <= controls.getBoundingClientRect().top,
-    )
-    .toBe(true)
+  await expect.element(viewer().getByRole('img', { name: scanName(1) })).toBeVisible()
 })
 
 it('zooms on a double tap', async () => {

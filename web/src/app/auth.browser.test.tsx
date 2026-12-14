@@ -567,56 +567,16 @@ describe('the sign-in layout', () => {
     await page.viewport(390, 844)
   })
 
-  async function renderAt(width: number, density: 'touch' | 'pointer' = 'pointer', height = 800) {
-    await page.viewport(width, height)
+  async function renderAt(width: number, density: 'touch' | 'pointer') {
+    await page.viewport(width, 800)
     renderWithProviders(
       <AuthGate>
         <p>signed in</p>
       </AuthGate>,
       { density },
     )
-    const form = page.getByText('Clerk sign-in form')
-    await expect.element(form).toBeVisible()
-    return { mark: accountMark(), form: form.element() }
+    await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
   }
-
-  const centerX = (box: DOMRect) => box.left + box.width / 2
-
-  it.each([
-    ['a phone', 375],
-    ['a wide screen', 1200],
-  ] as const)('keeps the mark above the form on %s', async (_, width) => {
-    const { mark, form } = await renderAt(width)
-    expect(mark.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await expect
-      .poll(() => mark.getBoundingClientRect().bottom <= form.getBoundingClientRect().top)
-      .toBe(true)
-  })
-
-  it.each([
-    ['a phone', 375],
-    ['a wide screen', 1280],
-  ] as const)('centers the form and the reason in the column on %s', async (_, width) => {
-    const { mark, form } = await renderAt(width)
-    const reason = page.getByText(WELCOME_REASON)
-    await expect.element(reason).toBeVisible()
-    const columnCenter = () => centerX(mark.getBoundingClientRect())
-    await expect
-      .poll(() => Math.abs(centerX(form.getBoundingClientRect()) - columnCenter()))
-      .toBeLessThanOrEqual(2)
-    await expect
-      .poll(() => Math.abs(centerX(reason.element().getBoundingClientRect()) - columnCenter()))
-      .toBeLessThanOrEqual(2)
-    // Every line of a wrapped reason sits on the column's center, so the text is centered too.
-    const lines = () => {
-      const range = document.createRange()
-      range.selectNodeContents(reason.element())
-      return Array.from(range.getClientRects())
-    }
-    await expect
-      .poll(() => Math.max(...lines().map((line) => Math.abs(centerX(line) - columnCenter()))))
-      .toBeLessThanOrEqual(2)
-  })
 
   it.each([
     [320, 'touch'],

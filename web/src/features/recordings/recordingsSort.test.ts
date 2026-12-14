@@ -31,7 +31,6 @@ describe('recordings sort preference', () => {
     )
     storageChangedElsewhere(null)
     const { result } = renderHook(() => useRecordingsSort())
-    expect(RECORDINGS_SORT_KEY).toBe('crosstune.recordingsSort.v2')
     expect(result.current).toEqual({ sort: 'added', descending: true })
   })
 

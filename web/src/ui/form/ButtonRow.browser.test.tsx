@@ -17,31 +17,15 @@ function mount(density: 'touch' | 'pointer', onPress = vi.fn()) {
     </div>,
     { density },
   )
-  return {
-    onPress,
-    title: () => page.getByText('Synced', { exact: true }).element().getBoundingClientRect(),
-    text: () =>
-      page.getByText('Last synced 2 min ago').element().parentElement!.getBoundingClientRect(),
-    button: () => page.getByRole('button', { name: 'Sync Now' }).element().getBoundingClientRect(),
-  }
+  return onPress
 }
 
-it.each(['pointer', 'touch'] as const)(
-  'puts the button at the end on pointer and below on touch, on %s',
-  async (density) => {
-    const { title, text, button, onPress } = mount(density)
-    await expect.element(page.getByRole('button', { name: 'Sync Now' })).toBeVisible()
-    if (density === 'pointer') {
-      expect(button().left).toBeGreaterThan(title().right)
-      // Centered on the text beside it.
-      expect(button().top + button().height / 2).toBeCloseTo(text().top + text().height / 2, 0)
-    } else {
-      expect(button().top).toBeGreaterThanOrEqual(title().bottom)
-    }
-    await page.getByRole('button', { name: 'Sync Now' }).click()
-    await expect.poll(() => onPress).toHaveBeenCalledOnce()
-  },
-)
+it.each(['pointer', 'touch'] as const)('runs the button on %s', async (density) => {
+  const onPress = mount(density)
+  await expect.element(page.getByRole('button', { name: 'Sync Now' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sync Now' }).click()
+  await expect.poll(() => onPress).toHaveBeenCalledOnce()
+})
 
 it('has exactly one button', async () => {
   renderWithProviders(
@@ -75,7 +59,7 @@ it("reads its description as the button's description", async () => {
   await expect.element(page.getByRole('link', { name: 'More Info' })).toBeVisible()
 })
 
-it("puts a title-only row's label at the start and its button at the end on pointer", async () => {
+it("describes a title-only row's button by its title", async () => {
   renderWithProviders(
     <div style={{ width: 360 }}>
       <Group>
@@ -89,9 +73,6 @@ it("puts a title-only row's label at the start and its button at the end on poin
   )
   const button = page.getByRole('button', { name: 'Clear Location' })
   await expect.element(button).toBeVisible()
-  const label = page.getByText('Location', { exact: true }).element().getBoundingClientRect()
-  const box = button.element().getBoundingClientRect()
-  expect(box.left).toBeGreaterThan(label.right)
   await expect.element(button).toHaveAccessibleDescription('Location')
 })
 

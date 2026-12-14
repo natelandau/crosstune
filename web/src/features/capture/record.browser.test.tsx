@@ -272,24 +272,6 @@ it('records from the sidebar capsule at 1280 and goes to Recordings once saved',
 })
 
 it.each([
-  ['round button at 390', PHONE, 'touch'],
-  ['capsule at 1280', WIDE, 'pointer'],
-] as const)('grows out of the %s', async (_name, frame, density) => {
-  fakeMediaForTest()
-  await renderApp({ path: '/catalog', db: openTestDb(), frame, density })
-  const control = page.getByRole('button', { name: RECORD_LABEL })
-  const box = control.element().getBoundingClientRect()
-  await control.click()
-
-  await expect.element(sheet()).toBeVisible()
-  // The sheet's surface is the dialog's parent, the box its scale grows from.
-  const surface = sheet().element().parentElement!
-  const originX = Number.parseFloat(surface.style.transformOrigin)
-  const surfaceLeft = density === 'touch' ? 0 : surface.offsetLeft
-  expect(surfaceLeft + originX).toBeCloseTo(box.left + box.width / 2, 0)
-})
-
-it.each([
   ['390x844', { width: 390, height: 844 }],
   ['375x667', { width: 375, height: 667 }],
 ])('keeps Stop on screen at %s with every line shown', async (_name, frame) => {

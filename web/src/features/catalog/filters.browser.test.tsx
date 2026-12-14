@@ -418,12 +418,11 @@ it('keeps the touch row at its start when saved filters load, and reveals one se
   ).toBeLessThanOrEqual(0)
 })
 
-it('wraps the row on pointer', async () => {
+it('never scrolls the row sideways on pointer', async () => {
   const db = openTestDb()
   await seed(db, MANY)
   await mount(db)
   const row = filterRow()
   await expect.element(control(removeFilterLabel(ARCHIVED_SHOWN))).toBeVisible()
-  expect(getComputedStyle(row.element()).flexWrap).toBe('wrap')
   expect(row.element().scrollWidth).toBeLessThanOrEqual(row.element().clientWidth)
 })

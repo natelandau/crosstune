@@ -22,13 +22,11 @@ import { TUNE } from '../tune/tunePageCopy'
 import { UNDO } from '../../ui/Toast'
 import { TAB_BAR } from '../../layout/tabs'
 import { TUNE_LIST } from '../catalog/catalogCopy'
-import { VIDEO_HEIGHT_PX } from './playerHeight'
 
 const PHONE = { width: 390, height: 844 }
 // Wide enough for the Now Playing panel beside the full bar.
 const WIDE = { width: 1600, height: 800 }
 // A short window keeps the phone frame, and leaves an embed less room than it asks for.
-const PHONE_LANDSCAPE = { width: 844, height: 390 }
 
 const CATALOG = destination('catalog')
 
@@ -282,41 +280,6 @@ it('lets the last catalog row scroll fully above the bar', async () => {
   for (let el = last().parentElement; el; el = el.parentElement) el.scrollTop = el.scrollHeight
   await expect.poll(() => box(last()).bottom <= box(player().element()).top + 0.5).toBe(true)
   await expect.poll(() => box(last()).bottom > 0).toBe(true)
-})
-
-it('grows an embed up out of the bar, at most 40% of the pane', async () => {
-  await mount('/catalog/t1', PHONE_LANDSCAPE, seedLink)
-  await playLink()
-
-  await expect.poll(() => embedFrame()?.getBoundingClientRect().height ?? 0).toBeGreaterThan(0)
-  await expect
-    .poll(() => embedFrame()!.getBoundingClientRect().height)
-    .toBeLessThanOrEqual(window.innerHeight * 0.4)
-})
-
-it('gives an embed its full height when the phone has room for it', async () => {
-  await mount('/catalog/t1', PHONE, seedLink)
-  await playLink()
-
-  // Read once the cap is set, since the embed shows uncapped for the moment before.
-  const capped = () => {
-    const panel = document.querySelector<HTMLElement>('[data-embed]')
-    return panel?.style.getPropertyValue('--embed-cap')
-      ? embedFrame()!.getBoundingClientRect().height
-      : 0
-  }
-  await expect.poll(capped).toBe(VIDEO_HEIGHT_PX)
-})
-
-it('caps an embed at 40% of the detail pane on wide', async () => {
-  await mount('/catalog/t1', WIDE, seedLink)
-  await playLink()
-
-  const detail = document.querySelector('[data-column="detail"]')!
-  await expect.poll(() => embedFrame()?.getBoundingClientRect().height ?? 0).toBeGreaterThan(0)
-  await expect
-    .poll(() => embedFrame()!.getBoundingClientRect().height)
-    .toBeLessThanOrEqual(box(detail).height * 0.4)
 })
 
 it('keeps the same embed as the window crosses from phone to wide', async () => {

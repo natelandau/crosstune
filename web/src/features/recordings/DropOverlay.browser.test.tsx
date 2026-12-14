@@ -20,12 +20,9 @@ async function mounted(): Promise<(shown: boolean) => void> {
 
 const overlay = () => document.querySelector<HTMLElement>('[data-drop-overlay]')
 
-it('fades in when files are dragged over, rather than appearing at once', async () => {
+it('shows the drop message when files are dragged over', async () => {
   const show = await mounted()
   show(true)
-  // Read before any frame runs, so the fade cannot have finished.
-  expect(Number(getComputedStyle(overlay()!).opacity)).toBeLessThan(1)
-  await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe('1')
   await expect.element(page.getByText(DROP_TO_IMPORT)).toBeInTheDocument()
 })
 

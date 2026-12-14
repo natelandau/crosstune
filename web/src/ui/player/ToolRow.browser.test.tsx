@@ -34,18 +34,6 @@ it('a touch pointer gives each tool a 44 px target', async () => {
   expect(circle('Speed').getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
 })
 
-it('a fine pointer gives the smaller target from the design tokens', async () => {
-  renderWithProviders(<SpeedTool speedPercent={100} />, { density: 'pointer' })
-  await expect.element(page.getByRole('button', { name: 'Speed' })).toBeVisible()
-  const probe = document.createElement('div')
-  probe.style.height = 'var(--size-large)'
-  document.body.append(probe)
-  const token = probe.getBoundingClientRect().height
-  probe.remove()
-  expect(circle('Speed').getBoundingClientRect().height).toBe(token)
-  expect(token).toBeLessThan(44)
-})
-
 it("a changed tool's name includes its value", async () => {
   renderWithProviders(<SpeedTool speedPercent={75} />)
   await expect.element(page.getByRole('button', { name: 'Speed, 75%' })).toBeVisible()

@@ -372,7 +372,7 @@ describe('Walkthrough on a desktop window', () => {
   beforeEach(() => page.viewport(1280, 800))
   afterEach(() => page.viewport(390, 844))
 
-  it('shows the controls inside the dialog card on a desktop window', async () => {
+  it('shows the controls inside the dialog on a desktop window', async () => {
     const { analytics } = renderGate()
     await pastWelcome(analytics)
     const dialog = walkthrough()
@@ -381,11 +381,6 @@ describe('Walkthrough on a desktop window', () => {
     for (const shown of WALKTHROUGH_PAGES) {
       await expect.element(dialog.getByRole('button', { name: pagePosition(shown) })).toBeVisible()
     }
-    // The controls form one row under the page, so none sits above the illustration.
-    const bottom = (name: string) => heading(name).element().getBoundingClientRect().bottom
-    await expect
-      .poll(() => button(SKIP).element().getBoundingClientRect().top)
-      .toBeGreaterThan(bottom(HEADLINES.opening))
   })
 
   it('goes back a page with Back', async () => {

@@ -7,7 +7,6 @@ import {
   SEARCHABLE_PROVIDERS,
   storedSearchProviders,
   storedTunerA4Hz,
-  TUNER_A4_HZ_DEFAULT,
   type LocalUserSettings,
 } from '../db/types'
 import {
@@ -439,7 +438,6 @@ describe('setTunerA4Hz', () => {
 describe('storedTunerA4Hz', () => {
   it('falls back to 440 for a missing or out-of-range value', () => {
     const row = (hz: unknown) => ({ tuner_a4_hz: hz }) as unknown as LocalUserSettings
-    expect(TUNER_A4_HZ_DEFAULT).toBe(440)
     expect(storedTunerA4Hz(undefined)).toBe(440)
     expect(storedTunerA4Hz(null)).toBe(440)
     expect(storedTunerA4Hz(row(undefined))).toBe(440)

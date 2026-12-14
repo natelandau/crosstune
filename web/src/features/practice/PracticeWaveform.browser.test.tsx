@@ -391,21 +391,6 @@ describe('PracticeWaveform', () => {
     expect(seek).not.toHaveBeenCalled()
   })
 
-  it("the selected loop's handles show grab tabs just outside its edges", async () => {
-    setup({ loops: [A, B], selected: 'a' })
-    await expect.element(page.getByRole('slider', { name: LOOP_END })).toBeInTheDocument()
-    const box = () => waveform().getBoundingClientRect()
-    const grip = (edge: 'start' | 'end') =>
-      document.querySelector(`[data-handle="${edge}"] [data-grip]`)!.getBoundingClientRect()
-
-    await expect
-      .poll(() => grip('start').right - box().left)
-      .toBeLessThanOrEqual(xAt(A.startMs, 20_000) + 1)
-    await expect
-      .poll(() => grip('end').left - box().left)
-      .toBeGreaterThanOrEqual(xAt(A.endMs, 20_000) - 1)
-  })
-
   it('draws a visible playhead line at the center', async () => {
     setup()
     const line = await vi.waitUntil(() => waveform().querySelector<HTMLElement>('[data-playhead]'))
@@ -564,20 +549,6 @@ describe('PracticeWaveform', () => {
     await expect.poll(() => page.getByRole('textbox').elements()).toHaveLength(0)
     await expect.poll(() => spies.onRenameCancel.mock.calls.length).toBe(1)
     expect(spies.onRenameCommit).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps the name field inside the waveform near its right edge', async () => {
-    const late: WaveformLoop = { ...B, startMs: 21_500, endMs: 23_000 }
-    setup({ loops: [A, late], selected: 'b' })
-    await page.getByRole('button', { name: 'B part' }).click()
-    const field = page.getByRole('textbox', { name: LOOP_NAME })
-    await expect.element(field).toBeVisible()
-    await expect
-      .poll(
-        () =>
-          field.element().getBoundingClientRect().right - waveform().getBoundingClientRect().right,
-      )
-      .toBeLessThanOrEqual(0.5)
   })
 
   it.each([

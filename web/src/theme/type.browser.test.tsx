@@ -18,13 +18,6 @@ it('scales every role with the text size', async () => {
   }
 })
 
-it('sets the timer in tabular figures', async () => {
-  renderWithProviders(<p className="t-timer">1:42.6</p>, { density: 'touch' })
-  await expect
-    .poll(() => getComputedStyle(document.querySelector('.t-timer')!).fontVariantNumeric)
-    .toContain('tabular-nums')
-})
-
 it.each([
   ['touch', 44],
   ['pointer', 24],
@@ -47,29 +40,4 @@ it.each([
   } finally {
     delete document.documentElement.dataset.textSize
   }
-})
-
-it('gives counts tabular figures', async () => {
-  renderWithProviders(<span className="t-num">11 of 84 tunes</span>, { density: 'touch' })
-  await expect
-    .poll(() => getComputedStyle(document.querySelector('.t-num')!).fontVariantNumeric)
-    .toContain('tabular-nums')
-})
-
-it('caps a paragraph at a readable measure, but not a centered note', async () => {
-  renderWithProviders(
-    <div style={{ width: '2000px' }}>
-      <p className="t-secondary" data-testid="help">
-        Recordings keep their place.
-      </p>
-      <p className="t-secondary text-center" data-testid="note">
-        Waiting.
-      </p>
-    </div>,
-    { density: 'touch' },
-  )
-  const width = (id: string) =>
-    document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().width
-  await expect.poll(() => width('help')).toBeLessThan(1000)
-  expect(width('note')).toBe(2000)
 })

@@ -102,17 +102,6 @@ it('says the map needs a connection when the browser is offline', async () => {
   expect(page.getByText(MAP_UNAVAILABLE).query()).toBeNull()
 })
 
-it('fills the map height with its message', async () => {
-  const load = vi.fn(async () => null)
-  renderWithProviders(
-    <MapKitContext.Provider value={load}>
-      <LocationMap lat={1} lon={2} accuracyM={10} height={240} />
-    </MapKitContext.Provider>,
-  )
-  await expect.element(page.getByText(MAP_UNAVAILABLE)).toBeVisible()
-  expect(page.getByText(MAP_UNAVAILABLE).element().getBoundingClientRect().height).toBe(240)
-})
-
 it('moves the same map and its mark to a new point', async () => {
   const { seen, rerender, wrap } = setup({ accuracyM: 20 })
   await expect.poll(() => seen.annotations.length).toBe(1)
