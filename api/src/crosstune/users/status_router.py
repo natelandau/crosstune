@@ -10,7 +10,7 @@ from crosstune.body import ACCOUNT_STATUS_PATH
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.errors import TooManyRequestsError, problem_responses
+from crosstune.errors import LimitReason, TooManyRequestsError, problem_responses
 from crosstune.models import DeletedAccount
 
 router = APIRouter(tags=["users"])
@@ -39,6 +39,6 @@ async def account_status(request: Request, session: DbSession) -> AccountStatus:
     # Keyed by account, never by client address: a device's address says nothing about it.
     wait = request.app.state.account_status_limiter.hit(clerk_user_id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.ACCOUNT_STATUS)
     deleted = await session.get(DeletedAccount, clerk_user_id)
     return AccountStatus(deleted=deleted is not None)

@@ -19,6 +19,7 @@ from crosstune.db.session import (
 )
 from crosstune.errors import (
     AppError,
+    LimitReason,
     NotFoundError,
     ServiceUnavailableError,
     TooManyRequestsError,
@@ -115,7 +116,7 @@ async def search_places(
     # the caller's limit.
     wait = state.place_search_limiter.hit(user.id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.PLACE_SEARCH)
     # Read before the commit, which expires the loaded user.
     country = user.country
     # Unavailable rather than busy: a wait until the next UTC day is no wait to retry.
@@ -135,7 +136,9 @@ async def search_places(
             timeout=state.settings.link_resolve_timeout_seconds,
         )
     except MapsBusyError as error:
-        raise TooManyRequestsError(error.retry_after_seconds) from None
+        raise TooManyRequestsError(
+            error.retry_after_seconds, reason=LimitReason.UPSTREAM_HOLD
+        ) from None
     except MapsError:
         # The error text can carry the query, so nothing is logged here.
         raise ServiceUnavailableError(_UNAVAILABLE) from None
@@ -179,7 +182,7 @@ async def reverse_place(
     # Shares the place search limit: both spend the operator's Apple Maps quota.
     wait = state.place_search_limiter.hit(user.id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.PLACE_SEARCH)
     # Read before the commit, which expires the loaded user.
     country = user.country
     # Unavailable rather than busy: a wait until the next UTC day is no wait to retry.
@@ -199,7 +202,9 @@ async def reverse_place(
             timeout=state.settings.link_resolve_timeout_seconds,
         )
     except MapsBusyError as error:
-        raise TooManyRequestsError(error.retry_after_seconds) from None
+        raise TooManyRequestsError(
+            error.retry_after_seconds, reason=LimitReason.UPSTREAM_HOLD
+        ) from None
     except MapsError:
         raise ServiceUnavailableError(_UNAVAILABLE) from None
     if place is None:
@@ -275,12 +280,12 @@ async def mapkit_token(
     # MapKit JS quota with every token it is handed.
     wait = state.mapkit_token_limiter.hit(user.id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.MAPKIT_TOKEN)
     wait = await _charge_daily(
         request, session=session, user_id=user.id, kind=MapsUsageKind.MAPKIT_TOKEN
     )
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.MAPS_DAILY)
     try:
         issued = mapkit.issue_token(state.maps, origin=_token_origin(request, origin))
     except MapsError:
@@ -308,12 +313,12 @@ async def snapshot(  # noqa: PLR0913
     # Each signed URL renders under the operator's snapshot quota, for anyone who holds it.
     wait = request.app.state.place_snapshot_limiter.hit(user.id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.PLACE_SNAPSHOT)
     wait = await _charge_daily(
         request, session=session, user_id=user.id, kind=MapsUsageKind.SNAPSHOT
     )
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.MAPS_DAILY)
     try:
         url = mapkit.snapshot_url(
             maps,

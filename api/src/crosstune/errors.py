@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -230,23 +231,54 @@ class AccountDeletionFailedError(AppError):
         super().__init__(502, "Bad Gateway", detail)
 
 
+class LimitReason(StrEnum):
+    """Which limit refused a request, so the refusal's log line says what the caller used up."""
+
+    UPLOAD_TOKEN = "upload_token"  # noqa: S105 -- a limit's name, not a secret
+    RECORDING_RETRY = "recording_retry"
+    PLACE_SEARCH = "place_search"
+    MAPKIT_TOKEN = "mapkit_token"  # noqa: S105 -- a limit's name, not a secret
+    PLACE_SNAPSHOT = "place_snapshot"
+    MAPS_DAILY = "maps_daily"
+    LINK_RESOLVE = "link_resolve"
+    ACCOUNT_SEARCH = "account_search"
+    PUBLIC_SEARCH_INSTALL = "public_search_install"
+    PUBLIC_SEARCH_ALL = "public_search_all"
+    ACCOUNT_STATUS = "account_status"
+    BILLING_REFRESH = "billing_refresh"
+    UPSTREAM_HOLD = "upstream_hold"
+    ACCOUNT_BUSY = "account_busy"
+
+
 class TooManyRequestsError(AppError):
     """The caller has used up a rate limit and must wait before trying again."""
 
-    def __init__(self, retry_after_seconds: float, detail: str = "Too many requests") -> None:
+    def __init__(
+        self,
+        retry_after_seconds: float,
+        detail: str = "Too many requests",
+        *,
+        reason: LimitReason,
+    ) -> None:
         super().__init__(
             429,
             "Too Many Requests",
             detail,
             headers={"Retry-After": str(max(1, math.ceil(retry_after_seconds)))},
         )
+        self.retry_after_seconds = retry_after_seconds
+        self.reason = reason
 
 
 class UserBusyError(TooManyRequestsError):
     """Other requests for the same account hold its lock or its share of the API, so try again."""
 
     def __init__(self) -> None:
-        super().__init__(1, detail="Another request for this account is still running")
+        super().__init__(
+            1,
+            detail="Another request for this account is still running",
+            reason=LimitReason.ACCOUNT_BUSY,
+        )
 
 
 def _problem(

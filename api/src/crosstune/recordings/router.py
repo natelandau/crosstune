@@ -22,6 +22,7 @@ from crosstune.db.session import (
 )
 from crosstune.errors import (
     ConflictError,
+    LimitReason,
     NotFoundError,
     QuotaExceededError,
     TooManyRequestsError,
@@ -187,7 +188,7 @@ async def uploaded_with_token(
     # every caller behind the Worker and can be forged by a direct one.
     wait = request.app.state.upload_token_limiter.hit(recording_id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.UPLOAD_TOKEN)
     recording = await session.get(Recording, recording_id)
     slot = await slot_for_recording(session, recording_id)
     presented_hash = None if x_upload_token is None else confirm_token_hash(x_upload_token)
@@ -318,7 +319,7 @@ async def retry(
         # Each retry that gets this far re-runs a whole transcode or import on the shared runner.
         wait = request.app.state.recording_retry_limiter.hit(user.id)
         if wait is not None:
-            raise TooManyRequestsError(wait)
+            raise TooManyRequestsError(wait, reason=LimitReason.RECORDING_RETRY)
         if recording.split_from_id is not None and recording.original_key is None:
             await _requeue_cut(session, recording)
         elif _never_arrived(recording):
