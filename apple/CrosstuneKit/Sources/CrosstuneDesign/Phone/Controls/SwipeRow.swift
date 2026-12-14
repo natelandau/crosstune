@@ -70,6 +70,14 @@
         private var trailingWidth: CGFloat { CGFloat(trailing.count) * SwipeSettle.blockWidth }
         private var hasActions: Bool { !leading.isEmpty || !trailing.isEmpty }
         private var isOpen: Bool { group.edge(of: id) != nil }
+        /// Whether the side the row is open on has lost its actions, as when selecting starts.
+        private var openSideIsEmpty: Bool {
+            switch group.edge(of: id) {
+            case .leading: leading.isEmpty
+            case .trailing: trailing.isEmpty
+            case nil: false
+            }
+        }
 
         private var restingOffset: CGFloat {
             switch group.edge(of: id) {
@@ -138,7 +146,7 @@
                 .padding(.vertical, -insets.vertical)
                 .padding(.horizontal, -insets.horizontal)
                 .scaledRowInsets()
-                .onChange(of: hasActions) { if !hasActions { group.rowLeft(id) } }
+                .onChange(of: openSideIsEmpty) { if openSideIsEmpty { group.rowLeft(id) } }
                 .onDisappear { group.rowLeft(id) }
         }
 
@@ -215,11 +223,16 @@
 
             func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
                 guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
-                let velocity = pan.velocity(in: pan.view)
+                let translation = pan.translation(in: pan.view)
                 return SwipeSettle.begins(
-                    translation: CGSize(width: velocity.x, height: velocity.y), canMoveLeft: canMoveLeft,
+                    translation: CGSize(width: translation.x, height: translation.y), canMoveLeft: canMoveLeft,
                     canMoveRight: canMoveRight)
             }
+
+            /// A drag from the screen's edge goes back, even on a row with leading actions.
+            func gestureRecognizer(
+                _ recognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer
+            ) -> Bool { other is UIScreenEdgePanGestureRecognizer }
         }
     }
 

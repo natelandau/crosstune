@@ -327,12 +327,14 @@
                         VStack(spacing: 0) {
                             ForEach(["First", "Second"], id: \.self) { name in
                                 Text(verbatim: "\(name) row")
+                                    .padding(.vertical, 12)
+                                    .padding(.horizontal, Spacing.rowSideInset)
                                     .swipeRow(
                                         id: name, leading: [GallerySwipe.leading], trailing: GallerySwipe.trailing)
                                 Divider()
                             }
                         }
-                        .swipeGroup()
+                        .swipeGroup(.stack)
                     }
                 #endif
             }
