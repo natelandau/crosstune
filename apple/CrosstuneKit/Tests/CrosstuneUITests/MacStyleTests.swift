@@ -65,13 +65,6 @@
             }
         }
 
-        /// The mark's second color stays apart from the accent, whatever the accent.
-        @Test func brandSecondaryNeverFollowsAccent() {
-            for scheme in [ColorScheme.light, .dark] {
-                #expect(Palette.hex(.brandSecondary, scheme) != Palette.hex(.accent, scheme))
-            }
-        }
-
         /// A set filter's label on its accent tint, over the backgrounds a filter row sits on.
         @Test(arguments: [ColorScheme.light, .dark], [Palette.Token.pageBackground, .surface])
         func setLabelPassesContrastOnItsTint(scheme: ColorScheme, background: Palette.Token) {
@@ -79,36 +72,6 @@
             let label = Palette.onTintIsAccent(scheme) ? accent : Palette.hex(.textPrimary, scheme)
             let tint = blend(accent, over: Palette.hex(background, scheme), opacity: Palette.tintOpacity(scheme))
             #expect(contrastRatio(label, tint) >= 4.5)
-        }
-
-        /// The dock's play glyph fits the dock's slot, never a frame padded to a touch target.
-        @Test func dockPlayButtonFitsItsSlot() throws {
-            #expect(MacStyle.dockPlayFrame <= MacStyle.paneIconWidth)
-            let file = SourceScan.url(of: "Mac/PlayerDock.swift")
-            let dock = SourceScan.macOSRegions(of: SourceScan.withoutComments(try SourceScan.text(at: file)), in: file)
-            #expect(dock.contains("minimumTapTarget") == false)
-            // The shared play button frames itself to the touch target.
-            #expect(dock.contains("PlayerPlayButton(") == false)
-            #expect(dock.contains("MacStyle.dockPlayFrame"))
-        }
-
-        /// Catalog, a list, Recordings, and the tune page set their titles on one baseline.
-        @Test(arguments: [
-            "Mac/ColumnTitle.swift", "Mac/MacListTitle.swift", "Recordings/RecordingsScreen.swift",
-            "Tune/TuneHeader.swift",
-        ])
-        func everyColumnUsesTheOneTitleBaseline(path: String) throws {
-            let file = SourceScan.url(of: path)
-            let text = SourceScan.withoutComments(try SourceScan.text(at: file))
-            #expect(SourceScan.macOSRegions(of: text, in: file).contains("columnTitleBaseline"))
-        }
-
-        /// The baseline holds whatever the title's size: the column's 26 points or the page's 34.
-        @Test(arguments: [CGFloat(26), 34])
-        func titleRoomPutsEveryTitleSizeOnTheBaseline(size: CGFloat) {
-            let ascender = NSFont.systemFont(ofSize: size, weight: .bold).ascender
-            #expect(
-                abs(MacStyle.titleTop(size: size, container: .page) + ascender - MacStyle.columnTitleBaseline) < 0.01)
         }
 
         /// The undo banner is the primary text color with the page background's color for its

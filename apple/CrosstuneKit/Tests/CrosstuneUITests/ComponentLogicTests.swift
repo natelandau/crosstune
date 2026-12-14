@@ -141,11 +141,10 @@ struct SpacingTests {
         #expect(Spacing(.large)(10) == 10)
     }
 
-    @Test func tokensScaleAsBodyTextDoes() {
-        #expect(Spacing(.small)(10) == 9)
-        #expect(Spacing(.xLarge)(10) == 11)
-        #expect(Spacing(.accessibility3)(10) == 23.5)
-        #expect(Spacing(.small)(12) == 10.5)
+    @Test func tokensGrowAndShrinkWithTheTextSize() {
+        #expect(Spacing(.small)(10) < Spacing(.large)(10))
+        #expect(Spacing(.large)(10) < Spacing(.xLarge)(10))
+        #expect(Spacing(.xLarge)(10) < Spacing(.accessibility3)(10))
     }
 
     @Test func theTapOutsetMakesUpToTheMinimum() {

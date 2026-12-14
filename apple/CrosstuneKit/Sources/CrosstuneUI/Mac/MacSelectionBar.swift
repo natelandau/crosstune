@@ -89,20 +89,6 @@ import CrosstuneDesign
         }
     }
 
-    extension MacSelectionBar {
-        /// The bar for a selection of tunes, whose menu lists `actions`.
-        init(
-            count: Int, allSelected: Bool, canSelectAll: Bool, onSelectAll: @escaping () -> Void,
-            actions: [SelectionAction], canAddToList: Bool, isPending: Bool,
-            onAction: @escaping (SelectionAction) -> Void, onDone: @escaping () -> Void
-        ) {
-            self.init(
-                count: count, allSelected: allSelected, canSelectAll: canSelectAll, onSelectAll: onSelectAll,
-                items: SelectionAction.menuItems(actions, canAddToList: canAddToList, onAction: onAction),
-                isPending: isPending, onDone: onDone)
-        }
-    }
-
     extension SelectionAction {
         /// The Actions menu for a selection of tunes: Set status as a submenu, then the tunes' own
         /// changes, then what leaves the column, then the delete apart.

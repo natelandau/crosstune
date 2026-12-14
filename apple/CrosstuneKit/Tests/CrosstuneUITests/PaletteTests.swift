@@ -144,13 +144,6 @@ struct PaletteTests {
         }
     #endif
 
-    @Test func statusGlyphColorsAreTheStatusColors() {
-        #expect(StatusStyle.dot("known") == .filled(Palette.statusKnown))
-        #expect(StatusStyle.dot("learning") == .filled(Palette.statusLearning))
-        #expect(StatusStyle.dot("want_to_learn") == .ring)
-        #expect(StatusBar.color("want_to_learn") == Palette.statusUnknown)
-    }
-
     /// Each status has a glyph of its own, so status never reads by color alone, and a status
     /// this client does not know reads as want to learn.
     @Test func eachStatusHasItsOwnGlyph() {

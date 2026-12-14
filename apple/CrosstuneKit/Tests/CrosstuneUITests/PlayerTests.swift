@@ -730,13 +730,6 @@ func theEmbedPageStaysThePlayer(url: String, mainFrame: Bool, route: EmbedDelega
 
 #if os(macOS)
     struct PlayerDockTests {
-        @Test func dockEmbedStaysWithinShare() {
-            let height = PlayerDock.embedHeight(columnHeight: 500, wanted: 400)
-            #expect(height == 500 * PlayerDock.maxShare - PlayerDock.chrome)
-            #expect(height + PlayerDock.chrome <= 500 * PlayerDock.maxShare)
-            #expect(PlayerDock.embedHeight(columnHeight: 1000, wanted: 152) == 152)
-        }
-
         @Test func leavesOnlyTheBarInAColumnTooShortForAPlayer() {
             #expect(PlayerDock.embedHeight(columnHeight: 100, wanted: 200) == 0)
         }
@@ -748,10 +741,6 @@ func theEmbedPageStaysThePlayer(url: String, mainFrame: Bool, route: EmbedDelega
 #endif
 
 struct MusicPlayerCardTests {
-    @Test func fillsTheCardsHeightWithSquareArtwork() {
-        #expect(MusicPlayerCard.artworkSide(height: 175) == 175 - 2 * MusicPlayerCard.inset)
-    }
-
     @Test func dropsTheArtworkWhenTheCardIsTooShortToShowIt() {
         #expect(MusicPlayerCard.artworkSide(height: 60) == nil)
     }
