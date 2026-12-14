@@ -13,12 +13,14 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
         case trickle
         /// Sends `body` in chunks, one at a time, until all are sent or the lookup stops reading.
         case page(Data)
+        /// Sends `head`, then filler in chunks, and never finishes, so a lookup ends only by
+        /// stopping its read.
+        case endlessPage(head: Data)
     }
 
     private struct State {
         var answers: [String: Answer] = [:]
         var requested: [String: [URLRequest]] = [:]
-        var bytesSent: [String: Int] = [:]
     }
 
     private static let state = Mutex(State())
@@ -33,7 +35,6 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
     }
 
     static func requests(to host: String) -> [URLRequest] { state.withLock { $0.requested[host] ?? [] } }
-    static func bytesSent(to host: String) -> Int { state.withLock { $0.bytesSent[host] ?? 0 } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -62,23 +63,36 @@ final class StubLinkSite: URLProtocol, @unchecked Sendable {
                     url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html"])
             else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            send(body, from: 0, host: host)
+            send(body, from: 0)
+        case .endlessPage(let head):
+            guard let url = request.url,
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html"])
+            else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: head)
+            fill()
         }
     }
 
-    private func send(_ body: Data, from offset: Int, host: String) {
+    private func send(_ body: Data, from offset: Int) {
         guard !stopped.withLock({ $0 }) else { return }
         guard offset < body.count else {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
         let end = min(offset + Self.chunk, body.count)
-        Self.state.withLock { $0.bytesSent[host, default: 0] = end }
         client?.urlProtocol(self, didLoad: body.subdata(in: offset..<end))
         // A pause between chunks gives the lookup the chance to stop reading.
         DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(5)) {
-            self.send(body, from: end, host: host)
+            self.send(body, from: end)
         }
+    }
+
+    private func fill() {
+        guard !stopped.withLock({ $0 }) else { return }
+        client?.urlProtocol(self, didLoad: Data(repeating: UInt8(ascii: "a"), count: Self.chunk))
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(5)) { self.fill() }
     }
 
     private func trickle() {
@@ -192,13 +206,13 @@ struct LinkLookupTests {
 
     @Test func readsAtMostThePageCap() async {
         let head = Data("<html><head><title>Bonaparte's Retreat</title></head><body>".utf8)
-        let page = head + Data(repeating: UInt8(ascii: "a"), count: 2_000_000 - head.count)
-        let lookup = LinkLookup(session: StubLinkSite.session(host: "large.example", answer: .page(page)))
+        let lookup = LinkLookup(
+            session: StubLinkSite.session(host: "large.example", answer: .endlessPage(head: head)))
 
         let link = await lookup.resolve("https://large.example/tune")
 
+        // The page never ends, so a title means the lookup stopped reading at its cap.
         #expect(link.title == "Bonaparte's Retreat")
-        #expect(StubLinkSite.bytesSent(to: "large.example") < page.count)
     }
 
     @Test func answerOverTheJSONCapGivesUntitledLink() async {
