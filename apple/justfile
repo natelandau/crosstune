@@ -231,10 +231,11 @@ upload-symbols platform:
     for platform in "${platforms[@]}"; do symbols+=("{{ archives }}/$platform.xcarchive/dSYMs"); done
     sentry-cli debug-files upload --wait "${symbols[@]}"
 
-# Archive and upload a build to TestFlight
+# Upload a version tag to TestFlight from this Mac
 [group('release')]
-[arg("build_number", pattern="[0-9]+(\\.[0-9]+)*", help="The build number App Store Connect records")]
-testflight build_number: (archive build_number "all") (upload-symbols "all") upload
+[arg("args", help="TAG [--attempt N] [--dry-run]; --dry-run shows the build number without building")]
+testflight *args:
+    scripts/testflight.sh "$@"
 
 # Fail when Xcode left a development certificate
 [group('release')]

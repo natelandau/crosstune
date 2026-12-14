@@ -57,14 +57,22 @@ git push --follow-tags origin main
   `production`, and a failure stops the whole release.
 - After `production` moves, "Upload to TestFlight" uploads the archives,
   built as `<run number>.<attempt>`.
+- macOS runners that fail or never start hold production for every
+  host. To release without them:
+  1. Actions tab, `Release` workflow, "Run workflow", the tag under
+     "Use workflow from", "Build the Apple app" unchecked.
+  2. Once production moves, from a Mac: `just apple::testflight <tag>`.
 - A failed upload does not undo production.
   - Run both "Archive the Apple app" jobs again, which raises the
     attempt. A second run of the upload alone sends the same build number,
     and App Store Connect refuses it.
-  - From a Mac: `just apple::testflight <build number>`, higher than every
-    uploaded build. Needs the App Store Connect key (`ASC_*`) and Sentry
-    variables in `apple/.env`, `POSTHOG_PROJECT_TOKEN` and `SENTRY_DSN` in
-    `apple/Config/Secrets.xcconfig`, and `sentry-cli`.
+  - Or from a Mac: `just apple::testflight <tag>`.
+- `just apple::testflight <tag>` builds the tag, not the working tree,
+  and only once `production` holds it. A second upload of the same tag
+  needs a higher `--attempt`. Needs the App Store Connect key (`ASC_*`)
+  and Sentry variables in `apple/.env`, `POSTHOG_PROJECT_TOKEN` and
+  `SENTRY_DSN` in `apple/Config/Secrets.xcconfig`, `sentry-cli`, and `gh`
+  signed in.
 - The App Store gets a release only when you submit its TestFlight build
   for review. The App Store version equals the build's
   `MARKETING_VERSION`. An App Store release cannot be rolled back. A fix

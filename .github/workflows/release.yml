@@ -236,6 +236,35 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/development.p12"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
+  # A macOS runner that never starts cancels its job. Tells the person releasing how to reach
+  # production and TestFlight without them.
+  apple-fallback:
+    name: Explain how to release without the macOS runners
+    needs: [guard, apple, archive, promote, testflight]
+    if: >-
+      always()
+      && needs.guard.outputs.build_apple == 'true'
+      && contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: print the steps
+        env:
+          TAG: ${{ github.ref_name }}
+          PROMOTED: ${{ needs.promote.result == 'success' }}
+        run: |
+          {
+            printf '## Release %s without the macOS runners\n\n' "$TAG"
+            if [[ "$PROMOTED" != true ]]; then
+              printf '1. Actions tab, Release workflow, "Run workflow", %s under "Use workflow from", "Build the Apple app" unchecked.\n' "$TAG"
+              printf "2. Once production moves, from a Mac: \`just apple::testflight %s\`\n" "$TAG"
+            else
+              printf "Production is at %s. From a Mac: \`just apple::testflight %s\`\n" "$TAG" "$TAG"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice::A job of this release was cancelled; the run summary has the steps to release %s from a Mac\n' "$TAG"
+
   # Runs after promote, so the build reaches testers only once the tag is on
   # main and production is deploying the API it calls.
   testflight:
