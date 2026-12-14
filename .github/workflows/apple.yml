@@ -120,7 +120,13 @@ jobs:
           skip=()
           while IFS= read -r suite; do skip+=("-skip-testing:$suite"); done \
             < <(jq -r '.rules[].apple_suites[]' ../fixtures/manifest.json)
-          just test "${skip[@]}" 2>&1 | tee "$RUNNER_TEMP/apple-test.log"
+          # Thousands of UI tests share one main actor, and on this runner a parallel run queues
+          # each one long past its own waits. Run one at a time, each wait measures only its test.
+          status=0
+          just test "${skip[@]}" -skip-testing:CrosstuneUITests 2>&1 | tee "$RUNNER_TEMP/apple-test.log" || status=$?
+          just test "${skip[@]}" -only-testing:CrosstuneUITests -parallel-testing-enabled NO 2>&1 \
+            | tee -a "$RUNNER_TEMP/apple-test.log" || status=$?
+          exit "$status"
       - name: list the failed tests
         if: ${{ steps.tests.outcome == 'failure' }}
         run: |
