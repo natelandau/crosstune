@@ -100,6 +100,14 @@ build-tests:
 test *args:
     {{ gate }} apple-test {{ paths }} --path fixtures/ --path api/openapi.json --path analytics/tracking-plan.json {{ web_copy_paths }} --argc "$#" --tool 'swift --version' bash -c '{{ package_test }} test "$@"' _ "$@"
 
+# The package tests never compile the app targets, so a broken app file passes them. Only the
+# pre-push hook runs this, since a full app build on every test run costs minutes. CI builds the
+# apps in their own jobs.
+[doc("Fail when the iPhone or Mac app does not build")]
+[group('test')]
+test-app-build:
+    {{ gate }} apple-app-build {{ paths }} --tool 'xcodebuild -version' just build all
+
 [doc("Run the shared-case suites; fail when one is empty")]
 [group('test')]
 test-shared:
