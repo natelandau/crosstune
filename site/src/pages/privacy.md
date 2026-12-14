@@ -7,7 +7,7 @@ path: /privacy
 
 # Privacy policy
 
-Last updated: 2026-12-07
+Last updated: 2026-12-14
 
 Crosstune is run by Nathaniel Landau, an individual, from New York in the United States. In this policy, "we" and "us" mean Nathaniel Landau as the operator of Crosstune. Questions and requests go to [support@crosstune.app](mailto:support@crosstune.app), or by post to 367 St Marks Ave #1240, Brooklyn, NY 11238, United States.
 
@@ -72,7 +72,7 @@ If you email us, we keep the message and our reply.
 
 ### Technical data
 
-Every request to our servers carries your IP address and basic details about your device and app version. Our servers keep short-lived logs of these requests, without the text of your searches. See How long we keep it.
+Every request to our servers carries your IP address and basic details about your device and app version. Our servers keep short-lived logs of these requests, without the text of your searches. Each log entry holds the IP address and the account that made the request, or, in the app without an account, a random ID for that install. We use these logs to find and stop abuse. See How long we keep it.
 
 When a device syncs, we work out the country it is connecting from, using its IP address, and keep that country with your account. We keep only the latest country, never the IP address. We use it to count how many people use Crosstune in each country. Country lookups use [IP geolocation by DB-IP](https://db-ip.com), licensed under CC BY 4.0.
 
@@ -101,7 +101,7 @@ We use these service providers to run Crosstune. Each one processes your data fo
 - Clerk handles sign-in. It holds your email address, your name and profile details, and your session data, which can include your IP address and device. To keep you signed in to the web app at my.crosstune.app, it sets cookies on the crosstune.app domain. Its sign-in form can load a bot check from Cloudflare.
 - Neon hosts the database that holds your account, your catalog, and your activity.
 - Railway runs the Crosstune API.
-- Cloudflare serves this site and the web app, passes the web app's requests to the API, and stores your recordings and scans in its R2 storage.
+- Cloudflare serves this site and the web app, passes every request from the web app and the apps to our servers, and stores your recordings and scans in its R2 storage. It sees each request's IP address and uses it to block abuse.
 - Fastmail receives email sent to support@crosstune.app.
 - Resend sends our emails about your account and your Premium subscription: purchase confirmations, yearly renewal reminders, refund confirmations, notices of significant changes to these terms or this policy, and the warnings that Crosstune may delete the recordings and scans of an account that is not on Premium and has not synced for a year. It receives your email address and the content of those emails.
 - Sentry receives error reports from the API and the web app, and how long some requests to the API take. Error reports from the API carry your account's internal ID, so that we can count the accounts an error affects. Reports and timings can name a site that our server contacted, such as the site of a link you pasted, but not the page. We set Sentry to leave out the content of requests, your search text, your email address, your IP address, and cookies.
