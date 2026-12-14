@@ -8,34 +8,53 @@
         /// Whether a closed swipe row shows its trailing actions, as a tip that demonstrates the
         /// swipe does. Animate the change to slide the row.
         @Entry package var showsTrailingSwipeActions = false
+        @Entry var swipeRowPlacement = SwipeRowPlacement.listItem
+    }
+
+    /// Where a group's swipe rows sit, which sets how far their blocks reach.
+    package enum SwipeRowPlacement {
+        /// A list's item rows, with the list item insets: the blocks fill the insets too.
+        case listItem
+        /// Rows in a stack that pad their own content: the blocks fill the row.
+        case stack
     }
 
     extension View {
         /// A list row that a swipe slides aside to show its actions as full-height blocks:
         /// `leading` on a swipe right, `trailing` on a swipe left, the first action of each at
         /// the outer edge. A long swipe only opens the row. Every action is also one of the row's
-        /// accessibility actions. The row takes the list item insets, and its blocks fill them.
+        /// accessibility actions. In a list, the row takes the list item insets, and its blocks fill
+        /// them.
         package func swipeRow(id: some Hashable, leading: [SwipeAction] = [], trailing: [SwipeAction]) -> some View {
             modifier(SwipeRowModifier(id: AnyHashable(id), leading: leading, trailing: trailing))
         }
 
         /// Keeps at most one of the swipe rows inside open. A scroll or a tap outside the rows
         /// closes the open row; a tap on any row only closes it. Put it on the list or stack that
-        /// holds the rows.
-        package func swipeGroup() -> some View {
-            modifier(SwipeGroupModifier())
+        /// holds the rows, with where the rows sit.
+        package func swipeGroup(_ placement: SwipeRowPlacement = .listItem) -> some View {
+            modifier(SwipeGroupModifier(placement: placement))
         }
     }
 
     private struct SwipeGroupModifier: ViewModifier {
+        let placement: SwipeRowPlacement
         @State private var group = SwipeGroupState()
 
         func body(content: Content) -> some View {
             content
                 .environment(\.swipeGroup, group)
+                .environment(\.swipeRowPlacement, placement)
                 // A finger that lands on a row only tracks; the row closes once the list moves.
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting || phase == .decelerating { group.close() }
+                }
+                // A group in a stack does not see the page that scrolls it, so it closes when it
+                // moves on screen.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minY
+                } action: { _ in
+                    if group.hasOpenRow { group.close() }
                 }
                 .background { OutsideTapCatcher(group: group).frame(width: 0, height: 0) }
         }
@@ -48,6 +67,7 @@
 
         @Environment(\.swipeGroup) private var sharedGroup
         @Environment(\.showsTrailingSwipeActions) private var showsTrailing
+        @Environment(\.swipeRowPlacement) private var placement
         @Environment(\.spacing) private var spacing
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var ownGroup = SwipeGroupState()
@@ -73,6 +93,14 @@
             return SwipeSettle.shown(offset: dragOffset, leadingWidth: leadingWidth, trailingWidth: trailingWidth)
         }
 
+        /// How far past the row's own frame its blocks reach.
+        private var insets: (vertical: CGFloat, horizontal: CGFloat) {
+            switch placement {
+            case .listItem: (spacing.rowInset, Spacing.rowSideInset)
+            case .stack: (0, 0)
+            }
+        }
+
         private var settle: Animation? { reduceMotion ? nil : Motion.spring }
 
         func body(content: Content) -> some View {
@@ -80,8 +108,8 @@
             // out inside them. An inset set inside the row wins over one set outside, so the row
             // cannot clear the list item insets that its content already set.
             content
-                .padding(.vertical, spacing.rowInset)
-                .padding(.horizontal, Spacing.rowSideInset)
+                .padding(.vertical, insets.vertical)
+                .padding(.horizontal, insets.horizontal)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay {
                     // While any row of the group is open, a tap on a row only closes it.
@@ -113,8 +141,8 @@
                     }
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: isOpen) { wasOpen, isOpen in !wasOpen && isOpen }
-                .padding(.vertical, -spacing.rowInset)
-                .padding(.horizontal, -Spacing.rowSideInset)
+                .padding(.vertical, -insets.vertical)
+                .padding(.horizontal, -insets.horizontal)
                 .scaledRowInsets()
                 .onChange(of: hasActions) { if !hasActions { group.rowLeft(id) } }
                 .onDisappear { group.rowLeft(id) }

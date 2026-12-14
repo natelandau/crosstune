@@ -57,10 +57,14 @@ package struct SwipeBlock: View {
             .padding(.horizontal, 4)
             .frame(width: SwipeSettle.blockWidth)
             .frame(maxHeight: .infinity)
-            .background(Palette.color(action.fill))
             .contentShape(.rect)
         }
         .buttonStyle(.labelOnly)
+        // A rectangle, not a color: a color background takes the rounded shape of a card around
+        // the row, which would round each block and part it from its neighbors.
+        .background {
+            Rectangle().fill(Palette.color(action.fill))
+        }
         .dimmedWhenDisabled(action.disabledReason != nil)
     }
 }

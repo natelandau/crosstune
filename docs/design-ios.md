@@ -93,8 +93,6 @@ SwiftUI and UIKit behavior that a new screen runs into.
   screen. A row among many reads the screen's item through
   `matching(_:)`. A sidebar `Tab` cannot carry a dialog, so a sidebar
   row's question comes from the shell.
-- SwiftUI runs swipe actions only on a `List`'s rows. Rows that swipe
-  inside a page's scroll view sit in `SwipeRows`.
 - A system picker shows the chosen value inline, so its options carry no
   counts, which would read as part of the value.
 - A system segment shows an image or a word, never both.
