@@ -118,6 +118,9 @@
                 .gesture(
                     HorizontalPan(
                         isEnabled: hasActions,
+                        // Left shows the trailing actions or closes the leading ones; right the reverse.
+                        canMoveLeft: !trailing.isEmpty || restingOffset > 0,
+                        canMoveRight: !leading.isEmpty || restingOffset < 0,
                         onBegin: {
                             if !isOpen { withAnimation(settle) { group.close() } }
                         },
@@ -160,7 +163,8 @@
 
         private func release(translation: CGFloat, velocity: CGFloat) {
             let resting = SwipeSettle.resting(
-                offset: restingOffset + translation, velocity: velocity, leadingWidth: leadingWidth,
+                offset: restingOffset + translation, velocity: velocity, open: group.edge(of: id),
+                leadingWidth: leadingWidth,
                 trailingWidth: trailingWidth)
             withAnimation(settle) {
                 if let resting { group.opened(id, edge: resting) } else { group.rowLeft(id) }
@@ -173,6 +177,8 @@
     /// press and hold keeps the touch. A two-finger trackpad swipe on iPad drives it too.
     private struct HorizontalPan: UIGestureRecognizerRepresentable {
         let isEnabled: Bool
+        let canMoveLeft: Bool
+        let canMoveRight: Bool
         let onBegin: @MainActor () -> Void
         let onChange: @MainActor (CGFloat) -> Void
         let onEnd: @MainActor (_ translation: CGFloat, _ velocity: CGFloat) -> Void
@@ -186,6 +192,8 @@
 
         func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
             recognizer.isEnabled = isEnabled
+            context.coordinator.canMoveLeft = canMoveLeft
+            context.coordinator.canMoveRight = canMoveRight
         }
 
         func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
@@ -202,10 +210,15 @@
         }
 
         final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+            var canMoveLeft = false
+            var canMoveRight = false
+
             func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
                 guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
                 let velocity = pan.velocity(in: pan.view)
-                return SwipeSettle.begins(translation: CGSize(width: velocity.x, height: velocity.y))
+                return SwipeSettle.begins(
+                    translation: CGSize(width: velocity.x, height: velocity.y), canMoveLeft: canMoveLeft,
+                    canMoveRight: canMoveRight)
             }
         }
     }
