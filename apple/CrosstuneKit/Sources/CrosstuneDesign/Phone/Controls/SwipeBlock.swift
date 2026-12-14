@@ -1,28 +1,5 @@
 import SwiftUI
 
-/// One action a swipe reveals on a row: its word, glyph, and fill.
-package struct SwipeAction: Identifiable {
-    package let id: String
-    package let title: String
-    package let systemImage: String
-    package let fill: Palette.Token
-    /// Why the action is unavailable; nil when it can run.
-    package let disabledReason: String?
-    package let perform: @MainActor () -> Void
-
-    package init(
-        id: String, title: String, systemImage: String, fill: Palette.Token, disabledReason: String? = nil,
-        perform: @escaping @MainActor () -> Void
-    ) {
-        self.id = id
-        self.title = title
-        self.systemImage = systemImage
-        self.fill = fill
-        self.disabledReason = disabledReason
-        self.perform = perform
-    }
-}
-
 /// A swipe action drawn as a full-height block: the glyph over the word, white on the
 /// action's fill. Every block is the same width at every text size, so a word too wide for one
 /// line wraps onto a second.

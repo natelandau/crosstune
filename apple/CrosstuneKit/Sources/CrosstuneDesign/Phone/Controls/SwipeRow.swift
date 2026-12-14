@@ -11,14 +11,6 @@
         @Entry var swipeRowPlacement = SwipeRowPlacement.listItem
     }
 
-    /// Where a group's swipe rows sit, which sets how far their blocks reach.
-    package enum SwipeRowPlacement {
-        /// A list's item rows, with the list item insets: the blocks fill the insets too.
-        case listItem
-        /// Rows in a stack that pad their own content: the blocks fill the row.
-        case stack
-    }
-
     extension View {
         /// A list row that a swipe slides aside to show its actions as full-height blocks:
         /// `leading` on a swipe right, `trailing` on a swipe left, the first action of each at
