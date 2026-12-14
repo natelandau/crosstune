@@ -106,7 +106,7 @@ repos:
 
       - id: pytest
         name: pytest
-        entry: just api::test
+        entry: just api::test-all
         language: system
         pass_filenames: false
         stages: [pre-push]

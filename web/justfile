@@ -91,18 +91,18 @@ fix:
     pnpm eslint --fix .
     pnpm prettier --write .
 
-# Run the unit and browser tests with coverage
+# Coverage stays out of local runs: CI merges every shard's coverage and holds the thresholds.
+
+# Run the unit and browser tests
 [group('test')]
-[arg("args", help="Arguments for vitest; any drops coverage")]
+[arg("args", help="Arguments for vitest")]
 test *args:
     {{ gate }} web-test {{ paths }} {{ test_paths }} --argc "$#" --file .env --tool 'node --version' --junit .cache/junit/web-test just _test "$@"
 
-# V8 coverage reads Chromium's profiler, which WebKit lacks, so WebKit runs on its own.
 # macOS delivers WebKit's clicks and hovers through the window server, which drops them while
 # the display sleeps, so caffeinate wakes the display and holds it on for the run.
 _test *args:
-    if [ "$#" -gt 0 ]; then exec scripts/vitest-awake.sh "$@"; fi; JUNIT_REPORT=.cache/junit/web-test/chromium.xml pnpm vitest run --coverage --project unit --project browser \
-        && JUNIT_REPORT=.cache/junit/web-test/webkit.xml scripts/vitest-awake.sh --project browser-webkit
+    if [ "$#" -gt 0 ]; then exec scripts/vitest-awake.sh "$@"; fi; JUNIT_REPORT=.cache/junit/web-test/vitest.xml scripts/vitest-awake.sh --project unit --project browser --project browser-webkit
 
 # Run only the jsdom unit project
 [group('test')]

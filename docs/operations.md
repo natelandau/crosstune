@@ -236,6 +236,13 @@ Hooks, people, and agents share the passes, in every worktree. Off when
   `just web::e2e` in a second terminal. `just api::e2e-db-reset` empties
   it.
 
+### API tests
+
+- `just api::test` leaves out tests marked `slow`; `just api::test-all`
+  runs them, as the pre-push hook and CI do. Mark a test `slow` when it
+  alone runs far longer than its neighbors, such as hours of audio or a
+  Hypothesis search over sync scenarios.
+
 ### Web tests
 
 Browser tests share a slow CI runner. A race that a fast Mac never loses

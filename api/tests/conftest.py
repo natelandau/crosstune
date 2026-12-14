@@ -83,7 +83,9 @@ _HYPOTHESIS_DEFAULTS = {
 hypothesis_settings.register_profile(
     "ci", max_examples=20, derandomize=True, **{**_HYPOTHESIS_DEFAULTS, "database": None}
 )
-hypothesis_settings.register_profile("dev", max_examples=50, **_HYPOTHESIS_DEFAULTS)
+# As many examples as CI, but random and saved, so each local run searches new cases and replays
+# the failures it found. Each example is a full sync, so more would slow every run.
+hypothesis_settings.register_profile("dev", max_examples=20, **_HYPOTHESIS_DEFAULTS)
 hypothesis_settings.register_profile("deep", max_examples=500, **_HYPOTHESIS_DEFAULTS)
 hypothesis_settings.load_profile(
     os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev")

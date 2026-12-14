@@ -891,6 +891,7 @@ async def _seed_uploaded_parent(
     return parent
 
 
+@pytest.mark.slow
 async def test_four_hour_split_parent_is_accepted(
     split_runner, verify_session, four_hour_m4a, tmp_path
 ) -> None:
@@ -970,6 +971,7 @@ async def test_parent_transcode_failure_fails_waiting_pieces(
     assert parent.split_completed_id == parent.split_id
 
 
+@pytest.mark.slow
 async def test_split_parent_with_open_end_inside_three_hours_is_accepted(
     split_runner, verify_session, four_hour_m4a, tmp_path
 ) -> None:
@@ -1003,6 +1005,7 @@ async def test_split_parent_with_open_end_over_three_hours_is_refused(
     assert (parent.state, parent.error) == ("failed", RECORDING_TOO_LONG)
 
 
+@pytest.mark.slow
 async def test_source_over_three_hours_is_never_remuxed_or_encoded_whole(
     split_runner, verify_session, four_hour_m4a, monkeypatch: pytest.MonkeyPatch
 ) -> None:
