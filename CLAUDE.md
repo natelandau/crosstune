@@ -17,6 +17,7 @@ task live in the pages under "Read by task".
 | A web screen, row, control, or sheet                                        | `docs/design.md`, then `docs/design-web.md`                    |
 | A new or changed design rule                                                | `docs/design.md`, "Writing these pages": which page it goes in |
 | Setup, worktrees, recipes, Apple builds, a running app, tests, CI           | `docs/operations.md`                                           |
+| Writing or changing any test                                                | `docs/operations.md`, What a test checks                       |
 | Writing or fixing a web test                                                | `docs/operations.md`, Web tests                                |
 | Releases, deploys, rollback                                                 | `docs/releases.md`                                             |
 | Analytics events                                                            | `docs/analytics.md`                                            |
