@@ -114,14 +114,21 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
+          # xcodebuild ignores a -skip-testing for a whole bundle when a suite in that bundle is
+          # also skipped, so each run skips only the shared suites of the bundles it runs.
           skip=()
-          while IFS= read -r suite; do skip+=("-skip-testing:$suite"); done \
-            < <(jq -r '.rules[].apple_suites[]' ../fixtures/manifest.json)
+          ui_skip=()
+          while IFS= read -r suite; do
+            case "$suite" in
+              CrosstuneUITests/*) ui_skip+=("-skip-testing:$suite") ;;
+              *) skip+=("-skip-testing:$suite") ;;
+            esac
+          done < <(jq -r '.rules[].apple_suites[]' ../fixtures/manifest.json)
           # Thousands of UI tests share one main actor, and on this runner a parallel run queues
           # each one long past its own waits. Run one at a time, each wait measures only its test.
           status=0
           just test "${skip[@]}" -skip-testing:CrosstuneUITests 2>&1 | tee "$RUNNER_TEMP/apple-test.log" || status=$?
-          just test "${skip[@]}" -only-testing:CrosstuneUITests -parallel-testing-enabled NO 2>&1 \
+          just test "${ui_skip[@]}" -only-testing:CrosstuneUITests -parallel-testing-enabled NO 2>&1 \
             | tee -a "$RUNNER_TEMP/apple-test.log" || status=$?
           exit "$status"
       - name: list the failed tests
