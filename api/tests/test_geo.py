@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import maxminddb
 import pytest
+from pydantic import SecretStr
 from starlette.requests import Request
 
 from crosstune.geo import (
@@ -34,11 +35,17 @@ class FixedReader:
         return self.code
 
 
-def make_request(headers: dict[str, str], reader) -> Request:
+def make_request(
+    headers: dict[str, str],
+    reader,
+    *,
+    proxy_secret: str = "",
+) -> Request:
+    settings = SimpleNamespace(proxy_secret=SecretStr(proxy_secret))
     scope = {
         "type": "http",
         "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
-        "app": SimpleNamespace(state=SimpleNamespace(geo=reader)),
+        "app": SimpleNamespace(state=SimpleNamespace(geo=reader, settings=settings)),
     }
     return Request(scope)
 
@@ -59,18 +66,55 @@ def test_normalize(raw, expected) -> None:
     assert normalize(raw) == expected
 
 
-def test_client_ip_prefers_real_ip() -> None:
-    request = make_request({"X-Real-IP": "1.1.1.1", "X-Forwarded-For": "2.2.2.2"}, None)
-    assert client_ip(request) == "1.1.1.1"
+WORKER = {"x-crosstune-proxy-secret": "s3", "x-crosstune-client-ip": "198.51.100.1"}
 
 
-def test_client_ip_uses_first_forwarded_entry() -> None:
-    request = make_request({"X-Forwarded-For": "2.2.2.2, 3.3.3.3"}, None)
-    assert client_ip(request) == "2.2.2.2"
-
-
-def test_client_ip_none_without_headers() -> None:
-    assert client_ip(make_request({}, None)) is None
+@pytest.mark.parametrize(
+    ("proxy_secret", "headers", "expected"),
+    [
+        pytest.param(
+            "s3",
+            {**WORKER, "cf-connecting-ip": "203.0.113.9", "x-real-ip": "10.0.0.1"},
+            "198.51.100.1",
+            id="worker-ip-with-secret",
+        ),
+        pytest.param(
+            "s3",
+            {"x-crosstune-proxy-secret": "s3", "cf-connecting-ip": "203.0.113.9"},
+            "203.0.113.9",
+            id="cloudflare-ip-with-secret",
+        ),
+        pytest.param(
+            "s3",
+            {**WORKER, "x-crosstune-proxy-secret": "nope", "x-real-ip": "10.0.0.1"},
+            "10.0.0.1",
+            id="wrong-secret",
+        ),
+        pytest.param(
+            "s3",
+            {"cf-connecting-ip": "203.0.113.9", "x-real-ip": "10.0.0.1"},
+            "10.0.0.1",
+            id="cloudflare-ip-without-secret",
+        ),
+        pytest.param(
+            "",
+            {**WORKER, "x-crosstune-proxy-secret": "", "x-real-ip": "10.0.0.1"},
+            "10.0.0.1",
+            id="secret-unset-never-matches-empty",
+        ),
+        pytest.param(
+            "",
+            {"X-Real-IP": "1.1.1.1", "X-Forwarded-For": "2.2.2.2"},
+            "1.1.1.1",
+            id="real-ip-before-forwarded",
+        ),
+        pytest.param("", {"x-forwarded-for": "192.0.2.4, 10.0.0.2"}, "192.0.2.4", id="forwarded"),
+        pytest.param("", {}, None, id="no-headers"),
+    ],
+)
+def test_client_ip_resolution(proxy_secret, headers, expected) -> None:
+    request = make_request(headers, None, proxy_secret=proxy_secret)
+    assert client_ip(request) == expected
 
 
 def test_request_country_prefers_header() -> None:

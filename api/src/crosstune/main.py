@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Any, get_args
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
-from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger_for_events
+from sentry_sdk.integrations.logging import (
+    LoggingIntegration,
+    ignore_logger,
+    ignore_logger_for_events,
+)
 
 from crosstune import __version__
 from crosstune.analytics.posthog import PostHogPersons
@@ -46,6 +50,7 @@ from crosstune.places.router import router as places_router
 from crosstune.ratelimit import ConcurrencyLimiter, RateLimiter
 from crosstune.recordings.router import router as recordings_router
 from crosstune.region import router as region_router
+from crosstune.request_log import REQUEST_LOGGER, RequestLog, install_limit_logging
 from crosstune.scans.router import router as scans_router
 from crosstune.schemas.common import MAX_CASCADED_ROWS
 from crosstune.schemas.rows import (
@@ -315,6 +320,8 @@ def _add_middleware(app: FastAPI) -> None:
     # Starlette's ServerErrorMiddleware still wraps it.
     app.add_middleware(NoStore)
     app.add_middleware(TraceIDHeader)
+    # Outside every other app middleware, so a request that one of them answers is logged too.
+    app.add_middleware(RequestLog)
     # Railway's edge passes the API's bodies through as sent, and a first pull is several
     # pages of JSON. Level 6 keeps nearly all of level 9's savings for far less CPU.
     app.add_middleware(GZipMiddleware, compresslevel=6)
@@ -393,6 +400,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ignore_logger_for_events("httpx2")
         # Its lines start with the client's address.
         ignore_logger_for_events("uvicorn.access")
+        # Each line names the caller's IP address, which never reaches Sentry, not even as a
+        # breadcrumb.
+        ignore_logger(REQUEST_LOGGER)
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             release=__version__,
@@ -475,6 +485,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _install_search(app, settings)
 
     install_error_handlers(app)
+    install_limit_logging(app)
     _add_middleware(app)
     for router in (
         users_router,

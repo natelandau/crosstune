@@ -38,6 +38,9 @@ _URL = re.compile(
     r"(https?://)(?:[^\s/?#]*@)?((?:\[[0-9a-f:.]+\]|[\w.-]+)(?::\d+)?)?\S*", re.IGNORECASE
 )
 
+# Railway's edge names each request with this header, the same ID its HTTP log shows.
+RAILWAY_REQUEST_ID_HEADER = "x-railway-request-id"
+
 # Every category that can hold user data is named, because an omitted one is collected.
 DATA_COLLECTION: DataCollectionUserOptions = {
     "user_info": False,
@@ -55,7 +58,7 @@ DATA_COLLECTION: DataCollectionUserOptions = {
                 CLIENT_VERSION_HEADER,
                 CLIENT_PLATFORM_HEADER,
                 # Matches a report to Railway's network logs.
-                "x-railway-request-id",
+                RAILWAY_REQUEST_ID_HEADER,
             ],
         }
     },
@@ -128,6 +131,7 @@ _SCRUBBED_KEYS = frozenset(
         "x_real_ip",
         "ip_address",
         "remote_addr",
+        "client_ip",
         *_synced_text_fields(),
         "email",
         # The Clerk ID, as a local and as a token's claim. Reports name an account by its internal ID.

@@ -16,10 +16,11 @@ from crosstune.client_version import APPLE_PLATFORMS, CLIENT_PLATFORM_HEADER
 from crosstune.db.session import (
     DbSession,  # noqa: TC001 -- FastAPI resolves this annotation at route registration
 )
-from crosstune.errors import NotFoundError, TooManyRequestsError, problem_responses
+from crosstune.errors import LimitReason, NotFoundError, TooManyRequestsError, problem_responses
 from crosstune.links.resolve import resolve_link
 from crosstune.links.search import service
 from crosstune.links.search.budget import search_cost
+from crosstune.request_log import INSTALL_ID_STATE_KEY
 from crosstune.vocabulary import SEARCHABLE_PROVIDERS, Provider, SearchStatus
 
 if TYPE_CHECKING:
@@ -92,12 +93,12 @@ class SearchResponse(BaseModel):
     groups: list[SearchGroup]
 
 
-def _charge(limiter: RateLimiter, user: User, cost: int = 1) -> None:
+def _charge(limiter: RateLimiter, user: User, reason: LimitReason, cost: int = 1) -> None:
     # Called in the handler rather than as a dependency, which FastAPI runs before validating
     # the request, so a malformed request never spends the caller's limit.
     wait = limiter.hit(user.id, cost)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=reason)
 
 
 @router.post("/resolve", responses=problem_responses(429))
@@ -109,7 +110,7 @@ async def resolve(
 ) -> ResolveResponse:
     """Provider, canonical URL, title, and artwork for a pasted link."""
     # Each resolve is an outbound fetch.
-    _charge(request.app.state.link_resolve_limiter, user)
+    _charge(request.app.state.link_resolve_limiter, user, LimitReason.LINK_RESOLVE)
     settings = request.app.state.settings
     # Resolving the caller opened a transaction on a pooled connection. Commit it so the
     # fetch, which can wait out its whole timeout, holds nothing from the pool.
@@ -163,7 +164,12 @@ async def search(
     # is bounded by its limit rather than by how many services each search names. A region
     # fallback is one more request, charged by `charge_fallback` before it is sent.
     limiter = state.link_search_limiter
-    _charge(limiter, user, search_cost(body.providers, state.search_adapters))
+    _charge(
+        limiter,
+        user,
+        LimitReason.ACCOUNT_SEARCH,
+        search_cost(body.providers, state.search_adapters),
+    )
     # Resolving the caller opened a transaction on a pooled connection. Commit it so the
     # fan-out, which can wait out its whole timeout, holds nothing from the pool.
     await session.commit()
@@ -183,21 +189,26 @@ def _require_apple_platform(
         raise NotFoundError
 
 
-def _hit_public_limits(request: Request, install_id: uuid.UUID, cost: int = 1) -> float | None:
+def _hit_public_limits(
+    request: Request, install_id: uuid.UUID, cost: int = 1
+) -> tuple[float, LimitReason] | None:
     """Count the cost against the install's limit, then the limit all installs share.
 
     Returns:
-        float | None: None when both allow it, otherwise the seconds to wait.
+        tuple[float, LimitReason] | None: None when both allow it, otherwise the seconds to
+        wait and which limit refused.
     """
     state = request.app.state
     install_limiter = state.public_search_install_limiter
     # Each limit is checked before either counts, so a refusal by one spends neither.
     wait = install_limiter.wait(install_id, cost)
-    if wait is None:
-        wait = state.public_search_limiter.hit("public", cost)
-    if wait is None:
-        install_limiter.hit(install_id, cost)
-    return wait
+    if wait is not None:
+        return wait, LimitReason.PUBLIC_SEARCH_INSTALL
+    wait = state.public_search_limiter.hit("public", cost)
+    if wait is not None:
+        return wait, LimitReason.PUBLIC_SEARCH_ALL
+    install_limiter.hit(install_id, cost)
+    return None
 
 
 @public_router.post(
@@ -218,13 +229,16 @@ async def search_public(
     Takes no token. The install ID the app makes once and keeps is the per-caller key,
     and a limit shared by every install bounds what anonymous callers spend together.
     """
+    # First, so the line for a refused request also names the install.
+    setattr(request.state, INSTALL_ID_STATE_KEY, str(install_id))
     state = request.app.state
     # Charged in outbound requests, as the account route is.
-    wait = _hit_public_limits(
+    refused = _hit_public_limits(
         request, install_id, search_cost(body.providers, state.search_adapters_public)
     )
-    if wait is not None:
-        raise TooManyRequestsError(wait)
+    if refused is not None:
+        wait, reason = refused
+        raise TooManyRequestsError(wait, reason=reason)
     return await _run_search(
         body,
         request,

@@ -48,13 +48,47 @@ describe('handleRequest', () => {
     expect(sentRequest(upstream).headers.get('x-crosstune-country')).toBeNull()
   })
 
-  it.each(['x-forwarded-for', 'x-real-ip'])('drops a client-sent %s header', async (header) => {
+  it.each(['x-forwarded-for', 'x-real-ip', 'x-crosstune-client-ip', 'x-crosstune-proxy-secret'])(
+    'drops a client-sent %s header',
+    async (header) => {
+      const upstream = vi.fn(async () => new Response('ok'))
+      const request = new Request('https://example.com/v1/me', {
+        headers: { [header]: '203.0.113.7' },
+      })
+      await handleRequest(request, makeEnv(), upstream)
+      expect(sentRequest(upstream).headers.get(header)).toBeNull()
+    },
+  )
+
+  it('sends the visitor IP with the shared secret when the secret is set', async () => {
     const upstream = vi.fn(async () => new Response('ok'))
     const request = new Request('https://example.com/v1/me', {
-      headers: { [header]: '203.0.113.7' },
+      headers: {
+        'cf-connecting-ip': '203.0.113.9',
+        'x-crosstune-client-ip': '198.51.100.1',
+        'x-crosstune-proxy-secret': 'guess',
+      },
     })
-    await handleRequest(request, makeEnv(), upstream)
-    expect(sentRequest(upstream).headers.get(header)).toBeNull()
+    await handleRequest(request, makeEnv({ PROXY_SECRET: 's3' }), upstream)
+    const sent = sentRequest(upstream).headers
+    expect(sent.get('x-crosstune-client-ip')).toBe('203.0.113.9')
+    expect(sent.get('x-crosstune-proxy-secret')).toBe('s3')
+  })
+
+  it.each([
+    { name: 'no secret is set', url: 'https://example.com/v1/me', secret: undefined },
+    {
+      name: 'the API is not production',
+      url: 'https://feat-x-crosstune-web.acme.workers.dev/v1/me',
+      secret: 's3',
+    },
+  ])('sends neither header when $name', async ({ url, secret }) => {
+    const upstream = vi.fn(async () => new Response('ok'))
+    const request = new Request(url, { headers: { 'cf-connecting-ip': '203.0.113.9' } })
+    await handleRequest(request, makeEnv({ PROXY_SECRET: secret }), upstream)
+    const sent = sentRequest(upstream).headers
+    expect(sent.get('x-crosstune-client-ip')).toBeNull()
+    expect(sent.get('x-crosstune-proxy-secret')).toBeNull()
   })
 
   it('proxies /v1 on the custom domain to the production API', async () => {

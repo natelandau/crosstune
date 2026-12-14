@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 from typing import TYPE_CHECKING, Protocol
 
@@ -15,6 +16,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 COUNTRY_HEADER = "x-crosstune-country"
+CLIENT_IP_HEADER = "x-crosstune-client-ip"
+PROXY_SECRET_HEADER = "x-crosstune-proxy-secret"  # noqa: S105 -- a header name, not a secret
+CLOUDFLARE_IP_HEADER = "cf-connecting-ip"
+_COUNTRY_STATE_KEY = "request_country"
 
 
 class CountryReader(Protocol):
@@ -73,12 +78,19 @@ def normalize(code: str | None) -> str | None:
 
 
 def client_ip(request: Request) -> str | None:
-    """The caller's address from the proxy headers, else None.
+    """The caller's address, from the most trusted source the request carries, else None.
 
-    Good enough for a country lookup, never a rate-limit key. The web Worker strips both
-    headers, so every web user arrives as the same proxy address, and a direct caller can set
-    them to anything.
+    The web Worker's and Cloudflare's headers count only with the shared secret, which the
+    Worker and a Cloudflare rule add. A caller that reaches the host directly, around
+    Cloudflare, cannot send it. The proxy headers come last.
     """
+    secret = request.app.state.settings.proxy_secret.get_secret_value()
+    sent_secret = request.headers.get(PROXY_SECRET_HEADER, "")
+    if secret and hmac.compare_digest(sent_secret.encode(), secret.encode()):
+        for header in (CLIENT_IP_HEADER, CLOUDFLARE_IP_HEADER):
+            proven = request.headers.get(header, "").strip()
+            if proven:
+                return proven
     real = request.headers.get("x-real-ip", "").strip()
     if real:
         return real
@@ -87,11 +99,16 @@ def client_ip(request: Request) -> str | None:
 
 
 def request_country(request: Request) -> str | None:
-    """The request's country: the edge header, else a lookup of the caller's IP."""
-    from_header = normalize(request.headers.get(COUNTRY_HEADER))
-    if from_header is not None:
-        return from_header
-    ip = client_ip(request)
-    if ip is None:
-        return None
-    return normalize(request.app.state.geo.country(ip))
+    """The request's country: the edge header, else a lookup of the caller's IP.
+
+    Kept on the request, so a route and the request log share one lookup.
+    """
+    state: dict = request.scope.setdefault("state", {})
+    if _COUNTRY_STATE_KEY in state:
+        return state[_COUNTRY_STATE_KEY]
+    country = normalize(request.headers.get(COUNTRY_HEADER))
+    if country is None:
+        ip = client_ip(request)
+        country = None if ip is None else normalize(request.app.state.geo.country(ip))
+    state[_COUNTRY_STATE_KEY] = country
+    return country

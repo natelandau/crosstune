@@ -83,7 +83,7 @@ _test *args:
 # Run the API with reload
 [group('run')]
 run:
-    {{ media_path }} uv run uvicorn crosstune.main:app --reload --reload-dir src --port 8000
+    {{ media_path }} uv run uvicorn crosstune.main:app --reload --reload-dir src --port 8000 --no-access-log
 
 # Run the API on the e2e database
 [group('run')]
@@ -92,7 +92,7 @@ run-e2e: e2e-db storage-setup _serve-e2e
 # Serve the end-to-end database unchanged; `just e2e` prepares it first
 _serve-e2e:
     @echo "serving {{ e2e_db }} on :{{ e2e_port }}"
-    {{ media_path }} {{ e2e_env }} uv run uvicorn crosstune.main:app --port {{ e2e_port }}
+    {{ media_path }} {{ e2e_env }} uv run uvicorn crosstune.main:app --port {{ e2e_port }} --no-access-log
 
 # Wait for the e2e API to answer
 [group('run')]

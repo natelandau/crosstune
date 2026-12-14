@@ -257,7 +257,8 @@
   the events it already has.
 - A third-party cleanup failure never blocks a deletion.
 - `users.country` holds a country, never an IP address. No route returns
-  it.
+  it. Only the request log holds an IP address, never the database,
+  Sentry, or PostHog.
 - A daily pass claims its due time in `scheduled_runs` with one upsert, so
   one process runs it. A pass that sends warnings before it deletes does
   nothing when it cannot send.
@@ -292,10 +293,10 @@
   search that the budget cannot cover reports the service unavailable
   and does not call it.
 - The public search, for the Apple app with no account, takes no token.
-  It is limited per install ID and across all installs together, since
-  an IP address is never a limit key. It spends its own budget per
-  service, a fraction of the accounts', so anonymous use cannot starve
-  signed-in use. It answers only Apple platforms.
+  It is limited per install ID and across all installs together. It
+  spends its own budget per service, a fraction of the accounts', so
+  anonymous use cannot starve signed-in use. It answers only Apple
+  platforms.
 - The per-account search limit counts outbound requests, not searches,
   so one account cannot spend a service's shared budget alone. A
   request that the first charge does not cover, such as a region

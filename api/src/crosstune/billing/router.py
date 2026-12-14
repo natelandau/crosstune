@@ -24,6 +24,7 @@ from crosstune.db.session import (
 from crosstune.errors import (
     BillingFailedError,
     BillingUnavailableError,
+    LimitReason,
     TooManyRequestsError,
     UnauthorizedError,
     UserBusyError,
@@ -63,7 +64,7 @@ async def refresh_billing(
     # Each refresh spends RevenueCat requests from the limit the webhook also draws on.
     wait = request.app.state.billing_refresh_limiter.hit(user.id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.BILLING_REFRESH)
     now = utc_now()
     settings = request.app.state.settings
     try:
@@ -100,7 +101,7 @@ async def withdraw_billing(request: Request, user: CurrentUser, session: DbSessi
     # Each withdrawal spends RevenueCat requests from the limit the webhook also draws on.
     wait = state.billing_refresh_limiter.hit(user.id)
     if wait is not None:
-        raise TooManyRequestsError(wait)
+        raise TooManyRequestsError(wait, reason=LimitReason.BILLING_REFRESH)
     with account_slot(request, user.id):
         await withdraw(
             session,

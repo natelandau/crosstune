@@ -447,6 +447,17 @@ async def test_an_unhandled_request_error_keeps_the_token_and_query_out_of_sentr
 
 
 @pytest.mark.anyio
+async def test_an_error_report_keeps_the_callers_ip_out_of_sentry(
+    live_sentry, app, client, auth_headers, mocker
+) -> None:
+    headers = {**auth_headers("user_a"), "x-real-ip": "198.51.100.77"}
+    await client.get("/v1/me", headers=headers)
+    await _search_failing(app, client, mocker, headers=headers)
+
+    _assert_kept_out(live_sentry, "198.51.100.77")
+
+
+@pytest.mark.anyio
 async def test_an_unhandled_token_confirm_error_keeps_the_upload_token_out_of_sentry(
     live_sentry, client, mocker
 ) -> None:
