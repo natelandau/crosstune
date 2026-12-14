@@ -58,6 +58,7 @@ public struct ListsScreen: View {
                 }
                 .listItemRow()
                 .listRowActions(
+                    id: summary.id,
                     onPlay: report.map { report in
                         { shuffled in playbackQueue?.startList(summary, report: report, shuffled: shuffled) }
                     },
@@ -78,6 +79,9 @@ public struct ListsScreen: View {
         }
         .listStyle(.plain)
         .columnListBackground()
+        #if os(iOS)
+            .swipeGroup()
+        #endif
         .navigationDestination(for: ListRoute.self) { route in
             ListScreen(listID: route.id)
                 // A destination takes the stack's environment, not this screen's.

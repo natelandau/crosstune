@@ -631,23 +631,17 @@ struct TuneMediaRows: View {
             #if os(macOS)
                 AttributesGroup(outlined: true, separatorInset: Self.separatorInset) {
                     ForEach(rows) { row in
-                        rowWithActions(row)
+                        rowWithActions(row, isFirst: row.id == rows.first?.id)
                     }
                 }
             #else
-                // The swiping list is one piece to the group, so each row draws its own line, and
-                // the group's clip stops the swipe actions at its rounded corners.
+                // The rows are one piece to the group, so each row draws its own line, and the
+                // group's clip stops the swipe blocks at its rounded corners.
                 AttributesGroup(outlined: true) {
-                    SwipeRows(data: rows, rowGap: 0) { row in
-                        rowWithActions(row)
-                            .overlay(alignment: .top) {
-                                if row.id != rows.first?.id {
-                                    Rectangle()
-                                        .fill(Palette.border)
-                                        .frame(height: 1)
-                                        .padding(.leading, Self.separatorInset)
-                                }
-                            }
+                    VStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            rowWithActions(row, isFirst: row.id == rows.first?.id)
+                        }
                     }
                     .environment(\.mediaRowGlyphSize, Self.playGlyphSize)
                 }
@@ -662,21 +656,25 @@ struct TuneMediaRows: View {
         private static let playGlyphSize: CGFloat = 30
     #endif
 
-    private func rowWithActions(_ row: TunePageRow) -> some View {
+    private func rowWithActions(_ row: TunePageRow, isFirst: Bool) -> some View {
         let confirmation = RemoveConfirmation(for: row, tuneTitle: detail.tune.title)
         return rowContent(row)
             #if os(iOS)
+                // Inside the swipe, so the line slides with the row and never crosses a block.
+                .overlay(alignment: .top) {
+                    if !isFirst {
+                        Rectangle()
+                        .fill(Palette.border)
+                        .frame(height: 1)
+                        .padding(.leading, Self.separatorInset)
+                    }
+                }
                 .accessibilityFocused($focusedRow, equals: row.id)
-                .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    if let swipe = TuneRowMenu.leadingSwipe(for: row) {
-                        SwipeActionButton(swipe.action(on: row)) { perform(swipe.item, on: row) }
-                    }
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    ForEach(TuneRowMenu.trailingSwipes, id: \.self) { swipe in
-                        SwipeActionButton(swipe.action(on: row)) { perform(swipe.item, on: row) }
-                    }
-                }
+                .swipeRow(
+                    id: row.id,
+                    leading: TuneRowMenu.leadingSwipe(for: row).map { [swipeAction($0, on: row)] } ?? [],
+                    trailing: TuneRowMenu.trailingSwipes.map { swipeAction($0, on: row) }
+                )
                 .coversShell(moreRow?.id == row.id)
                 .confirmationDialog(rowTitle(row), item: $moreRow.matching(row.id), titleVisibility: .hidden) { row in
                     ForEach(TuneRowMenu.items(for: row), id: \.self) { item in
@@ -699,6 +697,12 @@ struct TuneMediaRows: View {
                     .contentMask()
             }
     }
+
+    #if os(iOS)
+        private func swipeAction(_ swipe: TuneRowSwipe, on row: TunePageRow) -> SwipeAction {
+            RowSwipeAction(swipe.action(on: row)) { perform(swipe.item, on: row) }.swipeAction
+        }
+    #endif
 
     private func rowContent(_ row: TunePageRow) -> some View {
         let current = playbackQueue?.plays(row.sourceKey.key, ofTune: detail.tune.id) == true

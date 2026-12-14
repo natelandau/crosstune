@@ -65,19 +65,13 @@ public enum RowActionText {
     public static let remove = "Remove"
 }
 
-/// A row action as a swipe action: the system's swipe button on its fill, its glyph over its
-/// word. Every swipe action in the app is one of these, so every list changes in one place. With
-/// `disabledReason`, it shows disabled.
-struct SwipeActionButton: View {
+/// A row action offered on a swipe: on iOS a full-height block of the swipe row, on the Mac
+/// and in the iPad sidebar the system's swipe button. Every swipe action is one of these, so
+/// every list changes in one place. With `disabledReason`, it shows disabled.
+struct RowSwipeAction {
     let action: RowAction
     var disabledReason: String?
     let perform: @MainActor () -> Void
-
-    #if os(iOS)
-        @Environment(\.displayScale) private var displayScale
-        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-        @Environment(\.legibilityWeight) private var legibilityWeight
-    #endif
 
     init(_ action: RowAction, disabledReason: String? = nil, perform: @escaping @MainActor () -> Void) {
         self.action = action
@@ -85,29 +79,62 @@ struct SwipeActionButton: View {
         self.perform = perform
     }
 
-    var body: some View {
-        Button(role: action.swipeRole, action: perform) {
-            #if os(iOS)
-                // The system shows a swipe action's word only in a tall row, so the glyph and
-                // the word are drawn into one image, which it shows in a row of any height.
-                Label {
-                    Text(action.title)
-                } icon: {
-                    Image(
-                        uiImage: SwipeActionImage.image(
-                            for: action, scale: displayScale, dynamicTypeSize: dynamicTypeSize,
-                            legibilityWeight: legibilityWeight))
-                }
-                .labelStyle(.iconOnly)
-            #else
-                Label(action.title, systemImage: action.systemImage)
-            #endif
-        }
-        .tint(Palette.color(action.swipeFill))
-        .disabled(disabledReason != nil)
-        // VoiceOver reads the reason, which a swipe action has no room to show.
-        .accessibilityHint(disabledReason ?? "", isEnabled: disabledReason != nil)
+    /// The action as the iOS swipe row draws it.
+    var swipeAction: SwipeAction {
+        SwipeAction(
+            id: action.title, title: action.title, systemImage: action.systemImage, fill: action.swipeFill,
+            disabledReason: disabledReason, perform: perform)
     }
+}
+
+/// A row's swipe actions as the system draws them: each glyph over its word on its fill. Only
+/// inside `swipeActions`, on the Mac and in the iPad sidebar.
+struct SystemSwipeButtons: View {
+    let swipes: [RowSwipeAction]
+
+    #if os(iOS)
+        @Environment(\.displayScale) private var displayScale
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.legibilityWeight) private var legibilityWeight
+    #endif
+
+    var body: some View {
+        ForEach(swipes.indices, id: \.self) { index in
+            let swipe = swipes[index]
+            Button(role: swipe.action.swipeRole, action: swipe.perform) {
+                #if os(iOS)
+                    // The system shows a swipe action's word only in a tall row, so the glyph and
+                    // the word are drawn into one image, which it shows in a row of any height.
+                    Label {
+                        Text(swipe.action.title)
+                    } icon: {
+                        Image(
+                            uiImage: SwipeActionImage.image(
+                                for: swipe.action, scale: displayScale, dynamicTypeSize: dynamicTypeSize,
+                                legibilityWeight: legibilityWeight))
+                    }
+                    .labelStyle(.iconOnly)
+                #else
+                    Label(swipe.action.title, systemImage: swipe.action.systemImage)
+                #endif
+            }
+            .tint(Palette.color(swipe.action.swipeFill))
+            .disabled(swipe.disabledReason != nil)
+            // VoiceOver reads the reason, which a swipe action has no room to show.
+            .accessibilityHint(swipe.disabledReason ?? "", isEnabled: swipe.disabledReason != nil)
+        }
+    }
+}
+
+/// Collects a row's swipe actions in order, with `if` and `if let` for actions a row offers
+/// only sometimes.
+@resultBuilder
+enum SwipeActionsBuilder {
+    static func buildExpression(_ swipe: RowSwipeAction) -> [RowSwipeAction] { [swipe] }
+    static func buildBlock(_ parts: [RowSwipeAction]...) -> [RowSwipeAction] { parts.flatMap(\.self) }
+    static func buildOptional(_ part: [RowSwipeAction]?) -> [RowSwipeAction] { part ?? [] }
+    static func buildEither(first part: [RowSwipeAction]) -> [RowSwipeAction] { part }
+    static func buildEither(second part: [RowSwipeAction]) -> [RowSwipeAction] { part }
 }
 
 /// A row action as a context menu item. With `disabledReason`, it shows disabled with the

@@ -175,7 +175,10 @@ private struct RecordingsContent: View {
             #if os(macOS)
                 .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
             #else
-                .listRowInsets(EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                .listRowInsets(
+                    EdgeInsets(
+                        top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                        trailing: Spacing.rowSideInset))
             #endif
             .plainListRow()
             .selectionDisabled()
@@ -280,7 +283,9 @@ private struct RecordingsContent: View {
                 if model.filterCount > 0 {
                     RecordingsFilterRow(choice: model.choice) { Task { await model.resetSource() } }
                         .listRowInsets(
-                            EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16)
+                            EdgeInsets(
+                                top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                trailing: Spacing.rowSideInset)
                         )
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -310,7 +315,8 @@ private struct RecordingsContent: View {
                             StorageSummary(storage: storage)
                                 .listRowInsets(
                                     EdgeInsets(
-                                        top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16)
+                                        top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                        trailing: Spacing.rowSideInset)
                                 )
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
@@ -324,6 +330,7 @@ private struct RecordingsContent: View {
             .listStyle(.plain)
             .columnListBackground()
             .accentSelectionTint()
+            .swipeGroup()
         #endif
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.
@@ -731,7 +738,8 @@ private struct RecordingsContent: View {
             .accessibilityFocused($focusedRow, equals: view.id)
             .tag(view.id)
             .recordingRowActions(
-                onDelete: { deleting = view }, deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view),
+                id: view.id, onDelete: { deleting = view },
+                deleteDisabledReason: RecordingScreenText.deleteDisabledReason(view),
                 isSelecting: selection.isActive, onSelect: { selection.enter(with: view.id) }
             )
             .confirmsRecordingDelete($deleting.matching(view.id), delete: delete)
@@ -802,8 +810,8 @@ private struct RecordingsContent: View {
         )
         .listItemRow(macVerticalInset: Self.macRowInset)
         .unselectedRowBackground(isSelected: false)
-        .selectableRowActions(isSelecting: isSelecting) {
-            SwipeActionButton(.delete) { discarding = capture }
+        .selectableRowActions(id: capture.id, isSelecting: isSelecting) {
+            RowSwipeAction(.delete) { discarding = capture }
         } menu: {
             RowMenuButton(.delete) { discarding = capture }
         }
@@ -844,7 +852,7 @@ extension View {
         #if os(macOS)
             self
         #else
-            listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+            listRowInsets(EdgeInsets(top: 0, leading: Spacing.rowSideInset, bottom: 4, trailing: Spacing.rowSideInset))
         #endif
     }
 }

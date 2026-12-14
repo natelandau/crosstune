@@ -274,6 +274,9 @@ private struct UpNextList<Header: View>: View {
         }
         .listStyle(.plain)
         .pageBackground()
+        #if os(iOS)
+            .swipeGroup()
+        #endif
         .onChange(of: model?.announcement) { _, announcement in
             if let announcement { AccessibilityNotification.Announcement(announcement.text).post() }
         }
@@ -327,8 +330,8 @@ private struct UpcomingRow: View {
         .listItemRow()
         .playingRowBackground(isPlaying: false)
         // A read-only row offers neither, as a selecting row does.
-        .selectableRowActions(isSelecting: !isEditable) {
-            SwipeActionButton(.removeFromList, perform: remove)
+        .selectableRowActions(id: item.id, isSelecting: !isEditable) {
+            RowSwipeAction(.removeFromList, perform: remove)
         } menu: {
             MoveSubmenu(places: moves) { model.move(item, to: $0) }
             RowMenuButton(.removeFromList, perform: remove)

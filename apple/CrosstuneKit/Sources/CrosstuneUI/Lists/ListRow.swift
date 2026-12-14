@@ -39,22 +39,21 @@ extension View {
     /// actions and as context menu items, Delete after a separator. With `onPlay`, the menu
     /// opens with Play and Shuffle, which pass whether to shuffle.
     func listRowActions(
-        onPlay: ((Bool) -> Void)? = nil, onEdit: @escaping @MainActor () -> Void,
+        id: some Hashable, onPlay: ((Bool) -> Void)? = nil, onEdit: @escaping @MainActor () -> Void,
         onDelete: @escaping @MainActor () -> Void
     ) -> some View {
-        self
-            // A long swipe only reveals the actions; no swipe acts on its own.
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                ListRowSwipeButtons(onEdit: onEdit, onDelete: onDelete)
+        selectableRowActions(id: id, isSelecting: false) {
+            // The first action sits at the trailing edge, so Edit reads first from the left.
+            RowSwipeAction(.delete, perform: onDelete)
+            RowSwipeAction(.edit, perform: onEdit)
+        } menu: {
+            if let onPlay {
+                Button(ListPlayText.play, systemImage: Transport.symbols.play) { onPlay(false) }
+                Button(ListPlayText.shuffle, systemImage: "shuffle") { onPlay(true) }
+                Divider()
             }
-            .contextMenu {
-                if let onPlay {
-                    Button(ListPlayText.play, systemImage: Transport.symbols.play) { onPlay(false) }
-                    Button(ListPlayText.shuffle, systemImage: "shuffle") { onPlay(true) }
-                    Divider()
-                }
-                ListRowMenuItems(onEdit: onEdit, onDelete: onDelete)
-            }
+            ListRowMenuItems(onEdit: onEdit, onDelete: onDelete)
+        }
     }
 
     /// Asks before deleting `list`, naming what stays, then deletes it. A failed delete shows in
@@ -73,7 +72,10 @@ extension View {
         {
             self
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    ListRowSwipeButtons(onEdit: onEdit, onDelete: onDelete)
+                    // The first action sits at the trailing edge, so Edit reads first from the left.
+                    SystemSwipeButtons(swipes: [
+                        RowSwipeAction(.delete, perform: onDelete), RowSwipeAction(.edit, perform: onEdit),
+                    ])
                 }
                 .contextMenu {
                     ListRowMenuItems(onEdit: onEdit, onDelete: onDelete)
@@ -81,17 +83,6 @@ extension View {
         }
     }
 #endif
-
-private struct ListRowSwipeButtons: View {
-    let onEdit: @MainActor () -> Void
-    let onDelete: @MainActor () -> Void
-
-    var body: some View {
-        // The first action sits at the trailing edge, so Edit reads first from the left.
-        SwipeActionButton(.delete, perform: onDelete)
-        SwipeActionButton(.edit, perform: onEdit)
-    }
-}
 
 private struct ListRowMenuItems: View {
     let onEdit: @MainActor () -> Void

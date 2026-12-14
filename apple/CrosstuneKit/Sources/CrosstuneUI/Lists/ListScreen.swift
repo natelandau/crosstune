@@ -254,6 +254,9 @@ private struct ListTunes: View {
                 }
             }
             .keepsScrollAnchor(rows: rows.map(\.id))
+            #if os(iOS)
+                .swipeGroup()
+            #endif
         } else {
             Color.clear
         }
@@ -441,10 +444,10 @@ private struct ListTunes: View {
         // Before the row's tag, background, and move rule: the visibility watch wraps the row, and
         // a wrapper around them hides them from the list.
         .scrollAnchorRow(entry.id)
-        .selectableRowActions(isSelecting: selection.isActive) {
-            SwipeActionButton(.removeFromList, perform: remove)
-            SwipeActionButton(.edit, perform: edit)
-            if let scans { SwipeActionButton(.scans, perform: scans) }
+        .selectableRowActions(id: entry.id, isSelecting: selection.isActive) {
+            RowSwipeAction(.removeFromList, perform: remove)
+            RowSwipeAction(.edit, perform: edit)
+            if let scans { RowSwipeAction(.scans, perform: scans) }
         } menu: {
             if let scans { RowMenuButton(.scans, perform: scans) }
             RowMenuButton(.edit, perform: edit)

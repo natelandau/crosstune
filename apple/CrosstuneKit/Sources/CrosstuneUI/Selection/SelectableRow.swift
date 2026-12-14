@@ -10,37 +10,48 @@ struct SelectButton: View {
 }
 
 extension View {
-    /// A row's swipe actions and context menu, or neither while the row is selecting. The
-    /// condition sits inside each builder, since an empty menu shows nothing and the row keeps
-    /// one shape either way. A long swipe only reveals the actions: a full swipe would run the
-    /// edge action, and no swipe acts on its own.
+    /// A row's swipe actions and context menu, or neither while the row is selecting. `swipe`
+    /// holds the actions a swipe left shows, the first at the outer edge. A long swipe only
+    /// reveals the actions, and no swipe acts on its own. `id` names the row among the list's
+    /// swipe rows.
     func selectableRowActions(
-        isSelecting: Bool, @ViewBuilder swipe: () -> some View, @ViewBuilder menu: () -> some View
+        id: some Hashable, isSelecting: Bool,
+        @SwipeActionsBuilder swipe: () -> [RowSwipeAction], @ViewBuilder menu: () -> some View
     ) -> some View {
-        let swipeItems = swipe()
         let menuItems = menu()
-        return swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !isSelecting { swipeItems }
-        }
-        .contextMenu {
-            if !isSelecting { menuItems }
-        }
+        return rowSwipes(id: id, isSelecting: isSelecting, actions: swipe())
+            .contextMenu {
+                if !isSelecting { menuItems }
+            }
     }
 
-    /// ``selectableRowActions(isSelecting:swipe:menu:)`` with a preview over the context menu.
+    /// ``selectableRowActions(id:isSelecting:swipe:menu:)`` with a preview over the
+    /// context menu.
     func selectableRowActions(
-        isSelecting: Bool, @ViewBuilder swipe: () -> some View, @ViewBuilder menu: () -> some View,
+        id: some Hashable, isSelecting: Bool,
+        @SwipeActionsBuilder swipe: () -> [RowSwipeAction], @ViewBuilder menu: () -> some View,
         @ViewBuilder preview: () -> some View
     ) -> some View {
-        let swipeItems = swipe()
         let menuItems = menu()
-        return swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !isSelecting { swipeItems }
-        }
-        .contextMenu {
-            if !isSelecting { menuItems }
-        } preview: {
-            preview()
-        }
+        return rowSwipes(id: id, isSelecting: isSelecting, actions: swipe())
+            .contextMenu {
+                if !isSelecting { menuItems }
+            } preview: {
+                preview()
+            }
+    }
+
+    @ViewBuilder
+    private func rowSwipes(
+        id: some Hashable, isSelecting: Bool, actions: [RowSwipeAction]
+    ) -> some View {
+        #if os(iOS)
+            swipeRow(id: id, trailing: isSelecting ? [] : actions.map(\.swipeAction))
+        #else
+            // The condition sits inside the builder, so the row keeps one shape either way.
+            swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if !isSelecting { SystemSwipeButtons(swipes: actions) }
+            }
+        #endif
     }
 }

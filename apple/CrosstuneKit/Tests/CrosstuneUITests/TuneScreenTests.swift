@@ -756,16 +756,6 @@ struct TunePageTests {
         #expect(TuneScreen.moreOnTitleRow(mac: false, compactWidth: true) == false)
     }
 
-    /// The swipe list sizes to its rows, so it never collapses before they lay out: a row not
-    /// measured yet counts at the estimate, and the gaps sit between rows only.
-    @Test func theSwipeListTakesItsRowsHeightCountingUnmeasuredRowsAtTheEstimate() {
-        #expect(SwipeRowsHeight.height([], gap: 10, estimate: 60) == 0)
-        #expect(SwipeRowsHeight.height([nil], gap: 10, estimate: 60) == 60)
-        #expect(SwipeRowsHeight.height([nil, nil], gap: 10, estimate: 60) == 130)
-        #expect(SwipeRowsHeight.height([48, nil, 52], gap: 10, estimate: 60) == 180)
-        #expect(SwipeRowsHeight.height([48, 72], gap: 10, estimate: 60) == 130)
-    }
-
     @Test func theStartCardOffersOnlyWhatCanAct() {
         #expect(
             FirstRecordingCard.slots(record: true, pasteLink: true, find: true) == [.record, nil, .pasteLink, .find])

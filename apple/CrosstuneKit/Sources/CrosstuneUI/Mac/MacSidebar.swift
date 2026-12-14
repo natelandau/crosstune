@@ -59,6 +59,7 @@ import CrosstuneDesign
                             count: list.count, playing: playbackQueue?.listID == list.id
                         )
                         .listRowActions(
+                            id: list.id,
                             onPlay: reports?[list.id].map { report in
                                 { shuffled in playbackQueue?.startList(list, report: report, shuffled: shuffled) }
                             },

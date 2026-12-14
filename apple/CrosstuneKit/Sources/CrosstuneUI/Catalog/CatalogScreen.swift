@@ -162,6 +162,7 @@ private struct CatalogContent: View {
                 .listStyle(.plain)
                 .columnListBackground()
                 .accentSelectionTint()
+                .swipeGroup()
                 // Above the list rather than in it, so the rows move with the tip in one animation.
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if archivedTip.isShown {
@@ -422,7 +423,9 @@ private struct CatalogContent: View {
                         .listRowInsets(MacStyle.columnBarInsets)
                     #else
                         .listRowInsets(
-                            EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                            EdgeInsets(
+                                top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                trailing: Spacing.rowSideInset))
                     #endif
                     .plainListRow()
             }
@@ -444,7 +447,9 @@ private struct CatalogContent: View {
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
                 #else
                     .listRowInsets(
-                        EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                        EdgeInsets(
+                            top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                            trailing: Spacing.rowSideInset))
                 #endif
                 .plainListRow()
                 .selectionDisabled()
@@ -505,10 +510,6 @@ private struct CatalogContent: View {
                 .matchedTransitionSource(id: entry.tune.id, in: zoom)
             }
         }
-        // A row that stops being first, as a new tune arrives above it, stops its slide.
-        .swipeHint(trigger: tuneActionsTip.isShown && entry.id == model.results?.visible.first?.id ? swipeHints : 0) {
-            SwipeActionsPreview(actions: [.edit, .archive(archived: entry.isArchived)])
-        }
         // Inside the row insets, which a wrapper around them would hide from the list.
         .scrollAnchorRow(entry.id)
         .listItemRow()
@@ -522,6 +523,9 @@ private struct CatalogContent: View {
                 actions: tuneScreenActions),
             onSelect: { selection.enter(with: entry.tune.id) }
         )
+        // Outside the row's actions, which it opens. A row that stops being first, as a new tune
+        // arrives above it, closes.
+        .swipeHint(trigger: tuneActionsTip.isShown && entry.id == model.results?.visible.first?.id ? swipeHints : 0)
         .coversShell(deleting?.id == entry.id)
         .confirmationDialog(
             deleting?.title ?? "", item: $deleting.matching(entry.id), titleVisibility: .visible
