@@ -1,7 +1,7 @@
 import type { PostHog, PostHogConfig } from 'posthog-js'
 
 // First-party proxy host, so blockers keyed on PostHog's own domains do not drop events.
-export const ANALYTICS_HOST = 'https://relay.crosstune.app'
+const ANALYTICS_HOST = 'https://relay.crosstune.app'
 
 // A tracked click navigates away at once, and only a beacon sent at once outlives it.
 const OUTBOUND_CAPTURE_OPTIONS = { send_instantly: true, transport: 'sendBeacon' } as const

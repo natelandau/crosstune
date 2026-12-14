@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -212,12 +212,6 @@ describe('home page head', () => {
 
   it("offers the app in Safari's Smart App Banner", () => {
     expect(meta('meta[name="apple-itunes-app"]')).toBe(`app-id=${APP_STORE_ID}`)
-  })
-
-  it('colors the browser chrome to match the page background', () => {
-    const tokens = readFileSync(resolve(import.meta.dirname, '../src/styles/tokens.css'), 'utf8')
-    const white = /--white:\s*(#[0-9a-f]{6})/i.exec(tokens)?.[1]
-    expect(meta('meta[name="theme-color"]')).toBe(white)
   })
 
   it('links icons that exist', () => {

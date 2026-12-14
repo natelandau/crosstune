@@ -6,12 +6,12 @@
 export type CamKind = 'hero' | 'feat' | 'zoom' | 'tall' | 'plat'
 
 /** Below this camera width a composition uses its mobile placement and height. */
-export const MOBILE_BELOW = 640
+const MOBILE_BELOW = 640
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /** The scale for a camera `inner` pixels wide. Mirrors the `--s` rules in demos.css. */
-export function scaleFor(kind: CamKind, inner: number, mobile: boolean): number {
+function scaleFor(kind: CamKind, inner: number, mobile: boolean): number {
   const base = mobile ? clamp(inner / 540, 0.6, 0.74) : clamp(inner / 1040, 0.6, 0.74)
   switch (kind) {
     case 'zoom':
