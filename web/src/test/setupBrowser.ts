@@ -4,7 +4,7 @@
 // original URL".
 import { cleanup } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, onTestFailed, vi } from 'vitest'
 import { commands, locators, page, server, type Locator } from 'vitest/browser'
 import '../app.css'
 import { resetBackHistoryForTest } from '../layout/backHistory'
@@ -69,6 +69,21 @@ async function parkPointer() {
 }
 
 beforeEach(parkPointer)
+
+// A test that passes on a retry prints nothing of the attempt that failed, so a flaky test's
+// cause never reaches the CI log. Retries run only in CI, where this prints each failed attempt.
+beforeEach(() =>
+  onTestFailed(({ task }) => {
+    const retries = typeof task.retry === 'number' ? task.retry : (task.retry?.count ?? 0)
+    if (retries === 0) return
+    for (const error of task.result?.errors ?? []) {
+      console.error(
+        `Failed attempt ${(task.result?.retryCount ?? 0) + 1} of "${task.fullTestName}":`,
+        [error.stack ?? `${error.name}: ${error.message}`, error.diff].filter(Boolean).join('\n'),
+      )
+    }
+  }),
+)
 
 // Every WebKit resize, at a test's start, end, or middle, returns only once input lands where it
 // is sent. Only WebKit maps input late, so a Chromium test keeps a pointer it placed before a resize.

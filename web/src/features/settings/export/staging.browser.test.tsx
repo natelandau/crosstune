@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeLockManager } from '../../../test/fakeLocks'
 import { InsufficientStorageError } from '../../../platform/storage'
@@ -9,6 +10,8 @@ import {
   openExportStaging,
   sweepExportStaging,
 } from './staging'
+
+vi.mock('@sentry/react', { spy: true })
 
 // Runs against the browser's real private file system, so it shows that a staged file reads back
 // from disk with its bytes and type.
@@ -33,6 +36,15 @@ class PageLocks extends FakeLockManager {
 const heldCount = async (locks: LockManager) => (await locks.query()).held?.length ?? 0
 
 const plenty = async () => 10 * CAPTURE_RESERVE_BYTES
+
+/**
+ * The errors staging reported to Sentry instead of throwing, such as a partial file it could not
+ * remove, for the message of an assertion on what is left on disk.
+ */
+function reportedErrors(): string {
+  const errors = vi.mocked(Sentry.captureException).mock.calls.map(([error]) => String(error))
+  return `errors staging reported: ${errors.join('; ') || 'none'}`
+}
 
 async function stagedFolders(): Promise<string[]> {
   const root = await navigator.storage.getDirectory()
@@ -71,7 +83,10 @@ function failingBody(first: Uint8Array, error: unknown): ReadableStream<Uint8Arr
 }
 
 // Another test file in the same browser page may have left folders in the private file system.
-beforeEach(clearExportStaging)
+beforeEach(async () => {
+  await clearExportStaging()
+  vi.mocked(Sentry.captureException).mockClear()
+})
 
 afterEach(clearExportStaging)
 
@@ -103,7 +118,7 @@ describe('openExportStaging', () => {
     const blob = await staging!.stage(new Response(new Uint8Array([1, 2, 3])))
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
     const [folder] = await stagedFolders()
-    expect(await stagedFiles(folder!)).toHaveLength(1)
+    expect(await stagedFiles(folder!), reportedErrors()).toHaveLength(1)
   })
 
   it('refuses when the planned bytes do not fit above the capture reserve', async () => {
@@ -134,7 +149,7 @@ describe('openExportStaging', () => {
         error instanceof InsufficientStorageError && error.message === exportNeedsSpace(null),
     )
     const [folder] = await stagedFolders()
-    expect(await stagedFiles(folder!)).toEqual([])
+    expect(await stagedFiles(folder!), reportedErrors()).toEqual([])
   })
 
   it('stops a stage when its signal aborts and removes the partial file', async () => {
@@ -154,7 +169,7 @@ describe('openExportStaging', () => {
       'cancelled',
     )
     const [folder] = await stagedFolders()
-    expect(await stagedFiles(folder!)).toEqual([])
+    expect(await stagedFiles(folder!), reportedErrors()).toEqual([])
   })
 
   it('is null when the browser cannot stream to a file', async () => {
