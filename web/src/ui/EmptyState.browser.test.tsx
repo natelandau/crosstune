@@ -42,14 +42,6 @@ const ENTRANCE_MS =
   (WALKTHROUGH_MOTION.arrival + (PLACEHOLDER_ROW_COUNT + 2) * WALKTHROUGH_MOTION.stagger) * 1000 +
   100
 
-it('draws three placeholder rows in place of the icon', async () => {
-  renderWithProviders(<Empty />)
-  await expect.element(title()).toBeInTheDocument()
-  await expect.poll(() => rows().length).toBe(3)
-  expect(rows().every((row) => row.closest('[aria-hidden="true"]'))).toBe(true)
-  expect(icon()).toBeNull()
-})
-
 it('holds its entrance while the walkthrough is open', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   holdMotionClock()

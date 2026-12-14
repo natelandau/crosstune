@@ -17,14 +17,6 @@ struct PitchClassTests {
     func refusesAnythingElse(key: String) {
         #expect(KeyColor.pitchClass(key) == nil)
     }
-
-    /// Each fifth up takes the same step around the hue wheel, so the twelve keys get twelve hues.
-    @Test func placesHuesAroundTheCircleOfFifths() {
-        let fifths = (0..<12).map { KeyColor.hue(pitchClass: $0 * 7 % 12) }
-        let steps = Set(zip(fifths, fifths.dropFirst()).map { $1 - $0 })
-        #expect(steps.count == 1)
-        #expect(Set(fifths).count == 12)
-    }
 }
 
 struct KeyPillColorsTests {
@@ -46,18 +38,7 @@ struct KeyPillColorsTests {
 }
 
 struct StatusStyleTests {
-    @Test func labelsAndDotsFollowTheStatus() {
-        #expect(StatusStyle.label("known") == "Known")
-        #expect(StatusStyle.label("learning") == "Learning")
-        #expect(StatusStyle.label("want_to_learn") == "Unknown")
-        #expect(StatusStyle.dot("known") == .filled(Palette.statusKnown))
-        #expect(StatusStyle.dot("learning") == .filled(Palette.statusLearning))
-        #expect(StatusStyle.dot("want_to_learn") == .ring)
-    }
-
     @Test func showsAnUnrecognizedStatusAsWantToLearn() {
         #expect(StatusStyle.normalized("mastered") == "want_to_learn")
-        #expect(StatusStyle.label("mastered") == "Unknown")
-        #expect(StatusStyle.dot("mastered") == .ring)
     }
 }

@@ -62,12 +62,11 @@ describe('LoopSwitcher', () => {
     await expect.element(page.getByText(NO_LOOP, { exact: true })).toBeVisible()
   })
 
-  it('is hidden with no loops but keeps its room', async () => {
+  it('is hidden with no loops', async () => {
     setup()
     const switcher = () => document.querySelector<HTMLElement>('[data-loop-switcher]')!
     await expect.poll(() => getComputedStyle(switcher()).visibility).toBe('hidden')
     await expect.poll(() => switcher().inert).toBe(true)
-    await expect.poll(() => switcher().getBoundingClientRect().height).toBeGreaterThan(0)
     await expect.element(page.getByRole('button', { name: NEXT_LOOP })).not.toBeInTheDocument()
   })
 

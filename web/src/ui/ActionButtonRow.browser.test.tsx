@@ -75,19 +75,6 @@ it.each([
   await expect.poll(() => Math.min(...insets())).toBeGreaterThan(0)
 })
 
-it.each([
-  ['touch', true],
-  ['pointer', false],
-] as const)('gives buttons equal shares only on %s', async (density, equal) => {
-  await page.viewport(1280, 800)
-  renderWithProviders(row(), { density })
-  const widths = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-fit] button')].map(
-      (button) => button.getBoundingClientRect().width,
-    )
-  await expect.poll(() => new Set(widths().map(Math.round)).size === 1).toBe(equal)
-})
-
 it('keeps its icons with a pointer where the labels have room', async () => {
   await page.viewport(1280, 800)
   renderWithProviders(row(), { density: 'pointer' })

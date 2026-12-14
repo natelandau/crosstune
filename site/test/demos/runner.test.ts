@@ -22,21 +22,6 @@ beforeEach(() => {
 })
 
 describe('Demo', () => {
-  it('rests the pointer near the bottom right of the first frame', () => {
-    const demo = new Demo(stage, def, false)
-    demo.reset()
-    expect(stage.querySelector('.screen')).not.toBeNull()
-    expect(demo.cursor?.style.transform).toBe('translate(620px, 460px)')
-  })
-
-  it('nudges the pointer from where it is', () => {
-    const demo = new Demo(stage, def, false)
-    demo.reset()
-    demo.nudge(10, -20)
-    demo.nudge(-30, 5)
-    expect(demo.cursor?.style.transform).toBe('translate(600px, 445px)')
-  })
-
   it('draws no pointer under reduced motion', () => {
     const demo = new Demo(stage, def, true)
     demo.reset()

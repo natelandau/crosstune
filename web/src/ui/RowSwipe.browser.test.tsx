@@ -408,7 +408,7 @@ it('ignores a mouse drag', async () => {
   expect(uncovered(page.getByRole('button', { name: 'Edit' }).element())).toBe(false)
 })
 
-it('gives every action one width, with a short label that keeps the full name', async () => {
+it("shows an action's short label and keeps its full name", async () => {
   const toned: RowAction[] = [
     { id: 'edit', label: 'Edit', icon: Pencil, onAction: vi.fn() },
     {
@@ -430,12 +430,6 @@ it('gives every action one width, with a short label that keeps the full name', 
   const buttons = ['Edit', 'Archive tune', 'Delete'].map(
     (name) => page.getByRole('button', { name }).element() as HTMLElement,
   )
-  const widths = buttons.map((button) => button.getBoundingClientRect().width)
-  expect(new Set(widths)).toEqual(new Set([SWIPE_ACTION_WIDTH]))
-  const row = page.getByRole('row', { name: /Golden Slippers/ }).element()
-  for (const button of buttons) {
-    expect(button.getBoundingClientRect().height).toBe(row.getBoundingClientRect().height)
-  }
   expect(buttons[1]!.textContent).toBe('Archive')
 })
 

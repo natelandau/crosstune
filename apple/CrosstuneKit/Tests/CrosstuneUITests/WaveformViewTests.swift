@@ -25,15 +25,6 @@ struct WaveformViewTests {
         #expect(WaveformView.liveBarCount(forWidth: 0) == 0)
     }
 
-    @Test func liveClampsBarHeightBetweenAVisibleMinimumAndTheHeightCenteredVertically() {
-        let rects = WaveformView.liveBarRects([0, 1], in: CGSize(width: 100, height: 40), scrolls: true)
-        #expect(rects[0].height == WaveformView.liveMinimumBar)
-        #expect(rects[0].minY == (40 - WaveformView.liveMinimumBar) / 2)
-        #expect(rects[1].height == 40)
-        #expect(rects[1].minY == 0)
-        #expect(rects.allSatisfy { $0.width == WaveformView.liveBarWidth })
-    }
-
     @Test func livePathCoversEachLaidOutBarAndNoGap() {
         let levels: [Float] = [0.3, 0, 0.1, 0.25, 0.6]
         let size = CGSize(width: 100, height: 40)

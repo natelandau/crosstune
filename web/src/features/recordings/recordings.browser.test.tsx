@@ -478,48 +478,13 @@ it('imports the audio files picked from Import', async () => {
   await expect.element(row('reel')).toBeVisible()
 })
 
-it('outlines the column under the pane bar while files are dragged over it', async () => {
+it('shows the drop message while files are dragged over the column', async () => {
   await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
   await show()
   await expect.element(row('Jam recording')).toBeVisible()
   drag('dragenter', [new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })])
   const overlay = column().getByText(DROP_TO_IMPORT)
   await expect.element(overlay).toBeVisible()
-  const bar = column().element().querySelector('[data-pane-bar]')!
-  const box = () => overlay.element().closest('[data-drop-overlay]')!.firstElementChild!
-  await expect
-    .poll(() => box().getBoundingClientRect().top >= bar.getBoundingClientRect().bottom)
-    .toBe(true)
-  drag('dragleave', [], document.body)
-  await expect.element(overlay).not.toBeInTheDocument()
-})
-
-it('outlines the column right under the pinned phone bar once the list has scrolled', async () => {
-  await db.recordings.bulkPut(
-    Array.from({ length: 30 }, (_, i) => recordingRow(`r${i}`, { label: `Recording ${i}` })),
-  )
-  await show(PHONE)
-  await expect.element(row('Recording 29')).toBeInTheDocument()
-  const scroller = document.querySelector<HTMLElement>('[data-column="list"]')!
-  const bar = document.querySelector<HTMLElement>('[data-root-search]')!
-  const scrolled = new Promise((resolve) =>
-    scroller.addEventListener('scroll', resolve, { once: true }),
-  )
-  scroller.scrollTop = 600
-  await scrolled
-  await expect
-    .element(column().getByCss('[data-root-bar]'))
-    .toHaveAttribute('data-collapsed', 'true')
-  drag('dragenter', [new File(['abc'], 'jam.m4a', { type: 'audio/mp4' })])
-  const overlay = column().getByText(DROP_TO_IMPORT)
-  await expect.element(overlay).toBeVisible()
-  const anchor = () => overlay.element().closest('[data-drop-overlay]')!
-  // The outline hangs from an anchor that sits at the bar's visible bottom.
-  await expect
-    .poll(() =>
-      Math.round(anchor().getBoundingClientRect().top - bar.getBoundingClientRect().bottom),
-    )
-    .toBe(0)
   drag('dragleave', [], document.body)
   await expect.element(overlay).not.toBeInTheDocument()
 })

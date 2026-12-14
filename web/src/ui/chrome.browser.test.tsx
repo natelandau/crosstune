@@ -168,18 +168,16 @@ it('keeps a toast visible, clickable, and exposed above an open sheet', async ()
   await expect.poll(() => undo.mock.calls.length).toBe(1)
 })
 
-it('scrolls on touch and wraps on pointer', async () => {
+it('wraps on pointer with no sideways scroll', async () => {
   renderWithProviders(
     <FilterRow label={FILTERS}>
       {CAPSULES.map((l) => (
         <Capsule key={l} label={l} />
       ))}
     </FilterRow>,
-    { density: 'touch' },
+    { density: 'pointer' },
   )
   const row = page.getByRole('group', { name: FILTERS }).element()
-  await expect.poll(() => row.scrollWidth > row.clientWidth).toBe(true)
-  document.documentElement.dataset.density = 'pointer'
   await expect.poll(() => row.scrollWidth > row.clientWidth).toBe(false)
 })
 

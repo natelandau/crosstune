@@ -16,10 +16,6 @@ import { StatusGlyph } from './StatusGlyph'
 
 const actions = [{ id: 'edit', label: 'Edit', icon: Pencil, onAction: vi.fn() }]
 
-/** Where a row's content ends: its right edge, inside its own padding. */
-const contentRight = (row: Element) =>
-  row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight)
-
 it('reveals a row action to the keyboard', async () => {
   renderWithProviders(
     <RowList label="Tunes">
@@ -75,7 +71,7 @@ it('hides a resting action from sight but not from assistive tech', async () => 
   await expect.poll(() => Number(getComputedStyle(edit.element().parentElement!).opacity)).toBe(0)
 })
 
-it('keeps a long title and the key pill on a 390px row', async () => {
+it('keeps the key pill on screen beside a long title on a 390px row', async () => {
   await page.viewport(390, 844)
   renderWithProviders(
     <RowList label="Tunes">
@@ -93,14 +89,6 @@ it('keeps a long title and the key pill on a 390px row', async () => {
   const pill = page.getByText('A', { exact: true })
   await expect.element(pill).toBeVisible()
   expect(pill.element().getBoundingClientRect().right).toBeLessThanOrEqual(390)
-  const title = page.getByText(/The Ladies of Carrick/)
-  const detail = page.getByText(/Violin Cross/)
-  // The detail does not fit whole beside the title, so it wraps below the clipped line.
-  const line = () => detail.element().closest('[data-row-line]')!.getBoundingClientRect()
-  await expect
-    .poll(() => detail.element().getBoundingClientRect().top)
-    .toBeGreaterThanOrEqual(line().bottom)
-  await expect.poll(() => title.element().getBoundingClientRect().width).toBeGreaterThan(150)
 })
 
 it('opens the row menu on right-click', async () => {
@@ -149,20 +137,6 @@ it('keeps 44px rows at the large size on touch', async () => {
   }
 })
 
-it('puts the detail on a second line on touch', async () => {
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row id="1" textValue="Rights of Man" title="Rights of Man" detail="Standard tuning" />
-    </RowList>,
-    { density: 'touch' },
-  )
-  const title = page.getByText('Rights of Man', { exact: true })
-  const detail = page.getByText('Standard tuning')
-  await expect
-    .poll(() => detail.element().getBoundingClientRect().top)
-    .toBeGreaterThanOrEqual(title.element().getBoundingClientRect().bottom - 1)
-})
-
 it.each(['light', 'dark'] as const)(
   'dims a row in %s with a text color that keeps text contrast',
   async (scheme) => {
@@ -200,38 +174,6 @@ it.each([
   const row = page.getByRole('row', { name: /Boil Them/ })
   await expect.element(row).toBeVisible()
   await expect.poll(() => row.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(min)
-})
-
-it('does not move the row content when the menu opens', async () => {
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row
-        id="1"
-        textValue="Bonaparte"
-        title="Bonaparte"
-        trailing={<KeyPill value="D" compact />}
-        actions={actions}
-      />
-    </RowList>,
-  )
-  const title = page.getByText('Bonaparte', { exact: true })
-  const pill = page.getByText('D', { exact: true })
-  const edit = page.getByRole('button', { name: 'Edit' })
-  await expect.element(title).toBeVisible()
-  const measure = () =>
-    [title, pill, edit].map((l) => {
-      const r = l.element().getBoundingClientRect()
-      return [r.left, r.right, r.width]
-    })
-  // Webfont loading re-flows text by sub-pixels; the bug this guards moved edges by 12px.
-  await document.fonts.ready
-  const before = measure()
-  await page.getByRole('row', { name: /Bonaparte/ }).click({ button: 'right' })
-  await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
-  await document.fonts.ready
-  measure().forEach((box, i) =>
-    box.forEach((value, j) => expect(Math.abs(value - before[i]![j]!)).toBeLessThan(1)),
-  )
 })
 
 function EditingRow() {
@@ -394,35 +336,6 @@ it.each(['none', 'single'] as const)(
   },
 )
 
-it('lays pointer actions over the row instead of taking width from the title', async () => {
-  await page.viewport(390, 844)
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row
-        id="1"
-        textValue="t"
-        title="Billy in the Lowground"
-        trailing={<KeyPill value="C" compact />}
-        actions={[
-          ...actions,
-          { id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger', onAction: vi.fn() },
-        ]}
-      />
-      <Row id="2" textValue="u" title="Sally Ann" trailing={<KeyPill value="C" compact />} />
-    </RowList>,
-    { density: 'pointer' },
-  )
-  const pills = () => page.getByText('C', { exact: true }).elements()
-  await expect.element(page.getByText('C', { exact: true }).first()).toBeVisible()
-  // The pill keeps the trailing place it has in a row with no actions.
-  await expect
-    .poll(() => {
-      const [withActions, without] = pills().map((pill) => pill.getBoundingClientRect().right)
-      return Math.abs(withActions! - without!)
-    })
-    .toBeLessThan(1)
-})
-
 it("keeps a hovered row's key in view beside its actions", async () => {
   await page.viewport(390, 844)
   renderWithProviders(
@@ -492,25 +405,6 @@ it("leaves the actions' faded pad to the row, so only the buttons take a click",
     return hit !== null && edit.element().contains(hit)
   }
   await expect.poll(onEdit).toBe(true)
-})
-
-it('gives a row with nothing trailing its full width for the title', async () => {
-  await page.viewport(390, 844)
-  renderWithProviders(
-    <RowList label="Tunes">
-      <Row id="1" textValue="t" title="Forked Deer" />
-    </RowList>,
-    { density: 'pointer' },
-  )
-  const title = page.getByText('Forked Deer', { exact: true })
-  await expect.element(title).toBeVisible()
-  // The title's line reaches the row's content edge, inside its padding.
-  await expect
-    .poll(() => {
-      const line = title.element().closest('[data-row-line]')!.getBoundingClientRect()
-      return contentRight(page.getByRole('row').element()) - line.right
-    })
-    .toBeLessThanOrEqual(0.5)
 })
 
 function pointer(target: Element, type: string, pointerType: 'mouse' | 'touch') {

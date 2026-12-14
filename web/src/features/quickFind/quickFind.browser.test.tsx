@@ -16,7 +16,6 @@ import { NEW_TUNE_TITLE, QUICK_FIND, SHORTCUTS_TITLE } from '../keyboard/keymap'
 import { SORT_BY } from '../../ui/sortCopy'
 import { readBackEntries } from '../../ui/backEntries'
 
-import { SHEET } from '../../ui/sheetGeometry'
 import { WIDE } from '../../test/practice'
 import { useAndroidBackForTest } from '../../test/androidBack'
 import { renderWithProviders } from '../../test/render'
@@ -163,7 +162,7 @@ it.each(['pointer', 'touch'] as const)(
   },
 )
 
-it('opens on Ctrl-K at 390 as a full-height sheet, and pushes a chosen tune', async () => {
+it('opens on Ctrl-K at 390 and pushes a chosen tune', async () => {
   onPlatform('Linux x86_64')
   const { db, joy } = await seeded()
   const { router } = await mount('/catalog', { db, frame: PHONE, density: 'touch' })
@@ -172,9 +171,6 @@ it('opens on Ctrl-K at 390 as a full-height sheet, and pushes a chosen tune', as
 
   await controlK()
   await expect.element(field()).toHaveFocus()
-  await expect
-    .poll(() => Math.round(quickFind().element().getBoundingClientRect().top))
-    .toBe(SHEET.topMargin)
 
   await userEvent.keyboard('soldier')
   await section('tunes')

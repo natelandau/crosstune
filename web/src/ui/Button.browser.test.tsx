@@ -6,7 +6,6 @@ import { elementStill, pollStill } from '../test/stillPoll'
 import { Button } from './Button'
 import { DONE, WORKING } from './WorkingMark'
 import { DONE_HOLD_MS, WORKING_DELAY_MS, type TrackWork } from './useWorking'
-import { InRow } from './inRow'
 import { Capsule } from './Capsule'
 import { removeFilterLabel } from './filterCopy'
 import { fire } from '../test/gestures'
@@ -20,15 +19,6 @@ function seconds(duration: string) {
 
 function tokenSeconds(name: string) {
   return seconds(getComputedStyle(document.documentElement).getPropertyValue(name).trim())
-}
-
-function tokenHeight(name: string) {
-  const probe = document.createElement('div')
-  probe.style.height = `var(${name})`
-  document.body.append(probe)
-  const height = probe.getBoundingClientRect().height
-  probe.remove()
-  return height
 }
 
 it("names a token's remove control", async () => {
@@ -79,11 +69,6 @@ it.each([
   await expect
     .poll(() => parseFloat(getComputedStyle(remove.element(), '::after').height))
     .toBeGreaterThanOrEqual(min)
-  const body = page
-    .getByRole('button', { name: 'Reel', exact: true })
-    .element()
-    .getBoundingClientRect()
-  expect(remove.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(body.right)
 })
 
 it.each([
@@ -119,19 +104,6 @@ it.each([
   await expect.element(button).toHaveAttribute('data-pressed', 'true')
   pointer('pointerup')
   await expect.element(button).not.toHaveAttribute('data-pressed')
-})
-
-it('is compact inside a row', async () => {
-  renderWithProviders(
-    <InRow.Provider value>
-      <Button label="Save" variant="primary" />
-    </InRow.Provider>,
-  )
-  const button = page.getByRole('button', { name: 'Save' })
-  await expect.element(button).toBeVisible()
-  await expect
-    .poll(() => button.element().getBoundingClientRect().height)
-    .toBe(tokenHeight('--size-compact'))
 })
 
 it('extends its tap area to 44 on touch', async () => {
@@ -195,9 +167,6 @@ function press(name: string) {
   ;(page.getByRole('button', { name }).element() as HTMLElement).click()
 }
 
-const width = (name: string) =>
-  page.getByRole('button', { name }).element().getBoundingClientRect().width
-
 /** Real CSS transitions run beside a fake clock, so only the button's own script animations. */
 const scripted = (name: string) =>
   page
@@ -222,21 +191,17 @@ it('shows a spinner once work runs past the working delay, then a check, then th
     const button = page.getByRole('button', { name: 'Save' })
     const label = button.getByText('Save')
     await expect.element(label).toBeVisible()
-    const before = width('Save')
     press('Save')
     await vi.advanceTimersByTimeAsync(WORKING_DELAY_MS - 1)
     await pollStill(() => announced('Save')).toBe('')
     await pollStill(() => getComputedStyle(label.element()).opacity).toBe('1')
     await vi.advanceTimersByTimeAsync(1)
     await pollStill(() => announced('Save')).toBe(WORKING)
-    expect(width('Save')).toBe(before)
     await vi.advanceTimersByTimeAsync(1100)
     await pollStill(() => announced('Save')).toBe(DONE)
-    expect(width('Save')).toBe(before)
     await vi.advanceTimersByTimeAsync(DONE_HOLD_MS)
     await pollStill(() => announced('Save')).toBe('')
     await pollStill(() => getComputedStyle(label.element()).opacity).toBe('1')
-    expect(width('Save')).toBe(before)
   } finally {
     vi.useRealTimers()
   }

@@ -4,7 +4,6 @@ import type { CrosstuneDb } from '../db/schema'
 import { SEARCH_TUNES, SELECT_TUNES } from '../features/catalog/catalogCopy'
 import { SEARCH_RECORDINGS } from '../features/recordings/recordingsCopy'
 import { SELECT_ALL } from '../features/selection/selectionCopy'
-import { OFFLINE } from '../sync/labels'
 import { DONE } from '../ui/confirmCopy'
 import { MORE_ACTIONS } from '../ui/menuCopy'
 import { contrastRatio, glyphColor, paintedBackground, compositeOver } from '../test/contrast'
@@ -68,7 +67,7 @@ async function scrollList(top: number) {
   })
 }
 
-it('puts the buttons and the account button in a row over the title on each phone root', async () => {
+it('shows the title and the account button on each phone root, with no pane title', async () => {
   const { router } = await renderApp({
     path: '/catalog',
     db: openTestDb(),
@@ -83,34 +82,10 @@ it('puts the buttons and the account button in a row over the title on each phon
     const main = page.getByRole('main', { name: label, exact: true })
     await expect.element(main.getByRole('heading', { level: 1, name: label })).toBeVisible()
     await expect.poll(() => rootBar()?.querySelector('h1')?.textContent).toBe(label)
-    const controls = [...rootBar()!.querySelectorAll('[data-root-row] a, [data-root-row] button')]
-    expect(controls.at(-1)?.getAttribute('aria-label') ?? controls.at(-1)?.textContent).toBe(
-      ACCOUNT_BUTTON,
-    )
-    const row = rootBar()!.querySelector('[data-root-row]')!.getBoundingClientRect()
-    const heading = rootBar()!.querySelector('h1')!.getBoundingClientRect()
-    expect(heading.top).toBeGreaterThanOrEqual(row.bottom)
+    await expect.element(account()).toBeVisible()
     expect(main.element().querySelector('[data-pane-bar]')).toBeNull()
     expect(main.element().querySelector('[data-column-title]')).toBeNull()
   }
-})
-
-it('collapses the title into the pinned row once the list scrolls', async () => {
-  const db = openTestDb()
-  await seedTunes(db)
-  await renderApp({ path: '/catalog', db, frame: PHONE })
-  await allListed()
-  await expect.poll(rootBar).not.toBeNull()
-  await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'false')
-  await scrollList(600)
-  await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'true')
-  const row = () => rootBar()!.querySelector<HTMLElement>('[data-root-row]')!
-  await expect
-    .poll(() => Math.round(row().getBoundingClientRect().top))
-    .toBe(Math.round(listColumn().getBoundingClientRect().top))
-  await expect.element(account()).toBeVisible()
-  await scrollList(0)
-  await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'false')
 })
 
 it('starts collapsed when the pane opens scrolled', async () => {
@@ -136,26 +111,7 @@ it('starts collapsed when the pane opens scrolled', async () => {
   await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'true')
 })
 
-it('keeps the sync badge beside the small title once collapsed', async () => {
-  const db = openTestDb()
-  await seedTunes(db)
-  await renderApp({ path: '/catalog', db, frame: PHONE, sync: { status: () => 'offline' } })
-  await allListed()
-  const badge = page.getByTestId('sync-status')
-  await expect.element(badge).toHaveTextContent(OFFLINE)
-  await scrollList(600)
-  await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'true')
-  const row = rootBar()!.querySelector<HTMLElement>('[data-root-row]')!
-  await expect.poll(() => row.contains(badge.element())).toBe(true)
-  const title = [...row.querySelectorAll('span')].find(
-    (span) => span.textContent === CATALOG.label,
-  )!
-  const gap = () =>
-    badge.element().getBoundingClientRect().left - title.getBoundingClientRect().right
-  await expect.poll(gap).toBeGreaterThanOrEqual(0)
-})
-
-it('keeps search pinned under the row', async () => {
+it('keeps search in the bar once the list scrolls', async () => {
   const db = openTestDb()
   await seedTunes(db)
   await renderApp({ path: '/catalog', db, frame: PHONE })
@@ -163,12 +119,6 @@ it('keeps search pinned under the row', async () => {
   await scrollList(600)
   await expect.element(rootBarLocator()).toHaveAttribute('data-collapsed', 'true')
   const search = page.getByRole('searchbox', { name: SEARCH_TUNES })
-  const row = rootBar()!.querySelector<HTMLElement>('[data-root-row]')!
-  const field = () => search.element().closest('[data-root-search]')!.getBoundingClientRect()
-  await expect
-    .poll(() => Math.round(field().top))
-    .toBe(Math.round(row.getBoundingClientRect().bottom))
-  expect(field().bottom).toBeLessThanOrEqual(window.innerHeight)
   await expect.element(search).toBeVisible()
   expect(rootBar()!.contains(search.element())).toBe(true)
 })

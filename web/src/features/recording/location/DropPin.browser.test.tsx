@@ -17,7 +17,6 @@ import { renderWithProviders } from '../../../test/render'
 import { placeRow, recordingRow } from '../../../test/rows'
 import { elementStill, fillStill, pollStill } from '../../../test/stillPoll'
 import { BACK, DONE } from '../../../ui/confirmCopy'
-import { SHEET } from '../../../ui/sheetGeometry'
 import { SETTLE_MS } from '../../../ui/useSettled'
 import { recordingAnalytics } from '../../../usage/testing'
 import {
@@ -235,19 +234,12 @@ it.each([
   },
 )
 
-it('on touch, shows the whole pin drop and stays at full height on Back', async () => {
+it('on touch, keeps Use this spot on screen after a pin drop', async () => {
   await setup({ density: 'touch' })
-  const top = () => editor().element().getBoundingClientRect().top
-  // The location editor opens at full height, well above where a part-height sheet rests.
-  const atFull = () => top() < window.innerHeight * (1 - SHEET.partRatio) - 1
-  await expect.poll(atFull).toBe(true)
   await dropPin()
-  // Settled within the window, the map, the address under the pin, and Use this spot all show.
   await expect
     .poll(() => spotButton().element().getBoundingClientRect().bottom)
     .toBeLessThanOrEqual(window.innerHeight)
-  await editor().getByRole('button', { name: BACK, exact: true }).click()
-  await expect.poll(atFull).toBe(true)
 })
 
 it('shows the address under the pin once the map settles', async () => {

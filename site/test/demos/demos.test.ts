@@ -2,51 +2,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { kp, PITCH, wave } from '../../src/demos/atoms'
-import { MOBILE_BELOW, scaleFor } from '../../src/demos/camera'
 import { DEMOS } from '../../src/demos/index'
 
 const read = (file: string) => readFileSync(resolve(import.meta.dirname, '../../src', file), 'utf8')
 
-describe('scaleFor', () => {
-  it('keeps a feature panel between 0.6 and 0.74', () => {
-    expect(scaleFor('feat', 300, false)).toBe(0.6)
-    expect(scaleFor('feat', 728, false)).toBeCloseTo(0.7)
-    expect(scaleFor('feat', 2000, false)).toBe(0.74)
-  })
-
-  it('zooms the practice crop past the feature scale', () => {
-    expect(scaleFor('zoom', 728, false)).toBeCloseTo(0.7 * 1.3)
-    expect(scaleFor('zoom', 378, true)).toBeCloseTo(0.7 * 1.24)
-  })
-
-  it('fits the platforms shot to the panel without a floor', () => {
-    expect(scaleFor('plat', 1190, false)).toBeCloseTo(0.5)
-    expect(scaleFor('plat', 450, true)).toBeCloseTo(0.5)
-  })
-
-  it('switches to mobile below 640 pixels', () => {
-    expect(MOBILE_BELOW).toBe(640)
-  })
-})
-
-describe('the CSS scale', () => {
+describe('the demo styles', () => {
   const css = read('styles/demos.css')
-
-  it('uses the same divisors and bounds as camera.ts', () => {
-    for (const rule of [
-      'clamp(0.6px, 100cqw / 1040, 0.74px)',
-      'clamp(0.6px, 100cqw / 540, 0.74px)',
-      'clamp(0.6px, 100cqw / 650, 0.86px)',
-      'clamp(0.6px, 100cqw / 470, 0.86px)',
-      'clamp(0.5px, 100cqw / 1520, 0.8px)',
-      'clamp(0.55px, 100cqw / 560, 0.74px)',
-      'calc(100cqw / 2380)',
-      'calc(100cqw / 900)',
-      '@container (width < 640px)',
-    ]) {
-      expect(css).toContain(rule)
-    }
-  })
 
   it('makes every device its own stacking context', () => {
     expect(css).toMatch(/\.stage > \[data-y\] \{[^}]*isolation: isolate/)

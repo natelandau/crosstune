@@ -141,15 +141,6 @@ struct ControlMetricsTests {
         #expect(hover.contains(".hoverEffect(.highlight"))
     }
 
-    /// The stepper's value keeps the widest value's width, so a crowded row never truncates it.
-    @Test func stepperValueHoldsItsWidestWidth() throws {
-        let url = SourceScan.url(of: "Phone/Controls/ValueStepper.swift")
-        let source = SourceScan.iOSCompiled(SourceScan.withoutComments(try SourceScan.text(at: url)))
-        let start = try #require(source.range(of: "private var valueText: some View {"))
-        let end = try #require(source.range(of: "private func arrow(", range: start.upperBound..<source.endIndex))
-        #expect(source[start.lowerBound..<end.lowerBound].contains(".fixedSize(horizontal: true, vertical: false)"))
-    }
-
     @Test func noConfirmItemSetsItsOwnWeight() throws {
         let files = SourceScan.files().filter { $0.path.contains("/CrosstuneUI/") }
         #expect(files.isEmpty == false)

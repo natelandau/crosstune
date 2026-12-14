@@ -11,46 +11,6 @@
 
     @MainActor
     struct MacSurfacePolishTests {
-        /// The title a form types sits under the sheet's title, so it never outranks it.
-        @Test func formTitleSitsUnderTheSheetTitle() {
-            #expect(MacStyle.formTitleSize < MacStyle.sheetTitleSize)
-        }
-
-        /// A form's rows share one label column as wide as their widest label, within bounds, so
-        /// fields and pop-ups start on one edge.
-        @Test func formLabelColumnFitsItsWidestLabel() {
-            let (low, high) = (MacForm.labelMinWidth, MacForm.labelMaxWidth)
-            let between = ((low + high) / 2).rounded(.down) + 0.2
-            #expect(MacForm.labelColumn([low / 2, low - 1]) == low)
-            #expect(MacForm.labelColumn([low / 2, between]) == between.rounded(.up))
-            #expect(MacForm.labelColumn([high * 2]) == high)
-            #expect(MacForm.labelColumn([]) == low)
-        }
-
-        /// A list's head is one height whether its play controls or the selection bar sit under
-        /// its title, so entering selection never moves the rows, and it holds the controls'
-        /// room until it reads what can play.
-        @Test func listHeadKeepsItsHeightWhateverItHolds() {
-            let offer = ListPlayAvailability(
-                report: PlaylistReport(playable: ["a"], total: 2), canStart: true,
-                onPlay: {}, onShuffle: {})
-            let bar = AnyView(
-                MacSelectionBar(
-                    count: 1, allSelected: false, canSelectAll: true, onSelectAll: {}, actions: [], canAddToList: true,
-                    isPending: false, onAction: { _ in }, onDone: {}))
-            func height(play: ListPlayAvailability?, selecting: Bool, waits: Bool = false) -> CGFloat {
-                let head = MacListTitle(
-                    name: "Tuesday session", play: play, isSelecting: selecting, waitsForPlay: waits
-                )
-                .environment(\.selectionBar, bar)
-                .frame(width: 420)
-                return NSHostingView(rootView: head).fittingSize.height
-            }
-            #expect(height(play: offer, selecting: true) == height(play: offer, selecting: false))
-            #expect(height(play: nil, selecting: true) == height(play: nil, selecting: false))
-            #expect(height(play: nil, selecting: false, waits: true) == height(play: offer, selecting: false))
-        }
-
         /// Whether `view`, drawn `width` wide with nothing over it, paints anything in its last
         /// `trailing` points.
         private func drawsInTrailingEdge(_ view: some View, width: CGFloat, trailing: CGFloat) throws -> Bool {
@@ -80,26 +40,6 @@
             }
             guard let top = inked.first, let bottom = inked.last else { return nil }
             return (top, bottom, rows)
-        }
-
-        /// A row with no glyph keeps its slot, so its text ends on the same edge as its neighbors'.
-        @Test func mediaRowWithNoGlyphKeepsItsSlot() {
-            func idealWidth(_ glyph: MediaGlyph) -> CGFloat {
-                hostedSize(MediaRow(glyph: glyph, title: "Recording 1", secondLine: .text("1:02"))).width
-            }
-            #expect(idealWidth(.none) == idealWidth(.play))
-        }
-
-        /// A media row holds two lines or more, so its glyph is the larger one and centers on
-        /// the whole row, as on the web.
-        @Test func mediaRowGlyphCentersOnTheRow() throws {
-            let row = MediaRow(
-                glyph: .play, title: "Recording 1", secondLine: .text("1:02"), actionLabel: "Play", action: {})
-            let ink = try #require(try trailingInk(row, width: 320, trailing: RowSlotMetrics.baseWidth))
-            let drawn = ink.bottom - ink.top + 1
-            #expect(drawn >= Int(PageStyle.mediaRowGlyphSize) - 2)
-            let middle = Double(ink.top + ink.bottom + 1) / 2
-            #expect(abs(middle - Double(ink.height) / 2) <= 1)
         }
 
         /// A list row's play shows at rest, as on iPhone, iPad, and the web.

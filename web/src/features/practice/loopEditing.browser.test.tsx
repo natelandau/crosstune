@@ -8,7 +8,6 @@ import { DONE } from '../../ui/confirmCopy'
 import { LOOPS_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 import { RENAME } from '../lists/listsCopy'
 import { REPEAT_LOOP, REPEATING } from '../player/transportCopy'
-import { stampAxes } from '../../test/render'
 import { openTestDb } from '../../test/db'
 import { fire } from '../../test/gestures'
 import { LONG_PRESS_MS } from '../../ui/useLongPress'
@@ -584,22 +583,6 @@ describe('the editing row', () => {
     await expect.element(page.getByRole('group', { name: LOOP_NAME_SUGGESTIONS })).toBeVisible()
     await expect.element(rowButton('A part')).toBeVisible()
     await expect.element(rowButton('B part')).toBeVisible()
-  })
-
-  it('keeps its height when a rename opens the suggestions', async () => {
-    stampAxes({ density: 'pointer' })
-    const resting = setup({ loops: [row('a', 1000, 5000)], partStructure: 'AB' })
-    const renaming = setup({ loops: [row('a', 1000, 5000)], renamingId: 'a', partStructure: 'AB' })
-    renderInPractice(
-      <>
-        <div data-testid="resting">{resting.ui('rec')}</div>
-        <div data-testid="renaming">{renaming.ui('rec')}</div>
-      </>,
-      { db },
-    )
-    await expect.element(rowButton('A part')).toBeVisible()
-    const height = (id: string) => page.getByTestId(id).element().getBoundingClientRect().height
-    await expect.poll(() => height('renaming')).toBe(height('resting'))
   })
 
   it('offers no suggestions when no rename is open', async () => {

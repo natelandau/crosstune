@@ -6,11 +6,10 @@ import { geometry, markShapes, parseBrand } from '../test/brand'
 import { Mark } from './Mark'
 
 describe('Mark', () => {
-  it('is decorative and sized by its class', () => {
-    const { container } = render(<Mark className="h-4" />)
+  it('is hidden from assistive technology', () => {
+    const { container } = render(<Mark />)
     const svg = container.querySelector('svg')
     expect(svg).toHaveAttribute('aria-hidden', 'true')
-    expect(svg).toHaveClass('h-4')
   })
 
   it('draws exactly what brand/mark-dark.svg draws', () => {

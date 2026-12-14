@@ -517,19 +517,6 @@ it('says when a tune in the list has nothing to play, and leaves its slot empty'
   expect(slotAfterKey(row.element())?.textContent).toBe('')
 })
 
-it('lines up the key of a tune with nothing to play with the key of one that plays', async () => {
-  await mount('/lists/l1', WIDE, { player: fakePlayer(), before: heldRecording })
-  const playable = tuneRows().getByRole('row', { name: /Soldier's Joy/ })
-  const unplayable = tuneRows().getByRole('row', { name: /Cluck Old Hen/ })
-  await expect
-    .element(playable.getByRole('button', { name: playName("Soldier's Joy") }))
-    .toBeVisible()
-  await expect.element(unplayable.getByText(NOT_PLAYABLE)).toBeVisible()
-  const keyRight = (row: Element) =>
-    row.querySelector('[data-pitch]')?.getBoundingClientRect().right ?? Number.NaN
-  await expect.poll(() => keyRight(unplayable.element()) - keyRight(playable.element())).toBe(0)
-})
-
 /** The element that follows a row's key pill: the row's play slot. */
 function slotAfterKey(row: Element): Element | null | undefined {
   return row.querySelector('[data-pitch]')?.parentElement?.parentElement?.nextElementSibling

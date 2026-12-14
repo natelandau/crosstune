@@ -212,19 +212,6 @@ it('changes the value with arrow keys', async () => {
   await pollStill(() => reading().textContent).toBe('0')
 })
 
-it('keeps its width as the value changes', async () => {
-  renderWithProviders(<Harness />)
-  await elementStill(group()).toBeVisible()
-  const width = () => group().element().getBoundingClientRect().width
-  ;(up().element() as HTMLElement).focus()
-  const start = width()
-  for (const key of Array(12).fill('{ArrowUp}')) {
-    await userEvent.keyboard(key)
-  }
-  await pollStill(() => reading().textContent).toBe('+12')
-  expect(width()).toBe(start)
-})
-
 it.each([
   [72, 'Up', 75],
   [72, 'Down', 70],

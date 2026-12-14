@@ -70,19 +70,6 @@ it.each(['pointer', 'touch'] as const)(
   },
 )
 
-it.each(['pointer', 'touch'] as const)(
-  'centers the thumb on the track at %s density',
-  async (density) => {
-    renderWithProviders(<Harness />, { density })
-    await elementStill(thumb()).toBeInTheDocument()
-    const track = document.querySelector('[data-slider-track]')!.getBoundingClientRect()
-    const box = thumbBox().getBoundingClientRect()
-    await pollStill(() => Math.round(box.top + box.height / 2)).toBe(
-      Math.round(track.top + track.height / 2),
-    )
-  },
-)
-
 it('snaps to the detent when dragged near it and pulses once', async () => {
   const animate = vi.spyOn(HTMLElement.prototype, 'animate')
   const onChange = vi.fn()

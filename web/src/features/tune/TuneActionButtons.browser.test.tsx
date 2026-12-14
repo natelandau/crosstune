@@ -268,17 +268,6 @@ it('passes over a pinned recording still processing to a link', async () => {
   expect(shown()).toEqual([OPEN])
 })
 
-it('the phone shows Play and Practice in equal columns on one line each', async () => {
-  await setup({ withRecording: true, width: 390, density: 'touch' })
-  await expect.element(button(PRACTICE)).toBeVisible()
-  expect(shown()).toEqual([PLAY, PRACTICE])
-  const buttons = [...document.querySelectorAll<HTMLElement>('[data-actions] button')]
-  await expect
-    .poll(() => new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().width))).size)
-    .toBe(1)
-  for (const b of buttons) expect(getComputedStyle(b).whiteSpace).toBe('nowrap')
-})
-
 it('the phone shows only the main button for a link', async () => {
   await setup({ withLink: true, width: 390, density: 'touch' })
   await expect.element(button(OPEN)).toBeVisible()

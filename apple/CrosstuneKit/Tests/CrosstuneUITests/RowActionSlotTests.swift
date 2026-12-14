@@ -1,7 +1,5 @@
 #if os(macOS)
     import AppKit
-    import CrosstuneStore
-    import CrosstuneTestSupport
     import Foundation
     import SwiftUI
     import Testing
@@ -29,20 +27,6 @@
             #expect(RowProgressRing.angle(at: start, reduceMotion: false) == 0)
             #expect(abs(RowProgressRing.angle(at: quarter, reduceMotion: false) - 90) < 0.001)
             #expect(RowProgressRing.angle(at: quarter, reduceMotion: true) == 0)
-        }
-
-        @Test func actionSlotAddsNoHeightToARow() {
-            let tune = Tune(createdAt: noon, title: "Soldier's Joy", key: "D")
-            let userTune = UserTune(createdAt: noon, tuneID: tune.id, status: "learning")
-            let row = TuneRow(tune: tune, userTune: userTune, instruments: [], stacked: true)
-            let button = ListRowPlayButton(
-                entry: bareListEntry(tune: tune, userTune: userTune), action: .play(sampleRecordingItem()),
-                listID: "l1")
-            let withSlot = HStack {
-                row
-                button
-            }
-            #expect(hostedSize(withSlot, width: 375).height == hostedSize(row, width: 375).height)
         }
     }
 

@@ -18,8 +18,7 @@ describe('startAnalytics', () => {
   })
 
   it('starts PostHog through the relay, cookieless, with clicks and page speed', async () => {
-    const { startAnalytics, ANALYTICS_HOST } = await import('../src/scripts/analytics')
-    expect(ANALYTICS_HOST).toBe('https://relay.crosstune.app')
+    const { startAnalytics } = await import('../src/scripts/analytics')
     await startAnalytics('phc_x')
     expect(posthog.init).toHaveBeenCalledTimes(1)
     expect(posthog.init).toHaveBeenCalledWith(

@@ -37,16 +37,6 @@ async function mounted() {
 const surface = () =>
   page.getByRole('dialog', { name: LABEL }).element().closest<HTMLElement>('.popover-surface')!
 
-it('scales in from the point it hangs from on the trigger', async () => {
-  const toggle = await mounted()
-  await toggle(true)
-  const popover = surface()
-  expect(popover.hasAttribute('data-entering')).toBe(true)
-  const anchor = popover.style.getPropertyValue('--trigger-anchor-point')
-  expect(anchor).not.toBe('')
-  expect(getComputedStyle(popover).transformOrigin).toBe(anchor)
-})
-
 it('scales back out on close, taking no presses while it goes', async () => {
   const toggle = await mounted()
   await toggle(true)

@@ -160,6 +160,26 @@ base with main on each platform that the branch changed, or on
 
 ## Test
 
+### What a test checks
+
+Every platform: web, site, and Apple.
+
+- A test checks behavior: what a person sees and can do, what is stored
+  or sent, and the accessibility minimums (touch target, focus,
+  contrast, reduced motion, text size, no sideways scrolling, text that
+  wraps instead of being cut). An accessibility test checks a minimum
+  that any design must meet, never an exact value.
+- Never a test of how the UI looks: a font, color, size, spacing,
+  radius, duration, alignment, position, which layout a view uses, a
+  class name, or a label. A layout or style change fails no test.
+  Screenshots and review check how things look.
+- Never a test that restates code: a constant's value, a copy string,
+  or source text that repeats the implementation. A source scan that
+  enforces a design-token or shared-control rule is the one exception.
+- Never read a drawn view's pixels or text with text recognition. The
+  CI runner cannot run it, and the large text checks find cut-off text.
+- A test's name says the behavior it checks, not a value.
+
 ### Gate cache
 
 A lint or test recipe that runs long enough for a skip to save time runs
@@ -275,11 +295,6 @@ fails there at random.
   change under `.github/`, and weekly for advisories.
 - A check that can fail for a reason the PR did not cause, such as a slow
   runner, a shared service, or a new advisory, is not required.
-- A failed shared-case suite (the `apple_suites` in
-  `fixtures/manifest.json`) fails the `Apple` job. Any other failed or
-  timed-out Apple test run leaves the job green, on a PR and in a
-  release. The job warns, and its summary lists the failed tests. Apple
-  lint and the build still fail it.
 - A GitHub token goes only on the step that needs it. Never on
   `just lint-repo`, which runs every hook.
 - Every third-party action: `owner/action@<commit hash>  # vX.Y.Z`. The
