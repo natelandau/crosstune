@@ -115,6 +115,10 @@ the code cannot say.
 - Always run the lint or test recipe, never skip it on your own judgment.
   The recipe itself skips a gate that passed on the same files. A skipped
   gate passed: never run its tool another way to confirm it.
+- A test recipe with arguments runs only those tests, such as
+  `just api::test tests/test_jobs.py` or
+  `just apple::test -only-testing:CrosstuneStoreTests`. The pre-push
+  hook runs every full suite the branch's changes reach.
 - Before you add or change a gate: run `just gate --skill`, then read
   `docs/operations.md`, Gate cache.
 - Web code, while you iterate: from `web/`, `pnpm exec eslint <files>`
