@@ -26,7 +26,7 @@ ear. `docs/product.md` says what it is and why. `docs/README.md` indexes every p
 ```bash
 just dev-setup   # once
 just dev         # Postgres, migrations, the API on 8000, the web client on 5173, the site on 4321
-just test        # every unit and integration suite
+just test        # the unit and integration suites, without the slow API tests
 just --list      # everything else
 ```
 

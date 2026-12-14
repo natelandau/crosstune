@@ -59,16 +59,26 @@ typos:
 [group('lint')]
 lint: ruff format ty typos contract-check
 
-# Run the tests; any args drop coverage
+# What every test gate reads beyond the module's own files
+test_paths := "--path .python-version --path compose.yml --path scripts/media-tools.sh --path fixtures/"
+
+# Run every test but the slow ones
 [group('test')]
-[arg("args", help="Arguments for pytest; any narrows the run and drops coverage")]
+[arg("args", help="Arguments for pytest; any runs only what they name, slow tests included")]
 test *args:
-    {{ media_path }} {{ gate }} api-test {{ paths }} --path .python-version --path compose.yml --path scripts/media-tools.sh --path fixtures/ --argc "$#" --tool 'ffmpeg -version' --junit .cache/junit/api-test just _test "$@"
+    {{ media_path }} {{ gate }} api-test {{ paths }} {{ test_paths }} --argc "$#" --tool 'ffmpeg -version' --junit .cache/junit/api-test just _test "$@"
+
+# The pre-push hook and CI run this one.
+
+# Run every test, with coverage
+[group('test')]
+test-all:
+    {{ media_path }} {{ gate }} api-test-all {{ paths }} {{ test_paths }} --tool 'ffmpeg -version' --junit .cache/junit/api-test-all just _test tests/ --cov --cov-config=pyproject.toml --cov-report=xml --cov-report=term --junitxml=.cache/junit/api-test-all/pytest.xml
 
 _test *args:
     docker info > /dev/null 2>&1 || { echo "Docker is not running" >&2; exit 1; }
     {{ compose }} up -d --wait postgres-test
-    if [ "$#" -eq 0 ]; then set -- tests/ --cov --cov-config=pyproject.toml --cov-report=xml --cov-report=term --junitxml=.cache/junit/api-test/pytest.xml; fi; uv run pytest -c pyproject.toml --color=yes "$@"
+    if [ "$#" -eq 0 ]; then set -- tests/ -m 'not slow' --junitxml=.cache/junit/api-test/pytest.xml; fi; uv run pytest -c pyproject.toml --color=yes "$@"
 
 # Run the API with reload
 [group('run')]

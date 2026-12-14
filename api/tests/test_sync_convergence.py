@@ -215,6 +215,7 @@ async def _new_account(premium_headers, skews: tuple[timedelta, ...]) -> _Accoun
     )
 
 
+@pytest.mark.slow
 @given(
     skews=device_skews(len(DEVICE_NAMES)),
     steps=scenarios(device_count=len(DEVICE_NAMES), max_steps=40),
@@ -844,6 +845,7 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
     return sorted(key for key in first.keys() | second.keys() if first.get(key) != second.get(key))
 
 
+@pytest.mark.slow
 @given(merge=offline_merges(device_count=len(DEVICE_NAMES), max_steps=30))
 @example(merge=DELETE_THEN_NEWER_EDIT)
 @example(merge=RECORDING_UNDER_TUNE_DELETED_ELSEWHERE)

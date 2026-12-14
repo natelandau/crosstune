@@ -36,6 +36,7 @@ async def test_build_peaks_is_near_silent_for_a_silent_file(media_fixtures) -> N
     assert all(v < 3 for v in values)
 
 
+@pytest.mark.slow
 async def test_build_peaks_hour_long(long_m4a) -> None:
     values = decode_peaks(await build_peaks(long_m4a))
     assert 179_999 <= len(values) <= 180_001 + AAC_PADDING_WINDOWS
