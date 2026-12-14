@@ -45,6 +45,10 @@ struct TunePage: View {
                 onLinkCopied: { notice = UndoBannerItem(message: TunePageRowText.linkCopied) }
             )
         }
+        #if os(iOS)
+            // On the scroll view, so a scroll of the page closes an open row.
+            .swipeGroup(.stack)
+        #endif
         // The marketing captures find the page's controls inside it.
         .accessibilityIdentifier("tune-page")
         .pageBackground()

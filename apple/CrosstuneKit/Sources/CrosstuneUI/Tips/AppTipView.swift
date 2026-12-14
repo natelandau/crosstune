@@ -46,7 +46,11 @@ extension EnvironmentValues {
         var body: some View {
             AppTipView(tip: tip)
                 .drawnInListOnceRoomIsMade(isShown: presence.isShown)
-                .listRowInsets(EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                .listRowInsets(
+                    EdgeInsets(
+                        top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                        trailing: Spacing.rowSideInset)
+                )
                 .plainListRow()
         }
     }

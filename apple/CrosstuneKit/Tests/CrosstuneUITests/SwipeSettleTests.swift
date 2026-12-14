@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 import Testing
 
 @testable import CrosstuneDesign
@@ -18,15 +18,15 @@ struct SwipeSettleTests {
     /// A row with three trailing blocks and one leading block.
     @Test(
         arguments: [
-            (CGFloat(-121), CGFloat(0), SwipeEdge?.some(.trailing)),
+            (CGFloat(-121), CGFloat(0), HorizontalEdge?.some(.trailing)),
             (-119, 0, nil),
             (-30, -600, .trailing),
             (-200, 600, nil),
             (41, 0, .leading),
             (39, 0, nil),
             (10, 600, .leading),
-        ] as [(CGFloat, CGFloat, SwipeEdge?)])
-    func releaseSettlesByDistanceOrFlick(offset: CGFloat, velocity: CGFloat, resting: SwipeEdge?) {
+        ] as [(CGFloat, CGFloat, HorizontalEdge?)])
+    func releaseSettlesByDistanceOrFlick(offset: CGFloat, velocity: CGFloat, resting: HorizontalEdge?) {
         #expect(
             SwipeSettle.resting(offset: offset, velocity: velocity, leadingWidth: 80, trailingWidth: 240) == resting)
     }

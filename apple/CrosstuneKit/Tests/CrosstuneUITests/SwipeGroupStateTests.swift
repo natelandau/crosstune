@@ -21,16 +21,4 @@ struct SwipeGroupStateTests {
         group.rowLeft("a")
         #expect(group.edge(of: "a") == nil)
     }
-
-    /// Any row's tap, the open row's own included, only closes the open row.
-    @Test func tapWhileARowIsOpenOnlyCloses() {
-        let group = SwipeGroupState()
-        group.opened("a", edge: .trailing)
-        #expect(group.tapOnRow())
-        #expect(group.edge(of: "a") == nil)
-    }
-
-    @Test func tapWithNothingOpenPassesThrough() {
-        #expect(SwipeGroupState().tapOnRow() == false)
-    }
 }

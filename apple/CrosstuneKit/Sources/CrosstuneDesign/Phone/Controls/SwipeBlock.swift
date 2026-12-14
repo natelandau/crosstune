@@ -30,14 +30,19 @@ package struct SwipeBlock: View {
     package let action: SwipeAction
     @ScaledMetric(relativeTo: .body) private var glyphHeight: CGFloat = 24
 
-    package init(action: SwipeAction) {
+    private let perform: @MainActor () -> Void
+
+    /// A block for `action`. `perform` runs on a tap in place of the action's own, for a row
+    /// that closes before it acts.
+    package init(action: SwipeAction, perform: (@MainActor () -> Void)? = nil) {
         self.action = action
+        self.perform = perform ?? action.perform
     }
 
     private var isOneWord: Bool { !action.title.contains(" ") }
 
     package var body: some View {
-        Button(action: action.perform) {
+        Button(action: perform) {
             VStack(spacing: 4) {
                 // One glyph height for every block, so the words of a row's blocks line up.
                 Image(systemName: action.systemImage)
@@ -60,11 +65,9 @@ package struct SwipeBlock: View {
             .contentShape(.rect)
         }
         .buttonStyle(.labelOnly)
-        // A rectangle, not a color: a color background takes the rounded shape of a card around
-        // the row, which would round each block and part it from its neighbors.
-        .background {
-            Rectangle().fill(Palette.color(action.fill))
-        }
+        // In a rectangle, not a bare color: a color background takes the rounded shape of a card
+        // around the row, which would round each block and part it from its neighbors.
+        .background(Palette.color(action.fill), in: .rect)
         .dimmedWhenDisabled(action.disabledReason != nil)
     }
 }

@@ -1,10 +1,4 @@
-import CoreGraphics
-
-/// The side of a row whose actions a swipe reveals: `leading` on a swipe right, `trailing` on a
-/// swipe left.
-package enum SwipeEdge: Hashable, Sendable {
-    case leading, trailing
-}
+import SwiftUI
 
 /// The arithmetic of a swipe row: when a drag counts as a swipe, how far the row's content
 /// moves, and where it rests once the finger lifts. Matches the web's swipe row, so a row
@@ -27,8 +21,8 @@ package enum SwipeSettle {
     /// actions stay shown, or nil when the row closes. A positive offset shows the leading edge.
     package static func resting(
         offset: CGFloat, velocity: CGFloat, leadingWidth: CGFloat, trailingWidth: CGFloat
-    ) -> SwipeEdge? {
-        let edge: SwipeEdge = offset >= 0 ? .leading : .trailing
+    ) -> HorizontalEdge? {
+        let edge: HorizontalEdge = offset >= 0 ? .leading : .trailing
         let width = edge == .leading ? leadingWidth : trailingWidth
         guard width > 0 else { return nil }
         // Velocity toward the open side is positive.

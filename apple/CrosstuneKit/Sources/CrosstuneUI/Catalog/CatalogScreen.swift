@@ -423,7 +423,9 @@ private struct CatalogContent: View {
                         .listRowInsets(MacStyle.columnBarInsets)
                     #else
                         .listRowInsets(
-                            EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                            EdgeInsets(
+                                top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                trailing: Spacing.rowSideInset))
                     #endif
                     .plainListRow()
             }
@@ -445,7 +447,9 @@ private struct CatalogContent: View {
                     .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
                 #else
                     .listRowInsets(
-                        EdgeInsets(top: spacing.stackGap, leading: 16, bottom: spacing.stackGap, trailing: 16))
+                        EdgeInsets(
+                            top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                            trailing: Spacing.rowSideInset))
                 #endif
                 .plainListRow()
                 .selectionDisabled()

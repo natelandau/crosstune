@@ -643,7 +643,6 @@ struct TuneMediaRows: View {
                             rowWithActions(row, isFirst: row.id == rows.first?.id)
                         }
                     }
-                    .swipeGroup(.stack)
                     .environment(\.mediaRowGlyphSize, Self.playGlyphSize)
                 }
             #endif

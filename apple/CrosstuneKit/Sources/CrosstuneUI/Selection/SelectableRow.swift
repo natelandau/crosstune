@@ -11,29 +11,29 @@ struct SelectButton: View {
 
 extension View {
     /// A row's swipe actions and context menu, or neither while the row is selecting. `swipe`
-    /// holds the trailing actions, shown on a swipe left, and `leading` those shown on a swipe
-    /// right; the first of each sits at the outer edge. A long swipe only reveals the actions,
-    /// and no swipe acts on its own. `id` names the row among the list's swipe rows.
+    /// holds the actions a swipe left shows, the first at the outer edge. A long swipe only
+    /// reveals the actions, and no swipe acts on its own. `id` names the row among the list's
+    /// swipe rows.
     func selectableRowActions(
-        id: some Hashable, isSelecting: Bool, leading: [RowSwipeAction] = [],
+        id: some Hashable, isSelecting: Bool,
         @SwipeActionsBuilder swipe: () -> [RowSwipeAction], @ViewBuilder menu: () -> some View
     ) -> some View {
         let menuItems = menu()
-        return rowSwipes(id: id, isSelecting: isSelecting, leading: leading, trailing: swipe())
+        return rowSwipes(id: id, isSelecting: isSelecting, actions: swipe())
             .contextMenu {
                 if !isSelecting { menuItems }
             }
     }
 
-    /// ``selectableRowActions(id:isSelecting:leading:swipe:menu:)`` with a preview over the
+    /// ``selectableRowActions(id:isSelecting:swipe:menu:)`` with a preview over the
     /// context menu.
     func selectableRowActions(
-        id: some Hashable, isSelecting: Bool, leading: [RowSwipeAction] = [],
+        id: some Hashable, isSelecting: Bool,
         @SwipeActionsBuilder swipe: () -> [RowSwipeAction], @ViewBuilder menu: () -> some View,
         @ViewBuilder preview: () -> some View
     ) -> some View {
         let menuItems = menu()
-        return rowSwipes(id: id, isSelecting: isSelecting, leading: leading, trailing: swipe())
+        return rowSwipes(id: id, isSelecting: isSelecting, actions: swipe())
             .contextMenu {
                 if !isSelecting { menuItems }
             } preview: {
@@ -43,19 +43,14 @@ extension View {
 
     @ViewBuilder
     private func rowSwipes(
-        id: some Hashable, isSelecting: Bool, leading: [RowSwipeAction], trailing: [RowSwipeAction]
+        id: some Hashable, isSelecting: Bool, actions: [RowSwipeAction]
     ) -> some View {
         #if os(iOS)
-            swipeRow(
-                id: id, leading: isSelecting ? [] : leading.map(\.swipeAction),
-                trailing: isSelecting ? [] : trailing.map(\.swipeAction))
+            swipeRow(id: id, trailing: isSelecting ? [] : actions.map(\.swipeAction))
         #else
-            // The condition sits inside each builder, so the row keeps one shape either way.
-            swipeActions(edge: .leading, allowsFullSwipe: false) {
-                if !isSelecting { SystemSwipeButtons(swipes: leading) }
-            }
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                if !isSelecting { SystemSwipeButtons(swipes: trailing) }
+            // The condition sits inside the builder, so the row keeps one shape either way.
+            swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if !isSelecting { SystemSwipeButtons(swipes: actions) }
             }
         #endif
     }

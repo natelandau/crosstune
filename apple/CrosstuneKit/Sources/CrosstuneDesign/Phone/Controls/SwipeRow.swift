@@ -30,8 +30,8 @@
         }
 
         /// Keeps at most one of the swipe rows inside open. A scroll or a tap outside the rows
-        /// closes the open row; a tap on any row only closes it. Put it on the list or stack that
-        /// holds the rows, with where the rows sit.
+        /// closes the open row; a tap on any row only closes it. Put it on the list, or on the
+        /// scroll view around the stack, that holds the rows, with where the rows sit.
         package func swipeGroup(_ placement: SwipeRowPlacement = .listItem) -> some View {
             modifier(SwipeGroupModifier(placement: placement))
         }
@@ -40,6 +40,7 @@
     private struct SwipeGroupModifier: ViewModifier {
         let placement: SwipeRowPlacement
         @State private var group = SwipeGroupState()
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         func body(content: Content) -> some View {
             content
@@ -49,14 +50,12 @@
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting || phase == .decelerating { group.close() }
                 }
-                // A group in a stack does not see the page that scrolls it, so it closes when it
-                // moves on screen.
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.frame(in: .global).minY
-                } action: { _ in
-                    if group.hasOpenRow { group.close() }
+                .background {
+                    OutsideTapCatcher(
+                        group: group, settle: Motion.stateChange(phone: Motion.spring, reduceMotion: reduceMotion)
+                    )
+                    .frame(width: 0, height: 0)
                 }
-                .background { OutsideTapCatcher(group: group).frame(width: 0, height: 0) }
         }
     }
 
@@ -101,7 +100,7 @@
             }
         }
 
-        private var settle: Animation? { reduceMotion ? nil : Motion.spring }
+        private var settle: Animation? { Motion.stateChange(phone: Motion.spring, reduceMotion: reduceMotion) }
 
         func body(content: Content) -> some View {
             // The row draws over the list's insets, so the blocks reach the row's edges, and lays
@@ -116,7 +115,7 @@
                     if group.hasOpenRow {
                         Color.clear
                             .contentShape(.rect)
-                            .onTapGesture { withAnimation(settle) { _ = group.tapOnRow() } }
+                            .onTapGesture { withAnimation(settle) { group.close() } }
                             .accessibilityHidden(true)
                     }
                 }
@@ -154,11 +153,7 @@
             HStack(spacing: 0) {
                 // The first action sits at the outer edge.
                 ForEach(alignment == .trailing ? actions.reversed() : actions) { action in
-                    SwipeBlock(
-                        action: SwipeAction(
-                            id: action.id, title: action.title, systemImage: action.systemImage, fill: action.fill,
-                            disabledReason: action.disabledReason
-                        ) { run(action) })
+                    SwipeBlock(action: action) { run(action) }
                 }
             }
             .frame(width: shown, alignment: alignment)
@@ -227,15 +222,18 @@
     /// such as on a toolbar or tab bar button, and lets the tap go on to act.
     private struct OutsideTapCatcher: UIViewRepresentable {
         let group: SwipeGroupState
+        let settle: Animation?
 
-        func makeUIView(context: Context) -> CatcherView { CatcherView(group: group) }
+        func makeUIView(context: Context) -> CatcherView { CatcherView(group: group, settle: settle) }
 
         func updateUIView(_ view: CatcherView, context: Context) {
             view.group = group
+            view.settle = settle
         }
 
         final class CatcherView: UIView, UIGestureRecognizerDelegate {
             var group: SwipeGroupState
+            var settle: Animation?
             private lazy var tap: UITapGestureRecognizer = {
                 let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
                 tap.cancelsTouchesInView = false
@@ -243,8 +241,9 @@
                 return tap
             }()
 
-            init(group: SwipeGroupState) {
+            init(group: SwipeGroupState, settle: Animation?) {
                 self.group = group
+                self.settle = settle
                 super.init(frame: .zero)
                 isUserInteractionEnabled = false
             }
@@ -263,7 +262,7 @@
             @objc private func tapped() {
                 // A tap on a row closes the row itself; one on its blocks runs and closes.
                 guard group.hasOpenRow else { return }
-                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : Motion.spring) { group.close() }
+                withAnimation(settle) { group.close() }
             }
 
             func gestureRecognizer(
