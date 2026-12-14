@@ -25,6 +25,16 @@ struct RowAction {
     static let removeFromTune = RowAction(
         title: RecordingRowActions.removeFromTune, systemImage: "folder.badge.minus", swipeFill: .dangerFillStrong,
         isDestructive: true)
+    /// Takes a recording off a tune's page, after asking. The recording stays in Recordings.
+    static let remove = RowAction(
+        title: RowActionText.remove, systemImage: "folder.badge.minus", swipeFill: .dangerFillStrong,
+        isDestructive: true, asksFirst: true)
+    /// Takes a link off a tune's page, after asking. The link is deleted, so it shows the trash.
+    static let removeLink = RowAction(
+        title: RowActionText.remove, systemImage: "trash", swipeFill: .dangerFillStrong, isDestructive: true,
+        asksFirst: true)
+    /// Opens a row's More menu.
+    static let more = RowAction(title: BulkActionText.more, systemImage: "ellipsis", swipeFill: .neutralFill)
     static let scans = RowAction(
         title: TuneRowActions.scans, systemImage: TuneRowActions.scansSystemImage, swipeFill: .neutralFill)
 
@@ -34,9 +44,15 @@ struct RowAction {
             systemImage: TuneRowActions.archiveSystemImage(archived: archived), swipeFill: .warningFillStrong)
     }
 
+    /// Pins a recording or link as the one its tune plays first in lists.
+    static let playFirst = RowAction(
+        title: TuneRowMenuItem.playFirst.label, systemImage: "pin.fill", swipeFill: .accentFill)
+
     /// Every row action, for tests over all of them.
     static let all: [RowAction] = [
-        .edit, .delete, .removeFromList, .removeFromTune, .scans, .archive(archived: false), .archive(archived: true),
+        .edit, .delete, .removeFromList, .removeFromTune, .remove, .removeLink, .more, .scans,
+        .archive(archived: false),
+        .archive(archived: true), .playFirst,
     ]
 
     var swipeRole: ButtonRole? { isDestructive && !asksFirst ? .destructive : nil }
@@ -49,13 +65,19 @@ public enum RowActionText {
     public static let remove = "Remove"
 }
 
-/// A row action as a trailing swipe action: its glyph on its fill, with its word under it
-/// where the row is tall enough for the system to show it. Every swipe action is one of these.
-/// With `disabledReason`, it shows disabled.
+/// A row action as a swipe action: the system's swipe button on its fill, its glyph over its
+/// word. Every swipe action in the app is one of these, so every list changes in one place. With
+/// `disabledReason`, it shows disabled.
 struct SwipeActionButton: View {
     let action: RowAction
     var disabledReason: String?
     let perform: @MainActor () -> Void
+
+    #if os(iOS)
+        @Environment(\.displayScale) private var displayScale
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.legibilityWeight) private var legibilityWeight
+    #endif
 
     init(_ action: RowAction, disabledReason: String? = nil, perform: @escaping @MainActor () -> Void) {
         self.action = action
@@ -64,11 +86,27 @@ struct SwipeActionButton: View {
     }
 
     var body: some View {
-        Button(action.title, systemImage: action.systemImage, role: action.swipeRole, action: perform)
-            .tint(Palette.color(action.swipeFill))
-            .disabled(disabledReason != nil)
-            // VoiceOver reads the reason, which a swipe action has no room to show.
-            .accessibilityHint(disabledReason ?? "", isEnabled: disabledReason != nil)
+        Button(role: action.swipeRole, action: perform) {
+            #if os(iOS)
+                // The system shows a swipe action's word only in a tall row, so the glyph and
+                // the word are drawn into one image, which it shows in a row of any height.
+                Label {
+                    Text(action.title)
+                } icon: {
+                    Image(
+                        uiImage: SwipeActionImage.image(
+                            for: action, scale: displayScale, dynamicTypeSize: dynamicTypeSize,
+                            legibilityWeight: legibilityWeight))
+                }
+                .labelStyle(.iconOnly)
+            #else
+                Label(action.title, systemImage: action.systemImage)
+            #endif
+        }
+        .tint(Palette.color(action.swipeFill))
+        .disabled(disabledReason != nil)
+        // VoiceOver reads the reason, which a swipe action has no room to show.
+        .accessibilityHint(disabledReason ?? "", isEnabled: disabledReason != nil)
     }
 }
 
@@ -97,5 +135,92 @@ struct RowMenuButton: View {
         .disabled(disabledReason != nil)
         // The destructive role reddens the word alone; the tint reddens the glyph with it.
         .tint(action.isDestructive ? Palette.dangerFillStrong : nil)
+    }
+}
+
+#if os(iOS)
+    /// A swipe action's glyph over its word, drawn once per action, text size, and weight.
+    @MainActor
+    private enum SwipeActionImage {
+        private struct Key: Hashable {
+            let title: String
+            let systemImage: String
+            let scale: CGFloat
+            let dynamicTypeSize: DynamicTypeSize
+            let legibilityWeight: LegibilityWeight?
+        }
+
+        private static var drawn: [Key: UIImage] = [:]
+
+        /// The widest the word runs. The system draws a swipe button as a circle, or a short
+        /// pill, that cuts off an image wider than this.
+        private static let wordWidth: CGFloat = 36
+
+        static func image(
+            for action: RowAction, scale: CGFloat, dynamicTypeSize: DynamicTypeSize,
+            legibilityWeight: LegibilityWeight?
+        ) -> UIImage {
+            // The system's swipe button keeps its size at every text size, so the image stops
+            // growing at the default size, where a glyph and two lines fit the shortest row.
+            let size = min(dynamicTypeSize, .large)
+            let key = Key(
+                title: action.title, systemImage: action.systemImage, scale: scale, dynamicTypeSize: size,
+                legibilityWeight: legibilityWeight)
+            if let image = drawn[key] { return image }
+            let renderer = ImageRenderer(
+                content: VStack(spacing: 1) {
+                    Image(systemName: action.systemImage)
+                        .font(.caption.weight(.semibold))
+                    word(action.title)
+                        .font(.caption2.weight(.semibold))
+                        .frame(width: wordWidth)
+                }
+                .foregroundStyle(Palette.onStatusStrong)
+                .environment(\.dynamicTypeSize, size)
+                .environment(\.legibilityWeight, legibilityWeight))
+            renderer.scale = scale
+            let image = renderer.uiImage?.withRenderingMode(.alwaysTemplate) ?? UIImage()
+            drawn[key] = image
+            return image
+        }
+
+        /// `title` on one line when it fits; else a title of several words on two lines, and a
+        /// single word smaller, so no word breaks across lines and none is cut off.
+        @ViewBuilder private static func word(_ title: String) -> some View {
+            ViewThatFits(in: .horizontal) {
+                Text(title)
+                Group {
+                    if let lines = SwipeActionTitle.lines(title) {
+                        // One text across both lines, so both shrink by the same amount.
+                        Text(verbatim: "\(lines.first)\n\(lines.second)")
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                    } else {
+                        Text(title)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+            }
+        }
+    }
+#endif
+
+/// How a swipe action's title breaks onto the two lines its button has room for.
+enum SwipeActionTitle {
+    struct Lines: Equatable {
+        let first: String
+        let second: String
+    }
+
+    /// `title` split at the space that leaves its two lines closest in length, the first line the
+    /// shorter on a tie, or nil for a single word, which never breaks.
+    nonisolated static func lines(_ title: String) -> Lines? {
+        let words = title.split(separator: " ")
+        guard words.count > 1 else { return nil }
+        let splits = (1..<words.count).map { index in
+            Lines(first: words[..<index].joined(separator: " "), second: words[index...].joined(separator: " "))
+        }
+        return splits.min { max($0.first.count, $0.second.count) < max($1.first.count, $1.second.count) }
     }
 }

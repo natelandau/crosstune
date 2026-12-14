@@ -84,6 +84,18 @@ struct MediaRowTests {
                 == "Retry uploading Jam, 0:42, Refused")
         #expect(MediaRow.accessibilityName(actionLabel: nil, title: "Jam", details: []) == "Jam")
     }
+
+    /// VoiceOver hears whether the row the player is on plays, then its time once the length is
+    /// known.
+    @Test(arguments: [
+        (true, Double?.some(72), Double?.some(184), "\(MediaText.playing), 1:12 of 3:04"),
+        (false, 72, 184, "\(MediaText.paused), 1:12 of 3:04"),
+        (true, nil, nil, MediaText.playing),
+        (true, 0, 0, MediaText.playing),
+    ])
+    func speaksThePlayingRowsStateAndTime(isPlaying: Bool, elapsed: Double?, duration: Double?, expected: String) {
+        #expect(MediaRow.playingValue(isPlaying: isPlaying, elapsed: elapsed, duration: duration) == expected)
+    }
 }
 
 struct UndoBannerTests {

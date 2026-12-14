@@ -1,13 +1,14 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, screen, waitFor } from '@testing-library/react'
 import type { Source } from '../../usage/events'
 import { recordingAnalytics } from '../../usage/testing'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { PlayingRecordingsProvider } from '../../billing/PlayingRecordingsProvider'
 import { usePlayingRecordings } from '../../billing/usePlayingRecordings'
 import * as commands from '../../commands/links'
 import { addLink } from '../../commands/links'
 import { toggleSearchProvider } from '../../commands/settings'
+import { TUNE_NOT_FOUND } from '../../commands/messages'
 import { createTune } from '../../commands/tunes'
 import { PROVIDER_LABELS } from '../../constants'
 import type { CrosstuneDb } from '../../db/schema'
@@ -17,23 +18,16 @@ import { dataProviders, fakeEngine, fakePlayer, testSession } from '../../test/p
 import { ConfirmProvider } from '../../ui/Confirm'
 import { ToastProvider } from '../../ui/Toast'
 import { PlayerContext } from '../player/usePlayer'
-import {
-  ADD_TO_RECORDINGS,
-  FIND_RECORDINGS,
-  SEARCH_NEEDS_CONNECTION,
-  searchService,
-} from '../links/findRecordingsCopy'
+import { SEARCH_NEEDS_CONNECTION, searchService } from '../links/findRecordingsCopy'
 import { SEARCHABLE_PROVIDERS } from '../settings/searchProviders'
-import { NEW_RECORDING } from '../capture/recordCopy'
 import { PASTE_LINK } from '../links/pasteLinkCopy'
 import { useRecordingsWithFiles } from '../recordings/useRecordings'
-import { DONT_PLAY_FIRST, PLAY_FIRST_IN_LISTS } from './playSourceText'
 import { useTune } from './useTune'
 import { useTuneMedia } from './useTuneMedia'
-import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
 import { PremiumSheetProvider } from '../plan/PremiumSheetProvider'
 import { entitlementRow, oldestRecordings } from '../../test/rows'
-import { REMOVE_LINK } from './tuneMediaCopy'
+import { LINK_COPIED, RECORD, SEARCH_ONLINE } from './tuneMediaCopy'
+import type { MediaRowActions } from './MediaRow'
 
 vi.mock('../../commands/links', { spy: true })
 
@@ -92,6 +86,11 @@ function mount({
 
 const label = (action: { label: string }) => action.label
 
+/** The row's action `id` from its every-action menu. */
+const action = (actions: MediaRowActions, id: string) =>
+  actions.menu.find((item) => item.id === id)!
+const actionIds = (actions: MediaRowActions) => actions.menu.map((item) => item.id)
+
 describe('useTuneMedia', () => {
   it('is empty until the tune has a recording or a link', async () => {
     const { result } = mount()
@@ -102,14 +101,13 @@ describe('useTuneMedia', () => {
     expect(result.current.media.linkRows).toHaveLength(1)
   })
 
-  it('lists a recording row with its actions and its pinned state', async () => {
+  it('lists a recording row with its pinned state', async () => {
     const id = await captureRecording(db, { tuneId: ids.tuneId })
     const { result } = mount()
     await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(1))
     const [row] = result.current.media.recordingRows
     expect(row!.view.recording.id).toBe(id)
     expect(row!.pinned).toBe(false)
-    expect(row!.actions.map(label)).toEqual([REMOVE_FROM_TUNE])
   })
 
   it('takes a recording out of the tune without deleting it, and reports it as unfiled once', async () => {
@@ -117,12 +115,10 @@ describe('useTuneMedia', () => {
     const id = await captureRecording(db, { tuneId: ids.tuneId })
     const { result } = mount({ analytics })
     await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(1))
-    const remove = result.current.media.recordingRows[0]!.actions.find(
-      (a) => a.label === REMOVE_FROM_TUNE,
-    )!
-    act(() => remove.onPress())
+    const remove = action(result.current.media.recordingRows[0]!.actions, 'remove')
+    act(() => remove.onAction())
     await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(0))
-    act(() => remove.onPress())
+    act(() => remove.onAction())
     await waitFor(() => expect(result.current.media.pending).toBe(false))
     const kept = await db.recordings.get(id)
     expect(kept?.tune_id).toBeNull()
@@ -132,12 +128,44 @@ describe('useTuneMedia', () => {
       .toEqual([{ name: 'recording_unfiled', props: { origin: 'recorded', recording_id: id } }])
   })
 
+  it.each([
+    { case: 'is gone', refusal: null, error: TUNE_NOT_FOUND },
+    { case: 'cannot be read', refusal: new Error('Read refused'), error: 'Read refused' },
+  ])('shows why Remove cannot ask when the tune $case', async ({ refusal, error }) => {
+    await captureRecording(db, { tuneId: ids.tuneId })
+    const get = vi.spyOn(db.tunes, 'get').mockResolvedValue(undefined)
+    const { result } = mount()
+    await waitFor(() => expect(result.current.media.recordingRows).toHaveLength(1))
+    await waitFor(() => expect(result.current.media.prefill).toBe(''))
+    if (refusal) get.mockRejectedValueOnce(refusal)
+    act(() => action(result.current.media.recordingRows[0]!.actions, 'remove').onAction())
+    await waitFor(() => expect(result.current.media.error).toBe(error))
+    expect(result.current.media.recordingRows).toHaveLength(1)
+  })
+
   it('marks the pinned recording row', async () => {
     const id = await captureRecording(db, { tuneId: ids.tuneId })
     await db.user_tunes.update(ids.userTuneId, { play_recording_id: id })
     const { result } = mount()
     await waitFor(() => expect(result.current.media.recordingRows[0]?.pinned).toBe(true))
   })
+
+  it.each([false, true])(
+    'offers no pin on a recording the plan does not play (pinned: %s)',
+    async (pinned) => {
+      await db.entitlements.put(entitlementRow())
+      await db.recordings.bulkPut(oldestRecordings())
+      const id = await captureRecording(db, { tuneId: ids.tuneId })
+      if (pinned) await db.user_tunes.update(ids.userTuneId, { play_recording_id: id })
+      const { result } = mount()
+      await waitFor(() => expect(result.current.room).toBe(0))
+      await waitFor(() => expect(result.current.media.recordingRows[0]?.pinned).toBe(pinned))
+      const pinIds = actionIds(result.current.media.recordingRows[0]!.actions).filter((item) =>
+        item.includes('play-first'),
+      )
+      expect(pinIds).toEqual([])
+    },
+  )
 
   it('shows a failed upload error on a free plan', async () => {
     const id = await captureRecording(db, { tuneId: ids.tuneId })
@@ -148,7 +176,31 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.recordingRows[0]?.error).toBe('Refused'))
   })
 
-  it('pins and unpins a link, and reports it as pinned', async () => {
+  it.each([
+    { name: 'confirms a copied link', copies: true },
+    { name: 'shows no confirmation when the copy fails', copies: false },
+  ])('$name', async ({ copies }) => {
+    const writeText = vi.fn(async () => {
+      if (!copies) throw new Error('Clipboard refused')
+    })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    onTestFinished(() => void delete (navigator as { clipboard?: unknown }).clipboard)
+    await addLink(db, ids.tuneId, { url: 'https://example.com/a', provider: 'other' })
+    const { result } = mount()
+    await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
+    await act(async () => {
+      action(result.current.media.linkRows[0]!.actions, 'copy-link').onAction()
+    })
+    expect(writeText).toHaveBeenCalledWith('https://example.com/a')
+    if (copies) {
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(LINK_COPIED))
+    } else {
+      await waitFor(() => expect(result.current.media.error).not.toBeNull())
+      expect(screen.getByRole('status')).not.toHaveTextContent(LINK_COPIED)
+    }
+  })
+
+  it('pins a link, and reports it as pinned', async () => {
     const linkId = await addLink(db, ids.tuneId, {
       url: 'https://example.com/a',
       provider: 'other',
@@ -156,13 +208,10 @@ describe('useTuneMedia', () => {
     const { result } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     await act(async () => {
-      result.current.media.linkRows[0]!.actions.find(
-        (a) => a.label === PLAY_FIRST_IN_LISTS,
-      )!.onPress()
+      action(result.current.media.linkRows[0]!.actions, 'play-first-in-lists').onAction()
     })
     await waitFor(() => expect(result.current.media.linkRows[0]!.pinned).toBe(true))
     expect((await db.user_tunes.get(ids.userTuneId))?.play_link_id).toBe(linkId)
-    expect(result.current.media.linkRows[0]!.actions.map(label)).toContain(DONT_PLAY_FIRST)
   })
 
   it('offers Add to recordings only for a link whose audio is not yet saved', async () => {
@@ -174,15 +223,15 @@ describe('useTuneMedia', () => {
     await addLink(db, ids.tuneId, { url: 'https://example.com/a', provider: 'other' })
     const { result } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(2))
-    const names = result.current.media.linkRows.map((row) => row.actions.map(label))
-    expect(names.filter((n) => n.includes(ADD_TO_RECORDINGS))).toHaveLength(1)
+    const offered = result.current.media.linkRows.map((row) => actionIds(row.actions))
+    expect(offered.filter((n) => n.includes('add-to-recordings'))).toHaveLength(1)
   })
 
   it('names the ways to add: record, paste, and find, which needs a connection', async () => {
     const { result, start } = mount()
     await waitFor(() => expect(result.current.ready).toBe(true))
     const { addItems } = result.current.media
-    expect(addItems.map(label)).toEqual([NEW_RECORDING, PASTE_LINK, FIND_RECORDINGS])
+    expect(addItems.map(label)).toEqual([RECORD, PASTE_LINK, SEARCH_ONLINE])
     expect(addItems[2]!.refused).toBeUndefined()
     expect(result.current.media.find).toBe(addItems[2])
     act(() => addItems[0]!.onPress())
@@ -232,7 +281,8 @@ describe('useTuneMedia', () => {
     await db.user_tunes.update(ids.userTuneId, { deleted_at: '2026-01-02T00:00:00.000Z' })
     await waitFor(() => expect(result.current.media.userTune).toBeUndefined())
     for (const row of result.current.media.linkRows) {
-      expect(row.actions.map(label)).not.toContain(PLAY_FIRST_IN_LISTS)
+      expect(actionIds(row.actions)).not.toContain('play-first')
+      expect(actionIds(row.actions)).not.toContain('play-first-in-lists')
     }
   })
 
@@ -243,7 +293,7 @@ describe('useTuneMedia', () => {
     const { result, rerender } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     await act(async () => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      action(result.current.media.linkRows[0]!.actions, 'remove').onAction()
     })
     await waitFor(() => expect(result.current.media.error).toBe('Remove refused'))
     act(() => result.current.media.setPasting(true))
@@ -268,7 +318,7 @@ describe('useTuneMedia', () => {
     const { result, rerender } = mount()
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      action(result.current.media.linkRows[0]!.actions, 'remove').onAction()
     })
     await waitFor(() => expect(removal).toHaveBeenCalledTimes(1))
     rerender({ id: other.tuneId })
@@ -291,9 +341,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find(
-        (a) => a.label === ADD_TO_RECORDINGS,
-      )!.onPress()
+      action(result.current.media.linkRows[0]!.actions, 'add-to-recordings').onAction()
     })
 
     await expect.poll(async () => (await db.recordings.toArray()).length).toBe(1)
@@ -328,9 +376,7 @@ describe('useTuneMedia', () => {
       await waitFor(() => expect(result.current.room).toBe(room))
 
       act(() => {
-        result.current.media.linkRows[0]!.actions.find(
-          (a) => a.label === ADD_TO_RECORDINGS,
-        )!.onPress()
+        action(result.current.media.linkRows[0]!.actions, 'add-to-recordings').onAction()
       })
 
       await expect.poll(() => analytics.sends().map((send) => send.name)).toEqual(sent)
@@ -348,7 +394,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      action(result.current.media.linkRows[0]!.actions, 'remove').onAction()
     })
 
     await expect
@@ -364,7 +410,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.linkRows).toHaveLength(1))
 
     act(() => {
-      result.current.media.linkRows[0]!.actions.find((a) => a.label === REMOVE_LINK)!.onPress()
+      action(result.current.media.linkRows[0]!.actions, 'remove').onAction()
     })
 
     await expect.poll(() => result.current.media.error).not.toBeNull()

@@ -47,8 +47,7 @@ async function seedTune(db: CrosstuneDb) {
 }
 
 /** Opens the open tune's edit form. */
-const showEditForm = (density: 'touch' | 'pointer') =>
-  openTuneForm(density, page.getByRole('main', { name: TUNE }))
+const showEditForm = () => openTuneForm(page.getByRole('main', { name: TUNE }))
 
 it('closes a menu, then ends selection, then goes back, then exits at the root', async () => {
   const android = useAndroidBackForTest()
@@ -98,7 +97,7 @@ it('keeps a tune form holding typed work open on back', async () => {
   const db = openTestDb()
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density: 'touch', android })
-  await showEditForm('touch')
+  await showEditForm()
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   const title = form.getByRole('textbox', { name: TITLE_FIELD })
   await title.fill('Forked Deer')
@@ -114,7 +113,7 @@ it("closes a field's suggestions, then the form holding no typed work", async ()
   const db = openTestDb()
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density: 'touch', android })
-  await showEditForm('touch')
+  await showEditForm()
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   await form.getByRole('combobox', { name: DETAIL_LABELS.genre }).click()
   const suggestions = page.getByRole('option', { name: GENRES[1], exact: true })
@@ -182,7 +181,7 @@ it("closes a picker's list on pointer and leaves the form under it open", async 
   const db = openTestDb()
   const tuneId = await seedTune(db)
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: WIDE, density: 'pointer', android })
-  await showEditForm('pointer')
+  await showEditForm()
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   await form.getByRole('button', { name: new RegExp(DETAIL_LABELS.time_signature) }).click()
   const list = page.getByRole('option', { name: '6/8', exact: true })

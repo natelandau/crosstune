@@ -13,9 +13,11 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
@@ -26,7 +28,7 @@ import { ControlDescription, descriptionProps } from './ControlDescription'
 import { useLatest } from './useLatest'
 import { LONG_PRESS_SURFACE, useLongPress, type LongPress } from './useLongPress'
 import { FIRST_RUN_MOTION, SPRING } from '../theme/motion'
-import { ReorderContext, type ReorderDrag } from './reorder'
+import { LIST_ITEM_SELECTOR, ReorderContext, type ReorderDrag } from './reorder'
 import type { RowAction } from './Row'
 
 /** The width of each swipe action; every action takes the same. */
@@ -39,6 +41,24 @@ const FILL: Record<NonNullable<RowAction['tone']>, string> = {
   neutral: 'bg-field text-primary',
   warning: 'bg-warning-fill text-on-warning-fill',
   danger: 'bg-danger text-on-status',
+}
+
+/**
+ * A swipe action that reports being taken away while it holds focus, such as Play First on the
+ * row it pins. Its cleanup runs before React removes the button, so focus is still on it.
+ */
+function SwipeAction({
+  onRemovedWhileFocused,
+  ...props
+}: ComponentProps<typeof AriaButton> & { onRemovedWhileFocused: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const element = button.current
+    return () => {
+      if (element && document.activeElement === element) onRemovedWhileFocused()
+    }
+  }, [onRemovedWhileFocused])
+  return <AriaButton {...props} ref={button} />
 }
 
 /**
@@ -115,18 +135,26 @@ export function SwipeGroup({ gate, children }: { gate?: SwipeGate; children: Rea
   return <SwipeGroupContext value={value}>{children}</SwipeGroupContext>
 }
 
-function useOpenState(rowKey: Key): [boolean, (open: boolean) => void] {
+/** Which edge of a row its open actions sit on, or null while it is closed. */
+type OpenSide = 'leading' | 'trailing' | null
+
+function useOpenState(rowKey: Key): [OpenSide, (side: OpenSide) => void] {
   const group = useContext(SwipeGroupContext)
   const [ownOpen, setOwnOpen] = useState(false)
+  // The group holds only which row is open; the row holds which of its edges.
+  const [side, setSide] = useState<'leading' | 'trailing'>('trailing')
   const groupSet = group?.setOpenKey
   const setOpen = useCallback(
-    (open: boolean) => {
+    (next: OpenSide) => {
+      if (next) setSide(next)
+      const open = next !== null
       if (!groupSet) setOwnOpen(open)
       else groupSet((current) => (open ? rowKey : current === rowKey ? null : current))
     },
     [groupSet, rowKey],
   )
-  return [group ? group.openKey === rowKey : ownOpen, setOpen]
+  const isOpen = group ? group.openKey === rowKey : ownOpen
+  return [isOpen ? side : null, setOpen]
 }
 
 interface Gesture extends LongPress {
@@ -138,8 +166,9 @@ interface Gesture extends LongPress {
 }
 
 /**
- * A touch row's content over its actions. A leftward drag reveals the actions; release snaps
- * open past half their width or on a flick, and a full swipe only opens. A press held still
+ * A touch row's content over its actions. A leftward drag reveals `actions` and a rightward one
+ * `leadingActions`; release snaps open past half their width or on a flick, and a full swipe
+ * only opens. A press held still
  * for 500ms and released in place calls `onLongPress` at the press point; in a reorderable
  * list, movement after that hold drags the row instead. Keyboard focus on an action opens the
  * row, so the actions stay reachable without the gesture.
@@ -147,12 +176,15 @@ interface Gesture extends LongPress {
 export function RowSwipe({
   rowKey,
   actions,
+  leadingActions = [],
   onLongPress,
   revealHint = false,
   children,
 }: {
   rowKey: Key
   actions: RowAction[]
+  /** Revealed by a rightward swipe, at the row's leading edge. */
+  leadingActions?: RowAction[]
   /** Absent when the row has no menu, so a hold is an ordinary press with no buzz. */
   onLongPress?: (x: number, y: number) => void
   /**
@@ -162,7 +194,8 @@ export function RowSwipe({
   revealHint?: boolean
   children: ReactNode
 }) {
-  const [isOpen, setOpen] = useOpenState(rowKey)
+  const [openSide, setOpen] = useOpenState(rowKey)
+  const isOpen = openSide !== null
   const gate = useContext(SwipeGroupContext)?.gate
   const reorder = useContext(ReorderContext)
   const reorderRef = useLatest(reorder)
@@ -176,6 +209,7 @@ export function RowSwipe({
   const onLongPressRef = useLatest(onLongPress)
   const reasonId = useId()
   const width = actions.length * SWIPE_ACTION_WIDTH
+  const leadingWidth = leadingActions.length * SWIPE_ACTION_WIDTH
   // The row's rounded clip antialiases the content and the actions under it alike, so a
   // closed row would fringe its corners in the actions' color. Clip the actions to what the
   // content has uncovered; clip-path leaves them focusable.
@@ -183,22 +217,30 @@ export function RowSwipe({
     x,
     (offset) => `inset(0 0 0 ${Math.max(0, width + offset)}px)`,
   )
+  const revealedLeadingClip = useTransform(
+    x,
+    (offset) => `inset(0 ${Math.max(0, leadingWidth - offset)}px 0 0)`,
+  )
+  const offsetFor = useCallback(
+    (side: OpenSide) => (side === 'trailing' ? -width : side === 'leading' ? leadingWidth : 0),
+    [width, leadingWidth],
+  )
 
   const settle = useCallback(
-    (open: boolean) => {
-      animate(x, open ? -width : 0, reduceMotion ? { duration: 0 } : SPRING)
-      setOpen(open)
+    (side: OpenSide) => {
+      animate(x, offsetFor(side), reduceMotion ? { duration: 0 } : SPRING)
+      setOpen(side)
     },
-    [x, width, reduceMotion, setOpen],
+    [x, offsetFor, reduceMotion, setOpen],
   )
 
   useEffect(() => {
-    animate(x, isOpen ? -width : 0, reduceMotion ? { duration: 0 } : SPRING)
-  }, [isOpen, x, width, reduceMotion])
+    animate(x, offsetFor(openSide), reduceMotion ? { duration: 0 } : SPRING)
+  }, [openSide, x, offsetFor, reduceMotion])
 
   useEffect(() => {
     if (!isOpen) return
-    const close = () => setOpen(false)
+    const close = () => setOpen(null)
     const onPointerDown = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) close()
     }
@@ -214,6 +256,7 @@ export function RowSwipe({
   }, [isOpen, setOpen])
 
   const isOpenRef = useLatest(isOpen)
+  const openSideRef = useLatest(openSide)
   const settleRef = useLatest(settle)
   const gesture = useLongPress<Gesture>(
     {
@@ -223,7 +266,7 @@ export function RowSwipe({
         if (root.current) gate?.mark(rowKey, root.current)
         reorderRef.current?.hold(true)
         dragControls.cancel()
-        settleRef.current(false)
+        settleRef.current(null)
       },
       onMove: (current, e, away) => {
         if (current.reorder) {
@@ -245,7 +288,7 @@ export function RowSwipe({
           current.reorder = null
         } else if (current.held && !current.movedAfterHold) {
           onLongPressRef.current?.(current.x, current.y)
-        } else if (current.closing && !current.locked) settleRef.current(false)
+        } else if (current.closing && !current.locked) settleRef.current(null)
       },
       onEnd: (current) => {
         current.reorder?.end(false)
@@ -309,16 +352,97 @@ export function RowSwipe({
     // past 10px, and checks y first. Any other drag leaves the row as the press decided, though
     // its offset and velocity can still be mostly sideways.
     if (lockedAxis.current !== 'x') {
-      settle(isOpenRef.current)
+      settle(openSideRef.current)
       return
     }
     const velocity = info.velocity.x
-    if (velocity < -FLING_VELOCITY) settle(true)
-    else if (velocity > FLING_VELOCITY) settle(false)
-    // Where the finger let go, not where the content is now: Motion starts its release
-    // animation before this runs, so the content may already be on its way elsewhere.
-    else settle(dragOrigin.current + info.offset.x < -width / 2)
+    // A flick closes a row open on the side it moves toward; otherwise it opens the side it
+    // uncovers, where the row has actions there.
+    const open = openSideRef.current
+    if (velocity < -FLING_VELOCITY) settle(open !== 'leading' && width > 0 ? 'trailing' : null)
+    else if (velocity > FLING_VELOCITY) {
+      settle(open !== 'trailing' && leadingWidth > 0 ? 'leading' : null)
+    } else {
+      // Where the finger let go, not where the content is now: Motion starts its release
+      // animation before this runs, so the content may already be on its way elsewhere.
+      const released = dragOrigin.current + info.offset.x
+      settle(
+        width > 0 && released < -width / 2
+          ? 'trailing'
+          : leadingWidth > 0 && released > leadingWidth / 2
+            ? 'leading'
+            : null,
+      )
+    }
   }
+
+  // An action pressed from the keyboard or a screen reader can take itself away, such as Play
+  // First on the row it pins. The browser then drops focus to the page, so the row closes and
+  // takes focus.
+  const keepFocusInRow = useCallback(
+    () =>
+      queueMicrotask(() => {
+        if (document.activeElement && document.activeElement !== document.body) return
+        setOpen(null)
+        root.current?.closest<HTMLElement>(LIST_ITEM_SELECTOR)?.focus()
+      }),
+    [setOpen],
+  )
+
+  /** The actions on one edge, which the content uncovers as it slides the other way. */
+  const strip = (side: 'leading' | 'trailing', sideActions: RowAction[]) => (
+    <motion.div
+      data-swipe-actions={side}
+      style={{ clipPath: side === 'trailing' ? revealedActionsClip : revealedLeadingClip }}
+      className={`absolute inset-y-0 flex ${side === 'trailing' ? 'right-0' : 'left-0'}`}
+      // Focus from the keyboard or assistive technology opens the row, so the focused action
+      // is in view. React Aria's input modality, which every engine reports alike, is set by
+      // its capture listener before this runs. Focus handed back after a tap leaves the row
+      // as the tap left it, until a key is pressed there; capture, since an action's press
+      // handling stops Enter and Space. Tab and Escape leave the row, so they open nothing.
+      onFocus={() => {
+        const modality = getInteractionModality()
+        if (modality === 'keyboard' || modality === 'virtual') setOpen(side)
+      }}
+      onKeyDownCapture={(event) => {
+        if (event.key !== 'Tab' && event.key !== 'Escape') setOpen(side)
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(null)
+      }}
+    >
+      {sideActions.map(
+        ({ id, label, shortLabel, icon: Icon, tone = 'neutral', disabled, onAction }, index) => (
+          <SwipeAction
+            key={id}
+            onRemovedWhileFocused={keepFocusInRow}
+            aria-label={label}
+            // aria-disabled rather than disabled, so the action keeps focus and reads its reason.
+            aria-disabled={disabled !== undefined || undefined}
+            {...descriptionProps(`${reasonId}-${side}-${index}`, disabled)}
+            onPress={(event) => {
+              if (disabled !== undefined) return
+              onAction()
+              // A keyboard or screen reader press leaves focus here, so the row stays open to
+              // keep the focused action in view.
+              if (event.pointerType !== 'keyboard' && event.pointerType !== 'virtual') {
+                settle(null)
+              }
+            }}
+            style={{ width: SWIPE_ACTION_WIDTH }}
+            className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 focus-visible:-outline-offset-4! focus-visible:outline-current! aria-disabled:opacity-40 ${FILL[tone]}`}
+          >
+            <Icon className="size-5 shrink-0" aria-hidden />
+            {/* Wraps rather than cut a long label short. */}
+            <span className="t-caption max-w-full text-center break-words">
+              {shortLabel ?? label}
+            </span>
+            <ControlDescription id={`${reasonId}-${side}-${index}`} text={disabled} />
+          </SwipeAction>
+        ),
+      )}
+    </motion.div>
+  )
 
   return (
     <div
@@ -333,53 +457,8 @@ export function RowSwipe({
       }}
       className="relative flex min-w-0 flex-1 self-stretch overflow-hidden"
     >
-      <motion.div
-        data-swipe-actions
-        style={{ clipPath: revealedActionsClip }}
-        className="absolute inset-y-0 right-0 flex"
-        // Focus from the keyboard or assistive technology opens the row, so the focused action
-        // is in view. React Aria's input modality, which every engine reports alike, is set by
-        // its capture listener before this runs. Focus handed back after a tap leaves the row
-        // as the tap left it, until a key is pressed there; capture, since an action's press
-        // handling stops Enter and Space. Tab and Escape leave the row, so they open nothing.
-        onFocus={() => {
-          const modality = getInteractionModality()
-          if (modality === 'keyboard' || modality === 'virtual') setOpen(true)
-        }}
-        onKeyDownCapture={(event) => {
-          if (event.key !== 'Tab' && event.key !== 'Escape') setOpen(true)
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-        }}
-      >
-        {actions.map(
-          ({ id, label, shortLabel, icon: Icon, tone = 'neutral', disabled, onAction }, index) => (
-            <AriaButton
-              key={id}
-              aria-label={label}
-              // aria-disabled rather than disabled, so the action keeps focus and reads its reason.
-              aria-disabled={disabled !== undefined || undefined}
-              {...descriptionProps(`${reasonId}-${index}`, disabled)}
-              onPress={(event) => {
-                if (disabled !== undefined) return
-                onAction()
-                // A keyboard or screen reader press leaves focus here, so the row stays open to
-                // keep the focused action in view.
-                if (event.pointerType !== 'keyboard' && event.pointerType !== 'virtual') {
-                  settle(false)
-                }
-              }}
-              style={{ width: SWIPE_ACTION_WIDTH }}
-              className={`flex h-full flex-col items-center justify-center gap-0.5 px-1 focus-visible:-outline-offset-4! focus-visible:outline-current! aria-disabled:opacity-40 ${FILL[tone]}`}
-            >
-              <Icon className="size-5 shrink-0" aria-hidden />
-              <span className="t-caption max-w-full truncate">{shortLabel ?? label}</span>
-              <ControlDescription id={`${reasonId}-${index}`} text={disabled} />
-            </AriaButton>
-          ),
-        )}
-      </motion.div>
+      {strip('trailing', actions)}
+      {leadingActions.length > 0 && strip('leading', leadingActions)}
       <motion.div
         drag="x"
         dragControls={dragControls}
@@ -390,7 +469,7 @@ export function RowSwipe({
           const current = gesture.current()
           if (current) current.locked = true
         }}
-        dragConstraints={{ left: -width * 1.5, right: 0 }}
+        dragConstraints={{ left: -width * 1.5, right: leadingWidth * 1.5 }}
         dragElastic={0.1}
         dragMomentum={false}
         onDragEnd={onDragEnd}

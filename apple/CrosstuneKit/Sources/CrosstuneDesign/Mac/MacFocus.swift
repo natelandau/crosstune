@@ -143,6 +143,17 @@
     }
 
     extension View {
+        /// Lets a screen move keyboard focus to this library control by setting `binding` to
+        /// `value`, such as back to a row whose own control went away. The control keeps its
+        /// library ring and Tab order.
+        package func macFocusTarget<Value: Hashable>(
+            _ binding: FocusState<Value?>.Binding, equals value: Value
+        ) -> some View {
+            focused(binding, equals: value)
+        }
+    }
+
+    extension View {
         /// Steps a control that is one keyboard stop by -1 or 1: Left and Right always, and with
         /// `isAdjustable` also Down and Up and VoiceOver's adjust actions.
         package func macStepCommands(isAdjustable: Bool, step: @escaping (Int) -> Void) -> some View {
@@ -225,6 +236,7 @@
                 .focused($focused)
                 // Not zero, which would drop the control from clicks and from VoiceOver.
                 .opacity(regionHovered || focused ? 1 : 0.001)
+                .macAnimation(MacMotion.hover, value: regionHovered || focused)
         }
     }
 

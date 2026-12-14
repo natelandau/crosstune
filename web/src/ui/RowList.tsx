@@ -83,6 +83,11 @@ function useRowEstimate(list: HTMLElement | null, enabled: boolean): number {
   return estimate
 }
 
+/** The outlined box rows sit in, a hairline between each. */
+export const ROW_BOX = 'group-rows border-default rounded-(--radius) border'
+// Clips the rows to its corners, so a row's tint or swipe actions never cross the outline.
+const BOX = `${ROW_BOX} overflow-hidden`
+
 const NOTE_KEY_PREFIX = 'row-list-note:'
 
 const isNoteKey = (key: Key) => typeof key === 'string' && key.startsWith(NOTE_KEY_PREFIX)
@@ -158,6 +163,7 @@ export function RowList({
   onAction,
   disabledKeys,
   bleed = false,
+  boxed = false,
   onReorder,
   moveLabel = (item) => moveRowLabel(item.title),
   frames,
@@ -179,6 +185,8 @@ export function RowList({
    * into the gutter, as a document page's rows do.
    */
   bleed?: boolean
+  /** Draws the rows in an outlined box with a line between rows, in place of the inset. */
+  boxed?: boolean
   /**
    * Moves the row to `toIndex`, counted among the rows with it taken out. In a multiple
    * selection list the mouse and the keyboard drag offer it only while no row is selected; a
@@ -424,7 +432,7 @@ export function RowList({
       }
       // Positioned and isolated, so a removed row's last frame is placed within the list and
       // fades beneath the rows that slide over it.
-      className={`relative isolate ${virtualized ? '' : 'flex flex-col'} ${bleed && virtualized !== 'own' ? '-mx-3' : virtualized ? '' : 'px-2'} ${arriving ? 'arrive' : ''} ${virtualized ? VIRTUAL_POINTER : ''}`}
+      className={`relative isolate ${virtualized ? '' : 'flex flex-col'} ${boxed ? BOX : bleed && virtualized !== 'own' ? '-mx-3' : virtualized ? '' : 'px-2'} ${arriving ? 'arrive' : ''} ${virtualized ? VIRTUAL_POINTER : ''}`}
     >
       {children}
     </GridList>

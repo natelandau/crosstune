@@ -45,4 +45,14 @@
             #expect(hostedSize(withSlot, width: 375).height == hostedSize(row, width: 375).height)
         }
     }
+
+    /// A swipe title breaks only between words, into the two most even lines.
+    @Test(arguments: [
+        ("Play First", SwipeActionTitle.Lines?.some(.init(first: "Play", second: "First"))),
+        ("Remove from Tune", .init(first: "Remove", second: "from Tune")),
+        ("Remove", nil),
+    ])
+    func aSwipeTitleBreaksBetweenWordsIntoEvenLines(title: String, expected: SwipeActionTitle.Lines?) {
+        #expect(SwipeActionTitle.lines(title) == expected)
+    }
 #endif

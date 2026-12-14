@@ -15,6 +15,15 @@ it('names its close button, which closes the tip', async () => {
   await expect.poll(() => onClose).toHaveBeenCalledOnce()
 })
 
+it.each([
+  ['its title and line', LINE, `${TITLE}${LINE}`],
+  ['only its title without a line', undefined, TITLE],
+])('shows %s', async (_case, line, text) => {
+  renderWithProviders(<TipCard icon={Lightbulb} title={TITLE} line={line} onClose={() => {}} />)
+  const words = page.getByText(TITLE, { exact: true }).element().parentElement
+  await expect.poll(() => words?.textContent).toBe(text)
+})
+
 /**
  * A control the tip explains, the tip, a hidden control, and the next shown control, with the tip
  * removed on close.

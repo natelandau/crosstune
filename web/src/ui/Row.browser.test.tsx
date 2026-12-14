@@ -4,10 +4,11 @@ import { Button, type Selection } from 'react-aria-components'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import { contrastRatio, paintedBackground } from '../test/contrast'
-import { longPress } from '../test/gestures'
+import { longPress, swipeLeft } from '../test/gestures'
 import { renderWithProviders } from '../test/render'
 import { CANCEL } from './Confirm'
 import { KeyPill } from './KeyPill'
+import { MORE } from './menuCopy'
 import { Row } from './Row'
 import { RowList, RowListNote } from './RowList'
 import { Sheet } from './Sheet'
@@ -30,6 +31,36 @@ it('reveals a row action to the keyboard', async () => {
   const edit = page.getByRole('button', { name: 'Edit' })
   await expect.element(edit).toHaveFocus()
   await expect.poll(() => Number(getComputedStyle(edit.element()).opacity)).toBe(1)
+})
+
+function PinningRow({ more }: { more: boolean }) {
+  const [pinned, setPinned] = useState(false)
+  // A pin is a database write, so the action goes away a moment after the press.
+  const pin = () => void setTimeout(() => setPinned(true), 50)
+  return (
+    <RowList label="Tunes">
+      <Row
+        id="1"
+        textValue="Soldier's Joy"
+        title="Soldier's Joy"
+        actions={pinned ? [] : [{ id: 'pin', label: 'Pin', icon: Pencil, onAction: pin }]}
+        more={more ? [{ id: 'delete', label: 'Delete', icon: Trash2, onAction: vi.fn() }] : []}
+      />
+    </RowList>
+  )
+}
+
+it.each([
+  ['the More button', true],
+  ['the row, with no More button', false],
+])('moves focus to %s when the focused action goes away', async (_, more) => {
+  renderWithProviders(<PinningRow more={more} />, { density: 'pointer' })
+  await userEvent.keyboard('{Tab}{ArrowRight}')
+  await expect.element(page.getByRole('button', { name: 'Pin' })).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => page.getByRole('button', { name: 'Pin' }).query()).toBeNull()
+  const target = more ? page.getByRole('button', { name: MORE }) : page.getByRole('row')
+  await expect.element(target).toHaveFocus()
 })
 
 it('hides a resting action from sight but not from assistive tech', async () => {
@@ -598,4 +629,28 @@ it('makes room below a note wrapped in a fragment as it grows in a virtualized l
         below.element().getBoundingClientRect().top - note.element().getBoundingClientRect().bottom,
     )
     .toBeGreaterThanOrEqual(-1)
+})
+
+it.each([
+  ['touch', 'from its swipe'],
+  ['pointer', 'beside the hover actions'],
+] as const)('opens More as a menu of its items on %s, %s', async (density, _where) => {
+  const onAction = vi.fn()
+  renderWithProviders(
+    <RowList label="Tunes">
+      <Row
+        id="1"
+        textValue="Bonaparte's Retreat"
+        title="Bonaparte's Retreat"
+        actions={actions}
+        more={[{ id: 'share', label: 'Share', icon: Trash2, onAction }]}
+      />
+    </RowList>,
+    { density },
+  )
+  if (density === 'touch') await swipeLeft(page.getByRole('row'), 200)
+  else await page.getByRole('row').hover()
+  await page.getByRole('button', { name: MORE }).click()
+  await page.getByRole('menuitem', { name: 'Share' }).click()
+  expect(onAction).toHaveBeenCalledOnce()
 })

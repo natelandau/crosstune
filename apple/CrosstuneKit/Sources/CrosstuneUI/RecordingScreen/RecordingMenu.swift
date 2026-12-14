@@ -4,8 +4,8 @@ import Foundation
 
 /// An action in the recording page's ⋯ menu, which holds every action on the recording.
 enum RecordingMenuItem: Hashable {
-    /// Plays the recording first in lists of its tune, or stops that while `pinned`.
-    case pin(pinned: Bool)
+    /// Plays the recording first in lists of its tune.
+    case pin
     case goToTune
     /// Opens the trim editor; `disabledReason` says why it cannot open now, and the item stays in the
     /// menu, disabled, showing it.
@@ -23,9 +23,10 @@ enum RecordingMenuItem: Hashable {
     /// Deletes the recording; disabled with `disabledReason` while it cannot go.
     case delete(disabledReason: String?)
 
-    /// The menu in order: the pin while `pinned` is set, Go to tune when `goesToTune`, Open on
-    /// when the recording has a page to open, Trim, Split, Share, Export… on the Mac, then
-    /// Delete. `pinned` nil leaves the pin out, for a recording with no tune. `edits` false leaves
+    /// The menu in order: the pin unless the recording is `pinned` already, Go to tune when
+    /// `goesToTune`, Open on when the recording has a page to open, Trim, Split, Share, Export…
+    /// on the Mac, then Delete. A pinned recording offers no unpin: the musician pins another
+    /// instead. `pinned` nil leaves the pin out, for a recording with no tune. `edits` false leaves
     /// out the pin, Trim, and Split, for a recording the plan holds back. `splits` false leaves out
     /// Split. Share and Export… stay on every plan.
     static func items(
@@ -33,7 +34,7 @@ enum RecordingMenuItem: Hashable {
         deleteDisabledReason: String? = nil, exportDisabledReason: String?, openOrigin: RecordingMenuItem? = nil,
         edits: Bool = true, splits: Bool
     ) -> [RecordingMenuItem] {
-        let pin: [RecordingMenuItem] = pinned.map { [.pin(pinned: $0)] } ?? []
+        let pin: [RecordingMenuItem] = pinned == false ? [.pin] : []
         let tools: [RecordingMenuItem] =
             [.trim(disabledReason: trimDisabledReason)]
             + (splits ? [.split(disabledReason: splitDisabledReason)] : [])
@@ -58,12 +59,6 @@ enum RecordingMenuItem: Hashable {
         }
     }
 
-    /// What the pin item writes as its tune's play source: nothing while `pinned`, which unpins,
-    /// and otherwise recording `recordingID`.
-    static func playSource(togglingPinned pinned: Bool, recordingID: String) -> PlaySourcePin? {
-        pinned ? nil : .recording(id: recordingID)
-    }
-
     /// The Open on item for `recording`, or nil for one made here or one with no web page.
     static func openOrigin(for recording: Recording) -> RecordingMenuItem? {
         MediaRow.SourceLine(recording: recording).map { .openOrigin(site: $0.title, page: $0.url) }
@@ -85,7 +80,7 @@ enum RecordingMenuItem: Hashable {
 
     var label: String {
         switch self {
-        case .pin(let pinned): pinned ? PlaySourceText.dontPlayFirst : PlaySourceText.playFirstInLists
+        case .pin: PlaySourceText.playFirstInLists
         case .goToTune: RecordingsListText.goToTune
         case .trim: RecordingScreenText.trim
         case .split: RecordingScreenText.split
@@ -98,7 +93,7 @@ enum RecordingMenuItem: Hashable {
 
     var systemImage: String {
         switch self {
-        case .pin(let pinned): pinned ? "pin.slash" : "pin.fill"
+        case .pin: RowAction.playFirst.systemImage
         case .goToTune: "arrow.right.circle"
         case .trim: "scissors"
         case .split: "rectangle.split.3x1"

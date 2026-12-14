@@ -27,7 +27,8 @@ beforeEach(async () => {
 
 function setup(open = true) {
   return renderHook(
-    (props: { open: boolean }) => useLyricsReader({ open: props.open, tuneId, lyrics: WORDS }),
+    (props: { open: boolean }) =>
+      useLyricsReader({ open: props.open, tuneId, title: 'Uncle Joe', lyrics: WORDS }),
     { wrapper: dataProviders({ db }), initialProps: { open } },
   )
 }
@@ -102,7 +103,8 @@ it('keeps the screen awake only while open', async () => {
 function setupReporting(initial: { open: boolean; lyrics: string | null }) {
   const analytics = recordingAnalytics()
   const view = renderHook(
-    (props: { open: boolean; lyrics: string | null }) => useLyricsReader({ ...props, tuneId }),
+    (props: { open: boolean; lyrics: string | null }) =>
+      useLyricsReader({ ...props, tuneId, title: 'Uncle Joe' }),
     { wrapper: dataProviders({ db, analytics }), initialProps: initial },
   )
   return { ...view, analytics }

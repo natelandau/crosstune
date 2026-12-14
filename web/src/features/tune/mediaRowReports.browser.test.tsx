@@ -7,7 +7,11 @@ import { renderApp } from '../../test/renderApp'
 import { linkRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { openLinkName } from '../links/linkNames'
 import { openOn } from '../recordings/recordingCopy'
+import type { CrosstuneDb } from '../../db/schema'
+import { CANCEL } from '../../ui/confirmCopy'
 import { TUNE } from './tunePageCopy'
+import { FIRST_RECORDING_TITLE, RECORD, REMOVE, removeRowQuestion } from './tuneMediaCopy'
+import { RECORDINGS_SECTION } from './tuneScreenCopy'
 
 const PHONE = { width: 390, height: 844 }
 const AT = '2026-01-01T00:00:00.000Z'
@@ -31,6 +35,7 @@ async function setup({ path = '/catalog/t1', recording = true } = {}) {
     await db.recordings.put(
       recordingRow('r1', {
         tune_id: 't1',
+        label: 'Fast recording',
         source: 'import',
         origin: 'slippery_hill',
         origin_url: 'https://www.slippery-hill.com/recording/1',
@@ -135,6 +140,74 @@ it("opening a link in its provider's site from a list row writes it as an untime
           service: 'bandcamp',
         }),
       ])
+  } finally {
+    document.removeEventListener('click', stopNavigation)
+  }
+})
+
+const tunePage = () => page.getByRole('main', { name: TUNE })
+
+/** Opens Remove from the row's menu, which asks first. */
+async function chooseRemove(row: ReturnType<typeof tunePage>) {
+  await row.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: REMOVE, exact: true }).click()
+}
+
+it.each([
+  {
+    kind: 'link' as const,
+    row: /Hen on Bandcamp/,
+    removed: async (db: CrosstuneDb) => Boolean((await db.recording_links.get('l1'))?.deleted_at),
+  },
+  {
+    kind: 'recording' as const,
+    row: /^Fast recording/,
+    // The recording leaves the tune and stays in Recordings.
+    removed: async (db: CrosstuneDb) => {
+      const recording = await db.recordings.get('r1')
+      return recording?.tune_id === null && !recording.deleted_at
+    },
+  },
+])('Remove on a $kind row asks first, and only the confirm button removes it', async (rowCase) => {
+  const { db, stopNavigation } = await setup()
+  try {
+    const row = tunePage().getByRole('row', { name: rowCase.row })
+    const question = removeRowQuestion(rowCase.kind, 'Cluck Old Hen')
+    const dialog = page.getByRole('alertdialog', { name: question.title })
+
+    await chooseRemove(row)
+    await expect.element(dialog).toHaveTextContent(question.message)
+    await dialog.getByRole('button', { name: CANCEL }).click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(row).toBeVisible()
+    expect(await rowCase.removed(db)).toBe(false)
+
+    await chooseRemove(row)
+    await dialog.getByRole('button', { name: question.action }).click()
+    await expect.element(row).not.toBeInTheDocument()
+    await expect.poll(() => rowCase.removed(db)).toBe(true)
+  } finally {
+    document.removeEventListener('click', stopNavigation)
+  }
+})
+
+it('removing the last row gives way to the start card, which takes focus', async () => {
+  const { stopNavigation } = await setup({ recording: false })
+  try {
+    const question = removeRowQuestion('link', 'Cluck Old Hen')
+    await chooseRemove(tunePage().getByRole('row', { name: /Hen on Bandcamp/ }))
+    await page
+      .getByRole('alertdialog', { name: question.title })
+      .getByRole('button', { name: question.action })
+      .click()
+    await expect.element(tunePage().getByText(FIRST_RECORDING_TITLE, { exact: true })).toBeVisible()
+    await expect
+      .element(tunePage().getByRole('region', { name: RECORDINGS_SECTION }))
+      .not.toBeInTheDocument()
+    // The removed row held focus; the start card's first button takes it.
+    await expect
+      .element(tunePage().getByRole('button', { name: RECORD, exact: true }))
+      .toHaveFocus()
   } finally {
     document.removeEventListener('click', stopNavigation)
   }

@@ -14,6 +14,8 @@ import {
   modeRows,
   partModeChanged,
   TITLE_REQUIRED,
+  timeSignatureChanged,
+  tuningValuesOf,
   typeChanged,
   valuesFromRows,
   type TuneFormValues,
@@ -127,6 +129,10 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     }
     if (field === 'tune_type') {
       setValues((current) => typeChanged(current, String(value)))
+    } else if (field === 'time_signature') {
+      setValues((current) =>
+        timeSignatureChanged(current, value as TuneFormValues['time_signature']),
+      )
     } else {
       setValues((current) => ({ ...current, [field]: value }))
     }
@@ -138,7 +144,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
       ...current,
       tunings: {
         ...current.tunings,
-        [instrument]: { tuning: '', capo: '', ...current.tunings[instrument], ...patch },
+        [instrument]: { ...tuningValuesOf(current.tunings, instrument), ...patch },
       },
     }))
   }

@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 /**
  * Lyrics as verses of lines, at the reader's size step. A line break in a tune is meaning, so
  * each line is its own block with a hanging indent: a wrap sits under its line and a new line
@@ -9,14 +7,11 @@ export function Verses({
   verses,
   step,
   className = '',
-  children,
 }: {
   verses: readonly (readonly string[])[]
   /** The reader's size step from `lyricsSize`, 1 to `LYRICS_STEPS`. */
   step?: number
   className?: string
-  /** Set after the verses inside their measure, so it lines up with the words at every size. */
-  children?: ReactNode
 }) {
   return (
     <div
@@ -32,7 +27,6 @@ export function Verses({
           ))}
         </div>
       ))}
-      {children}
     </div>
   )
 }

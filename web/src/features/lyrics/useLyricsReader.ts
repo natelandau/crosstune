@@ -3,6 +3,7 @@ import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { updateTune } from '../../commands/tunes'
 import { useDb } from '../../db/DbProvider'
 import { useWakeLock } from '../../platform/wakeLock'
+import { canShare, shareUnlessCancelled } from '../../platform/share'
 import { useAction } from '../../ui/useAction'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { lyricLines } from './lyricLines'
@@ -26,6 +27,10 @@ export interface LyricsReader {
   /** A refused write, for the editor to show beside the words it kept. */
   error: string | null
   pending: boolean
+  /** Shares the words as text, or undefined where the browser cannot share. */
+  share: (() => Promise<void>) | undefined
+  /** Why the last share failed. */
+  shareError: string | null
 }
 
 /**
@@ -36,15 +41,18 @@ export interface LyricsReader {
 export function useLyricsReader({
   open,
   tuneId,
+  title,
   lyrics,
 }: {
   open: boolean
   tuneId: string
+  title: string
   lyrics: string | null | undefined
 }): LyricsReader {
   const db = useDb()
   const [editing, setEditing] = useState(false)
   const { error, pending, attempt, clear } = useAction()
+  const sharing = useAction()
   const step = useLyricsStep()
   const [announced, setAnnounced] = useState('')
   // A body runs to 20,000 characters, and every keystroke elsewhere on the screen re-renders
@@ -77,6 +85,7 @@ export function useLyricsReader({
       // up would otherwise open straight into it the next time a musician asks to read.
       setEditing(false)
       clear()
+      sharing.clear()
     }
   })
 
@@ -107,5 +116,10 @@ export function useLyricsReader({
     save,
     error,
     pending,
+    share:
+      canShare() && lyrics
+        ? () => sharing.attempt(() => shareUnlessCancelled({ title, text: lyrics }))
+        : undefined,
+    shareError: sharing.error,
   }
 }

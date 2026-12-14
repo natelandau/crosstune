@@ -122,7 +122,7 @@ function RefusingCard() {
   )
 }
 
-it('shows a refusal in the card of the row that saved, with nothing folded', async () => {
+it('shows a refusal in the card of the row that saved', async () => {
   await page.viewport(WIDE.width, WIDE.height)
   renderWithProviders(<RefusingCard />, { density: WIDE.density })
   await page.getByRole('button', { name: `Beta, ${NOT_SET}` }).click()

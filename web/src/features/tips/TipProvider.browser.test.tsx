@@ -68,13 +68,13 @@ it('shows an unlocked tip once its screen has settled, and reports it shown', as
 
 it('announces a tip from a live region that was in the page before it showed, until it goes', async () => {
   const { tree } = setup()
-  renderWithProviders(tree(['link_options']))
+  renderWithProviders(tree(['tune_details']))
   const regionsBefore = [...document.querySelectorAll('[role="status"]')]
   await settle()
-  const { title, line } = tipCopy('link_options', 'mouse')
+  const { title } = tipCopy('tune_details', 'mouse')
   // The toast provider's empty region is a status too.
   const announced = page.getByRole('status').filter({ hasText: title })
-  await elementStill(announced).toHaveTextContent(`${title} ${line}`)
+  await pollStill(() => announced.element().textContent).toBe(title)
   const region = announced.element()
   expect(regionsBefore).toContain(region)
 
@@ -101,40 +101,40 @@ it('hears an event a screen sends as it mounts', async () => {
 
 it('waits for the screen to settle before showing', async () => {
   const { tree } = setup()
-  renderWithProviders(tree(['link_options']))
+  renderWithProviders(tree(['tune_details']))
   await act(async () => vi.advanceTimersByTime(FIRST_RUN_MOTION.settleDelayMs - 1))
-  await elementStill(card('link_options')).not.toBeInTheDocument()
+  await elementStill(card('tune_details')).not.toBeInTheDocument()
   await act(async () => vi.advanceTimersByTime(1))
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
 })
 
 it('never shows while the walkthrough is open, and shows after it closes', async () => {
   const { tree } = setup()
-  const { rerender } = renderWithProviders(tree(['link_options'], { walkthroughOpen: true }))
+  const { rerender } = renderWithProviders(tree(['tune_details'], { walkthroughOpen: true }))
   await act(async () => vi.advanceTimersByTime(5000))
-  await elementStill(card('link_options')).not.toBeInTheDocument()
+  await elementStill(card('tune_details')).not.toBeInTheDocument()
 
-  rerender(tree(['link_options']))
+  rerender(tree(['tune_details']))
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
 })
 
 it('shows one tip at a time: the next enters once the first has closed and left', async () => {
   const { tree, tipSends } = setup()
-  renderWithProviders(tree(['link_options', 'loops']))
+  renderWithProviders(tree(['tune_details', 'loops']))
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
   await elementStill(card('loops')).not.toBeInTheDocument()
 
   await act(async () => clickStill(page.getByRole('button', { name: CLOSE_TIP })))
   await pollStill(tipSends).toContainEqual({
     name: 'tip_closed',
-    props: { tip: 'link_options' },
+    props: { tip: 'tune_details' },
   })
   await elementStill(card('loops')).not.toBeInTheDocument()
 
   await finishExit()
-  await elementStill(card('link_options')).not.toBeInTheDocument()
+  await elementStill(card('tune_details')).not.toBeInTheDocument()
   await elementStill(card('loops')).toBeInTheDocument()
 })
 
@@ -161,27 +161,27 @@ it.each([
   ['left by unmounting its screen', false],
 ])('never shows a tip again once it is %s', async (_case, closes) => {
   const { tree } = setup()
-  const { rerender } = renderWithProviders(tree(['link_options']))
+  const { rerender } = renderWithProviders(tree(['tune_details']))
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
   if (closes) {
     await act(async () => clickStill(page.getByRole('button', { name: CLOSE_TIP })))
     await finishExit()
   }
 
   rerender(tree([]))
-  await elementStill(card('link_options')).not.toBeInTheDocument()
-  rerender(tree(['link_options']))
+  await elementStill(card('tune_details')).not.toBeInTheDocument()
+  rerender(tree(['tune_details']))
   await settle()
   await finishExit()
-  await elementStill(card('link_options')).not.toBeInTheDocument()
+  await elementStill(card('tune_details')).not.toBeInTheDocument()
 })
 
 it('frees the slot at once when the screen showing a tip unmounts', async () => {
   const { tree } = setup()
-  const { rerender } = renderWithProviders(tree(['link_options', 'loops']))
+  const { rerender } = renderWithProviders(tree(['tune_details', 'loops']))
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
 
   rerender(tree(['loops']))
   await elementStill(card('loops')).toBeInTheDocument()
@@ -193,13 +193,13 @@ it('frees the slot at once when the scope showing a tip hides, with no exit to w
     tree(['loops'], {
       screen: (
         <ShownScope shown={shown}>
-          <StandIn name="link_options" />
+          <StandIn name="tune_details" />
         </ShownScope>
       ),
     })
   const { rerender } = renderWithProviders(hiding(true))
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
 
   rerender(hiding(false))
   await elementStill(card('loops')).toBeInTheDocument()
@@ -213,7 +213,7 @@ function WithoutCard({ name }: { name: TipName }) {
 
 it('gives the slot to the next tip when a granted tip draws no card, without using it up', async () => {
   const { tree, tipSends } = setup()
-  renderWithProviders(tree(['loops'], { screen: <WithoutCard name="link_options" /> }))
+  renderWithProviders(tree(['loops'], { screen: <WithoutCard name="tune_details" /> }))
   await settle()
   await elementStill(card('loops')).not.toBeInTheDocument()
 
@@ -221,17 +221,17 @@ it('gives the slot to the next tip when a granted tip draws no card, without usi
   await elementStill(card('loops')).toBeInTheDocument()
   await pollStill(tipSends).toEqual([{ name: 'tip_shown', props: { tip: 'loops' } }])
   await pollStill(() => localStorage.getItem(`crosstune.tips.${USER}`)).not.toContain(
-    'link_options',
+    'tune_details',
   )
 })
 
 it('words a tip for touch when the primary pointer is a finger', async () => {
   const { tree } = setup()
   stubPrimaryPointer('touch')
-  renderWithProviders(tree(['link_options']))
+  renderWithProviders(tree(['loops']))
   await settle()
   await elementStill(
-    page.getByText(tipCopy('link_options', 'touch').line, { exact: true }),
+    page.getByText(tipCopy('loops', 'touch').line ?? '', { exact: true }),
   ).toBeInTheDocument()
 })
 
@@ -248,9 +248,9 @@ it('keeps a tip offered while another copy of it still offers', async () => {
       screen: (
         <>
           <StandIn name="loops" />
-          <ScopedCopy name="link_options" />
+          <ScopedCopy name="tune_details" />
           <ShownScope shown={secondShown}>
-            <ScopedCopy name="link_options" />
+            <ScopedCopy name="tune_details" />
           </ShownScope>
         </>
       ),
@@ -262,7 +262,7 @@ it('keeps a tip offered while another copy of it still offers', async () => {
   rerender(copies(false))
   await act(async () => clickStill(page.getByRole('button', { name: CLOSE_TIP })))
   await finishExit()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
 })
 
 it('keeps a tip on screen when a hidden copy of it mounts', async () => {
@@ -271,10 +271,10 @@ it('keeps a tip on screen when a hidden copy of it mounts', async () => {
     tree(['loops'], {
       screen: (
         <>
-          <ScopedCopy name="link_options" />
+          <ScopedCopy name="tune_details" />
           {withHidden && (
             <ShownScope shown={false}>
-              <ScopedCopy name="link_options" />
+              <ScopedCopy name="tune_details" />
             </ShownScope>
           )}
         </>
@@ -282,10 +282,10 @@ it('keeps a tip on screen when a hidden copy of it mounts', async () => {
     })
   const { rerender } = renderWithProviders(copies(false))
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
 
   rerender(copies(true))
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(card('tune_details')).toBeInTheDocument()
   await elementStill(card('loops')).not.toBeInTheDocument()
 })
 
@@ -300,10 +300,10 @@ it.each([
       tree(['loops'], {
         screen: (
           <>
-            <ScopedCopy name="link_options" />
+            <ScopedCopy name="tune_details" />
             {(secondShown || staysMounted) && (
               <ShownScope shown={secondShown}>
-                <ScopedCopy name="link_options" />
+                <ScopedCopy name="tune_details" />
               </ShownScope>
             )}
           </>
@@ -311,11 +311,11 @@ it.each([
       })
     const { rerender } = renderWithProviders(copies(true))
     await settle()
-    await elementStill(card('link_options').first()).toBeInTheDocument()
+    await elementStill(card('tune_details').first()).toBeInTheDocument()
 
     rerender(copies(false))
     await finishExit()
-    await elementStill(card('link_options')).toBeInTheDocument()
+    await elementStill(card('tune_details')).toBeInTheDocument()
     await elementStill(card('loops')).not.toBeInTheDocument()
   },
 )

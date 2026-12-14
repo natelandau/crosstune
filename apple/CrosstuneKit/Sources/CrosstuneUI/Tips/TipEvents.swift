@@ -13,6 +13,8 @@ public enum TipEvents {
         case .tunesAddedToList: .listOrder
         case .listCreated(_, let count) where count > 0: .listOrder
         case .tuneArchived, .bulkEditApplied(.archive, _, _, archived: true): .archivedTunes
+        case .linkAdded, .recordingFiled, .archiveRecordingSaved: .recordingActions
+        case .recordingSaved(_, _, let tuneID) where tuneID != nil: .recordingActions
         default: nil
         }
     }
@@ -22,12 +24,19 @@ public enum TipEvents {
         switch event {
         case .tuneArchived: .tuneActions
         case .listReordered: .listOrder
-        case .linkRemoved: .linkOptions
         case .loopSet: .loops
         case .catalogFiltered(.archived): .archivedTunes
+        case .tuneStatusChanged: .tuneDetails
+        case .tuneEdited(let fields, _) where fields.contains(where: propertyButtonFields.contains): .tuneDetails
         default: nil
         }
     }
+
+    /// The fields the buttons under a tune's title and their menus change: status, type, time
+    /// signature, genre, and tunings with their capos.
+    private nonisolated static let propertyButtonFields: Set<TuneField> = [
+        .status, .tuneType, .timeSignature, .genre, .tuning, .capo,
+    ]
 
     /// An analytics observer that donates each unlocking event and ends each completed tip. Use
     /// it only once TipKit is configured.

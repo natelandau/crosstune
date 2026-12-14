@@ -49,22 +49,6 @@ struct GroupedFormTests {
         #expect(Self.unselectedBranchIsNil("listRowBackground(nilFill)") == false)
     }
 
-    /// The shared modifier clears an unselected row and leaves a selected one to the system,
-    /// and the screens whose rows the list can select apply it.
-    @Test func selectableRowsClearTheirBackgroundOnlyWhenUnselected() throws {
-        let tuneRow = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Components/TuneRow.swift")))
-        let start = try #require(tuneRow.range(of: "func unselectedRowBackground("))
-        let rest = tuneRow[start.lowerBound...]
-        let end = try #require(rest.range(of: "\n    }\n"))
-        #expect(rest[..<end.upperBound].contains("listRowBackground(isSelected ? nil : Color.clear)"))
-        for screen in ["Catalog/CatalogScreen.swift", "Recordings/RecordingsScreen.swift"] {
-            let code = SourceScan.withoutComments(
-                try SourceScan.text(at: SourceScan.url(of: screen)))
-            #expect(code.contains(".unselectedRowBackground("), "\(screen) rows clear their background")
-        }
-    }
-
     /// A selection form's chosen row draws its title, value, and icon in white on the accent
     /// selection, at the same contrast in both appearances.
     @Test(arguments: [ColorScheme.light, .dark])

@@ -1,13 +1,14 @@
 import { Plus } from 'lucide-react'
 import { MODES, TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { CAPO_FRETS, CAPO_INSTRUMENTS, INSTRUMENT_LABELS, TUNINGS } from '../../constants'
-import { capoLabel, NO_CAPO, tuningLabel } from '../../domain/instruments'
+import { capoLabel, tuningLabel } from '../../domain/instruments'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Button } from '../../ui/Button'
 import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
 import { Picker } from '../../ui/form/Picker'
 import { asOptions } from '../../ui/form/pickerOptions'
 import { SuggestField } from '../../ui/form/SuggestField'
+import { NONE_CHOICE } from './attributeCopy'
 import { ADD_PART_MODE, PART_MODE_LABELS } from './detailFields'
 import { canAddPartMode, modeRows, type TuneFormValues, type TuningValues } from './tuneFormValues'
 
@@ -77,7 +78,7 @@ export function TuningRows({
           label={capoLabel(instrument)}
           value={entry?.capo || null}
           options={asOptions(CAPO_FRETS)}
-          emptyLabel={NO_CAPO}
+          emptyLabel={NONE_CHOICE}
           onChange={(capo) => onChange({ capo: capo ?? '' })}
         />
       )}

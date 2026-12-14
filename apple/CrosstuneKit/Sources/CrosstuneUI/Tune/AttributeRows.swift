@@ -7,7 +7,12 @@ import Foundation
 public enum AttributeID: Hashable, Sendable {
     case status
     case key
+    /// One part's own mode, by the part's place among the tune's modes: 1 is the B part.
+    case partMode(Int)
+    /// One instrument's tuning name.
     case tuning(String)
+    /// One instrument's capo fret.
+    case capo(String)
     case tuneType
     case timeSignature
     case partStructure
@@ -19,95 +24,98 @@ public enum AttributeID: Hashable, Sendable {
     case learnedOn
 }
 
-/// One attribute row.
-public struct AttributeRow: Hashable, Sendable, Identifiable {
-    public enum Group: Hashable, Sendable {
-        case tune
-        case learned
+extension AttributeID {
+    /// The field's label on the tune form: its row's label and its editor's title.
+    var label: String {
+        switch self {
+        case .status: TuneFieldLabels.status
+        case .key: TuneFieldLabels.key
+        case .partMode(let part): TuneFieldLabels.partMode(part)
+        case .tuning(let instrument): TuneFieldLabels.tuning(instrument)
+        case .capo(let instrument): TuneFieldLabels.capo(instrument)
+        case .tuneType: TuneFieldLabels.tuneType
+        case .timeSignature: TuneFieldLabels.timeSignature
+        case .partStructure: TuneFieldLabels.partStructure
+        case .isCrooked: TuneFieldLabels.isCrooked
+        case .genre: TuneFieldLabels.genre
+        case .composer: TuneFieldLabels.composer
+        case .alternateTitles: TuneFieldLabels.alternateTitles
+        case .learnedFrom: TuneFieldLabels.learnedFrom
+        case .learnedOn: TuneFieldLabels.learnedOn
+        }
     }
 
+    /// The write that adds the field at once, for a field with no editor, or nil for a field
+    /// whose editor Add Detail… opens. Crooked is only ever on or off, so adding it turns it on.
+    var addingWrite: AttributePatch? {
+        if case .isCrooked = self { { $0.isCrooked = true } } else { nil }
+    }
+}
+
+/// One attribute row.
+public struct AttributeRow: Hashable, Sendable, Identifiable {
     public let id: AttributeID
     public let label: String
     /// Nil when the tune holds no value, so the row can offer to add one.
     public let text: String?
-    public let group: Group
 }
 
 extension AttributeRow {
-    /// The row as an attributes column draws it, under `group`'s heading.
-    func columnRow(group: String) -> AttributeColumnRow<AttributeID> {
-        AttributeColumnRow(id: id, label: label, text: text, group: group)
+    /// The row as an attribute row button draws it.
+    var columnRow: AttributeColumnRow<AttributeID> {
+        AttributeColumnRow(id: id, label: label, text: text, group: "")
     }
 }
 
-/// The ordered attribute rows the tune page's attributes column and card show.
+/// Every attribute of a tune in its usual order, for the parts of the tune page that show them.
 public enum AttributeRows {
-    /// A letter per mode a tune can hold: A for the tune's own, then one per part from B.
-    static let partLetters: [Character] = (0..<Vocabulary.Limits.Tune.modes).map { index in
-        Character(UnicodeScalar(UInt8(ascii: "A") + UInt8(index)))
-    }
-
     public static func rows(_ detail: TuneDetail, locale: Locale = .current) -> [AttributeRow] {
         let tune = detail.tune
         let userTune = detail.userTune
-        func row(_ id: AttributeID, _ label: String, _ text: String?, _ group: AttributeRow.Group = .tune)
-            -> AttributeRow
-        {
-            AttributeRow(id: id, label: label, text: text?.isEmpty == false ? text : nil, group: group)
+        func row(_ id: AttributeID, _ text: String?) -> AttributeRow {
+            AttributeRow(id: id, label: id.label, text: text?.isEmpty == false ? text : nil)
         }
-        let tunings = detail.tuningInstruments.map { instrument in
-            row(
-                .tuning(instrument), TuneFieldLabels.tuning(instrument),
-                tuningDisplay(tune.tunings, instrument: instrument))
+        let tunings = detail.tuningInstruments.flatMap { instrument in
+            let entry = tuningEntry(tune.tunings, instrument: instrument)
+            let tuning = row(.tuning(instrument), entry.tuning)
+            guard Vocabulary.capoInstruments.contains(instrument) || entry.capo != nil else { return [tuning] }
+            return [tuning, row(.capo(instrument), entry.capo.map { "\($0)" })]
         }
+        let partModes = partModeRows(tune.modes).map {
+            row(.partMode($0.part), $0.mode)
+        }
+        // The order Details and Add Detail… show, as on the web client.
         return [
-            row(.status, TuneFieldLabels.status, StatusStyle.label(userTune.status)),
-            row(.key, TuneFieldLabels.key, keyText(key: tune.key, modes: tune.modes)),
-        ] + tunings + [
-            row(.tuneType, TuneFieldLabels.tuneType, tune.tuneType),
-            row(.timeSignature, TuneFieldLabels.timeSignature, tune.timeSignature),
-            row(.partStructure, TuneFieldLabels.partStructure, tune.partStructure),
-        ] + (tune.isCrooked ? [row(.isCrooked, TuneFieldLabels.isCrooked, TuneFieldLabels.isCrooked)] : []) + [
-            row(.genre, TuneFieldLabels.genre, tune.genre),
-            row(.composer, TuneFieldLabels.composer, tune.composer),
-            row(.alternateTitles, TuneFieldLabels.alternateTitles, detail.alternateTitles),
-            row(.learnedFrom, TuneFieldLabels.learnedFrom, userTune.learnedFrom, .learned),
+            row(.status, StatusStyle.label(userTune.status)),
+            row(.tuneType, tune.tuneType),
+            row(.partStructure, tune.partStructure),
+            row(.isCrooked, tune.isCrooked ? TuneFieldLabels.isCrooked : nil),
+            // A first part's mode stored with no key still shows, so it never goes out of sight.
             row(
-                .learnedOn, TuneFieldLabels.learnedOn,
-                userTune.learnedOn.flatMap { $0.isEmpty ? nil : TuneDetail.learnedOn($0, locale: locale) },
-                .learned),
+                .key,
+                KeyModeText(key: tune.key, modes: tune.modes)?.spoken
+                    ?? tune.modes.first.flatMap { KeyModeText.isNamed($0) ? $0 : nil }),
+            row(.alternateTitles, detail.alternateTitles),
+        ] + tunings + [row(.timeSignature, tune.timeSignature)] + partModes + [
+            row(.genre, tune.genre),
+            row(.composer, tune.composer),
+            row(.learnedFrom, userTune.learnedFrom),
+            row(
+                .learnedOn,
+                userTune.learnedOn.flatMap { $0.isEmpty ? nil : TuneDetail.learnedOn($0, locale: locale) }),
         ]
     }
 
-    /// The rows a narrow card shows up front: status, key, tunings, and type with its parts
-    /// folded in. Everything else waits behind "more", the parts row too, so it stays editable.
-    public static func card(_ rows: [AttributeRow]) -> (shown: [AttributeRow], more: [AttributeRow]) {
-        let parts = rows.first { $0.id == .partStructure }?.text
-        var shown: [AttributeRow] = []
-        var more: [AttributeRow] = []
-        for row in rows {
-            switch row.id {
-            case .tuneType:
-                let folded = [row.text, parts].compactMap { $0 }.joined(separator: " · ")
-                shown.append(
-                    AttributeRow(id: row.id, label: row.label, text: folded.isEmpty ? nil : folded, group: row.group))
-            case .status, .key, .tuning:
-                shown.append(row)
-            default:
-                more.append(row)
-            }
-        }
-        return (shown, more)
-    }
-
-    /// The key with each part's mode: the first mode is the tune's, later ones name their part.
-    /// A mode the key text cannot name, or `other`, is left out.
-    private static func keyText(key: String?, modes: [String]) -> String? {
-        guard let first = KeyModeText(key: key, modes: modes) else { return nil }
-        let parts = modes.dropFirst().enumerated().compactMap { index, mode -> String? in
-            guard KeyModeText.isNamed(mode), index + 1 < partLetters.count else { return nil }
-            return "\(partLetters[index + 1]) part \(mode)"
-        }
-        return ([first.spoken] + parts).joined(separator: ", ")
+    /// A row for each part after the first that holds a mode, then an empty one for the next part
+    /// while the tune has its own mode and room for another. A part's mode sits after the modes of
+    /// the parts before it, so only the next part can be added. A mode this build does not know is
+    /// left out first, as the editor's form leaves it out, so each row's part is the one its
+    /// editor changes.
+    private static func partModeRows(_ stored: [String]) -> [(part: Int, mode: String?)] {
+        let modes = stored.filter(Vocabulary.modes.contains)
+        guard !modes.isEmpty else { return [] }
+        let set = modes.indices.dropFirst().map { (part: $0, mode: Optional(modes[$0])) }
+        let next = modes.count < Vocabulary.Limits.Tune.modes ? [(part: modes.count, mode: String?.none)] : []
+        return set + next
     }
 }

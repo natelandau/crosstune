@@ -52,6 +52,22 @@ extension AttributeEditorTests {
             KeyModes.choosing(modes: ["dorian", ""], in: stored) == .draft(KeyModes(key: "A", modes: ["dorian", ""])))
     }
 
+    /// A part mode's editor sets that part's mode, adds the next part's, or takes one away, the
+    /// later parts' modes moving up so none leaves a gap.
+    @Test(
+        arguments: [
+            (["major", "minor"], 1, "dorian", ["major", "dorian"]),
+            (["major"], 1, "minor", ["major", "minor"]),
+            (["major", "minor", "dorian"], 1, "", ["major", "dorian"]),
+            (["major", "minor", "dorian", "mixolydian"], 1, "", ["major", "dorian", "mixolydian"]),
+        ] as [([String], Int, String, [String])])
+    func aPartModeEditSetsAddsOrRemovesThatPart(modes: [String], part: Int, picked: String, saved: [String]) {
+        let tune = detail(Tune(createdAt: noon, title: "T", key: "A", modes: modes))
+        let edit = AttributeEdit.partMode(part, tune)
+        #expect(edit.session.stored == (modes.indices.contains(part) ? modes[part] : ""))
+        #expect(applying(edit.patch(picked), to: tune).modes == saved)
+    }
+
     @Test func anEmptyModeRowLeftOpenSavesNothingOnClose() {
         var session = AttributeEdit.key(detail(Tune(createdAt: noon, title: "T", key: "A", modes: ["dorian"]))).session
         session.draft.modes = ["dorian", ""]
@@ -92,12 +108,9 @@ extension AttributeEditorTests {
         #expect(LearnedOnEditor.refusal("") == nil)
     }
 
-    @Test func theCrookedWriteLeavesThePartsAndThePartsWriteLeavesCrooked() {
-        let tune = detail(Tune(createdAt: noon, title: "T", partStructure: "AABB"))
-        let saved = applying(AttributeEdit.crooked(tune).patch(true), to: tune)
-        #expect(saved.isCrooked)
-        #expect(saved.partStructure == "AABB")
-        #expect(applying(AttributeEdit.partStructure(tune).patch("AB"), to: tune).isCrooked == false)
+    @Test func thePartsWriteLeavesCrooked() {
+        let tune = detail(Tune(createdAt: noon, title: "T", partStructure: "AABB", isCrooked: true))
+        #expect(applying(AttributeEdit.partStructure(tune).patch("AB"), to: tune).isCrooked)
     }
 
     @Test func eachTextAttributeOpensOnItsStoredValueAndWritesItsOwnField() {
@@ -109,7 +122,7 @@ extension AttributeEditorTests {
             (.tuneType(tune), "Reel", \.tuneType), (.genre(tune), "Irish", \.genre),
             (.composer(tune), "Ed Reavy", \.composer), (.partStructure(tune), "AABB", \.partStructure),
             (.alternateTitles(tune), "One, Two", \.alternateTitles), (.learnedFrom(tune), "", \.learnedFrom),
-            (.status(tune), "learning", \.status), (.timeSignature(tune), "", \.timeSignature),
+            (.timeSignature(tune), "", \.timeSignature),
             (.learnedOn(tune), "", \.learnedOn),
         ]
         for (edit, stored, field) in edits {

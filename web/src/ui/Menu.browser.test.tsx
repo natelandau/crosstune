@@ -9,6 +9,7 @@ import { elementStill } from '../test/stillPoll'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { CANCEL, DELETE, useConfirm, type ConfirmOptions } from './Confirm'
+import { BACK } from './confirmCopy'
 import { Menu, MenuAtPoint } from './Menu'
 import { StatusGlyph } from './StatusGlyph'
 import { STATUS_LABELS } from '../constants'
@@ -65,6 +66,82 @@ it('closes the touch action sheet from Cancel without running anything', async (
   await page.getByRole('button', { name: CANCEL }).click()
   await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
   expect(onEdit).not.toHaveBeenCalled()
+})
+
+function SubmenuMenu({ onPick }: { onPick: () => void }) {
+  return (
+    <Menu
+      label={MORE_ACTIONS}
+      trigger={<IconButton label={MORE_ACTIONS} icon={Ellipsis} />}
+      items={[
+        { id: 'edit', label: 'Edit', onAction() {} },
+        {
+          id: 'move',
+          label: 'Move',
+          separatorBefore: true,
+          submenu: { label: 'Move', items: [{ id: 'top', label: 'Top', onAction: onPick }] },
+        },
+      ]}
+    />
+  )
+}
+
+it('opens a pointer submenu from the keyboard and runs its item', async () => {
+  const onPick = vi.fn()
+  renderWithProviders(<SubmenuMenu onPick={onPick} />, { density: 'pointer' })
+  await userEvent.keyboard('{Tab}{Enter}')
+  await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
+  await userEvent.keyboard('{ArrowDown}')
+  await expect.element(page.getByRole('menuitem', { name: 'Move' })).toHaveFocus()
+  await userEvent.keyboard('{ArrowRight}')
+  await expect.element(page.getByRole('menuitem', { name: 'Top' })).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => onPick).toHaveBeenCalledOnce()
+  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+})
+
+it('leaves focus on the hovered item of a pointer submenu with a chosen item', async () => {
+  renderWithProviders(
+    <Menu
+      label={MORE_ACTIONS}
+      trigger={<IconButton label={MORE_ACTIONS} icon={Ellipsis} />}
+      items={[
+        { id: 'edit', label: 'Edit', onAction() {} },
+        {
+          id: 'move',
+          label: 'Move',
+          submenu: {
+            label: 'Move',
+            choiceMode: 'single',
+            items: [
+              { id: 'a', label: 'Choice A', checked: false, onAction() {} },
+              { id: 'b', label: 'Choice B', checked: true, onAction() {} },
+            ],
+          },
+        },
+      ]}
+    />,
+    { density: 'pointer' },
+  )
+  await page.getByRole('button', { name: MORE_ACTIONS }).click()
+  await userEvent.hover(page.getByRole('menuitem', { name: 'Move' }))
+  const hovered = page.getByRole('menuitemradio', { name: 'Choice A' })
+  await userEvent.hover(hovered)
+  await expect.element(hovered).toHaveFocus()
+})
+
+it('shows a touch submenu in place of the action sheet, with Back', async () => {
+  const onPick = vi.fn()
+  renderWithProviders(<SubmenuMenu onPick={onPick} />, { density: 'touch' })
+  await page.getByRole('button', { name: MORE_ACTIONS }).click()
+  await page.getByRole('menuitem', { name: 'Move' }).click()
+  await expect.element(page.getByRole('dialog', { name: 'Move' })).toBeVisible()
+  await page.getByRole('button', { name: BACK }).click()
+  await expect.element(page.getByRole('dialog', { name: MORE_ACTIONS })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Move' }).click()
+  await page.getByRole('menuitem', { name: 'Top' }).click()
+  await expect.poll(() => onPick).toHaveBeenCalledOnce()
+  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
 })
 
 const OPTIONS: ConfirmOptions = {

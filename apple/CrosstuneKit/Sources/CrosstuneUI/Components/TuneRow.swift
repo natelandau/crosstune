@@ -131,8 +131,7 @@ extension View {
         #if os(macOS)
             self
         #else
-            listRowBackground(isSelected ? nil : Color.clear)
-                .selectedRowProminence(isSelected: isSelected)
+            tintedColumnSelection(isSelected: isSelected, fallback: isSelected ? nil : Color.clear)
         #endif
     }
 }

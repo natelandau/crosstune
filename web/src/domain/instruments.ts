@@ -56,9 +56,6 @@ export const tuningLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[inst
 
 export const capoLabel = (instrument: Instrument) => `${INSTRUMENT_LABELS[instrument]} Capo`
 
-/** The capo picker's empty choice. */
-export const NO_CAPO = 'None'
-
 /** Whether a display helper should prefix its text with the instrument's label. */
 interface DisplayOptions {
   withInstrument?: boolean

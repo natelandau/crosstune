@@ -19,7 +19,8 @@ export interface TuneInput {
   composer?: string | null
   tunings?: TuningsMap
   part_structure?: string | null
-  time_signature?: TimeSignature | null
+  /** A known time signature, or a stored one this client does not offer, kept as it was. */
+  time_signature?: TimeSignature | (string & {}) | null
   is_crooked?: boolean
 }
 

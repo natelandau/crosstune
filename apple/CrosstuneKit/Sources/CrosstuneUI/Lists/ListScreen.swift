@@ -146,7 +146,7 @@ private struct ListTunes: View {
                 .macColumnList()
             #else
                 .listStyle(.plain)
-                .pageBackground()
+                .columnListBackground()
                 .accentSelectionTint()
             #endif
             .overlay {

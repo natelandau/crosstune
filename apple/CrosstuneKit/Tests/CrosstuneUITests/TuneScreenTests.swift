@@ -146,26 +146,8 @@ struct TuneDetailTests {
         #expect(detail(tune, instruments: ["violin", "mandolin"]).tunings == [])
     }
 
-    @Test func saysWhereAndWhenTheTuneWasLearned() {
+    @Test func treatsAWhitespaceNoteAsUnset() {
         let tune = Tune(createdAt: noon, title: "Soldier's Joy")
-        let locale = Locale(identifier: "en_US")
-        #expect(
-            detail(tune, learnedFrom: "Tommy Jarrell", learnedOn: "2024-03-04").learned(locale: locale)
-                == "Learned from Tommy Jarrell on Mar 4, 2024")
-        #expect(detail(tune, learnedFrom: "Tommy Jarrell").learned(locale: locale) == "Learned from Tommy Jarrell")
-        #expect(detail(tune, learnedOn: "2024-12-31").learned(locale: locale) == "Learned on Dec 31, 2024")
-        #expect(detail(tune).learned(locale: locale) == nil)
-    }
-
-    @Test func treatsAnEmptyLearnedFieldOrNoteAsUnset() {
-        let tune = Tune(createdAt: noon, title: "Soldier's Joy")
-        let locale = Locale(identifier: "en_US")
-        #expect(detail(tune, learnedFrom: "", learnedOn: " ").learned(locale: locale) == nil)
-        #expect(
-            detail(tune, learnedFrom: "", learnedOn: "2024-03-04").learned(locale: locale) == "Learned on Mar 4, 2024")
-        #expect(
-            detail(tune, learnedFrom: "Tommy Jarrell", learnedOn: "").learned(locale: locale)
-                == "Learned from Tommy Jarrell")
         #expect(detail(tune, notes: " \n ").notes == nil)
         #expect(detail(tune, notes: "Drive the B part").notes == "Drive the B part")
     }
@@ -278,18 +260,35 @@ struct TuneDetailTests {
         try await eventually { model.shown?.lists.isEmpty == true }
     }
 
-    @Test func pinsALinkAndAnotherRowTakesThePinOverThenClearsIt() async throws {
+    /// Removing a row on the page deletes a link, and takes a recording out of the tune while
+    /// keeping it in Recordings.
+    @Test func removesARowByItsKind() async throws {
+        let root = TemporaryRoot()
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let model = TuneModel(store: store, tuneID: soldiersJoy.tune.id)
+        try await eventually { model.shown != nil }
+        let detail = try #require(model.shown)
+        let link = try #require(detail.links.first)
+        let recording = try #require(detail.recordings.first)
+        await model.remove(.link(link, pinned: false, addsToRecordings: false))
+        try await eventually { model.shown?.links.map(\.id) == ["sample_link_spotify"] }
+        await model.remove(.recording(recording, pinned: false, heldBack: false))
+        try await eventually { model.shown?.recordings.isEmpty == true }
+        let kept = try await store.read { db in try Recording.fetchOne(db, key: recording.id) }
+        #expect(kept?.deletedAt == nil)
+        #expect(kept?.tuneID == nil)
+    }
+
+    @Test func pinsALinkAndAnotherRowTakesThePinOver() async throws {
         let root = TemporaryRoot()
         let model = TuneModel(store: try await SampleCatalog.copiedStore(root: root.url), tuneID: soldiersJoy.tune.id)
         try await eventually { model.shown != nil }
-        await model.setPlaySource(.link(id: "sample_link_spotify"), pinned: false)
+        await model.setPlaySource(.link(id: "sample_link_spotify"))
         try await eventually { model.shown?.userTune.playLinkID == "sample_link_spotify" }
         let recordingID = try #require(model.shown?.recordings.first?.id)
-        await model.setPlaySource(.recording(id: recordingID), pinned: false)
+        await model.setPlaySource(.recording(id: recordingID))
         try await eventually { model.shown?.userTune.playRecordingID == recordingID }
         #expect(model.shown?.userTune.playLinkID == nil)
-        await model.setPlaySource(.recording(id: recordingID), pinned: true)
-        try await eventually { model.shown?.userTune.playRecordingID == nil }
     }
 
     @Test func reportsAFailedWriteBesideTheControlThatMadeIt() async throws {
@@ -433,6 +432,17 @@ struct TuneDetailTests {
         #expect(model.failure(at: .screen) == nil && model.failure(at: .media) == nil)
         #expect(try await storedTune(store, "t1").title == "Sally Ann")
         #expect(sink.captures.isEmpty)
+    }
+
+    @Test func aRefusedDetailShowsInDetailsAlone() async throws {
+        let root = TemporaryRoot()
+        let (_, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
+
+        model.writeDetail { $0.learnedOn = "2024-03" }
+
+        try await eventually { model.failure(at: .details) != nil }
+        #expect(model.failure(at: .details) == LearnedOnEditor.incomplete)
+        #expect(model.failure(at: .attributes) == nil)
     }
 
     @Test func refusesPartialLearnedOn() async throws {
@@ -677,18 +687,19 @@ struct TunePageTests {
         RecordingLink(id: "l1", createdAt: noon, tuneID: entry.tune.id, url: "https://youtu.be/x", provider: "youtube")
     }
 
-    private func addLine(
-        _ detail: TuneDetail, scans: Int, loaded: Bool = true, adding: Bool = false
-    ) -> [TunePageColumn.AddLineItem] {
-        TunePageColumn.addLine(
-            detail, scans: scans, scansLoaded: loaded, addingScans: adding)
+    private func sections(
+        _ detail: TuneDetail, scans: Int = 0, loaded: Bool = true, adding: Bool = false
+    ) -> [TunePageSection] {
+        TunePageColumn.sections(
+            for: TunePageContent(detail: detail, scans: scans, scansLoaded: loaded, addingScans: adding))
     }
 
-    private func sections(_ detail: TuneDetail, scans: Int) -> [TunePageColumn.Section] {
-        TunePageColumn.sections(detail, scans: scans, addLine: addLine(detail, scans: scans))
+    private func bare(lyrics: String? = nil, composer: String? = nil) -> TuneDetail {
+        let tune = Tune(createdAt: noon, title: "New", composer: composer, lyrics: lyrics)
+        return TuneDetail(tune: tune, userTune: UserTune(createdAt: noon, tuneID: tune.id, status: "learning"))
     }
 
-    @Test func theLyricsAddLineOpensTheFormOnLyricsAndEditAllOpensItPlain() {
+    @Test func addLyricsOpensTheFormOnLyricsAndEditAllOpensItPlain() {
         let bare = detail()
         #expect(
             TuneScreen.formTarget(bare, focus: .lyrics)
@@ -697,49 +708,40 @@ struct TunePageTests {
             TuneScreen.formTarget(bare, focus: nil) == .edit(tuneID: bare.tune.id, userTuneID: bare.userTune.id))
     }
 
-    @Test func aBareTuneShowsRecordingsNotesAndTheAddLine() {
-        #expect(sections(detail(), scans: 0) == [.recordings, .notes, .addLine])
-        #expect(addLine(detail(), scans: 0) == [.lyrics, .scan])
-    }
-
-    @Test func lyricsAndScansShowOnceTheTuneHasThem() {
-        #expect(sections(detail(), scans: 2) == [.recordings, .scans, .notes, .addLine])
-        #expect(addLine(detail(), scans: 2) == [.lyrics])
-        let worded = detail(lyrics: "My old hen")
-        #expect(sections(worded, scans: 0) == [.recordings, .lyrics, .notes, .addLine])
-        #expect(addLine(worded, scans: 0) == [.scan])
-        #expect(sections(worded, scans: 1) == [.recordings, .lyrics, .scans, .notes])
-        #expect(addLine(worded, scans: 1).isEmpty)
-    }
-
-    @Test func blankLyricsLeaveTheSectionOutAndTheAddLineOffersThem() {
-        let blank = detail(lyrics: " \n ")
-        #expect(sections(blank, scans: 0) == [.recordings, .notes, .addLine])
-        #expect(addLine(blank, scans: 0) == [.lyrics, .scan])
-    }
-
-    @Test func theAddLineOffersAScanOnlyOnceScansHaveReadAndNoneIsAdding() {
-        #expect(addLine(detail(), scans: 0, loaded: false) == [.lyrics])
-        #expect(addLine(detail(), scans: 0, adding: true) == [.lyrics])
-    }
-
-    @Test func listsEndThePageOnlyWhereTheAttributesShowAsACard() {
-        let worded = detail(lyrics: "My old hen")
-        let addLine = addLine(worded, scans: 1)
+    /// The page shows only the parts the tune has content for, in the page order. What it lacks
+    /// shows as a dashed add button with no heading: Add Lyrics and Add Scan together, and Add to
+    /// List. Details always shows, since a tune always has a status.
+    @Test func showsOnlyThePartsWithContentAndAddButtonsForTheRest() {
+        let full = TuneDetail(
+            tune: Tune(createdAt: noon, title: "Full", composer: "Traditional", lyrics: "My old hen"),
+            userTune: entry.userTune, links: [link],
+            lists: [TuneMembership(list: TuneList(name: "Jam"), itemID: "i1")])
         #expect(
-            TunePageColumn.sections(worded, scans: 1, addLine: addLine, listsAtEnd: true)
-                == [.recordings, .lyrics, .scans, .notes, .lists])
+            sections(bare())
+                == [.startCard, .addButtons([.lyrics, .scan]), .notes, .details, .addToList])
+        #expect(sections(full, scans: 2) == [.recordings, .lyrics, .scans, .notes, .details, .lists])
         #expect(
-            TunePageColumn.sections(worded, scans: 1, addLine: addLine, listsAtEnd: false).contains(.lists) == false)
+            sections(bare(lyrics: "My old hen"))
+                == [.startCard, .lyrics, .addButtons([.scan]), .notes, .details, .addToList])
+        #expect(
+            sections(bare(composer: "Traditional"), scans: 1)
+                == [.startCard, .scans, .addButtons([.lyrics]), .notes, .details, .addToList])
+        #expect(sections(bare(lyrics: " \n ")).contains(.addButtons([.lyrics, .scan])))
     }
 
-    @Test func theLyricsSectionShowsVersesOnlyOnceOpened() {
-        let worded = detail(
+    /// Add Scan waits until the scans have read and none is being added, so it never offers a
+    /// scan the tune may already hold.
+    @Test func addScanShowsOnlyOnceScansHaveReadAndNoneIsAdding() {
+        #expect(sections(bare(), loaded: false).contains(.addButtons([.lyrics])))
+        #expect(sections(bare(), adding: true).contains(.addButtons([.lyrics])))
+    }
+
+    @Test func theLyricsTileShowsTheLyricsLinesWithoutBlankOnes() {
+        let worded = bare(
             lyrics: "\n  My old hen's a good old hen\n\tShe lays eggs for the railroad men \n\n\n\nSometimes one\n")
-        #expect(TunePageColumn.lyricsShown(worded, open: false) == nil)
         #expect(
-            TunePageColumn.lyricsShown(worded, open: true)
-                == [["My old hen's a good old hen", "She lays eggs for the railroad men"], ["Sometimes one"]])
+            TunePageColumn.lyricsPreview(worded)
+                == ["My old hen's a good old hen", "She lays eggs for the railroad men", "Sometimes one"])
     }
 
     @Test func theNotesStayInEditingWhileFocusIsOnTheirDone() {
@@ -764,15 +766,36 @@ struct TunePageTests {
         #expect(SwipeRowsHeight.height([48, 72], gap: 10, estimate: 60) == 130)
     }
 
-    @Test func anEmptyRecordingsSectionStartsWithTheCardAndNoHeadingAdd() {
-        #expect(TunePageColumn.startsWithCard(detail()))
-        #expect(TunePageColumn.startsWithCard(detail(links: [link])) == false)
+    @Test func theStartCardOffersOnlyWhatCanAct() {
+        #expect(
+            FirstRecordingCard.slots(record: true, pasteLink: true, find: true) == [.record, nil, .pasteLink, .find])
+        #expect(
+            FirstRecordingCard.slots(record: false, pasteLink: true, find: true) == [nil, nil, .pasteLink, .find])
+        #expect(FirstRecordingCard.slots(record: false, pasteLink: false, find: false).allSatisfy { $0 == nil })
     }
 
-    @Test func theStartCardOffersOnlyWhatCanAct() {
-        #expect(FirstRecordingCard.actions(record: true, pasteLink: true, find: true) == [.record, .pasteLink, .find])
-        #expect(FirstRecordingCard.actions(record: false, pasteLink: true, find: true) == [.pasteLink, .find])
-        #expect(FirstRecordingCard.actions(record: false, pasteLink: false, find: false).isEmpty)
+    /// The first read of a tune's scans settles which parts show; the page shows them at once,
+    /// and animates only the changes after it. Reduce Motion animates none.
+    @Test(arguments: [
+        (scansSettled: false, reduceMotion: false, animates: false),
+        (scansSettled: true, reduceMotion: false, animates: true),
+        (scansSettled: true, reduceMotion: true, animates: false),
+    ])
+    func thePageAnimatesOnlyChangesAfterItsFirstRead(scansSettled: Bool, reduceMotion: Bool, animates: Bool) {
+        #expect(
+            (TunePageColumn.sectionAnimation(scansSettled: scansSettled, reduceMotion: reduceMotion) != nil)
+                == animates)
+    }
+
+    /// The column's width picks the wide layout, from the breakpoint up: an iPhone page in
+    /// portrait stays narrow, and an iPad's detail page at regular width is wide.
+    @Test(arguments: [
+        (width: PageStyle.tunePageWideMinWidth - 1, wide: false),
+        (width: PageStyle.tunePageWideMinWidth, wide: true),
+        (width: PageStyle.tunePageWideMinWidth + 1, wide: true),
+    ])
+    func theColumnWidthPicksTheWideLayout(width: CGFloat, wide: Bool) {
+        #expect(TunePageColumn.isWide(contentWidth: width) == wide)
     }
 
     @MainActor @Test func findSaysWhyOnlyAfterAPressTheConnectionRefused() {
@@ -848,7 +871,15 @@ struct TunePageTests {
             "web/src/features/tune/tuneMediaCopy.ts",
             [
                 ("FIRST_RECORDING_TITLE", FirstRecordingCard.title), ("FIRST_RECORDING_HINT", FirstRecordingCard.hint),
-                ("RECORD", FirstRecordingCard.record), ("FIND_A_RECORDING", FirstRecordingCard.findARecording),
+                ("RECORD", FirstRecordingCard.record), ("SEARCH_ONLINE", FirstRecordingCard.searchOnline),
+                ("LINK_COPIED", TunePageRowText.linkCopied), ("COPY_LINK", TunePageRowText.copyLink),
+                ("REMOVE_LINK", TunePageRowText.removeLink), ("REMOVE", RowActionText.remove),
+            ])
+        try expectMatchesWeb(
+            "web/src/features/tune/playSourceText.ts",
+            [
+                ("PLAY_FIRST", PlaySourceText.playFirst), ("PLAY_FIRST_IN_LISTS", PlaySourceText.playFirstInLists),
+                ("PLAYS_FIRST", PlaySourceText.playsFirst),
             ])
         try expectMatchesWeb(
             "web/src/features/tune/tuneScreenCopy.ts",
@@ -857,14 +888,16 @@ struct TunePageTests {
                 ("RECORDINGS_SECTION", TuneScreen.recordingsHeader), ("LYRICS_SECTION", TuneFieldLabels.lyrics),
                 ("SCANS_SECTION", TuneScreen.scansHeader), ("NOTES_SECTION", TuneScreen.notesHeader),
                 ("OPEN_LYRICS", TuneScreen.openLyrics), ("EDIT_LYRICS", LyricsReader.editLyrics),
-                ("NOTES_SAVE_HINT", NotesField.savesAsYouType), ("ADD_TO_TUNE", TuneScreen.addToTune),
-                ("ADD_SCAN", TuneScreen.addScan), ("ADD_SCAN_TEXT", TuneScreen.addScanText),
-                ("ADD_LYRICS", TuneScreen.addLyrics), ("ADD_LYRICS_TEXT", TuneScreen.addLyricsText),
+                ("NOTES_SAVE_HINT", NotesField.savesAsYouType), ("ADD_SCAN", TuneScreen.addScan),
+                ("ADD_LYRICS", TuneScreen.addLyrics),
                 ("EDIT_TITLE", TuneHeader.rename), ("KEY_TILE_EMPTY", TuneHeader.addKey),
             ])
+        try expectMatchesWeb("web/src/features/lists/listPickerCopy.ts", [("ADD_TO_LIST", TuneScreen.addToList)])
+        try expectMatchesWeb("web/src/features/tune/tuneActionsCopy.ts", [("PRACTICE", TuneActionText.practice)])
     }
 
-    /// The page says what is missing with a start card or an add line, never an empty-state block.
+    /// The page says what is missing with a start card or a dashed add button, never an empty-state
+    /// block.
     @Test(arguments: [
         "Tune/TunePage.swift", "Tune/TuneHeader.swift", "Tune/FirstRecordingCard.swift", "Tune/NotesField.swift",
     ])
@@ -882,3 +915,69 @@ struct TunePageTests {
         #expect(text.contains("model.write {"))
     }
 }
+
+#if os(macOS)
+    import SwiftUI
+
+    @MainActor
+    @Suite struct FirstRecordingCardLayoutTests {
+        private func drawnCard(width: CGFloat) async throws -> [(text: String, frame: CGRect)] {
+            let root = TemporaryRoot()
+            let store = try root.open()
+            let tuneID = try await Commands(store: store).createTune(
+                TuneInput(title: "Soldier's Joy"), userTune: UserTuneInput(status: "known"), at: noon
+            ).tuneID
+            let tune = Tune(id: tuneID, createdAt: noon, title: "Soldier's Joy")
+            let detail = TuneDetail(tune: tune, userTune: UserTune(createdAt: noon, tuneID: tuneID, status: "known"))
+            var actions = TuneScreenActions()
+            actions.record = { _ in }
+            actions.addLink = { _ in }
+            actions.findRecordings = { _, _ in }
+            let card = FirstRecordingCard(model: TuneModel(store: store, tuneID: tuneID), detail: detail)
+                .environment(\.tuneScreenActions, actions)
+                .frame(maxHeight: .infinity, alignment: .top)
+            return try await DrawnView(card, size: CGSize(width: width, height: 360)).placedText()
+        }
+
+        /// The rows the buttons sit on, top to bottom, each the labels on it from leading to
+        /// trailing. Labels whose centers sit within half a label's height share a row.
+        private func buttonRows(_ placed: [(text: String, frame: CGRect)]) -> [[String]] {
+            let labels = [FirstRecordingCard.record, FirstRecordingCard.pasteLink, FirstRecordingCard.searchOnline]
+            // Text recognition can read Record's dot as a mark before the word.
+            let buttons = placed.compactMap { run in
+                labels.first { run.text.hasSuffix($0) }.map { (text: $0, frame: run.frame) }
+            }.sorted { $0.frame.midY < $1.frame.midY }
+            var rows: [[(text: String, frame: CGRect)]] = []
+            for button in buttons {
+                if let last = rows.last?.last, abs(last.frame.midY - button.frame.midY) < last.frame.height / 2 {
+                    rows[rows.count - 1].append(button)
+                } else {
+                    rows.append([button])
+                }
+            }
+            return rows.map { $0.sorted { $0.frame.minX < $1.frame.minX }.map(\.text) }
+        }
+
+        /// At a normal width the card keeps its 2 by 2 grid, Record alone on the first row beside
+        /// the place kept for Link Recording…
+        @Test func aCardOfNormalWidthKeepsTheGridWithItsEmptyPlace() async throws {
+            let rows = buttonRows(try await drawnCard(width: 420))
+
+            #expect(
+                rows == [
+                    [FirstRecordingCard.record], [FirstRecordingCard.pasteLink, FirstRecordingCard.searchOnline],
+                ])
+        }
+
+        /// Text does not scale on the Mac, so a narrow card stands in for a large text size: the
+        /// buttons leave the grid for one column rather than cut a label short.
+        @Test func aNarrowCardStacksTheButtonsWithEveryLabelWhole() async throws {
+            let rows = buttonRows(try await drawnCard(width: 200))
+
+            #expect(
+                rows == [
+                    [FirstRecordingCard.record], [FirstRecordingCard.pasteLink], [FirstRecordingCard.searchOnline],
+                ])
+        }
+    }
+#endif

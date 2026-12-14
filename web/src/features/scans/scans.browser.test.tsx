@@ -2,26 +2,23 @@ import { page, userEvent } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { deleteScan } from '../../commands/scans'
-import { sortScans } from '../../db/scans'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
-import { MOVE_DOWN } from '../../ui/moveMenu'
 import {
   ADD_SCANS,
   CHOOSE_SCAN_FILES,
   deleteScanName,
-  DONE_EDITING_SCANS,
-  EDIT_SCANS,
   INVERT,
-  moveScanName,
+  MOVE_EARLIER,
+  MOVE_LATER,
   NEXT_SCAN,
   openScanName,
   PREVIOUS_SCAN,
   scanCount,
-  scanMovedAnnouncement,
   scanName,
   SCANS,
   scanViewerName,
+  SCAN_STORAGE_FULL,
   SCAN_UNREADABLE,
   ZOOM,
 } from './scanCopy'
@@ -32,6 +29,9 @@ import { dataProviders } from '../../test/providers'
 import { entitlementRow, jpegBlob, scanFile, scanRow, tuneRow, userTuneRow } from '../../test/rows'
 import { useEntitlement } from '../../billing/usePlan'
 import { CLOSE, DELETE } from '../../ui/confirmCopy'
+import { MORE_ACTIONS } from '../../ui/menuCopy'
+import { SCAN_STORAGE_FULL_ERROR, sortScans } from '../../db/scans'
+import { SHARE } from '../recordings/export/exportCopy'
 import { WORKING_DELAY_MS } from '../../ui/useWorking'
 
 import { swipeLeft, tap } from '../../test/gestures'
@@ -86,13 +86,6 @@ const scansSection = () =>
   page.getByRole('main', { name: TUNE }).getByRole('region', { name: SCANS_SECTION })
 const thumbnail = (index: number) =>
   scansSection().getByRole('button', { name: openScanName(index), exact: true })
-// A poll gives up long before `expect.element` stops waiting for an element to appear, so a
-// test finds the section with `expect.element` before it polls these reads of it.
-const thumbnailOrder = () =>
-  [...scansSection().element().querySelectorAll<HTMLElement>('li[data-scan-id]')].map(
-    (item) => item.dataset.scanId,
-  )
-
 it('opens the viewer from a thumbnail at that scan, over the whole window', async () => {
   await mount('/catalog/t1')
   await thumbnail(1).click()
@@ -106,6 +99,25 @@ it('opens the viewer from a thumbnail at that scan, over the whole window', asyn
     })
     .toEqual([0, 0, PHONE.width, PHONE.height])
 })
+
+it.each([
+  ['phone', PHONE, true],
+  ['wide', WIDE, false],
+] as const)(
+  'opens the viewer with a zoom only where the list is hidden, on %s',
+  async (_, frame, zooms) => {
+    await mount('/catalog/t1', frame)
+    const original = document.startViewTransition.bind(document)
+    const started = vi.fn(original)
+    document.startViewTransition = started as typeof document.startViewTransition
+    onTestFinished(() => {
+      document.startViewTransition = original
+    })
+    await thumbnail(0).click()
+    await expect.element(viewer()).toBeVisible()
+    expect(started.mock.calls.length > 0).toBe(zooms)
+  },
+)
 
 it("shows no spinner on a broken scan's Delete while the person decides", async () => {
   const { db } = await mount('/catalog/t1', PHONE, 'pointer')
@@ -247,58 +259,104 @@ it('closes on Escape and from Close, handing focus back to the thumbnail', async
   await expect.element(thumbnail(2)).toHaveFocus()
 })
 
-it('reorders scans in edit mode from the keyboard, and the thumbnails follow', async () => {
-  const { db } = await mount('/catalog/t1', WIDE, 'pointer')
-  await expect.element(thumbnail(2)).toBeInTheDocument()
-  await expect.poll(thumbnailOrder).toEqual(['p0', 'p1', 'p2'])
-  await scansSection().getByRole('button', { name: EDIT_SCANS }).click()
-  const rows = scansSection().getByRole('grid', { name: SCANS })
-  const first = rows.getByRole('row', { name: new RegExp(`^${scanName(0)}`) })
-  await expect.element(first).toBeVisible()
-  await first.click()
-  await expect.element(first).toHaveFocus()
-  await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-  await page.getByRole('menuitem', { name: MOVE_DOWN }).click()
-  await expect
-    .poll(async () => sortScans(await db.scans.toArray()).map((scan) => scan.id))
-    .toEqual(['p1', 'p0', 'p2'])
-  await expect
-    .element(page.getByRole('status').filter({ hasText: scanMovedAnnouncement(0, 1, 3) }))
-    .toBeInTheDocument()
-  await scansSection().getByRole('button', { name: DONE_EDITING_SCANS }).click()
-  await expect.poll(thumbnailOrder).toEqual(['p1', 'p0', 'p2'])
+const storedOrder = async (db: CrosstuneDb) =>
+  sortScans(
+    (await db.scans.where('tune_id').equals('t1').toArray()).filter((row) => !row.deleted_at),
+  ).map((row) => row.id)
+const openMore = () => viewer().getByRole('button', { name: MORE_ACTIONS, exact: true }).click()
+const menuItem = (name: string) => page.getByRole('menuitem', { name, exact: true })
+/** The image source of the scan shown, which follows its scan through a move. */
+const shownImage = (index: number) =>
+  viewer()
+    .getByRole('img', { name: scanName(index) })
+    .element()
+    .getAttribute('src')
+
+it.each([
+  ['first', 0, MOVE_EARLIER, MOVE_LATER],
+  ['last', 2, MOVE_LATER, MOVE_EARLIER],
+])('holds the move past the %s page disabled', async (_, index, blocked, open) => {
+  await mount('/catalog/t1', WIDE, 'pointer')
+  await thumbnail(index).click()
+  await expect.element(viewer().getByText(scanCount(index, 3), { exact: true })).toBeVisible()
+  await openMore()
+  await expect.element(menuItem(blocked)).toHaveAttribute('aria-disabled', 'true')
+  await expect.element(menuItem(open)).not.toHaveAttribute('aria-disabled', 'true')
 })
 
-it('reorders scans in edit mode by dragging from the keyboard', async () => {
+it.each([
+  [MOVE_EARLIER, 1, 0, ['p1', 'p0', 'p2']],
+  [MOVE_LATER, 1, 2, ['p0', 'p2', 'p1']],
+])('%s moves the open page by one and stays on it', async (move, from, to, order) => {
   const { db } = await mount('/catalog/t1', WIDE, 'pointer')
-  await scansSection().getByRole('button', { name: EDIT_SCANS }).click()
-  const rows = scansSection().getByRole('grid', { name: SCANS })
-  const first = rows.getByRole('row', { name: new RegExp(`^${scanName(0)}`) })
-  await expect.element(first).toBeVisible()
-  ;(first.element() as HTMLElement).focus()
-  await expect.element(first).toHaveFocus()
-  await userEvent.keyboard('{ArrowRight}')
-  await expect
-    .element(rows.getByRole('button', { name: moveScanName(0), exact: true }))
-    .toHaveFocus()
-  // Each key waits for the drag to take the one before it, as a person's keys would.
-  const dropTarget = () => document.activeElement?.getAttribute('aria-label')
-  await userEvent.keyboard('{Enter}')
-  await expect.poll(dropTarget).toMatch(/^Insert /)
-  const between = `Insert between ${scanName(1)} and ${scanName(2)}`
-  for (let step = 0; step < 4 && dropTarget() !== between; step++) {
-    const before = dropTarget()
-    await userEvent.keyboard('{ArrowDown}')
-    await expect.poll(dropTarget).not.toBe(before)
+  await thumbnail(from).click()
+  await expect.element(viewer().getByRole('img', { name: scanName(from) })).toBeVisible()
+  const moved = shownImage(from)
+  await openMore()
+  await menuItem(move).click()
+  await expect.poll(() => storedOrder(db)).toEqual(order)
+  await expect.element(viewer().getByText(scanCount(to, 3), { exact: true })).toBeVisible()
+  await expect.poll(pageShown).toBe(to)
+  await expect.poll(() => shownImage(to)).toBe(moved)
+})
+
+it.each([
+  ['a middle page opens the next', 1, 2, 1],
+  ['the last page opens the one before', 2, 1, 1],
+])('Delete asks first, and deleting %s', async (_, from, next, at) => {
+  const { db } = await mount('/catalog/t1', WIDE, 'pointer')
+  await thumbnail(from).click()
+  await expect.element(viewer().getByRole('img', { name: scanName(next) })).toBeVisible()
+  const expected = shownImage(next)
+  await openMore()
+  await menuItem(DELETE).click()
+  const question = page.getByRole('alertdialog')
+  await expect.element(question).toBeVisible()
+  expect((await db.scans.get(`p${from}`))?.deleted_at).toBeNull()
+  await question.getByRole('button', { name: DELETE, exact: true }).click()
+  await expect.poll(async () => (await db.scans.get(`p${from}`))?.deleted_at).not.toBeNull()
+  await expect.element(viewer().getByText(scanCount(at, 2), { exact: true })).toBeVisible()
+  await expect.poll(pageShown).toBe(at)
+  await expect.poll(() => shownImage(at)).toBe(expected)
+})
+
+it('says why the open page has not uploaded, and only on that page', async () => {
+  const { db } = await mount('/catalog/t1', WIDE, 'pointer')
+  await db.scan_files.put(
+    scanFile('p1', await jpegBlob(60, 80), { origin: 'captured', error: SCAN_STORAGE_FULL_ERROR }),
+  )
+  await thumbnail(0).click()
+  await expect.element(viewer().getByText(scanCount(0, 3), { exact: true })).toBeVisible()
+  expect(viewer().getByText(SCAN_STORAGE_FULL).query()).toBeNull()
+  await viewer().getByRole('button', { name: NEXT_SCAN }).click()
+  await expect.element(viewer().getByText(SCAN_STORAGE_FULL)).toBeVisible()
+})
+
+it.each([
+  ['offers Share where the browser can share the image', true],
+  ['leaves Share out where the browser cannot share files', false],
+])('%s', async (_, shareable) => {
+  const share = vi.fn(async (_data: ShareData) => {})
+  Object.defineProperty(navigator, 'canShare', { value: () => shareable, configurable: true })
+  Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+  onTestFinished(() => {
+    delete (navigator as { canShare?: unknown }).canShare
+    delete (navigator as { share?: unknown }).share
+  })
+  await mount('/catalog/t1', WIDE, 'pointer')
+  await thumbnail(1).click()
+  await expect.element(viewer().getByRole('img', { name: scanName(1) })).toBeVisible()
+  await openMore()
+  await expect.element(menuItem(MOVE_EARLIER)).toBeVisible()
+  if (!shareable) {
+    expect(menuItem(SHARE).query()).toBeNull()
+    return
   }
-  expect(dropTarget()).toBe(between)
-  await userEvent.keyboard('{Enter}')
-  await expect
-    .poll(async () => sortScans(await db.scans.toArray()).map((scan) => scan.id))
-    .toEqual(['p1', 'p0', 'p2'])
-  await expect
-    .element(page.getByRole('status').filter({ hasText: scanMovedAnnouncement(0, 1, 3) }))
-    .toBeInTheDocument()
+  await menuItem(SHARE).click()
+  await expect.poll(() => share.mock.calls.length).toBe(1)
+  const files = share.mock.calls[0]![0].files ?? []
+  expect(files).toHaveLength(1)
+  expect(files[0]!.type).toBe('image/jpeg')
 })
 
 it("opens a catalog row's scans from its Scans action, and only on a tune with scans", async () => {
@@ -431,7 +489,7 @@ it('hands focus back to the Scans action on touch, leaving the row closed', asyn
   expect(router.state.location.pathname).toBe('/catalog')
 })
 
-it('opens, adds, and reorders scans on a free plan', async () => {
+it('opens and adds scans on a free plan', async () => {
   const db = openTestDb()
   await seed(db)
   await db.entitlements.put(entitlementRow())
@@ -454,16 +512,6 @@ it('opens, adds, and reorders scans on a free plan', async () => {
     new File([await jpegBlob(60, 80)], 'page.jpg', { type: 'image/jpeg' }),
   )
   await expect.element(thumbnail(3)).toBeVisible()
-
-  await scansSection().getByRole('button', { name: EDIT_SCANS }).click()
-  const first = scansSection()
-    .getByRole('grid', { name: SCANS })
-    .getByRole('row', { name: new RegExp(`^${scanName(0)}`) })
-  await first.click({ button: 'right' })
-  await page.getByRole('menuitem', { name: MOVE_DOWN }).click()
-  await expect
-    .poll(async () => sortScans(await db.scans.toArray()).map((scan) => scan.id))
-    .toEqual(['p1', 'p0', 'p2', expect.any(String)])
 })
 
 it("opens a catalog row's scans on a free plan", async () => {

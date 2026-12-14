@@ -15,7 +15,7 @@ import { isAriaDisabled, useWorkingControl } from './useWorkingControl'
 import { WorkingMark, WorkingStatus } from './WorkingMark'
 
 export type ButtonVariant =
-  'primary' | 'secondary' | 'text' | 'destructive' | 'destructiveFill' | 'warningFill'
+  'primary' | 'secondary' | 'text' | 'add' | 'destructive' | 'destructiveFill' | 'warningFill'
 
 export interface ButtonProps extends Omit<
   AriaButtonProps,
@@ -66,6 +66,7 @@ const FILLED: Record<ButtonVariant, boolean> = {
   primary: true,
   secondary: true,
   text: false,
+  add: false,
   destructive: false,
   destructiveFill: true,
   warningFill: true,

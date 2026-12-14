@@ -76,6 +76,7 @@ export function RecordingAttributes({
       ref={ref}
       label={DETAILS}
       layout={layout}
+      wraps
       groups={RECORDING_GROUPS}
       rows={recordingRows(view, {
         tune: ({ isOpen, onClose, onClosed, onWrite }) => (

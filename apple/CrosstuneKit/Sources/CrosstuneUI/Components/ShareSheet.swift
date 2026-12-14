@@ -69,7 +69,21 @@ import SwiftUI
                         if Self.isGone(activity) { finish() }
                     }
                 }
-                present(activity, animated: true)
+                presentAfterAnyDismissal(activity)
+            }
+
+            /// Presents `activity` once a presentation on its way out, such as the menu that chose
+            /// Share, has gone, since UIKit refuses a second presentation while one is still up.
+            private func presentAfterAnyDismissal(_ activity: UIViewController) {
+                if let coordinator = presentedViewController?.transitionCoordinator {
+                    let waits = coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                        self?.presentAfterAnyDismissal(activity)
+                    }
+                    // A coordinator that will not animate never calls back, so present now.
+                    if !waits { present(activity, animated: true) }
+                } else {
+                    present(activity, animated: true)
+                }
             }
 
             private static func isGone(_ activity: UIViewController?) -> Bool {

@@ -47,7 +47,8 @@ function HeaderUnderTest({
       }}
       title={undefined}
       active
-      gutter="px-4"
+      instruments={[]}
+      showsTip={false}
       actions={null}
       renameButton={renameButton}
     />

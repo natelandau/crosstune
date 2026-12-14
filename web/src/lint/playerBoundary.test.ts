@@ -30,6 +30,10 @@ const allowances: { file: string; reason: string }[] = [
     reason: "A list row's play button: a row glyph, not a transport.",
   },
   {
+    file: 'src/features/tune/TuneActionButtons.tsx',
+    reason: "A tune's Play button, which morphs to Pause or Stop as a list's Play does.",
+  },
+  {
     file: 'src/features/walkthrough/illustrations/SavedRecording.tsx',
     reason: "The sample recording row's play mark: a row glyph, not a transport.",
   },

@@ -1,11 +1,12 @@
 import { page, userEvent } from 'vitest/browser'
-import { beforeEach, expect, it, onTestFinished } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { deleteTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { LARGER_TEXT, lyricsTitle, SMALLER_TEXT } from './lyricsCopy'
 import { DEFAULT_LYRICS_STEP, LYRICS_STEPS, setLyricsStep } from './lyricsSize'
 import { EDIT_TUNE_TITLE, SAVE_TUNE } from '../tune/tuneFormCopy'
+import { SHARE } from '../recordings/export/exportCopy'
 import { EDIT_LYRICS, LYRICS_SECTION, OPEN_LYRICS } from '../tune/tuneScreenCopy'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
@@ -103,6 +104,31 @@ it('steps the text up, and holds Larger text disabled at the largest', async () 
     .not.toHaveAttribute('aria-disabled', 'true')
 })
 
+it.each([
+  ['shares the words where the browser can share', true],
+  ['leaves Share out where the browser cannot share', false],
+])('%s', async (_, canShare) => {
+  const share = vi.fn(async (_data: ShareData) => {})
+  // An own property hides the browser's, so either case holds whatever the runner supports.
+  Object.defineProperty(navigator, 'share', {
+    value: canShare ? share : undefined,
+    configurable: true,
+  })
+  onTestFinished(() => {
+    delete (navigator as { share?: unknown }).share
+  })
+  await openReader()
+  const shareButton = reader().getByRole('button', { name: SHARE, exact: true })
+  if (!canShare) {
+    await expect.element(reader().getByRole('button', { name: EDIT_LYRICS })).toBeVisible()
+    expect(shareButton.query()).toBeNull()
+    return
+  }
+  await shareButton.click()
+  await expect.poll(() => share.mock.calls.length).toBe(1)
+  expect(share.mock.calls[0]![0].text).toBe(WORDS)
+})
+
 it('edits the words in place, and the reader and the tune both take them', async () => {
   const db = await openReader()
   await reader().getByRole('button', { name: EDIT_LYRICS, exact: true }).click()
@@ -122,7 +148,7 @@ it('leaves the tune alone while the form edits its words, until the form saves',
   const db = openTestDb()
   await seedTune(db)
   await renderApp({ path: '/catalog/t1', db, frame: PHONE, density: 'touch' })
-  await openTuneForm('touch')
+  await openTuneForm()
   const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
   const words = form.getByRole('textbox', { name: LYRICS_SECTION })
   await expect.element(words).toHaveValue(WORDS)

@@ -22,7 +22,6 @@ import {
 } from 'playwright'
 import { createServer } from 'vite'
 import type * as catalogCopy from '../src/features/catalog/catalogCopy.ts'
-import type * as confirmCopy from '../src/ui/confirmCopy.ts'
 import type * as filterCopy from '../src/ui/filterCopy.ts'
 import type * as keymapCopy from '../src/features/keyboard/keymap.ts'
 import type * as menuCopy from '../src/ui/menuCopy.ts'
@@ -108,7 +107,6 @@ const QUICK_FIND_QUERY = 'so'
 // label reaches the capture and a removed one fails the type check.
 const COPY_MODULES = {
   catalog: '/src/features/catalog/catalogCopy.ts',
-  confirm: '/src/ui/confirmCopy.ts',
   filter: '/src/ui/filterCopy.ts',
   keymap: '/src/features/keyboard/keymap.ts',
   menu: '/src/ui/menuCopy.ts',
@@ -125,7 +123,6 @@ const COPY_MODULES = {
 
 interface Copy {
   catalog: typeof catalogCopy
-  confirm: typeof confirmCopy
   filter: typeof filterCopy
   keymap: typeof keymapCopy
   menu: typeof menuCopy
@@ -424,14 +421,9 @@ async function captureScreens(
   }
   await shoot(page, `${name}-tune-end`)
 
-  // Touch opens the form from Edit in the action buttons; a pointer opens it from More.
-  if (density === 'touch') {
-    await tunePage(page).getByRole('button', { name: copy.confirm.EDIT, exact: true }).click()
-  } else {
-    await tunePage(page).getByRole('button', { name: copy.menu.MORE_ACTIONS }).click()
-    await page.getByRole('menuitem', { name: copy.tuneScreen.EDIT_ALL_DETAILS }).click()
-    await page.getByRole('dialog', { name: copy.menu.MORE_ACTIONS }).waitFor({ state: 'detached' })
-  }
+  await tunePage(page).getByRole('button', { name: copy.menu.MORE_ACTIONS }).click()
+  await page.getByRole('menuitem', { name: copy.tuneScreen.EDIT_ALL_DETAILS }).click()
+  await page.getByRole('dialog', { name: copy.menu.MORE_ACTIONS }).waitFor({ state: 'detached' })
   await still(page.getByRole('dialog', { name: copy.tuneForm.EDIT_TUNE_TITLE }))
   await settle(page, density)
   await shoot(page, `${name}-form`)

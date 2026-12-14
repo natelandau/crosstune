@@ -51,9 +51,6 @@
         /// The least height a media row takes.
         public static let mediaRowMinHeight: CGFloat = 28
         public static let pageMaxWidth: CGFloat = 680
-        /// The widest a page's section runs, heading included, so its controls and a row's
-        /// trailing controls stay near the text and long text keeps a readable measure.
-        public static let pageRowMaxWidth: CGFloat = 440
         public static let pageMargin: CGFloat = 32
         public static let sectionGap: CGFloat = 28
         public static let headingGap: CGFloat = 8

@@ -322,7 +322,7 @@ private struct RecordingsContent: View {
         }
         #if os(iOS)
             .listStyle(.plain)
-            .pageBackground()
+            .columnListBackground()
             .accentSelectionTint()
         #endif
         #if os(macOS)

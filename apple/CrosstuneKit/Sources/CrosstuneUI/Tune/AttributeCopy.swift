@@ -1,17 +1,13 @@
 import Foundation
 
-/// The words the tune page's attributes column and card share.
+/// The words the tune page's details share.
 public enum AttributeCopy {
-    public static let addValue = "Add"
-    public static let moreDetails = "More Details"
-    /// The attributes column's groups, in order, Lists last.
+    /// The Details section's heading.
     public static let detailsGroup = "Details"
-    public static let aboutGroup = "About"
-    public static let learnedGroup = "Learned"
     /// The attribute editor sheet's close, which saves the draft.
     public static let done = "Done"
     public static let listsGroup = "Lists"
-    /// The attributes' accessible name, as a column or a card.
+    /// The Details section's accessible name.
     public static let attributesLabel = "Tune details"
 
     /// "Date added: Mar 5, 2024": the day the musician added a tune or a recording, in their own

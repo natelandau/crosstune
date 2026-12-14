@@ -1,4 +1,5 @@
 import { Pencil, Trash2, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
 import { frame, MotionConfig, MotionGlobalConfig } from 'motion/react'
 import { setInteractionModality } from 'react-aria'
 import { getInteractionModality } from 'react-aria/private/interactions/useFocusVisible'
@@ -861,4 +862,62 @@ it('shows a disabled swipe action off with its reason, and never runs it', async
   await expect.element(button).toHaveAccessibleDescription('Not Now')
   ;(button.element() as HTMLElement).click()
   expect(onAction).not.toHaveBeenCalled()
+})
+
+it('reveals the leading actions on a right swipe, and closes them on a left one', async () => {
+  const pin: RowAction = { id: 'pin', label: 'Pin', icon: Pencil, onAction: vi.fn() }
+  renderWithProviders(
+    <RowList label="Tunes">
+      <Row
+        id="1"
+        textValue="Waiting for the Federals"
+        title="Waiting for the Federals"
+        actions={actions}
+        leadingActions={[pin]}
+      />
+    </RowList>,
+    { density: 'touch' },
+  )
+  const row = page.getByRole('row', { name: /Waiting for the Federals/ })
+  const name = /Waiting for the Federals/
+  await swipeRight(row, 120)
+  await expect.poll(() => swipeState(name)).toBe('open')
+  await expect.poll(() => uncovered(page.getByRole('button', { name: 'Pin' }).element())).toBe(true)
+  await expect
+    .poll(() => uncovered(page.getByRole('button', { name: 'Edit' }).element()))
+    .toBe(false)
+  await swipeLeft(row, 120)
+  await expect.poll(() => swipeState(name)).toBe('closed')
+})
+
+it('moves focus to the row when a pressed action takes itself away', async () => {
+  function PinnableRow() {
+    const [pinned, setPinned] = useState(false)
+    const pin: RowAction = {
+      id: 'pin',
+      label: 'Pin',
+      icon: Pencil,
+      onAction: () => setPinned(true),
+    }
+    return (
+      <RowList label="Tunes">
+        <Row
+          id="1"
+          textValue="Cluck Old Hen"
+          title="Cluck Old Hen"
+          actions={actions}
+          leadingActions={pinned ? [] : [pin]}
+        />
+      </RowList>
+    )
+  }
+  renderWithProviders(<PinnableRow />, { density: 'touch' })
+  const pin = page.getByRole('button', { name: 'Pin' })
+  useModality('virtual')
+  ;(pin.element() as HTMLElement).focus()
+  await expect.poll(() => swipeState(/Cluck Old Hen/)).toBe('open')
+  ;(pin.element() as HTMLElement).click()
+  await expect.element(pin).not.toBeInTheDocument()
+  await expect.element(page.getByRole('row', { name: /Cluck Old Hen/ })).toHaveFocus()
+  expect(swipeState(/Cluck Old Hen/)).toBe('closed')
 })

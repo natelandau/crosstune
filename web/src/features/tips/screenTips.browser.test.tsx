@@ -2,6 +2,7 @@ import { LOOPS_LABEL } from '../../ui/player/playerToolCopy'
 import { act } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { STATUS_LABELS } from '../../constants'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import type { Density } from '../../platform/density'
@@ -11,7 +12,7 @@ import { fakePlaybackEngine } from '../../test/providers'
 import { recordingFile, recordingRow, linkRow, tuneRow, userTuneRow } from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
 import { clickStill, elementStill, pollStill } from '../../test/stillPoll'
-import { card, doneTips, frames, stubPrimaryPointer, wait } from '../../test/tips'
+import { card, doneTips, frames, markTipsDone, stubPrimaryPointer, wait } from '../../test/tips'
 import { FIRST_RUN_MOTION } from '../../theme/motion'
 import { moveRowLabel } from '../../ui/reorder'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -19,9 +20,13 @@ import { recordingAnalytics } from '../../usage/testing'
 import { TUNE_LIST } from '../catalog/catalogCopy'
 import { PAUSE, PLAY } from '../player/transportCopy'
 import { NEW_LOOP } from '../practice/practiceCopy'
+import { PROPERTY_BUTTONS_LABEL } from '../tune/attributeCopy'
+import { STATUS_HEADER } from '../tune/tuneFormCopy'
 import { TUNE } from '../tune/tunePageCopy'
-import { removeLink } from '../../commands/links'
-import { REMOVE_LINK } from '../tune/tuneMediaCopy'
+import { addLink, removeLink } from '../../commands/links'
+import { FIRST_RECORDING_TITLE } from '../tune/tuneMediaCopy'
+import { CLOSE_TIP } from '../../ui/TipCard'
+import type { TipName } from '../../usage/events'
 import { RECORDING } from '../../text/format'
 import { tipCopy, type TipInput } from './tipCopy'
 import { TipProvider } from './TipProvider'
@@ -200,8 +205,12 @@ it.each<[string, (target: string) => boolean]>([
 
 const LINK_TITLES = ['On Bandcamp', 'On YouTube']
 
-/** Tunes t1 and t2, each with `count` links. */
+/**
+ * Tunes t1 and t2, each with `count` links. The tune details tip, which a tune page offers first,
+ * is already done, so the row tip takes the one place.
+ */
 async function seedLinks(count = LINK_TITLES.length) {
+  markTipsDone(USER, ['tune_details'])
   const db = openTestDb()
   for (const [id, title] of [
     ['t1', 'Old Joe Clark'],
@@ -223,67 +232,132 @@ async function seedLinks(count = LINK_TITLES.length) {
 }
 
 const tunePage = () => page.getByRole('main', { name: TUNE })
+
 /** The link row of tune `tuneId` titled `title`. */
 const linkRowNamed = (title: string, tuneId = 't1') =>
   tunePage()
     .getByRole('row')
     .filter({ has: page.getByText(`${tuneId} ${title}`, { exact: true }) })
 
-it.each(INPUTS)(
-  'shows the link options tip under the first link row, worded for a %s',
-  async (input, density) => {
-    await mount('/catalog/t1', await seedLinks(), { input, density })
-    await elementStill(linkRowNamed(LINK_TITLES[0]!)).toBeInTheDocument()
-    await settle()
-    await elementStill(card('link_options', input)).toBeInTheDocument()
-    await frames()
-    await pollStill(() => {
-      const tip = card('link_options', input).element()
-      return (
-        stacked(linkRowNamed(LINK_TITLES[0]!).element(), tip) &&
-        stacked(tip, linkRowNamed(LINK_TITLES[1]!).element())
-      )
-    }).toBe(true)
-  },
-)
+/** Sends the event a pasted link sends, which unlocks the row tip. */
+const linkAdded = (analytics: ReturnType<typeof recordingAnalytics>, linkId = 'pasted') =>
+  act(async () =>
+    analytics.send('link_added', {
+      service: 'other',
+      via: 'paste',
+      link_id: linkId,
+      tune_id: 't1',
+    }),
+  )
 
-it.each<[string, (db: CrosstuneDb) => Promise<void>]>([
-  [
-    'from its menu',
-    async () => {
-      // Real clicks, whose time passing only makes the next tip more likely to show.
-      await linkRowNamed(LINK_TITLES[0]!).click({ button: 'right' })
-      await page.getByRole('menuitem', { name: REMOVE_LINK }).click()
-    },
-  ],
-  // As a sync from another device does, with no event here, so the card goes as its tip ends.
-  ['on another device', (db) => removeLink(db, 't1-link0')],
+// Found by its line: its title is the tune list's swipe tip's too.
+function tipLine(name: TipName) {
+  const { line } = tipCopy(name, 'touch')
+  if (line === undefined) throw new Error(`Expected tip ${name} to have a line, found none`)
+  return page.getByText(line, { exact: true })
+}
+const rowTip = () => tipLine('recording_actions')
+
+it('shows the tune details tip under the property buttons and ends it with a status pick', async () => {
+  const db = openTestDb()
+  await db.tunes.put(tuneRow('t1', 'Old Joe Clark'))
+  await db.user_tunes.put(userTuneRow('u-t1', 't1'))
+  // Real time, since React Aria's menu runs on timers of its own.
+  await mount('/catalog/t1', db, { frame: WIDE, stillClock: false })
+  const buttons = tunePage().getByRole('group', { name: PROPERTY_BUTTONS_LABEL })
+  await expect.element(card('tune_details')).toBeVisible()
+  await expect.poll(() => stacked(buttons.element(), card('tune_details').element())).toBe(true)
+
+  await buttons.getByRole('button', { name: new RegExp(`^${STATUS_HEADER}, `) }).click()
+  await page.getByRole('menuitemradio', { name: STATUS_LABELS.learning }).click()
+  await expect.element(card('tune_details')).not.toBeInTheDocument()
+})
+
+it.each<[TipInput, Density, boolean]>([
+  ['touch', 'touch', true],
+  // A mouse shows a row's actions on hover, so it needs no tip.
+  ['mouse', 'pointer', false],
 ])(
-  'ends the link options tip when its only link is removed %s, freeing the place for the next tip',
-  async (_, remove) => {
-    const db = await seedLinks(1)
-    const { analytics } = await mount('/catalog/t1', db, { frame: WIDE })
-    const link = linkRowNamed(LINK_TITLES[0]!)
-    await elementStill(link).toBeInTheDocument()
+  'once a link is added, shows the row tip under the rows for %s input: %s',
+  async (input, density, shows) => {
+    const { analytics } = await mount('/catalog/t1', await seedLinks(), { input, density })
+    await elementStill(linkRowNamed(LINK_TITLES[1]!)).toBeInTheDocument()
+    await linkAdded(analytics)
     await settle()
-    await elementStill(card('link_options')).toBeInTheDocument()
-
-    await remove(db)
-    await elementStill(link).not.toBeInTheDocument()
-    await elementStill(card('link_options')).not.toBeInTheDocument()
-
-    await act(async () =>
-      analytics.send('tune_created', { source: 'catalog', fields_set: [], tune_id: 't3' }),
-    )
-    await elementStill(card('tune_actions')).toBeInTheDocument()
+    await frames()
+    if (!shows) {
+      await elementStill(rowTip()).not.toBeInTheDocument()
+      return
+    }
+    await elementStill(rowTip()).toBeInTheDocument()
+    await pollStill(() =>
+      stacked(linkRowNamed(LINK_TITLES[1]!).element(), rowTip().element()),
+    ).toBe(true)
   },
 )
 
-it('ends the link options tip for good when another tune replaces its page', async () => {
-  const { router } = await mount('/catalog/t1', await seedLinks(), { frame: WIDE })
-  await elementStill(linkRowNamed(LINK_TITLES[0]!)).toBeInTheDocument()
+it('keeps a closed row tip away once the last row is removed and another is added', async () => {
+  const db = await seedLinks(1)
+  // Real time, since the card's close button answers a real press.
+  const { analytics } = await mount('/catalog/t1', db, {
+    input: 'touch',
+    density: 'touch',
+    stillClock: false,
+  })
+  await expect.element(linkRowNamed(LINK_TITLES[0]!)).toBeInTheDocument()
+  await linkAdded(analytics)
+  await page.getByRole('button', { name: CLOSE_TIP }).click()
+  await expect.element(rowTip()).not.toBeInTheDocument()
+
+  await removeLink(db, 't1-link0')
+  await expect.element(tunePage().getByText(FIRST_RECORDING_TITLE, { exact: true })).toBeVisible()
+  const linkId = await addLink(db, 't1', { url: 'https://example.com/t1/again', provider: 'other' })
+  await linkAdded(analytics, linkId)
+  await expect.element(tunePage().getByRole('row')).toBeInTheDocument()
+  // Past the time a tip waits for the page to settle, with room for its entrance.
+  await new Promise((resolve) => setTimeout(resolve, FIRST_RUN_MOTION.settleDelayMs * 2))
+  await expect.element(rowTip()).not.toBeInTheDocument()
+})
+
+it('ends the row tip when its only row is removed on another device, freeing the place for the next tip', async () => {
+  const db = await seedLinks(1)
+  const { analytics } = await mount('/catalog/t1', db, {
+    input: 'touch',
+    density: 'touch',
+    frame: WIDE,
+  })
+  const link = linkRowNamed(LINK_TITLES[0]!)
+  await elementStill(link).toBeInTheDocument()
+  await linkAdded(analytics)
   await settle()
-  await elementStill(card('link_options')).toBeInTheDocument()
+  await elementStill(rowTip()).toBeInTheDocument()
+
+  // As a sync from another device does, with no event here, so the card goes as its tip ends.
+  await removeLink(db, 't1-link0')
+  // The start card cross-fades in over the rows.
+  await elementStill(
+    tunePage().getByText(FIRST_RECORDING_TITLE, { exact: true }),
+  ).toBeInTheDocument()
+  await frames()
+  await elementStill(link).not.toBeInTheDocument()
+  await elementStill(rowTip()).not.toBeInTheDocument()
+
+  await act(async () =>
+    analytics.send('tune_created', { source: 'catalog', fields_set: [], tune_id: 't3' }),
+  )
+  await elementStill(tipLine('tune_actions')).toBeInTheDocument()
+})
+
+it('ends the row tip for good when another tune replaces its page', async () => {
+  const { analytics, router } = await mount('/catalog/t1', await seedLinks(), {
+    input: 'touch',
+    density: 'touch',
+    frame: WIDE,
+  })
+  await elementStill(linkRowNamed(LINK_TITLES[0]!)).toBeInTheDocument()
+  await linkAdded(analytics)
+  await settle()
+  await elementStill(rowTip()).toBeInTheDocument()
 
   // A real click, whose time passing only makes the tip's return more likely.
   await page
@@ -293,10 +367,10 @@ it('ends the link options tip for good when another tune replaces its page', asy
     .click()
   await pollStill(() => router.state.location.pathname).toBe('/catalog/t2')
   await elementStill(linkRowNamed(LINK_TITLES[0]!, 't2')).toBeVisible()
-  await elementStill(card('link_options')).not.toBeInTheDocument()
+  await elementStill(rowTip()).not.toBeInTheDocument()
   await settle()
   await frames()
-  await elementStill(card('link_options')).not.toBeInTheDocument()
+  await elementStill(rowTip()).not.toBeInTheDocument()
 })
 
 // Loops

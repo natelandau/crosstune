@@ -1,3 +1,4 @@
+import { isShareCancelled } from '../../../platform/share'
 import { messageFor } from '../../../ui/useAction'
 import { exportProgress } from '../../settings/export/exportCopy'
 import { EXPORT_BLOCK_REASONS, exportSkipped } from './exportCopy'
@@ -24,7 +25,7 @@ export function settledState({ files, failed }: ExportResult): ExportState {
 
 /** A share the person closes rejects with AbortError; that is a choice, not a failure. */
 export function failureState(cause: unknown): ExportState {
-  if (cause instanceof DOMException && cause.name === 'AbortError') return IDLE
+  if (isShareCancelled(cause)) return IDLE
   return { kind: 'failed', message: messageFor(cause) }
 }
 

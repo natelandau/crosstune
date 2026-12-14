@@ -71,6 +71,20 @@ struct AttributeEditSession<Value: Equatable> {
     }
 }
 
+extension AttributeEditSession.Ending {
+    /// The same ending of an edit over another value, for a field edited inside a bundled value.
+    fileprivate init<Other>(_ ending: AttributeEditSession<Other>.Ending) {
+        switch ending {
+        case .picked: self = .picked
+        case .dismissed: self = .dismissed
+        case .done: self = .done
+        case .swipedDown: self = .swipedDown
+        case .unmounted: self = .unmounted
+        case .escaped: self = .escaped
+        }
+    }
+}
+
 extension AttributeEditSession where Value == String {
     /// A typed attribute, compared and saved after the trim the tune form applies.
     static func text(_ stored: String) -> Self {
@@ -142,6 +156,32 @@ struct AttributeEditorControls<Value: Equatable> {
 
     /// Saves the draft and closes, for Enter in a text field.
     func done() { finish(.done, nil) }
+
+    /// Controls for one field of a value that bundles several, for an editor body that edits each
+    /// field with its own control. A pick saves the whole value and leaves the editor open, so the
+    /// other fields can still be set.
+    func field<Part: Equatable>(
+        _ path: WritableKeyPath<Value, Part>, focus: FocusState<Bool>.Binding
+    ) -> AttributeEditorControls<Part> {
+        let draft = draft
+        let stay = stay
+        let finish = finish
+        return AttributeEditorControls<Part>(
+            draft: draft[dynamicMember: path],
+            firstField: focus,
+            finish: { how, picked in
+                let ending = AttributeEditSession<Value>.Ending(how)
+                guard let picked else { return finish(ending, nil) }
+                var next = draft.wrappedValue
+                next[keyPath: path] = picked
+                ending == .picked ? stay(next) : finish(ending, next)
+            },
+            stay: { part in
+                var next = draft.wrappedValue
+                next[keyPath: path] = part
+                stay(next)
+            })
+    }
 }
 
 extension View {

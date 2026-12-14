@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { REMOVE_FROM_TUNE } from '../recording/recordingPageCopy'
 import { page, userEvent } from 'vitest/browser'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
@@ -182,31 +181,7 @@ it('the download glyph downloads without opening the page', async () => {
   expect(router.state.location.pathname).toBe(TUNE_PATH)
 })
 
-it("a tune page row's only swipe and menu action is Remove from Tune", async () => {
-  await mount(TUNE_PATH)
-  const target = row(HELD)
-  await expect.element(target).toBeVisible()
-  await expect
-    .poll(() =>
-      target
-        .getByRole('button')
-        .elements()
-        .map((button) => button.getAttribute('aria-label')),
-    )
-    .toEqual([REMOVE_FROM_TUNE, playName(HELD)])
-  await target.click({ button: 'right' })
-  await expect.element(page.getByRole('menuitem', { name: REMOVE_FROM_TUNE })).toBeVisible()
-  await expect
-    .poll(() =>
-      page
-        .getByRole('menuitem')
-        .elements()
-        .map((item) => item.textContent),
-    )
-    .toEqual([REMOVE_FROM_TUNE])
-})
-
-it('the page menu holds Pin, Go to tune, Trim, Split, Download, and Delete, and pins the recording', async () => {
+it('the page menu holds Pin, Go to tune, Trim, Split, Download, and Delete, and pins the recording, then drops Pin', async () => {
   const { db } = await mount(`${TUNE_PATH}/recordings/rA`, { frame: PHONE })
   await page.getByRole('main').getByRole('button', { name: MORE_ACTIONS }).click()
   await expect.element(page.getByRole('menuitem', { name: DELETE })).toBeVisible()
@@ -220,6 +195,12 @@ it('the page menu holds Pin, Go to tune, Trim, Split, Download, and Delete, and 
     .toEqual([PLAY_FIRST_IN_LISTS, GO_TO_TUNE, TRIM, SPLIT, DOWNLOAD, DELETE])
   await page.getByRole('menuitem', { name: PLAY_FIRST_IN_LISTS }).click()
   await expect.poll(async () => (await db.user_tunes.get('u-t1'))?.play_recording_id).toBe('rA')
+  // The pinned recording offers no pin; another recording takes it instead.
+  await page.getByRole('main').getByRole('button', { name: MORE_ACTIONS }).click()
+  await expect.element(page.getByRole('menuitem', { name: DELETE })).toBeVisible()
+  await expect
+    .element(page.getByRole('menuitem', { name: PLAY_FIRST_IN_LISTS }))
+    .not.toBeInTheDocument()
 })
 
 it('the page menu offers Open on the site an import came from', async () => {

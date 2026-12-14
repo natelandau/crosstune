@@ -2,7 +2,7 @@ import { Plus, SquarePen } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Key tile drawn in the key colors
 import { Button as AriaButton } from 'react-aria-components'
-import { TUNE_LIMITS } from '../../api/vocabulary'
+import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { usePaneTitleLine } from '../../layout/ColumnTitle'
 import { useFrame } from '../../platform/frame'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
@@ -17,6 +17,8 @@ import { takeKeyFocus } from './freshTune'
 import { AttributeEditorBody } from './attributeEditors'
 import { namedMode } from './attributeRows'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
+import { TunePropertyButtons } from './TunePropertyButtons'
+import { TUNE_COLUMN } from './tuneColumn'
 import { TUNE } from './tunePageCopy'
 import { EDIT_TITLE, KEY_TILE_EMPTY } from './tuneScreenCopy'
 import { useAttributeWrite, type AttributeWrite } from './useAttributeWrite'
@@ -29,8 +31,8 @@ export const tuneTitleTransition = (tuneId: string) => `tune-title-${tuneId}`
 
 /**
  * The top of a tune's page, on the page background: the key tile in the key's color, the title in
- * the page title role, other names, and the action button row. The title renames in place, and the tile
- * opens the key editor. Off the phone More ends the title's row. Until the attributes have read it
+ * the page title role, other names, the property buttons, and the action button row. The title
+ * renames in place, and the tile opens the key editor. Off the phone More ends the title's row. Until the attributes have read it
  * is the title alone, or a hidden "Tune" while even that is unknown, so focus and the morph have
  * one heading to land on throughout.
  * `active` is false for a page held off screen, which leaves the pane bar's title to the page
@@ -45,7 +47,8 @@ export function TuneHeader({
   actions,
   renameButton = true,
   more,
-  gutter,
+  instruments,
+  showsTip,
 }: {
   tuneId: string
   /** The live tune, for the key editor; undefined while it reads and once it is gone. */
@@ -55,18 +58,20 @@ export function TuneHeader({
   title: string | undefined
   active: boolean
   actions: ReactNode
-  /** False leaves out the Rename button beside the title, where the actions carry Edit. */
+  /** False leaves out the Rename button beside the title, where a tap on the title renames it. */
   renameButton?: boolean
   /** The page's More, where it sits on the title's row rather than in the pane bar. */
   more?: ReactNode
-  /** Classes that set the header's content in line with the page's column below it. */
-  gutter: string
+  /** The instruments the musician plays, one tuning button each; undefined while they read. */
+  instruments: Instrument[] | undefined
+  /** True only on the page on screen, which may show the property buttons' tip. */
+  showsTip: boolean
 }) {
   const write = useAttributeWrite(tuneId)
   const mode = attributes?.modes[0]
   return (
     <header className="pt-2 pb-5">
-      <div className={`flex flex-col gap-4 ${gutter}`}>
+      <div className={`flex flex-col gap-4 ${TUNE_COLUMN}`}>
         <div className="flex items-center gap-4">
           {attributes && (
             <KeyTile
@@ -97,6 +102,14 @@ export function TuneHeader({
             )}
           </div>
         </div>
+        {attributes && view && instruments && (
+          <TunePropertyButtons
+            view={view}
+            instruments={instruments}
+            write={write}
+            showsTip={showsTip}
+          />
+        )}
         <ErrorLine error={write.error} place="inline" />
         {attributes && actions}
       </div>

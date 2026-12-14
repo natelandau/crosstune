@@ -11,11 +11,9 @@ export const INVERT = 'Invert'
 export const ZOOM = 'Zoom'
 export const PREVIOUS_SCAN = 'Previous Scan'
 export const NEXT_SCAN = 'Next Scan'
-export const EDIT = 'Edit'
-// The screen's toolbar carries its own Edit, for the tune, so this one names what it edits.
-export const EDIT_SCANS = 'Edit scans'
-export const DONE_EDITING_SCANS = 'Done editing scans'
 export const DELETE_SCAN_TITLE = 'Delete this scan?'
+export const MOVE_EARLIER = 'Move Earlier'
+export const MOVE_LATER = 'Move Later'
 export const SCAN_UNREADABLE = 'This scan cannot be shown'
 
 /** Shown on a scan whose upload the server refused for quota; the sync layer stores the code
@@ -43,11 +41,6 @@ export function openScanName(index: number): string {
 
 export function deleteScanName(index: number): string {
   return `Delete Scan ${index + 1}`
-}
-
-/** The move menu's header for the scan at `index`. */
-export function moveScanName(index: number): string {
-  return `Move Scan ${index + 1}`
 }
 
 /** What a status line says once the scan at `from` has gone to `to` of `count`. */

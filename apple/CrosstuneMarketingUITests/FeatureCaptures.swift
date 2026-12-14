@@ -53,8 +53,8 @@ final class FeatureCaptures: CaptureTestCase {
     func test_tune_scans() throws {
         let app = launchMarketing()
         // Scrolled on to the Lyrics heading, just above the scans, so the clip's zoom keeps them whole.
-        openSailAway(app, scrolledTo: app.buttons["Open Lyrics"])
-        let scan = app.buttons["Open scan 1"]
+        openSailAway(app, scrolledTo: tunePage(app).buttons["Open Lyrics"].firstMatch)
+        let scan = tunePage(app).buttons["Open scan 1"].firstMatch
         XCTAssertTrue(scan.isHittable, "the first scan scrolled off screen")
         let timeline = sceneStart()
         timeline.tap(scan)
@@ -64,7 +64,7 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_tune_lyrics() throws {
         let app = launchMarketing()
-        let lyrics = openSailAway(app, scrolledTo: app.buttons["Open Lyrics"])
+        let lyrics = openSailAway(app, scrolledTo: tunePage(app).buttons["Open Lyrics"].firstMatch)
         let timeline = sceneStart()
         timeline.tap(lyrics)
         shown(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Sail away, ladies'")).firstMatch)
@@ -73,15 +73,17 @@ final class FeatureCaptures: CaptureTestCase {
 
     func test_tune_learned() throws {
         let app = launchMarketing()
-        let learned = button(app, startingWith: "Learned from, Joe at Clifftop")
-        let more = openSailAway(app, scrolledTo: app.buttons["More Details"])
-        // The attributes card opens its Learned group, and the scene scrolls down to it.
+        openSailAway(app, scrolledTo: tunePage(app).buttons["Open Lyrics"].firstMatch)
+        let learned = tunePage(app).buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Learned From, Joe at Clifftop")
+        ).firstMatch
+        // The scene scrolls down to the Details, which hold the Learned From row.
         let timeline = sceneStart()
-        timeline.tap(more)
-        shown(learned)
-        timeline.drag(
-            app.scrollViews.firstMatch, from: CGVector(dx: 0.5, dy: 0.7), to: CGVector(dx: 0.5, dy: 0.45))
-        XCTAssertTrue(learned.isHittable, "the learned-from row scrolled off screen")
+        for _ in 0..<4 where !learned.isHittable {
+            timeline.drag(
+                tunePage(app), from: CGVector(dx: 0.5, dy: 0.7), to: CGVector(dx: 0.5, dy: 0.45))
+        }
+        XCTAssertTrue(learned.isHittable, "the learned-from row never scrolled into view")
         sceneEnd(timeline)
     }
 
@@ -180,8 +182,8 @@ final class FeatureCaptures: CaptureTestCase {
     private func openSailAway(_ app: XCUIApplication, scrolledTo target: XCUIElement) -> XCUIElement {
         app.collectionViews.firstMatch.swipeUp()
         shown(row(app, "Sail Away Ladies")).tap()
-        shown(app.staticTexts["Joe at Clifftop"])
-        let tune = app.scrollViews.firstMatch
+        shown(sailAwayLoaded(app))
+        let tune = tunePage(app)
         for _ in 0..<6 where !(target.exists && target.isHittable) {
             tune.pressAndDrag(from: CGVector(dx: 0.5, dy: 0.7), to: CGVector(dx: 0.5, dy: 0.45))
         }

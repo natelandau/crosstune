@@ -34,4 +34,8 @@ public enum MediaText {
     public static let retry = "Retry"
     /// Why a play tap does nothing while a recording is being recorded.
     public static let stopRecordingToPlay = "Stop recording to play"
+    /// What VoiceOver says of the row the player is on while its audio plays.
+    public static let playing = "Playing"
+    /// What VoiceOver says of the row the player is on while its audio is paused or stopped.
+    public static let paused = "Paused"
 }

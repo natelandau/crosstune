@@ -3,6 +3,7 @@ import CrosstuneStore
 import CrosstuneVocabulary
 import GRDB
 import SwiftUI
+import os
 
 /// What a choice in an editor's body does to the open editor.
 enum AttributeChoice<Value: Equatable & Sendable>: Equatable, Sendable {
@@ -31,7 +32,6 @@ extension AttributeEdit where Value == String {
         Self(session: .text(values(detail)[keyPath: field])) { value in { $0[keyPath: field] = value } }
     }
 
-    static func status(_ detail: TuneDetail) -> Self { text(detail, \.status) }
     static func timeSignature(_ detail: TuneDetail) -> Self { text(detail, \.timeSignature) }
     static func partStructure(_ detail: TuneDetail) -> Self { text(detail, \.partStructure) }
     static func genre(_ detail: TuneDetail) -> Self { text(detail, \.genre) }
@@ -41,6 +41,14 @@ extension AttributeEdit where Value == String {
     static func learnedOn(_ detail: TuneDetail) -> Self { text(detail, \.learnedOn) }
     /// The write fills a time signature the tune lacks, under the form's type rule.
     static func tuneType(_ detail: TuneDetail) -> Self { text(detail, \.tuneType) }
+
+    /// One part's mode. An empty value takes the part's mode away, as the form's Remove does.
+    static func partMode(_ part: Int, _ detail: TuneDetail) -> Self {
+        let modes = values(detail).modes
+        return Self(session: .text(modes.indices.contains(part) ? modes[part] : "")) { mode in
+            { $0.setPartMode(mode.isEmpty ? nil : mode, part: part) }
+        }
+    }
 }
 
 extension AttributeEdit where Value == KeyModes {
@@ -70,12 +78,6 @@ extension AttributeEdit where Value == TuningValues {
         var next = draft
         next.tuning = tuning
         return TuningRows.takesCapo(instrument) ? .stay(next) : .close(next)
-    }
-}
-
-extension AttributeEdit where Value == Bool {
-    static func crooked(_ detail: TuneDetail) -> Self {
-        Self(session: AttributeEditSession(stored: detail.tune.isCrooked)) { isCrooked in { $0.isCrooked = isCrooked } }
     }
 }
 
@@ -126,9 +128,9 @@ extension AttributeID {
     /// Learned on holds its date field only once a day is set.
     func editorOpensOnTextField(learnedOnIsSet: Bool) -> Bool {
         switch self {
-        case .status, .key, .timeSignature, .isCrooked: false
+        case .status, .key, .partMode, .timeSignature, .isCrooked: false
         case .learnedOn: learnedOnIsSet
-        case .tuning, .tuneType, .partStructure, .genre, .composer, .alternateTitles, .learnedFrom: true
+        case .tuning, .capo, .tuneType, .partStructure, .genre, .composer, .alternateTitles, .learnedFrom: true
         }
     }
 }
@@ -161,10 +163,13 @@ private struct AttributeEditing: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         switch id {
-        case .status:
-            editing(content, .status(detail)) { controls in StatusEditor(controls: controls) }
+        case .status, .isCrooked, .capo:
+            // Status and Crooked open their menus, and a capo its tuning's, never an editor.
+            content
         case .key:
             editing(content, .key(detail)) { controls in KeyEditor(controls: controls) }
+        case .partMode(let part):
+            editing(content, .partMode(part, detail)) { controls in PartModeEditor(part: part, controls: controls) }
         case .tuning(let instrument):
             editing(content, .tuning(instrument, detail)) { controls in
                 TuningEditor(instrument: instrument, controls: controls)
@@ -184,13 +189,6 @@ private struct AttributeEditing: ViewModifier {
                 SuggestionEditor(
                     label: TuneFieldLabels.partStructure, maxLength: Vocabulary.Limits.Tune.partStructure,
                     controls: controls, suggestions: .fixed(Vocabulary.partStructures), kind: .capitals)
-                CrookedToggle(isCrooked: detail.tune.isCrooked) { write(AttributeEdit.crooked(detail).patch($0)) }
-            }
-        case .isCrooked:
-            editing(content, .crooked(detail)) { controls in
-                CrookedToggle(isCrooked: controls.draft.wrappedValue, focus: controls.firstField) {
-                    controls.save($0)
-                }
             }
         case .genre:
             editing(content, .genre(detail)) { controls in
@@ -251,21 +249,6 @@ struct AttributeEditorStack<Content: View>: View {
     }
 }
 
-private struct StatusEditor: View {
-    let controls: AttributeEditorControls<String>
-
-    var body: some View {
-        StatusPicker(
-            status: Binding {
-                controls.draft.wrappedValue
-            } set: {
-                controls.pick($0)
-            }
-        )
-        .openingFocus(controls.firstField)
-    }
-}
-
 extension AttributeEditorControls where Value: Sendable {
     /// Carries out what a choice in the body does to the open editor.
     func apply(_ choice: AttributeChoice<Value>) {
@@ -296,6 +279,25 @@ private struct KeyEditor: View {
             } set: {
                 controls.apply(KeyModes.choosing(modes: $0.modes, in: draft.wrappedValue))
             })
+    }
+}
+
+/// One part's mode, from the modes the API knows. A pick saves and closes.
+private struct PartModeEditor: View {
+    let part: Int
+    let controls: AttributeEditorControls<String>
+
+    var body: some View {
+        SuggestionPicker(
+            TuneFieldLabels.partMode(part),
+            value: Binding {
+                controls.draft.wrappedValue
+            } set: {
+                controls.pick($0)
+            },
+            options: Vocabulary.modes, reportsRepicks: true
+        )
+        .openingFocus(controls.firstField)
     }
 }
 
@@ -348,11 +350,34 @@ struct AttributeCatalog: Sendable {
     var tunes: [Tune] { entries.map(\.tune) }
     var userTunes: [UserTune] { entries.map(\.userTune) }
 
+    private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "attribute-catalog")
+
     nonisolated static func read(_ db: Database) throws -> AttributeCatalog {
         AttributeCatalog(
             entries: CatalogSearch.entries(
                 tunes: try Tune.filter(Tune.CodingKeys.deletedAt == nil).fetchAll(db),
                 userTunes: try UserTune.filter(UserTune.CodingKeys.deletedAt == nil).fetchAll(db)))
+    }
+
+    /// Reads suggestions from `store` for an editor or menu that offers them. A failed read logs
+    /// and yields `fallback`, so the suggestions fall back to the vocabulary's own.
+    static func load<Value: Sendable>(
+        from store: CrosstuneStore?, fallback: Value, _ read: @escaping @Sendable (Database) throws -> Value
+    ) async -> Value {
+        guard let store else { return fallback }
+        do {
+            return try await store.read(read)
+        } catch is CancellationError {
+            return fallback
+        } catch {
+            logger.warning("Could not read the catalog for suggestions: \(error)")
+            return fallback
+        }
+    }
+
+    /// The catalog from `store`, or an empty one when the read fails.
+    static func load(from store: CrosstuneStore?) async -> AttributeCatalog {
+        await load(from: store, fallback: AttributeCatalog(), read)
     }
 }
 
@@ -388,10 +413,9 @@ struct SuggestionEditor: View {
             switch suggestions {
             case .fixed: return
             case .catalog(let build):
-                let read = (try? await store?.read(AttributeCatalog.read)) ?? AttributeCatalog()
-                built = build(read)
+                built = build(await AttributeCatalog.load(from: store))
             case .read(let read):
-                built = (try? await store?.read(read)) ?? []
+                built = await AttributeCatalog.load(from: store, fallback: [], read)
             }
         }
     }
@@ -401,39 +425,6 @@ struct SuggestionEditor: View {
         case .fixed(let list): list
         case .catalog(let build): built ?? build(AttributeCatalog())
         case .read: built ?? []
-        }
-    }
-}
-
-/// The crooked switch, which saves as it flips and leaves the editor open.
-private struct CrookedToggle: View {
-    var focus: FocusState<Bool>.Binding?
-    let onChange: (Bool) -> Void
-
-    @State private var isOn: Bool
-
-    init(isCrooked: Bool, focus: FocusState<Bool>.Binding? = nil, onChange: @escaping (Bool) -> Void) {
-        self.focus = focus
-        self.onChange = onChange
-        _isOn = State(initialValue: isCrooked)
-    }
-
-    var body: some View {
-        let toggle = Toggle(
-            isOn: Binding {
-                isOn
-            } set: {
-                isOn = $0
-                onChange($0)
-            }
-        ) {
-            Text(TuneFieldLabels.isCrooked)
-            Text(TuneFieldLabels.crookedHelp)
-        }
-        if let focus {
-            toggle.openingFocus(focus).settingSwitch()
-        } else {
-            toggle.settingSwitch()
         }
     }
 }

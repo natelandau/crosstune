@@ -17,11 +17,6 @@ public enum ScanCopy {
     public static let delete = "Delete"
     public static let deleteTitle = "Delete this scan?"
     public static let unreadableScan = "This scan cannot be shown"
-    // The screen's toolbar carries its own Edit, for the tune, so these name what they edit.
-    public static let editScans = "Edit scans"
-    public static let doneEditingScans = "Done editing scans"
-    public static let edit = "Edit"
-    public static let done = "Done"
 
     /// Shown on a scan whose upload the server refused for quota; the sync layer stores the code
     /// ``ScanFile/storageFullError``.
@@ -37,8 +32,6 @@ public enum ScanCopy {
     public static func scan(_ index: Int) -> String { "Scan \(index + 1)" }
     public static func openScan(_ index: Int) -> String { "Open scan \(index + 1)" }
     public static func deleteScan(_ index: Int) -> String { "Delete Scan \(index + 1)" }
-    public static func reorderScan(_ index: Int) -> String { "Reorder scan \(index + 1)" }
-    public static func moveScan(_ index: Int) -> String { "Move Scan \(index + 1)" }
     public static func downloadingScan(_ index: Int) -> String { "Downloading scan \(index + 1)" }
     public static func scanCount(index: Int, total: Int) -> String { "\(index + 1) of \(total)" }
     public static func moved(from: Int, to: Int, total: Int) -> String {

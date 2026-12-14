@@ -5,9 +5,8 @@ import SwiftUI
 public enum PadStyle {
     /// A scan thumbnail's height on a regular-width tune page.
     public static let scanThumbnailHeight: CGFloat = 180
-    /// The content column's share of a tab's width: half, so the list and the page it opens
-    /// split the tab evenly.
-    public static let contentColumnShare: CGFloat = 0.5
+    /// The content column's share of a tab's width.
+    public static let contentColumnShare: CGFloat = 1.0 / 3
     /// The narrowest the content column gets, so a tune row still reads in a small window.
     public static let contentColumnMinWidth: CGFloat = 320
 

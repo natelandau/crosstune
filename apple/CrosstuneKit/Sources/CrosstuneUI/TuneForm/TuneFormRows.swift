@@ -199,7 +199,7 @@ struct TuningRows: View {
                     MacPopUp(
                         TuneFieldLabels.capo(instrument), selection: capo,
                         choices: Vocabulary.capoFrets,
-                        label: { $0.map { "\($0)" } ?? TuneFieldLabels.noCapo })
+                        label: { $0.map { "\($0)" } ?? PropertyMenuCopy.none })
                 #else
                     if outsideForm {
                         LabeledContent(TuneFieldLabels.capo(instrument)) {
@@ -216,7 +216,7 @@ struct TuningRows: View {
     #if !os(macOS)
         private func capoPicker(_ instrument: String, _ capo: Binding<Int64?>) -> some View {
             Picker(TuneFieldLabels.capo(instrument), selection: capo) {
-                Text(TuneFieldLabels.noCapo).tag(Int64?.none)
+                Text(PropertyMenuCopy.none).tag(Int64?.none)
                 ForEach(Vocabulary.capoFrets, id: \.self) { fret in
                     Text("\(fret)").tag(Int64?.some(fret))
                 }

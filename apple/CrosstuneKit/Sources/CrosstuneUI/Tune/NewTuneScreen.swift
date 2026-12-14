@@ -195,8 +195,6 @@ extension EnvironmentValues {
 /// title in the draft's place while the tune reads.
 struct HeldDraft: Equatable {
     let created: NewTuneDraft.Created
-    /// The column's layout as the draft read it.
-    let attributesLayout: AttributesLayout
 
     var tuneID: String { created.tuneID }
 }
@@ -233,7 +231,6 @@ private struct DraftPage: View {
         @Environment(\.scenePhase) private var scenePhase
     #endif
     @State private var draft: NewTuneDraft
-    @State private var attributesLayout: AttributesLayout?
     @FocusState private var focused: Bool
 
     init(source: ActionSource, addedTune: AddedTuneUndo, onCreated: @escaping @MainActor (HeldDraft) -> Void) {
@@ -246,7 +243,7 @@ private struct DraftPage: View {
     }
 
     var body: some View {
-        NewTunePageFrame(attributesLayout: $attributesLayout) {
+        NewTunePageFrame {
             // The heading the title becomes, unseen, gives the line its height and baseline, which
             // an empty field's placeholder would not, and the field lies over it.
             Text(draft.title.isEmpty ? " " : draft.title)
@@ -322,8 +319,7 @@ private struct DraftPage: View {
                 NewTuneDraft.placeAfterCreate(shown: place.value, draft: draftID, created: created.tuneID)
                     == created.tuneID
             else { return }
-            // Read as the tune lands, since the column may have changed width meanwhile.
-            onCreated(HeldDraft(created: created, attributesLayout: page.attributesLayout ?? .card))
+            onCreated(HeldDraft(created: created))
             place.value = created.tuneID
         }
     }
@@ -333,16 +329,8 @@ private struct DraftPage: View {
 struct HeldDraftPage: View {
     let held: HeldDraft
 
-    // periphery:ignore - read only as a $ binding
-    @State private var attributesLayout: AttributesLayout?
-
-    init(held: HeldDraft) {
-        self.held = held
-        _attributesLayout = State(initialValue: held.attributesLayout)
-    }
-
     var body: some View {
-        NewTunePageFrame(attributesLayout: $attributesLayout) {
+        NewTunePageFrame {
             Text(held.created.title)
                 .contentMask()
                 .headerTitleType()
@@ -353,7 +341,6 @@ struct HeldDraftPage: View {
 /// The draft's page: the header alone, laid out and placed as on the tune page, with the key
 /// tile's room and the rename button's room empty, so the title sits where the page puts it.
 private struct NewTunePageFrame<Title: View>: View {
-    @Binding var attributesLayout: AttributesLayout?
     @ViewBuilder let title: () -> Title
 
     var body: some View {
@@ -372,18 +359,8 @@ private struct NewTunePageFrame<Title: View>: View {
                     #endif
                 }
             }
-            .tuneHeaderPlacement(attributesLayout ?? .card)
-            // Unseen until the column's width is read, so a wide column never shows the card's
-            // placement first.
-            .opacity(attributesLayout == nil ? 0 : 1)
+            .tuneHeaderPlacement()
         }
-        .readsAttributesLayout(
-            into: Binding {
-                attributesLayout ?? .card
-            } set: {
-                attributesLayout = $0
-            }
-        )
         .pageBackground()
         .navigationTitle(NewTuneScreen.title)
         #if os(macOS)

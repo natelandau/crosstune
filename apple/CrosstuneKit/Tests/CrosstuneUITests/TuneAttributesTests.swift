@@ -2,101 +2,26 @@ import CoreGraphics
 import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
+import CrosstuneVocabulary
 import Foundation
 import Testing
 
 @testable import CrosstuneUI
 
 struct TuneAttributesTests {
-    private func detail(
-        _ tune: Tune = Tune(createdAt: noon, title: "Test"), learnedFrom: String? = nil
-    ) -> TuneDetail {
-        TuneDetail(
-            tune: tune,
-            userTune: UserTune(createdAt: noon, tuneID: tune.id, status: "learning", learnedFrom: learnedFrom),
-            instruments: ["violin"])
-    }
-
-    // MARK: Layout
-
-    @Test func theColumnNeedsRoomForItselfBesideAReadableColumn() {
-        let threshold = PageStyle.attributesColumnWidth + PageStyle.attributesColumnGap + PageStyle.contentMinWidth
-        #expect(AttributesLayout.layout(forDetailWidth: threshold - 1) == .card)
-        #expect(AttributesLayout.layout(forDetailWidth: threshold) == .column)
-        #expect(AttributesLayout.layout(forDetailWidth: 0) == .card)
-    }
+    // MARK: Row arrangement
 
     @Test func aWideColumnSetsEachValueBesideItsLabel() {
         let beside = PageStyle.attributesColumnBesideWidth
         #expect(AttributeRowArrangement.arrangement(forColumnWidth: PageStyle.attributesColumnWidth) == .stacked)
         #expect(AttributeRowArrangement.arrangement(forColumnWidth: beside - 1) == .stacked)
         #expect(AttributeRowArrangement.arrangement(forColumnWidth: beside) == .beside)
-        #expect(AttributeRowArrangement.arrangement(forColumnWidth: PageStyle.attributesColumnMaxWidth) == .beside)
     }
 
     @Test func anAccessibilityTextSizeStacksEveryRow() {
         #expect(AttributeRowArrangement.arrangement(.beside, accessibilitySize: true) == .stacked)
         #expect(AttributeRowArrangement.arrangement(.beside, accessibilitySize: false) == .beside)
         #expect(AttributeRowArrangement.arrangement(.stacked, accessibilitySize: false) == .stacked)
-    }
-
-    @Test func theColumnGrowsOnceTheContentHasItsReadableWidth() {
-        let content = PageStyle.pageMaxWidth + 2 * PageStyle.pageMargin + PageStyle.attributesColumnGap
-        let narrowest = PageStyle.attributesColumnWidth
-        let widest = PageStyle.attributesColumnMaxWidth
-        #expect(AttributesLayout.columnWidth(forDetailWidth: 600) == narrowest)
-        #expect(AttributesLayout.columnWidth(forDetailWidth: content + narrowest) == narrowest)
-        #expect(AttributesLayout.columnWidth(forDetailWidth: content + narrowest + 20) == narrowest + 20)
-        #expect(AttributesLayout.columnWidth(forDetailWidth: content + widest) == widest)
-        #expect(AttributesLayout.columnWidth(forDetailWidth: 3000) == widest)
-    }
-
-    @Test func theColumnSwitchesBetweenItsNarrowestAndWidest() {
-        #expect(PageStyle.attributesColumnWidth < PageStyle.attributesColumnBesideWidth)
-        #expect(PageStyle.attributesColumnBesideWidth <= PageStyle.attributesColumnMaxWidth)
-    }
-
-    /// The iPad's detail column: whatever of the tab's width the content column leaves.
-    private static func padDetail(_ tabWidth: CGFloat) -> CGFloat {
-        tabWidth - PadStyle.contentColumnWidth(in: tabWidth)
-    }
-
-    #if os(macOS)
-        /// The Mac's detail column beside the sidebar and content column at their ideal widths.
-        private static func macDetail(_ windowWidth: CGFloat) -> CGFloat {
-            windowWidth - SplitShell.sidebarIdealWidth - SplitShell.contentIdealWidth
-        }
-
-        @Test(
-            arguments: [
-                ("Mac 900", macDetail(900), AttributesLayout.card),
-                ("Mac 1400", macDetail(1400), .column),
-            ] as [(String, CGFloat, AttributesLayout)])
-        func theMacLayoutFollowsTheWindow(_ place: String, _ width: CGFloat, _ expected: AttributesLayout) {
-            #expect(AttributesLayout.layout(forDetailWidth: width) == expected, "\(place) at \(width)")
-        }
-    #endif
-
-    /// The layout follows the detail column's width, never the device: each case is a window
-    /// width turned into the column the shell gives the page.
-    @Test(
-        arguments: [
-            // iPad Pro 13-inch landscape and portrait, iPad Pro 11-inch landscape and portrait.
-            ("iPad 13 landscape", padDetail(1376), AttributesLayout.column),
-            ("iPad 13 portrait", padDetail(1032), .card),
-            ("iPad 11 landscape", padDetail(1210), .column),
-            ("iPad 11 portrait", padDetail(834), .card),
-            // Slide Over runs the phone shell at full width; Stage Manager resizes a split window.
-            ("Slide Over", 320, .card),
-            ("Stage Manager narrow", padDetail(1000), .card),
-            ("Stage Manager wide", padDetail(1200), .column),
-            // The iPhone Duo's inner display (669 by 951) splits evenly; closed, it is a phone.
-            ("Duo open portrait", padDetail(669), .card),
-            ("Duo open landscape", padDetail(951), .card),
-            ("Duo closed", 466, .card),
-        ] as [(String, CGFloat, AttributesLayout)])
-    func theLayoutFollowsTheDetailColumn(_ place: String, _ width: CGFloat, _ expected: AttributesLayout) {
-        #expect(AttributesLayout.layout(forDetailWidth: width) == expected, "\(place) at \(width)")
     }
 
     // MARK: Pinning
@@ -159,100 +84,236 @@ struct TuneAttributesTests {
         #expect(same.isPresented(status))
     }
 
-    // MARK: Rows
+    // MARK: Property buttons
 
-    @Test func theColumnGroupsTheAttributesUnderDetailsAboutAndLearnedInOrder() {
-        let rows = AttributeRows.rows(detail())
-        let column = TuneAttributes.column(rows)
-        #expect(
-            column.details.map(\.id) == [
-                .status, .key, .tuning("violin"), .tuneType, .timeSignature, .partStructure,
-            ])
-        #expect(column.about.map(\.id) == [.genre, .composer, .alternateTitles])
-        #expect(column.learned.map(\.id) == [.learnedFrom, .learnedOn])
+    private static let everyFieldSet = Tune(
+        createdAt: noon, title: "Every", alternateTitles: ["Love Somebody"], composer: "Traditional",
+        genre: "Old-Time", tuneType: "Reel", key: "D", modes: ["major", "minor", "dorian", "mixolydian"],
+        timeSignature: "2/4",
+        partStructure: "AABB", isCrooked: true,
+        tunings: [
+            "violin": .object(["tuning": .string("GDAE")]),
+            "five_string_banjo": .object(["tuning": .string("Double C"), "capo": .integer(2)]),
+        ])
+
+    private func tuneDetail(
+        _ tune: Tune, learnedFrom: String? = nil, learnedOn: String? = nil,
+        instruments: Set<String> = ["violin"]
+    ) -> TuneDetail {
+        TuneDetail(
+            tune: tune,
+            userTune: UserTune(
+                createdAt: noon, tuneID: tune.id, status: "known", learnedFrom: learnedFrom, learnedOn: learnedOn),
+            instruments: instruments)
     }
 
-    @Test func theColumnGroupHeadingsMatchTheWebClient() throws {
+    /// Status, then type, time signature, and genre only where set, then one tuning per instrument
+    /// played, dashed while empty, and per other instrument holding a tuning. Parts and crooked
+    /// never show.
+    @Test(
+        arguments: [
+            (
+                "violin and banjo player, new tune", Tune(createdAt: noon, title: "New"),
+                ["violin", "five_string_banjo"],
+                [PropertyMenuKind.status, .tuning("violin"), .tuning("five_string_banjo")],
+                [PropertyMenuKind.tuning("violin"), .tuning("five_string_banjo")]
+            ),
+            (
+                "violin and banjo player, every value set", everyFieldSet, ["violin", "five_string_banjo"],
+                [.status, .tuneType, .timeSignature, .genre, .tuning("violin"), .tuning("five_string_banjo")], []
+            ),
+            (
+                "no instrument played, type and parts set",
+                Tune(createdAt: noon, title: "T", tuneType: "Reel", partStructure: "AABB", isCrooked: true), [],
+                [.status, .tuneType], []
+            ),
+            (
+                "genre alone", Tune(createdAt: noon, title: "T", genre: "Irish"), [], [.status, .genre], []
+            ),
+            (
+                "a held tuning for an unplayed instrument",
+                Tune(createdAt: noon, title: "T", tunings: ["mandolin": .object(["tuning": .string("GDAE")])]),
+                ["violin"], [.status, .tuning("violin"), .tuning("mandolin")], [.tuning("violin")]
+            ),
+        ] as [(String, Tune, Set<String>, [PropertyMenuKind], [PropertyMenuKind])])
+    func thePropertyButtonsAreStatusTheSetFieldsAndATuningPerInstrument(
+        _ name: String, _ tune: Tune, _ instruments: Set<String>, _ ids: [PropertyMenuKind], _ empty: [PropertyMenuKind]
+    ) {
+        let buttons = TunePropertyButtons.buttons(for: tuneDetail(tune, instruments: instruments))
+        #expect(buttons.map(\.id) == ids, "\(name)")
+        #expect(buttons.filter(\.isEmpty).map(\.id) == empty, "\(name)")
+    }
+
+    private static let violin = Vocabulary.instrumentLabel("violin")
+    private static let banjo = Vocabulary.instrumentLabel("five_string_banjo")
+
+    /// A set tuning button names its instrument only beside another tuning button, set or empty.
+    @Test(
+        arguments: [
+            ("one set tuning", ["violin"], ["violin": "GDAE"], [PropertyMenuKind.tuning("violin"): String?.none]),
+            (
+                "two set tunings", ["violin", "five_string_banjo"],
+                ["violin": "GDAE", "five_string_banjo": "Double C"],
+                [.tuning("violin"): violin, .tuning("five_string_banjo"): banjo]
+            ),
+            (
+                "one set, one empty", ["violin", "five_string_banjo"], ["violin": "GDAE"],
+                [.tuning("violin"): violin, .tuning("five_string_banjo"): nil]
+            ),
+        ] as [(String, Set<String>, [String: String], [PropertyMenuKind: String?])])
+    func aSetTuningNamesItsInstrumentBesideAnotherTuning(
+        _ name: String, _ instruments: Set<String>, _ tunings: [String: String], _ named: [PropertyMenuKind: String?]
+    ) {
+        let tune = Tune(
+            createdAt: noon, title: "T", tunings: tunings.mapValues { .object(["tuning": .string($0)]) })
+        let buttons = TunePropertyButtons.buttons(for: tuneDetail(tune, instruments: instruments))
+        let shown = Dictionary(
+            uniqueKeysWithValues: buttons.filter { named.keys.contains($0.id) }.map { ($0.id, $0.instrument) })
+        #expect(shown == named, "\(name)")
+    }
+
+    /// A tuning button carries its capo after the tuning, as "Double C, capo 2".
+    @Test(
+        arguments: [
+            (TuningValues(tuning: "Double C", capo: 2), "Double C, capo 2"),
+            (TuningValues(tuning: "Double C"), "Double C"),
+            (TuningValues(capo: 2), "Capo 2"),
+            (TuningValues(), nil),
+        ] as [(TuningValues, String?)])
+    func aTuningButtonFoldsInTheCapo(_ entry: TuningValues, _ shown: String?) {
+        var values = TuneFormValues()
+        values.tunings["five_string_banjo"] = entry
+        let tune = Tune(createdAt: noon, title: "T", tunings: values.tuningsMap(stored: [:]))
+        let buttons = TunePropertyButtons.buttons(for: tuneDetail(tune, instruments: ["five_string_banjo"]))
+        #expect(buttons.first { $0.id == .tuning("five_string_banjo") }?.value == shown)
+    }
+
+    // MARK: Details
+
+    /// Details shows every field set, in the usual order, the button values among them.
+    @Test(
+        arguments: [
+            (
+                "key, type, composer, and learned from",
+                Tune(createdAt: noon, title: "T", composer: "Traditional", tuneType: "Reel", key: "D"),
+                "Tommy Jarrell", false, [AttributeID.status, .tuneType, .key, .composer, .learnedFrom]
+            ),
+            ("nothing", Tune(createdAt: noon, title: "T"), nil, false, [.status]),
+            (
+                "alternate titles alone", Tune(createdAt: noon, title: "T", alternateTitles: ["Other"]), nil, false,
+                [.status, .alternateTitles]
+            ),
+            (
+                "a B part mode", Tune(createdAt: noon, title: "T", key: "A", modes: ["major", "minor"]), nil, false,
+                [.status, .key, .partMode(1)]
+            ),
+            (
+                "every field", everyFieldSet, "Tommy Jarrell", true,
+                [
+                    .status, .tuneType, .partStructure, .isCrooked, .key, .alternateTitles, .tuning("violin"),
+                    .tuning("five_string_banjo"), .capo("five_string_banjo"), .timeSignature, .partMode(1),
+                    .partMode(2), .partMode(3), .genre, .composer, .learnedFrom, .learnedOn,
+                ]
+            ),
+        ] as [(String, Tune, String?, Bool, [AttributeID])])
+    func detailsShowEveryFieldSet(
+        _ name: String, _ tune: Tune, _ learnedFrom: String?, _ learned: Bool, _ ids: [AttributeID]
+    ) {
+        let detail = tuneDetail(tune, learnedFrom: learnedFrom, learnedOn: learned ? "2025-03-03" : nil)
+        #expect(TuneDetails.rows(for: detail).map(\.id) == ids, "\(name)")
+    }
+
+    /// Add Detail… offers every empty field in the usual order, a tuning for each instrument
+    /// played that has none but never a lone capo, and is gone once every one is set.
+    @Test(
+        arguments: [
+            (
+                "a new tune", Tune(createdAt: noon, title: "New"), nil, ["violin", "five_string_banjo"],
+                [
+                    AttributeID.tuneType, .partStructure, .isCrooked, .key, .alternateTitles, .tuning("violin"),
+                    .tuning("five_string_banjo"), .timeSignature, .genre, .composer, .learnedFrom, .learnedOn,
+                ]
+            ),
+            (
+                "a tune with some set",
+                Tune(
+                    createdAt: noon, title: "T", alternateTitles: ["Other"], genre: "Old-Time", tuneType: "Reel",
+                    key: "D", timeSignature: "2/4", partStructure: "AABB", isCrooked: true,
+                    tunings: ["violin": .object(["tuning": .string("GDAE")])]), nil, ["violin"],
+                [.composer, .learnedFrom, .learnedOn]
+            ),
+            ("every field set", everyFieldSet, "Tommy Jarrell", ["violin", "five_string_banjo"], []),
+        ] as [(String, Tune, String?, Set<String>, [AttributeID])])
+    func addDetailOffersEveryEmptyField(
+        _ name: String, _ tune: Tune, _ learnedFrom: String?, _ instruments: Set<String>, _ ids: [AttributeID]
+    ) {
+        let detail = tuneDetail(
+            tune, learnedFrom: learnedFrom, learnedOn: learnedFrom.map { _ in "2025-03-03" }, instruments: instruments)
+        #expect(TuneDetails.addableFields(for: detail).map(\.id) == ids, "\(name)")
+    }
+
+    /// Part modes are stored in part order with no gaps, so Add Detail… offers only the next
+    /// part's mode, and none until the tune has its own mode.
+    @Test(
+        arguments: [
+            ([], []),
+            (["major"], [AttributeID.partMode(1)]),
+            (["major", "minor"], [.partMode(2)]),
+            (["major", "minor", "dorian"], [.partMode(3)]),
+            (["major", "minor", "dorian", "mixolydian"], []),
+            // A mode this build does not know takes no part, as in the editor's form.
+            (["major", "lydian", "minor"], [.partMode(2)]),
+        ] as [([String], [AttributeID])])
+    func addDetailOffersOnlyTheNextPartMode(_ modes: [String], _ offered: [AttributeID]) {
+        let detail = tuneDetail(Tune(createdAt: noon, title: "T", key: "D", modes: modes))
+        let partModes = TuneDetails.addableFields(for: detail).map(\.id).filter {
+            if case .partMode = $0 { true } else { false }
+        }
+        #expect(partModes == offered)
+    }
+
+    /// Add Detail… shows while it offers a field, and stays while an editor it opened is open,
+    /// even once that editor's save fills the last empty field.
+    @Test(
+        arguments: [
+            ([AttributeID.genre], nil, true),
+            ([], .key, true),
+            ([.genre], .key, true),
+            ([], nil, false),
+        ] as [([AttributeID], AttributeID?, Bool)])
+    func addDetailStaysWhileItsEditorIsOpen(_ addable: [AttributeID], _ adding: AttributeID?, _ shows: Bool) {
+        let row = { (id: AttributeID) in AttributeRow(id: id, label: "", text: nil) }
+        #expect(TuneDetails.showsAddDetail(addable: addable.map(row), adding: adding.map(row)) == shows)
+    }
+
+    @Test func theDetailsGroupHeadingsMatchTheWebClient() throws {
         try expectMatchesWeb(
             "web/src/features/tune/attributeCopy.ts",
             [
-                ("DETAILS_GROUP", AttributeCopy.detailsGroup), ("ABOUT_GROUP", AttributeCopy.aboutGroup),
-                ("LEARNED_GROUP", AttributeCopy.learnedGroup), ("LISTS_GROUP", AttributeCopy.listsGroup),
+                ("DETAILS_SECTION", AttributeCopy.detailsGroup),
+                ("LISTS_GROUP", AttributeCopy.listsGroup), ("ADD_DETAIL", TuneDetails.addDetail),
             ])
     }
 
-    @Test func theColumnRowsSitUnderTheirGroupsHeadings() {
-        let rows = TuneAttributes.columnRows(AttributeRows.rows(detail()))
-        let entries = AttributeColumnEntry.entries(groups: TuneAttributes.columnGroups, rows: rows)
-        let headings = entries.compactMap { entry -> String? in
-            if case .heading(let title, _) = entry { title } else { nil }
-        }
-        #expect(headings == [AttributeCopy.detailsGroup, AttributeCopy.aboutGroup, AttributeCopy.learnedGroup])
-        #expect(rows.map(\.id) == AttributeRows.rows(detail()).map(\.id))
-    }
-
-    @Test func anUnsetValueReadsAdd() {
-        let rows = TuneAttributes.columnRows(AttributeRows.rows(detail(learnedFrom: "Kevin Burke")))
-        let type = rows.first { $0.id == .tuneType }!
-        let from = rows.first { $0.id == .learnedFrom }!
-        #expect(type.value(emptyText: AttributeCopy.addValue) == AttributeCopy.addValue)
-        #expect(from.value(emptyText: AttributeCopy.addValue) == "Kevin Burke")
-    }
-
-    @Test func eachRowIsNamedForItsLabelAndValue() {
-        let rows = TuneAttributes.columnRows(AttributeRows.rows(detail()))
-        let status = rows.first { $0.id == .status }!
-        let type = rows.first { $0.id == .tuneType }!
-        #expect(status.accessibilityLabel(emptyText: AttributeCopy.addValue) == "Status, Learning")
-        #expect(type.accessibilityLabel(emptyText: AttributeCopy.addValue) == "Type, Add")
-    }
-
-    @Test func theCardShowsTheMainAttributesUntilMoreDetailsOpens() {
-        let tune = Tune(createdAt: noon, title: "T", tuneType: "reel", partStructure: "AABB")
-        let card = TuneAttributes.cardRows(AttributeRows.rows(detail(tune)))
-        func sections(expanded: Bool) -> [AttributeCardSection<AttributeID>] {
-            AttributeCardSection.sections(
-                groups: TuneAttributes.cardGroups, rows: card.rows, beforeMoreDetails: card.beforeMoreDetails,
-                expanded: expanded)
-        }
-        let closed = sections(expanded: false)
-        #expect(closed.count == 1)
-        #expect(closed[0].heading == nil)
-        #expect(closed[0].hasMoreDetails)
-        #expect(closed[0].rows.map(\.id) == [.status, .key, .tuning("violin"), .tuneType])
-        #expect(closed[0].rows.last?.text == "reel · AABB")
-        #expect(closed[0].more.isEmpty)
-
-        let open = sections(expanded: true)
-        #expect(open.count == 2)
-        #expect(open[0].rows == closed[0].rows)
-        #expect(open[0].more.map(\.id) == [.timeSignature, .partStructure, .genre, .composer, .alternateTitles])
-        #expect(open[1].heading == AttributeCopy.learnedGroup)
-        #expect(open[1].rows.map(\.id) == [.learnedFrom, .learnedOn])
-    }
-
-    @Test func moreDetailsSaysWhetherItIsOpen() {
-        #expect(MoreDetailsText.state(expanded: true) == DisclosureCopy.expanded)
-        #expect(MoreDetailsText.state(expanded: false) == DisclosureCopy.collapsed)
-    }
-
-    /// The column draws every group's heading, so no tune may leave a group empty.
-    @Test func everyColumnGroupHasARowForEveryTune() {
-        let rows = TuneAttributes.columnRows(AttributeRows.rows(detail()))
-        for group in TuneAttributes.columnGroups {
-            #expect(rows.contains { $0.group == group }, "\(group)")
-        }
+    @Test func thePropertyMenuWordsMatchTheWebClient() throws {
+        try expectMatchesWeb(
+            "web/src/features/tune/attributeCopy.ts",
+            [
+                ("NONE_CHOICE", PropertyMenuCopy.none), ("OTHER_TUNING", PropertyMenuCopy.otherTuning),
+                ("OTHER_TYPE", PropertyMenuCopy.otherType), ("OTHER_PARTS", PropertyMenuCopy.otherParts),
+                ("OTHER_GENRE", PropertyMenuCopy.otherGenre), ("CAPO_MENU", PropertyMenuCopy.capo),
+            ])
     }
 
     // MARK: Tune identity
 
-    /// A swap of the detail column's tune must tear the rows down, so an open editor ends as
-    /// `.unmounted` and saves to the tune it opened for, through that tune's own model. Neither
-    /// shows without a window, so the source is read.
-    @Test func theRowsBelongToTheTuneTheyWriteTo() throws {
-        let text = SourceScan.withoutComments(
-            try SourceScan.text(at: SourceScan.url(of: "Tune/TuneAttributes.swift")))
-        #expect(text.contains(".id(model.tuneID)"), "Key the attributes to the model's tune")
+    /// A swap of the detail column's tune must tear the buttons and rows down, so an open editor
+    /// ends as `.unmounted` and saves to the tune it opened for, through that tune's own model.
+    /// Neither shows without a window, so the source is read.
+    @Test(arguments: ["Tune/TuneDetails.swift", "Tune/TunePropertyButtons.swift"])
+    func theEditorsBelongToTheTuneTheyWriteTo(path: String) throws {
+        let text = SourceScan.withoutComments(try SourceScan.text(at: SourceScan.url(of: path)))
+        #expect(text.contains(".id(model.tuneID)"), "Key the editors to the model's tune")
         #expect(text.contains("write: model.write"), "Write through the tune's own model")
     }
 }

@@ -1,12 +1,9 @@
-import { ChevronDown } from 'lucide-react'
 import { Fragment, useCallback, useState, type ReactNode, type Ref } from 'react'
-import { Button as AriaButton } from 'react-aria-components'
 import { usePaneHeight } from '../../layout/pane'
 import { ErrorLine } from '../ErrorLine'
 import { Group } from '../form/Group'
 import { COLUMN_TOP } from './attributesLayout'
-import { MORE_DETAILS } from './attributesCopy'
-import { AttributeRowButton, AttributeRowEditor, ROW_SHAPE } from './AttributeRowEditor'
+import { AttributeRowButton, AttributeRowEditor } from './AttributeRowEditor'
 
 export interface AttributeColumnRow {
   id: string
@@ -37,17 +34,14 @@ export interface AttributeGroup {
   id: string
   /** Left out for a group whose one row already names it; the space before it stays. */
   heading?: string
-  /** In the card, rows folded away from this group show under their own heading. */
-  cardSection?: boolean
 }
 
 /** A group header: the content column's section heading step, so both columns head alike. */
-export const COLUMN_HEADER = 't-heading text-primary px-4 pb-1'
+const COLUMN_HEADER = 't-heading text-primary px-4 pb-1'
 
 /**
  * The attributes of one page: a sticky column of headed groups beside wide content, or a card
- * that folds all but a few rows behind "More Details". A row opens an editor in a popover, or its
- * own editor.
+ * per group above narrow content. A row opens an editor in a popover, or its own editor.
  */
 export function AttributesColumn<R extends AttributeColumnRow, P extends object>({
   ref,
@@ -56,10 +50,10 @@ export function AttributesColumn<R extends AttributeColumnRow, P extends object>
   groups,
   rows,
   emptyText,
+  wraps,
   stored,
   onCommit,
   editorFor,
-  fold,
   footer,
   error,
   openId: shownId,
@@ -74,13 +68,13 @@ export function AttributesColumn<R extends AttributeColumnRow, P extends object>
   rows: R[]
   /** What a row with no value says. */
   emptyText: string
+  /** The card's rows wrap a long value onto more lines rather than cutting it short. */
+  wraps?: boolean
   /** The values an edit is compared with, so an edit that changes none of them writes nothing. */
   stored: P
   onCommit: (patch: P) => void
   /** The body of the editor a row opens. */
   editorFor: (row: R) => ReactNode
-  /** Splits the card's rows into those shown up front and those behind "More Details". */
-  fold?: (rows: R[]) => { shown: R[]; more: R[] }
   /** Set under the last group of the column; the card leaves it to the page. */
   footer?: ReactNode
   /** Why the last write from a row was refused. */
@@ -104,7 +98,13 @@ export function AttributesColumn<R extends AttributeColumnRow, P extends object>
   )
 
   const renderRow = (row: R) => {
-    const face = { label: row.label, text: row.text, emptyText, column }
+    const face = {
+      label: row.label,
+      text: row.text,
+      emptyText,
+      variant: column ? ('column' as const) : ('grouped' as const),
+      wraps,
+    }
     const { ownEditor } = row
     return (
       <Fragment key={row.id}>
@@ -197,7 +197,6 @@ export function AttributesColumn<R extends AttributeColumnRow, P extends object>
       label={label}
       groups={groups}
       rows={rows}
-      fold={fold}
       renderRow={renderRow}
       error={error ?? null}
       savedGroup={savedGroup}
@@ -250,7 +249,6 @@ function AttributesCard<R extends AttributeColumnRow>({
   label,
   groups,
   rows,
-  fold,
   renderRow,
   error,
   savedGroup,
@@ -259,65 +257,23 @@ function AttributesCard<R extends AttributeColumnRow>({
   label: string
   groups: AttributeGroup[]
   rows: R[]
-  fold?: (rows: R[]) => { shown: R[]; more: R[] }
   renderRow: (row: R) => ReactNode
   error: string | null
   /** The group whose row last saved; a separate card per group shows the refusal in it. */
   savedGroup: string | null
 }) {
-  const [expanded, setExpanded] = useState(false)
-  const sections = groups.filter((g) => g.cardSection)
-  if (!fold) {
-    // With nothing folded, each group is a card of its own; a refusal shows in the card whose
-    // row saved, the first card before any has.
-    const errorGroup = savedGroup ?? groups.find((g) => rows.some((r) => r.group === g.id))?.id
-    return (
-      <section ref={ref} aria-label={label}>
-        {groups.map((group) => {
-          const own = rows.filter((r) => r.group === group.id)
-          return own.length > 0 ? (
-            <Group
-              key={group.id}
-              header={group.cardSection ? group.heading : undefined}
-              error={group.id === errorGroup ? (error ?? undefined) : undefined}
-            >
-              {own.map(renderRow)}
-            </Group>
-          ) : null
-        })}
-      </section>
-    )
-  }
-  const { shown, more } = fold(rows)
-  const inSection = (row: R) => sections.some((g) => g.id === row.group)
+  // A refusal shows in the card whose row saved, the first card before any has.
+  const errorGroup = savedGroup ?? groups.find((g) => rows.some((r) => r.group === g.id))?.id
   return (
     <section ref={ref} aria-label={label}>
-      <Group error={error ?? undefined}>
-        {shown.map(renderRow)}
-        {more.length > 0 && (
-          <AriaButton
-            aria-expanded={expanded}
-            onPress={() => setExpanded((prev) => !prev)}
-            className={ROW_SHAPE}
-          >
-            <span className="flex-1">{MORE_DETAILS}</span>
-            <ChevronDown
-              className={`text-secondary size-4 transition-transform duration-(--dur-short) ease-(--ease) ${expanded ? 'rotate-180' : ''}`}
-              aria-hidden
-            />
-          </AriaButton>
-        )}
-        {expanded && more.filter((r) => !inSection(r)).map(renderRow)}
-      </Group>
-      {expanded &&
-        sections.map((group) => {
-          const own = more.filter((r) => r.group === group.id)
-          return own.length > 0 ? (
-            <Group key={group.id} header={group.heading}>
-              {own.map(renderRow)}
-            </Group>
-          ) : null
-        })}
+      {groups.map((group) => {
+        const own = rows.filter((r) => r.group === group.id)
+        return own.length > 0 ? (
+          <Group key={group.id} error={group.id === errorGroup ? (error ?? undefined) : undefined}>
+            {own.map(renderRow)}
+          </Group>
+        ) : null
+      })}
     </section>
   )
 }

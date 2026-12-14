@@ -41,14 +41,16 @@ public final class TuneModel {
         case media
         /// Under the lists.
         case lists
-        /// Beside the tune's attributes: a single-attribute edit.
+        /// Under the property buttons: a status, type, or tuning edit.
         case attributes
+        /// In the Details section: an edit of one of its fields.
+        case details
         /// Under the notes field.
         case notes
 
         /// Whether writes here keep their failure apart from every other place's: notes write at
         /// typing speed, and an attribute write must not clear another section's failure.
-        var isField: Bool { self == .attributes || self == .notes }
+        var isField: Bool { self == .attributes || self == .details || self == .notes }
     }
 
     /// A failed write's message and where it shows.
@@ -229,21 +231,33 @@ public final class TuneModel {
         if unfiled { analytics.recordingUnfiled(recording) }
     }
 
+    /// Takes a row off the tune once the musician confirms: a link is deleted, and a recording
+    /// stays in Recordings, unfiled.
+    func remove(_ row: TunePageRow) async {
+        switch row {
+        case .link(let link, _, _): await removeLink(link.id)
+        case .recording(let entry, _, _): await removeFromTune(entry.recording)
+        }
+    }
+
     /// Reports a link followed out to its provider's own site.
     public func reportOpened(_ link: RecordingLink) {
         analytics.linkOpened(link)
     }
 
-    /// Pins a recording or link as the one lists play first for this tune, or clears the pin when
-    /// `pinned` says it already is.
-    public func setPlaySource(_ pin: PlaySourcePin, pinned: Bool) async {
-        guard let userTuneID = shown?.userTune.id else { return }
-        await run(.media) { try await $0.setPlaySource(userTuneID, to: pinned ? nil : pin) }
+    /// Pins a recording or link as the one lists play first for this tune. The pin moves only to
+    /// another row; nothing clears it. True when it landed.
+    @discardableResult
+    public func setPlaySource(_ pin: PlaySourcePin) async -> Bool {
+        guard let userTuneID = shown?.userTune.id else { return false }
+        return await run(.media) { try await $0.setPlaySource(userTuneID, to: pin) }
     }
 
     /// Runs something the screen starts but another part of the app owns, such as a recording's
     /// retry, reporting its failure under the media.
-    public func runMediaAction(_ action: @MainActor () async throws -> Void) async {
+    /// True when it landed.
+    @discardableResult
+    public func runMediaAction(_ action: @MainActor () async throws -> Void) async -> Bool {
         await run(.media) { _ in try await action() }
     }
 
@@ -275,6 +289,12 @@ public final class TuneModel {
     /// fields it changed once it lands, leaving notes typed in an open session to that session.
     public func write(_ change: @escaping AttributePatch) {
         write(change, at: .attributes)
+    }
+
+    /// Writes one Details field, reporting a refusal in the Details section, which sits apart from
+    /// the property buttons.
+    public func writeDetail(_ change: @escaping AttributePatch) {
+        write(change, at: .details)
     }
 
     /// Writes the notes as typed, reporting a refusal under the notes field.

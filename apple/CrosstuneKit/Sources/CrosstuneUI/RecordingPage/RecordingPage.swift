@@ -468,7 +468,7 @@ struct RecordingPageBody: View {
             model.openSplit(
                 rows, disabledReason: splitDisabledReason, playing: planPlaying, commands: commands,
                 player: player)
-        case .pin(let pinned): model.togglePin(pinned: pinned, rows: rows, commands: commands)
+        case .pin: model.pin(rows: rows, commands: commands)
         case .goToTune: goToTune?()
         // The menu opens the origin itself, as only it reads `openURL`.
         case .openOrigin: break

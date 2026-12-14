@@ -356,6 +356,16 @@ struct PlayerItemLinkTests {
         #expect(player.isLoaded == false)
     }
 
+    /// A link in its embed counts as playing until Stop unloads it, though it has no transport.
+    @Test func aLinkInItsEmbedPlaysUntilStopped() throws {
+        let player = PlayerModel()
+        #expect(!PlayerPlayState(player).isPlaying)
+        player.play(try #require(PlayerItem.link(youtube())))
+        #expect(PlayerPlayState(player).isPlaying)
+        player.toggleEmbed()
+        #expect(!PlayerPlayState(player).isPlaying)
+    }
+
     /// Nothing may play while a recording is recorded, so Play leaves a stopped embed stopped.
     @Test func playLeavesAStoppedEmbedStoppedWhileRecording() throws {
         let player = PlayerModel()
@@ -386,10 +396,11 @@ struct PlayerItemLinkTests {
                 audio: FakeAudio(), appleMusic: AppleMusic(access: FakeAccess(.noSubscription), player: FakeMusic()))
             : PlayerModel()
         let item = try #require(PlayerItem.link(youtube()))
-        if sync == .queue {
+        switch sync {
+        case .queue:
             player.playQueued(
                 item, nowPlaying: NowPlaying(title: "Soldier's Joy", tuneTitle: nil), trigger: .autoAdvance)
-        } else {
+        case .single, .appleMusicFallBack:
             player.play(item)
         }
         try await eventually { player.embed != nil }

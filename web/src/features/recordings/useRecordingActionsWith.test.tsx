@@ -13,7 +13,7 @@ import { DELETE_WHILE_SPLITTING, SPLIT } from '../practice/splitCopy'
 import { MAX_RECORDING_MS } from '../../domain/recordingLimits'
 import { openOn } from './recordingCopy'
 import { GO_TO_TUNE } from './recordingNames'
-import { DONT_PLAY_FIRST, PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
+import { PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
 import type { RecordingView } from './useRecordings'
 import { useRecordingActionsWith, type RecordingActionsOptions } from './useRecordingActionsWith'
 
@@ -148,10 +148,11 @@ describe('useRecordingActionsWith', () => {
     expect(onSplit).toHaveBeenCalledOnce()
   })
 
-  it('offers Pin on the page only with a tune to pin in, and unpins a pinned recording', () => {
+  it('offers Pin on the page only with a tune to pin in, and never on the pinned recording', () => {
     const result = setup({ pin: { userTuneId: 'ut1', recordingId: 'r1' } })
-    expect(labels(result.current.pageMenuFor(view()))).toContain(DONT_PLAY_FIRST)
-    expect(labels(setup().current.pageMenuFor(view()))).not.toContain(PLAY_FIRST_IN_LISTS)
+    const unpinnable = labels(setup().current.pageMenuFor(view()))
+    expect(unpinnable).not.toContain(PLAY_FIRST_IN_LISTS)
+    expect(labels(result.current.pageMenuFor(view()))).toEqual(unpinnable)
   })
 
   it('waits to delete a recording only while it holds split audio', () => {

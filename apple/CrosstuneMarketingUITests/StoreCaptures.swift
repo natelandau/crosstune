@@ -12,8 +12,7 @@ final class StoreCaptures: CaptureTestCase {
         try phoneOnly()
         let app = launchMarketing()
         reveal(row(app, "Sail Away Ladies"), in: app.collectionViews.firstMatch).tap()
-        shown(app.staticTexts["Joe at Clifftop"])
-        showLearned(app)
+        shown(sailAwayLoaded(app))
         captureStill()
     }
 
@@ -86,8 +85,8 @@ final class StoreCaptures: CaptureTestCase {
         try phoneOnly()
         let app = launchMarketing()
         reveal(row(app, "Sail Away Ladies"), in: app.collectionViews.firstMatch).tap()
-        shown(app.staticTexts["Joe at Clifftop"])
-        reveal(app.buttons["Open scan 1"], in: app.scrollViews.firstMatch).tap()
+        shown(sailAwayLoaded(app))
+        reveal(tunePage(app).buttons["Open scan 1"].firstMatch, in: tunePage(app)).tap()
         shown(app.staticTexts["1 of 2"])
         captureStill()
     }
@@ -126,8 +125,7 @@ final class StoreCaptures: CaptureTestCase {
             app.staticTexts["Sail Away Ladies"].firstMatch,
             in: app.collectionViews.containing(.staticText, identifier: "Backstep Cindy").firstMatch
         ).tap()
-        shown(app.staticTexts["Joe at Clifftop"])
-        showLearned(app)
+        shown(sailAwayLoaded(app))
         captureStill()
     }
 

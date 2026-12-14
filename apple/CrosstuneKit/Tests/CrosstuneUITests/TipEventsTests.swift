@@ -21,6 +21,14 @@ private let linkID = "9d3a6c1e-2f4b-4b7a-a5c8-7e1f0d2b3c94"
     (.bulkEditApplied(action: .archive, count: 2, fieldsChanged: nil, archived: true), .archivedTunes),
     (.bulkEditApplied(action: .archive, count: 2, fieldsChanged: nil, archived: false), nil),
     (.loopSet(recordingID: recordingID), nil),
+    (.linkAdded(service: .youtube, via: .paste, linkID: linkID, tuneID: tuneID), .recordingActions),
+    (.recordingSaved(seconds: 40, recordingID: recordingID, tuneID: tuneID), .recordingActions),
+    (.recordingSaved(seconds: 40, recordingID: recordingID, tuneID: nil), nil),
+    (.recordingFiled(from: .unfiled, origin: .recorded, recordingID: recordingID, tuneID: tuneID), .recordingActions),
+    (.archiveRecordingSaved(source: .slipperyHill, recordingID: recordingID, tuneID: tuneID), .recordingActions),
+    // Removing a row, even the last one, never brings the closed swipe tip back.
+    (.recordingUnfiled(origin: .recorded, recordingID: recordingID), nil),
+    (.linkRemoved(service: .youtube, linkID: linkID), nil),
 ])
 func eachActionUnlocksItsTip(event: AnalyticsEvent, tip: AppTipName?) {
     #expect(TipEvents.tip(for: event) == tip)
@@ -29,11 +37,22 @@ func eachActionUnlocksItsTip(event: AnalyticsEvent, tip: AppTipName?) {
 @Test(arguments: [
     (AnalyticsEvent.tuneArchived(tuneID: tuneID), AppTipName?.some(.tuneActions)),
     (.listReordered(listID: listID), .listOrder),
-    (.linkRemoved(service: .youtube, linkID: linkID), .linkOptions),
+    (.linkRemoved(service: .youtube, linkID: linkID), nil),
     (.loopSet(recordingID: recordingID), .loops),
     (.catalogFiltered(filter: .archived), .archivedTunes),
     (.catalogFiltered(filter: .key), nil),
     (.tuneCreated(source: .catalog, fieldsSet: [.title], tuneID: tuneID), nil),
+    (.tuneStatusChanged(from: TuneStatus("learning")!, to: TuneStatus("known")!, tuneID: tuneID), .tuneDetails),
+    (.tuneEdited(fieldsChanged: [.tuneType, .notes], tuneID: tuneID), .tuneDetails),
+    (.tuneEdited(fieldsChanged: [.timeSignature], tuneID: tuneID), .tuneDetails),
+    (.tuneEdited(fieldsChanged: [.genre], tuneID: tuneID), .tuneDetails),
+    (.tuneEdited(fieldsChanged: [.tuning], tuneID: tuneID), .tuneDetails),
+    (.tuneEdited(fieldsChanged: [.capo], tuneID: tuneID), .tuneDetails),
+    (.tuneEdited(fieldsChanged: [.partStructure], tuneID: tuneID), nil),
+    (.tuneEdited(fieldsChanged: [.isCrooked], tuneID: tuneID), nil),
+    (.tuneEdited(fieldsChanged: [.notes], tuneID: tuneID), nil),
+    // Only closing the swipe tip ends it.
+    (.recordingUnfiled(origin: .recorded, recordingID: recordingID), nil),
 ])
 func doingWhatATipTeachesEndsIt(event: AnalyticsEvent, tip: AppTipName?) {
     #expect(TipEvents.completedTip(for: event) == tip)
@@ -44,7 +63,7 @@ func doingWhatATipTeachesEndsIt(event: AnalyticsEvent, tip: AppTipName?) {
         (AppTipName.tuneActions, AppTips.noTip, true),
         (.tuneActions, AppTipName.tuneActions.rawValue, true),
         (.archivedTunes, AppTipName.tuneActions.rawValue, false),
-        (.linkOptions, AppTipName.loops.rawValue, false),
+        (.tuneDetails, AppTipName.loops.rawValue, false),
     ])
     func onlyOneTipIsOnScreenAtATime(tip: AppTipName, onScreen: String, canClaim: Bool) {
         #expect(AppTips.canClaim(tip, onScreen: onScreen) == canClaim)

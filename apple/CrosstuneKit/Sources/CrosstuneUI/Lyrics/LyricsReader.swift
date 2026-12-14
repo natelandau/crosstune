@@ -72,12 +72,8 @@ private struct LyricsReaderPage: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(LyricsSize.storageKey) private var step = LyricsSize.defaultStep
     @State private var editing = false
-    // A scale factor, not a point size: multiplying each fixed step by it maps the web's fixed
-    // reading sizes onto this device's Dynamic Type setting rather than replacing them with it.
-    @ScaledMetric(relativeTo: .body) private var dynamicTypeScale: CGFloat = 1
 
     private var clampedStep: Int { LyricsSize.clamp(step) }
-    private var pointSize: CGFloat { LyricsSize.pointSize(for: clampedStep) * dynamicTypeScale }
     private var atSmallest: Bool { !LyricsSize.canShrink(clampedStep) }
     private var atLargest: Bool { !LyricsSize.canGrow(clampedStep) }
 
@@ -96,13 +92,16 @@ private struct LyricsReaderPage: View {
     }
 
     #if os(macOS)
-        /// The title with the text size pair and Done on its line, as the scans' header reads, so
-        /// no toolbar overflow can hide a control. Done is not the default: Return reads nothing.
+        /// The title with the text size pair, Share, Edit, and Done on its line, as the scans'
+        /// header reads, so no toolbar overflow can hide a control. Done is not the default: Return
+        /// reads nothing.
         var body: some View {
             MacSheet(reading: title, size: LyricsReader.macSize, escape: { dismiss() }) {
                 Group {
                     smaller.help(LyricsReader.smallerText)
                     larger.help(LyricsReader.largerText)
+                    LyricsShareButton(title: title, lyrics: lyrics).help(RecordingExportText.share)
+                    LyricsEditButton { editing = true }.help(LyricsReader.editLyrics)
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.icon)
@@ -111,18 +110,13 @@ private struct LyricsReaderPage: View {
                     .padding(.leading, 4)
             } content: {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: pointSize * 0.9) {
-                        LyricsBody(lyrics: lyrics)
-                            .foregroundStyle(Palette.textPrimary)
-                        // After the words: a musician who has read to the end is already here.
-                        Button(LyricsReader.editLyrics) { editing = true }
-                            .buttonStyle(.macPlain)
-                    }
-                    .frame(maxWidth: PhoneStyle.lyricsMaxWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, MacStyle.pageMargin)
-                    .padding(.top, 8)
-                    .padding(.bottom, MacStyle.pageMargin)
+                    LyricsBody(lyrics: lyrics)
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(maxWidth: PhoneStyle.lyricsMaxWidth, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, MacStyle.pageMargin)
+                        .padding(.top, 8)
+                        .padding(.bottom, MacStyle.pageMargin)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
@@ -141,19 +135,13 @@ private struct LyricsReaderPage: View {
         private var phoneBody: some View {
             NavigationStack {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: pointSize * 0.9) {
-                        LyricsBody(lyrics: lyrics)
-                        // After the words, not in the toolbar: a musician who has read to the end is
-                        // already here, and a scroll mid-tune never reaches it.
-                        Button(LyricsReader.editLyrics) { editing = true }
-                            .buttonStyle(.tinted)
-                    }
-                    .frame(maxWidth: PhoneStyle.lyricsMaxWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-                    .padding(24)
-                    // Leaves room for the last verse to sit mid-screen, where a propped phone is
-                    // read, rather than against the bottom edge.
-                    .padding(.bottom, 160)
+                    LyricsBody(lyrics: lyrics)
+                        .frame(maxWidth: PhoneStyle.lyricsMaxWidth, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
+                        // Leaves room for the last verse to sit mid-screen, where a propped phone is
+                        // read, rather than against the bottom edge.
+                        .padding(.bottom, 160)
                 }
                 .pageBackground()
                 .navigationTitle(title)
@@ -162,6 +150,8 @@ private struct LyricsReaderPage: View {
                     ToolbarItemGroup(placement: .primaryAction) {
                         smaller
                         larger
+                        LyricsShareButton(title: title, lyrics: lyrics)
+                        LyricsEditButton { editing = true }
                     }
                     ToolbarItem(placement: .cancellationAction) {
                         SheetCloseButton { dismiss() }
@@ -174,6 +164,27 @@ private struct LyricsReaderPage: View {
             .modifier(KeepsScreenAwake())
         }
     #endif
+}
+
+/// Shares the tune's words, with its title as the subject.
+private struct LyricsShareButton: View {
+    let title: String
+    let lyrics: String
+
+    var body: some View {
+        ShareLink(item: lyrics, subject: Text(title), preview: SharePreview(title)) {
+            Label(RecordingExportText.share, systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
+/// Opens the words for editing, over the reader.
+private struct LyricsEditButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(LyricsReader.editLyrics, systemImage: EditGlyph.systemImage, action: action)
+    }
 }
 
 /// A tune's verses at the reader's stored size, which the musician sets in the reader.
@@ -293,7 +304,6 @@ private struct LyricsEditSheet: View {
 /// A tune to read the lyrics of, as the reader's presentation identity.
 private struct LyricsRequest: Identifiable {
     let tuneID: String
-    let origin: LyricsOrigin
 
     var id: String { tuneID }
 }
@@ -323,21 +333,21 @@ struct LyricsScreens: ViewModifier {
                 .fullScreenCover(item: $request) { request in
                     LyricsReader(tuneID: request.tuneID)
                     .zooms(
-                        from: Self.sourceID(tuneID: request.tuneID, origin: request.origin),
+                        from: Self.sourceID(tuneID: request.tuneID),
                         in: reduceMotion ? nil : zoom)
                 }
             #endif
     }
 
-    /// The id the control at `origin` marks itself with for the reader to zoom out of.
-    fileprivate static func sourceID(tuneID: String, origin: LyricsOrigin) -> String {
-        "\(tuneID)#\(origin)"
+    /// The id the lyrics tile marks itself with for the reader to zoom out of.
+    fileprivate static func sourceID(tuneID: String) -> String {
+        "\(tuneID)#lyrics"
     }
 
     /// The tune screen's actions as set further out, with Open lyrics opening the reader.
     private var withReadLyrics: TuneScreenActions {
         tuneScreenActions.supplied(by: source) { actions in
-            actions.readLyrics = { tuneID, origin in request = LyricsRequest(tuneID: tuneID, origin: origin) }
+            actions.readLyrics = { tuneID in request = LyricsRequest(tuneID: tuneID) }
         }
     }
 }
@@ -345,17 +355,16 @@ struct LyricsScreens: ViewModifier {
 /// Marks a lyrics control as where the reader it opens zooms out of and back into.
 private struct LyricsZoomSource: ViewModifier {
     let tuneID: String
-    let origin: LyricsOrigin
     @Environment(\.lyricsZoom) private var zoom
 
     func body(content: Content) -> some View {
-        content.zoomSource(id: LyricsScreens.sourceID(tuneID: tuneID, origin: origin), in: zoom)
+        content.zoomSource(id: LyricsScreens.sourceID(tuneID: tuneID), in: zoom)
     }
 }
 
 extension View {
-    /// Marks this control as where the reader for `tuneID`, opened from `origin`, zooms out of.
-    func lyricsZoomSource(tuneID: String, origin: LyricsOrigin) -> some View {
-        modifier(LyricsZoomSource(tuneID: tuneID, origin: origin))
+    /// Marks this control as where the reader for `tuneID` zooms out of.
+    func lyricsZoomSource(tuneID: String) -> some View {
+        modifier(LyricsZoomSource(tuneID: tuneID))
     }
 }

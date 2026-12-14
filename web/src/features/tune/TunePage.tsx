@@ -1,4 +1,4 @@
-import { BookOpen, Ellipsis, Plus } from 'lucide-react'
+import { Ellipsis, Plus } from 'lucide-react'
 import {
   addTransitionType,
   startTransition,
@@ -14,21 +14,15 @@ import { useLocation } from 'react-router'
 import { useDb } from '../../db/DbProvider'
 import { useStorage } from '../../db/useStorage'
 import type { LocalRecordingLink } from '../../db/types'
-import { lyricLines } from '../lyrics/lyricLines'
-import { Verses } from '../lyrics/Verses'
-import { NEW_RECORDING } from '../capture/recordCopy'
+import { lyricOpening } from '../lyrics/lyricLines'
 import type { RecordingView } from '../recordings/useRecordings'
 import { useLocalOnlyRows } from '../recordings/useRecordingRow'
-import { ADD_RECORDING } from './tuneMediaCopy'
+import { ADD_RECORDING, RECORD } from './tuneMediaCopy'
 import {
   ADD_LYRICS,
-  ADD_LYRICS_TEXT,
   ADD_SCAN,
-  ADD_SCAN_TEXT,
   ADDING_SCAN,
   ADD_TO_LIST_TITLE,
-  ADD_TO_TUNE,
-  EDIT_LYRICS,
   LYRICS_SECTION,
   NOTES_SECTION,
   OPEN_LYRICS,
@@ -40,7 +34,7 @@ import { TuneQueueStartContext, useStartTune } from '../player/usePlaybackQueue'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
 import { RecordingsLine } from './RecordingsLine'
 import { useTuneScreen, type TuneScreenData } from './useTuneScreen'
-import { DELETING, EDIT } from '../../ui/confirmCopy'
+import { DELETING } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { useLeaveTo, useLeaveWhenMissing } from '../../layout/backHistory'
 import { FindRecordingsSheet } from '../links/FindRecordingsSheet'
@@ -59,8 +53,6 @@ import { useToast } from '../../ui/Toast'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Menu } from '../../ui/Menu'
 import { menuEntries } from '../../ui/sharedActions'
-import { useElementSize } from '../../ui/useElementSize'
-import { attributesLayout, headerGutter } from '../../ui/attributes/attributesLayout'
 import { LISTS_GROUP } from './attributeCopy'
 import { takeFresh } from './freshTune'
 import { useTuneFormLauncher } from './formLauncher'
@@ -68,15 +60,24 @@ import { LinkRow, MediaList, RecordingRow } from './MediaRow'
 import { NotesField } from './NotesField'
 import { FirstRecordingCard } from './FirstRecordingCard'
 import { PageSection } from '../../ui/PageSection'
+import { GrowingList } from '../../ui/GrowingList'
+import { ZoomOrigin } from '../../ui/ZoomOrigin'
+import { PressableRow } from '../../ui/PressableRow'
 import { TuneHeader } from './TuneHeader'
-import { TuneAttributes, TuneLists } from './TuneAttributes'
+import { TuneDetails } from './TuneDetails'
+import { TuneLists } from './TuneLists'
+import { TUNE_COLUMN } from './tuneColumn'
 import { DateAddedLine } from '../../ui/attributes/DateAddedLine'
 import { isQuietPick } from './tunePick'
 import { useTuneScans, type TuneScansParts } from './useTuneScans'
 import { TuneActionButtons } from './TuneActionButtons'
+import { tunePageSections } from './tunePageSections'
+import type { TuneView } from './useTune'
 import { readTuneTitle, rememberTuneTitle } from './tuneTitle'
 import { tipRowListNote } from '../tips/tipRowListNote'
 import { useTip } from '../tips/useTip'
+import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react'
+import { DURATION, EASE } from '../../theme/motion'
 
 const NO_RECORDINGS: readonly RecordingView[] = []
 const NO_LINKS: readonly LocalRecordingLink[] = []
@@ -127,10 +128,6 @@ export function TunePage({
   )
   // One keyed list, so the page held on screen keeps its state while the next one reads.
   const documents = waiting ? [shown, tuneId] : [tuneId]
-  // Measured here rather than in a page, since a page reading behind another is hidden and
-  // has no width.
-  const root = useRef<HTMLDivElement>(null)
-  const layout = attributesLayout(useElementSize(root).width)
   return (
     // On phone and split a page pushes in over the list; on wide it fades in beside it, and a
     // swap to the next tune cross-fades. Any other change, including the next page mounting
@@ -141,7 +138,7 @@ export function TunePage({
       exit="none"
       default="none"
     >
-      <div ref={root}>
+      <div>
         {documents.map((id) =>
           id === tuneId ? (
             <TuneDocument
@@ -150,7 +147,6 @@ export function TunePage({
               parent={parent}
               parentLabel={parentLabel}
               knownTitle={knownTitle}
-              layout={layout}
               current
               hidden={waiting}
               onRead={reveal}
@@ -161,7 +157,6 @@ export function TunePage({
               tuneId={id}
               parent={parent}
               parentLabel={parentLabel}
-              layout={layout}
               current={false}
               onRead={noop}
             />
@@ -179,7 +174,6 @@ function TuneDocument({
   tuneId,
   parent,
   parentLabel,
-  layout,
   current,
   knownTitle,
   hidden = false,
@@ -188,8 +182,6 @@ function TuneDocument({
   tuneId: string
   parent: string
   parentLabel: string
-  /** The attributes beside the content as a column, or above it as a card. */
-  layout: 'column' | 'card'
   /** True for the page of the tune the address names; false for one held while it reads. */
   current: boolean
   /** The title read before the page showed, for its heading until the attributes read. */
@@ -224,7 +216,6 @@ function TuneDocument({
   )
   const [picking, setPicking] = useState(false)
   const [reading, setReading] = useState(false)
-  const [lyricsOpen, setLyricsOpen] = useState(false)
 
   useEffect(() => {
     if (ready || missing) onRead()
@@ -242,17 +233,13 @@ function TuneDocument({
   const title = shownAttributes?.title ?? deletingName ?? knownTitle ?? undefined
   const editAll = () => form.open({ tuneId })
   const addToList = () => setPicking(true)
-  // On touch, Edit in the action buttons opens the form, so More and the title leave it out: a
-  // button beside the title wraps most tune names.
-  const editInActions = useStampedDensity() === 'touch'
-  const more = menuEntries(
-    screen.menuFor({ onAddToList: addToList, onEditAll: editInActions ? null : editAll }),
-  )
+  // On touch a tap on the title renames it, and no Rename button sits beside it: a button there
+  // wraps most tune names.
+  const touch = useStampedDensity() === 'touch'
+  const more = menuEntries(screen.menuFor({ onAddToList: addToList, onEditAll: editAll }))
   const view = shownAttributes ? screen.tune : undefined
-  const column = layout === 'column'
-  // Off the phone More is the tune's own control on its title row, whichever way the attributes show.
+  // Off the phone More is the tune's own control on its title row.
   const moreOnTitle = useFrame() !== 'phone'
-  const gutter = headerGutter(layout)
   const moreMenu = shownAttributes && (
     <Menu
       label={MORE_ACTIONS}
@@ -260,46 +247,26 @@ function TuneDocument({
       items={more}
     />
   )
-  const readLyrics = () => setReading(true)
+  // A shared transition name only where the list is hidden, so the reader zooms out of the
+  // lyrics tile on phone and split. In a transition, so the zoom runs.
+  const lyricsZoom = useFrame() === 'wide' ? undefined : lyricsZoomName(tuneId)
+  const readLyrics = (open: boolean) => startTransition(() => setReading(open))
 
-  const attributesPanel = view && screen.instruments && (
-    <TuneAttributes
-      view={view}
-      instruments={screen.instruments}
-      inLists={screen.inLists}
-      createdAt={view.tune.created_at}
-      layout={layout}
-      onAddToList={addToList}
-    />
-  )
-  const sections = shownAttributes && (
+  const sections = shownAttributes && view && (
     <TuneSections
       tuneId={tuneId}
+      view={view}
       shown={current && !hidden}
       screen={screen}
       media={media}
       scans={scans}
       recordAvailable={record.available}
       onRecord={() => record.start({ tuneId, source: 'tune' })}
-      onEditLyrics={() => form.open({ tuneId, focus: 'lyrics' })}
-      onReadLyrics={readLyrics}
-      lyricsOpen={lyricsOpen}
-      onLyricsOpenChange={setLyricsOpen}
-      lists={
-        !column &&
-        view && (
-          <>
-            <PageSection title={LISTS_GROUP}>
-              <TuneLists inLists={screen.inLists} onAddToList={addToList} />
-            </PageSection>
-            {/* A hairline, unlike between sections, so the date reads as the tune's, not the lists'. */}
-            <DateAddedLine
-              at={view.tune.created_at}
-              className="border-default mt-8 border-t pt-3"
-            />
-          </>
-        )
-      }
+      onAddLyrics={() => form.open({ tuneId, focus: 'lyrics' })}
+      onReadLyrics={() => readLyrics(true)}
+      lyricsOpen={reading}
+      lyricsZoom={lyricsZoom}
+      onAddToList={addToList}
     />
   )
 
@@ -317,19 +284,13 @@ function TuneDocument({
           attributes={shownAttributes}
           title={title}
           active={!hidden}
-          gutter={gutter}
+          instruments={screen.instruments && [...screen.instruments]}
+          showsTip={current && !hidden}
           more={moreOnTitle ? moreMenu : undefined}
-          renameButton={!editInActions}
-          actions={
-            <TuneActionButtons
-              tuneId={tuneId}
-              media={media}
-              onLyrics={shownAttributes?.hasLyrics ? readLyrics : null}
-              onEdit={editInActions ? editAll : null}
-            />
-          }
+          renameButton={!touch}
+          actions={<TuneActionButtons tuneId={tuneId} media={media} />}
         />
-        <div className={gutter}>
+        <div className={TUNE_COLUMN}>
           {deletingName && (
             <p role="status" className="t-secondary text-secondary pb-6">
               {DELETING}
@@ -337,19 +298,7 @@ function TuneDocument({
           )}
           <ErrorLine error={screen.error} place="inline" />
         </div>
-        {column ? (
-          // The content fills the width and the attributes hold the trailing edge, growing once
-          // the content has its readable width.
-          <div className="grid grid-cols-[minmax(0,1fr)_clamp(var(--container-attributes),100%_-_var(--container-page)_-_var(--attributes-gap),var(--container-attributes-max))] gap-x-(--attributes-gap)">
-            <div className="px-7 pt-4 pb-12">{sections}</div>
-            {attributesPanel}
-          </div>
-        ) : (
-          <div className="max-w-page mx-auto flex w-full flex-col gap-8 px-4 pb-12">
-            {attributesPanel}
-            <div>{sections}</div>
-          </div>
-        )}
+        <div className={`${TUNE_COLUMN} pb-12`}>{sections}</div>
       </article>
       {scans.overlays}
       <ListPickerSheet
@@ -364,7 +313,8 @@ function TuneDocument({
         title={title ?? ''}
         lyrics={screen.tune?.tune.lyrics ?? null}
         isOpen={reading && current && screen.tune !== undefined && !deletingName}
-        onOpenChange={setReading}
+        onOpenChange={readLyrics}
+        zoomName={lyricsZoom}
       />
       <PasteLinkSheet
         tuneId={tuneId}
@@ -380,6 +330,55 @@ function TuneDocument({
     </div>
   )
 }
+
+/**
+ * The add buttons side by side, sharing the row. One that leaves narrows away while the other
+ * widens into its space, and one that arrives opens beside it; under reduced motion they swap
+ * at once.
+ */
+function AddButtonRow({ buttons }: { buttons: (false | { key: string; button: ReactNode })[] }) {
+  const reduceMotion = useReducedMotionConfig() ?? false
+  // The row's gap stays while a button leaves, so the leaving one gives it back with an equal
+  // negative end margin and the other ends at the full width with no jump. Clipped to one line
+  // only while it moves, so its label never wraps mid-motion and a focus ring shows at rest.
+  const away = {
+    flexGrow: 0,
+    opacity: 0,
+    marginInlineEnd: '-0.5rem',
+    overflow: 'hidden',
+    whiteSpace: 'nowrap',
+  }
+  const transition = reduceMotion ? { duration: 0 } : { duration: DURATION.base, ease: EASE }
+  return (
+    <div className="flex gap-2">
+      <AnimatePresence initial={false}>
+        {buttons.map(
+          (entry) =>
+            entry && (
+              <motion.div
+                key={entry.key}
+                className="min-w-0 basis-0"
+                initial={away}
+                animate={{
+                  flexGrow: 1,
+                  opacity: 1,
+                  marginInlineEnd: '0rem',
+                  transitionEnd: { overflow: 'visible', whiteSpace: 'normal' },
+                }}
+                exit={away}
+                transition={transition}
+              >
+                {entry.button}
+              </motion.div>
+            ),
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+/** The name the lyrics tile and the reader share, so the reader zooms out of the tile. */
+const lyricsZoomName = (tuneId: string) => `lyrics-zoom-${tuneId}`
 
 /**
  * Withdraws the Undo a just-created tune's toast offers once anything is added to the tune, so
@@ -401,21 +400,26 @@ function useUndoWithdrawn(tuneId: string, attached: boolean) {
   }, [attached, toast])
 }
 
+/** How many lines of the lyrics their tile shows. */
+const LYRICS_TILE_LINES = 4
+
 function TuneSections({
   tuneId,
+  view,
   shown,
   screen,
   media,
   scans,
   recordAvailable,
   onRecord,
-  onEditLyrics,
+  onAddLyrics,
   onReadLyrics,
   lyricsOpen,
-  onLyricsOpenChange,
-  lists,
+  lyricsZoom,
+  onAddToList,
 }: {
   tuneId: string
+  view: TuneView
   /**
    * True on the page of the tune the address names once it shows. Never on a page held on screen
    * while the next tune reads, or on the next page reading behind it.
@@ -427,21 +431,19 @@ function TuneSections({
   recordAvailable: boolean
   /** Opens the recorder, filing the recording under this tune. */
   onRecord: () => void
-  /** Opens the tune form at its lyrics, where they are written and edited. */
-  onEditLyrics: () => void
+  /** Opens the tune form at its lyrics, where they are written. */
+  onAddLyrics: () => void
   onReadLyrics: () => void
+  /** True while the reader is open, which the lyrics tile zooms into. */
   lyricsOpen: boolean
-  onLyricsOpenChange: (open: boolean) => void
-  /** The lists and the day added, which end the page where the attributes are a card. */
-  lists: ReactNode
+  /** The name the lyrics tile and the reader share, where the reader zooms. */
+  lyricsZoom: string | undefined
+  onAddToList: () => void
 }) {
-  const lyrics = screen.tune?.tune.lyrics
-  const verses = useMemo(() => lyricLines(lyrics), [lyrics])
-  const hasLyrics = screen.attributes?.hasLyrics ?? false
+  const lyrics = view.tune.lyrics
+  const opening = useMemo(() => lyricOpening(lyrics, LYRICS_TILE_LINES), [lyrics])
   const addItems = media.addItems.map((item) =>
-    item.label === NEW_RECORDING && !recordAvailable
-      ? { ...item, disabled: RECORD_UNAVAILABLE }
-      : item,
+    item.label === RECORD && !recordAvailable ? { ...item, disabled: RECORD_UNAVAILABLE } : item,
   )
   // Recordings the plan plays none of fold into one line; opening it lasts for this visit only.
   const heldBack = useRecordingHeldBack()
@@ -454,130 +456,239 @@ function TuneSections({
   const recordingRows = folded && !unfolded ? [] : media.recordingRows
   const storage = useStorage() ?? null
   const localOnlyRows = useLocalOnlyRows()
-  const addScan = scans.loaded && !scans.has && !scans.adding
-  // A first scan has no section to show it until it lands, so the add line says it is coming.
-  const addingFirstScan = !scans.has && scans.adding
+  const sections = tunePageSections({
+    view,
+    hasMedia: !media.empty,
+    hasScans: scans.has,
+  })
   const scansError = <ErrorLine error={scans.error} place="inline" />
   // Each tune has a page of its own, so another tune replacing this one ends the tip with it.
-  const linkTip = useTip('link_options', { ready: shown && media.linkRows.length > 0 })
-  const firstLinkId = media.linkRows[0]?.link.id
+  // Touch only: a pointer shows each row's actions on hover.
+  const touch = useStampedDensity() === 'touch'
+  const rowKeys = [
+    ...recordingRows.map((row) => row.view.recording.id),
+    ...media.linkRows.map((row) => row.link.id),
+  ]
+  const rowTip = useTip('recording_actions', { ready: shown && touch && rowKeys.length > 0 })
+  const lastRowKey = rowKeys.at(-1)
+
+  const mediaError = <ErrorLine error={media.error} place="inline" />
+  // The start card stands alone, with no heading, as the one way to add while there is nothing.
+  const startCard = sections.includes('startCard')
+  const recordingsSection = startCard ? (
+    <div>
+      <FirstRecordingCard
+        recordAvailable={recordAvailable}
+        find={media.find}
+        onRecord={onRecord}
+        onPaste={() => media.setPasting(true)}
+        takesFocus={media.startCardTakesFocus}
+        onFocused={media.startCardFocused}
+      />
+      {mediaError}
+    </div>
+  ) : (
+    <PageSection
+      title={RECORDINGS_SECTION}
+      add={
+        <Menu
+          label={ADD_RECORDING}
+          trigger={<IconButton icon={Plus} label={ADD_RECORDING} />}
+          items={menuEntries(addItems)}
+        />
+      }
+    >
+      {folded && (
+        <RecordingsLine
+          count={media.recordingRows.length}
+          expanded={unfolded}
+          onToggle={() => setUnfolded((open) => !open)}
+        />
+      )}
+      {recordingRows.length + media.linkRows.length > 0 && (
+        <TuneQueueStartContext value={startTuneQueue}>
+          <MediaList label={RECORDINGS_SECTION} boxed>
+            {recordingRows.map((row) => (
+              <RecordingRow
+                key={row.view.recording.id}
+                row={row}
+                kindShown
+                onRetry={(kind) => media.retry(row.view, kind)}
+                storage={storage}
+                localOnlyRows={localOnlyRows}
+              />
+            ))}
+            {media.linkRows.map((row) => (
+              <LinkRow key={row.link.id} row={row} />
+            ))}
+            {/* Only the page on screen draws the card, never one held or reading behind it. */}
+            {shown &&
+              rowTip.present &&
+              tipRowListNote({
+                name: 'recording_actions',
+                tip: rowTip,
+                returnFocusRowKey: lastRowKey,
+              })}
+          </MediaList>
+        </TuneQueueStartContext>
+      )}
+      {mediaError}
+    </PageSection>
+  )
+
+  const addLyrics = sections.includes('addLyrics')
+  const addScan = sections.includes('addScan')
+  const growing: { key: string; part: ReactNode }[] = sections.flatMap((section) => {
+    if (section === 'lyrics') {
+      return [
+        {
+          key: 'lyrics',
+          part: (
+            <PageSection title={LYRICS_SECTION} chevron>
+              <PressableRow
+                variant="plain"
+                aria-label={OPEN_LYRICS}
+                className="border-default relative block w-full border px-4 py-3 text-start"
+                onPress={onReadLyrics}
+              >
+                <ZoomOrigin name={lyricsZoom} away={lyricsOpen} />
+                {opening.map((line, at) => (
+                  <span key={at} className="t-body text-primary block">
+                    {line}
+                  </span>
+                ))}
+              </PressableRow>
+            </PageSection>
+          ),
+        },
+      ]
+    }
+    if (section === 'scans') {
+      return [
+        {
+          key: 'scans',
+          part: (
+            <PageSection title={SCANS_SECTION} add={scans.controls}>
+              {scans.content}
+              {scansError}
+            </PageSection>
+          ),
+        },
+      ]
+    }
+    // Both add buttons share one row, so the first of them places it.
+    if (section === 'addLyrics' || (section === 'addScan' && !addLyrics)) {
+      return [
+        {
+          key: 'add',
+          part: (
+            <>
+              <AddButtonRow
+                buttons={[
+                  addLyrics && {
+                    key: 'lyrics',
+                    button: (
+                      <Button
+                        variant="add"
+                        icon={Plus}
+                        label={ADD_LYRICS}
+                        fullWidth
+                        onPress={onAddLyrics}
+                      />
+                    ),
+                  },
+                  addScan && {
+                    key: 'scan',
+                    button: (
+                      <Button
+                        variant="add"
+                        icon={Plus}
+                        label={ADD_SCAN}
+                        shownLabel={scans.adding ? ADDING_SCAN : undefined}
+                        aria-disabled={scans.adding || undefined}
+                        fullWidth
+                        onPress={scans.add}
+                      />
+                    ),
+                  },
+                ]}
+              />
+              {/* Mounted empty with the buttons, so screen readers hear the text when it arrives. */}
+              <p role="status" className="sr-only">
+                {scans.adding && !scans.has ? ADDING_SCAN : ''}
+              </p>
+            </>
+          ),
+        },
+      ]
+    }
+    return []
+  })
+
   return (
     <>
-      <PageSection
-        title={RECORDINGS_SECTION}
-        add={
-          // The start card is the one way to add while the section is empty.
-          media.empty ? undefined : (
-            <Menu
-              label={ADD_RECORDING}
-              trigger={<IconButton icon={Plus} label={ADD_RECORDING} />}
-              items={menuEntries(addItems)}
-            />
-          )
-        }
-      >
-        {media.empty ? (
-          <FirstRecordingCard
-            recordAvailable={recordAvailable}
-            find={media.find}
-            onRecord={onRecord}
-            onPaste={() => media.setPasting(true)}
-          />
-        ) : (
-          <>
-            {folded && (
-              <RecordingsLine
-                count={media.recordingRows.length}
-                expanded={unfolded}
-                onToggle={() => setUnfolded((open) => !open)}
-              />
-            )}
-            {recordingRows.length + media.linkRows.length > 0 && (
-              <TuneQueueStartContext value={startTuneQueue}>
-                <MediaList label={RECORDINGS_SECTION}>
-                  {recordingRows.map((row) => (
-                    <RecordingRow
-                      key={row.view.recording.id}
-                      row={row}
-                      onRetry={(kind) => media.retry(row.view, kind)}
-                      storage={storage}
-                      localOnlyRows={localOnlyRows}
-                    />
-                  ))}
-                  {media.linkRows.flatMap((row) => [
-                    <LinkRow key={row.link.id} row={row} />,
-                    // Only the page on screen draws the card, never one held or reading behind it.
-                    ...(row.link.id === firstLinkId && shown && linkTip.present
-                      ? [
-                          tipRowListNote({
-                            name: 'link_options',
-                            tip: linkTip,
-                            returnFocusRowKey: firstLinkId,
-                          }),
-                        ]
-                      : []),
-                  ])}
-                </MediaList>
-              </TuneQueueStartContext>
-            )}
-          </>
-        )}
-        <ErrorLine error={media.error} place="inline" />
-      </PageSection>
-
-      {hasLyrics && (
-        <PageSection
-          title={LYRICS_SECTION}
-          open={lyricsOpen}
-          onOpenChange={onLyricsOpenChange}
-          add={
-            <span className="flex items-center gap-1">
-              <Button label={EDIT} name={EDIT_LYRICS} onPress={onEditLyrics} />
-              <IconButton icon={BookOpen} label={OPEN_LYRICS} onPress={onReadLyrics} />
-            </span>
-          }
+      {/* The first recording or link cross-fades the start card into the Recordings box. */}
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.div
+          key={startCard ? 'startCard' : 'recordings'}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: DURATION.base, ease: EASE }}
         >
-          <Verses verses={verses} />
-        </PageSection>
-      )}
-
-      {scans.has && (
-        <PageSection title={SCANS_SECTION} add={scans.controls}>
-          {scans.content}
-          {scansError}
-        </PageSection>
-      )}
-
-      <PageSection title={NOTES_SECTION}>
-        <NotesField tuneId={tuneId} notes={screen.notes} />
-      </PageSection>
-
-      {(addScan || addingFirstScan || !hasLyrics) && (
-        <div role="group" aria-label={ADD_TO_TUNE} className="-mx-2 flex flex-wrap gap-1 pt-6">
-          {!hasLyrics && (
-            <AddAction name={ADD_LYRICS} text={ADD_LYRICS_TEXT} onPress={onEditLyrics} />
-          )}
-          {addScan && <AddAction name={ADD_SCAN} text={ADD_SCAN_TEXT} onPress={scans.add} />}
-          {/* Mounted empty with the line, so screen readers hear the text when it arrives. */}
-          <p
-            role="status"
-            className={
-              addingFirstScan
-                ? 't-secondary text-secondary flex min-h-(--target) items-center px-2'
-                : 'sr-only'
-            }
-          >
-            {addingFirstScan ? ADDING_SCAN : ''}
-          </p>
-        </div>
-      )}
-      {/* A first add that failed leaves no Scans and images section to say so. */}
+          {recordingsSection}
+        </motion.div>
+      </AnimatePresence>
+      <GrowingList>
+        {growing.map(({ key, part }) => (
+          // Spaced inside the part, so its space opens and closes with it.
+          <div key={key} className="pt-8">
+            {part}
+          </div>
+        ))}
+      </GrowingList>
+      {/* A first add that failed leaves no Scans and Images section to say so. */}
       {!scans.has && scansError}
-      {lists}
+      {sections.map((section) => {
+        switch (section) {
+          case 'notes':
+            return (
+              <PageSection key="notes" title={NOTES_SECTION}>
+                <NotesField tuneId={tuneId} notes={screen.notes} />
+              </PageSection>
+            )
+          case 'details':
+            return (
+              <TuneDetails
+                key="details"
+                view={view}
+                instruments={screen.instruments ? [...screen.instruments] : []}
+              />
+            )
+          case 'lists':
+            return screen.inLists.length > 0 ? (
+              <PageSection key="lists" title={LISTS_GROUP}>
+                <TuneLists inLists={screen.inLists} onAddToList={onAddToList} />
+              </PageSection>
+            ) : (
+              <div key="lists" className="pt-8">
+                <TuneLists inLists={[]} onAddToList={onAddToList} />
+              </div>
+            )
+          case 'date':
+            return (
+              // A hairline, unlike between sections, so the date reads as the tune's, not the lists'.
+              <DateAddedLine
+                key="date"
+                at={view.tune.created_at}
+                className="border-default mt-8 border-t pt-3"
+              />
+            )
+          default:
+            // Recordings and the parts that grow are placed above.
+            return null
+        }
+      })}
     </>
   )
-}
-
-function AddAction({ name, text, onPress }: { name: string; text: string; onPress: () => void }) {
-  return <Button icon={Plus} label={text} name={name} onPress={onPress} />
 }

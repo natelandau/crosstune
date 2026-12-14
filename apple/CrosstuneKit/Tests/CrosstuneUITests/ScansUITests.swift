@@ -59,9 +59,7 @@ private func jpeg(width: Int, height: Int) -> Data {
     @Test func sectionShowsAddWithNoScans() {
         let layout = ScansSectionLayout(scanCount: 0)
 
-        #expect(layout.showsEmptyState)
         #expect(layout.canAdd)
-        #expect(layout.showsEdit == false)
         #expect(layout.limitNote == nil)
     }
 
@@ -69,12 +67,10 @@ private func jpeg(width: Int, height: Int) -> Data {
         let almost = ScansSectionLayout(scanCount: 19)
         #expect(almost.canAdd)
         #expect(almost.limitNote == nil)
-        #expect(almost.showsEdit)
 
         let full = ScansSectionLayout(scanCount: maxScansPerTune)
         #expect(full.canAdd == false)
         #expect(full.limitNote == ScanCopy.limitNote)
-        #expect(full.showsEmptyState == false)
     }
 
     @Test func storageFullScanIsMarked() {
@@ -123,13 +119,13 @@ private func jpeg(width: Int, height: Int) -> Data {
                 ("DELETE_SCAN_TITLE", ScanCopy.deleteTitle), ("SCAN_UNREADABLE", ScanCopy.unreadableScan),
                 ("INVERT", ScanCopy.invert), ("SCAN_STORAGE_FULL", ScanCopy.storageFull),
                 ("SCAN_REFUSED", ScanCopy.refused), ("SCAN_WAITING", ScanCopy.waiting),
-                ("SCAN_NOT_UPLOADED", ScanCopy.notUploaded),
+                ("SCAN_NOT_UPLOADED", ScanCopy.notUploaded), ("MOVE_EARLIER", ScanViewerAction.moveEarlierTitle),
+                ("MOVE_LATER", ScanViewerAction.moveLaterTitle),
             ])
     }
 
     @Test func numbersScansFromOne() {
         #expect(ScanCopy.scan(0) == "Scan 1")
-        #expect(ScanCopy.moveScan(0) == "Move Scan 1")
         #expect(ScanCopy.deleteScan(0) == "Delete Scan 1")
     }
 
@@ -193,6 +189,75 @@ private func jpeg(width: Int, height: Int) -> Data {
         #expect(ScanPager.indicator(shown: "b", ids: ids) == "2 of 3")
         // A scan that left the tune shows the nearest one's count rather than nothing.
         #expect(ScanPager.indicator(shown: "gone", ids: ids) == "1 of 3")
+    }
+
+    @Test(arguments: [
+        (index: 0, count: 3, earlier: false, later: true),
+        (index: 1, count: 3, earlier: true, later: true),
+        (index: 2, count: 3, earlier: true, later: false),
+        (index: 0, count: 1, earlier: false, later: false),
+    ])
+    func theViewerMovesAScanOnlyWhereThereIsAPlaceToGo(index: Int, count: Int, earlier: Bool, later: Bool) {
+        #expect(ScanViewerAction.moveEarlier.isEnabled(index: index, count: count, hasFile: true) == earlier)
+        #expect(ScanViewerAction.moveLater.isEnabled(index: index, count: count, hasFile: true) == later)
+        #expect(ScanViewerAction.delete.isEnabled(index: index, count: count, hasFile: false))
+    }
+
+    @Test(arguments: [true, false])
+    func theViewerSharesAScanOnlyOnceItsImageIsOnThisDevice(hasFile: Bool) {
+        #expect(ScanViewerAction.share.isEnabled(index: 0, count: 2, hasFile: hasFile) == hasFile)
+    }
+
+    @Test func eachMoveTakesTheOpenScanOnePlaceAndTheViewerStaysOnIt() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let tuneID = try await makeTune(store)
+        let ids = try await Commands(store: store).addScans(
+            tuneID: tuneID, scans: [preparedScan(), preparedScan(), preparedScan()], at: noon)
+        let viewer = ScanViewerModel(store: store, tuneID: tuneID)
+        try await eventually { viewer.shownIDs == ids }
+
+        viewer.move(ids[0], .moveLater)
+
+        let later = [ids[1], ids[0], ids[2]]
+        #expect(viewer.shownIDs == later)
+        #expect(ScanPager.shownAfterChange(ids[0], from: ids, to: later) == ids[0])
+        #expect(ScanPager.indicator(shown: ids[0], ids: later) == "2 of 3")
+        try await eventually { try await store.read { db in try db.liveScanOrder(tuneID: tuneID) } == later }
+
+        viewer.move(ids[0], .moveEarlier)
+
+        #expect(viewer.shownIDs == ids)
+        try await eventually { try await store.read { db in try db.liveScanOrder(tuneID: tuneID) } == ids }
+    }
+
+    /// The scan that took the deleted one's place, the one before it when the last went, or
+    /// none, which closes the viewer.
+    @Test(
+        arguments: [
+            (shown: "b", old: ["a", "b", "c"], new: ["a", "c"], next: "c"),
+            (shown: "c", old: ["a", "b", "c"], new: ["a", "b"], next: "b"),
+            (shown: "a", old: ["a"], new: [], next: nil),
+        ] as [(shown: String, old: [String], new: [String], next: String?)])
+    func afterADeleteTheViewerOpensTheNextScan(shown: String, old: [String], new: [String], next: String?) {
+        #expect(ScanPager.shownAfterChange(shown, from: old, to: new) == next)
+    }
+
+    @Test func deletingTheLastScanClosesTheViewer() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let tuneID = try await makeTune(store)
+        let ids = try await Commands(store: store).addScans(
+            tuneID: tuneID, scans: [preparedScan(), preparedScan()], at: noon)
+        let viewer = ScanViewerModel(store: store, tuneID: tuneID)
+        try await eventually { viewer.shownIDs == ids }
+
+        await viewer.delete(ids[0])
+        try await eventually { viewer.shownIDs == [ids[1]] }
+        await viewer.delete(ids[1])
+
+        try await eventually { viewer.phase == .gone }
+        #expect(viewer.failure == nil)
     }
 
     @Test func zoomTogglesBetweenFitAndTwice() {
@@ -440,6 +505,13 @@ private func jpeg(width: Int, height: Int) -> Data {
         let downloaded = Scan(
             record: ready, file: ScanFile(scanID: ready.id, fileName: "a.jpg", origin: .downloaded))
         #expect(ScanCopy.deleteMessage(downloaded) == RecordingsModel.deleteSyncedNote)
+    }
+}
+
+extension ScanViewerModel {
+    /// The scans the viewer shows, in order, or none until it shows any.
+    fileprivate var shownIDs: [String] {
+        if case .shown(_, let scans) = phase { scans.map(\.id) } else { [] }
     }
 }
 

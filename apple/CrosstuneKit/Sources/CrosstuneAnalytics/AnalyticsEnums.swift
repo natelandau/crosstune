@@ -353,12 +353,14 @@ public enum AppTipName: String, CaseIterable, Sendable {
     case tuneActions = "tune_actions"
     /// Changing the order of a list's tunes.
     case listOrder = "list_order"
-    /// The options on each link and recording on a tune page.
-    case linkOptions = "link_options"
     /// Making a loop on a recording.
     case loops
     /// Finding archived tunes, which the catalog hides.
     case archivedTunes = "archived_tunes"
+    /// Changing status, type, and tunings from the buttons under a tune's title.
+    case tuneDetails = "tune_details"
+    /// The actions on each recording and link on a tune page.
+    case recordingActions = "recording_actions"
 }
 
 /// How a person answered the offer to create an account.

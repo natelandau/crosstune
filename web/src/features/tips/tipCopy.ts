@@ -2,10 +2,11 @@ import {
   Archive,
   ArrowLeft,
   ArrowUpDown,
-  Crosshair,
   GripVertical,
+  ArrowLeftRight,
   MousePointerClick,
   Repeat,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -20,13 +21,21 @@ export type TipInput = 'touch' | 'mouse'
 interface TipText {
   icon: LucideIcon
   title: string
-  line: string
+  line?: string
 }
 
 const ARCHIVED_TUNES: TipText = {
   icon: Archive,
   title: 'Archived tunes are hidden',
   line: `To see them again, turn on ${SHOW_ARCHIVED} in the filters.`,
+}
+
+// Shown only to touch: a pointer gets Play First and More on hover instead, so no screen claims
+// this tip for a mouse.
+const RECORDING_ACTIONS: TipText = {
+  icon: ArrowLeftRight,
+  title: 'Swipe for more',
+  line: 'Swipe a recording or link to the left to remove or share it, or to the right to play it first.',
 }
 
 const COPY: Record<TipInput, Record<TipName, TipText>> = {
@@ -41,17 +50,17 @@ const COPY: Record<TipInput, Record<TipName, TipText>> = {
       title: 'Change the order',
       line: 'Press and hold a tune, then drag it to a new place.',
     },
-    link_options: {
-      icon: Crosshair,
-      title: 'More for each link',
-      line: 'Press and hold a link or recording to play it first in lists, add it to recordings, or remove it.',
-    },
     loops: {
       icon: Repeat,
       title: 'Make a loop',
       line: `Scroll the waveform to where the loop starts, then tap ${NEW_LOOP}.`,
     },
     archived_tunes: ARCHIVED_TUNES,
+    tune_details: {
+      icon: SlidersHorizontal,
+      title: 'Tap a detail to change it.',
+    },
+    recording_actions: RECORDING_ACTIONS,
   },
   mouse: {
     tune_actions: {
@@ -64,21 +73,21 @@ const COPY: Record<TipInput, Record<TipName, TipText>> = {
       title: 'Change the order',
       line: 'Drag a tune to a new place.',
     },
-    link_options: {
-      icon: MousePointerClick,
-      title: 'More for each link',
-      line: 'Right-click a link or recording to play it first in lists, add it to recordings, or remove it.',
-    },
     loops: {
       icon: Repeat,
       title: 'Make a loop',
       line: `Scroll the waveform to where the loop starts, then click ${NEW_LOOP}.`,
     },
     archived_tunes: ARCHIVED_TUNES,
+    tune_details: {
+      icon: SlidersHorizontal,
+      title: 'Click a detail to change it.',
+    },
+    recording_actions: RECORDING_ACTIONS,
   },
 }
 
-/** The icon, title, and line of tip `name`, for the pointer the person uses. */
+/** The icon, title, and any line of tip `name`, for the pointer the person uses. */
 export function tipCopy(name: TipName, input: TipInput): TipText {
   return COPY[input][name]
 }

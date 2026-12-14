@@ -33,8 +33,6 @@ public enum TuneFieldLabels {
 
     /// An empty field's value, and the choice that leaves a field empty.
     public static let notSet = "Not Set"
-    /// The capo picker's empty choice.
-    public static let noCapo = "None"
     /// What pressing the empty learned-on row does, for a screen reader.
     public static let setsToday = "Sets today's date"
     /// The learned-on row's glyph that empties it.

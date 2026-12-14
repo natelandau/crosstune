@@ -97,7 +97,8 @@ public struct RecordSheet: View {
 }
 
 /// What the sheet does around its recording on both platforms: the discard question on the Mac,
-/// the claim on the recorder, and closing once the recording has an outcome.
+/// the claim on the recorder, a success tap once the recording saves, and closing once the
+/// recording has an outcome.
 private struct RecordSheetLifecycle: ViewModifier {
     let model: RecordSheetModel
     let claim: @MainActor () -> Bool
@@ -112,6 +113,7 @@ private struct RecordSheetLifecycle: ViewModifier {
             #endif
             .task { await model.open(claim: claim) }
             .onChange(of: model.recorder.savedRecordingID) { model.settle() }
+            .sensoryFeedback(.success, trigger: model.recorder.savedRecordingID) { _, saved in saved != nil }
             .onChange(of: model.outcome) {
                 guard model.outcome != nil else { return }
                 dismiss()

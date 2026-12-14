@@ -1,26 +1,21 @@
 import SwiftUI
 
 /// One section of a document page: a plain heading with its controls trailing, then the
-/// content, with no card around either. `maxWidth` caps heading and content together, so the
-/// heading's controls sit over the content's trailing edge rather than across a wide page.
-/// Given `expanded`, the heading is a disclosure that opens and closes the section; the caller
-/// shows its content only while open.
+/// content, with no card around either.
+/// Given `onOpen`, the heading is a button with a chevron that opens the section's content in
+/// full, such as a reader.
 package struct PageSection<Content: View, Accessory: View>: View {
     package let title: String
-    package let maxWidth: CGFloat
-    package let expanded: Binding<Bool>?
+    package let onOpen: (() -> Void)?
     package let accessory: Accessory
     package let content: Content
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     package init(
-        _ title: String, maxWidth: CGFloat = .infinity, expanded: Binding<Bool>? = nil,
-        @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
+        _ title: String, onOpen: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory,
+        @ViewBuilder content: () -> Content
     ) {
         self.title = title
-        self.maxWidth = maxWidth
-        self.expanded = expanded
+        self.onOpen = onOpen
         self.accessory = accessory()
         self.content = content()
     }
@@ -28,8 +23,8 @@ package struct PageSection<Content: View, Accessory: View>: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: PageStyle.headingGap) {
             HStack(spacing: 8) {
-                if let expanded {
-                    disclosure(expanded)
+                if let onOpen {
+                    opener(onOpen)
                 } else {
                     heading
                 }
@@ -50,7 +45,6 @@ package struct PageSection<Content: View, Accessory: View>: View {
             .frame(minHeight: PageStyle.headingControlHeight)
             content
         }
-        .frame(maxWidth: maxWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -60,16 +54,13 @@ package struct PageSection<Content: View, Accessory: View>: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func disclosure(_ expanded: Binding<Bool>) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .default) { expanded.wrappedValue.toggle() }
-        } label: {
+    private func opener(_ onOpen: @escaping () -> Void) -> some View {
+        Button(action: onOpen) {
             HStack(spacing: 6) {
                 heading
                 Image(systemName: "chevron.right")
                     .font(PageStyle.secondary.weight(.semibold))
                     .foregroundStyle(.textSecondary)
-                    .rotationEffect(.degrees(expanded.wrappedValue ? 90 : 0))
                     .accessibilityHidden(true)
             }
             .frame(minHeight: PageStyle.headingControlHeight)
@@ -78,12 +69,11 @@ package struct PageSection<Content: View, Accessory: View>: View {
         .buttonStyle(.plain)
         // The button merges its label, which drops the heading's own trait.
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(expanded.wrappedValue ? DisclosureCopy.expanded : DisclosureCopy.collapsed)
     }
 }
 
 extension PageSection where Accessory == EmptyView {
-    package init(_ title: String, maxWidth: CGFloat = .infinity, @ViewBuilder content: () -> Content) {
-        self.init(title, maxWidth: maxWidth, accessory: { EmptyView() }, content: content)
+    package init(_ title: String, onOpen: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title, onOpen: onOpen, accessory: { EmptyView() }, content: content)
     }
 }

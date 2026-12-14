@@ -4,7 +4,6 @@ import SwiftUI
 /// A tune's scans on its page: the thumbnails' sizes, and how a thumbnail opens the viewer.
 enum ScansSection {
     private static let compactThumbnailHeight: CGFloat = 120
-    static let rowThumbnailHeight: CGFloat = 44
     #if os(macOS)
         static let macCornerRadius: CGFloat = 6
     #endif
@@ -25,38 +24,16 @@ enum ScansSection {
     }
 }
 
-/// The Scans header's controls: Edit or Done once there is a scan to act on, then add.
+/// The Scans header's control: a "+" that opens the add menu.
 struct ScanHeaderControls: View {
     let model: ScansModel
-    @Binding var editing: Bool
     @Binding var adding: ScanAddChoice?
 
-    @Environment(\.spacing) private var spacing
-
     var body: some View {
-        let layout = model.layout
-        HStack(spacing: spacing(4)) {
-            if layout.showsEdit {
-                #if os(macOS)
-                    // The other headings' edit glyph, so a page has one edit idiom.
-                    let name = editing ? ScanCopy.doneEditingScans : ScanCopy.editScans
-                    let glyph = editing ? "checkmark" : EditGlyph.systemImage
-                    Button(name, systemImage: glyph) { editing.toggle() }
-                        .labelStyle(.iconOnly)
-                        .help(name)
-                #else
-                    Button(editing ? ScanCopy.done : ScanCopy.edit) { editing.toggle() }
-                        .accessibilityLabel(editing ? ScanCopy.doneEditingScans : ScanCopy.editScans)
-                #endif
-            }
-            ScanAddMenu(isEnabled: layout.canAdd && !model.isAdding, choice: $adding)
-                #if os(macOS)
-                    .help(ScanCopy.addScans)
-                #endif
-        }
-        .onChange(of: layout.showsEdit) { _, shows in
-            if !shows { editing = false }
-        }
+        ScanAddMenu(isEnabled: model.layout.canAdd && !model.isAdding, choice: $adding)
+            #if os(macOS)
+                .help(ScanCopy.addScans)
+            #endif
     }
 }
 
@@ -120,87 +97,9 @@ struct ScanStrip: View {
     }
 }
 
-/// A row per scan to reorder and delete, in edit mode.
-struct ScanEditRows: View {
-    let model: ScansModel
-
-    @Environment(\.spacing) private var spacing
-    @State private var deleting: Scan?
-
-    var body: some View {
-        let scans = model.scans
-        ForEach(scans.enumerated(), id: \.element.id) { index, scan in
-            editRow(scan, index: index, count: scans.count)
-        }
-    }
-
-    private func editRow(_ scan: Scan, index: Int, count: Int) -> some View {
-        let status = ScanCopy.status(for: scan)
-        return HStack(spacing: spacing(12)) {
-            ScanThumbnail(scan: scan, index: index, height: ScansSection.rowThumbnailHeight)
-                .scanThumbnailEdge(cornerRadius: 4)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: spacing.rowLineGap) {
-                Text(ScanCopy.scan(index))
-                if let status {
-                    Text(status)
-                        .font(.platform(.footnote))
-                        .foregroundStyle(.textSecondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button(role: .destructive) {
-                deleting = scan
-            } label: {
-                Label(ScanCopy.deleteScan(index), systemImage: "trash")
-                    .labelStyle(.iconOnly)
-                    #if !os(macOS)
-                        .foregroundStyle(Palette.danger)
-                    #endif
-                    .frame(minWidth: minimumTapTarget)
-                    .tapTarget()
-            }
-            .iconButtonAppearance { $0.buttonStyle(.rowLine) }
-            #if os(macOS)
-                .help(ScanCopy.deleteScan(index))
-            #endif
-            if count > 1 {
-                moveMenu(scan, index: index)
-            }
-        }
-        .confirmsScanDelete($deleting.matching(scan.id)) { scan in
-            Task { await model.delete(scan.id) }
-        }
-    }
-
-    /// Moves the scan to another place in the order, the one way to reorder scans.
-    private func moveMenu(_ scan: Scan, index: Int) -> some View {
-        Menu {
-            Section(ScanCopy.moveScan(index)) {
-                ForEach(model.places(for: scan), id: \.self) { place in
-                    Button(place.label, systemImage: place.systemImage) { model.move(scan, to: place) }
-                }
-            }
-        } label: {
-            Label(ScanCopy.reorderScan(index), systemImage: "arrow.up.arrow.down")
-                .labelStyle(.iconOnly)
-                #if !os(macOS)
-                    .foregroundStyle(.tint)
-                #endif
-                .frame(minWidth: minimumTapTarget)
-                .tapTarget()
-        }
-        .menuIndicator(.hidden)
-        .iconButtonAppearance { $0.rowLineMenuAppearance() }
-        #if os(macOS)
-            .help(ScanCopy.reorderScan(index))
-        #endif
-    }
-}
-
-/// A thumbnail's rounded corners. On the Mac a hairline holds a white page's edge on the white
-/// page behind it, every thumbnail shares one radius, and dark mode dims the scan a little so
-/// it does not glare.
+/// A thumbnail's rounded corners and thin outline, which holds a white page's edge on the white
+/// page behind it. On the Mac every thumbnail shares one radius, and dark mode dims the scan a
+/// little so it does not glare.
 private struct ScanThumbnailEdge: ViewModifier {
     let cornerRadius: CGFloat
 
@@ -210,9 +109,12 @@ private struct ScanThumbnailEdge: ViewModifier {
             content
                 .overlay { Palette.imageDim }
                 .clipShape(shape)
-                .overlay { shape.strokeBorder(Palette.border, lineWidth: 1) }
+                .overlay { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
         #else
-            content.clipShape(.rect(cornerRadius: cornerRadius))
+            let shape = RoundedRectangle(cornerRadius: cornerRadius)
+            content
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
         #endif
     }
 }

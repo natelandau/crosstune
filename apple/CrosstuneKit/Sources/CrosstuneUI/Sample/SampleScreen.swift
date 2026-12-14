@@ -11,6 +11,8 @@
         case tune
         /// An archived tune with few sections: no recordings, scans, lyrics, or lists.
         case tuneArchived = "tune-archived"
+        /// A tune with nothing added: no recordings, links, lyrics, scans, details, or lists.
+        case tuneBare = "tune-bare"
         case practice
         /// The sample recording loaded and paused in the Mac dock or the iPhone and iPad player
         /// bar, over the catalog.
@@ -84,6 +86,10 @@
         static var archivedTuneID: String {
             SampleCatalog.entries.first { $0.userTune.archivedAt != nil }?.tune.id ?? tuneID
         }
+        /// The sample's one tune with no key, which also holds nothing beyond its title and status.
+        static var bareTuneID: String {
+            SampleCatalog.entries.first { $0.tune.key == nil }?.tune.id ?? tuneID
+        }
         static var listID: String { SampleCatalog.lists[0].id }
 
         /// Shows a signed-out screen, the walkthrough or the signed-out page, in place of the shell.
@@ -120,7 +126,12 @@
                 place.tabList = Self.listID
             default: break
             }
-            let tuneID = self == .tuneArchived ? Self.archivedTuneID : Self.tuneID
+            let tuneID =
+                switch self {
+                case .tuneArchived: Self.archivedTuneID
+                case .tuneBare: Self.bareTuneID
+                default: Self.tuneID
+                }
             if !isEmpty { place.detailPath.tune = tuneID }
             // On iPhone a tune covers the tab's own screen, so only a screen shown from a tune opens one.
             if opensFromTune { place.tabPaths[place.tab, default: PagePath()].tune = tuneID }
@@ -130,8 +141,8 @@
         /// Shown from a tune's screen, so iPhone and iPad must open that tune first.
         private var opensFromTune: Bool {
             switch self {
-            case .tune, .tuneArchived, .tuneEdit, .deleteTune, .findRecordings, .link, .listPicker, .lyrics, .scans,
-                .musicServices:
+            case .tune, .tuneArchived, .tuneBare, .tuneEdit, .deleteTune, .findRecordings, .link, .listPicker, .lyrics,
+                .scans, .musicServices:
                 true
             default: false
             }

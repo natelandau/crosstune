@@ -8,18 +8,19 @@ import TipKit
 protocol AppTip: Tip {
     static var name: AppTipName { get }
     static var title: String { get }
-    static var message: String { get }
+    /// The line under the title, or nil for a tip whose title says it all.
+    static var message: String? { get }
     static var systemImage: String { get }
 }
 
 extension AppTip {
     var id: String { Self.name.rawValue }
     var title: Text { Text(Self.title) }
-    var message: Text? { Text(Self.message) }
+    var message: Text? { Self.message.map { Text($0) } }
     var image: Image? { Image(systemName: Self.systemImage) }
 }
 
-/// The five tips, what unlocks each, and the one shared rule that keeps them apart.
+/// The tips, what unlocks each, and the one shared rule that keeps them apart.
 public enum AppTips {
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "tips")
 
@@ -76,9 +77,10 @@ public enum AppTips {
         switch name {
         case .tuneActions: TuneActionsTip()
         case .listOrder: ListOrderTip()
-        case .linkOptions: LinkOptionsTip()
         case .loops: LoopsTip()
         case .archivedTunes: ArchivedTunesTip()
+        case .tuneDetails: TuneDetailsTip()
+        case .recordingActions: RecordingActionsTip()
         }
     }
 
@@ -89,7 +91,8 @@ public enum AppTips {
         case .tuneActions: TuneActionsTip.unlocked
         case .listOrder: ListOrderTip.unlocked
         case .archivedTunes: ArchivedTunesTip.unlocked
-        case .linkOptions, .loops: nil
+        case .recordingActions: RecordingActionsTip.unlocked
+        case .loops, .tuneDetails: nil
         }
     }
 
@@ -111,7 +114,7 @@ struct TuneActionsTip: AppTip {
     static let name = AppTipName.tuneActions
     static let unlocked = Tips.Event(id: "tip.tuneActions.unlocked")
     static let title = "Swipe for more"
-    static let message = "Swipe a tune to the left to edit or archive it."
+    static let message: String? = "Swipe a tune to the left to edit or archive it."
     static let systemImage = "arrow.left"
 
     var rules: [Rule] { [AppTips.unlocked(by: Self.unlocked), AppTips.aloneOnScreen(Self.name)] }
@@ -122,28 +125,17 @@ struct ListOrderTip: AppTip {
     static let name = AppTipName.listOrder
     static let unlocked = Tips.Event(id: "tip.listOrder.unlocked")
     static let title = "Change the order"
-    static let message = "Press and hold a tune, then drag it to a new place."
+    static let message: String? = "Press and hold a tune, then drag it to a new place."
     static let systemImage = "arrow.up.arrow.down"
 
     var rules: [Rule] { [AppTips.unlocked(by: Self.unlocked), AppTips.aloneOnScreen(Self.name)] }
-}
-
-/// A tune page first shows a link or recording: each has its own menu.
-struct LinkOptionsTip: AppTip {
-    static let name = AppTipName.linkOptions
-    static let title = "More for each link"
-    static let message =
-        "Press and hold a link or recording to play it first in lists, add it to recordings, or remove it."
-    static let systemImage = "scope"
-
-    var rules: [Rule] { [AppTips.aloneOnScreen(Self.name)] }
 }
 
 /// A recording first plays in loop editing: New Loop makes a loop.
 struct LoopsTip: AppTip {
     static let name = AppTipName.loops
     static let title = "Make a loop"
-    static let message = "Scroll the waveform to where the loop starts, then tap \(PracticeText.newLoop)."
+    static let message: String? = "Scroll the waveform to where the loop starts, then tap \(PracticeText.newLoop)."
     static let systemImage = "repeat"
 
     var rules: [Rule] { [AppTips.aloneOnScreen(Self.name)] }
@@ -154,8 +146,35 @@ struct ArchivedTunesTip: AppTip {
     static let name = AppTipName.archivedTunes
     static let unlocked = Tips.Event(id: "tip.archivedTunes.unlocked")
     static let title = "Archived tunes are hidden"
-    static let message = "To see them again, turn on \(CatalogFilterSheet.showArchived) in the filters."
+    static let message: String? = "To see them again, turn on \(CatalogFilterSheet.showArchived) in the filters."
     static let systemImage = "archivebox"
+
+    var rules: [Rule] { [AppTips.unlocked(by: Self.unlocked), AppTips.aloneOnScreen(Self.name)] }
+}
+
+/// A tune page first opens: status, type, and tunings change from the buttons under the title.
+struct TuneDetailsTip: AppTip {
+    static let name = AppTipName.tuneDetails
+    #if os(macOS)
+        static let title = "Click a detail to change it."
+    #else
+        static let title = "Tap a detail to change it."
+    #endif
+    static let message: String? = nil
+    static let systemImage = "slider.horizontal.3"
+
+    var rules: [Rule] { [AppTips.aloneOnScreen(Self.name)] }
+}
+
+/// A first recording or link is added to a tune: its row swipes both ways. Touch only: the Mac
+/// shows the row's actions on hover, so no Mac screen claims this tip.
+struct RecordingActionsTip: AppTip {
+    static let name = AppTipName.recordingActions
+    static let unlocked = Tips.Event(id: "tip.recordingActions.unlocked")
+    static let title = "Swipe for more"
+    static let message: String? =
+        "Swipe a recording or link to the left to remove or share it, or to the right to play it first."
+    static let systemImage = "arrow.left.arrow.right"
 
     var rules: [Rule] { [AppTips.unlocked(by: Self.unlocked), AppTips.aloneOnScreen(Self.name)] }
 }

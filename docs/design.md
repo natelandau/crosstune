@@ -117,6 +117,9 @@ Decide any case the rules below do not name.
 - Never color alone: a state shown in color also shows in shape or
   words.
 - A failing color test means the change is wrong, never the test.
+- A gray fill marks only a place to type.
+- The leftmost column sits on `surface`: the sidebar where one shows,
+  otherwise the list. Every other column sits on `page-background`.
 
 ## Type
 
@@ -142,13 +145,13 @@ Decide any case the rules below do not name.
 
 ## Where controls go
 
-| Zone            | Holds                                                 | Never holds            |
-| --------------- | ----------------------------------------------------- | ---------------------- |
-| Title           | What the screen shows                                 | Actions, filters       |
-| Toolbar         | Main action first (Add), then one More menu           | Sort, view options     |
-| Under the title | Action button row, or search field then filter row    | Add, More menu         |
-| List header     | Count leading, sort trailing, directly above the rows | Anything else          |
-| App-wide        | Controls that act across the whole app                | A screen's own actions |
+| Zone            | Holds                                                                | Never holds            |
+| --------------- | -------------------------------------------------------------------- | ---------------------- |
+| Title           | What the screen shows                                                | Actions, filters       |
+| Toolbar         | Main action first (Add), then one More menu                          | Sort, view options     |
+| Under the title | Action button row, property buttons, or search field then filter row | Add, More menu         |
+| List header     | Count leading, sort trailing, directly above the rows                | Anything else          |
+| App-wide        | Controls that act across the whole app                               | A screen's own actions |
 
 - A section's button sits trailing on that section's heading.
 - A control sits over the pane it acts on.
@@ -238,9 +241,7 @@ Decide any case the rules below do not name.
 
 ## Pages
 
-- An empty section says it is empty and offers a way to add to it.
-- Every page of one kind shows the same fields in the same order, so
-  nothing moves from one tune to the next.
+- An empty section shows only a way to add to it.
 
 ## Motion
 

@@ -7,9 +7,8 @@ import type { Provider, RecordingState } from '../../api/vocabulary'
 import type { CrosstuneDb } from '../../db/schema'
 import type { RecordingFile } from '../../db/recordings'
 import { openTestDb } from '../../test/db'
-import { dataProviders, fakePlayer } from '../../test/providers'
+import { dataProviders, fakePlaybackEngine, fakePlayer } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
-import { EDIT } from '../../ui/confirmCopy'
 import {
   entitlementRow,
   linkRow,
@@ -20,11 +19,11 @@ import {
 import { OPEN } from '../links/linkNames'
 import { readRecordingsWithFiles } from '../recordings/useRecordings'
 import type { RecordingView } from '../recordings/useRecordings'
+import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
 import { PlayerContext } from '../player/usePlayer'
 import { RecordingPageOpenerContext } from '../player/recordingPageOpener'
-import { PLAY } from '../player/transportCopy'
+import { PAUSE, PLAY } from '../player/transportCopy'
 import { DOWNLOAD } from '../recordings/recordingNames'
-import { LYRICS_SECTION } from './tuneScreenCopy'
 import { TuneActionButtons } from './TuneActionButtons'
 import { PRACTICE } from './tuneActionsCopy'
 import type { RecordingMediaRow, TuneMediaData } from './useTuneMedia'
@@ -40,7 +39,7 @@ function mediaFor(views: RecordingView[], only: Provider | null): Media {
   const rows: RecordingMediaRow[] = views.map((view) => ({
     view,
     pinned: false,
-    actions: [],
+    actions: { hover: [], swipe: [], menu: [] },
     error: null,
   }))
   return {
@@ -61,10 +60,9 @@ async function setup({
   width = 1280,
   playable = true,
   recordingState = 'ready',
-  lyrics = false,
-  edit = false,
   density = 'pointer',
   pinRecording = false,
+  playing = false,
 }: {
   withRecording?: boolean
   withBlob?: boolean
@@ -76,13 +74,11 @@ async function setup({
   /** False puts the account on a free plan whose five places other recordings hold. */
   playable?: boolean
   recordingState?: RecordingState
-  /** True gives the row a Lyrics button, as a tune with lyrics does. */
-  lyrics?: boolean
-  /** True gives the row an Edit button, as the touch layout does. */
-  edit?: boolean
   density?: 'touch' | 'pointer'
   /** True pins the recording as the tune's Play source. */
   pinRecording?: boolean
+  /** True has the player hold the recording and its audio sounding. */
+  playing?: boolean
 } = {}) {
   await page.viewport(width, 800)
   const db: CrosstuneDb = openTestDb()
@@ -107,34 +103,35 @@ async function setup({
   }
   const start = vi.fn()
   const launcher: RecordLauncher = { start, available }
-  const player = fakePlayer()
+  const player = fakePlayer(playing ? { item: { kind: 'recording', id: 'rec1' } } : {})
+  const engine = fakePlaybackEngine()
+  if (playing) {
+    const state = engine.getState()
+    vi.spyOn(engine, 'getState').mockReturnValue({ ...state, playing: true })
+  }
+  const pause = vi.spyOn(engine, 'pause')
   const open = vi.fn()
-  const onLyrics = vi.fn()
-  const onEdit = vi.fn()
   const media = mediaFor(await readRecordingsWithFiles(db, { tuneId }), only)
   const Data = dataProviders({ db })
   renderWithProviders(
     <Data>
       <PlayingRecordingsProvider>
-        <PlayerContext.Provider value={player}>
-          <RecordingPageOpenerContext.Provider value={open}>
-            <RecordLauncherContext.Provider value={launcher}>
-              <div data-actions>
-                <TuneActionButtons
-                  tuneId={tuneId}
-                  media={media}
-                  onLyrics={lyrics ? onLyrics : null}
-                  onEdit={edit ? onEdit : null}
-                />
-              </div>
-            </RecordLauncherContext.Provider>
-          </RecordingPageOpenerContext.Provider>
-        </PlayerContext.Provider>
+        <PlaybackEngineContext.Provider value={engine}>
+          <PlayerContext.Provider value={player}>
+            <RecordingPageOpenerContext.Provider value={open}>
+              <RecordLauncherContext.Provider value={launcher}>
+                <div data-actions>
+                  <TuneActionButtons tuneId={tuneId} media={media} />
+                </div>
+              </RecordLauncherContext.Provider>
+            </RecordingPageOpenerContext.Provider>
+          </PlayerContext.Provider>
+        </PlaybackEngineContext.Provider>
       </PlayingRecordingsProvider>
     </Data>,
     { density },
   )
-  return { start, player, open, onLyrics, onEdit, media, tuneId, db }
+  return { start, player, pause, open, media, tuneId, db }
 }
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -186,6 +183,15 @@ it('a tune whose recordings do not play shows neither Play nor Practice', async 
   expect(added).toEqual([])
 })
 
+it('while its recording plays, Pause takes the place of Play and pauses it', async () => {
+  const { pause, player } = await setup({ withRecording: true, playing: true })
+  await expect.element(button(PAUSE)).toBeVisible()
+  expect(shown()).toEqual([PAUSE, PRACTICE])
+  await button(PAUSE).click()
+  await expect.poll(() => pause.mock.calls).toHaveLength(1)
+  expect(player.play).not.toHaveBeenCalled()
+})
+
 it('a playable tune offers Play and Practice, never Add to list', async () => {
   const { player, open, tuneId } = await setup({ withRecording: true })
   await expect.element(button(PLAY)).toBeVisible()
@@ -201,34 +207,6 @@ it('a playable tune offers Play and Practice, never Add to list', async () => {
   await expect
     .poll(() => vi.mocked(player.play).mock.calls[0]?.[0])
     .toEqual({ kind: 'recording', id: 'rec1' })
-})
-
-it('a tune with lyrics adds Lyrics last, which opens them', async () => {
-  const { onLyrics } = await setup({ withRecording: true, lyrics: true })
-  await expect.element(button(LYRICS_SECTION)).toBeVisible()
-  expect(shown()).toEqual([PLAY, PRACTICE, LYRICS_SECTION])
-  await button(LYRICS_SECTION).click()
-  await expect.poll(() => onLyrics.mock.calls).toHaveLength(1)
-})
-
-it('Edit comes last and opens the form', async () => {
-  const { onEdit } = await setup({ withRecording: true, lyrics: true, edit: true })
-  await expect.element(button(EDIT)).toBeVisible()
-  expect(shown()).toEqual([PLAY, PRACTICE, LYRICS_SECTION, EDIT])
-  await button(EDIT).click()
-  await expect.poll(() => onEdit.mock.calls).toHaveLength(1)
-})
-
-it('a tune with nothing else has a row of Edit alone', async () => {
-  await setup({ edit: true })
-  await expect.element(button(EDIT)).toBeVisible()
-  expect(shown()).toEqual([EDIT])
-})
-
-it('a tune with only lyrics has a row of Lyrics alone', async () => {
-  await setup({ lyrics: true })
-  await expect.element(button(LYRICS_SECTION)).toBeVisible()
-  expect(shown()).toEqual([LYRICS_SECTION])
 })
 
 it('a tune that plays only a link offers its main button, no Practice', async () => {
@@ -260,10 +238,10 @@ it('a recording still processing alone leaves no action button row', async () =>
 })
 
 it('a recording not on this device offers Play, which plays it, never Download', async () => {
-  const { player } = await setup({ withRecording: true, withBlob: false, lyrics: true })
+  const { player } = await setup({ withRecording: true, withBlob: false })
   await expect.element(button(PLAY)).toBeVisible()
   // Practice still needs the audio held here.
-  expect(shown()).toEqual([PLAY, LYRICS_SECTION])
+  expect(shown()).toEqual([PLAY])
   expect(button(DOWNLOAD).query()).toBeNull()
   await button(PLAY).click()
   await expect
@@ -272,9 +250,9 @@ it('a recording not on this device offers Play, which plays it, never Download',
 })
 
 it('offers Play while its recording downloads', async () => {
-  await setup({ withRecording: true, withBlob: false, fileState: 'downloading', lyrics: true })
+  await setup({ withRecording: true, withBlob: false, fileState: 'downloading' })
   await expect.element(button(PLAY)).toBeVisible()
-  expect(shown()).toEqual([PLAY, LYRICS_SECTION])
+  expect(shown()).toEqual([PLAY])
   noneDisabled()
 })
 
@@ -290,10 +268,10 @@ it('passes over a pinned recording still processing to a link', async () => {
   expect(shown()).toEqual([OPEN])
 })
 
-it('the phone shows Play, Practice, and Lyrics in equal columns on one line each', async () => {
-  await setup({ withRecording: true, lyrics: true, width: 390, density: 'touch' })
-  await expect.element(button(LYRICS_SECTION)).toBeVisible()
-  expect(shown()).toEqual([PLAY, PRACTICE, LYRICS_SECTION])
+it('the phone shows Play and Practice in equal columns on one line each', async () => {
+  await setup({ withRecording: true, width: 390, density: 'touch' })
+  await expect.element(button(PRACTICE)).toBeVisible()
+  expect(shown()).toEqual([PLAY, PRACTICE])
   const buttons = [...document.querySelectorAll<HTMLElement>('[data-actions] button')]
   await expect
     .poll(() => new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().width))).size)

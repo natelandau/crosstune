@@ -47,6 +47,18 @@
             return try await request.perform(on: picture).compactMap { $0.topCandidates(1).first?.string }
         }
 
+        /// The text that shows, each run with its rectangle as a share of the view, origin top left.
+        func placedText() async throws -> [(text: String, frame: CGRect)] {
+            var request = RecognizeTextRequest()
+            request.usesLanguageCorrection = false
+            let picture = try #require(image.cgImage)
+            return try await request.perform(on: picture).compactMap { observation in
+                guard let text = observation.topCandidates(1).first?.string else { return nil }
+                let box = observation.boundingBox.cgRect
+                return (text, CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height))
+            }
+        }
+
         /// The smallest rectangle around every pixel painted in `color`, in points from the top
         /// left, nil when none is.
         func bounds(of color: Color) throws -> CGRect? {

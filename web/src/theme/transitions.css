@@ -54,3 +54,11 @@
     opacity: 0;
   }
 }
+
+/* A cover zooms out of the control that opened it and back into it. */
+::view-transition-group(.zoom),
+::view-transition-old(.zoom),
+::view-transition-new(.zoom) {
+  animation-duration: var(--dur-long);
+  animation-timing-function: var(--ease);
+}

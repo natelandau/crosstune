@@ -6,7 +6,7 @@ import { DAY_LABEL, MONTH_LABEL, MONTH_LABELS, YEAR_FORMAT, YEAR_LABEL } from '.
 import { ADD_PART_MODE, DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { EDIT_TUNE_TITLE, SAVE_TUNE, TITLE_FIELD } from './tuneFormCopy'
 import { LEARNED_ON_INCOMPLETE } from './tuneFormValues'
-import { ADD_LYRICS, ADD_TO_TUNE, LYRICS_SECTION } from './tuneScreenCopy'
+import { ADD_LYRICS, LYRICS_SECTION } from './tuneScreenCopy'
 import { openTuneForm } from '../../test/tuneForm'
 import { openTestDb } from '../../test/db'
 import { CANCEL } from '../../ui/confirmCopy'
@@ -29,7 +29,7 @@ async function editTune(
 ) {
   const { tuneId } = await createTune(db, tune, { status: 'learning' })
   const app = await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density })
-  await openTuneForm(density)
+  await openTuneForm()
   await expect.element(titleField(EDIT_TUNE_TITLE)).toHaveValue(tune.title)
   return { ...app, tuneId }
 }
@@ -202,14 +202,11 @@ it('closes an edit when its tune is deleted elsewhere', async () => {
   await expect.element(sheet(EDIT_TUNE_TITLE)).not.toBeInTheDocument()
 })
 
-it('+ Lyrics opens the form with the lyrics field focused', async () => {
+it('Add Lyrics opens the form with the lyrics field focused', async () => {
   const db = openTestDb()
   const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE })
-  await page
-    .getByRole('group', { name: ADD_TO_TUNE })
-    .getByRole('button', { name: ADD_LYRICS })
-    .click()
+  await page.getByRole('button', { name: ADD_LYRICS }).click()
   await expect
     .element(sheet(EDIT_TUNE_TITLE).getByRole('textbox', { name: LYRICS_SECTION }))
     .toHaveFocus()

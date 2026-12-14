@@ -6,22 +6,6 @@ enum AttributesLayout: Hashable, Sendable {
     case column
     case card
 
-    /// The column needs its own width beside a readable content column; narrower, the attributes
-    /// fold into a card.
-    nonisolated static func layout(forDetailWidth width: CGFloat) -> AttributesLayout {
-        width >= PageStyle.attributesColumnWidth + PageStyle.attributesColumnGap + PageStyle.contentMinWidth
-            ? .column : .card
-    }
-
-    /// The column holds the detail column's trailing edge at its narrowest until the content beside
-    /// it has the page's readable width, then grows to its widest; past that the content takes
-    /// the rest.
-    nonisolated static func columnWidth(forDetailWidth width: CGFloat) -> CGFloat {
-        let content = PageStyle.pageMaxWidth + 2 * PageStyle.pageMargin
-        let spare = width - content - PageStyle.attributesColumnGap
-        return min(max(PageStyle.attributesColumnWidth, spare), PageStyle.attributesColumnMaxWidth)
-    }
-
     /// How far a row's text sits from the attributes' leading edge, for content that lines up
     /// with it.
     var textInset: CGFloat {
@@ -113,42 +97,24 @@ enum AttributeColumnEntry<ID: Hashable>: Hashable, Identifiable {
     }
 }
 
-/// One rounded card of the attributes as a card: its rows, and on the first card the rows More
-/// details opens in place after its button.
+/// One rounded card of the attributes as a card: a group's rows, under its heading on every
+/// card but the first, which follows the page's own heading.
 struct AttributeCardSection<ID: Hashable>: Hashable {
-    /// The group's heading, nil on the first card, which follows the page's own heading.
     let heading: String?
     let rows: [AttributeColumnRow<ID>]
-    /// Whether More details follows ``rows``.
-    let hasMoreDetails: Bool
-    /// The rows after More details, shown once it opens.
-    let more: [AttributeColumnRow<ID>]
 
-    /// The cards for `rows` under `groups`. With `beforeMoreDetails`, the first card shows those
-    /// rows, then More details, then the rest of its rows once `expanded`; a later group shows its
-    /// rows from that set, the rest once expanded, and no card while it shows none.
-    static func sections(
-        groups: [String], rows: [AttributeColumnRow<ID>], beforeMoreDetails: Set<ID>?, expanded: Bool
-    ) -> [Self] {
-        let filled = groups.map { group in (group, rows.filter { $0.group == group }) }.filter { !$0.1.isEmpty }
-        let folds = beforeMoreDetails.map { upFront in rows.contains { !upFront.contains($0.id) } } ?? false
-        return filled.enumerated().compactMap { index, entry in
-            let (group, members) = entry
-            let shown = members.filter { beforeMoreDetails?.contains($0.id) ?? true }
-            let folded = members.filter { !(beforeMoreDetails?.contains($0.id) ?? true) }
-            if index == 0 {
-                return Self(heading: nil, rows: shown, hasMoreDetails: folds, more: expanded ? folded : [])
-            }
-            let visible = expanded ? members : shown
-            return visible.isEmpty ? nil : Self(heading: group, rows: visible, hasMoreDetails: false, more: [])
-        }
+    /// The cards for `rows` under `groups`, in the groups' order. A group with no rows has no card.
+    static func sections(groups: [String], rows: [AttributeColumnRow<ID>]) -> [Self] {
+        groups.map { group in (group, rows.filter { $0.group == group }) }
+            .filter { !$0.1.isEmpty }
+            .enumerated()
+            .map { index, entry in Self(heading: index == 0 ? nil : entry.0, rows: entry.1) }
     }
 }
 
 /// A page's attributes, each a row that edits in place. As a column they sit on the page
 /// background behind a hairline in headed groups, each label over its value or, in a wide column,
-/// beside it; as a card each group is a rounded card, later ones under a quiet heading, with
-/// More details on the first card opening the rows held back.
+/// beside it; as a card each group is a rounded card, later ones under a quiet heading.
 ///
 /// `editor` attaches a row's editor to the button it is handed and must return that button
 /// within its result, or the row is not drawn. `below` is the content that follows a row, on the
@@ -164,12 +130,6 @@ struct AttributesColumn<ID: Hashable, Editor: View, Below: View, Footer: View>: 
     /// What a row with no value reads.
     let emptyText: String
     let layout: AttributesLayout
-    /// The column's width beside the content, from ``AttributesLayout/columnWidth(forDetailWidth:)``.
-    let columnWidth: CGFloat
-    /// How far below the scroll view's top edge the column pins as the content scrolls under it.
-    let pinnedTop: CGFloat
-    /// On the card, the rows shown before More details; nil shows every row with no More details.
-    let beforeMoreDetails: Set<ID>?
     /// Why the last write was refused: under the column's rows, or under the card's first group.
     let failure: String?
     let editor: (AttributeColumnRow<ID>, Binding<Bool>, AttributeRowButton<ID>) -> Editor
@@ -183,8 +143,7 @@ struct AttributesColumn<ID: Hashable, Editor: View, Below: View, Footer: View>: 
 
     init(
         owner: String, heading: String, groups: [String], rows: [AttributeColumnRow<ID>], emptyText: String,
-        layout: AttributesLayout, columnWidth: CGFloat = PageStyle.attributesColumnWidth, pinnedTop: CGFloat = 0,
-        beforeMoreDetails: Set<ID>? = nil, failure: String? = nil,
+        layout: AttributesLayout, failure: String? = nil,
         @ViewBuilder editor: @escaping (AttributeColumnRow<ID>, Binding<Bool>, AttributeRowButton<ID>) -> Editor,
         @ViewBuilder below: @escaping (ID, _ isPresented: Binding<Bool>) -> Below,
         @ViewBuilder footer: () -> Footer
@@ -195,9 +154,6 @@ struct AttributesColumn<ID: Hashable, Editor: View, Below: View, Footer: View>: 
         self.rows = rows
         self.emptyText = emptyText
         self.layout = layout
-        self.columnWidth = columnWidth
-        self.pinnedTop = pinnedTop
-        self.beforeMoreDetails = beforeMoreDetails
         self.failure = failure
         self.editor = editor
         self.below = below
@@ -216,12 +172,10 @@ struct AttributesColumn<ID: Hashable, Editor: View, Below: View, Footer: View>: 
             case .column:
                 AttributesColumnList(
                     entries: AttributeColumnEntry.entries(groups: groups, rows: rows), inset: layout.textInset,
-                    columnWidth: columnWidth, pinnedTop: pinnedTop, widthArrangement: $widthArrangement,
+                    widthArrangement: $widthArrangement,
                     row: attributeRow, below: { below($0, presented($0)) }, failure: { failureText }, footer: footer)
             case .card:
-                AttributesCard(
-                    groups: groups, rows: rows, beforeMoreDetails: beforeMoreDetails
-                ) { row in
+                AttributesCard(groups: groups, rows: rows) { row in
                     VStack(alignment: .leading, spacing: 0) {
                         attributeRow(row)
                         below(row.id, presented(row.id))
@@ -260,30 +214,12 @@ struct AttributesColumn<ID: Hashable, Editor: View, Below: View, Footer: View>: 
     }
 }
 
-extension AttributesColumn where Below == EmptyView {
-    init(
-        owner: String, heading: String, groups: [String], rows: [AttributeColumnRow<ID>], emptyText: String,
-        layout: AttributesLayout, columnWidth: CGFloat = PageStyle.attributesColumnWidth, pinnedTop: CGFloat = 0,
-        beforeMoreDetails: Set<ID>? = nil, failure: String? = nil,
-        @ViewBuilder editor: @escaping (AttributeColumnRow<ID>, Binding<Bool>, AttributeRowButton<ID>) -> Editor,
-        @ViewBuilder footer: () -> Footer
-    ) {
-        self.init(
-            owner: owner, heading: heading, groups: groups, rows: rows, emptyText: emptyText, layout: layout,
-            columnWidth: columnWidth, pinnedTop: pinnedTop, beforeMoreDetails: beforeMoreDetails, failure: failure,
-            editor: editor, below: { _, _ in EmptyView() },
-            footer: footer)
-    }
-}
-
 /// The attributes as a column: each group's heading over its rows, each row followed by what
 /// goes below it, behind a hairline, pinned in view as the content beside it scrolls.
 private struct AttributesColumnList<ID: Hashable, Row: View, Below: View, Failure: View, Footer: View>: View {
     let entries: [AttributeColumnEntry<ID>]
     /// How far a row's text sits from the column's leading edge.
     let inset: CGFloat
-    let columnWidth: CGFloat
-    let pinnedTop: CGFloat
     /// Set from the column's width, for the rows' arrangement.
     @Binding var widthArrangement: AttributeRowArrangement
     @ViewBuilder let row: (AttributeColumnRow<ID>) -> Row
@@ -311,34 +247,29 @@ private struct AttributesColumnList<ID: Hashable, Row: View, Below: View, Failur
             footer
         }
         .padding(.bottom, 24)
-        .frame(width: columnWidth, alignment: .leading)
+        .frame(width: PageStyle.attributesColumnWidth, alignment: .leading)
         .onGeometryChange(for: AttributeRowArrangement.self) { proxy in
             AttributeRowArrangement.arrangement(forColumnWidth: proxy.size.width)
         } action: { next in
             widthArrangement = next
         }
-        .modifier(PinsWhileScrolling(top: pinnedTop))
+        // Pins at the scroll view's top edge.
+        .modifier(PinsWhileScrolling(top: 0))
         .overlay(alignment: .leading) {
             Rectangle().fill(Palette.border).frame(width: 1)
         }
     }
 }
 
-/// The attributes as a card: the first group's rows and More details, which opens the rest in
-/// place, then each later group as a card of its own.
+/// The attributes as a card: each group as a card of its own.
 private struct AttributesCard<ID: Hashable, Row: View, Failure: View>: View {
     let groups: [String]
     let rows: [AttributeColumnRow<ID>]
-    let beforeMoreDetails: Set<ID>?
     @ViewBuilder let row: (AttributeColumnRow<ID>) -> Row
     @ViewBuilder let failure: () -> Failure
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expanded = false
-
     var body: some View {
-        let sections = AttributeCardSection.sections(
-            groups: groups, rows: rows, beforeMoreDetails: beforeMoreDetails, expanded: expanded)
+        let sections = AttributeCardSection.sections(groups: groups, rows: rows)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(sections.enumerated(), id: \.element.heading) { index, section in
                 if let heading = section.heading {
@@ -348,49 +279,9 @@ private struct AttributesCard<ID: Hashable, Row: View, Failure: View>: View {
                 }
                 AttributesGroup {
                     ForEach(section.rows) { attribute in row(attribute) }
-                    if section.hasMoreDetails { moreDetails }
-                    ForEach(section.more) { attribute in row(attribute) }
                 }
                 if index == 0 { failure() }
             }
-        }
-    }
-
-    private var moreDetails: some View {
-        Button {
-            withAnimation(Motion.stateChange(phone: .default, reduceMotion: reduceMotion)) { expanded.toggle() }
-        } label: {
-            HStack(spacing: 12) {
-                Text(AttributeCopy.moreDetails)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down")
-                    .font(PageStyle.secondary.weight(.semibold))
-                    .foregroundStyle(.textSecondary)
-                    .rotationEffect(.degrees(expanded ? 180 : 0))
-                    .accessibilityHidden(true)
-            }
-            .attributeRowInsets(column: false)
-        }
-        .attributeRowButton(column: false)
-        .accessibilityValue(MoreDetailsText.state(expanded: expanded))
-    }
-}
-
-/// What the card's More details button says about itself.
-enum MoreDetailsText {
-    static func state(expanded: Bool) -> String {
-        expanded ? DisclosureCopy.expanded : DisclosureCopy.collapsed
-    }
-}
-
-extension View {
-    /// Sets `layout` from this view's width, as the detail column the page fills. It changes only
-    /// as the width crosses the column's threshold, so a resize redraws nothing until then.
-    func readsAttributesLayout(into layout: Binding<AttributesLayout>) -> some View {
-        onGeometryChange(for: AttributesLayout.self) { proxy in
-            AttributesLayout.layout(forDetailWidth: proxy.size.width)
-        } action: { next in
-            layout.wrappedValue = next
         }
     }
 }
@@ -405,11 +296,25 @@ struct AttributeRowButton<ID: Hashable>: View {
 
     var body: some View {
         Button(action: action) {
-            AttributeRowContent(row: row, layout: layout, arrangement: arrangement, emptyText: emptyText)
-                .attributeRowInsets(column: layout == .column)
+            AttributeRowLabel(row: row, layout: layout, arrangement: arrangement, emptyText: emptyText)
         }
         .attributeRowButton(column: layout == .column)
         .accessibilityLabel(row.accessibilityLabel(emptyText: emptyText))
+    }
+}
+
+/// A row's face for a row that opens a menu: the row's label and value at its insets, the whole
+/// row taking the tap. Put it in a ``LabelMenu`` with ``View/attributeRowMargin(column:)``.
+struct AttributeRowLabel<ID: Hashable>: View {
+    let row: AttributeColumnRow<ID>
+    let layout: AttributesLayout
+    let arrangement: AttributeRowArrangement
+    let emptyText: String
+
+    var body: some View {
+        AttributeRowContent(row: row, layout: layout, arrangement: arrangement, emptyText: emptyText)
+            .attributeRowInsets(column: layout == .column)
+            .contentShape(.rect)
     }
 }
 
@@ -482,8 +387,12 @@ struct AttributesHeading: View {
     }
 }
 
-/// Rows on one rounded card, a hairline between each and the next.
-private struct AttributesGroup<Content: View>: View {
+/// Rows on one rounded card, a hairline between each and the next: on the surface fill, or
+/// `outlined` on the page background, for rows that are not a place to type. Each hairline starts
+/// `separatorInset` from the card's leading edge.
+struct AttributesGroup<Content: View>: View {
+    var outlined = false
+    var separatorInset = PageStyle.attributesCardInset
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -495,13 +404,16 @@ private struct AttributesGroup<Content: View>: View {
                         Rectangle()
                             .fill(Palette.border)
                             .frame(height: 1)
-                            .padding(.leading, PageStyle.attributesCardInset)
+                            .padding(.leading, separatorInset)
                     }
                     subview
                 }
             }
         }
-        .background(Palette.surface, in: shape)
+        .background(outlined ? AnyShapeStyle(.clear) : AnyShapeStyle(Palette.surface), in: shape)
+        .overlay {
+            if outlined { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
+        }
         .clipShape(shape)
     }
 }
@@ -539,18 +451,18 @@ private struct AttributeColumnRowText<ID: Hashable>: View {
 extension View {
     /// An attribute row's insets and height. A column row is inset, so the tint a press draws
     /// reads as a rounded shape on the open page background; a card row fills the card's width.
-    fileprivate func attributeRowInsets(column: Bool) -> some View {
+    func attributeRowInsets(column: Bool) -> some View {
         padding(.horizontal, column ? AttributesLayout.columnRowPadding : PageStyle.attributesCardInset)
             .frame(maxWidth: .infinity, minHeight: PageStyle.attributeRowHeight, alignment: .leading)
     }
 
     /// The margin around a column row, outside its tint.
-    fileprivate func attributeRowMargin(column: Bool) -> some View {
+    func attributeRowMargin(column: Bool) -> some View {
         padding(.horizontal, column ? AttributesLayout.columnRowMargin : 0)
     }
 
     /// A row that opens something: its insets, the row highlight, and its margin.
-    fileprivate func attributeRowButton(column: Bool) -> some View {
+    func attributeRowButton(column: Bool) -> some View {
         buttonStyle(.rowHighlight(radius: column ? PageStyle.attributeRowRadius : 0))
             .attributeRowMargin(column: column)
     }
