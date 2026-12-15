@@ -172,6 +172,25 @@ describe('openExportStaging', () => {
     expect(await stagedFiles(folder!), reportedErrors()).toEqual([])
   })
 
+  it('removes the partial file once the failed write lets go of it', async () => {
+    const staging = await openExportStaging({
+      plannedBytes: 0,
+      headroom: plenty,
+      locks: new PageLocks(),
+    })
+    const remove = vi
+      .spyOn(FileSystemDirectoryHandle.prototype, 'removeEntry')
+      .mockRejectedValueOnce(new DOMException('locked', 'NoModificationAllowedError'))
+    try {
+      const dropped = new Response(failingBody(new Uint8Array([9]), new TypeError('network')))
+      await expect(staging!.stage(dropped)).rejects.toBeInstanceOf(TypeError)
+    } finally {
+      remove.mockRestore()
+    }
+    const [folder] = await stagedFolders()
+    expect(await stagedFiles(folder!), reportedErrors()).toEqual([])
+  })
+
   it('is null when the browser cannot stream to a file', async () => {
     const proto = FileSystemFileHandle.prototype
     const original = Object.getOwnPropertyDescriptor(proto, 'createWritable')
