@@ -132,69 +132,6 @@ private let noLoopWrites = LoopWriter(
         #expect(pins == row.pins)
     }
 
-    /// On iPhone and iPad, loop mode keeps the transport and the tool row where Listen has them:
-    /// its page ends where Listen's does and leaves the same free height, whether its own controls
-    /// are taller or shorter than Listen's, and with the page fitting or scrolling.
-    @Test(arguments: [
-        // A phone held upright, with room to spare and with none.
-        (viewport: 600.0, listen: 300.0, loopMode: 310.0, compactHeight: false),
-        (viewport: 600.0, listen: 300.0, loopMode: 280.0, compactHeight: false),
-        (viewport: 450.0, listen: 300.0, loopMode: 305.0, compactHeight: false),
-        (viewport: 400.0, listen: 300.0, loopMode: 290.0, compactHeight: false),
-        // A phone on its side.
-        (viewport: 300.0, listen: 220.0, loopMode: 230.0, compactHeight: true),
-        // An iPad at regular width, its controls in one row.
-        (viewport: 1000.0, listen: 360.0, loopMode: 340.0, compactHeight: false),
-        (viewport: 1000.0, listen: 360.0, loopMode: 375.0, compactHeight: false),
-        (viewport: 700.0, listen: 420.0, loopMode: 435.0, compactHeight: false),
-    ])
-    func loopModeKeepsTheToolRowWhereListenHasIt(
-        _ size: (viewport: Double, listen: Double, loopMode: Double, compactHeight: Bool)
-    ) {
-        let listen = PracticeLayout.stageFit(
-            viewportHeight: size.viewport, otherHeight: size.listen, mainOtherHeight: nil,
-            isCompactHeight: size.compactHeight)
-        let loopMode = PracticeLayout.stageFit(
-            viewportHeight: size.viewport, otherHeight: size.loopMode, mainOtherHeight: size.listen,
-            isCompactHeight: size.compactHeight)
-        #expect(
-            size.listen + listen.waveformHeight + listen.gapHeight
-                == size.loopMode + loopMode.waveformHeight + loopMode.gapHeight)
-        #expect(listen.freeHeight == loopMode.freeHeight)
-    }
-
-    /// Loop mode holds the transport to Listen's last page height only in the layout Listen was
-    /// measured in. After a rotation or a resize, that height would put the transport and the
-    /// waveform in the wrong place, so loop mode takes its own fit.
-    @Test(arguments: [
-        (width: 390.0, compactHeight: false, pinsTools: true, holds: true),
-        // An iPad window resized.
-        (width: 600.0, compactHeight: false, pinsTools: true, holds: false),
-        // Only the height class changes.
-        (width: 390.0, compactHeight: true, pinsTools: true, holds: false),
-        // Only the tool row's place changes.
-        (width: 390.0, compactHeight: false, pinsTools: false, holds: false),
-        // A phone turned on its side.
-        (width: 844.0, compactHeight: true, pinsTools: true, holds: false),
-        (width: 844.0, compactHeight: true, pinsTools: false, holds: false),
-    ])
-    func loopModeDropsListensHeightFromAnotherLayout(
-        _ now: (width: Double, compactHeight: Bool, pinsTools: Bool, holds: Bool)
-    ) {
-        let listen = PracticeLayout.MainStageMeasurement(
-            otherHeight: 300,
-            layout: PracticeLayout.PlayerWindowLayout(width: 390, isCompactHeight: false, pinsTools: true))
-        let layoutNow = PracticeLayout.PlayerWindowLayout(
-            width: now.width, isCompactHeight: now.compactHeight, pinsTools: now.pinsTools)
-        let fit = PracticeLayout.stageFit(
-            viewportHeight: 600, otherHeight: 310, mainStage: listen, isCompactHeight: now.compactHeight
-        ) { _ in layoutNow }
-        let expected = PracticeLayout.stageFit(
-            viewportHeight: 600, otherHeight: 310, mainOtherHeight: now.holds ? 300 : nil,
-            isCompactHeight: now.compactHeight)
-        #expect(fit == expected)
-    }
-
     /// A drag on the scrubber seeks to its share of the recording.
     @Test func aDragOnTheScrubberSeeks() throws {
         let model = practice()

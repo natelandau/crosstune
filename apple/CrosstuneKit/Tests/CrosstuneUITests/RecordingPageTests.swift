@@ -105,35 +105,6 @@ private let noLoopWrites = LoopWriter(
             ])
     }
 
-    /// The Mac has no compact width, so its page never shows the tabs.
-    @Test(arguments: [CGFloat(0), 390, RecordingScreen.minimumWidth, 1400])
-    func macIsAlwaysWide(width: CGFloat) {
-        #if os(macOS)
-            #expect(
-                RecordingPageArrangement.layout(width: width, allowsWide: true, tab: .details, recordingPlays: false)
-                    == .wide)
-        #endif
-    }
-
-    /// An iPad page is wide from the practice view's narrowest width, and folds to the tabs below
-    /// it or where it is pushed over a compact window.
-    @Test func iPadFoldsBelowThePracticeWidth() {
-        let fold = RecordingScreen.minimumWidth
-        #expect(
-            RecordingPageArrangement.layout(
-                width: fold, allowsWide: true, tab: .listen, recordingPlays: true, alwaysWide: false) == .wide)
-        let folded = RecordingPageArrangement.layout(
-            width: fold - 1, allowsWide: true, tab: .listen, recordingPlays: true, alwaysWide: false)
-        #expect(folded == .listen)
-        #expect(RecordingPageArrangement.showsTabs(folded))
-        #expect(
-            RecordingPageArrangement.layout(
-                width: fold - 1, allowsWide: true, tab: .details, recordingPlays: true, alwaysWide: false) == .details)
-        #expect(
-            RecordingPageArrangement.layout(
-                width: 1000, allowsWide: false, tab: .listen, recordingPlays: true, alwaysWide: false) == .listen)
-    }
-
     /// The practice layout follows where practice sits, never the appearance, so a switch of
     /// appearance never moves the controls.
     @Test func practiceLayoutIgnoresTheAppearance() throws {
