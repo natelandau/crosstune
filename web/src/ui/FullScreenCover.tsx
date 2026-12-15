@@ -3,6 +3,7 @@ import { ViewTransition, type ReactNode } from 'react'
 import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
 import { DURATION, EASE } from '../theme/motion'
 import { useOverlayClaim } from './overlayClaim'
+import { useFocusableWhileExiting } from './useFocusableWhileExiting'
 import { ZOOM_CLASS } from './ZoomOrigin'
 
 const MotionModalOverlay = motion.create(ModalOverlay)
@@ -32,10 +33,12 @@ export function FullScreenCover({
 }) {
   useOverlayClaim({ coversShell: true, close: onClose })
   const present = useIsPresent()
+  const overlay = useFocusableWhileExiting<HTMLDivElement>()
   const zooms = zoomName !== undefined && typeof document.startViewTransition === 'function'
   return (
     // A fade only, under reduced motion too: nothing moves, so there is nothing to reduce.
     <MotionModalOverlay
+      ref={overlay}
       isOpen
       onOpenChange={(open) => {
         if (!open) onClose()

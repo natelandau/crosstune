@@ -91,8 +91,13 @@ export function DateCalendar({
         autoFocus={autoFocus}
         validationBehavior="aria"
         // Segments are not text inputs, so Enter reaches here rather than a form or editor.
+        // React Aria stops every key a field handler sees, so the rest, such as Escape for the
+        // popover, must be passed on.
         onKeyDown={(event) => {
-          if (event.key !== 'Enter' || !pickable) return
+          if (event.key !== 'Enter' || !pickable) {
+            event.continuePropagation()
+            return
+          }
           event.preventDefault()
           pick(pickable)
         }}

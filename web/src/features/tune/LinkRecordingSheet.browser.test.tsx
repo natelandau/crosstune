@@ -198,7 +198,9 @@ it('keeps a row that the arrow keys scroll back to clear of the pinned search', 
   const { dialog } = await mount()
   const search = dialog.getByRole('searchbox', { name: SEARCH_RECORDINGS }).element()
   const pinnedBottom = () => search.closest('.sticky')!.getBoundingClientRect().bottom
-  ;(openRow(dialog, 'Session 0').element() as HTMLElement).focus()
+  const first = openRow(dialog, 'Session 0')
+  await expect.element(first).toBeInTheDocument()
+  ;(first.element() as HTMLElement).focus()
   for (let at = 0; at < 39; at++) await userEvent.keyboard('{ArrowDown}')
   for (let at = 0; at < 38; at++) {
     await userEvent.keyboard('{ArrowUp}')

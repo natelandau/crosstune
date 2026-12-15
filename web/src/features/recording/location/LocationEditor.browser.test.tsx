@@ -298,6 +298,8 @@ it.each([
   })
   const button = row(USE_CURRENT_LOCATION)
   await expect.element(button).toBeEnabled()
+  // With access on, the editor reads the device once it learns so, which nothing on screen shows.
+  if (permission === 'granted') await expect.poll(() => releaseDevice.reads()).toBe(1)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     ;(button.element() as HTMLElement).click()
@@ -369,6 +371,7 @@ it("opens on Nearby while the device's fix is read, and stays there once it land
   })
   const nearby = editor().getByRole('tab', { name: NEARBY_LOCATIONS })
   await expect.element(nearby).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(() => releaseDevice.reads()).toBe(1)
   releaseDevice()
   await expect.poll(() => seen!.searches.length).toBeGreaterThan(0)
   await expect.element(nearby).toHaveAttribute('aria-selected', 'true')
