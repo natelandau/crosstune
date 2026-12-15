@@ -1,5 +1,5 @@
 {
-  "originHash" : "9466b7c19eb63ef3548f20c323974a201374bbc7d03530ac51c4fb73542412a0",
+  "originHash" : "b761c821d86d5309ece0354d22221e57acf9cc346ec57c15a4743cdec1ad9227",
   "pins" : [
     {
       "identity" : "clerk-ios",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/PostHog/posthog-ios",
       "state" : {
-        "revision" : "25822f8f7c82f49a1a1d0a862812a5191ae7360c",
-        "version" : "4.2.5"
+        "revision" : "2972bbe92d206648823111e5e191721b3120b95b",
+        "version" : "4.4.0"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/RevenueCat/purchases-ios-spm",
       "state" : {
-        "revision" : "f526476bcdbcb460a1948ccf25de8755406e357c",
-        "version" : "5.106.0"
+        "revision" : "66ea5896c43ba7faf282eaf42a3ebd8216d3e96a",
+        "version" : "5.107.0"
       }
     },
     {
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/getsentry/sentry-cocoa",
       "state" : {
-        "revision" : "733cff2106f706dd2df19b1cc4937ed554f8fe71",
-        "version" : "9.36.0"
+        "revision" : "344d969872e431ccb9c5b4fc1d02fe6933436e9f",
+        "version" : "9.36.1"
       }
     },
     {
