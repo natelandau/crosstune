@@ -152,6 +152,14 @@ public struct PreparedStatsInput: Sendable {
     fileprivate let years: [Int: MeasureSums]
     /// The first year of the catalog measures; a year with only time playing does not count.
     let firstCatalogYear: Int?
+    /// Every play event of any kind dated on or before today, in time order.
+    let playEvents: [DatedRow<StatsInput.PlayEvent>]
+    /// Every practice session dated on or before today, in time order.
+    let sessions: [DatedRow<StatsInput.PracticeSession>]
+    /// Every On repeat run, in time order, for each period to filter by its range.
+    let repeatRuns: [RepeatRun]
+    /// The loops, recording tunes, and key groups the play stats read in every period.
+    let playLookups: PlayLookups
 }
 
 private func earliestDate(_ dates: [String]) -> String? {
@@ -257,6 +265,8 @@ public func prepareStatsInput(_ input: StatsInput) -> PreparedStatsInput {
     let buckets = bucketItems(items)
     var titles: [TextKey: String] = [:]
     for entry in entries { titles[TextKey(entry.tune.id)] = entry.tune.title }
+    let playEvents = datedRows(
+        input.playEvents, id: \.id, startedAt: \.startedAt, calendar: calendar, today: input.today)
     return PreparedStatsInput(
         input: input,
         overview: StatsOverview(
@@ -275,7 +285,12 @@ public func prepareStatsInput(_ input: StatsInput) -> PreparedStatsInput {
             input, calendar: calendar, events: events, recordings: recordings, tunesAdded: items.tunesAdded),
         months: buckets.months,
         years: buckets.years,
-        firstCatalogYear: earliestDate(catalogDates).map(yearOf))
+        firstCatalogYear: earliestDate(catalogDates).map(yearOf),
+        playEvents: playEvents,
+        sessions: datedRows(
+            input.practiceSessions, id: \.id, startedAt: \.startedAt, calendar: calendar, today: input.today),
+        repeatRuns: repeatRuns(playEvents, titles: titles),
+        playLookups: playLookups(input, entries: entries))
 }
 
 // MARK: - Measures
@@ -371,7 +386,7 @@ private func activity(_ active: [PeriodStats.ActivityDay], range: DateRange) -> 
 // MARK: - Tunes
 
 /// Tune totals, top first: by total, then title, then tune ID.
-private func rankedByTune(_ totals: [TextKey: Int], titles: [TextKey: String]) -> [(key: TextKey, value: Int)] {
+func rankedByTune(_ totals: [TextKey: Int], titles: [TextKey: String]) -> [(key: TextKey, value: Int)] {
     totals.sorted { a, b in
         if a.value != b.value { return a.value > b.value }
         let byTitle = compareText(titles[a.key]!, titles[b.key]!)
@@ -442,12 +457,20 @@ private struct HighlightSources {
     let equivalence: Stats.Equivalence?
     /// The current year and All time show today's rarities and anniversaries.
     let includesToday: Bool
+    let onRepeat: Highlight?
+    /// The first row of the period's Speed tile.
+    let topSpeedRow: PlayStats.SpeedRow?
+    /// The first row of the period's Loops tile.
+    let topLoopRow: PlayStats.LoopRow?
 }
 
 /// The Highlights row: each kind only when the period holds its value, in a fixed order.
 private func highlights(_ prepared: PreparedStatsInput, sources: HighlightSources) -> [Highlight] {
     var list = [
         busiestDay(prepared, active: sources.active),
+        sources.onRepeat,
+        speedGain(sources.topSpeedRow),
+        mostLooped(sources.topLoopRow),
         longestRecording(sources.recordings),
         mostRecorded(titles: prepared.titles, recordings: sources.recordings),
     ].compactMap(\.self)
@@ -469,8 +492,9 @@ private func highlights(_ prepared: PreparedStatsInput, sources: HighlightSource
 
 /// The four measures of one period, their change against the year before, the series the tiles
 /// and Over time chart draw, and the Highlights, Activity, When you play, Most played, Played
-/// with, and Places cards.
-public func computePeriodStats(_ prepared: PreparedStatsInput, period: Period) -> PeriodStats {
+/// with, and Places cards. `play` must be ``computePlayStats(_:period:)`` of the same `prepared`
+/// and `period`: two Highlights read its top Speed and Loops rows, so the page computes them once.
+public func computePeriodStats(_ prepared: PreparedStatsInput, period: Period, play: PlayStats) -> PeriodStats {
     let input = prepared.input
     let overview = prepared.overview
     let range = periodRange(period, overview: overview, today: input.today)
@@ -518,5 +542,6 @@ public func computePeriodStats(_ prepared: PreparedStatsInput, period: Period) -
             prepared,
             sources: HighlightSources(
                 active: active, recordings: recordings, totalMs: totalMs, equivalence: periodEquivalence,
-                includesToday: includesToday)))
+                includesToday: includesToday, onRepeat: onRepeat(prepared, range: range),
+                topSpeedRow: play.speed?.rows.first, topLoopRow: play.loops?.rows.first)))
 }

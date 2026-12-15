@@ -1,4 +1,5 @@
 import CrosstuneCommands
+import CrosstuneDesign
 import CrosstuneVocabulary
 import Foundation
 
@@ -453,5 +454,96 @@ public enum StatsCopy {
             return ""
         }
         return weekdays[weekday]
+    }
+
+    // MARK: - Play statistics
+
+    /// The Most played switch's two choices.
+    nonisolated public static let mostPlayedPlaysLabel = "Plays"
+    nonisolated public static let mostPlayedTimeLabel = "Time"
+    nonisolated public static let mostPlayedPlaysLine = "Plays of each tune, recordings and links"
+    /// What VoiceOver names the Most played switch.
+    nonisolated public static let mostPlayedRankingLabel = "Rank by"
+
+    nonisolated public static let onRepeatLabel = "On repeat"
+    nonisolated public static let speedGainLabel = "Biggest speed gain"
+    nonisolated public static let mostLoopedLabel = "Most looped"
+
+    nonisolated public static let howYouPlayHeader = "How you play"
+    nonisolated public static let howYouPlayLine = "Speed, loops, keys, and more from the player"
+
+    /// A tune's play count in Most played: `48 plays`.
+    nonisolated public static func countPlays(_ n: Int) -> String { count(n, "play", "plays") }
+
+    /// The On repeat highlight's detail: `11 plays in a row`.
+    nonisolated public static func playsInARow(_ n: Int) -> String { "\(countPlays(n)) in a row" }
+
+    /// The Biggest speed gain highlight's detail: `60% to 100%`.
+    nonisolated public static func speedChange(from: Int, to: Int) -> String { "\(from)% to \(to)%" }
+
+    /// A Speed list row's value, drawn beside its range: `60% → 100%`.
+    nonisolated public static func speedRange(from: Int, to: Int) -> String { "\(from)% → \(to)%" }
+
+    /// A loop's name: its label, else its time range, `0:32–0:48`.
+    nonisolated public static func loopName(label: String?, startMs: Int, endMs: Int) -> String {
+        if let label, !label.isEmpty { return label }
+        // The same clock the player shows.
+        return "\(ScrubDrag.clockText(Double(startMs) / 1000))–\(ScrubDrag.clockText(Double(endMs) / 1000))"
+    }
+
+    /// The Most looped highlight's detail: the loop's tune and its time, `Morrison's Jig, 2 h 10 m`,
+    /// or the time alone for a loop with no tune.
+    nonisolated public static func mostLoopedDetail(tuneTitle: String?, ms: Int) -> String {
+        let time = formatTimePlaying(ms)
+        return tuneTitle.map { "\($0), \(time)" } ?? time
+    }
+
+    /// A Keys row's note for the time a pitch shift moved into it. A whole hour drops its zero
+    /// minutes: `1 h by pitch shift`, `2 h 30 m by pitch shift`.
+    nonisolated public static func byPitchShift(_ ms: Int) -> String {
+        let minutes = ms / 60_000
+        let time = minutes >= 60 && minutes % 60 == 0 ? "\(minutes / 60) h" : formatTimePlaying(ms)
+        return "\(time) by pitch shift"
+    }
+
+    /// An Isolate row's value: `12 times`.
+    nonisolated public static func countTimes(_ n: Int) -> String { count(n, "time", "times") }
+
+    /// The Speed tile's value: the tunes that reached full speed, else the tunes slowed down.
+    nonisolated public static func speedTileValue(_ speed: PlayStats.Speed) -> String {
+        countTunes(speed.reachedFull > 0 ? speed.reachedFull : speed.belowFull)
+    }
+
+    nonisolated public static func speedTileDetail(_ speed: PlayStats.Speed) -> String {
+        speed.reachedFull > 0 ? "reached 100%" : "slowed down"
+    }
+
+    nonisolated public static func keysTileValue(_ keys: PlayStats.Keys) -> String {
+        count(keys.keyCount, "key", "keys")
+    }
+
+    /// The Keys tile's detail, only when a key was played by pitch shift alone.
+    nonisolated public static func keysTileDetail(_ keys: PlayStats.Keys) -> String? {
+        keys.shiftedOnly > 0 ? "\(groupedThousands(keys.shiftedOnly)) only by pitch shift" : nil
+    }
+
+    /// The Links tile's detail from the service with the most plays: `Mostly YouTube`.
+    nonisolated public static func linksTileDetail(service: String) -> String {
+        "Mostly \(LinkText.providerLabel(service))"
+    }
+
+    /// The How you play headline: the first of tunes up to full speed, loops played, and keys that
+    /// holds, else the first tile that shows, in tile order. Nil when no tile shows.
+    nonisolated public static func howYouPlayHeadline(_ play: PlayStats) -> String? {
+        if let speed = play.speed, speed.reachedFull > 0 {
+            return "\(countTunes(speed.reachedFull)) up to full speed"
+        }
+        if let loops = play.loops { return "\(count(loops.loopCount, "loop", "loops")) played" }
+        if let keys = play.keys { return keysTileValue(keys) }
+        if let speed = play.speed { return "\(countTunes(speed.belowFull)) slowed down" }
+        if let isolate = play.isolate { return "\(countTimes(isolate.sessions)) with Isolate" }
+        if let links = play.links { return count(links.plays, "link play", "link plays") }
+        if let skipped = play.skipped { return "\(count(skipped.skipped, "skip", "skips")) in lists" }
+        return nil
     }
 }

@@ -22,6 +22,7 @@ public struct StatsInput: Codable, Equatable, Sendable {
     public var practiceSessions: [PracticeSession]
     public var statusChanges: [StatusChange]
     public var places: [Place]
+    public var recordingLoops: [RecordingLoop]
 
     enum CodingKeys: String, CodingKey {
         case today, instruments, tunes, recordings, lists, scans, places
@@ -32,13 +33,14 @@ public struct StatsInput: Codable, Equatable, Sendable {
         case playEvents = "play_events"
         case practiceSessions = "practice_sessions"
         case statusChanges = "status_changes"
+        case recordingLoops = "recording_loops"
     }
 
     public init(
         today: String, timeZone: String, instruments: [String], tunes: [Tune], userTunes: [UserTune],
         recordings: [Recording], recordingLinks: [Row], lists: [Row], scans: [Scan], scanViews: [ScanView],
         playEvents: [PlayEvent], practiceSessions: [PracticeSession], statusChanges: [StatusChange],
-        places: [Place] = []
+        places: [Place] = [], recordingLoops: [RecordingLoop] = []
     ) {
         self.today = today
         self.timeZone = timeZone
@@ -54,6 +56,26 @@ public struct StatsInput: Codable, Equatable, Sendable {
         self.practiceSessions = practiceSessions
         self.statusChanges = statusChanges
         self.places = places
+        self.recordingLoops = recordingLoops
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        today = try container.decode(String.self, forKey: .today)
+        timeZone = try container.decode(String.self, forKey: .timeZone)
+        instruments = try container.decode([String].self, forKey: .instruments)
+        tunes = try container.decode([Tune].self, forKey: .tunes)
+        userTunes = try container.decode([UserTune].self, forKey: .userTunes)
+        recordings = try container.decode([Recording].self, forKey: .recordings)
+        recordingLinks = try container.decode([Row].self, forKey: .recordingLinks)
+        lists = try container.decode([Row].self, forKey: .lists)
+        scans = try container.decode([Scan].self, forKey: .scans)
+        scanViews = try container.decode([ScanView].self, forKey: .scanViews)
+        playEvents = try container.decode([PlayEvent].self, forKey: .playEvents)
+        practiceSessions = try container.decode([PracticeSession].self, forKey: .practiceSessions)
+        statusChanges = try container.decode([StatusChange].self, forKey: .statusChanges)
+        places = try container.decode([Place].self, forKey: .places)
+        recordingLoops = try container.decodeIfPresent([RecordingLoop].self, forKey: .recordingLoops) ?? []
     }
 
     public struct Tune: Codable, Equatable, Sendable {
@@ -227,6 +249,9 @@ public struct StatsInput: Codable, Equatable, Sendable {
         }
     }
 
+    // A row written before the player recorded a field reads as that field's default, so the
+    // player fields decode absent or null as their defaults.
+
     public struct PlayEvent: Codable, Equatable, Sendable {
         public var id: String
         public var startedAt: String
@@ -234,19 +259,31 @@ public struct StatsInput: Codable, Equatable, Sendable {
         public var tuneID: String?
         public var recordingID: String?
         public var linkID: String?
+        /// False for a link the app cannot time.
+        public var timed: Bool
+        /// A link's service; nil for a recording.
+        public var service: String?
+        public var openedExternally: Bool
+        public var skipped: Bool
+        /// The play restarts the item that played just before it.
+        public var repeated: Bool
+        /// Where the play started: `row`, `list`, `dock`, `recording_screen`, or `tune`.
+        public var context: String
 
         enum CodingKeys: String, CodingKey {
-            case id
+            case id, timed, service, skipped, repeated, context
             case startedAt = "started_at"
             case listenedMs = "listened_ms"
             case tuneID = "tune_id"
             case recordingID = "recording_id"
             case linkID = "link_id"
+            case openedExternally = "opened_externally"
         }
 
         public init(
             id: String, startedAt: String, listenedMs: Int, tuneID: String? = nil, recordingID: String? = nil,
-            linkID: String? = nil
+            linkID: String? = nil, timed: Bool = true, service: String? = nil, openedExternally: Bool = false,
+            skipped: Bool = false, repeated: Bool = false, context: String = "row"
         ) {
             self.id = id
             self.startedAt = startedAt
@@ -254,6 +291,28 @@ public struct StatsInput: Codable, Equatable, Sendable {
             self.tuneID = tuneID
             self.recordingID = recordingID
             self.linkID = linkID
+            self.timed = timed
+            self.service = service
+            self.openedExternally = openedExternally
+            self.skipped = skipped
+            self.repeated = repeated
+            self.context = context
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            startedAt = try container.decode(String.self, forKey: .startedAt)
+            listenedMs = try container.decode(Int.self, forKey: .listenedMs)
+            tuneID = try container.decodeIfPresent(String.self, forKey: .tuneID)
+            recordingID = try container.decodeIfPresent(String.self, forKey: .recordingID)
+            linkID = try container.decodeIfPresent(String.self, forKey: .linkID)
+            timed = try container.decodeIfPresent(Bool.self, forKey: .timed) ?? true
+            service = try container.decodeIfPresent(String.self, forKey: .service)
+            openedExternally = try container.decodeIfPresent(Bool.self, forKey: .openedExternally) ?? false
+            skipped = try container.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
+            repeated = try container.decodeIfPresent(Bool.self, forKey: .repeated) ?? false
+            context = try container.decodeIfPresent(String.self, forKey: .context) ?? "row"
         }
     }
 
@@ -262,19 +321,77 @@ public struct StatsInput: Codable, Equatable, Sendable {
         public var startedAt: String
         public var durationMs: Int
         public var tuneID: String?
+        public var recordingID: String?
+        public var loopIDs: [String]
+        public var speedPercent: Int
+        public var pitchCents: Int
+        /// `solo` or `mute` when Isolate was on.
+        public var isolate: String?
 
         enum CodingKeys: String, CodingKey {
-            case id
+            case id, isolate
             case startedAt = "started_at"
             case durationMs = "duration_ms"
             case tuneID = "tune_id"
+            case recordingID = "recording_id"
+            case loopIDs = "loop_ids"
+            case speedPercent = "speed_percent"
+            case pitchCents = "pitch_cents"
         }
 
-        public init(id: String, startedAt: String, durationMs: Int, tuneID: String? = nil) {
+        public init(
+            id: String, startedAt: String, durationMs: Int, tuneID: String? = nil, recordingID: String? = nil,
+            loopIDs: [String] = [], speedPercent: Int = 100, pitchCents: Int = 0, isolate: String? = nil
+        ) {
             self.id = id
             self.startedAt = startedAt
             self.durationMs = durationMs
             self.tuneID = tuneID
+            self.recordingID = recordingID
+            self.loopIDs = loopIDs
+            self.speedPercent = speedPercent
+            self.pitchCents = pitchCents
+            self.isolate = isolate
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            startedAt = try container.decode(String.self, forKey: .startedAt)
+            durationMs = try container.decode(Int.self, forKey: .durationMs)
+            tuneID = try container.decodeIfPresent(String.self, forKey: .tuneID)
+            recordingID = try container.decodeIfPresent(String.self, forKey: .recordingID)
+            loopIDs = try container.decodeIfPresent([String].self, forKey: .loopIDs) ?? []
+            speedPercent = try container.decodeIfPresent(Int.self, forKey: .speedPercent) ?? 100
+            pitchCents = try container.decodeIfPresent(Int.self, forKey: .pitchCents) ?? 0
+            isolate = try container.decodeIfPresent(String.self, forKey: .isolate)
+        }
+    }
+
+    /// A saved stretch of a recording that the player repeats.
+    public struct RecordingLoop: Codable, Equatable, Sendable {
+        public var id: String
+        public var recordingID: String
+        public var label: String?
+        public var startMs: Int
+        public var endMs: Int
+        public var deletedAt: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, label
+            case recordingID = "recording_id"
+            case startMs = "start_ms"
+            case endMs = "end_ms"
+            case deletedAt = "deleted_at"
+        }
+
+        public init(id: String, recordingID: String, label: String?, startMs: Int, endMs: Int, deletedAt: String?) {
+            self.id = id
+            self.recordingID = recordingID
+            self.label = label
+            self.startMs = startMs
+            self.endMs = endMs
+            self.deletedAt = deletedAt
         }
     }
 
@@ -584,6 +701,11 @@ public enum Highlight: Codable, Equatable, Sendable {
     /// outside the activity range. `selectable` is whether the day's year shows Activity, so
     /// selecting the day lands on a day shown.
     case busiestDay(date: String, playingMs: Int, recordings: Int, tunesAdded: Int, selectable: Bool)
+    /// The longest run of back-to-back plays of one recording or link.
+    case onRepeat(tuneID: String, plays: Int)
+    /// The tune whose speed rose the most, from its first slowed play to its latest play.
+    case speedGain(tuneID: String, fromPercent: Int, toPercent: Int)
+    case mostLooped(PlayStats.LoopRow)
     case longestRecording(recordingID: String, lengthMs: Int)
     case mostRecorded(tuneID: String, count: Int)
     case recorded(totalMs: Int, equivalence: Stats.Equivalence?)
@@ -591,17 +713,22 @@ public enum Highlight: Codable, Equatable, Sendable {
     case onThisDay(Stats.OnThisDay)
 
     private enum CodingKeys: String, CodingKey {
-        case kind, date, count, equivalence, rarity, line, recordings, selectable
+        case kind, date, count, equivalence, rarity, line, recordings, selectable, plays
         case playingMs = "playing_ms"
         case tunesAdded = "tunes_added"
         case recordingID = "recording_id"
         case lengthMs = "length_ms"
         case tuneID = "tune_id"
         case totalMs = "total_ms"
+        case fromPercent = "from_percent"
+        case toPercent = "to_percent"
     }
 
     private enum Kind: String, Codable {
         case busiestDay = "busiest_day"
+        case onRepeat = "on_repeat"
+        case speedGain = "speed_gain"
+        case mostLooped = "most_looped"
         case longestRecording = "longest_recording"
         case mostRecorded = "most_recorded"
         case recorded
@@ -619,6 +746,18 @@ public enum Highlight: Codable, Equatable, Sendable {
                 recordings: try container.decode(Int.self, forKey: .recordings),
                 tunesAdded: try container.decode(Int.self, forKey: .tunesAdded),
                 selectable: try container.decode(Bool.self, forKey: .selectable))
+        case .onRepeat:
+            self = .onRepeat(
+                tuneID: try container.decode(String.self, forKey: .tuneID),
+                plays: try container.decode(Int.self, forKey: .plays))
+        case .speedGain:
+            self = .speedGain(
+                tuneID: try container.decode(String.self, forKey: .tuneID),
+                fromPercent: try container.decode(Int.self, forKey: .fromPercent),
+                toPercent: try container.decode(Int.self, forKey: .toPercent))
+        case .mostLooped:
+            // The loop's fields sit beside `kind`.
+            self = .mostLooped(try PlayStats.LoopRow(from: decoder))
         case .longestRecording:
             self = .longestRecording(
                 recordingID: try container.decode(String.self, forKey: .recordingID),
@@ -648,6 +787,18 @@ public enum Highlight: Codable, Equatable, Sendable {
             try container.encode(recordings, forKey: .recordings)
             try container.encode(tunesAdded, forKey: .tunesAdded)
             try container.encode(selectable, forKey: .selectable)
+        case .onRepeat(let tuneID, let plays):
+            try container.encode(Kind.onRepeat, forKey: .kind)
+            try container.encode(tuneID, forKey: .tuneID)
+            try container.encode(plays, forKey: .plays)
+        case .speedGain(let tuneID, let fromPercent, let toPercent):
+            try container.encode(Kind.speedGain, forKey: .kind)
+            try container.encode(tuneID, forKey: .tuneID)
+            try container.encode(fromPercent, forKey: .fromPercent)
+            try container.encode(toPercent, forKey: .toPercent)
+        case .mostLooped(let loop):
+            try container.encode(Kind.mostLooped, forKey: .kind)
+            try loop.encode(to: encoder)
         case .longestRecording(let recordingID, let lengthMs):
             try container.encode(Kind.longestRecording, forKey: .kind)
             try container.encode(recordingID, forKey: .recordingID)
@@ -900,6 +1051,268 @@ extension PeriodStats {
             self.lat = lat
             self.lon = lon
             self.count = count
+        }
+    }
+}
+
+/// How the musician uses the player in one period. A tile's value is nil when the period holds
+/// nothing for it, so a tool the musician never used shows nothing.
+public struct PlayStats: Codable, Equatable, Sendable {
+    /// The top five tunes by plays.
+    public var mostPlayedByPlays: [TunePlays]
+    public var speed: Speed?
+    public var loops: Loops?
+    public var keys: Keys?
+    public var isolate: Isolate?
+    public var links: Links?
+    public var skipped: Skipped?
+
+    enum CodingKeys: String, CodingKey {
+        case speed, loops, keys, isolate, links, skipped
+        case mostPlayedByPlays = "most_played_by_plays"
+    }
+
+    public init(
+        mostPlayedByPlays: [TunePlays], speed: Speed?, loops: Loops?, keys: Keys?, isolate: Isolate?, links: Links?,
+        skipped: Skipped?
+    ) {
+        self.mostPlayedByPlays = mostPlayedByPlays
+        self.speed = speed
+        self.loops = loops
+        self.keys = keys
+        self.isolate = isolate
+        self.links = links
+        self.skipped = skipped
+    }
+}
+
+extension PlayStats {
+    public struct TunePlays: Codable, Equatable, Sendable {
+        public var tuneID: String
+        public var plays: Int
+
+        enum CodingKeys: String, CodingKey {
+            case plays
+            case tuneID = "tune_id"
+        }
+
+        public init(tuneID: String, plays: Int) {
+            self.tuneID = tuneID
+            self.plays = plays
+        }
+    }
+
+    /// A tune slowed down in the period: its first slowed speed and its latest speed.
+    public struct SpeedRow: Codable, Equatable, Sendable {
+        public var tuneID: String
+        public var firstPercent: Int
+        /// Capped at 100.
+        public var latestPercent: Int
+
+        enum CodingKeys: String, CodingKey {
+            case tuneID = "tune_id"
+            case firstPercent = "first_percent"
+            case latestPercent = "latest_percent"
+        }
+
+        public init(tuneID: String, firstPercent: Int, latestPercent: Int) {
+            self.tuneID = tuneID
+            self.firstPercent = firstPercent
+            self.latestPercent = latestPercent
+        }
+    }
+
+    public struct Speed: Codable, Equatable, Sendable {
+        /// The tunes whose latest speed is 100%.
+        public var reachedFull: Int
+        /// Every tune slowed down in the period.
+        public var belowFull: Int
+        /// By rise, largest first.
+        public var rows: [SpeedRow]
+
+        enum CodingKeys: String, CodingKey {
+            case rows
+            case reachedFull = "reached_full"
+            case belowFull = "below_full"
+        }
+
+        public init(reachedFull: Int, belowFull: Int, rows: [SpeedRow]) {
+            self.reachedFull = reachedFull
+            self.belowFull = belowFull
+            self.rows = rows
+        }
+    }
+
+    /// A loop and the time of the sessions that held it.
+    public struct LoopRow: Codable, Equatable, Sendable {
+        public var loopID: String
+        /// Nil when the loop's recording has no counted tune.
+        public var tuneID: String?
+        public var label: String?
+        public var startMs: Int
+        public var endMs: Int
+        public var ms: Int
+
+        enum CodingKeys: String, CodingKey {
+            case label, ms
+            case loopID = "loop_id"
+            case tuneID = "tune_id"
+            case startMs = "start_ms"
+            case endMs = "end_ms"
+        }
+
+        public init(loopID: String, tuneID: String?, label: String?, startMs: Int, endMs: Int, ms: Int) {
+            self.loopID = loopID
+            self.tuneID = tuneID
+            self.label = label
+            self.startMs = startMs
+            self.endMs = endMs
+            self.ms = ms
+        }
+    }
+
+    public struct Loops: Codable, Equatable, Sendable {
+        /// The time of the sessions that held a loop, each session once.
+        public var totalMs: Int
+        public var loopCount: Int
+        public var rows: [LoopRow]
+
+        enum CodingKeys: String, CodingKey {
+            case rows
+            case totalMs = "total_ms"
+            case loopCount = "loop_count"
+        }
+
+        public init(totalMs: Int, loopCount: Int, rows: [LoopRow]) {
+            self.totalMs = totalMs
+            self.loopCount = loopCount
+            self.rows = rows
+        }
+    }
+
+    /// The time played in one key, after any pitch shift.
+    public struct KeyRow: Codable, Equatable, Sendable {
+        public var key: String
+        public var ms: Int
+        /// The part of `ms` that a pitch shift moved into this key.
+        public var shiftedMs: Int
+
+        enum CodingKeys: String, CodingKey {
+            case key, ms
+            case shiftedMs = "shifted_ms"
+        }
+
+        public init(key: String, ms: Int, shiftedMs: Int) {
+            self.key = key
+            self.ms = ms
+            self.shiftedMs = shiftedMs
+        }
+    }
+
+    public struct Keys: Codable, Equatable, Sendable {
+        /// Every key played, before the rows are cut to six.
+        public var keyCount: Int
+        /// The keys played only by shifting the pitch.
+        public var shiftedOnly: Int
+        public var rows: [KeyRow]
+
+        enum CodingKeys: String, CodingKey {
+            case rows
+            case keyCount = "key_count"
+            case shiftedOnly = "shifted_only"
+        }
+
+        public init(keyCount: Int, shiftedOnly: Int, rows: [KeyRow]) {
+            self.keyCount = keyCount
+            self.shiftedOnly = shiftedOnly
+            self.rows = rows
+        }
+    }
+
+    public struct TuneSessions: Codable, Equatable, Sendable {
+        public var tuneID: String
+        public var sessions: Int
+
+        enum CodingKeys: String, CodingKey {
+            case sessions
+            case tuneID = "tune_id"
+        }
+
+        public init(tuneID: String, sessions: Int) {
+            self.tuneID = tuneID
+            self.sessions = sessions
+        }
+    }
+
+    public struct Isolate: Codable, Equatable, Sendable {
+        /// The sessions with Isolate on.
+        public var sessions: Int
+        public var solo: Int
+        public var mute: Int
+        public var rows: [TuneSessions]
+
+        public init(sessions: Int, solo: Int, mute: Int, rows: [TuneSessions]) {
+            self.sessions = sessions
+            self.solo = solo
+            self.mute = mute
+            self.rows = rows
+        }
+    }
+
+    public struct ServicePlays: Codable, Equatable, Sendable {
+        public var service: String
+        public var plays: Int
+
+        public init(service: String, plays: Int) {
+            self.service = service
+            self.plays = plays
+        }
+    }
+
+    public struct Links: Codable, Equatable, Sendable {
+        public var plays: Int
+        public var openedExternally: Int
+        public var rows: [ServicePlays]
+
+        enum CodingKeys: String, CodingKey {
+            case plays, rows
+            case openedExternally = "opened_externally"
+        }
+
+        public init(plays: Int, openedExternally: Int, rows: [ServicePlays]) {
+            self.plays = plays
+            self.openedExternally = openedExternally
+            self.rows = rows
+        }
+    }
+
+    /// A tune skipped in lists, and how many times it played from one.
+    public struct SkippedRow: Codable, Equatable, Sendable {
+        public var tuneID: String
+        public var skipped: Int
+        /// Every play from a list, skipped or not.
+        public var plays: Int
+
+        enum CodingKeys: String, CodingKey {
+            case skipped, plays
+            case tuneID = "tune_id"
+        }
+
+        public init(tuneID: String, skipped: Int, plays: Int) {
+            self.tuneID = tuneID
+            self.skipped = skipped
+            self.plays = plays
+        }
+    }
+
+    public struct Skipped: Codable, Equatable, Sendable {
+        /// Every skip of a play started from a list.
+        public var skipped: Int
+        public var rows: [SkippedRow]
+
+        public init(skipped: Int, rows: [SkippedRow]) {
+            self.skipped = skipped
+            self.rows = rows
         }
     }
 }

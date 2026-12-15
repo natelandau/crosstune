@@ -5,8 +5,9 @@ import Foundation
 import SwiftUI
 
 /// The Highlights row: a tinted card per highlight the period holds, each with a label, a large
-/// value, and one line of detail. The row scrolls sideways at compact width and fills one row at
-/// regular width. Busiest day selects its day in Activity; the other cards open what they name.
+/// value, and one line of detail. The row scrolls sideways at compact width. At regular width the
+/// cards fill one row when each has room for its value, else they go in rows of three. Busiest
+/// day selects its day in Activity; the other cards open what they name.
 struct HighlightsRow: View {
     let model: StatsModel
     let view: StatsView
@@ -16,39 +17,44 @@ struct HighlightsRow: View {
 
     @Environment(\.spacing) private var spacing
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 200
+    /// The narrowest a card may be and still share one row with the others: room for a long word
+    /// of a tune title at the value's size.
+    @ScaledMetric(relativeTo: .title2) private var oneRowMinimumWidth: CGFloat = 160
 
     var body: some View {
         let contents = stats.highlights.map { HighlightContent($0, view: view) }
         PageSection(StatsCopy.highlightsHeader) {
             if compact {
                 ScrollView(.horizontal) {
-                    cardRow(contents, width: cardWidth)
+                    // One row at the cards' width, every card as tall as the tallest.
+                    CardRowsLayout(
+                        horizontalSpacing: spacing(10), verticalSpacing: spacing(10), columns: max(contents.count, 1)
+                    ) {
+                        ForEach(contents) { content in
+                            HighlightCard(content: content, model: model)
+                                .frame(width: cardWidth)
+                        }
+                    }
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             } else {
-                cardRow(contents, width: nil)
+                CardRowsLayout(
+                    horizontalSpacing: spacing(10), verticalSpacing: spacing(10),
+                    // Fewer than three cards each take an equal share of the row.
+                    columns: min(3, max(contents.count, 1)), oneRowMinimumWidth: oneRowMinimumWidth,
+                    oneRowNeedsIdealWidths: false
+                ) {
+                    ForEach(contents) { HighlightCard(content: $0, model: model) }
+                }
             }
         }
-    }
-
-    /// The cards side by side, each `width` wide or, with nil, an equal share of the row. Every
-    /// card takes the tallest card's height.
-    private func cardRow(_ contents: [HighlightContent], width: CGFloat?) -> some View {
-        HStack(alignment: .top, spacing: spacing(10)) {
-            ForEach(contents) { content in
-                HighlightCard(content: content, model: model)
-                    .frame(width: width)
-                    .frame(maxWidth: width == nil ? .infinity : nil)
-            }
-        }
-        .fixedSize(horizontal: width != nil, vertical: true)
     }
 }
 
 /// What a highlight card shows and what a tap on it does.
 struct HighlightContent: Identifiable {
-    enum Action {
+    enum Action: Equatable {
         /// Selects the day in Activity.
         case selectDay(String)
         case open(StatsTarget)
@@ -109,6 +115,24 @@ struct HighlightContent: Identifiable {
                 color: .people, label: StatsCopy.onThisDayLabel, value: title,
                 detail: StatsCopy.onThisDayLine(line, title: title),
                 action: .open(isRecording ? .recording(line.id) : .tune(line.id)))
+        case .onRepeat(let tuneID, let plays):
+            self.init(
+                id: "on_repeat:\(tuneID)", systemImage: "repeat.1", color: .timePlaying,
+                label: StatsCopy.onRepeatLabel, value: view.tuneTitles[tuneID],
+                detail: StatsCopy.playsInARow(plays), action: .open(.tune(tuneID)))
+        case .speedGain(let tuneID, let fromPercent, let toPercent):
+            self.init(
+                id: "speed_gain:\(tuneID)", systemImage: "gauge.with.dots.needle.67percent", color: .timePlaying,
+                label: StatsCopy.speedGainLabel, value: view.tuneTitles[tuneID],
+                detail: StatsCopy.speedChange(from: fromPercent, to: toPercent), action: .open(.tune(tuneID)))
+        case .mostLooped(let loop):
+            self.init(
+                id: "most_looped:\(loop.loopID)", systemImage: "repeat", color: .timePlaying,
+                label: StatsCopy.mostLoopedLabel,
+                value: StatsCopy.loopName(label: loop.label, startMs: loop.startMs, endMs: loop.endMs),
+                detail: StatsCopy.mostLoopedDetail(tuneTitle: loop.tuneID.flatMap { view.tuneTitles[$0] }, ms: loop.ms),
+                // A loop whose recording has no tune has nothing to open.
+                action: loop.tuneID.map { .open(.tune($0)) })
         }
     }
 
@@ -168,7 +192,6 @@ private struct HighlightCard: View {
                 StatsIconSquare(systemImage: content.systemImage, color: content.color)
                 Text(content.label)
                     .font(.platform(.footnote))
-                    .foregroundStyle(.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -186,13 +209,13 @@ private struct HighlightCard: View {
                 if let detail = content.detail {
                     Text(detail)
                         .font(PageStyle.secondary)
-                        .foregroundStyle(.textSecondary)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentMask()
                 }
             }
         }
+        // Secondary text falls under 4.5:1 on the tint, so every line is primary.
         .foregroundStyle(.textPrimary)
         .multilineTextAlignment(.leading)
         .padding(PageStyle.startCardPadding)
