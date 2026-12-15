@@ -39,6 +39,8 @@
         case listPicker = "list-picker"
         case tunePicker = "tune-picker"
         case link
+        /// The Link Recording picker over the tune with nothing added, from its start card.
+        case linkRecording = "link-recording"
         case findRecordings = "find-recordings"
         case lyrics
         case scans
@@ -129,7 +131,7 @@
             let tuneID =
                 switch self {
                 case .tuneArchived: Self.archivedTuneID
-                case .tuneBare: Self.bareTuneID
+                case .tuneBare, .linkRecording: Self.bareTuneID
                 default: Self.tuneID
                 }
             if !isEmpty { place.detailPath.tune = tuneID }
@@ -141,8 +143,8 @@
         /// Shown from a tune's screen, so iPhone and iPad must open that tune first.
         private var opensFromTune: Bool {
             switch self {
-            case .tune, .tuneArchived, .tuneBare, .tuneEdit, .deleteTune, .findRecordings, .link, .listPicker, .lyrics,
-                .scans, .musicServices:
+            case .tune, .tuneArchived, .tuneBare, .tuneEdit, .deleteTune, .findRecordings, .link, .linkRecording,
+                .listPicker, .lyrics, .scans, .musicServices:
                 true
             default: false
             }

@@ -3,7 +3,7 @@ import Testing
 
 /// Every sheet, dialog, and file or photo picker in the UI covers the shell while it is up, so the record
 /// slot and the menu commands are disabled. A sheet's root view marks itself with
-/// `.shellSheet()` or `.partHeightSheet()`; a dialog, alert, file picker, or share sheet has no
+/// `.shellSheet()` or `.partHeightSheet()`, or the presentation marks the content it builds; a dialog, alert, file picker, or share sheet has no
 /// root view of its own, so the view presenting it carries `.coversShell(_:)` on the line before.
 struct PresentationClaimTests {
     /// Presentations nested inside a sheet that already covers the shell, by file, modifier, and
@@ -39,7 +39,7 @@ struct PresentationClaimTests {
                 guard
                     let modifier = [
                         ".confirmationDialog(", ".alert(", ".fileImporter(", ".fileExporter(", ".shareSheet(",
-                        ".photosPicker(",
+                        ".photosPicker(", ".alertWithDefaultButton ",
                     ]
                     .first(where: trimmed.hasPrefix)
                 else { continue }
@@ -69,6 +69,8 @@ struct PresentationClaimTests {
                 // The first view the presentation builds within its next lines is its root, called
                 // or passed as `View.init`.
                 let body = source.lines[index..<min(index + 10, source.lines.count)].joined(separator: "\n")
+                // A presenter that builds its content from a closure marks that content itself.
+                if body.contains(".shellSheet()") || body.contains(".partHeightSheet()") { continue }
                 let root = body.matches(of: /\b([A-Z]\w*)(?:\(|\.init\b)/).map { String($0.1) }.first {
                     files[$0] != nil
                 }

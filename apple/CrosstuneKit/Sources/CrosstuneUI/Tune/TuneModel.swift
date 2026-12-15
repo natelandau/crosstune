@@ -68,6 +68,9 @@ public final class TuneModel {
     /// The offer to create an account the screen shows, set when a person with no account asks
     /// for something only an account can do. The screen clears it when the sheet closes.
     var accountOffer: AccountOffer?
+    /// A request for focus to come back to the page as the Link Recording picker closes. The
+    /// "+" menu ends it as it takes focus; otherwise it lapses.
+    var linkRecordingFocus: LinkRecordingFocusRequest?
     /// The last attribute write's and notes write's failures, each cleared only by the next write to
     /// its own place.
     private var fieldFailures: [Place: String] = [:]
@@ -259,6 +262,12 @@ public final class TuneModel {
     @discardableResult
     public func runMediaAction(_ action: @MainActor () async throws -> Void) async -> Bool {
         await run(.media) { _ in try await action() }
+    }
+
+    /// Shows a write another part of the app made for this tune, and that failed once its own
+    /// place to show it had gone, under the media.
+    func reportMediaFailure(_ message: String) {
+        failure = Failure(message: message, place: .media)
     }
 
     /// What a tap on the tune menu's Find recordings item does. Offline it does nothing, since the

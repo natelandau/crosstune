@@ -96,6 +96,7 @@ public struct AppShell: View {
             .modifier(NewTuneCommand(open: openNewTune))
             .modifier(ListSheets())
             .modifier(LinkSheets())
+            .modifier(LinkRecordingSheets())
             .modifier(
                 RecordSheets(
                     item: $recordSheetItem, host: recorders, store: store,
