@@ -160,10 +160,11 @@ build:
     pnpm vite build
     pnpm wrangler deploy --dry-run
 
-# A DSN and a key bundle Sentry and PostHog, as the hosted build does, so the size counts them
-# and a chunk too large to precache fails before deploy. Both are placeholders and report
-# nowhere. The empty token keeps a token set elsewhere from uploading source maps.
-placeholder_build_env := "SENTRY_AUTH_TOKEN= VITE_SENTRY_DSN=https://public@o0.ingest.sentry.io/0 VITE_SENTRY_ENVIRONMENT=production VITE_POSTHOG_KEY=phc_placeholder"
+# Every key the hosted build has, so this build holds the same code: without the Clerk key
+# the build drops the whole app, and without the RevenueCat key the purchase library. All are
+# placeholders and reach nothing. The empty token keeps a token set elsewhere from uploading
+# source maps.
+placeholder_build_env := "SENTRY_AUTH_TOKEN= VITE_SENTRY_DSN=https://public@o0.ingest.sentry.io/0 VITE_SENTRY_ENVIRONMENT=production VITE_POSTHOG_KEY=phc_placeholder VITE_CLERK_PUBLISHABLE_KEY=pk_test_placeholder VITE_REVENUECAT_WEB_KEY=rcb_placeholder"
 
 # Build as CI does and check the main file size
 [group('build')]
