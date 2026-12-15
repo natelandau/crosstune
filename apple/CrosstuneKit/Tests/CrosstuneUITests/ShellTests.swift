@@ -226,6 +226,22 @@ struct TabSlotTests {
     }
 }
 
+struct RootTitleTests {
+    // The distance is how far the list has scrolled past its top inset, which stays near zero
+    // while the system large title collapses and grows only after it is gone.
+    @Test(arguments: [
+        (-60.0, false),
+        (0.0, false),
+        (3.4, false),
+        (RootTitle.collapseDistance - 1, false),
+        (RootTitle.collapseDistance, true),
+        (RootTitle.collapseDistance + 200, true),
+    ])
+    func theSmallTitleShowsOnlyOnceTheLargeTitleIsUnderTheBar(distance: Double, collapsed: Bool) {
+        #expect(RootTitle.isCollapsed(scrolledPast: distance) == collapsed)
+    }
+}
+
 @Suite struct SidebarTests {
     private let root = TemporaryRoot()
 
