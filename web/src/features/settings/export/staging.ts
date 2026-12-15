@@ -33,6 +33,12 @@ const heldReleases = new Set<() => void>()
 const isNotFound = (error: unknown) =>
   error instanceof DOMException && error.name === 'NotFoundError'
 
+const isLocked = (error: unknown) =>
+  error instanceof DOMException && error.name === 'NoModificationAllowedError'
+
+/** Waits before each further try to remove a file whose failed write still holds its lock. */
+const LOCKED_RETRY_DELAYS_MS = [20, 40, 80, 160, 320]
+
 /** Remove a staged entry. A missing one is already gone; any other failure is reported, since a
  * leftover folder only costs disk until a later sweep or sign-out. */
 async function removeQuietly(dir: FileSystemDirectoryHandle, name: string): Promise<void> {
@@ -41,6 +47,27 @@ async function removeQuietly(dir: FileSystemDirectoryHandle, name: string): Prom
   } catch (error) {
     if (!isNotFound(error)) Sentry.captureException(error)
   }
+}
+
+/**
+ * Remove the file of a write that failed. Chromium releases a failed writable's lock on the file
+ * some time after the write rejects, and removal is refused until then.
+ */
+async function removeFailedFile(dir: FileSystemDirectoryHandle, name: string): Promise<void> {
+  for (const delay of LOCKED_RETRY_DELAYS_MS) {
+    try {
+      await dir.removeEntry(name)
+      return
+    } catch (error) {
+      if (isNotFound(error)) return
+      if (!isLocked(error)) {
+        Sentry.captureException(error)
+        return
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay))
+  }
+  await removeQuietly(dir, name)
 }
 
 /**
@@ -127,7 +154,7 @@ export async function openExportStaging({
       if (response.body) await response.body.pipeTo(writable, { signal })
       else await writable.close()
     } catch (error) {
-      await removeQuietly(folder, fileName)
+      await removeFailedFile(folder, fileName)
       if (isQuotaError(error)) throw new InsufficientStorageError(exportNeedsSpace(null))
       throw error
     }

@@ -103,6 +103,8 @@ test *args:
 # xcodebuild writes no JUnit report, so the result bundle is converted into one for gate-cache.
 [script]
 _test *args:
+    # A Mac that sleeps or locks mid-run stalls the main-actor and UI tests
+    caffeinate -dis -w "$$" &
     bundle="$(mktemp -d)/apple-test.xcresult"
     trap 'rm -rf "$(dirname "$bundle")"' EXIT
     status=0
@@ -137,6 +139,7 @@ _test-shared manifest='../fixtures/manifest.json':
     [ "${#suites[@]}" -gt 0 ] || { echo "no apple_suites in {{ manifest }}" >&2; exit 1; }
     only=()
     for suite in "${suites[@]}"; do only+=("-only-testing:$suite"); done
+    caffeinate -dis -w "$$" &
     bundle="$(mktemp -d)/shared.xcresult"
     trap 'rm -rf "$(dirname "$bundle")"' EXIT
     {{ package_test }} test -resultBundlePath "$bundle" "${only[@]}"
