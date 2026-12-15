@@ -8,14 +8,14 @@ import { pressPage } from '../../test/pressPage'
 import { dataProviders } from '../../test/providers'
 import { renderWithProviders } from '../../test/render'
 import { spokenKey } from '../../ui/keyName'
-import { DAY_LABEL, MONTH_LABEL, MONTH_LABELS, YEAR_LABEL } from '../../ui/partialDate'
 import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import type { EditorId } from './attributeRows'
 import { AttributeEditorBody } from './attributeEditors'
-import { LEARNED_ON_INCOMPLETE, valuesFromRows } from './tuneFormValues'
+import { valuesFromRows } from './tuneFormValues'
 import { useAttributeWrite, type AttributePatch } from './useAttributeWrite'
 import { useTune } from './useTune'
+import { typeDate } from '../../test/dateField'
 
 const LABEL = 'Edit attribute'
 
@@ -146,47 +146,14 @@ it('saves a guitar tuning pick and stays open for its capo', async () => {
     .toMatchObject({ tuning: 'DADGAD', capo: 2 })
 })
 
-it('keeps the editor open on Enter with a half-filled learned-on date, saying why', async () => {
-  const { onCommit } = await open('learned_on')
-  await page.getByRole('textbox', { name: YEAR_LABEL }).fill('2019')
-  await userEvent.keyboard('{Enter}')
-  await expect.element(page.getByRole('alert')).toHaveTextContent(LEARNED_ON_INCOMPLETE)
-  await expect.element(page.getByRole('dialog', { name: LABEL })).toBeVisible()
-  expect(onCommit).not.toHaveBeenCalled()
-})
-
-it('saves a whole learned-on date on Enter and closes', async () => {
+it('saves a typed learned-on date on a click outside', async () => {
   const { db, tuneId } = await open('learned_on')
-  await page.getByRole('textbox', { name: YEAR_LABEL }).fill('2019')
-  await page.getByRole('button', { name: new RegExp(`${MONTH_LABEL}$`) }).click()
-  await page.getByRole('option', { name: MONTH_LABELS[2] }).click()
-  await page.getByRole('button', { name: new RegExp(`${DAY_LABEL}$`) }).click()
-  await page.getByRole('option', { name: '14', exact: true }).click()
-  await page.getByRole('textbox', { name: YEAR_LABEL }).click()
-  await userEvent.keyboard('{Enter}')
+  await typeDate(page.getByRole('dialog', { name: LABEL }), { year: 2019, month: 3, day: 14 })
+  await dismiss()
   await closed()
   await expect
     .poll(async () => (await db.user_tunes.where('tune_id').equals(tuneId).first())?.learned_on)
     .toBe('2019-03-14')
-})
-
-it('does not save an incomplete learned-on date', async () => {
-  const { db, tuneId, onCommit } = await open('learned_on')
-  await page.getByRole('textbox', { name: YEAR_LABEL }).fill('2019')
-  // The surface's own padding, which leaves the date without dismissing the editor. Tab cannot:
-  // the editor holds focus, and the date is all it holds.
-  await page.getByRole('dialog', { name: LABEL }).click({ position: { x: 4, y: 4 } })
-  await expect.element(page.getByRole('alert')).toHaveTextContent(LEARNED_ON_INCOMPLETE)
-  expect(page.getByRole('button', { name: new RegExp(`${MONTH_LABEL}$`) }).elements()).toHaveLength(
-    1,
-  )
-  expect(page.getByRole('button', { name: new RegExp(`${DAY_LABEL}$`) }).elements()).toHaveLength(1)
-  await dismiss()
-  await closed()
-  // The close decides whether to save as it closes, so nothing can still be on its way.
-  expect(onCommit).not.toHaveBeenCalled()
-  const userTune = await db.user_tunes.where('tune_id').equals(tuneId).first()
-  expect(userTune?.learned_on).toBeNull()
 })
 
 const tuneRow = async (db: Awaited<ReturnType<typeof open>>['db'], tuneId: string) =>
@@ -197,7 +164,11 @@ it.each([
   ['part_structure', () => page.getByRole('combobox', { name: DETAIL_LABELS.part_structure })],
   ['alternate_titles', () => page.getByRole('textbox', { name: DETAIL_LABELS.alternate_titles })],
   ['tuning:violin', () => page.getByRole('combobox', { name: tuningLabel('violin') })],
-  ['learned_on', () => page.getByRole('textbox', { name: YEAR_LABEL })],
+  [
+    'learned_on',
+    () =>
+      page.getByRole('group', { name: DETAIL_LABELS.learned_on }).getByRole('spinbutton').first(),
+  ],
   ['key', () => page.getByRole('option', { name: spokenKey('A'), exact: true })],
   [
     'time_signature',

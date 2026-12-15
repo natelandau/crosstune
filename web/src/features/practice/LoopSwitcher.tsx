@@ -1,15 +1,15 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { LocalRecordingLoop } from '../../db/types'
 import { rowSpan, steppedLoop, type Span } from '../../domain/loopModel'
-import { NEXT_LOOP, NO_LOOP, PREVIOUS_LOOP } from './practiceCopy'
+import { NEXT_LOOP, NO_LOOP, NO_LOOPS_YET, PREVIOUS_LOOP } from './practiceCopy'
 import { selectAnnouncing } from './selectAnnouncing'
 import { IconButton } from '../../ui/IconButton'
 import type { LoopPlayback } from './useLoopPlayback'
 
 /**
  * The selected loop's name between Previous and Next, which step through the loops in timeline
- * order and No loop. With no loops it is hidden but keeps its room, so a first loop never moves
- * the controls around it. Times are on the source timeline; `loops` is sorted by start.
+ * order and No loop. With no loops it says so, with nothing to step to. Times are on the source
+ * timeline; `loops` is sorted by start.
  */
 export function LoopSwitcher({
   loops,
@@ -43,13 +43,16 @@ export function LoopSwitcher({
     else announce(NO_LOOP)
   }
 
+  if (empty) {
+    return (
+      <p data-loop-switcher className="t-secondary text-secondary m-0">
+        {NO_LOOPS_YET}
+      </p>
+    )
+  }
+
   return (
-    <div
-      data-loop-switcher
-      inert={empty}
-      aria-hidden={empty ? 'true' : undefined}
-      className={`flex min-w-0 items-center justify-center gap-1 ${empty ? 'invisible' : ''}`}
-    >
+    <div data-loop-switcher className="flex min-w-0 items-center gap-1">
       <IconButton
         icon={ChevronLeft}
         label={PREVIOUS_LOOP}

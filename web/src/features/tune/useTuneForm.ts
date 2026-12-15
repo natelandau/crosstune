@@ -10,7 +10,6 @@ import { useSettingsRow } from '../settings/useSettingsRow'
 import {
   emptyValues,
   inputsFromValues,
-  learnedOnError,
   modeRows,
   partModeChanged,
   TITLE_REQUIRED,
@@ -37,7 +36,6 @@ export type TuneFormTouched = Partial<Record<keyof TuneFormValues, boolean>>
 
 export interface TuneFormErrors {
   title?: string
-  learned_on?: string
 }
 
 /** The save's work once it starts, or why it did not. */
@@ -54,8 +52,6 @@ export interface TuneForm {
   touched: TuneFormTouched
   /** Counts a field as the player's own without a change, for a pick of the value shown. */
   touch: (field: keyof TuneFormValues) => void
-  /** Shows the refusal of a field the player has left, before any save asks for it. */
-  validate: (field: keyof TuneFormErrors) => void
   setTuning: (instrument: Instrument, patch: Partial<TuningValues>) => void
   setPartMode: (index: number, value: string) => void
   addPartMode: () => void
@@ -124,9 +120,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
 
   const set: TuneForm['set'] = (field, value) => {
     touch(field)
-    if (field === 'title' || field === 'learned_on') {
-      setErrors((current) => ({ ...current, [field]: undefined }))
-    }
+    if (field === 'title') setErrors((current) => ({ ...current, title: undefined }))
     if (field === 'tune_type') {
       setValues((current) => typeChanged(current, String(value)))
     } else if (field === 'time_signature') {
@@ -166,13 +160,9 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
 
   const fieldErrors: TuneFormErrors = {
     title: values.title.trim() === '' ? TITLE_REQUIRED : undefined,
-    learned_on: learnedOnError(values.learned_on) ?? undefined,
   }
-  const valid = !fieldErrors.title && !fieldErrors.learned_on
+  const valid = !fieldErrors.title
   const writable = seeded && entry !== undefined
-
-  const validate: TuneForm['validate'] = (field) =>
-    setErrors((current) => ({ ...current, [field]: fieldErrors[field] }))
 
   const save = (): SaveStart => {
     if (!writable || !entry || savingIn.current === opens) return 'ignored'
@@ -213,7 +203,6 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     set,
     touched,
     touch,
-    validate,
     setTuning,
     setPartMode,
     addPartMode,

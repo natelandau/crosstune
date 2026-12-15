@@ -34,6 +34,7 @@ import { TuneLists } from './TuneLists'
 import { TunePropertyButtons } from './TunePropertyButtons'
 import { useAttributeWrite } from './useAttributeWrite'
 import { useTune } from './useTune'
+import { typeDate } from '../../test/dateField'
 
 // A passthrough a test can refuse once; every other test runs the real command.
 vi.mock('../../commands/tunes', async (original) => {
@@ -669,6 +670,37 @@ it.each([
     await expect.poll(async () => read((await db.tunes.get(tuneId))!)).toEqual(want)
   },
 )
+
+const LONG_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
+const learnedOnRow = (text: string) => row(attributeRowName(DETAIL_LABELS.learned_on, text))
+const learnedOn = async (db: Awaited<ReturnType<typeof setup>>['db'], tuneId: string) =>
+  (await db.user_tunes.where('tune_id').equals(tuneId).first())?.learned_on
+
+it('picks Learned On from the calendar one click opens, saving and closing', async () => {
+  const { db, tuneId } = await setup(undefined, 'wide', { learned_on: '2026-09-10' })
+  await learnedOnRow('Sep 10, 2026').click()
+  const month = page.getByRole('grid', { name: /September 2026/ })
+  await expect.element(month).toBeVisible()
+  await month
+    .getByRole('button', { name: new RegExp(LONG_DATE.format(Date.UTC(2026, 8, 24))) })
+    .click()
+  await expect
+    .element(page.getByRole('dialog', { name: DETAIL_LABELS.learned_on }))
+    .not.toBeInTheDocument()
+  await expect.poll(() => learnedOn(db, tuneId)).toBe('2026-09-24')
+})
+
+it('saves no typed Learned On date on Escape', async () => {
+  const { db, tuneId } = await setup(undefined, 'wide', { learned_on: '2026-09-10' })
+  await learnedOnRow('Sep 10, 2026').click()
+  const editor = page.getByRole('dialog', { name: DETAIL_LABELS.learned_on })
+  await expect.element(editor.getByRole('spinbutton').first()).toHaveFocus()
+  await typeDate(editor, { year: 2019, month: 3, day: 14 })
+  await userEvent.keyboard('{Escape}')
+  await expect.element(editor).not.toBeInTheDocument()
+  await expect.element(learnedOnRow('Sep 10, 2026')).toHaveFocus()
+  expect(await learnedOn(db, tuneId)).toBe('2026-09-10')
+})
 
 it('returns focus to the row after Escape', async () => {
   await setup()

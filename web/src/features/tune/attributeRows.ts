@@ -16,6 +16,7 @@ import { DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { isMode } from './keyMode'
 import { STATUS_HEADER } from './tuneFormCopy'
 import { valuesFromRows, type TuneFormValues } from './tuneFormValues'
+import { storedDay } from '../../ui/form/calendarDay'
 import { KEY } from '../../ui/keyName'
 import type { TuneView } from './useTune'
 
@@ -139,10 +140,9 @@ const LEARNED_ON_FORMAT = new Intl.DateTimeFormat('en-US', {
 
 /** A stored YYYY-MM-DD read as a local calendar date, so no timezone moves it a day. */
 export function formatLearnedOn(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match) return value
-  const [, year, month, day] = match
-  return LEARNED_ON_FORMAT.format(new Date(Number(year), Number(month) - 1, Number(day)))
+  const day = storedDay(value)
+  if (!day) return value
+  return LEARNED_ON_FORMAT.format(new Date(day.year, day.month - 1, day.day))
 }
 
 /** A mode worth showing: a real one, and not `other`, which says nothing. */

@@ -26,6 +26,7 @@ function item(id: string, label: string, readiness: ExportReadiness): ExportItem
     file: readiness.kind === 'local' ? recordingFile(id, { blob: readiness.blob }) : undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
   return { view, readiness }

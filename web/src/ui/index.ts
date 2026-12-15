@@ -13,6 +13,7 @@ import { Tabs } from './Tabs'
 import { ToolPopover } from './ToolPopover'
 import { ButtonRow } from './form/ButtonRow'
 import { Checkbox } from './form/Checkbox'
+import { DateRow } from './form/DateRow'
 import { FieldRow } from './form/FieldRow'
 import { Group } from './form/Group'
 import { Picker } from './form/Picker'
@@ -40,6 +41,7 @@ export const CONTROLS = [
   FieldRow,
   TextField,
   Picker,
+  DateRow,
   SuggestField,
   SearchField,
   Menu,
@@ -63,6 +65,10 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   FilterRow: 'app list chrome',
   KeyGrid: 'app content: a grid of musical keys',
   KeyPill: 'app content: a musical key',
+  KeyTileFace: 'app content: a musical key',
+  KeyTileButton: 'app content: an item by its musical key and title',
+  RenamableTitle: 'page title that renames in place, part of a page header',
+  NotesField: "an item page's notes, a TextField that saves as it is typed",
   ListHeader: 'app list chrome',
   MapMessage: 'part of the location map',
   LocationMap: 'app content: a map',
@@ -107,7 +113,11 @@ export const NOT_LIBRARY_CONTROLS: Readonly<Record<string, string>> = {
   AttentionRing: 'drawn ring around another control, not a control',
   WorkingMark: 'spinner drawn inside Button',
   WorkingStatus: 'status text of a working Button',
-  PartialDateField: 'app form field built from library rows',
+  DateCalendar: 'the calendar DateRow opens, shown through DateRow',
+  MonthGrid: "the month view of a recording's date editor, beside DateCalendar",
+  YearGrid: "the year view of a recording's date editor, beside DateCalendar",
+  DateGridHeader: 'the heading and page arrows of DateCalendar, MonthGrid, and YearGrid',
+  DateGridFooter: 'the Now and Clear Date row of DateCalendar, MonthGrid, and YearGrid',
   StatusSegmentedControl: 'app form field built from SegmentedChoice',
   ToastProvider: 'provider; the toast shows in the Sheets and toasts section',
   ShownScope: 'provider that marks hidden content, draws nothing',

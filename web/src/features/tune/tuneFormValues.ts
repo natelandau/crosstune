@@ -11,7 +11,7 @@ import {
 import type { TuneInput, UserTuneInput } from '../../commands/tunes'
 import type { LocalTune, LocalUserTune } from '../../db/types'
 import { isTuneStatus } from '../../domain/status'
-import { isFullYear, YEAR_FORMAT, type DateParts } from '../../ui/partialDate'
+import { storedDay, storedText } from '../../ui/form/calendarDay'
 import { setTuning, tuningEntry, tuningsMap, type TuningsMap } from '../../domain/instruments'
 import { timeSignatureFor } from './tuneTypes'
 import { blankToNull } from '../../text/blank'
@@ -204,47 +204,8 @@ export function typeChanged(values: TuneFormValues, type: string): TuneFormValue
 
 export const TITLE_REQUIRED = 'A title is required'
 
-/** A learned-on date given only in part; the API stores a whole date and none is invented. */
-export const LEARNED_ON_INCOMPLETE = 'Enter the year, month, and day.'
-
-/**
- * The learned-on date as the form holds it: year, month, and day joined by hyphens, a full
- * date as stored or as much of one as the player has given so far. A month outlives a cleared
- * year, so retyping the year brings it back.
- */
-export function learnedOnParts(text: string): DateParts {
-  const [year = '', month = '', day = ''] = text.split('-')
-  const part = (value: string) => (value === '' ? '' : String(Number(value)))
-  return { year, month: part(month), day: part(day) }
-}
-
-export function learnedOnText({ year, month, day }: DateParts): string {
-  const parts = [year, month, day]
-  while (parts.length > 0 && parts.at(-1) === '') parts.pop()
-  return parts.join('-')
-}
-
-/** The first part that keeps the learned-on date from being saved, or null when it can be. */
-export function learnedOnRefusedPart(text: string): keyof DateParts | null {
-  const { year, month, day } = learnedOnParts(text)
-  if (text === '') return null
-  if (!isFullYear(year)) return 'year'
-  if (month === '') return 'month'
-  if (day === '') return 'day'
-  return null
-}
-
-/** Why the learned-on date cannot be saved, or null when it can: it is empty or whole. */
-export function learnedOnError(text: string): string | null {
-  const refused = learnedOnRefusedPart(text)
-  if (refused === null) return null
-  const { year } = learnedOnParts(text)
-  return refused === 'year' && year !== '' ? YEAR_FORMAT : LEARNED_ON_INCOMPLETE
-}
-
-/** The date to store, or null for none. Only a whole date is saved, so this never fills a part. */
+/** The date to store, or null for none or for text that is not a whole `YYYY-MM-DD` day. */
 export function learnedOnDate(text: string): string | null {
-  if (text === '' || learnedOnRefusedPart(text) !== null) return null
-  const { year, month, day } = learnedOnParts(text)
-  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+  const day = storedDay(text)
+  return day && storedText(day)
 }

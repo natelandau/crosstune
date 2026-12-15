@@ -1,17 +1,15 @@
-import { Plus, SquarePen } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 // eslint-disable-next-line no-restricted-imports -- Key tile drawn in the key colors
 import { Button as AriaButton } from 'react-aria-components'
 import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
-import { usePaneTitleLine } from '../../layout/ColumnTitle'
 import { useFrame } from '../../platform/frame'
 import { AttributeEditor } from '../../ui/attributes/AttributeEditor'
 import { ErrorLine } from '../../ui/ErrorLine'
-import { IconButton } from '../../ui/IconButton'
-import { keyColor, pitchClass } from '../../ui/keyColor'
+import { KeyTileFace, PAGE_KEY_TILE_SHAPE } from '../../ui/KeyTileFace'
 import { KEY, spokenKey } from '../../ui/keyName'
 import { PRESS } from '../../ui/press'
-import { useLatest } from '../../ui/useLatest'
+import { RenamableTitle } from '../../ui/RenamableTitle'
 import { ARCHIVED } from './archiveLabels'
 import { takeKeyFocus } from './freshTune'
 import { AttributeEditorBody } from './attributeEditors'
@@ -20,7 +18,7 @@ import { TUNE_TITLE_LABEL } from './tuneFormCopy'
 import { TunePropertyButtons } from './TunePropertyButtons'
 import { TUNE_COLUMN } from './tuneColumn'
 import { TUNE } from './tunePageCopy'
-import { EDIT_TITLE, KEY_TILE_EMPTY } from './tuneScreenCopy'
+import { KEY_TILE_EMPTY } from './tuneScreenCopy'
 import { useAttributeWrite, type AttributeWrite } from './useAttributeWrite'
 import type { TuneView } from './useTune'
 import type { TuneAttributes } from './useTuneScreen'
@@ -45,7 +43,6 @@ export function TuneHeader({
   title,
   active,
   actions,
-  renameButton = true,
   more,
   instruments,
   showsTip,
@@ -58,8 +55,6 @@ export function TuneHeader({
   title: string | undefined
   active: boolean
   actions: ReactNode
-  /** False leaves out the Rename button beside the title, where a tap on the title renames it. */
-  renameButton?: boolean
   /** The page's More, where it sits on the title's row rather than in the pane bar. */
   more?: ReactNode
   /** The instruments the musician plays, one tuning button each; undefined while they read. */
@@ -69,6 +64,7 @@ export function TuneHeader({
 }) {
   const write = useAttributeWrite(tuneId)
   const mode = attributes?.modes[0]
+  const morphs = useFrame() !== 'wide'
   return (
     <header className="pt-2 pb-5">
       <div className={`flex flex-col gap-4 ${TUNE_COLUMN}`}>
@@ -83,12 +79,16 @@ export function TuneHeader({
             />
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <Title
-              tuneId={tuneId}
+            <RenamableTitle
               title={attributes?.title ?? title}
+              placeholder={TUNE}
+              fieldLabel={TUNE_TITLE_LABEL}
+              maxLength={TUNE_LIMITS.title}
               editable={attributes !== null}
-              renameButton={renameButton}
               active={active}
+              // Only off wide does a row title morph into this one; on wide the title lifts with
+              // the page.
+              transitionName={morphs ? tuneTitleTransition(tuneId) : undefined}
               onRename={(next) => write.write({ title: next })}
               trailing={more}
             />
@@ -136,12 +136,6 @@ function KeyTile({
   useEffect(() => {
     if (takeKeyFocus(tuneId)) trigger.current?.focus()
   }, [tuneId])
-  const pitch = keyName ? pitchClass(keyName) : null
-  const colors: CSSProperties | undefined = keyName
-    ? pitch === null
-      ? { background: 'var(--field)', color: 'var(--text-primary)' }
-      : { background: keyColor(pitch, 'background'), color: keyColor(pitch, 'text') }
-    : undefined
   const name = keyName ? `${KEY}, ${spokenKey(keyName)}${mode ? ` ${mode}` : ''}` : KEY_TILE_EMPTY
   return (
     <>
@@ -150,17 +144,13 @@ function KeyTile({
         aria-label={name}
         aria-haspopup="dialog"
         onPress={() => setOpen(true)}
-        style={colors}
         data-key-tile
-        className={`flex size-16 shrink-0 flex-col items-center justify-center rounded-2xl ${PRESS} ${
+        className={`flex shrink-0 flex-col items-center justify-center ${PAGE_KEY_TILE_SHAPE} ${PRESS} ${
           keyName ? '' : 'text-secondary border-strong border-[1.5px] border-dashed'
         }`}
       >
         {keyName ? (
-          <>
-            <span className="text-[1.625rem] leading-none font-bold tracking-tight">{keyName}</span>
-            {mode && <span className="t-caption font-medium">{mode}</span>}
-          </>
+          <KeyTileFace keyName={keyName} mode={mode} size="page" />
         ) : (
           <span className="t-secondary flex items-center gap-0.5 font-medium">
             <Plus className="size-3.5 shrink-0" aria-hidden />
@@ -180,144 +170,5 @@ function KeyTile({
         {view && <AttributeEditorBody id="key" view={view} write={write} />}
       </AttributeEditor>
     </>
-  )
-}
-
-/**
- * The page title, selectable. A click that selects nothing turns it into a field, as does the
- * Rename button beside it, when there is one, which shows on hover and focus, and always on
- * touch, which has no hover. Enter or leaving saves, Escape restores, and an emptied title
- * restores the stored one rather than saving.
- */
-function Title({
-  tuneId,
-  title,
-  editable,
-  renameButton,
-  active,
-  onRename,
-  trailing,
-}: {
-  tuneId: string
-  title: string | undefined
-  editable: boolean
-  renameButton: boolean
-  active: boolean
-  onRename: (title: string) => void
-  /** Set at the row's end, centered on the title's first line. */
-  trailing?: ReactNode
-}) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  usePaneTitleLine(heading, active)
-  // Only off wide does a row title morph into this one; on wide the title lifts with the page.
-  const morphs = useFrame() !== 'wide'
-  const [draft, setDraft] = useState<string | null>(null)
-  const rename = useRef<HTMLButtonElement>(null)
-  // Set as Enter or Escape ends the edit, so focus returns to the Rename button, or with none
-  // to the title it renamed.
-  const refocus = useRef(false)
-  // Enter ends the edit and unmounts the field, which can also fire its blur.
-  const settled = useRef(false)
-
-  const editing = draft !== null
-  useEffect(() => {
-    if (editing || !refocus.current) return
-    refocus.current = false
-    const target = rename.current ?? heading.current
-    target?.focus()
-  }, [editing])
-
-  const finish = (save: boolean, returnFocus: boolean) => {
-    if (settled.current || draft === null) return
-    settled.current = true
-    const next = draft.trim()
-    if (save && next && next !== title) onRename(next)
-    setDraft(null)
-    refocus.current = returnFocus
-  }
-
-  // A page that goes with the field still open, as Back by keyboard does with no blur, saves
-  // the typed title as a blur would.
-  const unsaved = useLatest({ draft, title, onRename })
-  useEffect(
-    () => () => {
-      const { draft: typed, title: stored, onRename: save } = unsaved.current
-      if (settled.current || typed === null) return
-      const next = typed.trim()
-      if (next && next !== stored) save(next)
-    },
-    [unsaved],
-  )
-
-  const start = () => {
-    if (!title) return
-    settled.current = false
-    setDraft(title)
-  }
-
-  return (
-    <div className="group flex items-start gap-1">
-      {/* The heading keeps its place under the field, so the pane bar's watch on it holds. */}
-      <div className="t-page-title grid min-w-0 flex-1">
-        <h1
-          ref={heading}
-          // Takes focus back from the field where no Rename button shows, without a tab stop.
-          tabIndex={renameButton ? undefined : -1}
-          onClick={
-            editable
-              ? // A drag that selects the title's text is reading it, not renaming it.
-                () => {
-                  if (window.getSelection()?.isCollapsed ?? true) start()
-                }
-              : undefined
-          }
-          className={`[grid-area:1/1] ${title ? 't-page-title select-text' : 'sr-only'} ${editing ? 'invisible' : ''}`}
-          style={morphs ? { viewTransitionName: tuneTitleTransition(tuneId) } : undefined}
-        >
-          {title ?? TUNE}
-        </h1>
-        {editing && (
-          <input
-            aria-label={TUNE_TITLE_LABEL}
-            value={draft}
-            maxLength={TUNE_LIMITS.title}
-            enterKeyHint="done"
-            autoFocus
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                finish(true, true)
-              } else if (event.key === 'Escape') {
-                event.preventDefault()
-                event.stopPropagation()
-                finish(false, true)
-              }
-            }}
-            onBlur={() => finish(true, false)}
-            className="t-page-title bg-page-translucent -mx-1.5 min-w-0 rounded-(--radius) px-1.5 [grid-area:1/1]"
-            // Over the field size the touch layout sets, so the field matches the title it covers.
-            style={{ fontSize: 'inherit' }}
-          />
-        )}
-      </div>
-      {editable && renameButton && title && !editing && (
-        <span
-          data-rename
-          className="shrink-0 opacity-0 group-hover:opacity-100 in-[html[data-density=touch]]:opacity-100 has-focus-visible:opacity-100"
-        >
-          <IconButton
-            ref={rename}
-            icon={SquarePen}
-            label={`${EDIT_TITLE} ${title}`}
-            onPress={start}
-          />
-        </span>
-      )}
-      {trailing && (
-        <div className="t-page-title ms-auto flex h-[1lh] shrink-0 items-center">{trailing}</div>
-      )}
-    </div>
   )
 }

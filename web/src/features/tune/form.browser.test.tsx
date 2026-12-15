@@ -2,10 +2,8 @@ import { page, userEvent } from 'vitest/browser'
 import { expect, it } from 'vitest'
 import { createTune, deleteTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
-import { DAY_LABEL, MONTH_LABEL, MONTH_LABELS, YEAR_FORMAT, YEAR_LABEL } from '../../ui/partialDate'
 import { ADD_PART_MODE, DETAIL_LABELS, PART_MODE_LABELS } from './detailFields'
 import { EDIT_TUNE_TITLE, SAVE_TUNE, TITLE_FIELD } from './tuneFormCopy'
-import { LEARNED_ON_INCOMPLETE } from './tuneFormValues'
 import { ADD_LYRICS, LYRICS_SECTION } from './tuneScreenCopy'
 import { openTuneForm } from '../../test/tuneForm'
 import { openTestDb } from '../../test/db'
@@ -13,6 +11,7 @@ import { CANCEL } from '../../ui/confirmCopy'
 import { pressBackdrop } from '../../test/pressPage'
 import { renderApp } from '../../test/renderApp'
 import { seen } from '../../test/events'
+import { typeDate } from '../../test/dateField'
 
 const PHONE = { width: 390, height: 844 }
 
@@ -127,72 +126,20 @@ it('saves a mode picked for the tune and one for its B part', async () => {
   await expect.poll(async () => (await db.tunes.get(tuneId))?.modes).toEqual(['dorian', 'major'])
 })
 
-it('refuses a learned-on year that is not four digits once the date is left', async () => {
-  const db = openTestDb()
-  await editTune(db, { title: 'Angeline the Baker' })
-  const form = sheet(EDIT_TUNE_TITLE)
-  const year = form.getByRole('textbox', { name: YEAR_LABEL })
-  await year.fill('19')
-  await expect.element(primary(EDIT_TUNE_TITLE, SAVE_TUNE)).toBeDisabled()
-  // A phone's number pad has no Enter, so leaving the date is what shows the reason.
-  await titleField(EDIT_TUNE_TITLE).click()
-  await expect.element(form.getByRole('alert')).toHaveTextContent(YEAR_FORMAT)
-  await expect.element(year).toHaveAttribute('aria-invalid', 'true')
-  await year.fill('2019')
-  await expect.element(form.getByRole('alert')).not.toBeInTheDocument()
-  await expect.element(year).not.toHaveAttribute('aria-invalid', 'true')
-})
-
-it('saves learned on only as a whole date, asking for the part left out', async () => {
+it('picks learned on from a calendar the row opens, and saves it with the form', async () => {
   const db = openTestDb()
   const { tuneId } = await editTune(db, { title: 'Angeline the Baker' })
   const form = sheet(EDIT_TUNE_TITLE)
-  const month = form.getByRole('button', { name: new RegExp(`${MONTH_LABEL}$`) })
-  const day = form.getByRole('button', { name: new RegExp(`${DAY_LABEL}$`) })
-  await form.getByRole('textbox', { name: YEAR_LABEL }).fill('2019')
-  await titleField(EDIT_TUNE_TITLE).click()
-  await expect.element(form.getByRole('alert')).toHaveTextContent(LEARNED_ON_INCOMPLETE)
-  await expect.element(month).toHaveAccessibleDescription(LEARNED_ON_INCOMPLETE)
-  await expect.element(month).toHaveAttribute('data-invalid')
-  await expect.element(day).not.toHaveAttribute('data-invalid')
-
-  await month.click()
-  await page.getByRole('option', { name: MONTH_LABELS[2] }).click()
-  await expect.element(form.getByRole('alert')).not.toBeInTheDocument()
-  await titleField(EDIT_TUNE_TITLE).click()
+  await form.getByRole('button', { name: new RegExp(DETAIL_LABELS.learned_on) }).click()
+  const calendar = page.getByRole('dialog', { name: DETAIL_LABELS.learned_on })
+  await expect.element(calendar.getByRole('spinbutton').first()).toHaveFocus()
+  await typeDate(calendar, { year: 2019, month: 3, day: 14 })
   await userEvent.keyboard('{Enter}')
-  await expect.element(form.getByRole('alert')).toHaveTextContent(LEARNED_ON_INCOMPLETE)
-  await expect.element(day).toHaveFocus()
-  await expect.element(day).toHaveAccessibleDescription(LEARNED_ON_INCOMPLETE)
-  await expect.element(day).toHaveAttribute('data-invalid')
-  await expect.element(month).not.toHaveAttribute('data-invalid')
-
-  await day.click()
-  await page.getByRole('option', { name: '14', exact: true }).click()
+  await expect.element(calendar).not.toBeInTheDocument()
   await primary(EDIT_TUNE_TITLE, SAVE_TUNE).click()
   await expect.element(form).not.toBeInTheDocument()
   const userTune = () => db.user_tunes.where('tune_id').equals(tuneId).first()
   await expect.poll(async () => (await userTune())?.learned_on).toBe('2019-03-14')
-})
-
-it("waits on touch while the date's own picker is open", async () => {
-  const db = openTestDb()
-  await editTune(db, { title: 'Angeline the Baker' }, 'touch')
-  const form = sheet(EDIT_TUNE_TITLE)
-  await form.getByRole('textbox', { name: YEAR_LABEL }).fill('2019')
-  const month = form.getByRole('button', { name: new RegExp(MONTH_LABEL) })
-  // Opened from the keyboard, because the menu focuses whichever item opens under the pointer.
-  month.element().focus()
-  await userEvent.keyboard('{Enter}')
-  const months = page.getByRole('dialog', { name: MONTH_LABEL })
-  // Focus has left the date for the picker once a choice holds it, so a refusal of the
-  // date would already show.
-  await expect.element(months.getByRole('menuitemradio').first()).toHaveFocus()
-  expect(form.getByRole('alert').elements()).toHaveLength(0)
-  await months.getByRole('menuitemradio', { name: MONTH_LABELS[2] }).click()
-  await expect.element(month).toHaveFocus()
-  await expect.element(month).toHaveTextContent(MONTH_LABELS[2]!)
-  expect(form.getByRole('alert').elements()).toHaveLength(0)
 })
 
 it('closes an edit when its tune is deleted elsewhere', async () => {

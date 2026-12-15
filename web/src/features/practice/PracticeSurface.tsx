@@ -12,7 +12,7 @@ import type { PracticeTimeline } from './usePracticeTimeline'
 const RULER_PX = 20
 
 /** The waveform slot's one height, its ruler included. */
-export const WAVEFORM_SLOT_PX = 160
+const WAVEFORM_SLOT_PX = 160
 
 /** The whole recording with the view's window on it, or a plain bar until there is a length. */
 export function PracticeOverview({
@@ -77,7 +77,7 @@ export function PracticeWaveformSlot({
   children?: ReactNode
 }) {
   return (
-    <div className="relative shrink-0" style={{ height: WAVEFORM_SLOT_PX }}>
+    <div data-waveform-slot className="relative shrink-0" style={{ height: WAVEFORM_SLOT_PX }}>
       <div
         ref={slotRef}
         inert={blocked}

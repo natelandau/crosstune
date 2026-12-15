@@ -21,7 +21,7 @@ import { ROW_BOX } from '../../ui/RowList'
 import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
 import { ADD_DETAIL, ADD_VALUE, DETAILS_SECTION } from './attributeCopy'
 import { AttributeMenu } from './AttributeMenu'
-import { AttributeEditorBody } from './attributeEditors'
+import { AttributeEditorBody, editorPreload } from './attributeEditors'
 import {
   addableDetails,
   attributeLabel,
@@ -38,6 +38,7 @@ import type { TuneView } from './useTune'
 
 /** The phone frame's rows. Unclipped, unlike a row list's box, so a row's focus ring shows. */
 const BOX = `${ROW_BOX} flex flex-col`
+
 /** The outlined grid of label over value that wider frames show. */
 const GRID =
   'border-default grid grid-cols-[repeat(auto-fill,minmax(min(12rem,100%),1fr))] gap-1 rounded-(--radius) border p-1'
@@ -189,6 +190,7 @@ export function TuneDetails({
                     buttonRef={rowRef(row.id)}
                     isOpen={openId === row.id}
                     onOpen={() => setOpenId(row.id)}
+                    onPressStart={editorPreload(row.id)}
                     editor={{
                       onOpenChange: (open) => {
                         if (!open) setOpenId((now) => (now === row.id ? null : now))

@@ -41,6 +41,7 @@ describe('nameInput', () => {
     file: undefined,
     tuneId: null,
     tuneTitle,
+    tuneKey: null,
     holdsSplitAudio: false,
   })
 

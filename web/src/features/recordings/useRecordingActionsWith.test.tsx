@@ -34,6 +34,7 @@ function view(overrides: Partial<RecordingView> & { origin_url?: string | null }
     file: undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
     ...rest,
   } satisfies RecordingView
@@ -121,6 +122,7 @@ describe('useRecordingActionsWith', () => {
     const filed = view({
       tuneId: 't1',
       tuneTitle: 'Cluck Old Hen',
+      tuneKey: null,
       origin_url: 'https://www.slippery-hill.com/content/x',
     })
     expect(labels(result.current.pageMenuFor(filed))).toEqual([

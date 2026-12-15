@@ -8,8 +8,7 @@ import { useSyncEngine } from '../../sync/SyncProvider'
 import { useItemPresence } from '../../sync/useItemPresence'
 import { loadAudioFile } from '../player/playbackWindow'
 import { useRecordingHeldBack } from '../player/useRecordingHeldBack'
-import { formatDuration, recordingDateLabel } from '../../text/format'
-import { recordingTitle } from '../recordings/recordingRow'
+import { recordingPageHeading } from './recordingPageState'
 import { LocationState, type PlacePoint } from '../recordings/stagedPlace'
 import type { RecordingView } from '../recordings/useRecordings'
 import type { ShownPeaks } from '../../ui/player/peaks'
@@ -23,7 +22,7 @@ export type RecordingEditorKind = 'trim' | 'split'
 /** What the page shows: its own content, or the trim or split view in its place. */
 export type RecordingPageShows = 'main' | RecordingEditorKind
 
-/** Where the recording was made, as the map under its Location row shows it. */
+/** Where the recording was made, as the map in its location box shows it. */
 export interface RecordingLocation {
   point: PlacePoint
   /** A saved location's address, when it says more than the name. */
@@ -35,9 +34,10 @@ export interface RecordingPageView {
   view: RecordingView | null
   /** True once the row has read as gone, deleted here or on another device. */
   missing: boolean
-  /** The tune's own name, not the row's heading, so a tune is never dropped. Empty until read. */
+  /** The recording's name, else its date, since the tune shows above it. Empty until read. */
   title: string
-  /** When it was recorded and how long it plays. Empty until read. */
+  /** When it was recorded and how long it plays, or only the length when the title is the
+   * date. Empty until read. */
   subtitle: string
   /** The peaks for the trimmed range, or null when there are none that line up. */
   peaks: ShownPeaks | null
@@ -81,6 +81,7 @@ export function useRecordingPageView(id: string): RecordingPageView {
       file,
       tuneId: live?.id ?? null,
       tuneTitle: live?.title ?? null,
+      tuneKey: live?.key || null,
       holdsSplitAudio: recording ? holdsSplitAudio(recording, waiting) : false,
     }
   }, [db, id])
@@ -92,6 +93,7 @@ export function useRecordingPageView(id: string): RecordingPageView {
             file: loaded.file,
             tuneId: loaded.tuneId,
             tuneTitle: loaded.tuneTitle,
+            tuneKey: loaded.tuneKey,
             holdsSplitAudio: loaded.holdsSplitAudio,
             shownPlace: loaded.place?.name ?? loaded.recording.place_name ?? null,
           }
@@ -130,6 +132,11 @@ export function useRecordingPageView(id: string): RecordingPageView {
   const playbackStartMs = recording?.playback_start_ms
   const filePeaks = file?.peaks ?? null
   const filePeaksRev = file?.peaks_rev ?? null
+  const fileId = file?.id
+  const hasFilePeaks = filePeaks !== null
+  // Keyed on which peaks the file holds, not the array, which every read of the row makes anew:
+  // a notes save then keeps the same peaks and never redraws the waveform. A file's peaks change
+  // only with its revision, or from none to some.
   const peaks = useMemo(
     () =>
       trimStartMs === undefined
@@ -143,14 +150,14 @@ export function useRecordingPageView(id: string): RecordingPageView {
             },
             { peaks: filePeaks, peaks_rev: filePeaksRev },
           ),
-    [trimStartMs, trimEndMs, playbackStartMs, peaksRev, filePeaks, filePeaksRev],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+    [trimStartMs, trimEndMs, playbackStartMs, peaksRev, fileId, filePeaksRev, hasFilePeaks],
   )
   const rowLengthMs = recording ? (trimmedLengthMs(recording, file) ?? 0) : 0
 
-  const title = view ? recordingTitle({ ...view, tuneId: null }) : ''
-  const subtitle = recording
-    ? [recordingDateLabel(recording), formatDuration(rowLengthMs)].join(' · ')
-    : ''
+  const { title, subtitle } = view
+    ? recordingPageHeading(view, rowLengthMs)
+    : { title: '', subtitle: '' }
 
   return {
     view,

@@ -1,26 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
-import { TUNE_LIMITS } from '../../api/vocabulary'
-import { updateUserTune } from '../../commands/tunes'
-import { useDb } from '../../db/DbProvider'
-import { ErrorLine } from '../../ui/ErrorLine'
-import { TextField } from '../../ui/form/TextField'
-import { useAction } from '../../ui/useAction'
-import { useLatest } from '../../ui/useLatest'
-import { useAnalytics } from '../../usage/AnalyticsProvider'
-import { Button } from '../../ui/Button'
-import { DONE } from '../../ui/confirmCopy'
-import { NOTES_SAVE_HINT, NOTES_SECTION, WRITE_A_NOTE } from './tuneScreenCopy'
 import { blankToNull } from '../../text/blank'
-import { latestSaveQueue } from './latestSaveQueue'
+import { Button } from '../Button'
+import { DONE } from '../confirmCopy'
+import { ErrorLine } from '../ErrorLine'
+import { latestSaveQueue } from '../latestSaveQueue'
+import { useAction } from '../useAction'
+import { useLatest } from '../useLatest'
+import { TextField } from './TextField'
+
+export const WRITE_A_NOTE = 'Write a note…'
+/** Under the notes while they are edited, since nothing else says the words are kept. */
+export const NOTES_SAVE_HINT = 'Saves as you type'
 
 /**
- * A tune's notes, typed straight into the page. Changes save as they are typed; the edit is
- * reported once per visit to the field, as it is left. While focus is in the field, a line under
- * it says the words are kept, and its Done leaves the field.
+ * An item's notes, typed straight into its page. Changes save as they are typed, one save at a
+ * time, each through the `onSave` of the render that took the keystroke, so a save never lands
+ * on another item. `onEditEnd` runs once per visit to the field that changed the notes, as the
+ * field is left. While focus is in the field, a line under it says the words are kept, and its
+ * Done leaves the field.
  */
-export function NotesField({ tuneId, notes }: { tuneId: string; notes: string | null }) {
-  const db = useDb()
-  const analytics = useAnalytics()
+export function NotesField({
+  label,
+  notes,
+  onSave,
+  limit,
+  onEditEnd,
+}: {
+  /** The field's accessible name. */
+  label: string
+  /** The stored notes. */
+  notes: string | null
+  /** Stores the notes, null when blank. */
+  onSave: (notes: string | null) => Promise<void>
+  /** The most characters the notes hold. */
+  limit: number
+  onEditEnd?: () => void
+}) {
   const { error, run } = useAction()
   // What was typed, kept while the field has focus so a save echoing back never moves the
   // caret; unfocused, the field follows the stored notes once they change.
@@ -38,7 +53,7 @@ export function NotesField({ tuneId, notes }: { tuneId: string; notes: string | 
     const started = atFocus.current
     atFocus.current = null
     if (text === null || started === null || blankToNull(text) === blankToNull(started)) return
-    analytics.send('tune_edited', { fields_changed: ['notes'], tune_id: tuneId })
+    onEditEnd?.()
   }
 
   const reportRef = useLatest(() => report(typed))
@@ -47,12 +62,7 @@ export function NotesField({ tuneId, notes }: { tuneId: string; notes: string | 
 
   const change = (text: string) => {
     setTyped(text)
-    const next = enqueueSave(async () => {
-      const userTune = await db.user_tunes.where('tune_id').equals(tuneId).first()
-      if (userTune && !userTune.deleted_at) {
-        await updateUserTune(db, userTune.id, { notes: blankToNull(text) })
-      }
-    })
+    const next = enqueueSave(() => onSave(blankToNull(text)))
     if (next) run(() => next)
   }
 
@@ -68,12 +78,12 @@ export function NotesField({ tuneId, notes }: { tuneId: string; notes: string | 
     >
       <div className="bg-surface rounded-(--radius)">
         <TextField
-          label={NOTES_SECTION}
+          label={label}
           standalone
           multiline
           grow
           placeholder={WRITE_A_NOTE}
-          maxLength={TUNE_LIMITS.notes}
+          maxLength={limit}
           value={typed ?? notes ?? ''}
           onChange={change}
           onFocusChange={(next) => {

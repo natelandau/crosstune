@@ -41,3 +41,16 @@ export type KeyColorPart = 'background' | 'text' | 'selected-background' | 'sele
 export function keyColor(pitch: number, part: KeyColorPart): string {
   return `var(--key-${pitch}-${part})`
 }
+
+/** A key's resting background and text, so every unselected key shape paints alike. */
+export interface KeyColors {
+  background: string
+  text: string
+}
+
+/** The resting colors for `pitch`, or the neutral field for text that names no pitch. */
+export function restingKeyColors(pitch: number | null): KeyColors {
+  return pitch === null
+    ? { background: 'var(--field)', text: 'var(--text-primary)' }
+    : { background: keyColor(pitch, 'background'), text: keyColor(pitch, 'text') }
+}

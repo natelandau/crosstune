@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { RECORDING_LIMITS } from '../../api/vocabulary'
 import { Dialog } from 'react-aria-components'
 import { useLocation, useNavigate } from 'react-router'
 import { useOnline } from '../../sync/SyncProvider'
@@ -22,8 +23,10 @@ import { BackLink, PaneBar } from '../../layout/PaneBar'
 import { tuneHomePath } from '../../layout/tuneHome'
 import { useFrame } from '../../platform/frame'
 import { useWakeLock } from '../../platform/wakeLock'
-import { attributesLayout } from '../../ui/attributes/attributesLayout'
 import { IconButton } from '../../ui/IconButton'
+import { PageSection } from '../../ui/PageSection'
+import { KeyTileButton } from '../../ui/KeyTileButton'
+import { RenamableTitle } from '../../ui/RenamableTitle'
 import { useConfirm } from '../../ui/Confirm'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Menu } from '../../ui/Menu'
@@ -68,13 +71,19 @@ import { useRecordingExportSheet } from '../recordings/export/useRecordingExport
 import { useRecordingActionsWith } from '../recordings/useRecordingActionsWith'
 import type { RecordingView } from '../recordings/useRecordings'
 import { useUploadLimits } from '../recordings/useUploadLimits'
+import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
+import { recordingLabel } from '../recordings/recordingMatch'
 import { useUserTune } from '../tune/useUserTune'
 import { DETAILS, LISTEN } from './recordingPageCopy'
-import { RecordingAttributes } from './recordingEditors'
+import { RecordingDetails } from './recordingEditors'
 import { entryOf, reportedEntry } from './recordingPageState'
+import { useRecordingAttributeWrite } from './useRecordingAttributeWrite'
 import { useRecordingPageView, type RecordingPageView } from './useRecordingPageView'
 
 const RECORDINGS = destination('recordings')
+
+// The narrowest page that shows practice and Details in one column; narrower, they are tabs.
+const WIDE_MIN_WIDTH = 664
 
 // The spring a snapped loop handle settles with.
 const PRACTICE_STYLE = { '--spring': springEasing() } as CSSProperties
@@ -83,10 +92,9 @@ const PRACTICE_STYLE = { '--spring': springEasing() } as CSSProperties
 const NO_SAVED_FOCUS: SavedFocus = { peek: () => null, keep: () => {} }
 
 /**
- * One recording as a page, in the detail of the tab it opened from. At compact widths, and
- * wherever its column is too narrow for the player beside the attributes, it shows Details and
- * Listen as tabs; wider, the player fills the page beside the attributes column. The page
- * belongs to its recording, never to the player: opening it leaves playback alone, and Play
+ * One recording as a page, in the detail of the tab it opened from. On a narrow page it shows
+ * Listen and Details as tabs; wider, the player sits under the header, with Details right
+ * below it in a readable column. The page belongs to its recording, never to the player: opening it leaves playback alone, and Play
  * loads it. Playback its Play loads is the page's own, with no dock, and stops when the page
  * goes; while it shows the loaded recording, its controls are the only player. Back returns
  * to `parent`, named `parentLabel`, which the page also leaves for once its recording is gone.
@@ -124,10 +132,10 @@ export function RecordingPage({
   const width = useElementSize(root).width
   // Nothing shows until the width is known, so practice never mounts in a layout it then leaves.
   const measured = width > 0
-  const wide = attributesLayout(width) === 'column'
-  // Practice's keys reach the whole page, its tabs and header included, but its attribute rows.
-  const attributes = useRef<HTMLElement>(null)
-  const [keyScope] = useState<PracticeKeyScope>(() => ({ root, outside: [attributes] }))
+  const wide = width >= WIDE_MIN_WIDTH
+  // Practice's keys reach the whole page, its tabs and header included, but Details under it.
+  const details = useRef<HTMLDivElement>(null)
+  const [keyScope] = useState<PracticeKeyScope>(() => ({ root, outside: [details] }))
   // Every page opens on Listen, the common case. Nothing carries the tab from one page to the
   // next.
   const [tab, chooseTab] = useState<RecordingPageTab>('practice')
@@ -227,9 +235,10 @@ export function RecordingPage({
   }, [editing, editAllowed, leaveEditorRef])
 
   const paneHeight = usePaneHeight()
-  // Practice and the editors fill the pane. An editor keeps that height; practice grows past it
-  // on a window too short for it, so the whole page scrolls rather than only its controls.
-  const fills = (practiceShown || editing) && paneHeight > 0
+  // The editors and the narrow Listen tab fill the pane. An editor keeps that height; Listen
+  // grows past it on a window too short for it, so the whole page scrolls rather than only its
+  // controls. Wide, practice takes only its own height, so Details starts under its controls.
+  const fills = (editing || (practiceShown && !wide)) && paneHeight > 0
   const fillHeight = `calc(${paneHeight}px - var(--float-clearance))`
   const error = actions.error ?? recordingExport.error ?? state.error
   // Why practice cannot play the recording yet, a plan that does not play it first.
@@ -249,8 +258,12 @@ export function RecordingPage({
         ) : (
           <>
             <PageHeader
+              recordingId={recordingId}
+              view={view}
+              plays={plays}
               title={state.title}
               subtitle={state.subtitle}
+              onOpenTune={openTune}
               parent={parent}
               parentLabel={parentLabel}
               more={
@@ -282,15 +295,17 @@ export function RecordingPage({
                 view && (
                   <>
                     {wide ? (
-                      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(var(--container-attributes),100%_-_var(--container-page)_-_var(--attributes-gap),var(--container-attributes-max))] gap-x-(--attributes-gap)">
+                      <>
                         <PracticeSlot host={practiceHost} />
-                        <RecordingAttributes
-                          ref={attributes}
-                          view={view}
-                          location={state.location}
-                          layout="column"
-                        />
-                      </div>
+                        <div
+                          ref={details}
+                          className="max-w-page mx-auto w-full shrink-0 px-4 pt-4 pb-12"
+                        >
+                          <PageSection title={DETAILS}>
+                            <RecordingDetails view={view} location={state.location} />
+                          </PageSection>
+                        </div>
+                      </>
                     ) : (
                       <Tabs
                         label={state.title}
@@ -304,7 +319,7 @@ export function RecordingPage({
                         className={bodyClass}
                         panelClassName={(id) =>
                           id === 'details'
-                            ? 'flex flex-col gap-6 px-4 pb-12'
+                            ? 'flex flex-col gap-6 px-4 pt-4 pb-12'
                             : 'flex min-h-0 flex-1 flex-col'
                         }
                       >
@@ -312,11 +327,7 @@ export function RecordingPage({
                           id === 'details' ? (
                             <>
                               <ErrorLine error={bodyError} place="inline" />
-                              <RecordingAttributes
-                                view={view}
-                                location={state.location}
-                                layout="card"
-                              />
+                              <RecordingDetails view={view} location={state.location} />
                             </>
                           ) : (
                             <PracticeSlot host={practiceHost} />
@@ -361,42 +372,64 @@ function PracticeSlot({ host }: { host: HTMLElement }) {
 
 type RecordingPageTab = 'details' | 'practice'
 
-/** Back, the recording's title over when it was recorded and how long it plays, and More. */
+/**
+ * Back and More in the pane bar, then the recording's tune, which opens it, over the title, which
+ * renames the recording, over when it was recorded and how long it plays.
+ */
 function PageHeader({
+  recordingId,
+  view,
+  plays,
   title,
   subtitle,
+  onOpenTune,
   parent,
   parentLabel,
   more,
 }: {
+  recordingId: string
+  /** Null until the row is read and once it is gone. */
+  view: RecordingView | null
+  /** False while the plan holds the recording back, which blocks every edit. */
+  plays: boolean
   title: string
   subtitle: string
+  onOpenTune: (tuneId: string) => void
   parent: string
   parentLabel: string
   more: ReactNode
 }) {
   // Off the phone More sits on the title's row, as it does on a tune's page.
   const moreOnTitle = useFrame() !== 'phone'
+  const rename = useRecordingAttributeWrite(recordingId)
   return (
     <>
       <PaneBar
         leading={<BackLink to={parent} label={parentLabel} />}
         trailing={!moreOnTitle && more}
       />
-      <header className="flex items-center gap-2 px-4 pt-2 pb-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1
-            tabIndex={-1}
-            data-pane-focus
-            className="t-page-title overflow-x-hidden text-ellipsis"
-          >
-            {title}
-          </h1>
-          <p data-recording-subtitle className="t-secondary text-secondary">
-            {subtitle}
-          </p>
-        </div>
-        {moreOnTitle && more}
+      <header className="flex flex-col gap-1 px-4 pt-2 pb-4">
+        {view?.tuneId && view.tuneTitle && (
+          <KeyTileButton
+            title={view.tuneTitle}
+            keyName={view.tuneKey}
+            onPress={() => onOpenTune(view.tuneId!)}
+          />
+        )}
+        <RenamableTitle
+          title={title}
+          isNamed={view !== null && recordingLabel(view) !== ''}
+          fieldLabel={RECORDING_NAME_LABEL}
+          maxLength={RECORDING_LIMITS.label}
+          editable={view !== null && plays}
+          paneFocus
+          onRename={(label) => void rename.write({ label })}
+          trailing={moreOnTitle && more}
+        />
+        <p data-recording-subtitle className="t-secondary text-secondary">
+          {subtitle}
+        </p>
+        <ErrorLine error={rename.error} place="inline" />
       </header>
     </>
   )

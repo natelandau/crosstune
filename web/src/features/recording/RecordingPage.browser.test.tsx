@@ -5,7 +5,7 @@ import { page, userEvent } from 'vitest/browser'
 import { deleteRecording } from '../../commands/recordings'
 import type { CrosstuneDb } from '../../db/schema'
 import { destination } from '../../layout/destinations'
-import { recordingPath } from '../../layout/tuneHome'
+import { recordingPath, tuneHomePath } from '../../layout/tuneHome'
 import { openTestDb } from '../../test/db'
 import { fakePlaybackEngine } from '../../test/providers'
 import {
@@ -17,6 +17,7 @@ import {
   userTuneRow,
 } from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
+import { EDIT_TITLE } from '../../ui/RenamableTitle'
 import { PHONE, WIDE } from '../../test/practice'
 import { TAB_BAR } from '../../layout/tabs'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -26,7 +27,6 @@ import { CLOSE_PLAYER, OPEN_RECORDING, PAUSE, PLAY, REPEAT_LOOP } from '../playe
 import { OPEN_RECORDING_PAGE } from '../player/fullPlayerCopy'
 import { loopName } from '../../domain/loopModel'
 import { WAVEFORM_LABEL } from '../practice/practiceCopy'
-import { WAVEFORM_SLOT_PX } from '../practice/PracticeSurface'
 import { DOWNLOAD, GO_TO_TUNE } from '../recordings/recordingNames'
 import { SHARE } from '../recordings/export/exportCopy'
 import {
@@ -48,17 +48,18 @@ import { PLAY_FIRST_IN_LISTS } from '../tune/playSourceText'
 import { playName } from '../recordings/recordingNames'
 import { TUNE } from '../tune/tunePageCopy'
 import { liveLoops } from '../../test/recordings'
-import { practice, press, waveform } from '../../test/practice'
+import { practice, press } from '../../test/practice'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { NEW_TUNE_PATH } from '../../layout/tuneHome'
 import { TRIM } from '../practice/trimCopy'
 import { START_HANDLE } from '../practice/TrimStrip'
 import { CANCEL } from '../../ui/confirmCopy'
 import { PRACTICE as PRACTICE_BUTTON } from '../tune/tuneActionsCopy'
-import { DETAILS, LISTEN } from './recordingPageCopy'
+import { DETAILS, LINK_TO_TUNE, LINKED_TUNE_LABEL, LISTEN } from './recordingPageCopy'
 import { entryOf } from './recordingPageState'
 import { OFFLINE } from '../../sync/labels'
-import { countRecordings, PLAYERS_LABEL } from '../recordings/recordingsCopy'
+import { countRecordings, NOTES_LABEL, PLAYERS_LABEL } from '../recordings/recordingsCopy'
+import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
 
 const TUNE_PATH = '/catalog/t1'
 const RECORDINGS = destination('recordings')
@@ -144,6 +145,9 @@ const showDetails = async () => {
   await expect.element(tab(DETAILS)).toHaveAttribute('aria-selected', 'true')
 }
 const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true })
+/** Details under practice on a wide page. */
+const wideDetails = () => page.getByRole('region', { name: DETAILS, exact: true })
+const linkedTuneName = new RegExp(`^${LINKED_TUNE_LABEL}, `)
 const dock = () => page.getByRole('region', { name: PLAYER_REGION })
 /**
  * Counts the copies a closing dock leaves sliding out over the page, each a fixed, inert
@@ -209,19 +213,30 @@ it('compact: lists Listen first and opens on it, never on the tab used last', as
   await expect.element(tab(LISTEN)).toHaveAttribute('aria-selected', 'true')
 })
 
-it('wide: shows practice with the attributes column and no tabs', async () => {
+it('wide page shows practice then Details without tabs', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
-  await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
+  const details = wideDetails()
+  await expect
+    .element(details.getByRole('heading', { level: 2, name: DETAILS, exact: true }))
+    .toBeVisible()
   await expect.poll(() => document.querySelector(PAGE_TABLIST)).toBeNull()
-  await expect.poll(() => document.querySelector('[data-player-layout]')).not.toBeNull()
+  await expect.poll(practice).not.toBeNull()
+  expect(
+    practice()!.compareDocumentPosition(details.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await expect.element(details.getByRole('button', { name: linkedTuneName })).toBeVisible()
+  // Its sections head under Details, one level down.
+  await expect
+    .element(details.getByRole('heading', { level: 3, name: NOTES_LABEL, exact: true }))
+    .toBeVisible()
 })
 
 it('folds to tabs when its column is narrow', async () => {
-  // The widest content column leaves the detail column too narrow for practice beside it.
+  // The widest content column leaves the detail column too narrow for the wide layout.
   localStorage.setItem('crosstune.columnWidth', '480')
   await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1100, height: 800 })
   await expect.element(tab(DETAILS)).toBeVisible()
-  await expect.element(page.getByRole('complementary', { name: DETAILS })).not.toBeInTheDocument()
+  await expect.element(wideDetails()).not.toBeInTheDocument()
 })
 
 it('opening a page leaves playback alone', async () => {
@@ -324,7 +339,7 @@ it('keeps its playback with no dock across a tab switch, Trim, and the fold', as
   await expect.element(heading(FAST)).toBeVisible()
 
   await page.viewport(1600, 800)
-  await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
+  await expect.element(wideDetails()).toBeVisible()
   await page.viewport(1100, 800)
   await expect.element(tab(DETAILS)).toBeVisible()
   await expect.element(dock()).not.toBeInTheDocument()
@@ -437,7 +452,7 @@ it("trims another recording's page without touching what plays", async () => {
 
 it('folds by its own width in the split frame', async () => {
   await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1050, height: 800 })
-  await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
+  await expect.element(wideDetails()).toBeVisible()
   await expect.poll(() => document.querySelector(PAGE_TABLIST)).toBeNull()
 })
 
@@ -469,8 +484,7 @@ it('leaves Delete and digits pressed on an attribute row to the row', async () =
   await expect
     .element(page.getByRole('button', { name: REPEAT_LOOP(loopName(null, 0, 0)), exact: true }))
     .toBeVisible()
-  const row = page
-    .getByRole('complementary', { name: DETAILS })
+  const row = wideDetails()
     .getByRole('button', { name: new RegExp(`^${PLAYERS_LABEL}, `) })
     .element() as HTMLElement
   const pressOn = (target: Element, key: string) => {
@@ -591,7 +605,7 @@ it('keeps the zoom, the selected loop, and the playhead across the fold', async 
   const at = playhead.element().getAttribute('aria-valuenow')
 
   await page.viewport(1600, 800)
-  await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
+  await expect.element(wideDetails()).toBeVisible()
   await expect.element(repeatNewLoop()).toBeVisible()
   await expect.element(playhead).toHaveAttribute('aria-valuenow', at)
 
@@ -917,7 +931,7 @@ it('opens wide straight into its layout, never drawing the tabs first', async ()
   observer.observe(document.body, { childList: true, subtree: true })
   onTestFinished(() => observer.disconnect())
   await mount(recordingPath(TUNE_PATH, 'rA'), WIDE)
-  await expect.element(page.getByRole('complementary', { name: DETAILS })).toBeVisible()
+  await expect.element(wideDetails()).toBeVisible()
   await playerShown()
   const shown = document.querySelector('[data-player-layout]')
   await expect.element(page.getByRole('heading', { level: 1, name: FAST })).toBeVisible()
@@ -925,51 +939,174 @@ it('opens wide straight into its layout, never drawing the tabs first', async ()
   expect(document.querySelector('[data-player-layout]')).toBe(shown)
 })
 
-/** How far practice stops above the bottom of the pane area it shows in. */
-function gapUnderPractice(): number | undefined {
-  const surface = practice()
-  const scroller = surface?.closest<HTMLElement>('[data-pane-scroller]')
-  if (!surface || !scroller) return undefined
-  const clearance = parseFloat(getComputedStyle(scroller).getPropertyValue('--float-clearance'))
-  const areaBottom = scroller.getBoundingClientRect().bottom - (clearance || 0)
-  return Math.round(areaBottom - surface.getBoundingClientRect().bottom)
-}
+it.each([
+  {
+    case: 'a long back label',
+    tune: 'The Old Joe Clark Breakdown in the Key of A, Second Setting',
+    recording: FAST,
+  },
+  // Imported recordings take their name from the file name, which can have no spaces.
+  { case: 'a one-word title', tune: 'Old Joe Clark', recording: 'Jam_at_Toms_2026-09-24_take' },
+])(
+  'fits $case without scrolling sideways on a phone zoomed to 200%',
+  async ({ tune, recording }) => {
+    // A 390 px wide phone at 200% browser zoom lays out at half the width.
+    const zoomed = { width: 195, height: 422 }
+    await mount(recordingPath(TUNE_PATH, 'rA'), zoomed, {
+      density: 'touch',
+      before: async (db) => {
+        await db.tunes.put(tuneRow('t1', tune))
+        await db.recordings.update('rA', { label: recording })
+      },
+    })
+    await expect.element(heading(recording)).toBeVisible()
+    const scroller = heading(recording).element().closest<HTMLElement>('[data-pane-scroller]')!
+    await expect.poll(() => scroller.scrollWidth <= scroller.clientWidth).toBe(true)
+    await expect.element(more()).toBeVisible()
+    expect(more().element().getBoundingClientRect().right).toBeLessThanOrEqual(zoomed.width)
+  },
+)
 
-const waveformHeight = () => waveform()?.getBoundingClientRect().height
+/** The header's button that opens the recording's tune, named for the tune. */
+const tuneLink = (title: string) =>
+  page.getByRole('main').getByRole('button', { name: title, exact: true })
 
-it('wide: fills the page down to its bottom with the waveform at one height', async () => {
-  await mount(recordingPath(TUNE_PATH, 'rA'), { width: 1440, height: 900 })
-  await loopsTool().click()
-  await waveformScaled()
-  await expect.poll(gapUnderPractice).toBe(0)
-  await expect.poll(waveformHeight).toBe(WAVEFORM_SLOT_PX)
-
-  await page.viewport(1440, 1400)
-  await expect.poll(gapUnderPractice).toBe(0)
-  await expect.poll(waveformHeight).toBe(WAVEFORM_SLOT_PX)
+it('the tune link opens the tune', async () => {
+  const { router } = await mount(recordingPath(RECORDINGS.root, 'rA'), PHONE, { density: 'touch' })
+  await expect.element(heading(FAST)).toBeVisible()
+  const link = tuneLink('Old Joe Clark')
+  await expect.element(link).toBeVisible()
+  // Above the title, so the tune reads first.
+  expect(
+    link.element().compareDocumentPosition(heading(FAST).element()) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  // The link's touch area stops short of the title, so a tap on the title renames it.
+  const top = heading(FAST).element().getBoundingClientRect()
+  expect(
+    heading(FAST)
+      .element()
+      .contains(document.elementFromPoint(top.left + 4, top.top + 1)),
+  ).toBe(true)
+  await link.click()
+  await expect.poll(() => router.state.location.pathname).toBe(tuneHomePath('t1'))
 })
 
-it('compact: fills the Listen tab down to the page bottom', async () => {
-  await mount(recordingPath(TUNE_PATH, 'rA'), { width: 390, height: 1200 })
-  await tab(LISTEN).click()
-  await loopsTool().click()
-  await waveformScaled()
-  await expect.poll(gapUnderPractice).toBe(0)
-  await expect.poll(waveformHeight).toBe(WAVEFORM_SLOT_PX)
-})
-
-it('shortens a long back label instead of scrolling sideways on a phone zoomed to 200%', async () => {
-  // A 390 px wide phone at 200% browser zoom lays out at half the width.
-  const zoomed = { width: 195, height: 422 }
-  const longName = 'The Old Joe Clark Breakdown in the Key of A, Second Setting'
-  await mount(recordingPath(TUNE_PATH, 'rA'), zoomed, {
-    density: 'touch',
-    before: (db) => db.tunes.put(tuneRow('t1', longName)),
+it('a held-back recording keeps its tune link and cannot be renamed from the header', async () => {
+  // At pointer density, where an editable title has a Rename button.
+  const { router } = await mount(recordingPath(RECORDINGS.root, 'rA'), PHONE, {
+    density: 'pointer',
+    lapsed: true,
   })
-  const back = page.getByRole('link', { name: longName, exact: true })
-  await expect.element(back).toBeVisible()
-  const scroller = back.element().closest<HTMLElement>('[data-pane-scroller]')!
-  await expect.poll(() => scroller.scrollWidth <= scroller.clientWidth).toBe(true)
-  await expect.element(more()).toBeVisible()
-  expect(more().element().getBoundingClientRect().right).toBeLessThanOrEqual(zoomed.width)
+  await expect.element(overlayHeading()).toBeVisible()
+  await heading(FAST).click()
+  expect(page.getByRole('textbox', { name: RECORDING_NAME_LABEL }).query()).toBeNull()
+  expect(page.getByRole('button', { name: `${EDIT_TITLE} ${FAST}` }).query()).toBeNull()
+  await tuneLink('Old Joe Clark').click()
+  await expect.poll(() => router.state.location.pathname).toBe(tuneHomePath('t1'))
+})
+
+it('a recording whose tune is deleted shows no tune link', async () => {
+  await mount(recordingPath(RECORDINGS.root, 'rA'), PHONE, {
+    before: (db) => db.tunes.update('t1', { deleted_at: '2026-02-01T00:00:00.000Z' }),
+  })
+  await expect.element(heading(FAST)).toBeVisible()
+  await expect.element(tuneLink('Old Joe Clark')).not.toBeInTheDocument()
+})
+
+it.each([
+  { case: 'a new name', typed: 'Reel time', redated: false, saved: 'Reel time' },
+  { case: 'unchanged', typed: null, redated: false, saved: null },
+  { case: 'emptied', typed: '', redated: false, saved: null },
+  // The shown date changes under the open field, as a sync can; the stand-in is still no name.
+  { case: 'unchanged while its date changes', typed: null, redated: true, saved: null },
+])('renaming an unnamed recording from the header: $case', async ({ typed, redated, saved }) => {
+  const { db, analytics } = await mount(recordingPath(RECORDINGS.root, 'rA'), PHONE, {
+    density: 'touch',
+    before: (db) => db.recordings.update('rA', { label: null }),
+  })
+  const title = page.getByRole('main').getByRole('heading', { level: 1 })
+  await expect.poll(() => title.query()?.textContent).toBeTruthy()
+  const titleElement = title.element()
+  const shown = titleElement.textContent!
+  await title.click()
+  const field = page.getByRole('textbox', { name: RECORDING_NAME_LABEL })
+  // The field starts from the title the page shows.
+  await expect.element(field).toHaveValue(shown)
+  if (redated) {
+    await db.recordings.update('rA', { recorded_at: '2026-03-04T15:00:00.000Z' })
+    await expect.poll(() => titleElement.textContent).not.toBe(shown)
+  }
+  if (typed !== null) await field.fill(typed)
+  await userEvent.keyboard('{Enter}')
+  await expect.element(field).not.toBeInTheDocument()
+  const renamed = () => analytics.sends().filter((send) => send.name === 'recording_renamed')
+  if (saved === null) {
+    expect((await db.recordings.get('rA'))?.label).toBeNull()
+    expect(renamed()).toEqual([])
+  } else {
+    await expect.poll(async () => (await db.recordings.get('rA'))?.label).toBe(saved)
+    await expect
+      .poll(renamed)
+      .toEqual([{ name: 'recording_renamed', props: { origin: 'recorded', recording_id: 'rA' } }])
+  }
+})
+
+const linkedTuneRow = () => page.getByRole('button', { name: linkedTuneName })
+
+it.each([
+  { case: 'unfiled', before: (db: CrosstuneDb) => db.recordings.update('rA', { tune_id: null }) },
+  {
+    // The recording keeps the deleted tune's id, which the page reads as no tune.
+    case: 'filed under a deleted tune',
+    before: (db: CrosstuneDb) => db.tunes.update('t1', { deleted_at: '2026-02-01T00:00:00.000Z' }),
+  },
+])('link to tune opens the tune picker: $case', async ({ before }) => {
+  await mount(recordingPath(RECORDINGS.root, 'rA'), PHONE, { before })
+  await showDetails()
+  const details = page.getByRole('tabpanel', { name: DETAILS })
+  await expect.element(details.getByText(PLAYERS_LABEL, { exact: true })).toBeVisible()
+  expect(linkedTuneRow().query()).toBeNull()
+  await details.getByRole('button', { name: LINK_TO_TUNE, exact: true }).click()
+  await expect.element(page.getByRole('dialog', { name: LINKED_TUNE_LABEL })).toBeVisible()
+})
+
+it('a filed recording offers its Linked Tune row, not Link to Tune…', async () => {
+  await mount(recordingPath(RECORDINGS.root, 'rA'), PHONE)
+  await showDetails()
+  await expect.element(linkedTuneRow()).toBeVisible()
+  expect(page.getByRole('button', { name: LINK_TO_TUNE, exact: true }).query()).toBeNull()
+})
+
+it('notes save to their own recording', async () => {
+  const { db } = await mount(recordingPath(RECORDINGS.root, 'rA'), WIDE)
+  // Every notes value written to B, so a stray save B's own saves later overwrite still shows.
+  const writtenToB: (string | null)[] = []
+  const record = (changes: { notes?: string | null }, key: unknown) => {
+    if (key === 'rB' && 'notes' in changes) writtenToB.push(changes.notes ?? null)
+  }
+  db.recordings.hook('updating', record)
+  onTestFinished(() => db.recordings.hook('updating').unsubscribe(record))
+  await expect.element(heading(FAST)).toBeVisible()
+  const notes = page.getByRole('main').getByRole('textbox', { name: NOTES_LABEL })
+  await notes.click()
+  await userEvent.keyboard('Tune the A down')
+  // Opened straight from the list, while the field still has focus and its saves are landing.
+  await page
+    .getByRole('row', { name: new RegExp(SLOW) })
+    .first()
+    .getByText(SLOW, { exact: true })
+    .click()
+  await expect.element(heading(SLOW)).toBeVisible()
+  await expect.poll(async () => (await db.recordings.get('rA'))?.notes).toBe('Tune the A down')
+  await expect.element(notes).toHaveValue('')
+  // B's own save lands after any save queued before it, so every write to B is then recorded.
+  await notes.click()
+  await userEvent.keyboard('Slow it down')
+  await expect.poll(async () => (await db.recordings.get('rB'))?.notes).toBe('Slow it down')
+  expect(
+    writtenToB.every((written) => written !== null && 'Slow it down'.startsWith(written)),
+  ).toBe(true)
+  expect(writtenToB).not.toHaveLength(0)
+  expect((await db.recordings.get('rA'))?.notes).toBe('Tune the A down')
 })

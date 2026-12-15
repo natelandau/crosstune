@@ -42,7 +42,7 @@ import {
   FILED_HEADER,
   UNFILED_HEADER,
 } from '../src/features/recordings/recordingsCopy'
-import { LINKED_TUNE_LABEL } from '../src/features/recording/recordingPageCopy'
+import { LINK_TO_TUNE, LINKED_TUNE_LABEL } from '../src/features/recording/recordingPageCopy'
 import { RECORDINGS_SECTION } from '../src/features/tune/tuneScreenCopy'
 import { MORE_ACTIONS } from '../src/ui/menuCopy'
 import { SEARCH_TUNES } from '../src/features/catalog/catalogCopy'
@@ -52,13 +52,13 @@ import { SEARCH_TUNES } from '../src/features/catalog/catalogCopy'
 test.use({ reducedMotion: 'reduce' })
 
 /**
- * File an unfiled row under `title` from the Linked Tune row of its page, and return its row
+ * File an unfiled row under `title` from the Link to Tune… button of its page, and return its row
  * in Filed, back on Recordings.
  */
 async function linkToTune(page: Page, row: Locator, title: string): Promise<Locator> {
   await openRecordingPage(row)
   await showDetails(page)
-  await recordingAttribute(page, LINKED_TUNE_LABEL).click()
+  await recordingPage(page).getByRole('button', { name: LINK_TO_TUNE, exact: true }).click()
   const picker = page.getByRole('dialog', { name: LINKED_TUNE_LABEL, exact: true })
   await picker.getByRole('searchbox', { name: SEARCH_TUNES }).fill(title)
   await picker.getByRole('row', { name: linkToTuneName(title), exact: true }).click()

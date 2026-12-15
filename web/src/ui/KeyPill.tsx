@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { keyColor, pitchClass } from './keyColor'
+import { keyColor, pitchClass, restingKeyColors } from './keyColor'
 
 const BASE =
   'inline-flex shrink-0 items-center rounded-full bg-(--pill-bg) text-(--pill-text) tabular-nums'
@@ -9,10 +9,7 @@ const FULL = 'min-h-(--size-compact) px-3 t-secondary'
 const COMPACT = 'h-[22px] px-2 t-caption in-[html[data-density=pointer]]:h-[18px]'
 
 function pillColors(pitch: number | null, chosen: boolean, flood: boolean): CSSProperties {
-  const rest =
-    pitch === null
-      ? { background: 'var(--field)', text: 'var(--text-primary)' }
-      : { background: keyColor(pitch, 'background'), text: keyColor(pitch, 'text') }
+  const rest = restingKeyColors(pitch)
   const on =
     pitch === null
       ? { background: 'var(--accent-fill)', text: 'var(--on-accent-fill)' }

@@ -3,13 +3,11 @@ import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { contrastRatio } from '../../test/contrast'
 import { ANY } from '../filterCopy'
-import { DAY_LABEL, MONTH_LABEL, NO_DATE } from '../partialDate'
 import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { renderWithProviders } from '../../test/render'
 import { Sheet } from '../Sheet'
 import { FieldRow } from './FieldRow'
 import { Group } from './Group'
-import { PartialDateField } from './PartialDateField'
 import { Picker } from './Picker'
 import { SuggestField } from './SuggestField'
 import { Switch } from './Switch'
@@ -305,23 +303,6 @@ it('works from the keyboard on touch', async () => {
   await expect.element(sheet).not.toBeInTheDocument()
   await expect.element(trigger).toHaveFocus()
   expect(onChange).toHaveBeenLastCalledWith('jig')
-})
-
-it('marks only the refused date part invalid on touch', async () => {
-  renderWithProviders(
-    <Group>
-      <PartialDateField
-        value={{ ...NO_DATE, year: '2019' }}
-        onChange={() => {}}
-        refusedPart="month"
-      />
-    </Group>,
-    { density: 'touch' },
-  )
-  const month = page.getByRole('button', { name: new RegExp(`^${MONTH_LABEL}`) })
-  const day = page.getByRole('button', { name: new RegExp(`^${DAY_LABEL}`) })
-  await expect.element(month).toHaveAttribute('data-invalid', 'true')
-  await expect.element(day).not.toHaveAttribute('data-invalid', 'true')
 })
 
 function SuggestHost({

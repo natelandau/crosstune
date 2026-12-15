@@ -50,9 +50,10 @@ export function usePracticeCore({
   const timeline = usePracticeTimeline({ view, engine, size })
 
   const content = useRef<HTMLDivElement>(null)
+  // Not the one in a view on its way out, which is inert while it fades.
   const focusWaveform = () =>
     content.current
-      ?.querySelector<HTMLElement>(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
+      ?.querySelector<HTMLElement>(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]:not([inert] *)`)
       ?.focus()
   const loops = usePracticeLoops({
     view,

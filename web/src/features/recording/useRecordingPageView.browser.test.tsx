@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { deleteSavedPlace, renameSavedPlace } from '../../commands/places'
+import { updateRecording } from '../../commands/recordings'
 import { splitRecording } from '../../commands/split'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
@@ -15,6 +16,7 @@ import { PlaybackEngineContext } from '../player/PlaybackEngineProvider'
 import { PlayerProvider } from '../player/PlayerProvider'
 import { formatDuration, recordingDateLabel } from '../../text/format'
 import { TRIM_CHANGED_ELSEWHERE } from '../practice/trimViewCopy'
+import { encodePeaks } from '../../ui/player/peaks'
 import { useRecordingPageView } from './useRecordingPageView'
 
 let db: CrosstuneDb
@@ -37,16 +39,18 @@ function setup(id: string, syncEngine?: SyncEngine) {
 }
 
 describe('useRecordingPageView', () => {
-  it("titles the page with the tune's name and the recording's date and length", async () => {
-    const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })
+  it('reads the tune with its key, and leaves the tune out of the title', async () => {
+    const { tuneId } = await createTune(
+      db,
+      { title: 'Cluck Old Hen', key: 'D' },
+      { status: 'learning' },
+    )
     const id = await captureRecording(db, { tuneId, durationMs: 3000, label: null })
     const { result } = setup(id)
     await expect.poll(() => result.current.view?.recording.id).toBe(id)
-    const recording = result.current.view!.recording
-    expect(result.current.title).toBe('Cluck Old Hen')
-    expect(result.current.subtitle).toBe(
-      `${recordingDateLabel(recording)} · ${formatDuration(3000)}`,
-    )
+    expect(result.current.view).toMatchObject({ tuneTitle: 'Cluck Old Hen', tuneKey: 'D' })
+    expect(result.current.title).not.toContain('Cluck Old Hen')
+    expect(result.current.subtitle).toBe(formatDuration(3000))
     expect(result.current.rowLengthMs).toBe(3000)
     await expect.poll(() => result.current.audio).toBe('held')
   })
@@ -60,6 +64,17 @@ describe('useRecordingPageView', () => {
 
     await db.recordings.update(piece!, { state: 'ready' })
     await expect.poll(() => result.current.view?.file?.id).toBeUndefined()
+  })
+
+  it('keeps the same peaks when a notes save reads the row again', async () => {
+    const id = await captureRecording(db, { durationMs: 3000 })
+    await db.recording_files.update(id, { peaks: encodePeaks(new Uint8Array([1, 2, 3])) })
+    const { result } = setup(id)
+    await expect.poll(() => result.current.peaks).not.toBeNull()
+    const before = result.current.peaks
+    await updateRecording(db, id, { notes: 'Long bow' })
+    await expect.poll(() => result.current.view?.recording.notes).toBe('Long bow')
+    expect(result.current.peaks).toBe(before)
   })
 
   it('leaves the players out of the subtitle', async () => {

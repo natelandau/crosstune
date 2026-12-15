@@ -71,6 +71,7 @@
   "dependencies": {
     "@clerk/react": "^6.19.7",
     "@fontsource-variable/geist": "^5.3.0",
+    "@internationalized/date": "3.12.4",
     "@revenuecat/purchases-js": "1.79.0",
     "@sentry/react": "^11.21.0",
     "dexie": "^4.4.7",

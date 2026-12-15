@@ -1,4 +1,4 @@
-import { page, userEvent } from 'vitest/browser'
+import { page, userEvent, type Locator } from 'vitest/browser'
 import { expect, it } from 'vitest'
 import type { PullRow } from '../../api/types'
 import { RECORD_LABEL, TAB_BAR } from '../../layout/tabs'
@@ -32,13 +32,14 @@ import { LISTS_GROUP } from '../tune/attributeCopy'
 import { applyPullPage } from '../../sync/apply'
 import { openTestDb } from '../../test/db'
 import { tuneRow, userTuneRow } from '../../test/rows'
-import { CANCEL, DONE } from '../../ui/confirmCopy'
+import { DONE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
-import { YEAR_LABEL } from '../../ui/partialDate'
 
 import { COLUMN_DEFAULT, COLUMN_MIN } from '../../layout/listColumnWidth'
 
 import { longPress, tap } from '../../test/gestures'
+import { typeDate } from '../../test/dateField'
+import { CLEAR_DATE } from '../../ui/partialDate'
 import { renderApp } from '../../test/renderApp'
 import { TUNE } from '../tune/tunePageCopy'
 import { UNDO } from '../../ui/Toast'
@@ -262,9 +263,27 @@ it('keeps the selection through a resize and drops a tune deleted under it', asy
   await expect.element(tabs()).toBeVisible()
 })
 
-it('holds a half-typed date against Escape in the edit sheet', async () => {
+it.each([
+  [
+    'sets a typed date',
+    async (calendar: Locator) => {
+      await typeDate(calendar, { year: 2019, month: 3, day: 14 })
+      await userEvent.keyboard('{Enter}')
+    },
+    '2019-03-14',
+  ],
+  [
+    'clears a mixed date',
+    (calendar: Locator) => calendar.getByRole('button', { name: CLEAR_DATE }).click(),
+    null,
+  ],
+] as const)('%s on learned on for every selected tune', async (_, act, want) => {
   const db = openTestDb()
-  await seedCatalog(db)
+  const ids = await seedCatalog(db)
+  const setLearnedOn = (title: string, learned_on: string) =>
+    db.user_tunes.where('tune_id').equals(ids[title]!).modify({ learned_on })
+  await setLearnedOn('Angeline the Baker', '2018-01-02')
+  await setLearnedOn('Cluck Old Hen', '2018-05-06')
   await renderApp({ path: '/catalog', db, frame: WIDE })
   await expect.element(row('Forked Deer')).toBeVisible()
   await startSelecting()
@@ -272,11 +291,21 @@ it('holds a half-typed date against Escape in the edit sheet', async () => {
   await row('Cluck').click()
   await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
   const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
-  await sheet.getByRole('textbox', { name: YEAR_LABEL }).fill('2024')
-  await userEvent.keyboard('{Escape}')
-  await expect.element(sheet.getByRole('textbox', { name: YEAR_LABEL })).toHaveValue('2024')
-  await sheet.getByRole('button', { name: CANCEL }).click()
+  const learnedOnRow = sheet.getByRole('button', { name: new RegExp(DETAIL_LABELS.learned_on) })
+  // Mixed reads once, in the row.
+  await expect.element(learnedOnRow).toHaveTextContent(MIXED)
+  expect(learnedOnRow.element().closest('section')?.textContent?.split(MIXED)).toHaveLength(2)
+  await learnedOnRow.click()
+  const calendar = page.getByRole('dialog', { name: DETAIL_LABELS.learned_on })
+  await expect.element(calendar.getByRole('spinbutton').first()).toHaveFocus()
+  await act(calendar)
+  await expect.element(calendar).not.toBeInTheDocument()
+  await sheet.getByRole('button', { name: SAVE_EDIT }).click()
   await expect.element(sheet).not.toBeInTheDocument()
+  const learnedOn = async (title: string) =>
+    (await db.user_tunes.where('tune_id').equals(ids[title]!).first())?.learned_on
+  await expect.poll(() => learnedOn('Angeline the Baker')).toBe(want)
+  expect(await learnedOn('Cluck Old Hen')).toBe(want)
 })
 
 it('edits only the fields touched, showing Mixed where the tunes disagree', async () => {

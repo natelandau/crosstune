@@ -61,6 +61,7 @@ export function tuneContents(tune: TuneQueue): QueueContents {
       file: tune.files.get(recording.id),
       tuneId: tune.tuneId,
       tuneTitle: tune.name,
+      tuneKey: null,
       holdsSplitAudio: false,
     }
     titles.set(sourceKey(item), recordingTitle(view, { tuneNamedAbove: true }))

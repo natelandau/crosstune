@@ -1,12 +1,15 @@
 import type { RecordingPrecision } from '../../api/vocabulary'
-import { RECORDED_DATE_FUTURE } from '../../commands/messages'
 import { RECORDED_AT_LEEWAY_MS } from '../../commands/recordings'
-import { isFullYear, NO_DATE, sameParts, YEAR_FORMAT, type DateParts } from '../../ui/partialDate'
+import type { CalendarDay } from '../../ui/form/calendarDay'
+import { isFullYear, NO_DATE, type DateParts } from '../../ui/partialDate'
 
 export interface StoredDate {
   recorded_at: string | null
   recorded_precision: RecordingPrecision | null
 }
+
+/** The views of the Recorded editor: a day on the calendar, a month, or only a year. */
+export type RecordedChoice = 'day' | 'month' | 'year'
 
 /** A partial date is read in UTC, where it is stored; a recording reads as the day it shows. */
 export function partsOf(at: string | null, precision: RecordingPrecision | null): DateParts {
@@ -24,19 +27,42 @@ export function partsOf(at: string | null, precision: RecordingPrecision | null)
   }
 }
 
+/** The view the Recorded editor opens on: the stored precision, with a time or no date on Day. */
+export function recordedChoiceOf(precision: RecordingPrecision | null): RecordedChoice {
+  return precision === 'year' || precision === 'month' ? precision : 'day'
+}
+
+/** The parts a switch to another view keeps: no more exact than the view shows. */
+export function switchedParts(parts: DateParts, to: RecordedChoice): DateParts {
+  switch (to) {
+    case 'year':
+      return { year: parts.year, month: '', day: '' }
+    case 'month':
+      return { ...parts, day: '' }
+    case 'day':
+      return parts
+  }
+}
+
 /**
- * The date to store at the most specific part given, or why the parts cannot be one. Without a
- * year there is no date, whatever month or day is left behind it.
+ * The month the Day view's calendar opens on: the kept month, January of a kept year alone, or
+ * undefined with no year, to open on today.
  */
-export function datePatch(parts: DateParts): StoredDate | { error: string } {
-  if (!parts.year) return { recorded_at: null, recorded_precision: null }
-  if (!isFullYear(parts.year)) return { error: YEAR_FORMAT }
-  const year = Number(parts.year)
-  if (year > new Date().getFullYear()) return { error: RECORDED_DATE_FUTURE }
+export function calendarMonthOf({ year, month }: DateParts): CalendarDay | undefined {
+  return year ? { year: Number(year), month: Number(month) || 1, day: 1 } : undefined
+}
+
+/** The date to store at the most specific part given, or null when it cannot be stored. */
+function partialDate(parts: DateParts): StoredDate | null {
+  if (!isFullYear(parts.year)) return null
   const start = new Date(0)
   // setUTCFullYear, unlike Date.UTC, never reads a year below 100 as 19xx.
-  start.setUTCFullYear(year, parts.month ? Number(parts.month) - 1 : 0, Number(parts.day || 1))
-  if (start.getTime() > Date.now() + RECORDED_AT_LEEWAY_MS) return { error: RECORDED_DATE_FUTURE }
+  start.setUTCFullYear(
+    Number(parts.year),
+    parts.month ? Number(parts.month) - 1 : 0,
+    Number(parts.day || 1),
+  )
+  if (start.getTime() > Date.now() + RECORDED_AT_LEEWAY_MS) return null
   return {
     recorded_at: start.toISOString(),
     recorded_precision: parts.day ? 'day' : parts.month ? 'month' : 'year',
@@ -44,20 +70,19 @@ export function datePatch(parts: DateParts): StoredDate | { error: string } {
 }
 
 /**
- * What a date edit drafts: nothing while the parts are those the editor opened with, so an exact
- * time survives, or while the parts cannot be stored.
+ * What the Recorded editor saves for `parts` in the `choice` view, or null while the view has
+ * nothing picked. A recording with an exact time keeps its local time of day on a new day.
  */
-export function dateDraft(parts: DateParts, opened: DateParts): StoredDate | null {
-  const patch = datePatch(parts)
-  return sameParts(parts, opened) || 'error' in patch ? null : patch
-}
-
-/** The exact time a recording keeps while its date parts are left alone, or null. */
-export function keptExactTime(
-  at: string | null,
-  precision: RecordingPrecision | null,
+export function recordedDraft(
   parts: DateParts,
-  opened: DateParts,
-): string | null {
-  return at && precision === 'time' && sameParts(parts, opened) ? at : null
+  choice: RecordedChoice,
+  stored: StoredDate,
+): StoredDate | null {
+  if (!parts[choice]) return null
+  if (choice === 'day' && stored.recorded_precision === 'time' && stored.recorded_at) {
+    const at = new Date(stored.recorded_at)
+    at.setFullYear(Number(parts.year), Number(parts.month) - 1, Number(parts.day))
+    return { recorded_at: at.toISOString(), recorded_precision: 'time' }
+  }
+  return partialDate(parts)
 }

@@ -49,6 +49,7 @@ async function setup(confirm: (question: ConfirmQuestion) => Promise<boolean> = 
     file: await db.recording_files.get(id),
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
   const element = new FakeAudioElement()

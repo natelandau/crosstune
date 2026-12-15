@@ -5,7 +5,8 @@ import { tuningKeyInstrument } from '../../domain/instruments'
 import { useFrame } from '../../platform/frame'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
-import { PartialDateField } from '../../ui/form/PartialDateField'
+import { deviceToday, storedDay, storedText } from '../../ui/form/calendarDay'
+import { DateCalendar, preloadDateControls } from '../../ui/form/LazyDateControls'
 import { Picker } from '../../ui/form/Picker'
 import { asOptions } from '../../ui/form/pickerOptions'
 import { SuggestField } from '../../ui/form/SuggestField'
@@ -16,6 +17,7 @@ import { useCatalog } from '../catalog/useCatalog'
 import { DETAIL_LABELS, DETAILS_FOOTER } from './detailFields'
 import {
   useAttributeEdit,
+  useEditorSheetHeight,
   useEnterKey,
   type AttributeEdit,
 } from '../../ui/attributes/AttributeEditor'
@@ -30,10 +32,6 @@ import { suggestionsFor } from './attributeSuggestions'
 import { ModeRows, TuningRows } from './tuneFieldRows'
 import {
   asTimeSignature,
-  learnedOnError,
-  learnedOnParts,
-  learnedOnRefusedPart,
-  learnedOnText,
   modeRows,
   partModeChanged,
   tuningValuesOf,
@@ -50,6 +48,11 @@ export interface AttributeEditorBodyProps {
 }
 
 type BodyProps = Pick<AttributeEditorBodyProps, 'view'> & { edit: AttributeEdit<AttributePatch> }
+
+/** What to run as a press on the row of editor `id` begins, to start loading its controls. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const editorPreload = (id: EditorId): (() => void) | undefined =>
+  id === 'learned_on' ? preloadDateControls : undefined
 
 /**
  * The editor for one attribute: a pick saves at once and closes, unless the editor holds more to
@@ -229,31 +232,19 @@ function AlternateTitlesBody({ view, edit }: BodyProps) {
 }
 
 function LearnedOnBody({ view, edit }: BodyProps) {
-  const [text, setText] = useState(view.userTune.learned_on ?? '')
-  // The reason shows once the player leaves the date, so typing a year never flashes it.
-  const [left, setLeft] = useState(false)
-  const error = left ? learnedOnError(text) : null
-  // Enter on a date still missing a part says why and stays; a dismissal discards it.
-  useEnterKey(() => {
-    if (learnedOnError(text) === null) edit.done()
-    else setLeft(true)
-  })
+  // Read once, so a calendar left open past midnight keeps the day it opened with.
+  const [latest] = useState(deviceToday)
+  // On a phone the whole calendar and Clear Date show without a drag.
+  useEditorSheetHeight('content')
   return (
-    <Group error={error ?? undefined}>
-      <PartialDateField
-        whole
-        autoFocus
-        value={learnedOnParts(text)}
-        refusedPart={error ? learnedOnRefusedPart(text) : null}
-        onLeave={() => setLeft(true)}
-        onChange={(parts) => {
-          const next = learnedOnText(parts)
-          setText(next)
-          setLeft(false)
-          // A partial date is never saved, and none is invented.
-          edit.onDraft(learnedOnError(next) ? null : { learned_on: next })
-        }}
-      />
-    </Group>
+    <DateCalendar
+      label={DETAIL_LABELS.learned_on}
+      value={storedDay(view.userTune.learned_on)}
+      latest={latest}
+      autoFocus
+      onPick={(day) => edit.done({ learned_on: storedText(day) })}
+      onClear={() => edit.done({ learned_on: '' })}
+      onDraft={(day) => edit.onDraft(day && { learned_on: storedText(day) })}
+    />
   )
 }

@@ -23,3 +23,11 @@ export function dragTravel(
   const dx = clientX - pressed.startX
   return !pressed.moved && Math.abs(dx) < DRAG_THRESHOLD_PX ? null : dx
 }
+
+/** The way a touch press is heading: `sideways` once it has moved farther across than up or
+ * down, `vertical` once it has moved at least as far up or down, or null while it is still within
+ * the threshold that tells a drag from a tap. A tie goes vertical, so the page scrolls. */
+export function dragAxis(dx: number, dy: number): 'sideways' | 'vertical' | null {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_THRESHOLD_PX) return null
+  return Math.abs(dx) > Math.abs(dy) ? 'sideways' : 'vertical'
+}

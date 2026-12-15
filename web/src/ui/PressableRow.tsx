@@ -1,6 +1,6 @@
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { ChosenMark } from './ChosenMark'
-import type { AnchorHTMLAttributes, ReactNode } from 'react'
+import type { AnchorHTMLAttributes, ReactNode, Ref } from 'react'
 import {
   Button as AriaButton,
   ListBox,
@@ -58,7 +58,10 @@ export type PressableRowProps = PressableRowBase &
   (
     | ({ to: string; href?: never } & Omit<LinkProps, 'className' | 'children' | 'to'>)
     | ({ href: string; to?: never } & AnchorProps)
-    | ({ to?: never; href?: never } & Omit<AriaButtonProps, 'className' | 'children'>)
+    | ({ to?: never; href?: never; ref?: Ref<HTMLButtonElement> } & Omit<
+        AriaButtonProps,
+        'className' | 'children'
+      >)
   )
 
 /**

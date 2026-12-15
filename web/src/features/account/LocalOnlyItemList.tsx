@@ -12,6 +12,7 @@ function itemTitle(item: LocalOnlyItem): string {
     file: undefined,
     tuneId: item.recording.tune_id ?? null,
     tuneTitle: item.tuneTitle,
+    tuneKey: null,
     holdsSplitAudio: false,
   })
 }

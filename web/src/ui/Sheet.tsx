@@ -83,10 +83,11 @@ export interface SheetProps {
    */
   labelledBy?: string
   /**
-   * Touch only: open at part height, draggable to full; open full for a long form; or fit the
-   * content, up to part height, for a short question such as a confirmation.
+   * Touch only: open at part height, draggable to full; open full for a long form; fit the
+   * content, up to part height, for a short question such as a confirmation; or fit the content,
+   * up to full height, for an editor whose every control must show without a drag or a scroll.
    */
-  height?: 'part' | 'full' | 'fit'
+  height?: 'part' | 'full' | 'fit' | 'content'
   /** Refuse backdrop tap, drag down, and Escape, so typed work survives; Cancel still closes. */
   locked?: boolean
   /**
@@ -492,11 +493,19 @@ function TouchSheet(props: SheetProps) {
   const closedY = viewport.height - SHEET.topMargin
   const partY = closedY - viewport.height * SHEET.partRatio
   const [column, setColumn] = useState<HTMLDivElement | null>(null)
-  const fitted = useFittedHeight(height === 'fit' ? column : null)
+  const fit = height === 'fit' || height === 'content'
+  const fitted = useFittedHeight(fit ? column : null)
   // Content taller than part height rests there and drags to full, as a part-height sheet does.
   const fittedY = fitted === null ? partY : closedY - fitted
   const fitsPart = fittedY >= partY
-  const openY = height === 'part' ? partY : height === 'fit' ? Math.max(partY, fittedY) : 0
+  const openY =
+    height === 'part'
+      ? partY
+      : height === 'fit'
+        ? Math.max(partY, fittedY)
+        : height === 'content'
+          ? Math.max(0, fittedY)
+          : 0
   const detents = height === 'part' || (height === 'fit' && !fitsPart) ? [0, openY] : [openY]
   const canRiseFull = detents.includes(0)
   const y = useMotionValue(reduceMotion ? openY : closedY)
@@ -512,7 +521,6 @@ function TouchSheet(props: SheetProps) {
   const covered = useTransform([y, openAt], ([value, at]: number[]) => clamp(value!, 0, at!))
   // The page dims as the sheet rises. A fitted sheet rests low, so it dims fully at its rest, as
   // an alert does.
-  const fit = height === 'fit'
   const backdrop = useTransform([y, openAt], ([value, at]: number[]) =>
     scrimOpacity(
       fit

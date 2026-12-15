@@ -50,6 +50,7 @@ function renderRow(
     file,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
   return renderHook(() => useRecordingRow(view, { localOnlyRows: useLocalOnlyRows() }), {
@@ -106,6 +107,7 @@ describe('useRecordingRow on a free plan', () => {
           file: heldFile,
           tuneId: null,
           tuneTitle: null,
+          tuneKey: null,
           holdsSplitAudio: false,
         }),
         playing: usePlayingRecordings(),
@@ -124,6 +126,7 @@ describe('useRecordingRow on a free plan', () => {
       file: undefined,
       tuneId: null,
       tuneTitle: null,
+      tuneKey: null,
       holdsSplitAudio: false,
     }
     const Data = dataProviders({ db, engine: { ...fakeEngine(), download } })
@@ -161,6 +164,7 @@ describe('useRecordingRow on a free plan', () => {
         file: recordingFile('r1', { local_state: 'failed_upload', blob: new Blob(['audio']) }),
         tuneId: null,
         tuneTitle: null,
+        tuneKey: null,
         holdsSplitAudio: false,
       }
       const { result } = renderHook(
@@ -183,6 +187,7 @@ describe('useRecordingRow on a free plan', () => {
       file: undefined,
       tuneId: null,
       tuneTitle: null,
+      tuneKey: null,
       holdsSplitAudio: false,
     }
     const { result } = renderHook(
@@ -207,6 +212,7 @@ describe('useRecordingRow on a free plan', () => {
           file: undefined,
           tuneId: null,
           tuneTitle: null,
+          tuneKey: null,
           holdsSplitAudio: false,
         }),
         limit: usePlayingRecordings().limit,

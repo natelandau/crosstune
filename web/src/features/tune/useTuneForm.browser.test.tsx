@@ -10,8 +10,7 @@ import { useCatalog } from '../catalog/useCatalog'
 import { settingsId } from '../../commands/settings'
 import { useSettingsRow } from '../settings/useSettingsRow'
 import { userSettingsRow } from '../../test/rows'
-import { YEAR_FORMAT } from '../../ui/partialDate'
-import { LEARNED_ON_INCOMPLETE, TITLE_REQUIRED } from './tuneFormValues'
+import { TITLE_REQUIRED } from './tuneFormValues'
 import { useTuneForm, type SaveStart, type UseTuneFormOptions } from './useTuneForm'
 
 let db: CrosstuneDb
@@ -113,29 +112,6 @@ describe('useTuneForm', () => {
     expect(result.current.form.errors).toEqual({ title: TITLE_REQUIRED })
     act(() => result.current.form.set('title', 'A'))
     expect(result.current.form.errors).toEqual({})
-    expect(onSaved).not.toHaveBeenCalled()
-  })
-
-  it('refuses a learned-on date until it is whole, on a save or once it is left', async () => {
-    const { result, onSaved } = await setup()
-    await ready(result)
-    act(() => result.current.form.set('learned_on', '19'))
-    expect(result.current.form.canSave).toBe(false)
-    let started: SaveStart | undefined
-    act(() => {
-      started = result.current.form.save()
-    })
-    expect(started).toBe('invalid')
-    expect(result.current.form.errors).toEqual({ learned_on: YEAR_FORMAT })
-    act(() => result.current.form.set('learned_on', '1999'))
-    expect(result.current.form.errors).toEqual({})
-    expect(result.current.form.canSave).toBe(false)
-    act(() => result.current.form.validate('learned_on'))
-    expect(result.current.form.errors).toEqual({ learned_on: LEARNED_ON_INCOMPLETE })
-    act(() => result.current.form.set('learned_on', '1999-3-14'))
-    act(() => result.current.form.validate('learned_on'))
-    expect(result.current.form.errors).toEqual({})
-    expect(result.current.form.canSave).toBe(true)
     expect(onSaved).not.toHaveBeenCalled()
   })
 

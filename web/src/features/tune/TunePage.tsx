@@ -57,12 +57,13 @@ import { LISTS_GROUP } from './attributeCopy'
 import { takeFresh } from './freshTune'
 import { useTuneFormLauncher } from './formLauncher'
 import { LinkRow, MediaList, RecordingRow } from './MediaRow'
-import { NotesField } from './NotesField'
+import { TuneNotesField } from './TuneNotesField'
 import { FirstRecordingCard } from './FirstRecordingCard'
 import { PageSection } from '../../ui/PageSection'
 import { GrowingList } from '../../ui/GrowingList'
 import { ZoomOrigin } from '../../ui/ZoomOrigin'
 import { PressableRow } from '../../ui/PressableRow'
+import { useFocusWhenReplaced } from '../../ui/useFocusWhenReplaced'
 import { TuneHeader } from './TuneHeader'
 import { TuneDetails } from './TuneDetails'
 import { TuneLists } from './TuneLists'
@@ -70,6 +71,7 @@ import { TUNE_COLUMN } from './tuneColumn'
 import { DateAddedLine } from '../../ui/attributes/DateAddedLine'
 import { isQuietPick } from './tunePick'
 import { useTuneScans, type TuneScansParts } from './useTuneScans'
+import { ADD_SCANS } from '../scans/scanCopy'
 import { TuneActionButtons } from './TuneActionButtons'
 import { tunePageSections } from './tunePageSections'
 import type { TuneView } from './useTune'
@@ -233,9 +235,6 @@ function TuneDocument({
   const title = shownAttributes?.title ?? deletingName ?? knownTitle ?? undefined
   const editAll = () => form.open({ tuneId })
   const addToList = () => setPicking(true)
-  // On touch a tap on the title renames it, and no Rename button sits beside it: a button there
-  // wraps most tune names.
-  const touch = useStampedDensity() === 'touch'
   const more = menuEntries(screen.menuFor({ onAddToList: addToList, onEditAll: editAll }))
   const view = shownAttributes ? screen.tune : undefined
   // Off the phone More is the tune's own control on its title row.
@@ -287,7 +286,6 @@ function TuneDocument({
           instruments={screen.instruments && [...screen.instruments]}
           showsTip={current && !hidden}
           more={moreOnTitle ? moreMenu : undefined}
-          renameButton={!touch}
           actions={<TuneActionButtons tuneId={tuneId} media={media} />}
         />
         <div className={TUNE_COLUMN}>
@@ -538,6 +536,19 @@ function TuneSections({
 
   const addLyrics = sections.includes('addLyrics')
   const addScan = sections.includes('addScan')
+  const lyricsTile = useRef<HTMLButtonElement>(null)
+  const scansSection = useRef<HTMLElement>(null)
+  const addLyricsButton = useRef<HTMLButtonElement>(null)
+  const addScanButton = useRef<HTMLButtonElement>(null)
+  const lyricsFocus = useFocusWhenReplaced(() => lyricsTile.current, sections.join())
+  // The scan just added, which an add puts last, or Add Scans while no scan has drawn.
+  const scansFocus = useFocusWhenReplaced(() => {
+    const section = scansSection.current
+    return (
+      section?.querySelector<HTMLElement>('[data-scan-id]:last-child button') ??
+      section?.querySelector<HTMLElement>(`button[aria-label="${ADD_SCANS}"]`)
+    )
+  }, sections.join())
   const growing: { key: string; part: ReactNode }[] = sections.flatMap((section) => {
     if (section === 'lyrics') {
       return [
@@ -546,6 +557,7 @@ function TuneSections({
           part: (
             <PageSection title={LYRICS_SECTION} chevron>
               <PressableRow
+                ref={lyricsTile}
                 variant="plain"
                 aria-label={OPEN_LYRICS}
                 className="border-default relative block w-full border px-4 py-3 text-start"
@@ -568,7 +580,7 @@ function TuneSections({
         {
           key: 'scans',
           part: (
-            <PageSection title={SCANS_SECTION} add={scans.controls}>
+            <PageSection ref={scansSection} title={SCANS_SECTION} add={scans.controls}>
               {scans.content}
               {scansError}
             </PageSection>
@@ -589,11 +601,15 @@ function TuneSections({
                     key: 'lyrics',
                     button: (
                       <Button
+                        ref={addLyricsButton}
                         variant="add"
                         icon={Plus}
                         label={ADD_LYRICS}
                         fullWidth
-                        onPress={onAddLyrics}
+                        onPress={() => {
+                          lyricsFocus.arm(addLyricsButton.current)
+                          onAddLyrics()
+                        }}
                       />
                     ),
                   },
@@ -601,13 +617,17 @@ function TuneSections({
                     key: 'scan',
                     button: (
                       <Button
+                        ref={addScanButton}
                         variant="add"
                         icon={Plus}
                         label={ADD_SCAN}
                         shownLabel={scans.adding ? ADDING_SCAN : undefined}
                         aria-disabled={scans.adding || undefined}
                         fullWidth
-                        onPress={scans.add}
+                        onPress={() => {
+                          scansFocus.arm(addScanButton.current)
+                          return scans.add()
+                        }}
                       />
                     ),
                   },
@@ -654,7 +674,7 @@ function TuneSections({
           case 'notes':
             return (
               <PageSection key="notes" title={NOTES_SECTION}>
-                <NotesField tuneId={tuneId} notes={screen.notes} />
+                <TuneNotesField tuneId={tuneId} notes={screen.notes} />
               </PageSection>
             )
           case 'details':

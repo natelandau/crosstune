@@ -35,6 +35,7 @@ const recordings: RecordingView[] = [
     file: undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   },
   {
@@ -42,6 +43,7 @@ const recordings: RecordingView[] = [
     file: undefined,
     tuneId: 't3',
     tuneTitle: "Soldier's Joy",
+    tuneKey: null,
     holdsSplitAudio: false,
   },
 ]
@@ -110,6 +112,7 @@ describe('rankResults', () => {
       file: undefined,
       tuneId: null,
       tuneTitle: null,
+      tuneKey: null,
       holdsSplitAudio: false,
     }))
     const found = rankResults({
@@ -132,6 +135,7 @@ describe('rankResults', () => {
       file: undefined,
       tuneId: null,
       tuneTitle: null,
+      tuneKey: null,
       holdsSplitAudio: false,
       shownPlace: 'Town Hall',
     }
