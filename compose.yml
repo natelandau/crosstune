@@ -5,7 +5,7 @@ name: crosstune
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     # Each test worker of every concurrent suite holds its own connections, beside `just dev`.
     command: ["postgres", "-c", "max_connections=300"]
     ports:
@@ -26,7 +26,7 @@ services:
   # to survive: memory-backed and without fsync, it skips the disk flushes that otherwise
   # dominate the suite's wall time.
   postgres-test:
-    image: postgres:18
+    image: postgres:19
     command:
       - postgres
       - -c
