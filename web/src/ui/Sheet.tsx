@@ -43,6 +43,7 @@ import {
   SHEET,
 } from './sheetGeometry'
 import { useOverlayClaim } from './overlayClaim'
+import { useFocusableWhileExiting } from './useFocusableWhileExiting'
 import { useFittedHeight, useKeyboardInset, useScrollEdges, useViewport } from './sheetMeasure'
 import { clamp } from '../math'
 import type { TrackWork } from './useWorking'
@@ -590,6 +591,7 @@ function TouchSheet(props: SheetProps) {
 
   // Where the sheet rests, so a new window size, such as a rotation, keeps it there.
   const detent = useRef<'part' | 'full'>(height === 'full' ? 'full' : 'part')
+  const overlay = useFocusableWhileExiting<HTMLDivElement>()
   const settle = (target: number, velocity = 0) => {
     detent.current = target === 0 ? 'full' : 'part'
     if (reduceMotion) y.jump(target)
@@ -638,6 +640,7 @@ function TouchSheet(props: SheetProps) {
   const fade = { duration: DURATION.base, ease: EASE }
   return (
     <MotionModalOverlay
+      ref={overlay}
       isOpen
       onOpenChange={onOpenChange}
       isDismissable={!locked}

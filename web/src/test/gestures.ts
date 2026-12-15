@@ -115,6 +115,8 @@ export async function dragThrough(
   const ownClock = !vi.isFakeTimers()
   if (ownClock) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let at = start
+  // Under instant animations, Motion drops a drag pressed in the frame its element mounted.
+  await motionFrame()
   try {
     fire(target, 'pointerdown', start, pointerType)
     await motionFrame()

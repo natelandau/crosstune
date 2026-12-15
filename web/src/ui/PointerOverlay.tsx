@@ -4,6 +4,7 @@ import { Modal, ModalOverlay } from 'react-aria-components'
 import { DURATION, EASE } from '../theme/motion'
 import { growScale, originBox, scrim, SHEET } from './sheetGeometry'
 import { useOverlayClaim } from './overlayClaim'
+import { useFocusableWhileExiting } from './useFocusableWhileExiting'
 
 const MotionModalOverlay = motion.create(ModalOverlay)
 const MotionModal = motion.create(Modal)
@@ -56,6 +57,7 @@ export function PointerOverlay({
   const [box] = useState(() => (reduceMotion ? null : originBox(origin)))
   const from = reduceMotion ? 1 : box ? growScale(box, SHEET.width, 0.96) : 0.96
   const surface = useRef<HTMLDivElement>(null)
+  const overlay = useFocusableWhileExiting<HTMLDivElement>()
   useLayoutEffect(() => {
     const element = surface.current
     if (!element || !box) return
@@ -74,6 +76,7 @@ export function PointerOverlay({
   }, [box])
   return (
     <MotionModalOverlay
+      ref={overlay}
       isOpen
       onOpenChange={onOpenChange}
       isDismissable={isDismissable}
