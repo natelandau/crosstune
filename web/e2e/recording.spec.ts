@@ -147,6 +147,15 @@ test('uploads a recording, transcodes it, and plays it back from a second device
       .getByRole('grid', { name: RECORDINGS_SECTION })
       .getByRole('row')
       .first()
+    // The recording device plays its own copy before the server finishes processing, so the
+    // first device reading as ready says nothing about the server. This one waits for it.
+    await waitForReady(page2, row2, {
+      timeout: 120_000,
+      restore: async () => {
+        await page2.goto(tuneUrl)
+        await expect(tunePage(page2).getByRole('heading', { name: title })).toBeVisible()
+      },
+    })
     // The second device holds no audio yet: the row's slot fetches it first, then plays it.
     await expect(row2.getByRole('button', { name: /^Download / })).toBeVisible()
     await playRecording(row2)
