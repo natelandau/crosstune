@@ -418,7 +418,7 @@ export function CatalogScreen() {
               <RowList
                 label={TUNE_LIST}
                 arriving={hadNoTunes}
-                virtualized="page"
+                virtualized
                 {...(selecting
                   ? {
                       selectionMode: 'multiple',

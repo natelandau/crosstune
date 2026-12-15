@@ -25,6 +25,7 @@ import { actionEntries } from './sharedActions'
 import { MORE } from './menuCopy'
 import { ReorderContext } from './reorder'
 import { RowSwipe } from './RowSwipe'
+import { keepPress } from './keepPress'
 
 export interface RowAction {
   id: string
@@ -57,9 +58,9 @@ function KeepFromRow({ children }: { children: ReactNode }) {
   return (
     <div
       className="contents"
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+      {...keepPress}
+      // Every key, not only a press: a menu's arrow keys would otherwise move the list's focus.
+      onKeyDown={(event) => event.stopPropagation()}
     >
       {children}
     </div>

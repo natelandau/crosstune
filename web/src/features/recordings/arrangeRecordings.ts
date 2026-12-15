@@ -46,8 +46,11 @@ function recordedAt(view: RecordingView): number | null {
   return at === null || !isRecordingPrecision(precision) ? null : Date.parse(at)
 }
 
-// Equal instants break by id, so the order is stable and reversing it mirrors it exactly.
-function newestAddedFirst(a: RecordingView, b: RecordingView): number {
+/**
+ * The Recordings tab's default order, newest added first, for a list that must sort as it does.
+ * Equal instants break by id, so the order is stable and reversing it mirrors it exactly.
+ */
+export function newestAddedFirst(a: RecordingView, b: RecordingView): number {
   return addedAt(b) - addedAt(a) || compareIds(b.recording.id, a.recording.id)
 }
 

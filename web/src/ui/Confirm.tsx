@@ -71,8 +71,8 @@ interface ConfirmApi {
 const ConfirmContext = createContext<ConfirmApi | null>(null)
 
 /**
- * Returns a function that asks a destructive question and resolves true only when the named
- * action is chosen; Cancel, Escape, and the backdrop resolve false.
+ * Returns a function that asks a question, destructive unless a tone says otherwise, and resolves
+ * true only when the named action is chosen; Cancel, Escape, and the backdrop resolve false.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useConfirm(): Confirm {
@@ -198,13 +198,14 @@ function PointerAlert({
         ) : (
           // Two equal shares, so neither choice reads as the default by size alone.
           <div className="flex gap-2 pt-5">
+            {/* Focus starts on the default choice: Cancel for a danger or warning question, the
+                action for a neutral one, which loses nothing and can be undone. */}
             <div className="flex min-w-0 flex-1">
-              {/* Focus starts on the safe choice. */}
               <Button
                 variant="secondary"
                 fullWidth
                 label={CANCEL}
-                autoFocus
+                autoFocus={tone !== 'neutral'}
                 onPress={() => onAnswer(false)}
               />
             </div>
@@ -213,6 +214,7 @@ function PointerAlert({
                 variant={TONE_FILL[tone]}
                 fullWidth
                 label={action}
+                autoFocus={tone === 'neutral'}
                 onPress={() => onAnswer(true)}
               />
             </div>

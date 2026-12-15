@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { countBucket } from '../../usage/buckets'
 import { setTuneInList } from '../../commands/lists'
 import { useDb } from '../../db/DbProvider'
-import { messageFor, useAction } from '../../ui/useAction'
+import { usePickerVisit, type PickerVisitState } from '../../ui/usePickerVisit'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import { useTuneMatches, type TuneMatches } from '../catalog/useTuneMatches'
 import { useCreateTune } from '../tune/useCreateTune'
@@ -31,9 +31,7 @@ export interface TunePicker {
 
 const NOTHING_TAKEN: ReadonlySet<string> = new Set()
 
-interface Visit {
-  /** The sheet has closed since this visit opened, so its inline error has no surface. */
-  gone: boolean
+interface VisitCounts {
   /** Adds and removals still running. */
   running: number
   /** Tunes added and removed, reported together once the sheet has closed and nothing runs. */
@@ -41,7 +39,10 @@ interface Visit {
   removed: number
 }
 
-const newVisit = (): Visit => ({ gone: false, running: 0, added: 0, removed: 0 })
+const newVisit = (): VisitCounts => ({ running: 0, added: 0, removed: 0 })
+
+// The key of a create in flight, so a second press or Enter cannot make the tune twice.
+const CREATE = Symbol('create')
 
 /** Search the catalog and add tunes to one list, several in one visit. */
 export function useTunePicker(
@@ -59,30 +60,18 @@ export function useTunePicker(
   const db = useDb()
   const analytics = useAnalytics()
   const createTune = useCreateTune()
-  const { error, run, clear } = useAction()
   const [query, setQuery] = useState('')
-  // Tunes whose add or removal is in flight. A ref, because two taps in one tick both read the
-  // same state.
-  const changing = useRef(new Set<string>())
-  // A create in flight, so a second press or Enter cannot make the tune twice.
-  const creating = useRef(false)
-  // The open visit. A pick keeps the visit it was made in, so a rejection that outlives it
-  // reports as a toast rather than landing inline on a later one, and its add counts toward
-  // that visit's report.
-  const visit = useRef<Visit>(newVisit())
+  // A pick keeps the visit it was made in, so its add counts toward that visit's report.
+  const visit = usePickerVisit(open, newVisit, toast)
 
   // Reset during render, not an effect, so the next open already starts clean instead of
   // flashing the previous visit's search for a frame.
   useResetOnChange(open, () => {
     if (open) {
       setQuery('')
-      clear()
+      visit.clearError()
     }
   })
-
-  useLayoutEffect(() => {
-    if (open) visit.current = newVisit()
-  }, [open])
 
   const own = useLiveQuery(async () => {
     if (!open || given) return undefined
@@ -93,7 +82,7 @@ export function useTunePicker(
 
   const found = useTuneMatches(query, open)
 
-  const reportIfDone = (done: Visit) => {
+  const reportIfDone = (done: VisitCounts & PickerVisitState) => {
     if (!done.gone || done.running > 0) return
     if (done.added > 0) {
       analytics.send('tunes_added_to_list', {
@@ -112,53 +101,35 @@ export function useTunePicker(
   }
 
   const pick = (id: string) => {
-    if (changing.current.has(id)) return
-    changing.current.add(id)
     const adds = !taken.has(id)
-    const at = visit.current
-    at.running += 1
-    run(async () => {
-      try {
+    visit.change(
+      id,
+      async (at) => {
+        at.running += 1
         // The press asks for the state the row showed; a list that already had it counts nothing.
         if (await setTuneInList(db, listId, id, adds)) {
           if (adds) at.added += 1
           else at.removed += 1
         }
-      } catch (caught) {
-        // Adding several tunes means the sheet must close on Done whatever is in flight, so a
-        // rejection that outlives the visit that made it takes the app's toast instead of an
-        // error line that no longer belongs to it.
-        if (!at.gone && at === visit.current) throw caught
-        toast(messageFor(caught))
-      } finally {
-        changing.current.delete(id)
+      },
+      (at) => {
         at.running -= 1
         reportIfDone(at)
-      }
-    })
+      },
+    )
   }
 
   const create = (title: string) => {
-    if (creating.current) return
-    creating.current = true
-    const at = visit.current
-    run(async () => {
-      try {
-        const { filingError } = await createTune({ title, source: 'list', listId })
-        if (filingError !== undefined) throw new Error(filingError)
-      } catch (caught) {
-        // As with a pick, a refusal that outlives its visit takes the toast.
-        if (!at.gone && at === visit.current) throw caught
-        toast(messageFor(caught))
-      } finally {
-        creating.current = false
-      }
+    visit.change(CREATE, async () => {
+      const { filingError } = await createTune({ title, source: 'list', listId })
+      if (filingError !== undefined) throw new Error(filingError)
     })
   }
 
   const dismissed = () => {
-    visit.current.gone = true
-    reportIfDone(visit.current)
+    const at = visit.current()
+    at.gone = true
+    reportIfDone(at)
   }
 
   return {
@@ -168,7 +139,7 @@ export function useTunePicker(
     taken,
     pick,
     create,
-    error,
+    error: visit.error,
     dismissed,
   }
 }

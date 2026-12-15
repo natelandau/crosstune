@@ -79,21 +79,13 @@ it('moves nothing on first paint', async () => {
 
 const MANY = Array.from({ length: 80 }, (_, i) => `Tune ${String(i).padStart(2, '0')}`)
 
-type Virtualized = 'own' | 'page'
-
-function ManyTunes({
-  onEdit,
-  virtualized,
-}: {
-  onEdit: (edit: Edit) => void
-  virtualized: Virtualized
-}) {
+function ManyTunes({ onEdit }: { onEdit: (edit: Edit) => void }) {
   const [titles, setTitles] = useState(MANY)
   useEffect(() => onEdit(setTitles), [onEdit])
   return (
     // A scroller of its own, as a pane is.
     <div style={{ height: 600, overflowY: 'auto' }}>
-      <RowList label="Tunes" virtualized={virtualized}>
+      <RowList label="Tunes" virtualized>
         {titles.map((title) => (
           <Row key={title} id={title} textValue={title} title={title} />
         ))}
@@ -102,9 +94,9 @@ function ManyTunes({
   )
 }
 
-async function mountedMany(virtualized: Virtualized = 'page'): Promise<Edit> {
+async function mountedMany(): Promise<Edit> {
   let edit: Edit | null = null
-  renderWithProviders(<ManyTunes onEdit={(next) => (edit = next)} virtualized={virtualized} />, {
+  renderWithProviders(<ManyTunes onEdit={(next) => (edit = next)} />, {
     density: 'pointer',
   })
   await expect.element(page.getByRole('row', { name: 'Tune 00' })).toBeVisible()
@@ -128,36 +120,32 @@ it('fades a new row in to a virtualized list', async () => {
   await expect.poll(() => moving('Tune 00a')).toBe(true)
 })
 
-// `own` scrolls a box of its own around the list, `page` the pane around it.
-it.each<Virtualized>(['page', 'own'])(
-  'moves no row as a virtualized list scrolls rows in and out, scrolled by %s',
-  async (virtualized) => {
-    await mountedMany(virtualized)
-    const frames: boolean[] = []
-    let running = true
-    const tick = () => {
-      if (!running) return
-      frames.push(anyMoving())
-      requestAnimationFrame(tick)
+it('moves no row as a virtualized list scrolls rows in and out', async () => {
+  await mountedMany()
+  const frames: boolean[] = []
+  let running = true
+  const tick = () => {
+    if (!running) return
+    frames.push(anyMoving())
+    requestAnimationFrame(tick)
+  }
+  tick()
+  const scroller = scrollerOf(page.getByRole('grid').element())!
+  try {
+    // Tune 40 at the top.
+    const rowHeight = page
+      .getByRole('row', { name: 'Tune 00' })
+      .element()
+      .getBoundingClientRect().height
+    // A few rows a frame, as a wheel or a fling scrolls, so each frame keeps some rows.
+    for (let row = 4; row <= 40; row += 4) {
+      scroller.scrollTop = row * rowHeight
+      await new Promise(requestAnimationFrame)
     }
-    tick()
-    const scroller = scrollerOf(page.getByRole('grid').element())!
-    try {
-      // Tune 40 at the top.
-      const rowHeight = page
-        .getByRole('row', { name: 'Tune 00' })
-        .element()
-        .getBoundingClientRect().height
-      // A few rows a frame, as a wheel or a fling scrolls, so each frame keeps some rows.
-      for (let row = 4; row <= 40; row += 4) {
-        scroller.scrollTop = row * rowHeight
-        await new Promise(requestAnimationFrame)
-      }
-      await expect.element(page.getByRole('row', { name: 'Tune 40' })).toBeInTheDocument()
-      await expect.element(page.getByRole('row', { name: 'Tune 00' })).not.toBeInTheDocument()
-    } finally {
-      running = false
-    }
-    expect(frames.filter(Boolean)).toEqual([])
-  },
-)
+    await expect.element(page.getByRole('row', { name: 'Tune 40' })).toBeInTheDocument()
+    await expect.element(page.getByRole('row', { name: 'Tune 00' })).not.toBeInTheDocument()
+  } finally {
+    running = false
+  }
+  expect(frames.filter(Boolean)).toEqual([])
+})

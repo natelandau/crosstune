@@ -1,12 +1,16 @@
 import type { ButtonVariant } from './Button'
 
-/** An action's tone: `danger` for a destructive action, `warning` for a cautionary one. */
-export type ActionTone = 'danger' | 'warning'
+/**
+ * An action's tone: `danger` for a destructive action, `warning` for a cautionary one, `neutral`
+ * for one that loses nothing and can be undone.
+ */
+export type ActionTone = 'danger' | 'warning' | 'neutral'
 
 /** The filled button an action of each tone takes. */
 export const TONE_FILL: Record<ActionTone, ButtonVariant> = {
   danger: 'destructiveFill',
   warning: 'warningFill',
+  neutral: 'primary',
 }
 
 // A disabled filled button drops its fill for a ring and a faint label, so it reads as off and

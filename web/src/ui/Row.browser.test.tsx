@@ -10,7 +10,7 @@ import { CANCEL } from './Confirm'
 import { KeyPill } from './KeyPill'
 import { MORE } from './menuCopy'
 import { Row } from './Row'
-import { RowList, RowListNote } from './RowList'
+import { RowList, RowListHeading, RowListNote } from './RowList'
 import { Sheet } from './Sheet'
 import { StatusGlyph } from './StatusGlyph'
 
@@ -336,6 +336,35 @@ it.each(['none', 'single'] as const)(
   },
 )
 
+it.each(['none', 'multiple'] as const)(
+  'announces a group heading but never opens or selects it, in a %s list',
+  async (selectionMode) => {
+    const onAction = vi.fn()
+    const onSelectionChange = vi.fn()
+    renderWithProviders(
+      <RowList
+        label="Recordings"
+        selectionMode={selectionMode}
+        onAction={onAction}
+        onSelectionChange={onSelectionChange}
+      >
+        <RowListHeading id="not-linked">Not Linked</RowListHeading>
+        <Row id="1" textValue="Angeline" title="Angeline" />
+        <Row id="2" textValue="Bonaparte" title="Bonaparte" />
+      </RowList>,
+      { density: 'pointer' },
+    )
+    await expect.element(page.getByRole('heading', { name: 'Not Linked' })).toBeVisible()
+    await page.getByRole('heading', { name: 'Not Linked' }).click()
+    const headingRow = page.getByRole('row', { name: 'Not Linked' })
+    expect(headingRow.getByRole('checkbox').elements()).toHaveLength(0)
+    expect(headingRow.element().getAttribute('aria-selected')).not.toBe('true')
+    await userEvent.keyboard('{Enter}{ }')
+    expect(onAction).not.toHaveBeenCalled()
+    expect(onSelectionChange).not.toHaveBeenCalled()
+  },
+)
+
 it("keeps a hovered row's key in view beside its actions", async () => {
   await page.viewport(390, 844)
   renderWithProviders(
@@ -499,31 +528,52 @@ function GrowingNoteContent() {
   )
 }
 
-it('makes room below a note wrapped in a fragment as it grows in a virtualized list', async () => {
-  renderWithProviders(
-    <RowList label="Tunes" virtualized="page">
-      <Row id="1" textValue="Angeline" title="Angeline" />
-      <>
-        <RowListNote name="tip" label="A tip">
-          <GrowingNoteContent />
-        </RowListNote>
-      </>
-      <Row id="2" textValue="Bonaparte" title="Bonaparte" />
-    </RowList>,
-    { density: 'pointer' },
-  )
-  const note = page.getByRole('row', { name: 'A tip' })
-  const below = page.getByRole('row', { name: 'Bonaparte' })
-  await expect.element(below).toBeVisible()
-  await page.getByRole('button', { name: 'Grow' }).click()
-  await expect.poll(() => note.element().getBoundingClientRect().height).toBeGreaterThan(100)
-  await expect
-    .poll(
-      () =>
-        below.element().getBoundingClientRect().top - note.element().getBoundingClientRect().bottom,
+it.each([
+  {
+    kind: 'note',
+    name: 'A tip',
+    item: (
+      <RowListNote name="tip" label="A tip">
+        <GrowingNoteContent />
+      </RowListNote>
+    ),
+    grow: () => page.getByRole('button', { name: 'Grow' }).click(),
+  },
+  {
+    kind: 'heading',
+    name: 'Not Linked',
+    item: <RowListHeading id="not-linked">Not Linked</RowListHeading>,
+    // A heading's text grows with no render of the list, as a larger text size makes it.
+    grow: () => {
+      const heading = page.getByRole('heading', { name: 'Not Linked' }).element() as HTMLElement
+      heading.style.fontSize = '120px'
+    },
+  },
+])(
+  'makes room below a $kind wrapped in a fragment as it grows in a virtualized list',
+  async ({ name, item, grow }) => {
+    renderWithProviders(
+      <RowList label="Tunes" virtualized>
+        <Row id="1" textValue="Angeline" title="Angeline" />
+        <>{item}</>
+        <Row id="2" textValue="Bonaparte" title="Bonaparte" />
+      </RowList>,
+      { density: 'pointer' },
     )
-    .toBeGreaterThanOrEqual(-1)
-})
+    const grownRow = page.getByRole('row', { name })
+    const below = page.getByRole('row', { name: 'Bonaparte' })
+    await expect.element(below).toBeVisible()
+    await grow()
+    await expect.poll(() => grownRow.element().getBoundingClientRect().height).toBeGreaterThan(100)
+    await expect
+      .poll(
+        () =>
+          below.element().getBoundingClientRect().top -
+          grownRow.element().getBoundingClientRect().bottom,
+      )
+      .toBeGreaterThanOrEqual(-1)
+  },
+)
 
 it.each([
   ['touch', 'from its swipe'],

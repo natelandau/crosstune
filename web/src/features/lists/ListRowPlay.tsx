@@ -4,16 +4,11 @@ import { closeLinkName, openLinkName } from '../links/linkNames'
 import { useLinkRow } from '../links/useLinkRow'
 import { tappedFrom, type PlayOrigin } from '../player/playLog'
 import { useActiveQueueFor, usePlaybackQueue } from '../player/usePlaybackQueue'
-import { downloadingName, pauseName, playName, slotName } from '../recordings/recordingNames'
+import { pauseName, playName } from '../recordings/recordingNames'
+import { RecordingSlot } from '../recordings/RecordingSlot'
 import { useRecordingRow } from '../recordings/useRecordingRow'
 import type { RecordingView } from '../recordings/useRecordings'
-import {
-  ActionSlot,
-  DownloadingGlyph,
-  LinkControlGlyph,
-  RecordingControlGlyph,
-  SlotButton,
-} from '../../ui/rowGlyphs'
+import { ActionSlot, LinkControlGlyph, SlotButton } from '../../ui/rowGlyphs'
 import { NowPlayingControl } from './NowPlayingControl'
 
 /** A tune played alone from its row in list `listId`. */
@@ -48,18 +43,13 @@ function RecordingPlay({
     origin: rowOrigin(listId),
   })
   const listed = useListedPlay(listId, tuneId)
-  if (control === 'downloading') {
-    return (
-      <ActionSlot role="status" aria-label={downloadingName(title)}>
-        <DownloadingGlyph />
-      </ActionSlot>
-    )
-  }
-  if (!slot || control === 'none') return <ActionSlot />
   return (
-    <SlotButton name={slotName(control, title)} onPress={control === 'play' ? listed(slot) : slot}>
-      <RecordingControlGlyph control={control} offline={offlineDownload} />
-    </SlotButton>
+    <RecordingSlot
+      control={control}
+      offline={offlineDownload}
+      title={title}
+      onPress={slot && (control === 'play' ? listed(slot) : slot)}
+    />
   )
 }
 

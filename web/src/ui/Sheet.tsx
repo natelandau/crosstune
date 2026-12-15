@@ -48,6 +48,10 @@ import { clamp } from '../math'
 import type { TrackWork } from './useWorking'
 
 const MotionModalOverlay = motion.create(ModalOverlay)
+
+// The body's top padding sits on its content, not on the box that scrolls, so a `SheetPinned`
+// sticks flush with that box's top edge and no content shows above it.
+const CONTENT_TOP = 'pt-1'
 const MotionModal = motion.create(Modal)
 
 export interface SheetAction {
@@ -168,6 +172,51 @@ export function Sheet(props: SheetProps) {
       </InOverlay>
     </InBar>
   )
+}
+
+/**
+ * Keep content at the top of a sheet's scrolling body while the rest scrolls under it, such as
+ * a picker's search above its rows, so the sheet keeps one scroll area. Content before it
+ * scrolls away.
+ */
+export function SheetPinned({
+  className = '',
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
+  const pinned = useRef<HTMLDivElement>(null)
+  // The body's scroll padding takes the pinned height, so a row that keyboard focus scrolls into
+  // view stops below the pinned content rather than under it.
+  useLayoutEffect(() => {
+    const element = pinned.current
+    const scroller = element && scrollingAncestor(element)
+    if (!element || !scroller) return
+    const reserve = () => {
+      scroller.style.scrollPaddingTop = `${element.offsetHeight}px`
+    }
+    reserve()
+    const observer = new ResizeObserver(reserve)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      scroller.style.scrollPaddingTop = ''
+    }
+  }, [])
+  return (
+    <div ref={pinned} className={`bg-page sticky top-0 z-10 ${className}`}>
+      {children}
+    </div>
+  )
+}
+
+function scrollingAncestor(element: HTMLElement): HTMLElement | null {
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at)
+    if (overflowY === 'auto' || overflowY === 'scroll') return at
+  }
+  return null
 }
 
 function isTextInput(target: EventTarget): boolean {
@@ -402,8 +451,8 @@ function PointerDialog(props: SheetProps) {
             onBack={onBack}
           />
         )}
-        <div ref={setContent} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
-          <div>
+        <div ref={setContent} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div className={CONTENT_TOP}>
             {children}
             {footer && inlineActions && (
               <InlineActions
@@ -658,11 +707,11 @@ function TouchSheet(props: SheetProps) {
             <div
               ref={setContent}
               data-sheet-content
-              className={`min-h-0 flex-1 overflow-y-auto px-4 pt-1 ${
+              className={`min-h-0 flex-1 overflow-y-auto px-4 ${
                 pinned ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'
               } ${contentScrolls ? 'touch-pan-y' : 'touch-none'}`}
             >
-              <div>
+              <div className={CONTENT_TOP}>
                 {children}
                 {footer && inlineActions && (
                   <InlineActions
