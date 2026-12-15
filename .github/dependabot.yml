@@ -25,10 +25,8 @@ updates:
     commit-message:
       prefix: build(web)
     # typescript-eslint does not support TypeScript 7, and @types/node follows
-    # the Node major in web/.node-version. web/justfile says why Playwright is pinned.
+    # the Node major in web/.node-version.
     ignore:
-      - dependency-name: playwright
-      - dependency-name: "@playwright/test"
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
