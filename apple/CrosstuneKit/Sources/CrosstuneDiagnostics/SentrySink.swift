@@ -2,18 +2,20 @@ import CrosstuneAnalytics
 import Foundation
 import Sentry
 
-/// Sends crashes, app hangs, and reported errors to Sentry without identifying the musician.
+/// Sends crashes, app hangs, system diagnostics, and reported errors to Sentry without
+/// identifying the musician.
 /// Sentry keeps its own per-install ID, which is the only identity an event carries.
 struct SentrySink: DiagnosticsSink {
     /// Starts the SDK. Every integration that makes spans, captures requests, screenshots, or
-    /// interaction trails is off: crash and hang reports are all this collects.
+    /// interaction trails is off: crash, hang, and system diagnostic reports are all this
+    /// collects.
     @MainActor static func start(dsn: String) -> SentrySink {
         SentrySDK.start { configure($0, dsn: dsn) }
         return SentrySink()
     }
 
-    /// Sets `options` to report only crashes, hangs, and handed errors, apart from `start` so a
-    /// test can read what is turned off.
+    /// Sets `options` to report only crashes, hangs, system diagnostics, and handed errors, apart
+    /// from `start` so a test can read what is turned off.
     // Every hang option is deprecated because the SDK plans to remove hang tracking, not
     // because the option stops working.
     @diagnose(DeprecatedDeclaration, as: ignored)
@@ -32,6 +34,9 @@ struct SentrySink: DiagnosticsSink {
         options.enableCoreDataTracing = false
         options.enableAppHangTracking = true
         options.appHangTimeoutInterval = 2
+        // The system's own hang, CPU, and disk-write reports, which see what the SDK cannot,
+        // such as a hang in the background or a launch the watchdog ends
+        options.enableMetricKit = true
         #if os(iOS)
             options.attachScreenshot = false
             options.attachViewHierarchy = false
