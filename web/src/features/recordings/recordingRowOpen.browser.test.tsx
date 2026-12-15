@@ -142,6 +142,8 @@ it('the play glyph plays without opening the page', async () => {
     .poll(() => vi.mocked(player.play).mock.calls[0]?.[0])
     .toEqual({ kind: 'recording', id: 'rA' })
   expect(router.state.location.pathname).toBe(TUNE_PATH)
+  // The recording page loads on demand, so an open it started would still be pending here.
+  expect(router.state.navigation.state).toBe('idle')
 })
 
 it('Enter on a focused row opens the recording page', async () => {
@@ -170,6 +172,7 @@ it.each([
     .poll(() => vi.mocked(player.play).mock.calls.map(([item]) => item))
     .toEqual([{ kind: 'recording', id: 'rA' }])
   expect(router.state.location.pathname).toBe(TUNE_PATH)
+  expect(router.state.navigation.state).toBe('idle')
 })
 
 it('the download glyph downloads without opening the page', async () => {
@@ -179,6 +182,7 @@ it('the download glyph downloads without opening the page', async () => {
     .click()
   await expect.poll(() => download.mock.calls).toEqual([['rB']])
   expect(router.state.location.pathname).toBe(TUNE_PATH)
+  expect(router.state.navigation.state).toBe('idle')
 })
 
 it('the page menu holds Pin, Go to tune, Trim, Split, Download, and Delete, and pins the recording, then drops Pin', async () => {
@@ -241,6 +245,7 @@ it.each([
       .toBeVisible()
     expect(player.play).not.toHaveBeenCalled()
     expect(router.state.location.pathname).toBe(RECORDINGS.root)
+    expect(router.state.navigation.state).toBe('idle')
   },
 )
 
