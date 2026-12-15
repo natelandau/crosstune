@@ -1,5 +1,5 @@
 {
-  "originHash" : "9466b7c19eb63ef3548f20c323974a201374bbc7d03530ac51c4fb73542412a0",
+  "originHash" : "b761c821d86d5309ece0354d22221e57acf9cc346ec57c15a4743cdec1ad9227",
   "pins" : [
     {
       "identity" : "clerk-ios",
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/getsentry/sentry-cocoa",
       "state" : {
-        "revision" : "733cff2106f706dd2df19b1cc4937ed554f8fe71",
-        "version" : "9.36.0"
+        "revision" : "344d969872e431ccb9c5b4fc1d02fe6933436e9f",
+        "version" : "9.36.1"
       }
     },
     {
