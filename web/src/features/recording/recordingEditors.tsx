@@ -1,51 +1,76 @@
-import { useId, useMemo, useState, type Ref } from 'react'
+import { ChevronRight, MapPin, Plus } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState, type Ref } from 'react'
 import { RECORDING_LIMITS } from '../../api/vocabulary'
+import { updateRecording } from '../../commands/recordings'
+import { useDb } from '../../db/DbProvider'
 import { isRecordingPrecision } from '../../db/types'
 import { blankToNull } from '../../text/blank'
 import { recordedTime } from '../../text/format'
-import { AttributesColumn } from '../../ui/attributes/AttributesColumn'
+import { AttributesCard } from '../../ui/attributes/AttributesCard'
 import { DateAddedLine } from '../../ui/attributes/DateAddedLine'
 import {
   useAttributeEdit,
+  useEditorSheetHeight,
   useEnterKey,
   type AttributeEdit,
 } from '../../ui/attributes/AttributeEditor'
+import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
+import { useFocusWhenReplaced } from '../../ui/useFocusWhenReplaced'
+import { Button } from '../../ui/Button'
+import { ErrorLine } from '../../ui/ErrorLine'
+import { deviceToday, type CalendarDay } from '../../ui/form/calendarDay'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { Group } from '../../ui/form/Group'
-import { PartialDateField } from '../../ui/form/PartialDateField'
+import { NotesField } from '../../ui/form/NotesField'
+import { DateCalendar, MonthGrid, YearGrid } from '../../ui/form/LazyDateControls'
 import { SuggestField } from '../../ui/form/SuggestField'
-import { TextField } from '../../ui/form/TextField'
 import { LocationMap } from '../../ui/LocationMap'
-import type { DateParts } from '../../ui/partialDate'
+import { PageSection } from '../../ui/PageSection'
+import { DAY_LABEL, MONTH_LABEL, YEAR_LABEL, type DateParts } from '../../ui/partialDate'
+import { PressableRow } from '../../ui/PressableRow'
+import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { TunePickerSheet } from '../catalog/TunePickerSheet'
 import { recordingPlayers } from '../recordings/place'
-import { dateDraft, datePatch, keptExactTime, partsOf } from '../recordings/recordedDateParts'
-import { RECORDING_NAME_LABEL, recordedAtNote } from '../recordings/recordingCopy'
+import {
+  calendarMonthOf,
+  partsOf,
+  recordedChoiceOf,
+  recordedDraft,
+  switchedParts,
+  type RecordedChoice,
+  type StoredDate,
+} from '../recordings/recordedDateParts'
+import { recordedAtNote } from '../recordings/recordingCopy'
 import {
   linkToTuneName,
+  LOCATION_LABEL,
   NOTES_LABEL,
   PLAYERS_LABEL,
-  RECORDING_NAME_PLACEHOLDER,
-  RECORDING_NOTES_PLACEHOLDER,
 } from '../recordings/recordingsCopy'
 import { useAllRecordings } from '../recordings/useAllRecordings'
 import { useFileRecording } from '../recordings/useFileRecording'
 import type { RecordingView } from '../recordings/useRecordings'
 import { LocationEditor } from './location/LocationEditor'
-import { DETAILS, LINKED_TUNE_LABEL, REMOVE_FROM_TUNE } from './recordingPageCopy'
-import { RECORDING_GROUPS, recordingRows, type RecordingAttributeId } from './recordingRows'
+import {
+  ADD_LOCATION,
+  LINK_TO_TUNE,
+  LINKED_TUNE_LABEL,
+  REMOVE_FROM_TUNE,
+} from './recordingPageCopy'
+import { recordingRows, type RecordingAttributeId } from './recordingRows'
+import { RECORDED_HEADER } from '../stats/copy'
 import { useRecordingAttributeWrite, type RecordingPatch } from './useRecordingAttributeWrite'
 import type { RecordingLocation } from './useRecordingPageView'
 
 type Edit = AttributeEdit<RecordingPatch>
 
-/** The values each built-in row editor compares its draft with. The tune row has its own. */
-function storedPatch(view: RecordingView): Required<Omit<RecordingPatch, 'tune_id'>> {
+/** The values the row editors compare their drafts with. The tune row opens the tune sheet. */
+function storedPatch(
+  view: RecordingView,
+): Required<Pick<RecordingPatch, 'players' | 'recorded_at' | 'recorded_precision'>> {
   const { recording } = view
   return {
-    label: recording.label ?? null,
     players: recording.players ?? null,
-    notes: recording.notes ?? null,
     recorded_at: recording.recorded_at,
     recorded_precision: isRecordingPrecision(recording.recorded_precision)
       ? recording.recorded_precision
@@ -54,148 +79,197 @@ function storedPatch(view: RecordingView): Required<Omit<RecordingPatch, 'tune_i
 }
 
 /**
- * A recording's attributes, as the column beside practice or as Details' card: each row opens
- * its own editor, which saves on every dismissal but Escape. The location editor opens from its
- * row or from the map under it. The day the recording was added ends them as plain text.
+ * A recording's Details, top to bottom: Link to Tune… while it has no tune, its detail rows,
+ * its location or Add Location…, its notes, then the day it was added. Each row, the location
+ * box, and each dashed button opens the editor for what it shows; a row's editor saves on
+ * every dismissal but Escape, and the notes save as they are typed.
  */
-export function RecordingAttributes({
-  ref,
+export function RecordingDetails({
   view,
   location,
-  layout,
 }: {
-  ref?: Ref<HTMLElement>
   view: RecordingView
   location: RecordingLocation | null
-  layout: 'column' | 'card'
 }) {
-  const write = useRecordingAttributeWrite(view.recording.id)
-  const [openId, setOpenId] = useState<string | null>(null)
-  const attributes = (
-    <AttributesColumn
-      ref={ref}
-      label={DETAILS}
-      layout={layout}
-      wraps
-      groups={RECORDING_GROUPS}
-      rows={recordingRows(view, {
-        tune: ({ isOpen, onClose, onClosed, onWrite }) => (
-          <RecordingTuneSheet
-            view={view}
-            isOpen={isOpen}
-            onClose={onClose}
-            onClosed={onClosed}
-            onFile={(tuneId) => {
-              onWrite()
-              void write.write({ tune_id: tuneId })
+  const db = useDb()
+  const recordingId = view.recording.id
+  const write = useRecordingAttributeWrite(recordingId)
+  // Its own, so a refused location shows under the location rather than under the rows.
+  const locationWrite = useRecordingAttributeWrite(recordingId)
+  const editing = useClosingEditor<'tune' | 'location'>()
+  const hasPlace = view.shownPlace != null || location !== null
+  const linkButton = useRef<HTMLButtonElement>(null)
+  const tuneRow = useRef<HTMLButtonElement | null>(null)
+  const locationBox = useRef<HTMLButtonElement>(null)
+  const addLocationButton = useRef<HTMLButtonElement>(null)
+  // Filing swaps Link to Tune… for the tune row, and Remove from Tune swaps them back.
+  const tuneFocus = useFocusWhenReplaced(() => tuneRow.current ?? linkButton.current, view.tuneId)
+  // The box gives way to Add Location… as well, once its place is cleared.
+  const locationFocus = useFocusWhenReplaced(
+    () => locationBox.current ?? addLocationButton.current,
+    hasPlace,
+  )
+  const openLocation = () => {
+    locationFocus.arm(locationBox.current ?? addLocationButton.current)
+    editing.open('location')
+  }
+  const rowButtonRef = useCallback((id: string, button: HTMLButtonElement | null) => {
+    if (id === 'tune') tuneRow.current = button
+  }, [])
+  return (
+    <div className="flex flex-col">
+      {!view.tuneId && (
+        <div className="pb-8">
+          <Button
+            ref={linkButton}
+            variant="add"
+            icon={Plus}
+            label={LINK_TO_TUNE}
+            fullWidth
+            onPress={() => {
+              tuneFocus.arm(linkButton.current)
+              editing.open('tune')
             }}
           />
-        ),
-        location: {
-          below: location && (
-            <LocationBelow location={location} onPress={() => setOpenId('location')} />
-          ),
-          editor: ({ isOpen, onClose, onClosed, onWrite }) => (
-            <LocationEditor
-              view={view}
-              isOpen={isOpen}
-              onOpenChange={(open) => {
-                if (!open) onClose()
-              }}
-              onClosed={onClosed}
-              run={(save) => {
-                onWrite()
-                void write.run(save)
-              }}
-            />
-          ),
-        },
-      })}
-      emptyText={NOT_SET}
-      stored={storedPatch(view)}
-      onCommit={(patch) => void write.write(patch)}
-      editorFor={(row) => <RecordingEditorBody id={row.id} view={view} />}
-      error={write.error}
-      openId={openId}
-      onOpenIdChange={setOpenId}
-      footer={<DateAddedLine at={view.recording.added_at} className="px-4 pt-6" />}
-    />
-  )
-  // The card leaves its footer to the page, so the line follows it here.
-  return layout === 'card' ? (
-    <>
-      {attributes}
-      <DateAddedLine at={view.recording.added_at} className="px-4" />
-    </>
-  ) : (
-    attributes
-  )
-}
-
-/**
- * The map of where the recording was made, and a saved location's address under it. A press on
- * the map opens the location editor; the row above it is the way in for the keyboard.
- */
-function LocationBelow({
-  location: { point, address },
-  onPress,
-}: {
-  location: RecordingLocation
-  onPress: () => void
-}) {
-  return (
-    <div className="flex flex-col gap-1 px-4 pt-1 pb-3">
-      <div data-location-map className="cursor-default" onClick={onPress}>
-        <LocationMap lat={point.lat} lon={point.lon} accuracyM={point.accuracyM} />
-      </div>
-      {address && <p className="t-secondary text-secondary ph-no-capture">{address}</p>}
+        </div>
+      )}
+      <AttributesCard
+        wraps
+        rows={recordingRows(view, { openTune: () => editing.open('tune') })}
+        emptyText={NOT_SET}
+        stored={storedPatch(view)}
+        onCommit={(patch) => void write.write(patch)}
+        editorFor={(row) => row.id !== 'tune' && <RecordingEditorBody id={row.id} view={view} />}
+        error={write.error}
+        rowButtonRef={rowButtonRef}
+      />
+      {hasPlace ? (
+        <PageSection title={LOCATION_LABEL}>
+          <LocationBox
+            ref={locationBox}
+            place={view.shownPlace ?? null}
+            location={location}
+            onPress={openLocation}
+          />
+        </PageSection>
+      ) : (
+        <div className="pt-8">
+          <Button
+            ref={addLocationButton}
+            variant="add"
+            icon={MapPin}
+            label={ADD_LOCATION}
+            fullWidth
+            onPress={openLocation}
+          />
+        </div>
+      )}
+      <ErrorLine error={locationWrite.error} place="field" />
+      <PageSection title={NOTES_LABEL}>
+        <NotesField
+          label={NOTES_LABEL}
+          notes={view.recording.notes ?? null}
+          limit={RECORDING_LIMITS.notes}
+          onSave={(notes) => updateRecording(db, recordingId, { notes })}
+        />
+      </PageSection>
+      <DateAddedLine at={view.recording.added_at} className="border-default mt-8 border-t pt-3" />
+      {editing.editor?.id === 'tune' && (
+        <RecordingTuneSheet
+          view={view}
+          isOpen={editing.editor.open}
+          onClose={() => editing.onOpenChange(false)}
+          onClosed={editing.onClosed}
+          onFile={(tuneId) => {
+            // Opened from the tune row, which an unfiling then replaces with Link to Tune….
+            if (tuneRow.current) tuneFocus.arm(tuneRow.current)
+            void write.write({ tune_id: tuneId })
+          }}
+        />
+      )}
+      {editing.editor?.id === 'location' && (
+        <LocationEditor
+          view={view}
+          isOpen={editing.editor.open}
+          onOpenChange={editing.onOpenChange}
+          onClosed={editing.onClosed}
+          run={(save) => void locationWrite.run(save)}
+        />
+      )}
     </div>
   )
 }
 
+/**
+ * Where the recording was made, as one button that opens the location editor: the map, then
+ * the place's name and a saved location's address.
+ */
+function LocationBox({
+  ref,
+  place,
+  location,
+  onPress,
+}: {
+  ref?: Ref<HTMLButtonElement>
+  place: string | null
+  location: RecordingLocation | null
+  onPress: () => void
+}) {
+  return (
+    <PressableRow
+      ref={ref}
+      variant="plain"
+      aria-label={place ? `${LOCATION_LABEL}, ${place}` : LOCATION_LABEL}
+      aria-haspopup="dialog"
+      onPress={onPress}
+      className="border-default flex w-full flex-col gap-2 border p-2 text-start"
+    >
+      {location && (
+        // Inert, so a press anywhere on the map is the box's own, and the map's links take no
+        // focus inside the button.
+        <div data-location-map inert className="w-full">
+          <LocationMap
+            lat={location.point.lat}
+            lon={location.point.lon}
+            accuracyM={location.point.accuracyM}
+          />
+        </div>
+      )}
+      <span className="flex min-h-(--target) items-center gap-3 px-2">
+        <span className="flex min-w-0 flex-1 flex-col">
+          {place && <span className="t-body text-primary break-words">{place}</span>}
+          {location?.address && (
+            <span className="t-secondary text-secondary ph-no-capture break-words">
+              {location.address}
+            </span>
+          )}
+        </span>
+        <ChevronRight className="text-secondary size-4 shrink-0" aria-hidden />
+      </span>
+    </PressableRow>
+  )
+}
+
 /** The body of the editor one row opens. Typed text is a draft; a pick saves and closes. */
-function RecordingEditorBody({ id, view }: { id: RecordingAttributeId; view: RecordingView }) {
+function RecordingEditorBody({
+  id,
+  view,
+}: {
+  id: Exclude<RecordingAttributeId, 'tune'>
+  view: RecordingView
+}) {
   const edit = useAttributeEdit<RecordingPatch>()
   switch (id) {
-    case 'name':
-      return <NameBody view={view} edit={edit} />
     case 'players':
       return <PlayersBody view={view} edit={edit} />
     case 'recorded':
       return <RecordedBody view={view} edit={edit} />
-    case 'notes':
-      return <NotesBody view={view} edit={edit} />
-    case 'tune':
-    case 'location':
-      return null
   }
 }
 
 interface BodyProps {
   view: RecordingView
   edit: Edit
-}
-
-function NameBody({ view, edit }: BodyProps) {
-  const [value, setValue] = useState(view.recording.label ?? '')
-  useEnterKey()
-  return (
-    <Group>
-      <TextField
-        standalone
-        label={RECORDING_NAME_LABEL}
-        placeholder={RECORDING_NAME_PLACEHOLDER}
-        value={value}
-        maxLength={RECORDING_LIMITS.label}
-        enterKeyHint="done"
-        autoFocus
-        onChange={(next) => {
-          setValue(next)
-          edit.onDraft({ label: blankToNull(next) })
-        }}
-      />
-    </Group>
-  )
 }
 
 /**
@@ -262,63 +336,104 @@ function PlayersBody({ view, edit }: BodyProps) {
   )
 }
 
-/** Why the date cannot be saved, or null when it can. */
-function refusalOf(parts: DateParts): string | null {
-  const patch = datePatch(parts)
-  return 'error' in patch ? patch.error : null
-}
+const RECORDED_CHOICES = [
+  { id: 'day', label: DAY_LABEL },
+  { id: 'month', label: MONTH_LABEL },
+  { id: 'year', label: YEAR_LABEL },
+] as const satisfies readonly { id: RecordedChoice; label: string }[]
 
+const dayOf = ({ year, month, day }: DateParts): CalendarDay | null =>
+  day ? { year: Number(year), month: Number(month), day: Number(day) } : null
+
+const partsOfDay = (day: CalendarDay): DateParts => ({
+  year: String(day.year),
+  month: String(day.month),
+  day: String(day.day),
+})
+
+/**
+ * The recorded date as a day on the calendar, a month, or only a year, opened on the stored
+ * precision. A pick updates the draft and stays open; a dismissal but Escape saves it.
+ */
 function RecordedBody({ view, edit }: BodyProps) {
   const { recorded_at: at, recorded_precision: precision } = view.recording
-  const known = isRecordingPrecision(precision) ? precision : null
-  const [opened] = useState(() => partsOf(at, known))
-  const [parts, setParts] = useState<DateParts>(opened)
-  // The reason shows once the musician leaves the date, so typing a year never flashes it.
-  const [left, setLeft] = useState(false)
-  const errorId = useId()
-  const error = left ? refusalOf(parts) : null
-  const keptTime = keptExactTime(at, known, parts, opened)
-  const timeNote = keptTime ? recordedAtNote(recordedTime(keptTime)) : null
-  // Enter on a date that cannot be saved says why and stays; a dismissal discards it.
-  useEnterKey(() => {
-    if (refusalOf(parts) === null) edit.done()
-    else setLeft(true)
-  })
+  const stored: StoredDate = {
+    recorded_at: at,
+    recorded_precision: isRecordingPrecision(precision) ? precision : null,
+  }
+  // Read once, so an editor left open past midnight keeps the day it opened with.
+  const [latest] = useState(deviceToday)
+  // On a phone the whole calendar and Clear Date show without a drag.
+  useEditorSheetHeight('content')
+  const [choice, setChoice] = useState(() => recordedChoiceOf(stored.recorded_precision))
+  const [parts, setParts] = useState(() => partsOf(at, stored.recorded_precision))
+  // Only the view the editor opens on takes the focus; a switch leaves it on the choice.
+  const [switched, setSwitched] = useState(false)
+  const hasDate = at !== null
+  const pick = (next: DateParts) => {
+    setParts(next)
+    edit.onDraft(recordedDraft(next, choice, stored))
+  }
+  const clear = () => edit.done({ recorded_at: null, recorded_precision: null })
+  const year = parts.year ? Number(parts.year) : null
   return (
-    <Group error={error ?? undefined} errorId={errorId} footer={timeNote ?? undefined}>
-      <PartialDateField
-        autoFocus
-        value={parts}
-        refusedPart={error ? 'year' : null}
-        describedBy={errorId}
-        onLeave={() => setLeft(true)}
+    <div className="flex flex-col gap-3">
+      <SegmentedChoice
+        label={RECORDED_HEADER}
+        segments={RECORDED_CHOICES}
+        selected={choice}
+        fill
         onChange={(next) => {
-          setParts(next)
-          setLeft(false)
-          edit.onDraft(dateDraft(next, opened))
+          const kept = switchedParts(parts, next)
+          setChoice(next)
+          setSwitched(true)
+          setParts(kept)
+          edit.onDraft(recordedDraft(kept, next, stored))
         }}
       />
-    </Group>
-  )
-}
-
-function NotesBody({ view, edit }: BodyProps) {
-  const [value, setValue] = useState(view.recording.notes ?? '')
-  return (
-    <Group>
-      <TextField
-        standalone
-        multiline
-        label={NOTES_LABEL}
-        placeholder={RECORDING_NOTES_PLACEHOLDER}
-        value={value}
-        maxLength={RECORDING_LIMITS.notes}
-        autoFocus
-        onChange={(next) => {
-          setValue(next)
-          edit.onDraft({ notes: blankToNull(next) })
-        }}
-      />
-    </Group>
+      {choice === 'day' && (
+        <>
+          <DateCalendar
+            label={RECORDED_HEADER}
+            value={dayOf(parts)}
+            opensOn={calendarMonthOf(parts)}
+            latest={latest}
+            autoFocus={!switched}
+            canClear={hasDate}
+            onPick={(day) => pick(partsOfDay(day))}
+            // An incomplete typed day drops the draft, so a dismissal saves no earlier pick.
+            onDraft={(day) => (day ? pick(partsOfDay(day)) : edit.onDraft(null))}
+            onClear={clear}
+          />
+          {stored.recorded_precision === 'time' && at && Boolean(parts.day) && (
+            <p className="t-secondary text-secondary">{recordedAtNote(recordedTime(at))}</p>
+          )}
+        </>
+      )}
+      {choice === 'month' && (
+        <MonthGrid
+          label={RECORDED_HEADER}
+          value={year === null ? null : { year, month: parts.month ? Number(parts.month) : null }}
+          latest={latest}
+          autoFocus={!switched}
+          canClear={hasDate}
+          onPick={(pickedYear, month) =>
+            pick({ year: String(pickedYear), month: String(month), day: '' })
+          }
+          onClear={clear}
+        />
+      )}
+      {choice === 'year' && (
+        <YearGrid
+          label={RECORDED_HEADER}
+          value={year}
+          latest={latest}
+          autoFocus={!switched}
+          canClear={hasDate}
+          onPick={(pickedYear) => pick({ year: String(pickedYear), month: '', day: '' })}
+          onClear={clear}
+        />
+      )}
+    </div>
   )
 }

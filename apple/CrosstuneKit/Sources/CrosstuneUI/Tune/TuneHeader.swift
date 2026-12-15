@@ -7,8 +7,6 @@ import SwiftUI
 /// and the action button row. The title renames in place, and the tile opens the key editor, a
 /// dashed "+ Key" while the tune has no key.
 struct TuneHeader: View {
-    /// The title's control, named with the title it renames.
-    static let rename = "Rename"
     /// The key tile of a tune with no key.
     nonisolated static let addKey = "Add Key"
 
@@ -49,24 +47,6 @@ struct TuneHeader: View {
         compact ? 54 : 64
     }
 
-    /// The title a rename saves: trimmed, and nil when that leaves it empty or unchanged, so an
-    /// emptied title restores the stored one.
-    nonisolated static func renamed(_ draft: String, from stored: String) -> String? {
-        let next = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        return next.isEmpty || next == stored ? nil : next
-    }
-
-    /// How a rename ends: saved by Return, leaving the field, or the page going, or cancelled
-    /// by Escape.
-    enum RenameEnd {
-        case commit, cancel
-    }
-
-    /// The title a rename's end saves, or nil to keep the stored one.
-    nonisolated static func renameResult(_ end: RenameEnd, draft: String, stored: String) -> String? {
-        end == .commit ? renamed(draft, from: stored) : nil
-    }
-
     private var compact: Bool {
         #if os(iOS)
             sizeClass == .compact
@@ -81,9 +61,12 @@ struct TuneHeader: View {
                 KeyTile(model: model, detail: detail, size: size)
             } title: {
                 HStack(alignment: .top, spacing: 8) {
-                    HeaderTitle(
-                        model: model, title: detail.tune.title, showsRenameButton: Self.showsRenameButton,
-                        onTitleShows: onTitleShows)
+                    RenamableTitle(
+                        title: detail.tune.title, leaving: leaving, placeholder: TuneFieldLabels.title,
+                        characterLimit: Vocabulary.Limits.Tune.title, onTitleShows: onTitleShows
+                    ) { next in
+                        model.write { $0.title = next }
+                    }
                     if let more, !compact {
                         Spacer(minLength: 0)
                         moreMenu(more)
@@ -126,14 +109,6 @@ struct TuneHeader: View {
                 .disabled(leaving)
             }
     }
-
-    /// Only the Mac shows the rename button, on hover or focus. On touch the title renames on a tap,
-    /// and a button beside it would wrap most tune names.
-    #if os(macOS)
-        private static let showsRenameButton = true
-    #else
-        private static let showsRenameButton = false
-    #endif
 
     /// Beside a wide page's content the action buttons keep a button's width rather than stretching.
     private static let actionRowMaxWidth: CGFloat = 520
@@ -185,7 +160,6 @@ private struct KeyTile: View {
     let detail: TuneDetail
     let size: CGFloat
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.focusesKeyTile) private var focusesKeyTile
     @State private var editing = false
     #if !os(macOS)
@@ -195,19 +169,11 @@ private struct KeyTile: View {
 
     var body: some View {
         let tileLabel = TuneHeader.keyTile(detail)
-        let shape = RoundedRectangle(cornerRadius: size / 4, style: .continuous)
         Button {
             editing = true
         } label: {
             label(tileLabel)
-                .frame(width: size, height: size)
-                .background(background(tileLabel), in: shape)
-                .overlay {
-                    if tileLabel == .empty {
-                        shape.strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
-                    }
-                }
-                .contentShape(shape)
+                .contentShape(KeyTileFace.shape(size: size))
         }
         .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.tilePressedOpacity))
         .accessibilityLabel(TuneHeader.keyTileLabel(tileLabel))
@@ -231,21 +197,7 @@ private struct KeyTile: View {
     @ViewBuilder private func label(_ tileLabel: TuneHeader.KeyTileLabel) -> some View {
         switch tileLabel {
         case .key(let key, let mode):
-            VStack(spacing: 0) {
-                Text(key)
-                    .font(.system(size: size * 0.4, weight: .bold))
-                    .tracking(-0.5)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                if let mode {
-                    Text(mode)
-                        .font(.system(size: size * 0.18, weight: .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-            }
-            .padding(.horizontal, 4)
-            .foregroundStyle(textStyle(key))
+            KeyTileFace(key: key, mode: mode, size: size)
         case .empty:
             HStack(spacing: 2) {
                 Image(systemName: "plus")
@@ -257,96 +209,11 @@ private struct KeyTile: View {
             .foregroundStyle(.textSecondary)
             // The tile's size is fixed, so larger type would wrap the label inside it.
             .dynamicTypeSize(...DynamicTypeSize.large)
-        }
-    }
-
-    private func pillColors(_ key: String) -> KeyColor.PillColors? {
-        KeyColor.pillColors(key: key, scheme: colorScheme, chosen: false)
-    }
-
-    private func background(_ tileLabel: TuneHeader.KeyTileLabel) -> AnyShapeStyle {
-        guard case .key(let key, _) = tileLabel else { return AnyShapeStyle(.clear) }
-        // A key this build cannot read keeps the tile with the neutral fill rather than a hue.
-        return pillColors(key).map { AnyShapeStyle($0.background.color) } ?? AnyShapeStyle(Palette.field)
-    }
-
-    private func textStyle(_ key: String) -> AnyShapeStyle {
-        pillColors(key).map { AnyShapeStyle($0.text.color) } ?? AnyShapeStyle(.textPrimary)
-    }
-}
-
-/// The page title, selectable. A tap or click on it turns it into a field. On the Mac so does
-/// the Rename button beside it, which shows on hover or keyboard focus. Return or leaving saves,
-/// Escape restores, and an emptied title restores the stored one rather than saving.
-private struct HeaderTitle: View {
-    let model: TuneModel
-    let title: String
-    let showsRenameButton: Bool
-    let onTitleShows: (Bool) -> Void
-
-    @Environment(\.tunePageLeaving) private var leaving
-    /// The title being typed, or nil while it is not being renamed.
-    @State private var draft: String?
-    @FocusState private var fieldFocused: Bool
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            ZStack(alignment: .topLeading) {
-                // Kept under the field, so the bar's watch on the title holds while renaming.
-                Text(title)
-                    .contentMask()
-                    .headerTitleType()
-                    .textSelection(.enabled)
-                    .accessibilityAddTraits(.isHeader)
-                    .onScrollVisibilityChange(threshold: 0.5, onTitleShows)
-                    .opacity(draft == nil ? 1 : 0)
-                    .onTapGesture { start() }
-                    // Where no Rename button shows, VoiceOver still reaches renaming from the title.
-                    .accessibilityAction(named: TuneHeader.rename) { start() }
-                if draft != nil {
-                    HeaderTitleField(text: draftText, focused: $fieldFocused, onCommit: { finish(.commit) }) {
-                        finish(.cancel)
-                    }
-                    .onAppear { fieldFocused = true }
-                }
-            }
-            // Absent while the page swaps tunes, since a rename would land on the tune being left.
-            if showsRenameButton, draft == nil, !leaving {
-                RenameButton(title: title, action: start)
-                    #if os(macOS)
-                        // A pointer finds it on the title and the keyboard by focus.
-                        .macRevealedOnHoverOrFocus()
-                    #endif
+            .frame(width: size, height: size)
+            .overlay {
+                KeyTileFace.shape(size: size).strokeBorder(Palette.borderStrong, style: PageStyle.dashedOutline)
             }
         }
-        #if os(macOS)
-            .macRevealRegion()
-        #endif
-        .onChange(of: fieldFocused) { _, focused in
-            if !focused { finish(.commit) }
-        }
-        // A rename open as the page goes saves what was typed.
-        .onDisappear { finish(.commit) }
-    }
-
-    private var draftText: Binding<String> {
-        Binding {
-            draft ?? ""
-        } set: {
-            draft = $0
-        }
-    }
-
-    private func start() {
-        guard draft == nil, !leaving else { return }
-        draft = title
-    }
-
-    private func finish(_ end: TuneHeader.RenameEnd) {
-        guard let typed = draft else { return }
-        draft = nil
-        guard let next = TuneHeader.renameResult(end, draft: typed, stored: title) else { return }
-        model.write { $0.title = next }
     }
 }
 
@@ -355,12 +222,14 @@ private struct HeaderTitle: View {
 struct HeaderTitleField: View {
     let text: Binding<String>
     let focused: FocusState<Bool>.Binding
+    var placeholder = TuneFieldLabels.title
+    var characterLimit = Vocabulary.Limits.Tune.title
     let onCommit: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
         // Vertical, so a long title wraps as the heading it covers does.
-        TextField(TuneFieldLabels.title, text: oneLine, axis: .vertical)
+        TextField(placeholder, text: oneLine, axis: .vertical)
             .contentMask()
             .textEntry(.name)
             #if os(macOS)
@@ -369,7 +238,7 @@ struct HeaderTitleField: View {
                 .textFieldStyle(.plain)
                 .pageTitleFont()
             #endif
-            .characterLimit(Vocabulary.Limits.Tune.title, text: oneLine)
+            .characterLimit(characterLimit, text: oneLine)
             .focused(focused)
             .submitLabel(.done)
             .onSubmit(onCommit)
@@ -406,13 +275,13 @@ struct RenameButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(TuneHeader.rename, systemImage: EditGlyph.systemImage)
+            Label(RenamableTitle.rename, systemImage: EditGlyph.systemImage)
                 .labelStyle(.iconOnly)
         }
         .iconButtonAppearance { $0.buttonStyle(.text) }
-        .accessibilityLabel("\(TuneHeader.rename) \(title)")
+        .accessibilityLabel("\(RenamableTitle.rename) \(title)")
         #if os(macOS)
-            .help(TuneHeader.rename)
+            .help(RenamableTitle.rename)
         #endif
     }
 }

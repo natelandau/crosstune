@@ -610,6 +610,22 @@ private final class Writes {
         #expect(trimmedRows.trimmedLengthMs == 184_000)
     }
 
+    /// The header's title is the date when the recording has no name, so the subtitle adds only the length.
+    @Test func subtitleIsTheLengthWhenTheTitleIsTheDate() {
+        func rows(label: String?, tuneTitle: String?) -> ScreenRows {
+            let row = Recording(
+                id: "r1", tuneID: tuneTitle == nil ? nil : "t1", source: "microphone", addedAt: noon, label: label,
+                state: "ready", durationMs: 52_000)
+            return ScreenRows(
+                recording: row, file: nil, tuneID: tuneTitle == nil ? nil : "t1", tuneTitle: tuneTitle,
+                partStructure: nil, shownPlace: nil)
+        }
+        #expect(RecordingPageRows.subtitle(rows(label: nil, tuneTitle: nil)) == "0:52")
+        #expect(RecordingPageRows.subtitle(rows(label: nil, tuneTitle: "Kitchen Girl")) == "0:52")
+        let named = rows(label: "Jam", tuneTitle: nil)
+        #expect(RecordingPageRows.subtitle(named) == "\(RecordingText.date(named.recording)) · 0:52")
+    }
+
     @Test func aRecordingStillCapturingDisablesTheWaveformTransportAndModesWithTheReason() {
         #expect(RecordingScreenText.screenUnavailableReason(file: nil, downloading: false) == nil)
         #expect(

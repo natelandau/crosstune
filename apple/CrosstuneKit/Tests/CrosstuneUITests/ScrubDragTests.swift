@@ -25,6 +25,20 @@ struct ScrubDragTests {
         #expect(ScrubDrag.fraction(atX: x, width: width) == expected)
     }
 
+    /// A drag on a whole-recording track scrubs only when it moved farther sideways than up or
+    /// down; any other drag scrolls the page around the track.
+    @Test(
+        arguments: [
+            (CGSize(width: 40, height: 10), true),
+            (CGSize(width: -40, height: 10), true),
+            (CGSize(width: 10, height: 40), false),
+            (CGSize(width: 10, height: -40), false),
+            (CGSize(width: 20, height: 20), false),
+        ])
+    func aDragScrubsOnlyWhenMostlySideways(translation: CGSize, scrubs: Bool) {
+        #expect(ScrubDrag.scrubs(translation: translation) == scrubs)
+    }
+
     @Test func slidingDownSlowsTheScrub() {
         #expect(ScrubDrag.rate(verticalDistance: 20) == 1)
         #expect(ScrubDrag.rate(verticalDistance: 60) == 0.5)

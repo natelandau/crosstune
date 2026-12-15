@@ -1,4 +1,6 @@
+import { useIsPresent } from 'motion/react'
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -179,14 +181,32 @@ export function LoopHandle({
     onReveal(edge === 'start' ? next.startMs : next.endMs)
   }
 
-  const cancel = (event: PointerEvent<HTMLDivElement>) => {
+  /** Drops the drag in progress: its draft goes, and a later lift writes nothing. */
+  const endDrag = () => {
     const pressed = press.current
-    if (pressed?.pointerId !== event.pointerId) return
+    if (!pressed) return
     press.current = null
     autoPan.stop()
     unsnap()
+    const element = handle.current
+    if (element?.hasPointerCapture(pressed.pointerId)) {
+      element.releasePointerCapture(pressed.pointerId)
+    }
     if (pressed.moved) onDraft(null)
   }
+
+  const cancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (press.current?.pointerId === event.pointerId) endDrag()
+  }
+
+  // Leaving loop mode mid-drag (Escape, Done, or Loops) takes the handle away while the pointer
+  // can still be down, so the drag ends here.
+  const endDragRef = useLatest(endDrag)
+  const isPresent = useIsPresent()
+  useEffect(() => {
+    if (!isPresent) endDragRef.current()
+  }, [isPresent, endDragRef])
+  useEffect(() => () => endDragRef.current(), [endDragRef])
 
   const finish = (event: PointerEvent<HTMLDivElement>) => {
     const pressed = press.current

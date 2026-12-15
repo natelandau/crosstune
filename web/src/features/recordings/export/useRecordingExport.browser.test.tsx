@@ -28,6 +28,7 @@ it.each(['cancelled', 'unmounted'] as const)(
       file: recordingFile('r1', { blob, local_state: 'uploaded' }),
       tuneId: null,
       tuneTitle: null,
+      tuneKey: null,
       holdsSplitAudio: false,
     }
 

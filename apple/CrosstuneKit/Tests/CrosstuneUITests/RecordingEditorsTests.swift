@@ -33,24 +33,13 @@ import Testing
         ).tuneID
     }
 
-    private func rows(_ recording: Recording, tuneTitle: String? = nil) -> ScreenRows {
-        ScreenRows(
-            recording: recording, file: nil, tuneID: recording.tuneID, tuneTitle: tuneTitle, partStructure: nil,
-            shownPlace: nil)
-    }
-
-    @Test func renameSavesOnDismissal() async throws {
+    @Test func renameSavesTrimmedAndReportsOnce() async throws {
         let store = try root.open()
         let opened = recording(label: "Recording 1")
         try await put(opened, in: store)
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
 
-        var session = RecordingEdit.name(opened)
-        session.draft = "  Recording 2  "
-        var committed: [String] = []
-        session.end(.dismissed) { committed.append($0) }
-        #expect(committed == ["Recording 2"])
-        for name in committed { await model.rename(name) }
+        await model.rename("  Recording 2  ")
 
         #expect(try await stored(in: store)?.label == "Recording 2")
         #expect(
@@ -67,16 +56,16 @@ import Testing
         try await put(opened, in: store)
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
 
-        var session = RecordingEdit.name(opened)
-        session.draft = "Recording 2"
+        var session = RecordingEdit.players(opened)
+        session.draft = "Ada"
         var committed: [String] = []
         session.end(.escaped) { committed.append($0) }
         session.end(.leaving(stillPresented: false, asSheet: true)) { committed.append($0) }
         #expect(committed.isEmpty)
 
-        // A save of the name it already has writes nothing and reports nothing.
-        await model.rename("Recording 1")
-        #expect(try await stored(in: store)?.label == "Recording 1")
+        // A save of the players it already has writes nothing and reports nothing.
+        await model.setPlayers("")
+        #expect(try await stored(in: store)?.players == nil)
         #expect(sink.calls.isEmpty)
     }
 
@@ -114,18 +103,49 @@ import Testing
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
 
         var session = RecordingEdit.recorded(opened)
-        session.draft.setYear("1998")
-        session.draft.setMonth(6)
+        session.draft = session.draft.switched(to: .month)
+        session.draft.pickMonth(CalendarMonth(year: 1998, month: 6), latest: CalendarMonth(year: 2026, month: 10))
         var committed: [RecordingDateDraft] = []
         session.end(.done) { committed.append($0) }
         let draft = try #require(committed.first)
-        await model.setRecorded(year: draft.year, month: draft.month, day: draft.day)
+        await model.setRecorded(draft)
 
         let saved = try #require(try await stored(in: store))
         #expect(saved.recordedPrecision == RecordingPrecision.month.rawValue)
         #expect(saved.recordedAt == Timestamp(iso: "1998-06-01T00:00:00.000Z"))
-        #expect(model.failure == nil)
+        #expect(model.failure(at: .details) == nil)
         #expect(sink.calls.isEmpty)
+    }
+
+    @Test func pickingADayKeepsTheEditorOpenAndDoneSavesItWithTheTime() async throws {
+        let store = try root.open()
+        var opened = recording()
+        // 11:00 on Sep 24 in Los Angeles.
+        opened.recordedAt = Timestamp(iso: "2026-09-24T18:00:00.000Z")
+        opened.recordedPrecision = RecordingPrecision.time.rawValue
+        try await put(opened, in: store)
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+        let losAngeles = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = losAngeles
+        let tapped = try #require(calendar.date(from: DateComponents(year: 2026, month: 9, day: 20, hour: 12)))
+
+        var escaped = RecordingEdit.recorded(opened, timeZone: losAngeles)
+        escaped.draft.pickDay(tapped)
+        #expect(escaped.isEnded == false)
+        var committed: [RecordingDateDraft] = []
+        escaped.end(.escaped) { committed.append($0) }
+        #expect(committed.isEmpty)
+
+        var done = RecordingEdit.recorded(opened, timeZone: losAngeles)
+        done.draft.pickDay(tapped)
+        #expect(done.isEnded == false)
+        done.end(.done) { committed.append($0) }
+        await model.setRecorded(try #require(committed.first))
+
+        let saved = try #require(try await stored(in: store))
+        #expect(saved.recordedAt == Timestamp(iso: "2026-09-20T18:00:00.000Z"))
+        #expect(saved.recordedPrecision == RecordingPrecision.time.rawValue)
     }
 
     @Test func anEditAfterTheRecordingIsDeletedWritesNothing() async throws {
@@ -144,7 +164,7 @@ import Testing
 
         await model.rename("Recording 2")
         await model.setPlayers("Ada")
-        #expect(model.failure == nil)
+        #expect(model.failure(at: .details) == nil)
         #expect(await editor.leave() == nil)
         #expect(edit.failure == nil)
 
@@ -156,15 +176,4 @@ import Testing
         #expect(sink.calls.isEmpty)
     }
 
-    @Test func theDayAddedIsNotARow() {
-        let opened = rows(recording(label: "Recording 1"))
-        #expect(RecordingPageRows.rows(opened).map(\.id) == [.name, .players, .recorded, .tune, .location, .notes])
-    }
-
-    @Test func anEmptyRowReadsNotSet() throws {
-        let shown = RecordingPageRows.rows(rows(recording()))
-        let players = try #require(shown.first { $0.id == .players })
-        #expect(players.text == nil)
-        #expect(players.value(emptyText: RecordingPageCopy.notSet) == "Not Set")
-    }
 }

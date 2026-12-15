@@ -146,6 +146,48 @@ describe('Waveform', () => {
     expect(ms).toBeLessThan(46_000)
   })
 
+  /** Drags a touch from the middle of the slider by `dx` and `dy`, in ten steps. */
+  function touchDrag(element: Element, dx: number, dy: number) {
+    const box = element.getBoundingClientRect()
+    const start = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    const touch = (type: string, x: number, y: number) =>
+      element.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          pointerType: 'touch',
+          isPrimary: true,
+          pointerId: 5,
+          clientX: x,
+          clientY: y,
+        }),
+      )
+    touch('pointerdown', start.x, start.y)
+    for (let step = 1; step <= 10; step++) {
+      touch('pointermove', start.x + (dx * step) / 10, start.y + (dy * step) / 10)
+    }
+    touch('pointerup', start.x + dx, start.y + dy)
+  }
+
+  it('leaves the position where it was on a mostly vertical touch drag', async () => {
+    render(<Harness onSeek={vi.fn()} />)
+    const slider = page.getByRole('slider', { name: SEEK_LABEL })
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '20000')
+    touchDrag(slider.element(), 6, 60)
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '20000')
+  })
+
+  it('seeks on a sideways touch drag', async () => {
+    render(<Harness onSeek={vi.fn()} />)
+    const slider = page.getByRole('slider', { name: SEEK_LABEL })
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '20000')
+    // From the middle a quarter of the width right: three quarters through the minute.
+    touchDrag(slider.element(), slider.element().getBoundingClientRect().width / 4, 6)
+    await expect
+      .poll(() => Number(slider.element().getAttribute('aria-valuenow')))
+      .toBeGreaterThan(44_000)
+    expect(Number(slider.element().getAttribute('aria-valuenow'))).toBeLessThan(46_000)
+  })
+
   it('skips 5 seconds with the arrow keys, clamped to the recording', async () => {
     const onSeek = vi.fn()
     render(<Harness onSeek={onSeek} />)

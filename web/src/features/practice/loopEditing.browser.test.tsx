@@ -1,3 +1,4 @@
+import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { addLoop, removeLoop } from '../../commands/loops'
@@ -26,6 +27,7 @@ import { captureRecording, liveLoops, seedLoop } from '../../test/recordings'
 import { loopRow } from '../../test/rows'
 import { loopName } from '../../domain/loopModel'
 import { LoopEditingControls } from './LoopEditing'
+import { LOOP_START } from './LoopHandle'
 import { ZOOM_STEP } from './panel'
 import { ARROW_LARGE_STEP_MS, ARROW_STEP_MS } from './PracticeWaveform'
 import {
@@ -112,21 +114,116 @@ it('Loops opens editing with the tool row still shown and Loops pressed', async 
   expect(practice()!.querySelector('[data-practice-clock]')).not.toBeNull()
 })
 
-it('the main button reads New Loop, or Delete Loop while the playhead is inside the selected loop', async () => {
-  const { db, engine } = await openPaused([A_PART])
-  await expect.element(button(NEW_LOOP)).toBeVisible()
+it('Delete Loop deletes the selected loop, and is off with none selected', async () => {
+  const { db, engine } = await openPaused([A_PART, B_PART])
+  await expect.element(button(DELETE_LOOP)).toHaveAttribute('aria-disabled', 'true')
   await button(NEXT_LOOP).click()
   await expect.poll(() => engine.getState().positionMs).toBe(A_PART.startMs)
-  await expect.element(button(DELETE_LOOP)).toBeVisible()
-  expect(button(NEW_LOOP).query()).toBeNull()
+  await expect.element(button(DELETE_LOOP)).not.toHaveAttribute('aria-disabled')
+  await button(DELETE_LOOP).click()
+  await expect.poll(async () => (await liveLoops(db, 'r1')).length).toBe(1)
+  // With none selected the button turns off but keeps focus.
+  await expect.element(button(DELETE_LOOP)).toHaveAttribute('aria-disabled', 'true')
+  await expect.element(button(DELETE_LOOP)).toHaveFocus()
+})
 
-  engine.seek(30_000)
-  await expect.element(button(NEW_LOOP)).toBeVisible()
-  engine.seek(15_000)
+it('deleting the last loop puts focus on New Loop', async () => {
+  const { db } = await openPaused([A_PART])
+  await button(NEXT_LOOP).click()
   await button(DELETE_LOOP).click()
   await expect.poll(async () => (await liveLoops(db, 'r1')).length).toBe(0)
-  // The one button changes its name, so focus stays on it.
   await expect.element(button(NEW_LOOP)).toHaveFocus()
+})
+
+it.each([
+  ['Escape', () => press('Escape')],
+  ['Done', () => button(DONE).click()],
+  ['the Loops button', () => loopsTool().click()],
+])('leaving loop mode with no loops by %s leaves no loop controls', async (_way, leave) => {
+  await openPaused()
+  await expect.element(button(NEW_LOOP)).toBeVisible()
+  await leave()
+  await expect.poll(layout).toBe('listen')
+  await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(button(NEW_LOOP)).not.toBeInTheDocument()
+  await expect.element(button(DONE)).not.toBeInTheDocument()
+  await expect.poll(() => practice()!.querySelector('[data-loop-editing-row]')).toBeNull()
+})
+
+it('puts the switcher, the loop times, and the loop buttons on one line on a wide page', async () => {
+  const { engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
+  await button(NEXT_LOOP).click()
+  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
+  const times = () => practice()!.querySelector('[data-loop-times]')
+  await expect.poll(times).not.toBeNull()
+  const shareLine = (a: Element, b: Element) => {
+    const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()]
+    return p.top < q.bottom && q.top < p.bottom
+  }
+  await expect
+    .poll(() =>
+      [NEXT_LOOP, NEW_LOOP, DELETE_LOOP, DONE].map((name) =>
+        shareLine(times()!, button(name).element()),
+      ),
+    )
+    .toEqual([true, true, true, true])
+})
+
+it('leaves focus where the person left it when the last loop goes', async () => {
+  const { db, ids } = await openPaused([A_PART])
+  const newLoop = button(NEW_LOOP).element() as HTMLElement
+  newLoop.focus()
+  // Clicking empty page space blurs toward nothing.
+  newLoop.blur()
+  await new Promise(requestAnimationFrame)
+  await removeLoop(db, ids[0]!)
+  await expect.element(button(NEW_LOOP)).toHaveTextContent(NEW_LOOP)
+  await new Promise(requestAnimationFrame)
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('loop mode has no Set Start or Set End button; the handles and keys set a loop', async () => {
+  const { engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
+  await button(NEXT_LOOP).click()
+  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
+  await expect.element(button(DONE)).toBeVisible()
+  expect(
+    recordingPage()
+      .getByRole('button', { name: /^Set (Start|End)$/i })
+      .elements(),
+  ).toEqual([])
+})
+
+it('Escape during a handle drag leaves loop mode, drops the drag, and leaves Loops not pressed', async () => {
+  const { db, engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
+  await button(NEXT_LOOP).click()
+  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
+  engine.seek(15_000)
+  await expect.poll(() => engine.getState().positionMs).toBe(15_000)
+  const handle = recordingPage().getByRole('slider', { name: LOOP_START }).element()
+  const box = handle.getBoundingClientRect()
+  const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  fire(handle, 'pointerdown', at)
+  fire(handle, 'pointermove', { x: at.x - 30, y: at.y })
+  fire(handle, 'pointermove', { x: at.x - 60, y: at.y })
+  // The drag draws ahead of its write, and the repeating loop follows it.
+  await expect.poll(() => engine.loopRange?.fromS).toBeLessThan(A_PART.startMs / 1000)
+
+  press('Escape')
+  await expect.poll(layout).toBe('listen')
+  await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'false')
+  await expect
+    .element(recordingPage().getByRole('slider', { name: LOOP_START }))
+    .not.toBeInTheDocument()
+  await expect.element(button(DONE)).not.toBeInTheDocument()
+  await expect.poll(() => engine.loopRange?.fromS).toBe(A_PART.startMs / 1000)
+  // A lift after leaving writes nothing.
+  fire(handle, 'pointerup', { x: at.x - 60, y: at.y })
+  await new Promise(requestAnimationFrame)
+  expect(await liveLoops(db, 'r1')).toEqual([
+    expect.objectContaining({ start_ms: A_PART.startMs, end_ms: A_PART.endMs }),
+  ])
+  expect(engine.getState().loop?.id).toBe(ids[0])
 })
 
 it('New Loop places a loop around the playhead and selects it', async () => {
@@ -440,11 +537,12 @@ describe('the editing row', () => {
         nameOf={(loop) => loopName(loop.label ?? null, loop.start_ms, bounds.startMs)}
         canCreate={canCreate}
         canSwitch
-        hasPlayed={false}
+        attention={false}
+        newLoopRef={createRef()}
+        times={null}
         // With nothing scrolling, the playhead settles where it is.
         onCommand={onCommand ?? (() => playheadMs)}
         onSuggestion={() => {}}
-        onSetEdge={() => {}}
         onReveal={() => {}}
         onSwitch={() => {}}
         {...handlers}
@@ -516,8 +614,15 @@ describe('the editing row', () => {
       const [p, q] = [center(a), center(b)]
       return Math.abs(p.y - q.y) > 8 ? p.y - q.y : p.x - q.x
     })
-    expect(controls.length).toBe(4)
+    expect(controls.length).toBe(5)
     expect(controls).toEqual(read)
+  })
+
+  it('with no loops offers New Loop by its visible name and no Delete Loop', async () => {
+    const t = setup()
+    renderInPractice(t.ui('rec'), { db })
+    await expect.element(rowButton(NEW_LOOP)).toHaveTextContent(NEW_LOOP)
+    expect(rowButton(DELETE_LOOP).query()).toBeNull()
   })
 
   it('turns New Loop off with no reason while there is no audio', async () => {

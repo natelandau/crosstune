@@ -49,6 +49,17 @@ extension View {
             #endif
     }
 
+    /// A ``shellSheet()`` as tall as its content, `contentHeight` with its bars, so nothing in it
+    /// sits below the fold. Full height where the screen is shorter than that, and until the
+    /// content is measured.
+    func fittedHeightSheet(contentHeight: CGFloat?) -> some View {
+        presentationDetents(FittedSheet.detents(contentHeight: contentHeight))
+            .claimsShellAsSheet()
+            #if os(iOS)
+                .presentationBackground(Palette.pageBackground)
+            #endif
+    }
+
     /// A ``shellSheet()`` that opens part way and drags to full height.
     func partHeightSheet() -> some View {
         presentationDetents([.medium, .large])
@@ -272,3 +283,13 @@ enum MenuCommandAvailability {
         }
     }
 #endif
+
+/// How tall a sheet that fits its content opens.
+enum FittedSheet {
+    /// The sheet's one height: its content's, which the system holds to the screen's height, or
+    /// full height while the content is unmeasured.
+    static func detents(contentHeight: CGFloat?) -> Set<PresentationDetent> {
+        guard let contentHeight, contentHeight > 0 else { return [.large] }
+        return [.height(contentHeight)]
+    }
+}

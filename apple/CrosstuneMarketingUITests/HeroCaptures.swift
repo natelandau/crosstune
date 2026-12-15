@@ -76,7 +76,7 @@ final class HeroCaptures: CaptureTestCase {
             app.buttons.matching(NSPredicate(format: "label CONTAINS 'Waiting to upload'")).firstMatch)
         openRecordingPage(recordingRow, timeline: timeline)
         showDetails(app, timeline: timeline)
-        timeline.tap(shown(app.buttons["Linked Tune, Not Set"]))
+        timeline.tap(shown(app.buttons["Link to Tune…"]))
         // The picker opens with the catalog listed and the search field not yet focused.
         timeline.tap(shown(app.searchFields["Search Tunes"]))
         dismissKeyboardTip(app)

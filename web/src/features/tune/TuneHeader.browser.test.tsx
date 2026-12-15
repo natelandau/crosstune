@@ -10,7 +10,8 @@ import { recordingAnalytics } from '../../usage/testing'
 import { ARCHIVED } from './archiveLabels'
 import { TuneHeader } from './TuneHeader'
 import { TUNE_TITLE_LABEL } from './tuneFormCopy'
-import { EDIT_TITLE, KEY_TILE_EMPTY } from './tuneScreenCopy'
+import { KEY_TILE_EMPTY } from './tuneScreenCopy'
+import { EDIT_TITLE } from '../../ui/RenamableTitle'
 import { KEY, spokenKey } from '../../ui/keyName'
 import { useTune } from './useTune'
 
@@ -24,13 +25,7 @@ afterEach(async () => {
   await page.viewport(390, 844)
 })
 
-function HeaderUnderTest({
-  tuneId,
-  renameButton = true,
-}: {
-  tuneId: string
-  renameButton?: boolean
-}) {
+function HeaderUnderTest({ tuneId }: { tuneId: string }) {
   const view = useTune(tuneId)
   if (!view) return null
   return (
@@ -50,7 +45,6 @@ function HeaderUnderTest({
       instruments={[]}
       showsTip={false}
       actions={null}
-      renameButton={renameButton}
     />
   )
 }
@@ -58,7 +52,6 @@ function HeaderUnderTest({
 async function setup(
   tune: Parameters<typeof createTune>[1],
   density: 'pointer' | 'touch' = 'pointer',
-  renameButton = true,
 ) {
   const db = openTestDb()
   const analytics = recordingAnalytics()
@@ -66,7 +59,7 @@ async function setup(
   const Data = dataProviders({ db, analytics })
   renderWithProviders(
     <Data>
-      <HeaderUnderTest tuneId={tuneId} renameButton={renameButton} />
+      <HeaderUnderTest tuneId={tuneId} />
     </Data>,
     { density },
   )
@@ -114,20 +107,17 @@ it('an emptied title restores on blur', async () => {
 })
 
 it.each([
-  ['the Rename button', true, () => rename('Sally Goodin')],
-  ['the title where no Rename button shows', false, heading],
-] as const)(
-  'Escape restores the title and returns focus to %s',
-  async (_, renameButton, target) => {
-    const { title } = await setup({ title: 'Sally Goodin' }, 'pointer', renameButton)
-    await heading().click()
-    await field().fill('Sally Gooden')
-    await userEvent.keyboard('{Escape}')
-    await expect.element(field()).not.toBeInTheDocument()
-    await expect.element(target()).toHaveFocus()
-    expect(await title()).toBe('Sally Goodin')
-  },
-)
+  ['the Rename button with a pointer', 'pointer', () => rename('Sally Goodin')],
+  ['the title on touch, which has no Rename button', 'touch', heading],
+] as const)('Escape restores the title and returns focus to %s', async (_, density, target) => {
+  const { title } = await setup({ title: 'Sally Goodin' }, density)
+  await heading().click()
+  await field().fill('Sally Gooden')
+  await userEvent.keyboard('{Escape}')
+  await expect.element(field()).not.toBeInTheDocument()
+  await expect.element(target()).toHaveFocus()
+  expect(await title()).toBe('Sally Goodin')
+})
 
 it('leaving the field saves what was typed', async () => {
   const { title } = await setup({ title: 'Sally Goodin' })
@@ -222,15 +212,18 @@ it('leaves a mode out of the tile when the attributes leave it out', async () =>
   await expect.element(tile).not.toHaveTextContent('other')
 })
 
-it.each([
-  ['touch', '1'],
-  ['pointer', '0'],
-] as const)('shows Rename at rest on %s', async (density, opacity) => {
-  await setup({ title: 'Reel' }, density)
+it('hides Rename at rest with a pointer', async () => {
+  await setup({ title: 'Reel' }, 'pointer')
   // The browser pointer is shared between tests, so one left over an earlier test's title would
   // reveal the button here.
   await userEvent.unhover(page.elementLocator(document.body))
   await expect
     .poll(() => getComputedStyle(rename('Reel').element().closest('[data-rename]')!).opacity)
-    .toBe(opacity)
+    .toBe('0')
+})
+
+it('leaves out Rename on touch, where a tap on the title renames it', async () => {
+  await setup({ title: 'Reel' }, 'touch')
+  await expect.element(heading()).toHaveTextContent('Reel')
+  expect(rename('Reel').query()).toBeNull()
 })

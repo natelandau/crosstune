@@ -16,6 +16,7 @@ function view(
     file: file ? recordingFile('r1', file) : undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
 }

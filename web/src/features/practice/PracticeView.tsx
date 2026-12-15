@@ -164,8 +164,8 @@ function PracticeBody({
   if (isBlocked && openTool !== null) setOpenTool(null)
   if (isBlocked && editingLoops) setEditingLoops(false)
   // Loop editing takes the place of Listen's scrubber, marks, and Repeating line, so focus on one
-  // of them falls to the page as it opens. Focus goes to the detail waveform instead, once it has
-  // a scale to draw at, unless something else has taken focus by then.
+  // of them is lost as it opens, with Listen inert while it fades out. Focus goes to the detail
+  // waveform instead, once it has a scale to draw at, unless something else has taken focus.
   const focusBeforeLoopEditing = useRef<Element | null>(null)
   const detailTakesFocus = useRef(false)
   const openLoopEditing = () => {
@@ -177,11 +177,11 @@ function PracticeBody({
     const before = focusBeforeLoopEditing.current
     if (before && editingLoops) {
       focusBeforeLoopEditing.current = null
-      detailTakesFocus.current = before !== document.body && !before.isConnected
+      detailTakesFocus.current = before !== document.body && isFocusLost(before)
     }
     if (!detailTakesFocus.current) return
-    if (editingLoops && document.activeElement === document.body) focusWaveform()
-    if (!editingLoops || document.activeElement !== document.body) detailTakesFocus.current = false
+    if (editingLoops && isFocusLost(document.activeElement)) focusWaveform()
+    if (!editingLoops || !isFocusLost(document.activeElement)) detailTakesFocus.current = false
   })
   const leaveLoopEditing = () => {
     setEditingLoops(false)
@@ -367,5 +367,15 @@ function PracticeBody({
         {timeline.announcement}
       </p>
     </div>
+  )
+}
+
+/** Whether focus on `element` is lost: on the page itself, gone from it, or in a view leaving. */
+function isFocusLost(element: Element | null): boolean {
+  return (
+    element === null ||
+    element === document.body ||
+    !element.isConnected ||
+    element.closest('[inert]') !== null
   )
 }

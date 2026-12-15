@@ -40,6 +40,7 @@ function view(
     file: undefined,
     tuneId: opts.tuneId ?? null,
     tuneTitle: opts.tuneTitle ?? null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
 }

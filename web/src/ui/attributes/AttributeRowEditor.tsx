@@ -1,4 +1,5 @@
-import { useRef, type ReactNode, type Ref } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useCallback, useRef, type ReactNode, type Ref } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
 import { FIELD_LABEL, FIELD_VALUE_SHAPE } from '../form/FieldRow'
 import { ROW_PRESS } from '../press'
@@ -6,29 +7,14 @@ import { AttributeEditor, type AttributeEditorFrame, type PatchSave } from './At
 
 const ROW_LAYOUT = 'flex min-h-(--target) w-full items-center gap-3 px-4 text-start t-body'
 const ROW_SHAPE = `${ROW_PRESS} ${ROW_LAYOUT}`
-/**
- * A row in the attributes column: inset, so its tint reads as a rounded shape on the open page. A
- * narrow column sets the label over its value, so the value has the full width, and the two lines
- * clear the row's target height. A wide one sets the value at the trailing edge, on the label's
- * first baseline, with the padding centering a single line in the target height.
- */
-const COLUMN_ROW_LAYOUT =
-  'mx-2 flex flex-col gap-px rounded-(--radius) px-2 py-1.5 text-start t-body @attributes-wide:min-h-(--target) @attributes-wide:flex-row @attributes-wide:items-baseline @attributes-wide:gap-3 @attributes-wide:py-[calc((var(--target)_-_1.45em)/2)]'
-const COLUMN_ROW_SHAPE = `${ROW_PRESS} ${COLUMN_ROW_LAYOUT}`
-/** Beside its value, the label takes `t-secondary`'s step. */
-const COLUMN_LABEL =
-  't-caption text-secondary font-normal break-words @attributes-wide:min-w-0 @attributes-wide:flex-1 @attributes-wide:text-(length:--size-secondary)'
-const COLUMN_VALUE =
-  'leading-[1.35] break-words @attributes-wide:max-w-[62%] @attributes-wide:text-end'
-
 /** A cell of a grid of attributes: its label over its value, both wrapping. */
 const STACKED_SHAPE = `${ROW_PRESS} flex min-h-(--target) w-full flex-col justify-center gap-px rounded-(--radius) px-3 py-1.5 text-start t-body`
 
 /**
- * How a row lays out: `grouped` is the card's row, `column` two wrapping columns on a rounded
- * row, and `stacked` a grid cell with the label over the value.
+ * How a row lays out: `grouped` is the card's row, and `stacked` a grid cell with the label over
+ * the value.
  */
-export type AttributeRowVariant = 'grouped' | 'column' | 'stacked'
+export type AttributeRowVariant = 'grouped' | 'stacked'
 
 interface RowFace {
   label: string
@@ -38,6 +24,8 @@ interface RowFace {
   variant: AttributeRowVariant
   /** A grouped row's value wraps onto more lines, never cut short. */
   wraps?: boolean
+  /** Ends the row with a chevron, for a row that opens somewhere else. */
+  chevron?: boolean
 }
 
 interface RowShape {
@@ -61,12 +49,6 @@ const SHAPES: Record<AttributeRowVariant | 'groupedWrapping', RowShape> = {
     value: 'min-w-0 flex-1 text-end break-words',
     filled: 'text-primary',
   },
-  column: {
-    button: COLUMN_ROW_SHAPE,
-    label: COLUMN_LABEL,
-    value: COLUMN_VALUE,
-    filled: 'text-primary t-num font-medium',
-  },
   stacked: {
     button: STACKED_SHAPE,
     label: 't-caption text-secondary break-words',
@@ -86,6 +68,7 @@ function RowText(face: RowFace) {
       <span className={`${shape.value} ${face.text === null ? 'text-secondary' : shape.filled}`}>
         {face.text ?? face.emptyText}
       </span>
+      {face.chevron && <ChevronRight className="text-secondary size-4 shrink-0" aria-hidden />}
     </>
   )
 }
@@ -97,6 +80,7 @@ function RowText(face: RowFace) {
 export function AttributeRowButton({
   ref,
   onPress,
+  onPressStart,
   'aria-haspopup': hasPopup = onPress ? 'dialog' : undefined,
   'aria-expanded': expanded,
   ...face
@@ -107,6 +91,8 @@ export function AttributeRowButton({
    * from the menu.
    */
   onPress?: () => void
+  /** Runs as a press begins, ahead of `onPress`, such as to start loading what the row opens. */
+  onPressStart?: () => void
   'aria-haspopup'?: 'dialog' | 'menu' | boolean
   'aria-expanded'?: boolean
 }) {
@@ -117,6 +103,7 @@ export function AttributeRowButton({
       aria-haspopup={hasPopup}
       aria-expanded={expanded}
       onPress={onPress}
+      onPressStart={onPressStart}
       className={shapeOf(face).button}
     >
       <RowText {...face} />
@@ -137,30 +124,41 @@ export function AttributeRowEditor<P extends object>({
   wraps,
   buttonRef,
   onOpen,
+  onPressStart,
   editor,
   children,
 }: RowFace & {
-  /** Also set to the row's button, for a screen that moves focus to the row. */
+  /**
+   * Also set to the row's button, for a screen that moves focus to the row. Pass a stable
+   * callback, or the button is detached and attached again on every render.
+   */
   buttonRef?: (button: HTMLButtonElement | null) => void
   isOpen: boolean
   onOpen: () => void
+  /** Runs as a press on the row begins, such as to start loading the editor's controls. */
+  onPressStart?: () => void
   editor: Omit<AttributeEditorFrame, 'label' | 'triggerRef' | 'isOpen' | 'children'> & PatchSave<P>
   children: ReactNode
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const setButton = useCallback(
+    (button: HTMLButtonElement | null) => {
+      trigger.current = button
+      buttonRef?.(button)
+    },
+    [buttonRef],
+  )
   return (
     <>
       <AttributeRowButton
-        ref={(button) => {
-          trigger.current = button
-          buttonRef?.(button)
-        }}
+        ref={setButton}
         label={label}
         text={text}
         emptyText={emptyText}
         variant={variant}
         wraps={wraps}
         onPress={onOpen}
+        onPressStart={onPressStart}
       />
       <AttributeEditor {...editor} label={label} triggerRef={trigger} isOpen={isOpen}>
         {children}

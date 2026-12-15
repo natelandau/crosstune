@@ -17,7 +17,7 @@ import { CANCEL, DONE } from '../../ui/confirmCopy'
 import { GO_SEQUENCE_MS } from './goSequence'
 import { keySpoken, QUICK_FIND, SHORTCUTS, SHORTCUTS_TITLE } from './keymap'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
-import { YEAR_LABEL } from '../../ui/partialDate'
+import { DETAIL_LABELS } from '../tune/detailFields'
 import { useBackEntry } from '../../ui/backEntries'
 import { destination } from '../../layout/destinations'
 
@@ -38,6 +38,7 @@ import type { TuneFormLauncher } from '../tune/formLauncher'
 import { TUNE } from '../tune/tunePageCopy'
 import { ShortcutSheet } from './ShortcutSheet'
 import { ShortcutSheetContext } from './shortcutSheetLauncher'
+import { typeDate } from '../../test/dateField'
 
 const PHONE = { width: 390, height: 844 }
 
@@ -425,11 +426,19 @@ it('holds a locked sheet and the selection under it against Escape', async () =>
   await mountSelecting()
   await page.getByRole('button', { name: EDIT_SELECTED, exact: true }).click()
   const sheet = page.getByRole('dialog', { name: editTunesTitle(2) })
-  await sheet.getByRole('textbox', { name: YEAR_LABEL }).fill('2024')
+  await sheet.getByRole('button', { name: new RegExp(DETAIL_LABELS.learned_on) }).click()
+  await typeDate(page.getByRole('dialog', { name: DETAIL_LABELS.learned_on }), {
+    year: 2019,
+    month: 3,
+    day: 14,
+  })
+  await userEvent.keyboard('{Enter}')
+  const learnedOn = sheet.getByRole('button', { name: new RegExp(DETAIL_LABELS.learned_on) })
+  await expect.element(learnedOn).toHaveTextContent('2019')
   await sheet.getByRole('heading', { name: editTunesTitle(2) }).click()
 
   await userEvent.keyboard('{Escape}')
-  await expect.element(sheet.getByRole('textbox', { name: YEAR_LABEL })).toHaveValue('2024')
+  await expect.element(learnedOn).toHaveTextContent('2019')
   await sheet.getByRole('button', { name: CANCEL }).click()
   await expect.element(sheet).not.toBeInTheDocument()
   await expect.element(selected(2)).toBeVisible()

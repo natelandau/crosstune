@@ -385,10 +385,6 @@ public final class TuneModel {
         guard !after.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AttributeRefusal(message: TuneFormModel.titleRequired)
         }
-        // Only a change that sets the date answers for it; a stored one is the form's to fix.
-        if after.learnedOn != before.learnedOn, !after.learnedOn.isEmpty, CalendarDay.date(after.learnedOn) == nil {
-            throw AttributeRefusal(message: LearnedOnEditor.incomplete)
-        }
         let patches = after.patches(from: before, storedTunings: tune.tunings)
         try writer.updateTuneEntry(
             tuneID: tuneID, userTuneID: userTune.id, tune: patches.tune, userTune: patches.userTune)

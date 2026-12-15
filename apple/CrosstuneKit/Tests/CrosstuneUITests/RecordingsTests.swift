@@ -812,42 +812,28 @@ struct RecordingsScreenPartsTests {
         let taken = try #require(Timestamp(iso: "2026-10-04T01:30:12.345Z"))
         try await putDated(store, "r1", at: taken, precision: RecordingPrecision.time.rawValue)
         let stored = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
-        let fields = RecordingAttributeModel(
-            store: store, recordingID: "r1", analytics: .noop, timeZone: losAngeles)
+        let fields = RecordingAttributeModel(store: store, recordingID: "r1", analytics: .noop)
         let draft = RecordingDateDraft(recording: stored, timeZone: losAngeles)
-        #expect(draft.keepsTime)
         await fields.rename("Jam at Tom's")
-        await fields.setRecorded(year: draft.year, month: draft.month, day: draft.day)
+        await fields.setRecorded(draft)
         let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
         #expect(saved?.label == "Jam at Tom's")
         #expect(saved?.recordedAt == taken)
         #expect(saved?.recordedPrecision == RecordingPrecision.time.rawValue)
     }
 
-    @Test func writesNoDateWhenTheDatePartsAreLeftAlone() async throws {
+    @Test func writesNoDateWhenTheDateIsLeftAlone() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         // A precision newer than this build opens as no date; leaving it alone must not clear it.
         let stored = try #require(Timestamp(iso: "1998-06-21T00:00:00.000Z"))
         try await putDated(store, "r1", at: stored, precision: "season")
-        let fields = RecordingAttributeModel(
-            store: store, recordingID: "r1", analytics: .noop, timeZone: losAngeles)
-        await fields.setRecorded(year: "", month: nil, day: nil)
+        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        let fields = RecordingAttributeModel(store: store, recordingID: "r1", analytics: .noop)
+        await fields.setRecorded(RecordingDateDraft(recording: recording, timeZone: losAngeles))
         let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
         #expect(saved?.recordedAt == stored)
         #expect(saved?.recordedPrecision == "season")
-    }
-
-    @Test func savesAYearAsUTCMidnightOnItsFirstDayWestOfUTC() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        try await putRecording(store, "r1")
-        let fields = RecordingAttributeModel(
-            store: store, recordingID: "r1", analytics: .noop, timeZone: losAngeles)
-        await fields.setRecorded(year: "1937", month: nil, day: nil)
-        let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
-        #expect(saved?.recordedAt == Timestamp(iso: "1937-01-01T00:00:00.000Z"))
-        #expect(saved?.recordedPrecision == RecordingPrecision.year.rawValue)
     }
 
     @Test func clearsTheDateToUnknown() async throws {
@@ -855,27 +841,33 @@ struct RecordingsScreenPartsTests {
         let store = try root.open()
         let year = try #require(Timestamp(iso: "1937-01-01T00:00:00.000Z"))
         try await putDated(store, "r1", at: year, precision: RecordingPrecision.year.rawValue)
-        let fields = RecordingAttributeModel(
-            store: store, recordingID: "r1", analytics: .noop, timeZone: losAngeles)
-        await fields.setRecorded(year: "", month: nil, day: nil)
+        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        let fields = RecordingAttributeModel(store: store, recordingID: "r1", analytics: .noop)
+        var draft = RecordingDateDraft(recording: recording, timeZone: losAngeles)
+        draft.clear()
+        await fields.setRecorded(draft)
         let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
         #expect(saved?.recordedAt == nil)
         #expect(saved?.recordedPrecision == nil)
     }
 
-    @Test func refusesAYearAfterThisOneAndWritesNothing() async throws {
+    @Test func refusesAFutureDateAndWritesNothing() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
-        try await putRecording(store, "r1")
+        let future = try #require(Timestamp(iso: "2030-05-01T00:00:00.000Z"))
+        try await putDated(store, "r1", at: future, precision: RecordingPrecision.month.rawValue)
+        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
         let now = try #require(Timestamp(iso: "2026-10-04T12:00:00.000Z"))
-        let fields = RecordingAttributeModel(
-            store: store, recordingID: "r1", analytics: .noop, timeZone: losAngeles, now: { now })
-        await fields.setRecorded(year: "2027", month: nil, day: nil)
-        #expect(fields.failure == CommandError.recordedDateFutureMessage)
+        let fields = RecordingAttributeModel(store: store, recordingID: "r1", analytics: .noop, now: { now })
+        let opened = RecordingDateDraft(recording: recording, timeZone: losAngeles)
+        await fields.setRecorded(opened.switched(to: .year))
+        #expect(fields.failure(at: .details) == CommandError.recordedDateFutureMessage)
         let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
-        #expect(saved?.recordedAt == nil)
-        await fields.setRecorded(year: "1998", month: nil, day: nil)
-        #expect(fields.failure == nil)
+        #expect(saved?.recordedPrecision == RecordingPrecision.month.rawValue)
+        var past = opened.switched(to: .year)
+        past.pickYear(1998, latest: 2026)
+        await fields.setRecorded(past)
+        #expect(fields.failure(at: .details) == nil)
     }
 
     @Test func theTunePickerFindsATuneToFileUnder() async throws {
@@ -1782,205 +1774,6 @@ struct RecorderHostCaptureTests {
         #expect(host.isCapturing)
         host.release()
         #expect(host.isCapturing == false)
-    }
-}
-
-/// A recording's date, read and written west of UTC, where a local read of a partial date
-/// lands in the period before it.
-struct RecordingDateDraftTests {
-    private let now = Timestamp(iso: "2026-10-04T12:00:00.000Z")!
-
-    private func at(_ iso: String) -> Timestamp { Timestamp(iso: iso)! }
-
-    private func draft(_ iso: String? = nil, _ precision: RecordingPrecision? = nil) -> RecordingDateDraft {
-        RecordingDateDraft(recordedAt: iso.map(at), precision: precision, timeZone: losAngeles)
-    }
-
-    private func parts(_ draft: RecordingDateDraft) -> [String] {
-        [draft.year, draft.month.map(String.init) ?? "", draft.day.map(String.init) ?? ""]
-    }
-
-    @Test func opensAPartialDateInUTCWestOfIt() {
-        // Proves the zone bites: local time reads the stored instant as the year before.
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = losAngeles
-        #expect(calendar.component(.year, from: at("1937-01-01T00:00:00Z").date) == 1936)
-        #expect(parts(draft("1937-01-01T00:00:00.000Z", .year)) == ["1937", "", ""])
-        #expect(parts(draft("1998-05-01T00:00:00.000Z", .month)) == ["1998", "5", ""])
-        #expect(parts(draft("1998-10-03T00:00:00.000Z", .day)) == ["1998", "10", "3"])
-        #expect(draft("1937-01-01T00:00:00.000Z", .year).keepsTime == false)
-    }
-
-    @Test func opensARecordingAsTheLocalDayItShowsAndKeepsItsTime() {
-        // 01:30 UTC on Oct 4 is still Oct 3 in Los Angeles.
-        let timed = draft("2026-10-04T01:30:00.000Z", .time)
-        #expect(parts(timed) == ["2026", "10", "3"])
-        #expect(timed.keepsTime)
-        #expect(timed.keptTime == at("2026-10-04T01:30:00.000Z"))
-    }
-
-    @Test func opensAnUnknownDateAsNoParts() {
-        let unknown = draft()
-        #expect(parts(unknown) == ["", "", ""])
-        #expect(unknown.isEmpty)
-        #expect(unknown.isChanged == false)
-    }
-
-    @Test func storesAYearAsUTCMidnightOnJanuaryFirst() throws {
-        var year = draft()
-        year.setYear("1937")
-        let resolved = try year.resolved(now: now)
-        #expect(resolved.at == at("1937-01-01T00:00:00.000Z"))
-        #expect(resolved.precision == .year)
-    }
-
-    @Test func storesAMonthAndADayAtUTCMidnightOnTheirFirstDay() throws {
-        var month = draft()
-        month.setYear("1998")
-        month.setMonth(5)
-        let byMonth = try month.resolved(now: now)
-        #expect(byMonth.at == at("1998-05-01T00:00:00.000Z"))
-        #expect(byMonth.precision == .month)
-        month.setMonth(10)
-        month.setDay(3)
-        let byDay = try month.resolved(now: now)
-        #expect(byDay.at == at("1998-10-03T00:00:00.000Z"))
-        #expect(byDay.precision == .day)
-    }
-
-    @Test func readsABlankYearAsNoDateWhateverMonthIsLeftBehindIt() throws {
-        var blank = draft("1998-10-03T00:00:00.000Z", .day)
-        blank.setYear("")
-        #expect(blank.month == 10)
-        let resolved = try blank.resolved(now: now)
-        #expect(resolved.at == nil)
-        #expect(resolved.precision == nil)
-    }
-
-    @Test func refusesAYearThatIsNotFourDigits() {
-        var short = draft()
-        short.setYear("98")
-        #expect(throws: RecordingDateDraft.Problem.yearFormat) { try short.resolved(now: now) }
-        short.setYear("0999")
-        #expect(throws: RecordingDateDraft.Problem.yearFormat) { try short.resolved(now: now) }
-    }
-
-    @Test func refusesAYearAfterThisOneAndAMonthNotYetBegun() {
-        var future = draft()
-        future.setYear("2027")
-        #expect(throws: RecordingDateDraft.Problem.future) { try future.resolved(now: now) }
-        future.setYear("2026")
-        future.setMonth(12)
-        #expect(throws: RecordingDateDraft.Problem.future) { try future.resolved(now: now) }
-        #expect(RecordingDateDraft.Problem.future.message == CommandError.recordedDateFutureMessage)
-    }
-
-    @Test func acceptsADayWithinTheClockLeeway() throws {
-        var tomorrow = draft()
-        tomorrow.setYear("2026")
-        tomorrow.setMonth(10)
-        tomorrow.setDay(5)
-        let resolved = try tomorrow.resolved(now: now)
-        #expect(resolved.at == at("2026-10-05T00:00:00.000Z"))
-        #expect(resolved.precision == .day)
-    }
-
-    @Test func takesOnlyDigitsUpToFour() {
-        var year = draft()
-        year.setYear("19a37 5")
-        #expect(year.year == "1937")
-    }
-
-    @Test func enablesMonthOnceAYearIsSetAndDayOnceAMonthIs() {
-        var date = draft()
-        #expect(date.isMonthEnabled == false)
-        #expect(date.isDayEnabled == false)
-        date.setYear("199")
-        #expect(date.isMonthEnabled == false)
-        date.setYear("1998")
-        #expect(date.isMonthEnabled)
-        #expect(date.isDayEnabled == false)
-        date.setMonth(5)
-        #expect(date.isDayEnabled)
-    }
-
-    @Test func endsFebruaryAtThe29thInALeapYearAndThe28thOtherwise() {
-        var february = draft()
-        february.setYear("2024")
-        february.setMonth(2)
-        #expect(february.dayCount == 29)
-        february.setYear("2023")
-        #expect(february.dayCount == 28)
-        february.setYear("1900")
-        #expect(february.dayCount == 28)
-    }
-
-    @Test func offers31DaysWhileTheYearIsUnfinishedAndNoneWithoutAMonth() {
-        var date = draft()
-        date.setYear("1998")
-        #expect(date.dayCount == 0)
-        date.setMonth(4)
-        date.setYear("19")
-        #expect(date.dayCount == 31)
-    }
-
-    @Test func keepsAChosenDayWhileTheYearIsRetyped() {
-        var date = draft("2024-02-29T00:00:00.000Z", .day)
-        date.setYear("202")
-        #expect(date.day == 29)
-        date.setYear("2024")
-        #expect(date.day == 29)
-        date.setYear("2023")
-        #expect(date.day == nil, "Feb 29 reads as Any in a common year rather than rolling over")
-    }
-
-    @Test func dropsADayTheNewMonthLacksAndAnyDayWithoutAMonth() {
-        var date = draft("1998-03-31T00:00:00.000Z", .day)
-        date.setMonth(4)
-        #expect(date.day == nil)
-        date.setDay(30)
-        date.setMonth(nil)
-        #expect(date.day == nil)
-    }
-
-    @Test func dropsARecordingsTimeOnceItsDatePartsChange() throws {
-        var timed = draft("2026-10-04T01:30:00.000Z", .time)
-        let kept = try timed.resolved(now: now)
-        #expect(kept.at == at("2026-10-04T01:30:00.000Z"))
-        #expect(kept.precision == .time)
-        timed.setDay(2)
-        #expect(timed.isChanged)
-        #expect(timed.keepsTime == false)
-        #expect(timed.keptTime == nil)
-        let moved = try timed.resolved(now: now)
-        #expect(moved.at == at("2026-10-02T00:00:00.000Z"))
-        #expect(moved.precision == .day)
-        timed.setDay(3)
-        #expect(timed.isChanged == false)
-        #expect(timed.keepsTime)
-    }
-
-    @Test func clearsEveryPart() {
-        var date = draft("1998-10-03T00:00:00.000Z", .day)
-        #expect(date.isEmpty == false)
-        date.clear()
-        #expect(parts(date) == ["", "", ""])
-        #expect(date.isEmpty)
-        #expect(date.isChanged)
-    }
-
-    @Test func notesARecordingsTimeInTheLocalZone() {
-        let note = RecordingEditorText.recordedAtNote(
-            at("2026-10-04T01:30:00.000Z"), locale: Locale(identifier: "en_US"), timeZone: losAngeles)
-        #expect(note == "Recorded at 6:30\u{202F}PM")
-    }
-
-    @Test func aTypedYearTakesBackTheRefusalEvenWhenFilteredOut() {
-        var date = draft("1998-10-03T00:00:00.000Z", .day)
-        var refused: String? = "Enter the year as four digits."
-        RecordingDateEditor.type("1998x", into: &date, refused: &refused)
-        #expect(date.year == "1998")
-        #expect(refused == nil)
     }
 }
 

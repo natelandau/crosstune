@@ -28,6 +28,7 @@ import {
   pickLocationName,
   UNFILED_HEADER,
 } from '../src/features/recordings/recordingsCopy'
+import { ADD_LOCATION } from '../src/features/recording/recordingPageCopy'
 import { DONE } from '../src/ui/confirmCopy'
 
 // The Stop button pulses continuously while recording, so Playwright's actionability
@@ -92,7 +93,7 @@ test('opens a recording page from its row, edits it there, and plays from the sl
   await expect(recordingAttribute(page, PLAYERS_LABEL, players)).toBeVisible()
 
   // A place found by search.
-  await recordingAttribute(page, LOCATION_LABEL).click()
+  await recordingPage(page).getByRole('button', { name: ADD_LOCATION, exact: true }).click()
   const locationEditor = page.getByRole('dialog', { name: LOCATION_LABEL, exact: true })
   const search = locationEditor.getByRole('searchbox', { name: FIND_A_PLACE, exact: true })
   await search.fill('Felts')

@@ -8,10 +8,13 @@ struct ListenStage: View {
     let peaks: ShownPeaks?
     let disabledReason: String?
 
+    /// The gap between the scrubber and its loop marks.
+    static let marksGap: CGFloat = 4
+
     var body: some View {
         let marked = model.markedLoops
         let repeatingID = model.isRepeating ? model.selectedID : nil
-        VStack(spacing: 4) {
+        VStack(spacing: Self.marksGap) {
             ListenScrubber(
                 model: model, peaks: peaks, repeatingLoop: repeatingID.flatMap { id in marked.first { $0.id == id } }
             )
@@ -85,8 +88,8 @@ struct ListenScrubber: View {
     private static let stepMs = Int64(WaveformView.seekStep * 1000)
 }
 
-/// The time played and the time left under the scrubber, small, or why the player cannot be
-/// used yet. VoiceOver reads the time from the scrubber instead.
+/// The time played and the time left under the scrubber, small, at its two ends, or why the
+/// player cannot be used yet. VoiceOver reads the time from the scrubber instead.
 struct ListenTimes: View {
     let model: PracticeModel
     let disabledReason: String?
@@ -98,6 +101,7 @@ struct ListenTimes: View {
                 .foregroundStyle(.textSecondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity)
+                .controlsColumn()
         } else {
             TimelineView(.animation(minimumInterval: 0.1, paused: !model.isPlaying)) { _ in
                 PlaybackTimes(

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { entryOf, reportedEntry } from './recordingPageState'
+import { recordingRow } from '../../test/rows'
+import { recordingDateLabel } from '../../text/format'
+import type { RecordingView } from '../recordings/useRecordings'
+import { entryOf, recordingPageHeading, reportedEntry } from './recordingPageState'
 
 describe('entryOf', () => {
   it('is empty for an address reached without an open', () => {
@@ -28,5 +31,31 @@ describe('entryOf', () => {
     expect(entryOf({ recordingPage: { reported: true, source: 'list', tab: 'practice' } })).toEqual(
       { reported: true },
     )
+  })
+})
+
+describe('recordingPageHeading', () => {
+  const viewOf = (label: string | null): RecordingView => ({
+    recording: recordingRow('r1', {
+      tune_id: 't1',
+      label,
+      recorded_at: '2026-09-24T19:42:00.000Z',
+    }),
+    file: undefined,
+    tuneId: 't1',
+    tuneTitle: 'Old Joe Clark',
+    tuneKey: 'D',
+    holdsSplitAudio: false,
+  })
+
+  it('subtitle is the length when the title is the date', () => {
+    const unnamed = recordingPageHeading(viewOf(null), 52_000)
+    expect(unnamed.title).not.toContain('Old Joe Clark')
+    expect(unnamed.subtitle).toBe('0:52')
+    const named = viewOf('Fast version')
+    expect(recordingPageHeading(named, 52_000)).toEqual({
+      title: 'Fast version',
+      subtitle: `${recordingDateLabel(named.recording)} · 0:52`,
+    })
   })
 })

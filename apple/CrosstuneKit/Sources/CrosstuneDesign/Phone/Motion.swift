@@ -77,10 +77,6 @@ package enum Motion {
     /// How many times an attention pulse repeats before it stops on its own.
     package static let pulseRepeats = 3
 
-    /// How many times New loop pulses when the loop tip names it: fewer than other controls, as
-    /// the tip sits right under it.
-    package static let newLoopPulseRepeats = 2
-
     /// How long a screen waits after it appears for its navigation transition to settle, before
     /// it shows a tip, starts its empty state's entrance, or pulses a control.
     package static let navigationSettleDelay: Duration = .milliseconds(600)

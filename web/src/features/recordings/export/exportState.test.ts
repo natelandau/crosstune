@@ -80,6 +80,7 @@ const item = (readiness: ExportReadiness): ExportItem => ({
     file: undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   },
   readiness,

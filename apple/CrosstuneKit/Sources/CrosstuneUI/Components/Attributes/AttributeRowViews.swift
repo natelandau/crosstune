@@ -1,0 +1,223 @@
+import CrosstuneDesign
+import SwiftUI
+
+/// Where a page's attributes sit: a column beside the content, or a card in the content's flow.
+enum AttributesLayout: Hashable, Sendable {
+    case column
+    case card
+
+    /// How far a row's text sits from the attributes' leading edge, for content that lines up
+    /// with it.
+    var textInset: CGFloat {
+        self == .column ? Self.columnRowMargin + Self.columnRowPadding : PageStyle.attributesCardInset
+    }
+
+    fileprivate static let columnRowMargin: CGFloat = 8
+    fileprivate static let columnRowPadding: CGFloat = 8
+}
+
+/// How an attribute row sets its label and value: the label over the value, or the value at the
+/// trailing edge beside the label.
+enum AttributeRowArrangement: Equatable, Sendable {
+    case stacked
+    case beside
+
+    /// An accessibility text size stacks every row, since a label and value side by side would
+    /// each wrap to a few words a line.
+    nonisolated static func arrangement(
+        _ widthArrangement: AttributeRowArrangement, accessibilitySize: Bool
+    ) -> AttributeRowArrangement {
+        accessibilitySize ? .stacked : widthArrangement
+    }
+}
+
+/// One row of an attributes column or card.
+struct AttributeColumnRow<ID: Hashable>: Hashable, Identifiable {
+    let id: ID
+    let label: String
+    /// Nil when the attribute holds no value, so the row shows the column's empty text.
+    let text: String?
+
+    /// The row's value, or `emptyText` while the attribute holds none.
+    func value(emptyText: String) -> String {
+        text ?? emptyText
+    }
+
+    func accessibilityLabel(emptyText: String) -> String {
+        "\(label), \(value(emptyText: emptyText))"
+    }
+}
+
+extension AttributeColumnRow: Sendable where ID: Sendable {}
+
+/// A row's button, which opens its editor. Attach the editor to it, so a popover points at the row.
+struct AttributeRowButton<ID: Hashable>: View {
+    let row: AttributeColumnRow<ID>
+    let layout: AttributesLayout
+    let arrangement: AttributeRowArrangement
+    let emptyText: String
+    /// Ends the row with a chevron, for a row that opens somewhere else.
+    var showsChevron = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            AttributeRowLabel(
+                row: row, layout: layout, arrangement: arrangement, emptyText: emptyText, showsChevron: showsChevron)
+        }
+        .attributeRowButton(column: layout == .column)
+        .accessibilityLabel(row.accessibilityLabel(emptyText: emptyText))
+    }
+}
+
+/// A row's face for a row that opens a menu: the row's label and value at its insets, the whole
+/// row taking the tap. Put it in a ``LabelMenu`` with ``View/attributeRowMargin(column:)``.
+struct AttributeRowLabel<ID: Hashable>: View {
+    let row: AttributeColumnRow<ID>
+    let layout: AttributesLayout
+    let arrangement: AttributeRowArrangement
+    let emptyText: String
+    var showsChevron = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            AttributeRowContent(row: row, layout: layout, arrangement: arrangement, emptyText: emptyText)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .imageScale(.small)
+                    .foregroundStyle(.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .attributeRowInsets(column: layout == .column)
+        .contentShape(.rect)
+    }
+}
+
+/// A row's label and value: in the column as ``AttributeColumnRowText`` sets them, on the card
+/// the label leading and the value trailing on one line, or the label over the value, each
+/// wrapping, when `arrangement` stacks them or the one line has no room for both.
+private struct AttributeRowContent<ID: Hashable>: View {
+    let row: AttributeColumnRow<ID>
+    let layout: AttributesLayout
+    let arrangement: AttributeRowArrangement
+    let emptyText: String
+
+    var body: some View {
+        if layout == .column {
+            AttributeColumnRowText(row: row, arrangement: arrangement, emptyText: emptyText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 6)
+        } else if arrangement == .stacked {
+            stacked
+        } else {
+            // A label and value too long for one line stack rather than cut the value.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text(row.label)
+                    Spacer(minLength: 0)
+                    value
+                }
+                .lineLimit(1)
+                stacked
+            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(row.label)
+            value
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 6)
+    }
+
+    private var value: some View {
+        Text(row.value(emptyText: emptyText))
+            .contentMask()
+            .foregroundStyle(row.text == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
+    }
+}
+
+/// Rows on one rounded card, a hairline between each and the next: on the surface fill, or
+/// `outlined` on the page background, for rows that are not a place to type. Each hairline starts
+/// `separatorInset` from the card's leading edge.
+struct AttributesGroup<Content: View>: View {
+    var outlined = false
+    var separatorInset = PageStyle.attributesCardInset
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PageStyle.attributesCardRadius)
+        Group(subviews: content) { subviews in
+            VStack(spacing: 0) {
+                ForEach(subviews) { subview in
+                    if subview.id != subviews.first?.id {
+                        Rectangle()
+                            .fill(Palette.border)
+                            .frame(height: 1)
+                            .padding(.leading, separatorInset)
+                    }
+                    subview
+                }
+            }
+        }
+        .background(outlined ? AnyShapeStyle(.clear) : AnyShapeStyle(Palette.surface), in: shape)
+        .overlay {
+            if outlined { shape.strokeBorder(Palette.borderStrong, lineWidth: 1) }
+        }
+        .clipShape(shape)
+    }
+}
+
+/// A row's label and value in the attributes column: the label over the value, or the value at the
+/// trailing edge beside it. One layout that changes in place, so the rows keep their identity as
+/// the column's width crosses the switch.
+private struct AttributeColumnRowText<ID: Hashable>: View {
+    let row: AttributeColumnRow<ID>
+    let arrangement: AttributeRowArrangement
+    let emptyText: String
+
+    var body: some View {
+        let stacked = arrangement == .stacked
+        let layout =
+            stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            Text(row.label)
+                .font(stacked ? .platform(.caption) : PageStyle.secondary)
+                .foregroundStyle(.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.value(emptyText: emptyText))
+                .contentMask()
+                // Medium, matching the web client's attribute values, so a set value reads over its label.
+                .fontWeight(row.text == nil ? nil : .medium)
+                .monospacedDigit()
+                .foregroundStyle(row.text == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
+                .multilineTextAlignment(stacked ? .leading : .trailing)
+        }
+    }
+}
+
+extension View {
+    /// An attribute row's insets and height. A column row is inset, so the tint a press draws
+    /// reads as a rounded shape on the open page background; a card row fills the card's width.
+    func attributeRowInsets(column: Bool) -> some View {
+        padding(.horizontal, column ? AttributesLayout.columnRowPadding : PageStyle.attributesCardInset)
+            .frame(maxWidth: .infinity, minHeight: PageStyle.attributeRowHeight, alignment: .leading)
+    }
+
+    /// The margin around a column row, outside its tint.
+    func attributeRowMargin(column: Bool) -> some View {
+        padding(.horizontal, column ? AttributesLayout.columnRowMargin : 0)
+    }
+
+    /// A row that opens something: its insets, the row highlight, and its margin.
+    func attributeRowButton(column: Bool) -> some View {
+        buttonStyle(.rowHighlight(radius: column ? PageStyle.attributeRowRadius : 0))
+            .attributeRowMargin(column: column)
+    }
+}

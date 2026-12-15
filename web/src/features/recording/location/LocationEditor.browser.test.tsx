@@ -16,7 +16,6 @@ import { fakeMapKit, type FakeMapKitOptions } from '../../../test/fakeMapKit'
 import { dataProviders, fakeEngine } from '../../../test/providers'
 import { renderWithProviders } from '../../../test/render'
 import { placeRow, recordingRow } from '../../../test/rows'
-import { holdMotionClock, motionFrames } from '../../../test/motionClock'
 import { fillStill } from '../../../test/stillPoll'
 import { BACK, CANCEL, DONE } from '../../../ui/confirmCopy'
 import { SETTLE_MS } from '../../../ui/useSettled'
@@ -44,7 +43,6 @@ import {
   SAVED_LOCATIONS,
 } from '../../recordings/recordingsCopy'
 import type { RecordingView } from '../../recordings/useRecordings'
-import { RecordingAttributes } from '../recordingEditors'
 import { LocationEditor } from './LocationEditor'
 import {
   CANT_FIND_IT,
@@ -145,7 +143,6 @@ async function setup({
   holdDevice = false,
   searchPlaces = async () => ({ kind: 'ok', results: [] }),
   density,
-  inAttributes = false,
 }: {
   recording?: LocalRecording
   places?: LocalPlace[]
@@ -159,8 +156,6 @@ async function setup({
   holdDevice?: boolean
   searchPlaces?: (q: string, near?: PlaceHint) => Promise<PlaceSearchOutcome>
   density?: 'touch' | 'pointer'
-  /** Mounts the recording's attributes, closed, with the editor behind the Location row. */
-  inAttributes?: boolean
 } = {}) {
   fakeLocationPermissionForTest(permission)
   const releaseDevice = fakeGeolocation(device, holdDevice)
@@ -178,6 +173,7 @@ async function setup({
     file: undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
   // Every write the editor starts, so a test can wait for all of them before it reads.
@@ -196,16 +192,12 @@ async function setup({
   renderWithProviders(
     <Data>
       <MapKitContext.Provider value={load}>
-        {inAttributes ? (
-          <RecordingAttributes view={view} location={null} layout="card" />
-        ) : (
-          <Host />
-        )}
+        <Host />
       </MapKitContext.Provider>
     </Data>,
     { density },
   )
-  if (!inAttributes) await expect.element(editor()).toBeVisible()
+  await expect.element(editor()).toBeVisible()
   /** Waits for every write the editor started, then says how many it started. */
   const settledWrites = async () => {
     await Promise.all(writes)
@@ -238,33 +230,6 @@ const buttonNames = () =>
     .filter((button) => button.closest('[hidden]') === null)
     .map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '')
     .filter((name) => name !== DONE && name !== CANCEL)
-
-it('opens at full height on touch, so the whole form shows without a drag', async () => {
-  await setup({ density: 'touch' })
-  // A part-height sheet rests at half the window; a full one sits just under its top margin.
-  await expect
-    .poll(() => editor().element().getBoundingClientRect().top)
-    .toBeLessThan(window.innerHeight / 4)
-})
-
-it('slides up from the window foot on open and back down on Done in the attributes', async () => {
-  holdMotionClock()
-  await setup({ density: 'touch', inAttributes: true })
-  await page.getByRole('button', { name: new RegExp(`^${LOCATION_LABEL},`) }).click()
-  await expect.element(editor()).toBeInTheDocument()
-  const top = () => editor().element().getBoundingClientRect().top
-  await expect.poll(top).toBeGreaterThanOrEqual(window.innerHeight - 1)
-  motionFrames(1000)
-  await expect.poll(top).toBeLessThan(window.innerHeight / 4)
-  const rest = top()
-  await editor().getByRole('button', { name: DONE, exact: true }).click()
-  motionFrames(50)
-  expect(editor().query()).not.toBeNull()
-  expect(top()).toBeGreaterThan(rest)
-  expect(top()).toBeLessThan(window.innerHeight)
-  motionFrames(1000)
-  await expect.element(editor()).not.toBeInTheDocument()
-})
 
 it('puts search first and labels it for new places', async () => {
   await setup()

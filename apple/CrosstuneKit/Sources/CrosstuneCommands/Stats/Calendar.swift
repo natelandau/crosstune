@@ -51,7 +51,7 @@ func floorMod(_ value: Int, _ divisor: Int) -> Int {
 
 /// A Gregorian calendar in `zone`. A computation builds one and passes it down, since building a
 /// calendar costs far more than reading an instant with it.
-func zonedCalendar(_ zone: TimeZone) -> Calendar {
+public func zonedCalendar(_ zone: TimeZone) -> Calendar {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
     return calendar

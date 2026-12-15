@@ -3,6 +3,7 @@ import { fakeMapKit } from './fakeMapKit'
 import {
   openRecordingPage,
   recordingAttribute,
+  recordingPage,
   recordUnfiled,
   showDetails,
   signIn,
@@ -19,6 +20,7 @@ import {
   NO_LOCATIONS_FOUND,
   pickLocationName,
 } from '../src/features/recordings/recordingsCopy'
+import { ADD_LOCATION } from '../src/features/recording/recordingPageCopy'
 import { BACK, DONE } from '../src/ui/confirmCopy'
 
 // The Stop button pulses continuously while recording, so Playwright's actionability
@@ -85,7 +87,7 @@ for (const { from, query, answer } of ENTRIES) {
 
     await openRecordingPage(await recordUnfiled(page, 1))
     await showDetails(page)
-    await recordingAttribute(page, LOCATION_LABEL).click()
+    await recordingPage(page).getByRole('button', { name: ADD_LOCATION, exact: true }).click()
     const editor = page.getByRole('dialog', { name: LOCATION_LABEL, exact: true })
     await editor.getByRole('searchbox', { name: FIND_A_PLACE, exact: true }).fill(query)
     await expect(answer(editor)).toBeVisible()

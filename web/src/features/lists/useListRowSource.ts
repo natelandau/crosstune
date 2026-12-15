@@ -46,6 +46,7 @@ export async function readTuneMedia(
       file: fileOf.get(recording.id),
       tuneId: live?.id ?? null,
       tuneTitle: live?.title ?? null,
+      tuneKey: live?.key || null,
       holdsSplitAudio: holdsSplitAudio(recording, waiting),
     }))
     media.set(tuneId, { views, links: [...(sources.links.get(tuneId) ?? [])] })

@@ -114,6 +114,7 @@ async function setup({
     file: undefined,
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
   function Host() {

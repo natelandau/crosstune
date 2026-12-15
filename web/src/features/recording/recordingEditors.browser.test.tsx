@@ -1,5 +1,6 @@
+import type { CalendarDay } from '../../ui/form/calendarDay'
 import { expect, it } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { page, userEvent, type Locator } from 'vitest/browser'
 import { createTune } from '../../commands/tunes'
 import type { CrosstuneDb } from '../../db/schema'
 import { recordingPath } from '../../layout/tuneHome'
@@ -7,32 +8,41 @@ import { MapKitContext } from '../../platform/useMapKit'
 import { openTestDb } from '../../test/db'
 import { fakeMapKit, type FakeMapKitOptions } from '../../test/fakeMapKit'
 import { PHONE, WIDE } from '../../test/practice'
+import { typeDate } from '../../test/dateField'
 import { pressPage } from '../../test/pressPage'
 import { fakePlaybackEngine } from '../../test/providers'
 import { renderApp } from '../../test/renderApp'
 import { placeRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { DONE } from '../../ui/confirmCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
-import { MONTH_LABEL, MONTH_LABELS, YEAR_LABEL } from '../../ui/partialDate'
+import { CLEAR_DATE, DAY_LABEL, MONTH_LABEL, YEAR_LABEL } from '../../ui/partialDate'
+import { recordedTime } from '../../text/format'
+import { recordedAtNote } from '../recordings/recordingCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { DATE_ADDED } from '../../ui/attributes/attributesCopy'
 import { addedDay } from '../../text/format'
 import { recordingAnalytics } from '../../usage/testing'
 import { addTypedTitleLabel, SEARCH_TUNES } from '../catalog/catalogCopy'
-import { RECORDING_NAME_LABEL } from '../recordings/recordingCopy'
 import {
   linkToTuneName,
   CLEAR_LOCATION,
   LOCATION_LABEL,
   LOCATION_NAME_LABEL,
-  NAME_LABEL as NAME,
   NOTES_LABEL,
   PLAYERS_LABEL,
+  pickLocationName,
   RENAME_THIS_LOCATION,
 } from '../recordings/recordingsCopy'
 import { RECORDED_HEADER } from '../stats/copy'
+import { DETAIL_LABELS } from '../tune/detailFields'
 import { FIND_A_PLACE } from './location/locationEditorCopy'
-import { DETAILS, LINKED_TUNE_LABEL, REMOVE_FROM_TUNE } from './recordingPageCopy'
+import {
+  ADD_LOCATION,
+  DETAILS,
+  LINK_TO_TUNE,
+  LINKED_TUNE_LABEL,
+  REMOVE_FROM_TUNE,
+} from './recordingPageCopy'
 
 const TUNE_PATH = '/catalog/t1'
 const FAST = 'Fast version'
@@ -90,8 +100,9 @@ async function mount(
   return { db, analytics }
 }
 
-const attributes = () => page.getByRole('complementary', { name: DETAILS })
-/** A row of the attributes column, by its label and the value it shows, or any value. */
+/** Details under practice on a wide page. */
+const attributes = () => page.getByRole('region', { name: DETAILS, exact: true })
+/** A row of the wide page's Details, by its label and the value it shows, or any value. */
 const row = (label: string, value?: string) =>
   attributes().getByRole('button', {
     name: value === undefined ? new RegExp(`^${label}, `) : `${label}, ${value}`,
@@ -100,45 +111,8 @@ const row = (label: string, value?: string) =>
 const editor = (label: string) => page.getByRole('dialog', { name: label })
 // Held as long as a person holds a click, so the page draws frames between press and release.
 const pressOutside = () => pressPage({ position: { x: 400, y: 600 }, delay: 100 })
-/**
- * Saves a player through the Players row and waits for it, so any write the page started
- * before it has landed too.
- */
-async function settleWrites(db: CrosstuneDb) {
-  await row(PLAYERS_LABEL, NOT_SET).click()
-  await editor(PLAYERS_LABEL).getByRole('combobox', { name: PLAYERS_LABEL }).fill('Settled')
-  await userEvent.keyboard('{Enter}')
-  await expect.poll(async () => (await db.recordings.get('rA'))?.players).toBe('Settled')
-}
 const sent = (analytics: ReturnType<typeof recordingAnalytics>, name: string) =>
   analytics.sends().filter((send) => send.name === name)
-
-it('renames from the Name row and saves on dismissal', async () => {
-  const { db, analytics } = await mount()
-  await row(NAME, FAST).click()
-  const field = editor(NAME).getByRole('textbox', { name: RECORDING_NAME_LABEL })
-  await expect.element(field).toHaveFocus()
-  await field.fill('Reel version')
-  await pressOutside()
-  await expect.element(editor(NAME)).not.toBeInTheDocument()
-  await expect.element(row(NAME, 'Reel version')).toBeVisible()
-  await expect.poll(async () => (await db.recordings.get('rA'))?.label).toBe('Reel version')
-  await expect
-    .poll(() => sent(analytics, 'recording_renamed'))
-    .toEqual([{ name: 'recording_renamed', props: { origin: 'recorded', recording_id: 'rA' } }])
-})
-
-it('escape in the Name editor writes nothing', async () => {
-  const { db, analytics } = await mount()
-  await row(NAME, FAST).click()
-  await editor(NAME).getByRole('textbox', { name: RECORDING_NAME_LABEL }).fill('Reel version')
-  await userEvent.keyboard('{Escape}')
-  await expect.element(editor(NAME)).not.toBeInTheDocument()
-  await expect.element(row(NAME, FAST)).toBeVisible()
-  await settleWrites(db)
-  expect((await db.recordings.get('rA'))?.label).toBe(FAST)
-  expect(sent(analytics, 'recording_renamed')).toEqual([])
-})
 
 it('files under a tune from the Linked Tune row', async () => {
   const { db, analytics } = await mount()
@@ -207,27 +181,112 @@ it('unfiles from the Linked Tune row', async () => {
   await editor(LINKED_TUNE_LABEL).getByRole('button', { name: REMOVE_FROM_TUNE }).click()
   await expect.element(editor(LINKED_TUNE_LABEL)).not.toBeInTheDocument()
   await expect.poll(async () => (await db.recordings.get('rA'))?.tune_id).toBeNull()
-  await expect.element(row(LINKED_TUNE_LABEL, NOT_SET)).toBeVisible()
+  await expect.element(attributes().getByRole('button', { name: LINK_TO_TUNE })).toBeVisible()
+  expect(row(LINKED_TUNE_LABEL).query()).toBeNull()
   await expect
     .poll(() => sent(analytics, 'recording_unfiled'))
     .toEqual([{ name: 'recording_unfiled', props: { origin: 'recorded', recording_id: 'rA' } }])
 })
 
-it('sets a partial recorded date', async () => {
-  const { db } = await mount(WIDE, {
-    before: (db) => db.recordings.update('rA', { recorded_at: null, recorded_precision: null }),
+const LONG_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
+/** A day's cell in the Recorded calendar, found by the full date it is named by. */
+const dayCell = (date: CalendarDay) =>
+  editor(RECORDED_HEADER)
+    .getByRole('grid')
+    .getByRole('button', {
+      name: new RegExp(LONG_DATE.format(Date.UTC(date.year, date.month - 1, date.day))),
+    })
+const MONTH_NAME = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+const monthCell = (year: number, month: number) =>
+  editor(RECORDED_HEADER).getByRole('option', {
+    name: MONTH_NAME.format(Date.UTC(year, month - 1)),
+    exact: true,
   })
-  await row(RECORDED_HEADER, NOT_SET).click()
+const recordedRow = () =>
+  attributes().getByRole('button', { name: new RegExp(`^${RECORDED_HEADER}, `) })
+const stored = async (db: CrosstuneDb) => {
+  const recording = await db.recordings.get('rA')
+  return { at: recording?.recorded_at, precision: recording?.recorded_precision }
+}
+const ELEVEN_ON_SEP_24 = new Date(2026, 8, 24, 11, 0).toISOString()
+const atElevenOnSep24 = (db: CrosstuneDb) =>
+  db.recordings.update('rA', { recorded_at: ELEVEN_ON_SEP_24, recorded_precision: 'time' })
+
+it('opens a year-only recorded date on Year, and saves it back as a year', async () => {
+  const { db } = await mount(WIDE, {
+    before: (db) =>
+      db.recordings.update('rA', {
+        recorded_at: '1998-01-01T00:00:00.000Z',
+        recorded_precision: 'year',
+      }),
+  })
+  await recordedRow().click()
   const date = editor(RECORDED_HEADER)
-  await date.getByRole('textbox', { name: YEAR_LABEL }).fill('2019')
-  await date.getByRole('button', { name: new RegExp(`${MONTH_LABEL}$`) }).click()
-  await page.getByRole('option', { name: MONTH_LABELS[2]! }).click()
+  await expect.element(date.getByRole('radio', { name: YEAR_LABEL })).toBeChecked()
+  await expect
+    .element(date.getByRole('option', { name: '1998', exact: true }))
+    .toHaveAttribute('aria-selected', 'true')
+  await date.getByRole('option', { name: '2001', exact: true }).click()
   await pressOutside()
   await expect.element(date).not.toBeInTheDocument()
-  await expect.poll(async () => (await db.recordings.get('rA'))?.recorded_precision).toBe('month')
+  await expect.poll(() => stored(db)).toEqual({ at: '2001-01-01T00:00:00.000Z', precision: 'year' })
+})
+
+it('hides the time of day until a day is picked, and keeps it on the new day', async () => {
+  const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+  await recordedRow().click()
+  const date = editor(RECORDED_HEADER)
+  const time = date.getByText(recordedAtNote(recordedTime(ELEVEN_ON_SEP_24)))
+  // Back from Month the day is gone, and the time waits for one.
+  await date.getByRole('radio', { name: MONTH_LABEL }).click()
+  await date.getByRole('radio', { name: DAY_LABEL }).click()
+  await expect.element(time).not.toBeInTheDocument()
+  await dayCell({ year: 2026, month: 9, day: 20 }).click()
+  await expect.element(date).toBeVisible()
+  await expect.element(time).toBeVisible()
+  await pressOutside()
   await expect
-    .poll(async () => (await db.recordings.get('rA'))?.recorded_at)
-    .toBe('2019-03-01T00:00:00.000Z')
+    .poll(() => stored(db))
+    .toEqual({ at: new Date(2026, 8, 20, 11, 0).toISOString(), precision: 'time' })
+})
+
+it('saves nothing when a typed day turns into one it cannot take before a press outside', async () => {
+  const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+  await recordedRow().click()
+  const date = editor(RECORDED_HEADER)
+  await typeDate(date, { year: 2026, month: 9, day: 20 })
+  // A day after today cannot be picked, so the field holds no day.
+  await typeDate(date, { year: 2099, month: 9, day: 20 })
+  await pressOutside()
+  await expect.element(date).not.toBeInTheDocument()
+  expect(await stored(db)).toEqual({ at: ELEVEN_ON_SEP_24, precision: 'time' })
+})
+
+it('saves nothing when Escape closes the recorded date with a changed day', async () => {
+  const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+  await recordedRow().click()
+  const date = editor(RECORDED_HEADER)
+  await dayCell({ year: 2026, month: 9, day: 20 }).click()
+  await userEvent.keyboard('{Escape}')
+  await expect.element(date).not.toBeInTheDocument()
+  expect(await stored(db)).toEqual({ at: ELEVEN_ON_SEP_24, precision: 'time' })
+})
+
+it('switches a recorded day to Month on its month, and saves a picked month', async () => {
+  const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+  await recordedRow().click()
+  const date = editor(RECORDED_HEADER)
+  await date.getByRole('radio', { name: MONTH_LABEL }).click()
+  await expect.element(monthCell(2026, 9)).toHaveAttribute('aria-selected', 'true')
+  await monthCell(2026, 3).click()
+  await pressOutside()
+  await expect
+    .poll(() => stored(db))
+    .toEqual({ at: '2026-03-01T00:00:00.000Z', precision: 'month' })
 })
 
 it('offers the players named on other recordings, and saves a pick at once', async () => {
@@ -242,8 +301,8 @@ it('offers the players named on other recordings, and saves a pick at once', asy
 })
 
 it.each([
-  ['column', WIDE],
-  ['card', PHONE],
+  ['wide page', WIDE],
+  ['Details tab', PHONE],
 ] as const)('ends the %s with the day added as text, not a row', async (_layout, frame) => {
   const { db } = await mount(frame)
   if (frame === PHONE) await page.getByRole('tab', { name: DETAILS, exact: true }).click()
@@ -273,7 +332,7 @@ const deviceFix = {
   place_origin: 'device',
 } as const
 
-it('draws the map for a device fix the server named, in the attributes column', async () => {
+it('draws the map for a device fix the server named, on a wide page', async () => {
   await mount(WIDE, { before: (db) => db.recordings.update('rA', deviceFix), mapkit: {} })
   await expect.element(row(LOCATION_LABEL, deviceFix.place_name)).toBeVisible()
   await expect.poll(drawnMap).toBeTruthy()
@@ -307,9 +366,35 @@ it('renames a linked saved location from the editor, and the Location row follow
   expect(await db.places.get('p1')).toMatchObject({ name: 'Back barn' })
 })
 
-it('opens the location editor from the Location row, as a sheet', async () => {
-  await mount(WIDE)
-  await row(LOCATION_LABEL, NOT_SET).click()
+const locationHeading = () => attributes().getByRole('heading', { name: LOCATION_LABEL })
+
+it.each([
+  { case: 'no place', place: false },
+  { case: 'a place', place: true },
+])('add location opens the location editor: $case', async ({ place }) => {
+  await mount(WIDE, {
+    before: async (db) => {
+      if (!place) return
+      await db.places.put(placeRow('p1', 'The barn', { address: '12 Mill Rd, Galax, VA' }))
+      await db.recordings.update('rA', { place_id: 'p1', place_lat: 36.66, place_lon: -80.92 })
+    },
+    mapkit: {},
+  })
+  let opener: Locator
+  if (place) {
+    await expect.element(locationHeading()).toBeVisible()
+    expect(attributes().getByRole('button', { name: ADD_LOCATION }).query()).toBeNull()
+    // One button holds the whole box: the map, the place, and its address.
+    opener = row(LOCATION_LABEL, 'The barn')
+    await expect.poll(() => opener.element().querySelector('[data-location-map]')).toBeTruthy()
+    await expect.element(opener.getByText('12 Mill Rd, Galax, VA')).toBeVisible()
+  } else {
+    opener = attributes().getByRole('button', { name: ADD_LOCATION })
+    await expect.element(opener).toBeVisible()
+    // A heading shows only over content.
+    expect(locationHeading().query()).toBeNull()
+  }
+  await opener.click()
   await expect
     .element(editor(LOCATION_LABEL).getByRole('searchbox', { name: FIND_A_PLACE }))
     .toBeVisible()
@@ -317,7 +402,7 @@ it('opens the location editor from the Location row, as a sheet', async () => {
   await expect.element(editor(LOCATION_LABEL)).not.toBeInTheDocument()
 })
 
-it('opens the location editor from a press on the map, and saves a pick on Done', async () => {
+it('clears the place from the location box, and saves on Done', async () => {
   const { db, analytics } = await mount(WIDE, {
     before: (db) =>
       db.recordings.update('rA', {
@@ -327,38 +412,93 @@ it('opens the location editor from a press on the map, and saves a pick on Done'
       }),
     mapkit: {},
   })
-  await expect.poll(drawnMap).toBeTruthy()
-  await userEvent.click(page.elementLocator(drawnMap()!))
+  await row(LOCATION_LABEL, 'Galax, VA').click()
   const sheet = editor(LOCATION_LABEL)
   await sheet.getByRole('button', { name: CLEAR_LOCATION }).click()
   await sheet.getByRole('button', { name: DONE, exact: true }).click()
-  await expect.element(row(LOCATION_LABEL, NOT_SET)).toBeVisible()
+  await expect.element(attributes().getByRole('button', { name: ADD_LOCATION })).toBeVisible()
   await expect.poll(async () => (await db.recordings.get('rA'))?.place_lat).toBeNull()
   await expect
     .poll(() => sent(analytics, 'recording_location_cleared'))
     .toEqual([{ name: 'recording_location_cleared', props: { recording_id: 'rA' } }])
 })
 
-it('heads only the details group, since the Location and Notes rows name their own', async () => {
-  await mount()
-  await expect.element(row(NOTES_LABEL, NOT_SET)).toBeVisible()
-  expect(
-    attributes()
-      .getByRole('heading')
-      .elements()
-      .map((heading) => heading.textContent),
-  ).toEqual([DETAILS])
-})
-
 it('Notes keeps line breaks', async () => {
   const { db } = await mount()
-  await row(NOTES_LABEL, NOT_SET).click()
-  const field = editor(NOTES_LABEL).getByRole('textbox', { name: NOTES_LABEL })
-  await expect.element(field).toHaveFocus()
+  await attributes().getByRole('textbox', { name: NOTES_LABEL }).click()
   await userEvent.keyboard('Tune the A down{Enter}Watch the B part')
-  await expect.element(editor(NOTES_LABEL)).toBeVisible()
-  await pressOutside()
   await expect
     .poll(async () => (await db.recordings.get('rA'))?.notes)
     .toBe('Tune the A down\nWatch the B part')
+})
+
+it.each([
+  {
+    opener: LINK_TO_TUNE,
+    before: (db: CrosstuneDb) => db.recordings.update('rA', { tune_id: null }),
+    save: async () => {
+      const picker = editor(LINKED_TUNE_LABEL)
+      await picker.getByRole('searchbox', { name: SEARCH_TUNES }).fill('Old Joe')
+      await picker.getByRole('row', { name: linkToTuneName('Old Joe Clark'), exact: true }).click()
+    },
+    saved: () => row(LINKED_TUNE_LABEL, 'Old Joe Clark'),
+  },
+  {
+    opener: `${LINKED_TUNE_LABEL}, Old Joe Clark`,
+    before: async () => {},
+    save: () => editor(LINKED_TUNE_LABEL).getByRole('button', { name: REMOVE_FROM_TUNE }).click(),
+    saved: () => attributes().getByRole('button', { name: LINK_TO_TUNE }),
+  },
+  {
+    opener: ADD_LOCATION,
+    before: (db: CrosstuneDb) => db.places.put(placeRow('p1', 'The barn')),
+    save: async () => {
+      const sheet = editor(LOCATION_LABEL)
+      await sheet.getByRole('option', { name: pickLocationName('The barn'), exact: true }).click()
+      await sheet.getByRole('button', { name: DONE, exact: true }).click()
+    },
+    saved: () => row(LOCATION_LABEL, 'The barn'),
+  },
+])('a save from $opener moves focus to what replaces the button', async (table) => {
+  await mount(WIDE, { before: table.before })
+  await attributes().getByRole('button', { name: table.opener }).click()
+  await table.save()
+  await expect.element(table.saved()).toHaveFocus()
+  expect(attributes().getByRole('button', { name: table.opener }).query()).toBeNull()
+})
+
+it.each([
+  ['Learned On on the tune page', TUNE_PATH, DETAIL_LABELS.learned_on, null],
+  ['Recorded on Day', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, DAY_LABEL],
+  ['Recorded on Month', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, MONTH_LABEL],
+  ['Recorded on Year', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, YEAR_LABEL],
+] as const)('opens %s on a phone tall enough to show Clear Date', async (_, path, label, view) => {
+  const db = openTestDb()
+  await seed(db)
+  await db.user_tunes.update('u-t1', { learned_on: '2024-03-05' })
+  await atElevenOnSep24(db)
+  await renderApp({
+    path,
+    db,
+    frame: PHONE,
+    density: 'touch',
+    playbackEngine: fakePlaybackEngine(),
+  })
+  if (path !== TUNE_PATH) await page.getByRole('tab', { name: DETAILS, exact: true }).click()
+  await page.getByRole('button', { name: new RegExp(`^${label}, `) }).click()
+  const sheet = editor(label)
+  if (view) await sheet.getByRole('radio', { name: view }).click()
+  const clear = sheet.getByRole('button', { name: CLEAR_DATE, exact: true })
+  await expect.element(clear).toBeInTheDocument()
+  // The sheet rises into place, so its rest is where it stops moving.
+  const bottom = () => clear.element().getBoundingClientRect().bottom
+  let last = Number.NaN
+  await expect
+    .poll(() => {
+      const [was, now] = [last, bottom()]
+      last = now
+      return was === now
+    })
+    .toBe(true)
+  expect(bottom()).toBeLessThanOrEqual(window.innerHeight)
 })

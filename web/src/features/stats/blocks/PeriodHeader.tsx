@@ -1,14 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Capsule } from '../../../ui/Capsule'
 import { IconButton } from '../../../ui/IconButton'
-import {
-  ALL_TIME,
-  NEXT_YEAR,
-  periodHeaderLabel,
-  PREVIOUS_YEAR,
-  summaryLead,
-  summarySentence,
-} from '../copy'
+import { NEXT_YEAR, PREVIOUS_YEAR } from '../../../ui/partialDate'
+import { ALL_TIME, periodHeaderLabel, summaryLead, summarySentence } from '../copy'
 import type { MeasureValues, Period, StatsOverview } from '../types'
 import { adjacentYear } from '../useStatsScreen'
 

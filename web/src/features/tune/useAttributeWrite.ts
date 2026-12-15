@@ -12,7 +12,6 @@ import { useLatest } from '../../ui/useLatest'
 import { useResetOnChange } from '../../ui/useResetOnChange'
 import {
   inputsFromValues,
-  learnedOnError,
   TITLE_REQUIRED,
   timeSignatureChanged,
   tuningValuesOf,
@@ -104,10 +103,6 @@ export function useAttributeWrite(tuneId: string): AttributeWrite {
             values = typeChanged(values, patch.tune_type)
           }
           if (values.title.trim() === '') throw new Error(TITLE_REQUIRED)
-          // Only a patch that sets the date answers for it; a stored one is the form's to fix.
-          const learnedOnRefusal =
-            patch.learned_on === undefined ? null : learnedOnError(values.learned_on)
-          if (learnedOnRefusal) throw new Error(learnedOnRefusal)
           const inputs = inputsFromValues(values, tune.tunings)
           await updateTuneEntry(
             db,

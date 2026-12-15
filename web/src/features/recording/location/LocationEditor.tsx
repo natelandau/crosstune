@@ -90,9 +90,9 @@ const STEP_FRAMES: Record<
 }
 
 /**
- * The Location row's editor: a sheet on every frame, since it holds a map and lists. Search
- * comes first; picks are held while it shows, and every dismissal writes them, Done included,
- * with any saved location they make. A name typed on the naming or rename step and not yet
+ * The recording's location editor: a sheet on every frame, since it holds a map and lists.
+ * Search comes first; picks are held while it shows, and every dismissal writes them, Done
+ * included, with any saved location they make. A name typed on the naming or rename step and not yet
  * entered is kept the same way, as Enter would keep it. Only Escape and Cancel discard them.
  */
 export function LocationEditor({

@@ -1,3 +1,4 @@
+import CrosstuneCommands
 import Foundation
 
 /// A calendar date stored as `YYYY-MM-DD`, with no time or zone, and the `Date` a date picker
@@ -5,11 +6,7 @@ import Foundation
 public enum CalendarDay {
     /// The stored text is always a Gregorian date, whatever calendar the musician reads in; the
     /// zone is the device's, so the picker shows the day that was stored.
-    public static var gregorian: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        return calendar
-    }
+    public static var gregorian: Calendar { zonedCalendar(.current) }
 
     /// Noon on the stored day, so no time zone shift moves it to a neighboring day. Nil for text
     /// that is not a `YYYY-MM-DD` date.

@@ -7,6 +7,7 @@ import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import type { Density } from '../../platform/density'
 import { openTestDb } from '../../test/db'
+import { seedLoop } from '../../test/recordings'
 import { holdMotionClock } from '../../test/motionClock'
 import { fakePlaybackEngine } from '../../test/providers'
 import { recordingFile, recordingRow, linkRow, tuneRow, userTuneRow } from '../../test/rows'
@@ -375,8 +376,11 @@ it('ends the row tip for good when another tune replaces its page', async () => 
 
 // Loops
 
-/** A tune with a minute-long recording this device holds, which the player has not loaded. */
-async function seedRecording() {
+/**
+ * A tune with a minute-long recording this device holds, which the player has not loaded. With
+ * `withLoop`, the recording has a loop, so the loops card can show.
+ */
+async function seedRecording({ withLoop = false }: { withLoop?: boolean } = {}) {
   const db = openTestDb()
   await db.tunes.put(tuneRow('t1', 'Old Joe Clark'))
   await db.user_tunes.put(userTuneRow('u-t1', 't1'))
@@ -394,6 +398,7 @@ async function seedRecording() {
       local_duration_ms: 60_000,
     }),
   )
+  if (withLoop) await seedLoop(db, 'r1', 30_000, 40_000)
   return db
 }
 
@@ -402,8 +407,8 @@ const loopsTool = () => recordingPage().getByRole('button', { name: new RegExp(`
 const newLoop = () => recordingPage().getByRole('button', { name: NEW_LOOP, exact: true })
 
 /** The recording page in loop editing, paused, past the time a tip waits for. */
-async function openLoops(input: TipInput, density: Density) {
-  const mounted = await mount('/catalog/t1/recordings/r1', await seedRecording(), {
+async function openLoops(input: TipInput, density: Density, { withLoop = false } = {}) {
+  const mounted = await mount('/catalog/t1/recordings/r1', await seedRecording({ withLoop }), {
     input,
     density,
   })
@@ -417,7 +422,7 @@ async function openLoops(input: TipInput, density: Density) {
 it.each(INPUTS)(
   'shows the loops tip under the loop buttons once the recording plays, worded for a %s',
   async (input, density) => {
-    await openLoops(input, density)
+    await openLoops(input, density, { withLoop: true })
     await frames()
     await elementStill(card('loops', input)).not.toBeInTheDocument()
 
@@ -429,7 +434,10 @@ it.each(INPUTS)(
 )
 
 it('holds the loops tip while Listen shows, then shows it in loop editing', async () => {
-  const { analytics } = await mount('/catalog/t1/recordings/r1', await seedRecording())
+  const { analytics } = await mount(
+    '/catalog/t1/recordings/r1',
+    await seedRecording({ withLoop: true }),
+  )
   await elementStill(loopsTool()).toBeInTheDocument()
   await pollStill(() => loopsTool().element().getAttribute('aria-pressed')).toBe('false')
   await settle()
@@ -453,8 +461,35 @@ it('holds the loops tip while Listen shows, then shows it in loop editing', asyn
   })
 })
 
+it.each(INPUTS)(
+  'with no loops, loop mode says how to make one over the waveform, worded for a %s',
+  async (input, density) => {
+    await openLoops(input, density)
+    const howTo = () => recordingPage().getByText(tipCopy('loops', input).line!, { exact: true })
+    await elementStill(howTo()).toBeInTheDocument()
+    expect(howTo().element().closest('[data-waveform-slot]')).not.toBeNull()
+    // A press on the line reaches the waveform under it.
+    const box = howTo().element().getBoundingClientRect()
+    const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    expect(under).not.toBeNull()
+    expect(howTo().element().contains(under)).toBe(false)
+    // The line says what the loops card would, so the card holds back while it shows.
+    clickStill(recordingPage().getByRole('button', { name: PLAY, exact: true }))
+    await elementStill(
+      recordingPage().getByRole('button', { name: PAUSE, exact: true }),
+    ).toBeInTheDocument()
+    await wait(FIRST_RUN_MOTION.tipCardWaitMs)
+    await frames()
+    await elementStill(card('loops', input)).not.toBeInTheDocument()
+    await elementStill(howTo()).toBeInTheDocument()
+
+    clickStill(newLoop())
+    await elementStill(howTo()).not.toBeInTheDocument()
+  },
+)
+
 it('ends the loops tip once a loop is set', async () => {
-  const { analytics } = await openLoops('mouse', 'pointer')
+  const { analytics } = await openLoops('mouse', 'pointer', { withLoop: true })
   clickStill(recordingPage().getByRole('button', { name: PLAY, exact: true }))
   await elementStill(card('loops')).toBeInTheDocument()
 

@@ -54,18 +54,6 @@ extension ToggleStyle where Self == AccentSwitchStyle {
     package static var accentSwitch: Self { AccentSwitchStyle() }
 }
 
-extension View {
-    /// A setting's switch: the accent switch on iPhone and iPad, and on the Mac the small switch
-    /// at the end of its label's row.
-    package func settingSwitch() -> some View {
-        #if os(macOS)
-            toggleStyle(.macFormSwitch)
-        #else
-            toggleStyle(.accentSwitch)
-        #endif
-    }
-}
-
 #if !os(macOS)
     private struct AccentSelection: ViewModifier {
         @FocusState private var isFocused: Bool

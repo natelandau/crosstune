@@ -1,6 +1,5 @@
 import CoreGraphics
 import CrosstuneAnalytics
-import CrosstuneDesign
 import Foundation
 
 /// The compact recording page's two tabs, Listen first. Every page opens on Listen.
@@ -30,19 +29,24 @@ public enum RecordingPageTab: String, CaseIterable, Identifiable, Sendable {
 
 /// How the recording page lays itself out for the width of the column it sits in.
 enum RecordingPageArrangement {
-    /// The narrowest page that holds the attributes column beside the player at its narrowest;
-    /// below it the column folds back into the Listen and Details tabs.
-    static var foldWidth: CGFloat {
-        PageStyle.attributesColumnWidth + PageStyle.attributesColumnGap + RecordingScreen.minimumWidth
+    /// Whether this platform's page is always wide: the Mac has no compact width.
+    static var platformIsAlwaysWide: Bool {
+        #if os(macOS)
+            true
+        #else
+            false
+        #endif
     }
 
-    /// Wide where `allowsWide` and the column is at least ``foldWidth``, otherwise the tab that
-    /// shows. The player cannot be used while the plan holds the recording back, so Details shows then.
-    /// `allowsWide` is false where the page is pushed over a compact window, which is never wide.
+    /// Wide where the platform is always wide, or where `allowsWide` and the column holds the
+    /// practice view at its narrowest; otherwise the tab that shows. The player cannot be used
+    /// while the plan holds the recording back, so Details shows then. `allowsWide` is false
+    /// where the page is pushed over a compact window, which is never wide.
     static func layout(
-        width: CGFloat, allowsWide: Bool, tab: RecordingPageTab, recordingPlays: Bool
+        width: CGFloat, allowsWide: Bool, tab: RecordingPageTab, recordingPlays: Bool,
+        alwaysWide: Bool = platformIsAlwaysWide
     ) -> RecordingPageLayout {
-        if allowsWide, width >= foldWidth { return .wide }
+        if alwaysWide || (allowsWide && width >= RecordingScreen.minimumWidth) { return .wide }
         return recordingPlays && tab == .listen ? .listen : .details
     }
 

@@ -8,7 +8,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { clamp } from '../../math'
-import { capturePointer } from '../../platform/pointer'
+import { capturePointer, dragAxis } from '../../platform/pointer'
 import { formatDuration } from '../../text/format'
 import type { Moving } from '../moving'
 import { barLevels, type Peaks } from './peaks'
@@ -166,6 +166,8 @@ function PeakBars({
   const { canvasRef, size: canvasSize, begin } = useBarCanvas()
   // Measured as a press starts, so a drag never reads the layout again.
   const pressBox = useRef<DOMRect | null>(null)
+  // Where a touch press began while it is not yet known to be a seek or a page scroll.
+  const undecidedFrom = useRef<{ x: number; y: number } | null>(null)
   const playheadRef = useRef<HTMLDivElement>(null)
 
   const count = Math.max(0, Math.floor((canvasSize.width + BAR_GAP) / BAR_STEP))
@@ -229,6 +231,7 @@ function PeakBars({
   }
   const release = () => {
     pressBox.current = null
+    undecidedFrom.current = null
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -259,18 +262,39 @@ function PeakBars({
       aria-valuemax={lengthMs}
       aria-valuenow={fixedMs}
       aria-valuetext={fixedMs === undefined ? undefined : POSITION_TEXT(fixedMs, lengthMs)}
-      // touch-none keeps a horizontal drag from scrolling the screen instead of seeking.
-      className={`relative rounded-lg outline-offset-2 select-none ${disabled ? 'opacity-50' : onSeek ? 'cursor-pointer touch-none' : ''}`}
+      // A mostly sideways touch drag seeks and a mostly vertical one scrolls the page, so a
+      // waveform never traps a scroll. The browser keeps vertical panning, and sends
+      // pointercancel once it scrolls.
+      className={`relative rounded-lg outline-offset-2 select-none ${disabled ? 'opacity-50' : onSeek ? 'cursor-pointer touch-pan-y' : ''}`}
       onPointerDown={(event) => {
         if (disabled) return
         pressBox.current = event.currentTarget.getBoundingClientRect()
         capturePointer(event.currentTarget, event.pointerId)
-        seekTo(event)
+        if (event.pointerType === 'touch') {
+          undecidedFrom.current = { x: event.clientX, y: event.clientY }
+        } else {
+          seekTo(event)
+        }
       }}
       onPointerMove={(event) => {
-        if (!disabled) seekTo(event)
+        if (disabled) return
+        const from = undecidedFrom.current
+        if (from) {
+          const axis = dragAxis(event.clientX - from.x, event.clientY - from.y)
+          if (axis === null) return
+          undecidedFrom.current = null
+          if (axis === 'vertical') {
+            pressBox.current = null
+            return
+          }
+        }
+        seekTo(event)
       }}
-      onPointerUp={release}
+      onPointerUp={(event) => {
+        // A touch that never moved past the threshold is a tap, which seeks where it landed.
+        if (!disabled && undecidedFrom.current) seekTo(event)
+        release()
+      }}
       onPointerCancel={release}
       onLostPointerCapture={release}
       onKeyDown={onKeyDown}

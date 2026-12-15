@@ -49,6 +49,8 @@ import { TipCard } from '../ui/TipCard'
 import { useToast } from '../ui/Toast'
 import { ButtonRow } from '../ui/form/ButtonRow'
 import { Checkbox } from '../ui/form/Checkbox'
+import type { CalendarDay } from '../ui/form/calendarDay'
+import { DateRow } from '../ui/form/DateRow'
 import { FieldRow } from '../ui/form/FieldRow'
 import { Group } from '../ui/form/Group'
 import { Picker } from '../ui/form/Picker'
@@ -849,6 +851,8 @@ const CATEGORIES = [
   { id: 'personal', label: 'Personal' },
 ]
 
+const GALLERY_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+
 export function FormsSection({ components }: { components: Record<string, { name: string }> }) {
   const [name, setName] = useState('Untitled')
   const [notes, setNotes] = useState('')
@@ -858,6 +862,7 @@ export function FormsSection({ components }: { components: Record<string, { name
   const [members, setMembers] = useState(['Member 1', 'Member 2'])
   const [query, setQuery] = useState('')
   const [suggest, setSuggest] = useState('')
+  const [date, setDate] = useState<CalendarDay | null>(null)
   return (
     <section aria-labelledby="gallery-forms" className="flex flex-col gap-8">
       <h2 id="gallery-forms" className="t-heading">
@@ -907,6 +912,19 @@ export function FormsSection({ components }: { components: Record<string, { name
             onChange={setFolder}
           />
           <Switch label="Enabled" isSelected={enabled} onChange={setEnabled} />
+        </Group>
+      </ControlSection>
+      <ControlSection
+        control={components.DateRow!}
+        purpose="A date as a row. It opens a calendar, with a typed date above it, and a pick closes it. Days after today cannot be picked."
+      >
+        <Group>
+          <DateRow
+            label="Start date"
+            value={date}
+            text={date ? GALLERY_DATE.format(Date.UTC(date.year, date.month - 1, date.day)) : null}
+            onChange={setDate}
+          />
         </Group>
       </ControlSection>
       <ControlSection

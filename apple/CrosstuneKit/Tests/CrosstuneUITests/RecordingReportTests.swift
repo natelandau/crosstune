@@ -102,7 +102,7 @@ import Testing
         #expect(sink.captures.map(\.name) == ["tune_created", "recording_filed"])
         #expect(sink.captures.first?.properties["source"] == .string("recording"))
         #expect(sink.captures.last?.properties["from"] == .string("unfiled"))
-        #expect(model.failure == nil)
+        #expect(model.failure(at: .details) == nil)
     }
 
     @Test func aRecordingThatRefusesItsNewTuneSaysSoAndKeepsTheTune() async throws {
@@ -111,7 +111,7 @@ import Testing
 
         await model.fileUnderNewTune("Kitchen Girl")
 
-        #expect(model.failure == RecordingAttributeModel.filingFailed)
+        #expect(model.failure(at: .details) == RecordingAttributeModel.filingFailed)
         let tunes = try await store.read { db in try Tune.fetchCount(db) }
         #expect(tunes == 1)
     }

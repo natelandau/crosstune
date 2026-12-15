@@ -23,6 +23,7 @@ const view = (recording: RecordingView['recording']): RecordingView => ({
   file: undefined,
   tuneId: recording.tune_id ?? null,
   tuneTitle: null,
+  tuneKey: null,
   holdsSplitAudio: false,
 })
 

@@ -149,7 +149,11 @@ final class PracticeModel: ZoomableWaveform {
         }
     }
     /// Whether the player shows loop editing in place of Listen. A page opens on Listen.
-    var isEditingLoops = false
+    var isEditingLoops = false {
+        didSet { if isEditingLoops != oldValue { captureLoopModeGrowth() } }
+    }
+    /// Where the zoomed waveform grows from as loop mode comes and goes, taken as it changes.
+    var loopModeGrowth = LoopModeMotion.Growth.none
     /// The Pitch panel's split of the shift into semitones and cents. Held here rather than in the
     /// panel or the tool row, which each opening and each switch between Listen and loop editing
     /// build afresh, so a shift on a half semitone keeps the split it was given. A pitch changed

@@ -28,6 +28,7 @@ async function setup() {
     file: await db.recording_files.get(id),
     tuneId: null,
     tuneTitle: null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
   const engine = fakePlaybackEngine()

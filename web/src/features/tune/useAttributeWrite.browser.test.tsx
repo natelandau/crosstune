@@ -7,7 +7,7 @@ import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
 import { dataProviders } from '../../test/providers'
 import { recordingAnalytics } from '../../usage/testing'
-import { LEARNED_ON_INCOMPLETE, TITLE_REQUIRED } from './tuneFormValues'
+import { TITLE_REQUIRED } from './tuneFormValues'
 import { useAttributeWrite } from './useAttributeWrite'
 
 // A passthrough the in-flight test holds once; every other test runs the real command.
@@ -90,19 +90,6 @@ describe('useAttributeWrite', () => {
     result.current.write({ title: '   ' })
     await expect.poll(() => result.current.error).toBe(TITLE_REQUIRED)
     expect((await stored(tuneId))?.title).toBe('Reel')
-  })
-
-  it('refuses a partial learned-on date and keeps the stored one', async () => {
-    const { tuneId } = await createTune(
-      db,
-      { title: 'Reel' },
-      { status: 'known', learned_on: '2024-03-05' },
-    )
-    const { result } = setup(tuneId)
-    result.current.write({ learned_on: '2024-03' })
-    await expect.poll(() => result.current.error).toBe(LEARNED_ON_INCOMPLETE)
-    const userTune = await db.user_tunes.where('tune_id').equals(tuneId).first()
-    expect(userTune?.learned_on).toBe('2024-03-05')
   })
 
   it('lands on the tune it was opened for', async () => {

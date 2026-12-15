@@ -18,6 +18,9 @@ export interface RecordingView {
    * even if `recording.tune_id` still points at a tune deleted elsewhere. */
   tuneId: string | null
   tuneTitle: string | null
+  /** The tune's key, which colors the tune wherever the recording names it; null with no tune
+   * or no key. */
+  tuneKey: string | null
   /** A piece split from the recording still waits for its cut and plays from its audio, so the
    * recording cannot be deleted. */
   holdsSplitAudio: boolean
@@ -50,6 +53,7 @@ function buildRecordingView(
     file,
     tuneId: tune?.id ?? null,
     tuneTitle: tune?.title ?? null,
+    tuneKey: tune?.key || null,
     holdsSplitAudio: holdsSplitAudio(recording, waiting),
     shownPlace: shownPlaceName(recording, places),
   }

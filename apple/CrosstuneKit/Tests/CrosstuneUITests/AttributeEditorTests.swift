@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 
 @testable import CrosstuneUI
@@ -9,13 +10,20 @@ struct AttributeEditorTests {
     private static let discarding: [Ending] = [.escaped]
 
     /// An editor with no text field opens with focus on a stop of its own, so Escape reaches it.
+    /// Learned On opens on its calendar, set or not, with no date field between.
     @Test(arguments: [
-        (AttributeID.status, false, false), (.key, false, false), (.timeSignature, false, false),
-        (.isCrooked, false, false), (.learnedOn, false, false), (.learnedOn, true, true),
-        (.tuning("violin"), false, true), (.genre, false, true), (.alternateTitles, false, true),
+        (AttributeID.status, false), (.key, false), (.timeSignature, false), (.isCrooked, false),
+        (.learnedOn, false), (.tuning("violin"), true), (.genre, true), (.alternateTitles, true),
     ])
-    func anEditorOpensOnATextFieldOnlyWhenItHasOne(id: AttributeID, learnedOnIsSet: Bool, expected: Bool) {
-        #expect(id.editorOpensOnTextField(learnedOnIsSet: learnedOnIsSet) == expected)
+    func anEditorOpensOnATextFieldOnlyWhenItHasOne(id: AttributeID, expected: Bool) {
+        #expect(id.editorLayout.opensOnTextField == expected)
+    }
+
+    /// A fitted sheet opens at its measured height, and full height until it is measured.
+    @Test(arguments: [(CGFloat?.none, false), (0, false), (420, true)])
+    func aFittedSheetOpensAtItsContentHeight(contentHeight: CGFloat?, fits: Bool) {
+        let expected: Set<PresentationDetent> = fits ? [.height(contentHeight ?? 0)] : [.large]
+        #expect(FittedSheet.detents(contentHeight: contentHeight) == expected)
     }
 
     @Test func everyEndingButEscapeIsListed() {

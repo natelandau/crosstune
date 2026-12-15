@@ -1,5 +1,6 @@
 import CrosstuneStore
 import CrosstuneTestSupport
+import Foundation
 import Testing
 
 @testable import CrosstuneUI
@@ -101,11 +102,108 @@ extension AttributeEditorTests {
         #expect(saved.tuning("guitar") == TuningValues(tuning: "DADGAD"))
     }
 
-    @Test func enterOnAPartialLearnedOnDateIsRefusedWithTheMessage() {
-        #expect(LearnedOnEditor.refusal("2024-05") == LearnedOnEditor.incomplete)
-        #expect(LearnedOnEditor.refusal("2024-02-30") == LearnedOnEditor.incomplete)
-        #expect(LearnedOnEditor.refusal("2024-05-03") == nil)
-        #expect(LearnedOnEditor.refusal("") == nil)
+    /// A calendar in a zone ten hours behind UTC, where late evening is already tomorrow in UTC.
+    private static func honolulu(_ identifier: Calendar.Identifier = .gregorian) -> Calendar {
+        var calendar = Calendar(identifier: identifier)
+        calendar.timeZone = TimeZone(secondsFromGMT: -10 * 3600)!
+        return calendar
+    }
+
+    @Test func pickingALearnedOnDaySavesItAsACalendarDayAndCloses() throws {
+        let tune = detail(learnedOn: "2024-03-05")
+        let calendar = Self.honolulu()
+        let picked = try #require(calendar.date(from: DateComponents(year: 2025, month: 7, day: 9, hour: 23)))
+
+        let day = CalendarDay.day(picked, calendar: calendar)
+
+        #expect(day == "2025-07-09")
+        #expect(applying(AttributeEdit.learnedOn(tune).patch(day), to: tune).learnedOn == "2025-07-09")
+    }
+
+    @Test func clearDateEmptiesASetLearnedOn() {
+        let tune = detail(learnedOn: "2024-03-05")
+        var session = AttributeEdit.learnedOn(tune).session
+        // Clear Date closes the editor with empty text.
+        let cleared = ""
+        var saved: String?
+        session.end(.picked, picked: cleared) { saved = $0 }
+        #expect(saved == "")
+        #expect(applying(AttributeEdit.learnedOn(tune).patch(cleared), to: tune).learnedOn == "")
+    }
+
+    enum FormRowResult: Equatable {
+        case set(String)
+        case cleared
+        case unchanged
+    }
+
+    /// A form row's pick or Clear Date, through the editor's session to the row's owner. A row
+    /// for days that differ (nil) still clears; an empty row cleared again changes nothing.
+    @Test(
+        arguments: [
+            ("2024-03-05", true, FormRowResult.set("2025-07-09")),
+            (nil, true, .set("2025-07-09")),
+            ("2024-03-05", false, .cleared),
+            (nil, false, .cleared),
+            ("", false, .unchanged),
+        ] as [(String?, Bool, FormRowResult)])
+    func aFormRowPickOrClearReachesTheRow(stored: String?, picks: Bool, expected: FormRowResult) throws {
+        let calendar = Self.honolulu()
+        let picked = try #require(calendar.date(from: DateComponents(year: 2025, month: 7, day: 9, hour: 23)))
+        // A pick closes the editor with the day's stored text, Clear Date with empty text.
+        let value = picks ? CalendarDay.day(picked, calendar: calendar) : ""
+        var session = AttributeEditSession(stored: stored)
+        var result = FormRowResult.unchanged
+        session.end(.picked, picked: value) { saved in
+            DateValueRow.commit(saved, onSet: { result = .set($0) }, onClear: { result = .cleared })
+        }
+        #expect(result == expected)
+    }
+
+    /// At 23:30 in a zone ten hours behind UTC, UTC has already reached tomorrow. Today is still
+    /// the latest day the calendar offers, and tomorrow is past it.
+    @Test func theLatestPickableDayIsTodayInTheDevicesZone() throws {
+        let calendar = Self.honolulu()
+        let now = try #require(
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 23, minute: 30)))
+
+        let latest = DateCalendar.latest(at: now, calendar: calendar)
+
+        #expect(CalendarDay.day(latest, calendar: calendar) == "2026-12-14")
+        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14)))
+        let tomorrow = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15)))
+        #expect((...latest).contains(today))
+        #expect((...latest).contains(tomorrow) == false)
+    }
+
+    /// A tap on a day is a pick. A move to another month, which carries the day over or holds it
+    /// at the month's last day or at today, is a browse and stores nothing. Days are read in the
+    /// calendar the picker pages by. Today is 2026-12-14.
+    @Test(
+        arguments: [
+            (Calendar.Identifier.gregorian, [2026, 11, 14], [2026, 11, 3], true),
+            (.gregorian, [2026, 11, 14], [2026, 10, 3], true),
+            (.gregorian, [2026, 11, 3], [2026, 12, 14], true),
+            (.gregorian, [2026, 11, 14], [2026, 10, 14], false),
+            (.gregorian, [2026, 10, 31], [2026, 9, 30], false),
+            (.gregorian, [2026, 11, 20], [2026, 12, 14], false),
+            (.gregorian, [2026, 11, 14], [2026, 11, 14], false),
+            (.islamicUmmAlQura, [1448, 5, 10], [1448, 4, 10], false),
+            (.islamicUmmAlQura, [1448, 5, 10], [1448, 4, 3], true),
+        ])
+    func onlyATapOnADayCountsAsAPick(
+        identifier: Calendar.Identifier, from: [Int], to: [Int], isPick: Bool
+    ) throws {
+        let calendar = Self.honolulu(identifier)
+        let gregorian = Self.honolulu()
+        let shown = try #require(calendar.date(from: DateComponents(year: from[0], month: from[1], day: from[2])))
+        let new = try #require(calendar.date(from: DateComponents(year: to[0], month: to[1], day: to[2])))
+        let now = try #require(gregorian.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 9)))
+        let latest = DateCalendar.latest(at: now, calendar: gregorian)
+
+        let change = DateCalendar.change(from: shown, to: new, latest: latest, calendar: calendar)
+
+        #expect(change == (isPick ? .pick(new) : .browse))
     }
 
     @Test func thePartsWriteLeavesCrooked() {

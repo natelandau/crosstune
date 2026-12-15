@@ -70,6 +70,30 @@ it.each([
   },
 )
 
+it.each([
+  ['a 390x844 phone', PHONE],
+  ['an 820x1180 iPad', { width: 820, height: 1180 }],
+  ['an 1180x820 iPad', { width: 1180, height: 820 }],
+] as const)(
+  'keeps the tool row on screen in loop mode on %s, above any bottom bar',
+  async (_name, frame) => {
+    await mountPlaying(frame)
+    await openPractice()
+    const tools = () =>
+      practice()!.querySelector<HTMLElement>('[data-player-tools]')!.getBoundingClientRect()
+    await expect.poll(() => tools().height).toBeGreaterThan(0)
+    await openLoopEditing()
+    await expect.element(dialog().getByRole('button', { name: DONE, exact: true })).toBeVisible()
+    const scroller = practice()!.closest<HTMLElement>('[data-pane-scroller]')!
+    // A bottom bar floats over the foot of the scroll area, `--float-clearance` tall.
+    const clearance = parseFloat(getComputedStyle(scroller).getPropertyValue('--float-clearance'))
+    expect(Number.isFinite(clearance)).toBe(true)
+    if (frame === PHONE) expect(clearance).toBeGreaterThan(0)
+    const visibleBottom = scroller.getBoundingClientRect().bottom - clearance
+    expect(tools().bottom).toBeLessThanOrEqual(visibleBottom + 0.5)
+  },
+)
+
 it('scrolls the whole page, waveform included, on a phone too short for practice', async () => {
   await mountPlaying({ width: 390, height: 560 })
   await openPractice()

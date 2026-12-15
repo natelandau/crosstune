@@ -11,6 +11,8 @@ public enum PracticeText {
     public static let loopCreated = "Loop created"
     public static let deleteLoop = "Delete Loop"
     public static let noLoop = "No loop"
+    /// The loop switcher's label when the recording has no loops.
+    public static let noLoopsYet = "No loops yet"
     /// Leaves loop editing for Listen.
     public static let done = "Done"
     public static let rename = "Rename"
@@ -44,6 +46,12 @@ public enum PracticeText {
     /// `0:42 of 3:10`, the playhead's place on the trimmed timeline.
     static func position(_ ms: Int64, of lengthMs: Int64) -> String {
         "\(RecordingActivityText.duration(of: ms)) of \(RecordingActivityText.duration(of: lengthMs))"
+    }
+
+    /// `Loop start 0:05.0, length 0:04.5, loop end 0:09.5`, what VoiceOver reads for loop mode's
+    /// times row.
+    static func loopTimes(start: String, length: String, end: String) -> String {
+        "\(loopStart) \(start), length \(length), loop end \(end)"
     }
 
     /// `B part start, 0:58.3`, a handle's place on the trimmed timeline to the tenth of a second.

@@ -1,9 +1,9 @@
 import { ISOLATE_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 import { expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { removeLoop, updateLoop } from '../../commands/loops'
+import { updateLoop } from '../../commands/loops'
 import { PAUSE } from '../player/transportCopy'
-import { LOCKED_LOOPS_NOTICE, LOOP_CREATED, LOOP_NAME, SET_END, SET_START } from './practiceCopy'
+import { LOCKED_LOOPS_NOTICE, LOOP_CREATED, LOOP_NAME } from './practiceCopy'
 import { PITCH, PITCH_PAUSES_ON_LOCK } from './PitchPanel'
 import { TRIM } from './trimCopy'
 import { OFFLINE } from '../../sync/labels'
@@ -50,39 +50,25 @@ it('creates a loop with N and says so', async () => {
   await expect.poll(async () => (await liveLoops(db, 'r1')).length).toBe(1)
 })
 
-it("moves the selected loop's edges to the playhead with Set start and Set end", async () => {
+it("moves the selected loop's edges to the playhead with [ and ], ahead of the playhead leaving it", async () => {
   const { db, engine } = await mountPlaying(WIDE)
   await seedLoop(db, 'r1', 5000, 8000, { label: 'A part' })
   await openPractice()
   press(' ')
   await expect.poll(() => engine.getState().playing).toBe(false)
-  const setStart = page.getByRole('button', { name: SET_START })
-  const setEnd = page.getByRole('button', { name: SET_END })
-  await openLoopEditing()
-  await expect.element(setStart).toHaveAttribute('aria-disabled', 'true')
-  await expect.element(setEnd).toHaveAttribute('aria-disabled', 'true')
   press('1')
   await expect.poll(() => engine.getState().loop).not.toBeNull()
-  await expect.element(setStart).not.toHaveAttribute('aria-disabled')
   engine.seek(6000)
-  await setStart.click()
+  await expect.poll(() => engine.getState().positionMs).toBe(6000)
+  press('[')
   await expect.poll(async () => (await liveLoops(db, 'r1'))[0]?.start_ms).toBe(6000)
   // The moved loop reaches the engine before the playhead leaves it, or Repeat would bring it back.
   await expect.poll(() => engine.loopRange?.fromS).toBe(6)
   engine.seek(12_000)
   await expect.poll(() => engine.getState().positionMs).toBe(12_000)
-  await setEnd.click()
+  press(']')
   await expect.poll(async () => (await liveLoops(db, 'r1'))[0]?.end_ms).toBe(12_000)
   expect((await liveLoops(db, 'r1'))[0]?.start_ms).toBe(6000)
-  // With its loop gone the button turns off but keeps focus, and a press does nothing.
-  await expect.element(setEnd).toHaveFocus()
-  await removeLoop(db, (await liveLoops(db, 'r1'))[0]!.id)
-  await expect.element(setEnd).toHaveAttribute('aria-disabled', 'true')
-  await expect.element(setEnd).toHaveFocus()
-  const writes = vi.mocked(updateLoop).mock.calls.length
-  await userEvent.keyboard('{Enter}')
-  await expect.element(setEnd).toHaveFocus()
-  expect(vi.mocked(updateLoop).mock.calls.length).toBe(writes)
 })
 
 it('names a loop from a suggestion chip with one write, over a half-typed name', async () => {

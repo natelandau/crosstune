@@ -438,28 +438,10 @@ struct TuneDetailTests {
         let root = TemporaryRoot()
         let (_, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
 
-        model.writeDetail { $0.learnedOn = "2024-03" }
+        model.writeDetail { $0.title = "" }
 
         try await eventually { model.failure(at: .details) != nil }
-        #expect(model.failure(at: .details) == LearnedOnEditor.incomplete)
-        #expect(model.failure(at: .attributes) == nil)
-    }
-
-    @Test func refusesPartialLearnedOn() async throws {
-        let root = TemporaryRoot()
-        let (store, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
-
-        model.write { $0.learnedOn = "2024-03" }
-
-        try await eventually { model.failure(at: .attributes) != nil }
-        #expect(model.failure(at: .attributes) == LearnedOnEditor.incomplete)
-        let learnedOn = try await store.read { db in
-            try UserTune.filter(UserTune.CodingKeys.tuneID == "t1").fetchOne(db)?.learnedOn
-        }
-        #expect(learnedOn == nil)
-        // A whole date lands, and clears the refusal.
-        model.write { $0.learnedOn = "2024-03-04" }
-        try await eventually { model.shown?.userTune.learnedOn == "2024-03-04" }
+        #expect(model.failure(at: .details) == TuneFormModel.titleRequired)
         #expect(model.failure(at: .attributes) == nil)
     }
 
@@ -486,18 +468,6 @@ struct TuneDetailTests {
 
         try await eventually { model.shown?.tune.tuneType == "Jig" }
         #expect(try await storedTune(store, "t1").timeSignature == "4/4")
-    }
-
-    @Test func refusesAWholeDateThatIsNotOnTheCalendar() async throws {
-        let root = TemporaryRoot()
-        let (_, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
-
-        model.write { $0.learnedOn = "2024-02-30" }
-
-        try await eventually { model.failure(at: .attributes) != nil }
-        #expect(model.failure(at: .attributes) == LearnedOnEditor.incomplete)
-        #expect(model.shown?.userTune.learnedOn == nil)
-        #expect(sink.captures.isEmpty)
     }
 
     @Test func clearsLearnedOn() async throws {
@@ -821,13 +791,13 @@ struct TunePageTests {
     }
 
     @Test func aRenameEndingAnyWayButEscapeSavesAndEscapeRestores() {
-        #expect(TuneHeader.renameResult(.commit, draft: "Sally Ann ", stored: "Sally Gooden") == "Sally Ann")
-        #expect(TuneHeader.renameResult(.cancel, draft: "Sally Ann", stored: "Sally Gooden") == nil)
-        #expect(TuneHeader.renameResult(.commit, draft: " ", stored: "Sally Gooden") == nil)
+        #expect(RenamableTitle.renameResult(.commit, draft: "Sally Ann ", stored: "Sally Gooden") == "Sally Ann")
+        #expect(RenamableTitle.renameResult(.cancel, draft: "Sally Ann", stored: "Sally Gooden") == nil)
+        #expect(RenamableTitle.renameResult(.commit, draft: " ", stored: "Sally Gooden") == nil)
     }
 
     @Test func aNotesSessionOpensOnFocusAndClosesOnceOnBlurOrLeaving() {
-        var session = NotesField.Session()
+        var session = NotesField<TuneModel>.Session()
         #expect(session.focus(true) == true)
         #expect(session.focus(true) == nil)
         #expect(session.focus(false) == false)
@@ -839,10 +809,10 @@ struct TunePageTests {
     }
 
     @Test func aRenameSavesOnlyATrimmedChangedTitle() {
-        #expect(TuneHeader.renamed("  Soldier's Joy II ", from: "Soldier's Joy") == "Soldier's Joy II")
-        #expect(TuneHeader.renamed("Soldier's Joy", from: "Soldier's Joy") == nil)
-        #expect(TuneHeader.renamed("   ", from: "Soldier's Joy") == nil)
-        #expect(TuneHeader.renamed("", from: "Soldier's Joy") == nil)
+        #expect(RenamableTitle.renamed("  Soldier's Joy II ", from: "Soldier's Joy") == "Soldier's Joy II")
+        #expect(RenamableTitle.renamed("Soldier's Joy", from: "Soldier's Joy") == nil)
+        #expect(RenamableTitle.renamed("   ", from: "Soldier's Joy") == nil)
+        #expect(RenamableTitle.renamed("", from: "Soldier's Joy") == nil)
     }
 
     @Test func moreLeadsWithEditAllDetailsAndLeavesOutWhatCannotAct() {
@@ -874,14 +844,18 @@ struct TunePageTests {
         try expectMatchesWeb(
             "web/src/features/tune/tuneScreenCopy.ts",
             [
-                ("WRITE_A_NOTE", NotesField.placeholder), ("EDIT_ALL_DETAILS", TuneScreen.editAllDetails),
+                ("EDIT_ALL_DETAILS", TuneScreen.editAllDetails),
                 ("RECORDINGS_SECTION", TuneScreen.recordingsHeader), ("LYRICS_SECTION", TuneFieldLabels.lyrics),
                 ("SCANS_SECTION", TuneScreen.scansHeader), ("NOTES_SECTION", TuneScreen.notesHeader),
                 ("OPEN_LYRICS", TuneScreen.openLyrics), ("EDIT_LYRICS", LyricsReader.editLyrics),
-                ("NOTES_SAVE_HINT", NotesField.savesAsYouType), ("ADD_SCAN", TuneScreen.addScan),
+                ("ADD_SCAN", TuneScreen.addScan),
                 ("ADD_LYRICS", TuneScreen.addLyrics),
-                ("EDIT_TITLE", TuneHeader.rename), ("KEY_TILE_EMPTY", TuneHeader.addKey),
+                ("KEY_TILE_EMPTY", TuneHeader.addKey),
             ])
+        try expectMatchesWeb(
+            "web/src/ui/form/NotesField.tsx",
+            [("WRITE_A_NOTE", NotesFieldText.placeholder), ("NOTES_SAVE_HINT", NotesFieldText.savesAsYouType)])
+        try expectMatchesWeb("web/src/ui/RenamableTitle.tsx", [("EDIT_TITLE", RenamableTitle.rename)])
         try expectMatchesWeb("web/src/features/lists/listPickerCopy.ts", [("ADD_TO_LIST", TuneScreen.addToList)])
         try expectMatchesWeb("web/src/features/tune/tuneActionsCopy.ts", [("PRACTICE", TuneActionText.practice)])
     }

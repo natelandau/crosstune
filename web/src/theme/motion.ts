@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react'
-import { MotionConfig } from 'motion/react'
+import { MotionConfig, type Variants } from 'motion/react'
 
 export const SPRING = { type: 'spring', stiffness: 400, damping: 36 } as const
 export const EASE = [0.32, 0.72, 0, 1] as const
@@ -164,4 +164,37 @@ export const WALKTHROUGH_STEP_TIMES_MS = {
   recording: [900, 4200, 6000],
   /** The three controls rise in, then speed, pitch, and the loop. */
   practice: [400, 650, 900, 1900, 3000, 4100],
+} as const
+
+/**
+ * A plain cross-fade between `hidden` and `shown`, with no delay, for a view whose staged motion
+ * reduced motion replaces.
+ */
+export const REDUCED_FADE: Variants = {
+  hidden: {
+    opacity: 0,
+    transition: { duration: WALKTHROUGH_MOTION.reducedFade, ease: WALKTHROUGH_MOTION.fadeEase },
+  },
+  shown: {
+    opacity: 1,
+    transition: { duration: WALKTHROUGH_MOTION.reducedFade, ease: WALKTHROUGH_MOTION.fadeEase },
+  },
+}
+
+/**
+ * Transitions between `hidden` and `shown` for a part that enters at once and leaves after a
+ * short delay, so it outlasts a part that leaves first.
+ */
+export const ENTERS_FIRST_LEAVES_LAST = {
+  hidden: { delay: DURATION.short, duration: DURATION.base, ease: EASE },
+  shown: { duration: DURATION.base, ease: EASE },
+} as const
+
+/**
+ * Transitions between `hidden` and `shown` for a part that leaves at once and enters after a
+ * short delay, once a part leaving in its place has begun to go.
+ */
+export const LEAVES_FIRST_ENTERS_LAST = {
+  hidden: { duration: DURATION.short, ease: EASE },
+  shown: { delay: DURATION.short, duration: DURATION.base, ease: EASE },
 } as const

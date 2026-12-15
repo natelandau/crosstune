@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TIME_SIGNATURES, TUNE_LIMITS } from '../../api/vocabulary'
 import { DETAIL_FIELDS, DETAIL_LABELS, DETAILS_FOOTER } from './detailFields'
 import { ModeRows, TuningRows } from './tuneFieldRows'
@@ -13,12 +13,8 @@ import {
   TUNE_TITLE_LABEL,
   TUNING_HEADER,
 } from './tuneFormCopy'
-import {
-  asTimeSignature,
-  learnedOnParts,
-  learnedOnRefusedPart,
-  learnedOnText,
-} from './tuneFormValues'
+import { formatLearnedOn } from './attributeRows'
+import { asTimeSignature } from './tuneFormValues'
 import { LYRICS_SECTION, NOTES_SECTION } from './tuneScreenCopy'
 import { useTuneForm, type TuneForm } from './useTuneForm'
 import { NOT_SET } from '../../ui/fieldCopy'
@@ -26,7 +22,8 @@ import { KEY } from '../../ui/keyName'
 import { useLatest } from '../../ui/useLatest'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Group } from '../../ui/form/Group'
-import { PartialDateField } from '../../ui/form/PartialDateField'
+import { storedDay, storedText } from '../../ui/form/calendarDay'
+import { DateRow } from '../../ui/form/DateRow'
 import { Picker } from '../../ui/form/Picker'
 import { asOptions } from '../../ui/form/pickerOptions'
 import { StatusSegmentedControl } from '../../ui/form/StatusSegmentedControl'
@@ -62,8 +59,6 @@ export function TuneFormSheet(props: TuneFormSheetProps) {
 
 function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProps) {
   const titleRef = useRef<FieldRef>(null)
-  const dateRef = useRef<HTMLDivElement>(null)
-  const dateErrorId = useId()
   // Counts refused saves, so focus moves to the refused field on a save and never as one types.
   const [refusals, setRefusals] = useState(0)
   const closeRef = useLatest(() => onOpenChange(false))
@@ -83,11 +78,6 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
   useEffect(() => {
     if (refusals === 0) return
     if (errorsRef.current.title) titleRef.current?.focus()
-    else if (errorsRef.current.learned_on) {
-      dateRef.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"], button[data-invalid]')
-        ?.focus()
-    }
   }, [refusals, errorsRef])
 
   // An edit whose tune is deleted, here or on another device, has nothing left to save to.
@@ -201,15 +191,12 @@ function TuneFormBody({ isOpen, onOpenChange, tuneId, focus }: TuneFormSheetProp
             <DetailRows form={form} />
           </Group>
 
-          <Group header={DETAIL_LABELS.learned_on} error={errors.learned_on} errorId={dateErrorId}>
-            <PartialDateField
-              ref={dateRef}
-              whole
-              value={learnedOnParts(values.learned_on)}
-              refusedPart={errors.learned_on ? learnedOnRefusedPart(values.learned_on) : null}
-              describedBy={dateErrorId}
-              onLeave={() => form.validate('learned_on')}
-              onChange={(parts) => set('learned_on', learnedOnText(parts))}
+          <Group>
+            <DateRow
+              label={DETAIL_LABELS.learned_on}
+              value={storedDay(values.learned_on)}
+              text={values.learned_on ? formatLearnedOn(values.learned_on) : null}
+              onChange={(day) => set('learned_on', day ? storedText(day) : '')}
             />
           </Group>
         </form>

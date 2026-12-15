@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { MODES, STATUSES, TIME_SIGNATURES, type Instrument } from '../../api/vocabulary'
 import type { BulkPatch } from '../../commands/bulk'
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
@@ -13,19 +13,13 @@ import { EDIT_ONLY_CHANGED, editTunesTitle, MIXED, NO, SAVE_EDIT, YES } from './
 import { EDIT_LIMITS, editRowValue, useBulkEdit, type BulkEdit } from './useBulkEdit'
 import { tuningLabel } from '../../domain/instruments'
 import { DETAILS_HEADER, STATUS_HEADER, TUNING_HEADER } from '../tune/tuneFormCopy'
-import {
-  learnedOnDate,
-  learnedOnError,
-  learnedOnParts,
-  learnedOnRefusedPart,
-  learnedOnText,
-} from '../tune/tuneFormValues'
+import { formatLearnedOn } from '../tune/attributeRows'
 import { NOT_SET } from '../../ui/fieldCopy'
 import { KEY } from '../../ui/keyName'
-import type { DateParts } from '../../ui/partialDate'
 import { ErrorLine } from '../../ui/ErrorLine'
 import { Group } from '../../ui/form/Group'
-import { PartialDateField } from '../../ui/form/PartialDateField'
+import { storedDay, storedText } from '../../ui/form/calendarDay'
+import { DateRow } from '../../ui/form/DateRow'
 import { Picker, type PickerOption } from '../../ui/form/Picker'
 import { asOptions } from '../../ui/form/pickerOptions'
 import { SuggestField } from '../../ui/form/SuggestField'
@@ -88,8 +82,6 @@ function BulkEditBody({
   const bulk = useBulkEdit({ open: isOpen, entries, instruments, pending, onApply, onCancel })
   const { summaries, touched, touch, tunings, details } = bulk
   useEndOnClose(bulk.closing, bulk.dismissed)
-  // A date half typed writes nothing yet, so the sheet holds it by this rather than by a touch.
-  const [dating, setDating] = useState(false)
   const row = (field: EditField) => <EditRow key={field} field={field} bulk={bulk} />
   return (
     <Sheet
@@ -99,7 +91,7 @@ function BulkEditBody({
       }}
       title={editTunesTitle(entries.length)}
       height="full"
-      locked={bulk.touchedCount > 0 || dating || pending}
+      locked={bulk.touchedCount > 0 || pending}
       primary={{
         label: SAVE_EDIT,
         onPress: bulk.save,
@@ -130,20 +122,16 @@ function BulkEditBody({
           {details.filter((field) => FIELD_KINDS[field] !== 'date').map(row)}
         </Group>
         {details.includes('learned_on') && (
-          <DateRow
+          <LearnedOnGroup
             summary={summaries.learned_on}
             touched={touched.learned_on}
             onTouch={(value) => touch('learned_on', value)}
-            onDrafting={setDating}
           />
         )}
       </div>
     </Sheet>
   )
 }
-
-/** Says Mixed under a control that cannot say it in place. */
-const footerFor = (summary: Summary) => (summary.kind === 'mixed' ? MIXED : undefined)
 
 /**
  * One field as a picker for a closed choice or a suggestion field for an open one. Where the
@@ -240,51 +228,27 @@ function KeyRow({
   )
 }
 
-/**
- * Learned on, a part at a time. Only a whole date, or none, is written, so a date still being
- * typed leaves the field as it was.
- */
-function DateRow({
+/** Learned on, picked from a calendar. Mixed reads in the row until a date is picked or cleared. */
+function LearnedOnGroup({
   summary,
   touched,
   onTouch,
-  onDrafting,
 }: {
   summary: Summary
   touched: TouchedValue | undefined
   onTouch: (value: TouchedValue | undefined) => void
-  /** Whether the date shown differs from the one the sheet opened with. */
-  onDrafting: (drafting: boolean) => void
 }) {
-  const errorId = useId()
-  const shared = summary.kind === 'shared' && typeof summary.value === 'string' ? summary.value : ''
-  const [draft, setDraft] = useState<DateParts>(() => learnedOnParts(shared))
-  const [initial] = useState(() => learnedOnText(learnedOnParts(shared)))
-  const [left, setLeft] = useState(false)
-  const text = learnedOnText(draft)
-  const refused = learnedOnRefusedPart(text)
-  const error = left ? learnedOnError(text) : null
+  const value = editRowValue(summary, touched)
+  const day = typeof value === 'string' ? storedDay(value) : null
   return (
-    <Group
-      header={EDIT_FIELD_LABELS.learned_on}
-      footer={touched === undefined ? footerFor(summary) : undefined}
-      error={error ?? undefined}
-      errorId={errorId}
-    >
-      <PartialDateField
-        whole
-        value={draft}
-        refusedPart={error ? refused : null}
-        describedBy={errorId}
-        onLeave={() => setLeft(true)}
-        onChange={(parts) => {
-          setDraft(parts)
-          const next = learnedOnText(parts)
-          onDrafting(next !== initial)
-          if (next === '') onTouch(null)
-          else if (learnedOnRefusedPart(next) === null) onTouch(learnedOnDate(next))
-          else onTouch(undefined)
-        }}
+    <Group>
+      <DateRow
+        label={EDIT_FIELD_LABELS.learned_on}
+        value={day}
+        text={day ? formatLearnedOn(storedText(day)) : null}
+        emptyText={touched === undefined ? blankLabel(summary) : NOT_SET}
+        canClear={day !== null || (touched === undefined && summary.kind === 'mixed')}
+        onChange={(picked) => onTouch(picked && storedText(picked))}
       />
     </Group>
   )

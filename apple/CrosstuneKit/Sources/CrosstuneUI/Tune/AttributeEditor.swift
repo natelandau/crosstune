@@ -71,61 +71,10 @@ struct AttributeEditSession<Value: Equatable> {
     }
 }
 
-extension AttributeEditSession.Ending {
-    /// The same ending of an edit over another value, for a field edited inside a bundled value.
-    fileprivate init<Other>(_ ending: AttributeEditSession<Other>.Ending) {
-        switch ending {
-        case .picked: self = .picked
-        case .dismissed: self = .dismissed
-        case .done: self = .done
-        case .swipedDown: self = .swipedDown
-        case .unmounted: self = .unmounted
-        case .escaped: self = .escaped
-        }
-    }
-}
-
 extension AttributeEditSession where Value == String {
     /// A typed attribute, compared and saved after the trim the tune form applies.
     static func text(_ stored: String) -> Self {
         Self(stored: stored) { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-    }
-}
-
-/// Which attribute row's editor is open. A key names the row's owner and the layout too, so a row
-/// on another tune or recording, or the same attribute drawn in the other layout, never takes the
-/// editor.
-struct AttributesOpenState: Equatable {
-    struct Key: Hashable {
-        let owner: String
-        let layout: AttributesLayout
-        let id: AnyHashable
-    }
-
-    private var open: Key?
-
-    func isPresented(_ key: Key) -> Bool { open == key }
-
-    /// Whether `key`'s editor is open, for a binding that opens and closes it.
-    subscript(key: Key) -> Bool {
-        get { isPresented(key) }
-        set { set(key, shown: newValue) }
-    }
-
-    /// Opens `key`'s editor, or closes it; closing another row leaves the open one alone.
-    mutating func set(_ key: Key, shown: Bool) {
-        if shown {
-            open = key
-        } else if open == key {
-            open = nil
-        }
-    }
-
-    /// Closes the editor when the attributes show another owner or another layout, so a return to
-    /// the owner or the layout never reopens it.
-    mutating func keep(owner: String, layout: AttributesLayout) {
-        guard let open, open.owner != owner || open.layout != layout else { return }
-        self.open = nil
     }
 }
 
@@ -136,6 +85,38 @@ enum AttributeEditorPresentation {
     static func presentsAsSheet(compactWidth: Bool, compactHeight: Bool) -> Bool {
         compactWidth || compactHeight
     }
+
+    /// The edge the popover's arrow sits on. On iPad the system picks it, so a row low on the
+    /// screen opens its editor above rather than in the little room under it.
+    static var popoverArrowEdge: Edge? {
+        #if os(iOS)
+            nil
+        #else
+            PageStyle.popoverArrowEdge
+        #endif
+    }
+}
+
+/// How an editor's body asks to be presented. Each editor body declares its own, so a row that
+/// opens it passes the body's choice rather than flags of its own.
+struct AttributeEditorLayout: Equatable {
+    /// The editor opens holding a text field, which takes focus as it opens. One with none
+    /// opens with focus on a stop of its own on the Mac, so Escape reaches the editor.
+    let opensOnTextField: Bool
+    /// The popover scrolls when the editor is taller than the room beside its row, as at a
+    /// large text size. A text field's editor never does: the keyboard changes the room as it
+    /// opens.
+    let scrollsInPopover: Bool
+    /// The sheet opens as tall as the editor rather than part way, for an editor whose last
+    /// controls must never sit below the fold.
+    let sheetFitsContent: Bool
+
+    /// An editor that opens on a text field.
+    static let textField = Self(opensOnTextField: true, scrollsInPopover: false, sheetFitsContent: false)
+    /// An editor of choices with no text field.
+    static let choices = Self(opensOnTextField: false, scrollsInPopover: true, sheetFitsContent: false)
+    /// A calendar, whose Today and Clear Date sit at its foot.
+    static let calendar = Self(opensOnTextField: false, scrollsInPopover: true, sheetFitsContent: true)
 }
 
 /// What an editor's body works with: the draft, the focus its first field takes, and the ways
@@ -156,32 +137,6 @@ struct AttributeEditorControls<Value: Equatable> {
 
     /// Saves the draft and closes, for Enter in a text field.
     func done() { finish(.done, nil) }
-
-    /// Controls for one field of a value that bundles several, for an editor body that edits each
-    /// field with its own control. A pick saves the whole value and leaves the editor open, so the
-    /// other fields can still be set.
-    func field<Part: Equatable>(
-        _ path: WritableKeyPath<Value, Part>, focus: FocusState<Bool>.Binding
-    ) -> AttributeEditorControls<Part> {
-        let draft = draft
-        let stay = stay
-        let finish = finish
-        return AttributeEditorControls<Part>(
-            draft: draft[dynamicMember: path],
-            firstField: focus,
-            finish: { how, picked in
-                let ending = AttributeEditSession<Value>.Ending(how)
-                guard let picked else { return finish(ending, nil) }
-                var next = draft.wrappedValue
-                next[keyPath: path] = picked
-                ending == .picked ? stay(next) : finish(ending, next)
-            },
-            stay: { part in
-                var next = draft.wrappedValue
-                next[keyPath: path] = part
-                stay(next)
-            })
-    }
 }
 
 extension View {
@@ -196,20 +151,21 @@ extension View {
     ///   - session: The edit to start each time the editor opens. A size-class change while it
     ///     is open saves the draft as `.unmounted` and reopens on this value, so build it from
     ///     the model's current stored value rather than one captured earlier.
+    ///   - layout: How the editor's body asks to be presented, as the body declares it.
     ///   - onCommit: Runs at most once per opening, with the normalized value when it changed.
     func attributeEditor<Value: Equatable, Body: View>(
         isPresented: Binding<Bool>,
         anchor: PopoverAttachmentAnchor = .rect(.bounds),
         label: String,
         session: AttributeEditSession<Value>,
-        opensOnTextField: Bool = true,
+        layout: AttributeEditorLayout = .textField,
         onCommit: @escaping (Value) -> Void,
         @ViewBuilder content: @escaping (AttributeEditorControls<Value>) -> Body
     ) -> some View {
         modifier(
             AttributeEditorPresenter(
-                isPresented: isPresented, anchor: anchor, label: label, session: session,
-                opensOnTextField: opensOnTextField, onCommit: onCommit, editorBody: content))
+                isPresented: isPresented, anchor: anchor, label: label, session: session, layout: layout,
+                onCommit: onCommit, editorBody: content))
     }
 }
 
@@ -218,7 +174,7 @@ private struct AttributeEditorPresenter<Value: Equatable, Body: View>: ViewModif
     let anchor: PopoverAttachmentAnchor
     let label: String
     let session: AttributeEditSession<Value>
-    let opensOnTextField: Bool
+    let layout: AttributeEditorLayout
     let onCommit: (Value) -> Void
     let editorBody: (AttributeEditorControls<Value>) -> Body
 
@@ -237,17 +193,20 @@ private struct AttributeEditorPresenter<Value: Equatable, Body: View>: ViewModif
         // Both presentations stay attached, gated by `asSheet`, so the row keeps its identity as the
         // column changes size class.
         content
-            .popover(isPresented: shown(!asSheet), attachmentAnchor: anchor, arrowEdge: PageStyle.popoverArrowEdge) {
+            .popover(
+                isPresented: shown(!asSheet), attachmentAnchor: anchor,
+                arrowEdge: AttributeEditorPresentation.popoverArrowEdge
+            ) {
                 AttributeEditorSurface(
                     style: .popover, isPresented: $isPresented, label: label, session: session,
-                    opensOnTextField: opensOnTextField, onCommit: onCommit, editorBody: editorBody
+                    layout: layout, onCommit: onCommit, editorBody: editorBody
                 )
                 .presentationCompactAdaptation(.popover)
             }
             .sheet(isPresented: shown(asSheet)) {
                 AttributeEditorSurface(
-                    style: .sheet, isPresented: $isPresented, label: label, session: session,
-                    opensOnTextField: opensOnTextField, onCommit: onCommit, editorBody: editorBody)
+                    style: layout.sheetFitsContent ? .fittedSheet : .sheet, isPresented: $isPresented, label: label,
+                    session: session, layout: layout, onCommit: onCommit, editorBody: editorBody)
             }
     }
 
@@ -266,27 +225,35 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     enum Style {
         case popover
         case sheet
+        /// A sheet as tall as its content, for an editor whose last controls must never sit
+        /// below the fold.
+        case fittedSheet
     }
 
     let style: Style
     @Binding var isPresented: Bool
     let label: String
-    let opensOnTextField: Bool
+    let layout: AttributeEditorLayout
     let onCommit: (Value) -> Void
     let editorBody: (AttributeEditorControls<Value>) -> Body
 
     @State private var session: AttributeEditSession<Value>
     @FocusState private var firstFieldFocused: Bool
+    /// The editor's own height, and the navigation bar's over it, for a fitted sheet.
+    @State private var editorHeight: CGFloat?
+    /// The editor's own size in a popover that can scroll.
+    @State private var popoverSize: CGSize?
+    @State private var sheetInsets: CGFloat = 0
 
     init(
         style: Style, isPresented: Binding<Bool>, label: String, session: AttributeEditSession<Value>,
-        opensOnTextField: Bool, onCommit: @escaping (Value) -> Void,
+        layout: AttributeEditorLayout, onCommit: @escaping (Value) -> Void,
         editorBody: @escaping (AttributeEditorControls<Value>) -> Body
     ) {
         self.style = style
         _isPresented = isPresented
         self.label = label
-        self.opensOnTextField = opensOnTextField
+        self.layout = layout
         self.onCommit = onCommit
         self.editorBody = editorBody
         _session = State(initialValue: session)
@@ -297,13 +264,13 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
             #if os(macOS)
                 // With no text field, focus opens on a stop that draws nothing, so Escape reaches
                 // the editor and discards the draft rather than the popover closing and saving it.
-                .macOpensUnfocused(!opensOnTextField)
+                .macOpensUnfocused(!layout.opensOnTextField)
             #endif
             .opensFocused(on: $firstFieldFocused)
             // Every way the editor leaves ends here, the explicit endings included; those have
             // already ended the session, so this one saves only a draft nothing else ended.
             .onDisappear {
-                session.end(.leaving(stillPresented: isPresented, asSheet: style == .sheet), commit: onCommit)
+                session.end(.leaving(stillPresented: isPresented, asSheet: style != .popover), commit: onCommit)
             }
             .onKeyPress(.escape, phases: .down) { _ in
                 finish(.escaped)
@@ -318,25 +285,55 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
     @ViewBuilder private var surface: some View {
         switch style {
         case .popover:
-            editor
-                .padding(Self.padding)
+            popoverContent
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(label)
         case .sheet:
-            NavigationStack {
-                sheetContent
-                    .navigationTitle(label)
-                    #if os(iOS)
-                        .navigationBarTitleDisplayMode(.inline)
-                    #endif
-                    .toolbar {
-                        ConfirmToolbarItem {
-                            Button(AttributeCopy.done) { finish(.done) }
-                        }
-                    }
-            }
-            .partHeightSheet()
+            sheet.partHeightSheet()
+        case .fittedSheet:
+            sheet.fittedHeightSheet(
+                contentHeight: editorHeight.map { $0 + sheetInsets })
         }
+    }
+
+    private var sheet: some View {
+        NavigationStack {
+            sheetContent
+                .navigationTitle(label)
+                #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ConfirmToolbarItem {
+                        Button(AttributeCopy.done) { finish(.done) }
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder private var popoverContent: some View {
+        #if os(macOS)
+            editor.padding(Self.padding)
+        #else
+            if !layout.scrollsInPopover {
+                editor.padding(Self.padding)
+            } else {
+                // Scrolls rather than running past the screen's edge. One scroll view, asking for
+                // the editor's own size, keeps the editor's identity, so a change of room never
+                // rebuilds it and loses a browsed month.
+                ScrollView {
+                    editor
+                        .padding(Self.padding)
+                        .onGeometryChange(for: CGSize.self) {
+                            $0.size
+                        } action: {
+                            popoverSize = $0
+                        }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(idealWidth: popoverSize?.width, idealHeight: popoverSize?.height)
+            }
+        #endif
     }
 
     /// On the Mac a sheet sizes to its content, which a scroll view would collapse.
@@ -344,7 +341,21 @@ private struct AttributeEditorSurface<Value: Equatable, Body: View>: View {
         #if os(macOS)
             editor.padding(Self.padding)
         #else
-            ScrollView { editor.padding(Self.padding) }
+            ScrollView {
+                editor
+                    .padding(Self.padding)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        editorHeight = $0
+                    }
+            }
+            // The navigation bar over the editor. The sheet adds the inset under it itself.
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.top
+            } action: {
+                sheetInsets = $0
+            }
         #endif
     }
 

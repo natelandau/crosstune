@@ -138,6 +138,7 @@ export function useDockItem(): DockItem {
             file: next.file ?? undefined,
             tuneId: null,
             tuneTitle: next.tuneTitle,
+            tuneKey: null,
             holdsSplitAudio: false,
           })
 

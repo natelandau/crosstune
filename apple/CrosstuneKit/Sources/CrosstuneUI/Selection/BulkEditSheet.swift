@@ -298,15 +298,16 @@ private struct BulkSuggestionRow: View {
     }
 }
 
-/// The learned-on day across many tunes: the shared day in a date picker with a control that
-/// clears it, or Not set or Mixed, which a press sets to today.
+/// The learned-on day across many tunes: the shared day, Not Set, or Mixed, where a tap opens
+/// the calendar.
 private struct BulkDateRow: View {
     let field: EditField
     @Binding var form: BulkEditForm
 
     var body: some View {
         DateValueRow(
-            label: field.label, day: form.text(field), placeholder: form.placeholder(field),
+            label: field.label, day: form.isMixed(field) ? nil : form.text(field),
+            placeholder: form.placeholder(field),
             onSet: { form.touch(field, .text($0)) }, onClear: { form.touch(field, .clear) })
     }
 }

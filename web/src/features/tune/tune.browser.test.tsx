@@ -14,7 +14,12 @@ import {
 } from '../recordings/recordingNames'
 import type * as images from '../scans/prepareImage'
 import { prepareImage, UndecodableImageError } from '../scans/prepareImage'
-import { ADD_SCANS, CHOOSE_SCAN_FILES, unreadableFilesMessage } from '../scans/scanCopy'
+import {
+  ADD_SCANS,
+  CHOOSE_SCAN_FILES,
+  openScanName,
+  unreadableFilesMessage,
+} from '../scans/scanCopy'
 import { addToList, createList } from '../../commands/lists'
 import { deleteTunesCopy, deleteTuneTitle } from './deleteTuneMessage'
 import {
@@ -22,15 +27,14 @@ import {
   ADD_SCAN,
   ADDING_SCAN,
   EDIT_ALL_DETAILS,
-  EDIT_TITLE,
   EDIT_TUNE,
   LYRICS_SECTION,
-  NOTES_SAVE_HINT,
   NOTES_SECTION,
   OPEN_LYRICS,
   RECORDINGS_SECTION,
-  WRITE_A_NOTE,
+  SCANS_SECTION,
 } from './tuneScreenCopy'
+import { NOTES_SAVE_HINT, WRITE_A_NOTE } from '../../ui/form/NotesField'
 import { ADD_DETAIL, attributeRowName, DETAILS_SECTION, LISTS_GROUP } from './attributeCopy'
 import { DETAIL_LABELS } from './detailFields'
 import { addedDay } from '../../text/format'
@@ -43,6 +47,7 @@ import {
   oldestRecordings,
   linkRow,
   recordingFile,
+  jpegBlob,
   recordingRow,
   tuneRow,
   userTuneRow,
@@ -54,7 +59,7 @@ import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { TUNE } from './tunePageCopy'
-import { TUNE_TITLE_LABEL } from './tuneFormCopy'
+import { EDIT_TUNE_TITLE, SAVE_TUNE, TUNE_TITLE_LABEL } from './tuneFormCopy'
 import { PRACTICE } from './tuneActionsCopy'
 import { PLAY as TRANSPORT_PLAY } from '../player/transportCopy'
 import { ADD_TO_LIST } from '../lists/listPickerCopy'
@@ -72,7 +77,7 @@ import { renderApp } from '../../test/renderApp'
 import { DELETE } from '../../ui/Confirm'
 import { swipeLeft } from '../../test/gestures'
 import type { TuneFormLauncher } from './formLauncher'
-import { tuneTitleTransition } from './TuneHeader'
+import { EDIT_TITLE } from '../../ui/RenamableTitle'
 
 // A passthrough a test can hold once; every other test reads its files for real.
 vi.mock('../scans/prepareImage', async (original) => {
@@ -82,7 +87,7 @@ vi.mock('../scans/prepareImage', async (original) => {
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
-/** Split, where the detail column is too narrow for the attributes column. */
+/** Split: the list beside a narrower detail column than wide gives. */
 const SPLIT = { width: 800, height: 800 }
 
 const CATALOG = destination('catalog')
@@ -106,16 +111,6 @@ const barButtons = () =>
   [...tunePage().element().querySelectorAll<HTMLElement>('[data-pane-bar] button')].map(
     (button) => button.getAttribute('aria-label') ?? button.textContent,
   )
-/** A length custom property on the root, in px; a rem value counts the root's font size. */
-const rootPx = (name: string) => {
-  const root = getComputedStyle(document.documentElement)
-  const value = root.getPropertyValue(name).trim()
-  return value.endsWith('rem') ? parseFloat(value) * parseFloat(root.fontSize) : parseFloat(value)
-}
-const middle = (element: Element | Range) => {
-  const box = element.getBoundingClientRect()
-  return box.top + box.height / 2
-}
 
 it('the phone toolbar holds only More', async () => {
   const db = openTestDb()
@@ -131,7 +126,7 @@ it('the phone toolbar holds only More', async () => {
 it.each([
   ['split', SPLIT],
   ['wide', WIDE],
-] as const)("%s puts More on the title's row, centered on its first line", async (_, frame) => {
+] as const)('%s offers More in the page, not the toolbar', async (_, frame) => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Cluck Old Hen')
   await renderApp({ path: '/catalog/t1', db, frame })
@@ -139,12 +134,6 @@ it.each([
   await expect.element(more).toBeVisible()
   await expect.poll(barButtons).toEqual([])
   await expect.element(pageTitle()).toHaveTextContent('Cluck Old Hen')
-  await expect
-    .poll(() => Math.abs(middle(more.element()) - middle(pageTitle().element())))
-    .toBeLessThanOrEqual(1)
-  await expect
-    .poll(() => more.element().getBoundingClientRect().left)
-    .toBeGreaterThan(pageTitle().element().getBoundingClientRect().right)
   expect(tunePage().getByRole('button', { name: EDIT_TUNE, exact: true }).elements()).toHaveLength(
     0,
   )
@@ -259,6 +248,42 @@ it('says why a first scan was not added', async () => {
     .toHaveTextContent(unreadableFilesMessage(['notes.png']))
   // Nothing was added, so Add Scan stays.
   await expect.element(tunePage().getByRole('button', { name: ADD_SCAN })).toBeVisible()
+})
+
+it.each([
+  {
+    button: ADD_LYRICS,
+    save: async () => {
+      const form = page.getByRole('dialog', { name: EDIT_TUNE_TITLE })
+      await form.getByRole('textbox', { name: LYRICS_SECTION }).fill('My old hen')
+      await form.getByRole('button', { name: SAVE_TUNE, exact: true }).click()
+    },
+    replacement: () => tunePage().getByRole('button', { name: OPEN_LYRICS, exact: true }),
+  },
+  {
+    button: ADD_SCAN,
+    save: async () => {
+      await userEvent.upload(
+        page.getByLabelText(CHOOSE_SCAN_FILES),
+        new File([await jpegBlob(60, 80)], 'sheet.jpg', { type: 'image/jpeg' }),
+      )
+    },
+    // The scan just added, the only one.
+    replacement: () =>
+      tunePage()
+        .getByRole('region', { name: SCANS_SECTION })
+        .getByRole('button', { name: openScanName(0), exact: true }),
+  },
+])('a save from $button moves focus to what replaces the button', async (table) => {
+  // Choosing a file goes around the native picker.
+  const picked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+  onTestFinished(() => picked.mockRestore())
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  await tunePage().getByRole('button', { name: table.button }).click()
+  await table.save()
+  await expect.element(table.replacement()).toHaveFocus()
 })
 
 it('says a first scan is being added while it is read', async () => {
@@ -412,6 +437,17 @@ it('notes say they save as typed while edited, and Done ends editing', async () 
   await expect.poll(async () => (await db.user_tunes.get('u-t1'))?.notes).toBe('Long bow')
 })
 
+it('notes save to the live copy of the tune beside a deleted one', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  await db.user_tunes.put(userTuneRow('u-t0', 't1', { deleted_at: '2026-02-01T00:00:00.000Z' }))
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  const notes = tunePage().getByRole('textbox', { name: NOTES_SECTION })
+  await notes.click()
+  await userEvent.keyboard('Long bow')
+  await expect.poll(async () => (await db.user_tunes.get('u-t1'))?.notes).toBe('Long bow')
+})
+
 it('notes save as typed and report once on blur', async () => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Cluck Old Hen')
@@ -467,32 +503,6 @@ it('notes typed and left by leaving the page report once', async () => {
     .poll(() => analytics.sends().filter((send) => send.name === 'tune_edited'))
     .toEqual([{ name: 'tune_edited', props: { fields_changed: ['notes'], tune_id: 't1' } }])
 })
-
-it.each([
-  ['phone', PHONE],
-  ['a wide window', { width: 1920, height: 900 }],
-] as const)(
-  'draws the page in one column no wider than the readable width on %s',
-  async (_, frame) => {
-    const db = openTestDb()
-    await seedTune(db, 't1', 'Cluck Old Hen', { composer: 'Kenny Baker' })
-    await db.recording_links.put(linkRow('l1', 't1', { title: 'Henry Reed' }))
-    await renderApp({ path: '/catalog/t1', db, frame })
-    const recordings = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
-    const details = tunePage().getByRole('region', { name: DETAILS_SECTION })
-    await expect.element(details).toBeVisible()
-    const box = (element: Element) => element.getBoundingClientRect()
-    await expect
-      .poll(() => Math.abs(box(details.element()).left - box(recordings.element()).left))
-      .toBeLessThan(1)
-    await expect
-      .poll(() => box(details.element()).top)
-      .toBeGreaterThan(box(recordings.element()).bottom)
-    await expect
-      .poll(() => box(recordings.element()).width)
-      .toBeLessThanOrEqual(rootPx('--container-page'))
-  },
-)
 
 it('asks before a delete and goes back to the parent once it lands', async () => {
   const db = openTestDb()
@@ -832,58 +842,6 @@ it('keeps a tune on screen on wide until the next one has read', async () => {
   await expect.poll(() => types).toEqual([['tune-swap']])
 })
 
-it('gives the row title and the page title one transition name while a tune opens', async () => {
-  const db = openTestDb()
-  await seedTune(db, 't1', 'Sally Goodin')
-  await seedTune(db, 't2', 'Soldier’s Joy')
-  await seedTune(db, 't3', 'Sugar Hill')
-  await renderApp({ path: '/catalog', db, frame: PHONE })
-  // Every element that carries any tune title name, so a second named row would show.
-  const named = () =>
-    [...document.querySelectorAll<HTMLElement>('*')]
-      .filter(
-        (el) =>
-          el.checkVisibility() &&
-          getComputedStyle(el).viewTransitionName.startsWith(tuneTitleTransition('')),
-      )
-      .map((el) => `${el.tagName} ${getComputedStyle(el).viewTransitionName}`)
-  const seen: { before: string[]; after: string[] }[] = []
-  const original = document.startViewTransition.bind(document)
-  document.startViewTransition = ((arg: StartViewTransitionOptions) => {
-    const before = named()
-    const update = arg.update
-    return original({
-      ...arg,
-      update: async () => {
-        await update?.()
-        seen.push({ before, after: named() })
-      },
-    })
-  }) as typeof document.startViewTransition
-  onTestFinished(() => {
-    document.startViewTransition = original
-  })
-
-  await page.getByRole('row', { name: /Sally Goodin/ }).click()
-  await expect.element(pageTitle()).toHaveTextContent('Sally Goodin')
-  await expect.poll(() => seen.length).toBeGreaterThan(0)
-  expect(seen[0]!.before).toEqual([`SPAN ${tuneTitleTransition('t1')}`])
-  expect(seen[0]!.after).toEqual([`H1 ${tuneTitleTransition('t1')}`])
-})
-
-it('names neither title for a transition on wide, where the list stays', async () => {
-  const db = openTestDb()
-  await seedTune(db, 't1', 'Sally Goodin')
-  await renderApp({ path: '/catalog', db, frame: WIDE })
-  const row = page.getByRole('row', { name: /Sally Goodin/ })
-  await row.click()
-  await expect.element(pageTitle()).toHaveTextContent('Sally Goodin')
-  const title = row.element().querySelector('[data-row-title]')!
-  expect(getComputedStyle(title).viewTransitionName).toBe('none')
-  // The page title lifts with the page instead.
-  expect(getComputedStyle(pageTitle().element()).viewTransitionName).toBe('none')
-})
-
 it('leaves for the parent without a view transition', async () => {
   const db = openTestDb()
   await seedTune(db, 't1', 'Sally Goodin')
@@ -902,40 +860,6 @@ it('leaves for the parent without a view transition', async () => {
   await expect.element(page.getByRole('main', { name: CATALOG.label })).toBeVisible()
   expect(started).toBe(0)
 })
-
-it.each([
-  ['phone', PHONE, 'touch'],
-  ['wide', WIDE, 'pointer'],
-] as const)(
-  'lines the Recordings box and the lyrics tile up with the section headings on %s',
-  async (_, frame, density) => {
-    const db = openTestDb()
-    await seedTune(db, 't1', "Soldier's Joy", {
-      lyrics: 'Grasshopper sitting on a sweet potato vine',
-    })
-    await db.recordings.put(
-      recordingRow('r1', { tune_id: 't1', label: 'Fast recording', duration_ms: 90_000 }),
-    )
-    await db.recording_links.put(
-      linkRow('l1', 't1', { title: 'Henry Reed', url: 'https://example.com/joy' }),
-    )
-    await renderApp({ path: '/catalog/t1', db, frame, density })
-    const recordings = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
-    await expect.element(recordings.getByText('Henry Reed')).toBeVisible()
-    const lyrics = tunePage()
-      .getByRole('region', { name: LYRICS_SECTION })
-      .getByRole('button', { name: OPEN_LYRICS, exact: true })
-    await expect.element(lyrics).toBeVisible()
-    const left = (element: Element) => element.getBoundingClientRect().left
-    const edge = () => left(recordings.getByRole('heading', { name: RECORDINGS_SECTION }).element())
-    const titles = () => [...recordings.element().querySelectorAll('[data-row-title]')]
-    await expect.poll(() => titles().length).toBe(2)
-    await expect.poll(() => Math.abs(left(titles()[0]!) - left(titles()[1]!))).toBeLessThan(1)
-    const box = recordings.getByRole('grid', { name: RECORDINGS_SECTION })
-    await expect.poll(() => Math.abs(left(box.element()) - edge())).toBeLessThan(1)
-    await expect.poll(() => Math.abs(left(lyrics.element()) - edge())).toBeLessThan(1)
-  },
-)
 
 it('saves an attribute typed in an open editor when browser Back leaves the page', async () => {
   const db = openTestDb()

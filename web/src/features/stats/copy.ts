@@ -310,10 +310,6 @@ export function periodScope(period: Period, firstMonth: string | null, today: st
   return `since ${longMonthLabel(allTimeMonth(firstMonth, today))}`
 }
 
-/** The period header's arrows, named for assistive technology and the pointer tooltip. */
-export const PREVIOUS_YEAR = 'Previous Year'
-export const NEXT_YEAR = 'Next Year'
-
 /** The summary sentence's lead: `In 2026`, or `Since August 2024` for All time. */
 export function summaryLead(period: Period, firstMonth: string | null, today: string): string {
   return period.kind === 'year' ? `In ${period.year}` : allTimeSince(firstMonth, today)

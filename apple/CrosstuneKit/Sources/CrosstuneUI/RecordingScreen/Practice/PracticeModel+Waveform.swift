@@ -28,6 +28,18 @@ extension PracticeModel {
         guard width != self.width else { return }
         self.width = width
         ensureZoom()
+        // Loop mode's first opening can start before its waveform has a width to grow from.
+        if isEditingLoops, loopModeGrowth == .none { captureLoopModeGrowth() }
+    }
+
+    /// Records where the zoomed waveform grows from, once per change between Listen and loop
+    /// mode, so the motion never follows the playhead frame by frame.
+    func captureLoopModeGrowth() {
+        guard let view = zoomedWaveformView else {
+            loopModeGrowth = .none
+            return
+        }
+        loopModeGrowth = LoopModeMotion.Growth(startMs: view.startMs, endMs: view.endMs, lengthMs: Double(lengthMs))
     }
 
     /// Opens on the selected loop, or 30 seconds, once the view can be laid out.

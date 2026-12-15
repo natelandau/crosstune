@@ -49,6 +49,7 @@ function view(
     file: overrides.file,
     tuneId: overrides.tuneId ?? null,
     tuneTitle: overrides.tuneTitle ?? null,
+    tuneKey: null,
     holdsSplitAudio: false,
   }
 }

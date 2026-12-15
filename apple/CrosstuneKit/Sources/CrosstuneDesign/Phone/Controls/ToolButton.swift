@@ -27,7 +27,7 @@ package struct ToolButton: View {
 
     package var body: some View {
         Button(action: action) {
-            ToolButtonFace(caption: caption, state: state) {
+            ToolButtonFace(caption: caption, state: state, isOpen: isPressed) {
                 Image(systemName: systemImage)
             }
         }
@@ -87,10 +87,12 @@ private struct ToolButtonPressLabel: View {
 }
 
 /// The drawing of a tool button: the glyph on its circle with the caption below. Shared by the
-/// button and the AirPlay tool, whose system picker takes the touches itself.
+/// button and the AirPlay tool, whose system picker takes the touches itself. Open wins over
+/// every state, so one open tool reads the same whatever it is set to.
 struct ToolButtonFace<Glyph: View>: View {
     let caption: String
     let state: ToolCaptionResult.State
+    let isOpen: Bool
     @ViewBuilder let glyph: Glyph
 
     @Environment(\.colorScheme) private var colorScheme
@@ -103,12 +105,20 @@ struct ToolButtonFace<Glyph: View>: View {
                 .font(.platform(.body, mac: .body).weight(.semibold))
                 // The circle keeps its size, so the glyph stops growing before it fills it.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(emphasis.map { AnyShapeStyle($0) } ?? .textPrimary)
+                .foregroundStyle(glyphStyle)
                 .frame(width: minimumTapTarget, height: minimumTapTarget)
                 .background(circleFill, in: .circle)
+                .overlay {
+                    // Outside the circle, so the ring never changes the layout.
+                    if showsRing {
+                        Circle().inset(by: -Self.ringGap)
+                            .stroke(Palette.accent, lineWidth: Self.ringWidth)
+                    }
+                }
             captionText
                 .font(.platform(.caption, mac: .secondary))
-                .foregroundStyle(emphasis.map { AnyShapeStyle($0) } ?? .textSecondary)
+                .bold(isOpen)
+                .foregroundStyle(captionStyle)
         }
         .opacity(isEnabled ? 1 : ControlMetrics.disabledSurfaceOpacity)
         #if os(macOS)
@@ -141,8 +151,14 @@ struct ToolButtonFace<Glyph: View>: View {
     }
 
     private static var minimumScale: CGFloat { 0.5 }
+    private static var ringWidth: CGFloat { 1.5 }
+    private static var ringGap: CGFloat { 3 }
 
-    /// The accent, or the loop's color, for a tool that is away from its default.
+    /// The ring marks an open tool that is away from its default, including a tool whose loop
+    /// is repeating.
+    var showsRing: Bool { isOpen && state != .default }
+
+    /// The accent, or the loop's color, for a resting tool that is away from its default.
     private var emphasis: Color? {
         switch state {
         case .default: nil
@@ -151,11 +167,22 @@ struct ToolButtonFace<Glyph: View>: View {
         }
     }
 
+    private var glyphStyle: AnyShapeStyle {
+        if isOpen { return AnyShapeStyle(Palette.onAccentFill) }
+        return emphasis.map { AnyShapeStyle($0) } ?? .textPrimary
+    }
+
+    private var captionStyle: AnyShapeStyle {
+        if isOpen { return AnyShapeStyle(Palette.accent) }
+        return emphasis.map { AnyShapeStyle($0) } ?? .textSecondary
+    }
+
     private var circleFill: AnyShapeStyle {
+        if isOpen { return AnyShapeStyle(Palette.accentFill) }
         switch state {
-        case .default: AnyShapeStyle(.neutralFill)
-        case .changed: AnyShapeStyle(Palette.tint(colorScheme))
-        case .loop(let color): AnyShapeStyle(Palette.loopTint(color, scheme: colorScheme))
+        case .default: return AnyShapeStyle(.neutralFill)
+        case .changed: return AnyShapeStyle(Palette.tint(colorScheme))
+        case .loop(let color): return AnyShapeStyle(Palette.loopTint(color, scheme: colorScheme))
         }
     }
 }

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RECORDED_DATE_FUTURE } from '../../commands/messages'
-import { dateDraft, datePatch, keptExactTime, partsOf } from './recordedDateParts'
-import { dayCount, NO_DATE, YEAR_FORMAT } from '../../ui/partialDate'
+import {
+  calendarMonthOf,
+  partsOf,
+  recordedChoiceOf,
+  recordedDraft,
+  switchedParts,
+} from './recordedDateParts'
+import { NO_DATE } from '../../ui/partialDate'
 
 // West of UTC, a local read of a partial date lands in the period before it.
 beforeEach(() => {
@@ -50,85 +55,85 @@ describe('partsOf', () => {
   })
 })
 
-describe('datePatch', () => {
-  it('stores a year as UTC midnight on Jan 1', () => {
-    expect(datePatch({ year: '1937', month: '', day: '' })).toEqual({
-      recorded_at: '1937-01-01T00:00:00.000Z',
-      recorded_precision: 'year',
-    })
+it.each([
+  ['time', 'day'],
+  ['day', 'day'],
+  [null, 'day'],
+  ['month', 'month'],
+  ['year', 'year'],
+] as const)('opens a %s date on %s', (precision, choice) => {
+  expect(recordedChoiceOf(precision)).toBe(choice)
+})
+
+describe('switchedParts', () => {
+  const day = { year: '2026', month: '9', day: '24' }
+
+  it.each([
+    ['day', 'month', day, { year: '2026', month: '9', day: '' }],
+    ['month', 'year', { year: '2026', month: '9', day: '' }, { year: '2026', month: '', day: '' }],
+    ['year', 'month', { year: '1998', month: '', day: '' }, { year: '1998', month: '', day: '' }],
+    ['month', 'day', { year: '1998', month: '5', day: '' }, { year: '1998', month: '5', day: '' }],
+  ] as const)('keeps what %s to %s can keep', (_from, to, parts, kept) => {
+    expect(switchedParts(parts, to)).toEqual(kept)
   })
 
-  it('stores a month and a day at UTC midnight on their first day', () => {
-    expect(datePatch({ year: '1998', month: '5', day: '' })).toEqual({
-      recorded_at: '1998-05-01T00:00:00.000Z',
-      recorded_precision: 'month',
-    })
-    expect(datePatch({ year: '1998', month: '10', day: '3' })).toEqual({
-      recorded_at: '1998-10-03T00:00:00.000Z',
-      recorded_precision: 'day',
-    })
-  })
-
-  it('reads a blank year as no date, whatever month is left behind it', () => {
-    expect(datePatch({ year: '', month: '5', day: '3' })).toEqual({
-      recorded_at: null,
-      recorded_precision: null,
-    })
-  })
-
-  it('refuses a year that is not four digits', () => {
-    expect(datePatch({ year: '98', month: '', day: '' })).toEqual({ error: YEAR_FORMAT })
-    expect(datePatch({ year: '0999', month: '', day: '' })).toEqual({ error: YEAR_FORMAT })
-  })
-
-  it('refuses a year after this one and a month not yet begun', () => {
-    expect(datePatch({ year: '2027', month: '', day: '' })).toEqual({
-      error: RECORDED_DATE_FUTURE,
-    })
-    expect(datePatch({ year: '2026', month: '12', day: '' })).toEqual({
-      error: RECORDED_DATE_FUTURE,
-    })
+  it.each([
+    ['a month', { year: '1998', month: '5', day: '' }, { year: 1998, month: 5, day: 1 }],
+    ['only a year', { year: '1998', month: '', day: '' }, { year: 1998, month: 1, day: 1 }],
+    ['no date', NO_DATE, undefined],
+  ] as const)('opens the Day view from %s on the month it keeps', (_, parts, opensOn) => {
+    expect(calendarMonthOf(switchedParts(parts, 'day'))).toEqual(opensOn)
   })
 })
 
-describe('dayCount', () => {
-  it('ends February at the 29th in a leap year and the 28th otherwise', () => {
-    expect(dayCount({ year: '2024', month: '2', day: '' })).toBe(29)
-    expect(dayCount({ year: '2023', month: '2', day: '' })).toBe(28)
-    expect(dayCount({ year: '1900', month: '2', day: '' })).toBe(28)
+describe('recordedDraft', () => {
+  it.each([
+    [
+      'a year as UTC midnight on Jan 1',
+      { year: '1998', month: '', day: '' },
+      'year',
+      { recorded_at: '1998-01-01T00:00:00.000Z', recorded_precision: 'year' },
+    ],
+    [
+      'a month as UTC midnight on its first day',
+      { year: '1998', month: '5', day: '' },
+      'month',
+      { recorded_at: '1998-05-01T00:00:00.000Z', recorded_precision: 'month' },
+    ],
+    [
+      'a day as UTC midnight',
+      { year: '1998', month: '10', day: '3' },
+      'day',
+      { recorded_at: '1998-10-03T00:00:00.000Z', recorded_precision: 'day' },
+    ],
+  ] as const)('stores %s', (_name, parts, choice, stored) => {
+    const year = { recorded_at: '1998-01-01T00:00:00.000Z', recorded_precision: 'year' } as const
+    expect(recordedDraft(parts, choice, year)).toEqual(stored)
   })
 
-  it('offers 31 days while the year is unfinished, and none without a month', () => {
-    expect(dayCount({ year: '19', month: '4', day: '31' })).toBe(31)
-    expect(dayCount({ year: '1998', month: '', day: '' })).toBe(0)
-  })
-})
-
-describe('dateDraft and keptExactTime', () => {
-  const at = '2026-01-01T12:00:00.000Z'
-  const opened = partsOf(at, 'time')
-
-  it('drafts nothing and keeps an exact time while the date is left alone', () => {
-    expect(dateDraft({ ...opened }, opened)).toBeNull()
-    expect(keptExactTime(at, 'time', { ...opened }, opened)).toBe(at)
-  })
-
-  it('drafts the new date and lets the exact time go once a part changes', () => {
-    const parts = { ...opened, day: '' }
-    expect(dateDraft(parts, opened)).toEqual({
-      recorded_at: '2026-01-01T00:00:00.000Z',
-      recorded_precision: 'month',
+  it('keeps the local time of a recording whose day changes', () => {
+    const at = new Date(2026, 8, 24, 11, 0).toISOString()
+    expect(
+      recordedDraft({ year: '2026', month: '9', day: '20' }, 'day', {
+        recorded_at: at,
+        recorded_precision: 'time',
+      }),
+    ).toEqual({
+      recorded_at: new Date(2026, 8, 20, 11, 0).toISOString(),
+      recorded_precision: 'time',
     })
-    expect(keptExactTime(at, 'time', parts, opened)).toBeNull()
   })
 
-  it('drafts nothing for a date that cannot be stored', () => {
-    expect(dateDraft({ year: '20', month: '', day: '' }, opened)).toBeNull()
+  it('drafts nothing while the chosen view has no pick', () => {
+    const none = { recorded_at: null, recorded_precision: null }
+    expect(recordedDraft({ year: '2026', month: '9', day: '' }, 'day', none)).toBeNull()
+    expect(recordedDraft({ year: '2026', month: '', day: '' }, 'month', none)).toBeNull()
+    expect(recordedDraft(NO_DATE, 'year', none)).toBeNull()
   })
 
-  it('keeps no time for a date less exact than a time', () => {
-    const day = partsOf(at, 'day')
-    expect(keptExactTime(at, 'day', day, day)).toBeNull()
-    expect(keptExactTime(null, 'time', NO_DATE, NO_DATE)).toBeNull()
+  it('drafts nothing for a year not yet whole or a month not yet begun', () => {
+    const none = { recorded_at: null, recorded_precision: null }
+    expect(recordedDraft({ year: '20', month: '', day: '' }, 'year', none)).toBeNull()
+    expect(recordedDraft({ year: '2026', month: '12', day: '' }, 'month', none)).toBeNull()
   })
 })

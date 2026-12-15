@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { ADD_TUNE, TUNE_LIST } from '../src/features/catalog/catalogCopy'
 import { NEW_RECORDING, STOP } from '../src/features/capture/recordCopy'
 import { RECORDING_NAME_LABEL } from '../src/features/recordings/recordingCopy'
-import { NAME_LABEL, UNFILED_HEADER } from '../src/features/recordings/recordingsCopy'
+import { UNFILED_HEADER } from '../src/features/recordings/recordingsCopy'
 import { DETAILS, LISTEN } from '../src/features/recording/recordingPageCopy'
 import { RECORDING } from '../src/text/format'
 import {
@@ -585,7 +585,12 @@ async function showTab(page: Page, name: string, wideContent: Locator): Promise<
 
 /** Show the open recording page's Details, where its attribute rows are. */
 export async function showDetails(page: Page): Promise<void> {
-  await showTab(page, DETAILS, recordingAttribute(page, NAME_LABEL))
+  // A wide page has no tabs: its Details heads a region under the player.
+  await showTab(
+    page,
+    DETAILS,
+    recordingPage(page).getByRole('region', { name: DETAILS, exact: true }),
+  )
 }
 
 /** Show Listen on the open recording page, and return the player it holds. */
@@ -606,21 +611,28 @@ export async function openListen(
 }
 
 /**
- * Rename the recording whose page is open through its Name row. A recording's default label is
- * only minute-precise, so a second device can find the row by a `unique()` name where two
- * recordings made in the same minute would share a label. The page is left on its details.
+ * Rename the recording whose page is open through its title, which a tap opens as a field. A
+ * recording's default label is only minute-precise, so a second device can find the row by a
+ * `unique()` name where two recordings made in the same minute would share a label.
  */
 export async function renameRecording(page: Page, name: string): Promise<void> {
-  await showDetails(page)
-  await recordingAttribute(page, NAME_LABEL).click()
-  const editor = page.getByRole('dialog', { name: NAME_LABEL, exact: true })
-  const field = editor.getByRole('textbox', { name: RECORDING_NAME_LABEL, exact: true })
+  const opened = recordingPage(page)
+  // On a phone the page slides over the list, whose title shows until the slide ends.
+  await expect(
+    opened
+      .getByRole('tab', { name: LISTEN, exact: true })
+      .or(opened.getByRole('region', { name: DETAILS, exact: true })),
+  ).toBeVisible()
+  const title = opened.getByRole('heading', { level: 1 }).filter({ visible: true })
+  await expect(title).toHaveCount(1)
+  // Until the recording loads the title is empty, and a click on it starts no rename.
+  await expect(title).toHaveText(/\S/)
+  await title.click()
+  const field = opened.getByRole('textbox', { name: RECORDING_NAME_LABEL, exact: true })
   await field.fill(name)
   await field.press('Enter')
-  await expect(editor).toHaveCount(0)
-  await expect(
-    recordingPage(page).getByRole('heading', { name, level: 1, exact: true }),
-  ).toBeVisible()
+  await expect(field).toHaveCount(0)
+  await expect(opened.getByRole('heading', { name, level: 1, exact: true })).toBeVisible()
 }
 
 /** Nudge the transfer loop from Settings, then return to the Recordings root. */

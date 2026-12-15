@@ -385,6 +385,10 @@
                             systemImage: "slider.horizontal.3", name: PlayerToolText.isolate,
                             caption: PlayerToolText.isolate, isPressed: true, action: {})
                         ToolButton(
+                            systemImage: "tuningfork", name: PlayerToolText.pitch,
+                            caption: PlayerToolText.pitchBadge(200), state: .changed, isPressed: true,
+                            action: {})
+                        ToolButton(
                             systemImage: "repeat", name: PlayerToolText.loops, caption: "A",
                             state: .loop(color: 1), action: {})
                         #if os(iOS)

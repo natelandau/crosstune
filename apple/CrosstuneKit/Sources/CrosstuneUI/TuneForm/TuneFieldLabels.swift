@@ -33,10 +33,6 @@ public enum TuneFieldLabels {
 
     /// An empty field's value, and the choice that leaves a field empty.
     public static let notSet = "Not Set"
-    /// What pressing the empty learned-on row does, for a screen reader.
-    public static let setsToday = "Sets today's date"
-    /// The learned-on row's glyph that empties it.
-    public static let clearDate = "Clear Date"
 
     public static func tuning(_ instrument: String) -> String {
         "\(Vocabulary.instrumentLabel(instrument)) Tuning"

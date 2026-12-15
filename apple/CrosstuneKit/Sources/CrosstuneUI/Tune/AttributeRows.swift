@@ -63,7 +63,7 @@ public struct AttributeRow: Hashable, Sendable, Identifiable {
 extension AttributeRow {
     /// The row as an attribute row button draws it.
     var columnRow: AttributeColumnRow<AttributeID> {
-        AttributeColumnRow(id: id, label: label, text: text, group: "")
+        AttributeColumnRow(id: id, label: label, text: text)
     }
 }
 

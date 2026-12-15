@@ -7,7 +7,7 @@ import { renderInPractice } from '../../test/renderInPractice'
 import { loopRow } from '../../test/rows'
 import { loopName } from '../../domain/loopModel'
 import { LoopSwitcher } from './LoopSwitcher'
-import { LOOP_SELECTED, NEXT_LOOP, NO_LOOP, PREVIOUS_LOOP } from './practiceCopy'
+import { LOOP_SELECTED, NEXT_LOOP, NO_LOOP, NO_LOOPS_YET, PREVIOUS_LOOP } from './practiceCopy'
 import type { LoopPlayback } from './useLoopPlayback'
 
 let db: CrosstuneDb
@@ -62,12 +62,12 @@ describe('LoopSwitcher', () => {
     await expect.element(page.getByText(NO_LOOP, { exact: true })).toBeVisible()
   })
 
-  it('is hidden with no loops', async () => {
+  it('reads No loops yet with no loops, with nothing to step to', async () => {
     setup()
-    const switcher = () => document.querySelector<HTMLElement>('[data-loop-switcher]')!
-    await expect.poll(() => getComputedStyle(switcher()).visibility).toBe('hidden')
-    await expect.poll(() => switcher().inert).toBe(true)
-    await expect.element(page.getByRole('button', { name: NEXT_LOOP })).not.toBeInTheDocument()
+    await expect.element(page.getByText(NO_LOOPS_YET, { exact: true })).toBeVisible()
+    expect(page.getByText(NO_LOOP, { exact: true }).query()).toBeNull()
+    expect(page.getByRole('button', { name: NEXT_LOOP }).query()).toBeNull()
+    expect(page.getByRole('button', { name: PREVIOUS_LOOP }).query()).toBeNull()
   })
 
   it('Next selects the next loop, settles first, reveals it, and announces it', async () => {

@@ -2,11 +2,25 @@ import CrosstuneDesign
 import CrosstuneStore
 import Foundation
 
-/// What loop editing's main button shows, read once for each of its redraws.
-struct MainButtonState: Equatable {
-    let deletes: Bool
-    let reason: String?
+/// What loop mode's New Loop button shows, read once for each of its redraws.
+struct NewLoopButtonState: Equatable {
     let canPress: Bool
+    /// Why it cannot act, given only as its VoiceOver hint and its Mac tooltip, so the page
+    /// never changes height as the playhead moves; nil when it can, or when there is no audio,
+    /// which the player's own status explains.
+    let reason: String?
+
+    /// What a pointer resting on the button shows: why it cannot act, or its name.
+    var tooltip: String {
+        reason ?? PracticeText.newLoop
+    }
+}
+
+/// A loop's place on the trimmed timeline, as loop mode's times row shows it.
+struct LoopTimes: Equatable {
+    let startMs: Int64
+    let lengthMs: Int64
+    let endMs: Int64
 }
 
 /// Loop editing's commands, the keys that edit the selected loop, and its handles.
@@ -100,8 +114,20 @@ extension PracticeModel {
         }
     }
 
-    /// Makes a loop around the playhead and selects it, or says why it cannot, which the N key
-    /// needs since no reason shows on screen. With no audio to play, the player's
+    /// New Loop's press. Inside a loop that is not selected it selects that loop, the quickest
+    /// way to pick the loop the playhead is in; elsewhere it makes a loop as ``newLoop()`` does.
+    func pressNewLoop() {
+        guard isLoaded else { return }
+        settleMomentumScroll()
+        if let inside = LoopModel.loop(at: playheadMs, in: placedLoops), inside.id != selectedID {
+            selectAnnouncing(inside.id)
+            return
+        }
+        newLoop()
+    }
+
+    /// Makes a loop around the playhead and selects it, or says why it cannot, so a press of the
+    /// N key gets the reason without a look at the button. With no audio to play, the player's
     /// own status says why, and nothing is made.
     func newLoop() {
         guard isLoaded else { return }
@@ -143,16 +169,30 @@ extension PracticeModel {
         }
     }
 
-    /// The loop switcher's middle: the selected loop's name, or No loop with none; nil with no
-    /// loops at all, when the switcher is gone.
-    var switcherLabel: String? {
+    /// Whether the recording has a loop, stored or selected. It reads only the stored rows, never
+    /// a handle's move, so a drag never redraws what follows it.
+    var hasLoops: Bool {
+        !loops.isEmpty || selected != nil
+    }
+
+    /// The loop switcher's middle: the selected loop's name, No loop with none selected, or No
+    /// loops yet while the recording has none.
+    var switcherLabel: String {
         if let selected { return name(selected) }
-        return placedLoops.isEmpty ? nil : PracticeText.noLoop
+        return hasLoops ? PracticeText.noLoop : PracticeText.noLoopsYet
+    }
+
+    /// The selected loop's start, length, and end on the trimmed timeline, a handle's move
+    /// included, for the times row; nil with none selected.
+    var selectedLoopTimes: LoopTimes? {
+        guard let id = selectedID, let span = shownSpan(id) else { return nil }
+        return LoopTimes(
+            startMs: span.startMs - trimStartMs, lengthMs: span.endMs - span.startMs, endMs: span.endMs - trimStartMs)
     }
 
     /// Whether Previous and Next have loops to step through now.
     var canStepLoops: Bool {
-        isLoaded && !placedLoops.isEmpty
+        isLoaded && hasLoops
     }
 
     /// Previous or Next: selects the loop that way, bringing its start under the playhead, or No
@@ -190,11 +230,16 @@ extension PracticeModel {
     }
 
     /// Done: goes back to Listen. The selection stays, so a selected loop repeats on; an open
-    /// name field saves what it holds, and a menu's Rename still waiting is dropped.
+    /// name field saves what it holds, and a menu's Rename still waiting is dropped. The handles
+    /// leave the screen, so a drag of them goes back unwritten, and arrow-key steps are written
+    /// where they left the loop.
     func leaveLoopEditing() {
         pendingMenuRename?.cancel()
         pendingMenuRename = nil
         saveOpenRename()
+        commitHandleKeySteps()
+        cancelHandleDrag()
+        handleDrag = nil
         isEditingLoops = false
     }
 
@@ -206,37 +251,15 @@ extension PracticeModel {
         if isEditingLoops { leaveLoopEditing() }
     }
 
-    /// The loop the playhead is in, if any.
-    private var loopAtPlayhead: PlacedLoop? {
-        LoopModel.loop(at: playheadMs, in: placedLoops)
-    }
-
-    /// What loop editing's main button shows at the playhead now: Delete Loop while the playhead
-    /// is inside the selected loop, otherwise New Loop; why it can do nothing here, read as its
-    /// hint, nil when it can act; and whether it can act, which takes audio to play. Inside a
-    /// loop it always can, since it selects or deletes that loop.
-    var mainButton: MainButtonState {
-        let inside = loopAtPlayhead
-        let reason = inside == nil ? newLoopReason : nil
-        return MainButtonState(
-            deletes: selectedID != nil && inside?.id == selectedID, reason: reason,
-            canPress: isLoaded && reason == nil)
-    }
-
-    /// The main button, at the playhead it settles at: deletes the selected loop the playhead is
-    /// in, selects any other loop it is in, or makes a loop around it. True when it deleted, so
-    /// focus can leave the button that changed under it.
-    @discardableResult
-    func pressMainButton() -> Bool {
-        guard isLoaded else { return false }
-        settleMomentumScroll()
-        guard let inside = loopAtPlayhead else {
-            newLoop()
-            return false
+    /// New Loop at the playhead now. Inside a loop that is not selected it selects that loop;
+    /// it is off inside the selected loop, where no loop fits, and with no audio.
+    var newLoopButton: NewLoopButtonState {
+        guard isLoaded else { return NewLoopButtonState(canPress: false, reason: nil) }
+        if let inside = LoopModel.loop(at: playheadMs, in: placedLoops), inside.id != selectedID {
+            return NewLoopButtonState(canPress: true, reason: nil)
         }
-        if inside.id == selectedID { return deleteSelected() }
-        selectAnnouncing(inside.id)
-        return false
+        let reason = newLoopReason
+        return NewLoopButtonState(canPress: reason == nil, reason: reason)
     }
 
     /// How long a loop menu's Rename waits before its field opens: longer than the system
@@ -354,9 +377,10 @@ extension PracticeModel {
 
     /// The handles have the selected loop at `proposed`, one edge moved by a drag or, with
     /// `byKeyStep`, by an arrow-key step. Shown as a draft held to the room around it, and played
-    /// while the playhead stays inside; nothing is written until ``commitHandles(_:)``.
+    /// while the playhead stays inside; nothing is written until ``commitHandles(_:)``. Outside
+    /// loop mode it does nothing, so a gesture still running as loop mode closes moves nothing.
     func moveHandles(to proposed: LoopSpan, byKeyStep: Bool = false) {
-        guard let row = selected, let shown = shownSpan(row.id) else { return }
+        guard isEditingLoops, let row = selected, let shown = shownSpan(row.id) else { return }
         if handleDrag == nil {
             guard let part = HandleDrag.Part(from: shown, to: proposed) else { return }
             saveOpenRename()
@@ -374,9 +398,10 @@ extension PracticeModel {
     }
 
     /// The handles let go with the loop at `proposed`: a move that changed it writes it once;
-    /// one a pinch took over, or one back where it began, writes nothing.
+    /// one a pinch took over, or one back where it began, writes nothing. Outside loop mode it
+    /// writes nothing either.
     func commitHandles(_ proposed: LoopSpan) {
-        guard let drag = handleDrag else { return }
+        guard isEditingLoops, let drag = handleDrag else { return }
         handleDrag = nil
         activeKey = nil
         guard !drag.isCancelled else { return }

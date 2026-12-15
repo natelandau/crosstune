@@ -3,8 +3,10 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -37,7 +39,10 @@ export interface AttributeEditorFrame {
   gone?: boolean
   /** Opens as a sheet on every frame, for an editor too large for a popover. */
   forceSheet?: boolean
-  /** A touch sheet's height, part height when left out; full for a form taller than half the screen. */
+  /**
+   * A touch sheet's height, part height when left out; full for a form taller than half the
+   * screen. A body that sizes its own sheet with `useEditorSheetHeight` overrides it.
+   */
   sheetHeight?: SheetProps['height']
   /**
    * Adds a Cancel button beside Done, for an editor that stages several picks. It acts as
@@ -74,6 +79,23 @@ export type AttributeEditorProps<P extends object> = AttributeEditorFrame &
   (PatchSave<P> | HeldSave)
 
 const AttributeEditContext = createContext<AttributeEdit<never> | null>(null)
+const SheetHeightContext = createContext<((height: SheetProps['height'] | null) => void) | null>(
+  null,
+)
+
+/**
+ * Sets the touch sheet's height while this body shows, for a body whose controls need a height
+ * of their own, such as a calendar that must show whole. Does nothing in a popover.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useEditorSheetHeight(height: SheetProps['height']): void {
+  const setHeight = useContext(SheetHeightContext)
+  // Before paint, so the sheet never rises to the editor's own height first.
+  useLayoutEffect(() => {
+    setHeight?.(height)
+    return () => setHeight?.(null)
+  }, [setHeight, height])
+}
 
 /** The open editor's `AttributeEdit`, for the body inside it. */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -142,6 +164,7 @@ export function AttributeEditor<P extends object>(props: AttributeEditorProps<P>
   // Set once the edit has ended, so a close that follows a save or Escape saves nothing more.
   const ended = useRef(false)
   const latest = useLatest(props)
+  const [bodyHeight, setBodyHeight] = useState<SheetProps['height'] | null>(null)
 
   const save = useCallback(
     (patch: P | null) => {
@@ -235,7 +258,9 @@ export function AttributeEditor<P extends object>(props: AttributeEditorProps<P>
         enterAction.current?.()
       }}
     >
-      <AttributeEditContext value={edit as AttributeEdit<never>}>{children}</AttributeEditContext>
+      <AttributeEditContext value={edit as AttributeEdit<never>}>
+        <SheetHeightContext value={setBodyHeight}>{children}</SheetHeightContext>
+      </AttributeEditContext>
     </div>
   )
   if (frame === 'phone' || forceSheet) {
@@ -245,7 +270,7 @@ export function AttributeEditor<P extends object>(props: AttributeEditorProps<P>
         onOpenChange={change}
         title={step?.title ?? label}
         onBack={step?.back}
-        height={step?.height ?? sheetHeight}
+        height={step?.height ?? bodyHeight ?? sheetHeight}
         primary={{ label: DONE, onPress: () => change(false) }}
         cancel={cancelable ? { label: CANCEL, onPress: () => cancel.current() } : null}
         onClosed={onClosed}

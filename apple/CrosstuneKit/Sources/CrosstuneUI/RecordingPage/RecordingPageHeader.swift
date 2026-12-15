@@ -1,61 +1,80 @@
 import CrosstuneDesign
+import CrosstuneVocabulary
 import SwiftUI
 
-#if os(macOS)
-    /// The recording's title as the page's heading, with its date and length under it.
-    struct RecordingPageHeader: View {
-        let title: String
-        let subtitle: String
+/// The top of a recording's page on every platform: the tune it is filed under as a link in the
+/// key's color, the title in the page title role, and the date and length under it. The title
+/// renames in place. A recording with no tune shows nothing above its title.
+struct RecordingPageHeader: View {
+    let rows: ScreenRows
+    let title: String
+    let subtitle: String
+    /// Opens the recording's tune; nil leaves the link inert.
+    let onOpenTune: (() -> Void)?
+    /// False for a recording the plan holds back, whose title then stays as it is.
+    var isRenamable = true
+    /// The most lines the title takes, or nil for as many as it needs.
+    var titleLineLimit: Int?
+    /// Hears whether the title is on screen as the page scrolls.
+    var onTitleShows: (Bool) -> Void = { _ in }
+    /// Why the last rename did not land, or nil.
+    var renameFailure: String?
+    /// Saves the recording's new name.
+    let onRename: (String) async -> Void
 
-        var body: some View {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+    private static let tuneTileSize: CGFloat = 28
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if rows.tuneID != nil { tuneLink }
+            RenamableTitle(
+                title: title, isRenamable: isRenamable, placeholder: RecordingEditorText.nameLabel,
+                characterLimit: Vocabulary.Limits.Recording.label, lineLimit: titleLineLimit,
+                onTitleShows: onTitleShows, onRename: onRename)
+            if !subtitle.isEmpty {
+                Text(subtitle)
                     .contentMask()
-                    .font(MacStyle.pageTitle)
-                    .tracking(MacStyle.pageTitleTracking)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .contentMask()
-                        .font(MacStyle.body)
-                        .monospacedDigit()
-                        .foregroundStyle(.textSecondary)
-                }
+                    .font(PageStyle.secondary)
+                    .monospacedDigit()
+                    .foregroundStyle(.textSecondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if let renameFailure { FailureText(renameFailure) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(macOS)
             .padding(.horizontal, MacStyle.pageMargin)
             .padding(.top, MacStyle.headingGap)
-        }
+        #else
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        #endif
     }
-#endif
 
-#if os(iOS)
-    /// The bar's title and subtitle, in place of the system's so they can carry .contentMask().
-    struct RecordingPageBarHeader: View {
-        let title: String
-        let subtitle: String
-
-        var body: some View {
-            VStack(spacing: 0) {
-                Text(title)
-                    .contentMask()
-                    .font(.headline)
-                    .foregroundStyle(Palette.textPrimary)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .contentMask()
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.textSecondary)
+    private var tuneLink: some View {
+        Button {
+            onOpenTune?()
+        } label: {
+            HStack(spacing: 8) {
+                if let key = rows.tuneKey.flatMap({ KeyModeText(key: $0, modes: [])?.key }) {
+                    KeyTileFace(key: key, size: Self.tuneTileSize)
+                        .accessibilityHidden(true)
                 }
+                Text(rows.tuneTitle ?? "")
+                    .contentMask()
+                    .font(PageStyle.secondary.weight(.medium))
+                    .foregroundStyle(.textPrimary)
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.right")
+                    .font(PageStyle.secondary.weight(.semibold))
+                    .foregroundStyle(.textSecondary)
+                    .accessibilityHidden(true)
             }
-            .lineLimit(1)
-            // The bar's height is fixed, so the largest sizes show in the large content viewer.
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityShowsLargeContentViewer()
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.labelOnly(pressedOpacity: ControlMetrics.tilePressedOpacity))
+        .disabled(onOpenTune == nil)
+        // The hint says what the tune title does; a "Linked Tune" label would collide with the Details row.
+        .accessibilityHint("Opens the tune.")
     }
-#endif
+}

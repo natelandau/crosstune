@@ -1,5 +1,8 @@
+import { formatDuration, recordingDateLabel } from '../../text/format'
 import { SOURCES, type Source } from '../../usage/events'
 import type { RecordingPageOpening } from '../player/recordingPageOpener'
+import { recordingTitle, titleIsDate } from '../recordings/recordingRow'
+import type { RecordingView } from '../recordings/useRecordings'
 
 /** What one open of the page carries in its history entry. */
 export interface RecordingPageEntry extends Omit<RecordingPageOpening, 'tuneId'> {
@@ -42,5 +45,25 @@ export function reportedEntry({ id, from }: RecordingPageEntry): RecordingPageSt
       ...(from === undefined ? {} : { from }),
       reported: true,
     },
+  }
+}
+
+/** What the page's header reads: the title, then when it was recorded and how long it plays. */
+export interface RecordingPageHeading {
+  title: string
+  subtitle: string
+}
+
+/**
+ * The page's title and subtitle for `view`, `lengthMs` long. The tune shows above the title, so
+ * an unnamed recording takes its date for a title, and the subtitle then gives only the length.
+ */
+export function recordingPageHeading(view: RecordingView, lengthMs: number): RecordingPageHeading {
+  const length = formatDuration(lengthMs)
+  return {
+    title: recordingTitle(view, { tuneNamedAbove: true }),
+    subtitle: titleIsDate(view, { tuneNamedAbove: true })
+      ? length
+      : [recordingDateLabel(view.recording), length].join(' · '),
   }
 }

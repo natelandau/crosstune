@@ -23,10 +23,11 @@ final class RecordingPageModel {
     /// The recording's rows, nil until the first read, while a missing recording waits for a
     /// sync, and once it is gone.
     private(set) var rows: ScreenRows?
-    /// The attributes column's rows and the header's subtitle, made as the rows are read rather
-    /// than on each redraw, since both format dates.
-    private(set) var attributeRows: [AttributeColumnRow<RecordingAttributeID>] = []
+    /// The page's title, subtitle, and details box rows, made as the rows are read rather than
+    /// on each redraw, since they format dates.
+    private(set) var title = ""
     private(set) var subtitle = ""
+    private(set) var detailRows: [AttributeColumnRow<RecordingAttributeID>] = []
     /// Nil inside until the first read, so a page that has not read yet is not taken for one
     /// whose recording is gone.
     @ObservationIgnored private var query: LiveQuery<ScreenRows??>?
@@ -189,8 +190,11 @@ final class RecordingPageModel {
     private func take(_ read: PageRead) {
         if read.rows != rows {
             rows = read.rows
-            attributeRows = read.rows.map { RecordingPageRows.rows($0) } ?? []
+            // The tune shows above the title, so the title is not the tune's.
+            title =
+                read.rows.map { RecordingText.title($0.recording, tuneTitle: $0.tuneTitle, tuneNamedAbove: true) } ?? ""
             subtitle = read.rows.map { RecordingPageRows.subtitle($0) } ?? ""
+            detailRows = read.rows.map { RecordingPageRows.rows($0) } ?? []
         }
         guard read.presence == .gone, !hasLeft else { return }
         hasLeft = true
@@ -389,6 +393,8 @@ struct ScreenRows: Equatable, Sendable {
     /// The recording's tune while it still exists.
     let tuneID: String?
     let tuneTitle: String?
+    /// The key of the recording's tune while it still exists, which colors the header's tune link.
+    var tuneKey: String?
     /// The tune's part structure, which names loops.
     let partStructure: String?
     /// The location's name to show: its saved location's while that is live, else the recording's own.
@@ -429,7 +435,7 @@ struct ScreenRows: Equatable, Sendable {
         let userTune = try live.flatMap { try UserTune.live(tuneID: $0.id, in: db) }
         return ScreenRows(
             recording: recording, file: try RecordingFile.fetchOne(db, key: id), tuneID: live?.id,
-            tuneTitle: live?.title, partStructure: live?.partStructure,
+            tuneTitle: live?.title, tuneKey: live?.key, partStructure: live?.partStructure,
             shownPlace: shownPlaceName(recording, places: places),
             holdsSplitAudio: RecordingLimits.holdsSplitAudio(
                 recording, waitingParentIDs: try RecordingLimits.waitingParentIDs(db)),

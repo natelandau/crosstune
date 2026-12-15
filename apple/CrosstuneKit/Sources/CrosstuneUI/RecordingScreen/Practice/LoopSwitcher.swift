@@ -2,9 +2,9 @@ import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI
 
-/// The middle of loop editing's row: the selected loop's name, or No loop, between Previous and
-/// Next, which step through the loops in timeline order and No loop. While the recording has no
-/// loops it keeps its room with nothing showing, so the controls around it stay put.
+/// The leading part of loop mode's row: the selected loop's name, No loop, or No loops yet,
+/// between Previous and Next, which step through the loops in timeline order and No loop and
+/// show only while the recording has loops.
 struct LoopSwitcher: View {
     let model: PracticeModel
     /// Why the screen cannot be used yet, which turns the arrows and the loop's actions off.
@@ -16,26 +16,38 @@ struct LoopSwitcher: View {
     var body: some View {
         let label = model.switcherLabel
         HStack(spacing: spacing(8)) {
-            arrow(.previous, name: PracticeText.previousLoop, systemImage: "chevron.left")
-            name(label)
-                .frame(maxWidth: .infinity)
-            arrow(.next, name: PracticeText.nextLoop, systemImage: "chevron.right")
+            if model.hasLoops {
+                arrow(.previous, name: PracticeText.previousLoop, systemImage: "chevron.left")
+            }
+            ZStack {
+                // Asks the row for room by the switcher's own words rather than the loop's name,
+                // so stepping between loops never restacks the row; a long name is cut short.
+                styled(Text(PracticeText.noLoopsYet))
+                    .hidden()
+                name(label)
+                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity)
+            }
+            if model.hasLoops {
+                arrow(.next, name: PracticeText.nextLoop, systemImage: "chevron.right")
+            }
         }
         .frame(maxWidth: .infinity)
-        .reserved(shown: label != nil)
     }
 
-    @ViewBuilder
-    private func name(_ label: String?) -> some View {
-        let text = Text(label ?? PracticeText.noLoop)
-            .contentMask()
+    private func styled(_ text: some View) -> some View {
+        text
             .font(.platform(.subheadline))
             // At an accessibility size a long name wraps between words rather than cut short.
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .truncationMode(.tail)
             .multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder
+    private func name(_ label: String) -> some View {
+        let text = styled(Text(label).contentMask())
             .foregroundStyle(model.selected == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
-        if let selected = model.selected, let label, disabledReason == nil {
+        if let selected = model.selected, disabledReason == nil {
             // Reaches the loop's actions while the loop is scrolled out of the waveform, and only
             // while the screen can be used, as with the arrows.
             text.loopAccessibility(model: model, id: selected.id, name: label)
@@ -45,15 +57,11 @@ struct LoopSwitcher: View {
     }
 
     private func arrow(_ direction: LoopModel.Direction, name: String, systemImage: String) -> some View {
-        Button {
+        StepArrowButton(
+            label: name, systemImage: systemImage, isEnabled: model.canStepLoops && disabledReason == nil
+        ) {
             model.step(direction)
-        } label: {
-            Label(name, systemImage: systemImage)
-                .labelStyle(.iconOnly)
         }
-        .buttonStyle(.icon)
         .controlSize(.small)
-        .disabled(!model.canStepLoops || disabledReason != nil)
-        .help(name)
     }
 }
