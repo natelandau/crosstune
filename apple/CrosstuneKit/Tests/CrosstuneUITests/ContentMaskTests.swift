@@ -297,8 +297,8 @@ struct ContentMaskTests {
         ("Import/ImportSheet.swift", "Picker(ImportCopy.listLabel"),
         // A file read's failure, which can name the file.
         ("Import/ImportSheet.swift", "Text(failure)"),
-        // The recording page heading's title and second line, handed in by the page.
-        ("RecordingPage/RecordingPageHeader.swift", "Text(title)"),
+        // A page title and the recording page heading's second line, handed in by the page.
+        ("Components/RenamableTitle.swift", "Text(title)"),
         ("RecordingPage/RecordingPageHeader.swift", "Text(subtitle)"),
         // A place suggestion's second line, which names the region.
         ("RecordingPage/Location/LocationEditor.swift", "Text(completion.subtitle)"),
@@ -311,7 +311,7 @@ struct ContentMaskTests {
         // The pin map, which shows the spot being picked.
         ("RecordingPage/Location/DropPinView.swift", "Map(position"),
         // An attribute's value, read from the row it is handed.
-        ("Components/Attributes/AttributesColumn.swift", "Text(row.value(emptyText: emptyText))"),
+        ("Components/Attributes/AttributeRowViews.swift", "Text(row.value(emptyText: emptyText))"),
         // The Split screen's strips, which draw the recording's waveform.
         ("RecordingScreen/SplitScreen.swift", "SplitOverviewStrip(model: model"),
         ("RecordingScreen/SplitScreen.swift", "CenterLineStrip(model: model"),

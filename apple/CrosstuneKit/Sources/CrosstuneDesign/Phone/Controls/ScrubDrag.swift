@@ -2,6 +2,10 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
+#if os(iOS)
+    import UIKit
+#endif
+
 /// The arithmetic of a relative scrub: where a drag puts the position, how slowly it moves
 /// while the finger is below the track, and how the time left is written.
 package enum ScrubDrag {
@@ -53,6 +57,13 @@ package enum ScrubDrag {
         }
     }
 
+    /// Whether a drag that has moved `translation` scrubs a whole-recording track: only when it
+    /// moved farther sideways than up or down, so a mostly vertical drag scrolls the page around
+    /// the track instead.
+    package static func scrubs(translation: CGSize) -> Bool {
+        abs(translation.width) > abs(translation.height)
+    }
+
     /// `position` moved `step` seconds, held inside the recording.
     package static func stepped(_ position: Double, by step: Double, duration: Double) -> Double {
         min(max(0, position + step), duration)
@@ -94,8 +105,10 @@ private struct JumpScrub: ViewModifier {
     let isEnabled: Bool
     let onSeek: (_ fraction: Double) -> Void
 
-    /// Whether the drag under way scrubs, settled by its first movement; nil before it moves.
-    @GestureState private var dragScrubs: Bool?
+    #if os(macOS)
+        /// Whether the drag under way scrubs, settled by its first movement; nil before it moves.
+        @GestureState private var dragScrubs: Bool?
+    #endif
 
     func body(content: Content) -> some View {
         content
@@ -103,19 +116,67 @@ private struct JumpScrub: ViewModifier {
                 guard isEnabled else { return }
                 seek(toX: location.x)
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: ControlMetrics.dragThreshold)
-                    .updating($dragScrubs) { value, scrubs, _ in
-                        if scrubs == nil { scrubs = abs(value.translation.width) >= abs(value.translation.height) }
-                        if scrubs == true { seek(toX: value.location.x) }
-                    },
-                including: isEnabled ? .all : .none)
+            #if os(iOS)
+                .gesture(SidewaysPan(isEnabled: isEnabled, onMove: seek(toX:)))
+            #else
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: ControlMetrics.dragThreshold)
+                        .updating($dragScrubs) { value, scrubs, _ in
+                            if scrubs == nil { scrubs = ScrubDrag.scrubs(translation: value.translation) }
+                            if scrubs == true { seek(toX: value.location.x) }
+                        },
+                    including: isEnabled ? .all : .none)
+            #endif
     }
 
     private func seek(toX x: CGFloat) {
         if let fraction = ScrubDrag.fraction(atX: x, width: width) { onSeek(fraction) }
     }
 }
+
+#if os(iOS)
+    /// A pan that begins only on a mostly sideways drag. A SwiftUI drag cannot give a touch back
+    /// once it starts, so inside a scroll view it would keep vertical drags from scrolling; this
+    /// pan fails at once on a vertical drag and the scroll view takes it.
+    private struct SidewaysPan: UIGestureRecognizerRepresentable {
+        let isEnabled: Bool
+        /// The finger's x in the track, on each move of the pan.
+        let onMove: @MainActor (_ x: CGFloat) -> Void
+
+        func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+            let pan = UIPanGestureRecognizer()
+            pan.delegate = context.coordinator
+            return pan
+        }
+
+        func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            recognizer.isEnabled = isEnabled
+        }
+
+        func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+        func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            switch recognizer.state {
+            case .began, .changed: onMove(context.converter.localLocation.x)
+            default: break
+            }
+        }
+
+        final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+            func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+                guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+                let translation = pan.translation(in: pan.view)
+                return ScrubDrag.scrubs(translation: CGSize(width: translation.x, height: translation.y))
+            }
+
+            /// The scroll view waits for this pan to fail, so a sideways scrub never also scrolls
+            /// the page.
+            func gestureRecognizer(
+                _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+            ) -> Bool { other.view is UIScrollView && other is UIPanGestureRecognizer }
+        }
+    }
+#endif
 
 extension View {
     /// Makes this a whole-recording track `width` wide that seeks to the share of it under a tap

@@ -264,8 +264,7 @@ struct LoopNameField: View {
 
 #if os(macOS)
     /// The tune's parts as names for the loop being renamed. A chip writes its name once and
-    /// closes the field. With no loop being renamed, or no parts to suggest, the row keeps its
-    /// height with nothing showing.
+    /// closes the field. With no loop being renamed, or no parts to suggest, the row is gone.
     struct LoopSuggestions: View {
         let model: PracticeModel
         /// The loop being renamed, if any.
@@ -274,12 +273,6 @@ struct LoopNameField: View {
         var body: some View {
             if let id, case let suggestions = model.suggestions(for: id), !suggestions.isEmpty {
                 LoopSuggestionChips(model: model, id: id, suggestions: suggestions)
-            } else {
-                Chip(.choice(isChosen: false)) {
-                } label: {
-                    Text(PracticeText.suggestions)
-                }
-                .reserved(shown: false)
             }
         }
     }

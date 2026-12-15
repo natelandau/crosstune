@@ -24,9 +24,9 @@ struct RecordingPageParent {
 /// queue ends and playback stops. Play on it loads the recording. Playback its Play starts belongs to
 /// the page, which stops it as it leaves; see ``PlayerModel/pagePlays(in:)``.
 /// A compact page shows Listen and Details as tabs under its header, and opens on Listen every
-/// time; a wide one shows the player with the attributes column beside it. On iPhone and a
-/// compact iPad it is pushed on the tab's stack; on a regular iPad and on the Mac it fills the
-/// detail column.
+/// time; a wide one scrolls as one, the player under the header and Details below it. On iPhone
+/// and a compact iPad it is pushed on the tab's stack; on a regular iPad and on the Mac it fills
+/// the detail column.
 struct RecordingPage: View {
     let recordingID: String
     let parent: RecordingPageParent
@@ -96,6 +96,11 @@ struct RecordingPageBody: View {
     @Environment(AccountSession.self) private var session: AccountSession?
     @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
     @State private var width: CGFloat?
+    /// The pane's height, which sizes the wide page's waveform under the header.
+    @State private var pageHeight: CGFloat?
+    @State private var headerHeight: CGFloat = 0
+    /// False once the header's title scrolls out of view, when the bar shows it instead.
+    @State private var titleShows = true
     /// This copy of the page's views, which a shell built for a new width replaces with another
     /// that takes over the same page.
     @State private var views = UUID()
@@ -139,8 +144,6 @@ struct RecordingPageBody: View {
         model.reportOpen(open, layout: layout(width: width, tab: open.tab))
     }
 
-    private var title: String { RecordingText.title(rows.recording, tuneTitle: rows.tuneTitle) }
-
     var body: some View {
         Color.clear
             .onGeometryChange(for: CGFloat.self) {
@@ -155,13 +158,11 @@ struct RecordingPageBody: View {
                         .onChange(of: openRecordingPage?.unreported, initial: true) { takeOpen(width: width) }
                 }
             }
-            .navigationTitle(title)
+            .navigationTitle(model.title)
             #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
+                // The header in the page shows the title, and the bar shows it once the header scrolls away.
+                .barTitle(model.title, shown: !titleShows)
                 .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        RecordingPageBarHeader(title: title, subtitle: model.subtitle)
-                    }
                     if model.parent.showsClose {
                         ToolbarItem(placement: .cancellationAction) {
                             SheetCloseButton { model.parent.leave() }
@@ -253,49 +254,106 @@ struct RecordingPageBody: View {
             #endif
     }
 
-    private func arranged(_ layout: RecordingPageLayout) -> some View {
-        VStack(spacing: 0) {
-            #if os(macOS)
-                RecordingPageHeader(title: title, subtitle: model.subtitle)
-            #endif
-            let heldBack = heldBack
-            pageBody(layout)
-                .dimmedWhenDisabled(heldBack)
-                .allowsHitTesting(!heldBack)
-                .accessibilityHidden(heldBack)
-                .overlay {
-                    if heldBack {
-                        RecordingPlanOverlay(
-                            subject: PremiumSubject(recordingID: rows.recording.id), onAction: runPlanAction)
-                    }
-                }
+    @ViewBuilder private func arranged(_ layout: RecordingPageLayout) -> some View {
+        if RecordingPageArrangement.showsTabs(layout) {
+            VStack(spacing: 0) {
+                header(tabbed: true)
+                coveredWhenHeldBack(tabbed(layout), showsPlanOverlay: true)
+            }
+            // The tabbed header never scrolls away, so a title the wide page scrolled off no
+            // longer hands the bar its title.
+            .onAppear { titleShows = true }
+        } else {
+            wide
         }
     }
 
-    private func pageBody(_ layout: RecordingPageLayout) -> some View {
-        VStack(spacing: 0) {
-            if RecordingPageArrangement.showsTabs(layout) {
-                RecordingPageTabPicker(tab: $model.tab, recordingPlays: !heldBack)
-                if layout == .listen {
-                    practiceArea
-                } else {
-                    RecordingDetailsTab(
-                        practice: practice, player: player, notice: model.pageNotice
-                    ) {
-                        attributes(.card)
-                    }
-                }
-            } else {
-                HStack(alignment: .top, spacing: PageStyle.attributesColumnGap) {
-                    practiceArea
-                        .frame(minWidth: RecordingScreen.minimumWidth, maxWidth: .infinity)
-                    ScrollView {
-                        attributes(.column)
-                            .padding(.top, 16)
-                    }
-                    .frame(width: PageStyle.attributesColumnWidth)
+    /// Nothing until the fields model exists, so a rename always has somewhere to save.
+    @ViewBuilder private func header(tabbed: Bool) -> some View {
+        if let fields = model.fields {
+            RecordingPageHeader(
+                rows: rows, title: model.title, subtitle: model.subtitle, onOpenTune: goToTune, isRenamable: !heldBack,
+                // The tabbed header sits above the tabs without scrolling, so a long name must not fill the screen.
+                titleLineLimit: tabbed ? 3 : nil,
+                onTitleShows: { if !tabbed { titleShows = $0 } }, renameFailure: fields.failure(at: .title),
+                onRename: { await fields.rename($0) })
+        }
+    }
+
+    /// Dims `content` and takes it out of reach while the plan holds the recording back, with the
+    /// plan's overlay over it where `showsPlanOverlay`.
+    private func coveredWhenHeldBack(_ content: some View, showsPlanOverlay: Bool) -> some View {
+        let heldBack = heldBack
+        return
+            content
+            .dimmedWhenDisabled(heldBack)
+            .allowsHitTesting(!heldBack)
+            .accessibilityHidden(heldBack)
+            .overlay {
+                if heldBack && showsPlanOverlay {
+                    RecordingPlanOverlay(
+                        subject: PremiumSubject(recordingID: rows.recording.id), onAction: runPlanAction)
                 }
             }
+    }
+
+    private func tabbed(_ layout: RecordingPageLayout) -> some View {
+        VStack(spacing: 0) {
+            RecordingPageTabPicker(tab: $model.tab, recordingPlays: !heldBack)
+            if layout == .listen {
+                practiceArea
+            } else {
+                RecordingDetailsTab(
+                    practice: practice, player: player, notice: model.pageNotice, rows: rows,
+                    detailRows: model.detailRows, fields: model.fields, onGoToTune: goToTune)
+            }
+        }
+    }
+
+    /// One scroll: the header, practice at the full width with its waveform sized to the height
+    /// the pane has under the header, and Details right under practice's controls.
+    private var wide: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                header(tabbed: false)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        // Whole points only, so the waveform under the header never resizes for a
+                        // fraction of a point.
+                        let rounded = $0.rounded()
+                        if rounded != headerHeight { headerHeight = rounded }
+                    }
+                if let pageHeight {
+                    let viewport = max(0, pageHeight - headerHeight)
+                    coveredWhenHeldBack(
+                        practiceArea
+                            .playerViewport(height: viewport)
+                            // With no practice, as while the plan holds the recording back, the
+                            // pane's room stays for the plan's overlay.
+                            .frame(minHeight: practice == nil ? viewport : nil, alignment: .top),
+                        showsPlanOverlay: true)
+                }
+                if let fields = model.fields {
+                    coveredWhenHeldBack(
+                        PageSection(RecordingPageCopy.details) {
+                            RecordingDetails(
+                                rows: rows, detailRows: model.detailRows, fields: fields, onGoToTune: goToTune)
+                        }
+                        .recordingDetailsColumn(),
+                        showsPlanOverlay: false)
+                }
+            }
+        }
+        .background {
+            // Measured past the keyboard, so practice keeps its height while Notes has focus.
+            Color.clear
+                .ignoresSafeArea(.keyboard)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    pageHeight = $0
+                }
         }
     }
 
@@ -303,13 +361,6 @@ struct RecordingPageBody: View {
         RecordingPracticeArea(
             practice: practice, rows: rows, peaks: shownPeaks, notice: model.pageNotice,
             unavailableReason: unavailableReason, onClose: { if model.parent.showsClose { model.parent.leave() } })
-    }
-
-    @ViewBuilder private func attributes(_ layout: AttributesLayout) -> some View {
-        if let fields = model.fields {
-            RecordingPageAttributes(
-                rows: rows, attributeRows: model.attributeRows, fields: fields, layout: layout, onGoToTune: goToTune)
-        }
     }
 
     /// Opens the recording's tune, from the Tune row's editor and the menu.

@@ -128,13 +128,6 @@ package enum PageStyle {
     /// The narrowest column of a page's grid of details, label over value, before the grid
     /// takes one fewer column.
     package static let detailsGridMinColumnWidth: CGFloat = 180
-    /// The recording page's attributes column, its hairline included, beside the player once
-    /// the page has room for both.
-    package static let attributesColumnWidth: CGFloat = 236
-    /// The attributes column's width from which a row sets its value beside its label.
-    package static let attributesColumnBesideWidth: CGFloat = 288
-    /// The space between the content and the attributes column.
-    package static let attributesColumnGap: CGFloat = 8
 
     /// The space between lines of tokens drawn at ``smallControlHeight``: at least `base`, and
     /// enough that their hit areas, reaching to ``minTarget``, meet without overlapping.

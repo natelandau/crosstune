@@ -80,8 +80,8 @@ struct RecordingScreen: View {
     }
 }
 
-/// The recording page's player: Listen, or loop editing in its place while the Loops tool has
-/// it open. Only the stage, the readout, and the Repeating line change between them, so the
+/// The recording page's player: Listen, or loop mode in its place while the Loops tool has it
+/// open. Only the stage, the readout, and the Repeating line change between them, so the
 /// transport and the tool row stay as they are.
 struct PracticePlayer: View {
     let model: PracticeModel
@@ -96,41 +96,96 @@ struct PracticePlayer: View {
     /// The main button deleted the selected loop and turned into New Loop under the focus.
     let onDeleted: () -> Void
 
+    @Environment(\.spacing) private var spacing
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether the recording has played since the page opened, which the loops tip waits for.
+    @State private var hasPlayed = false
+    @State private var loopsTip = TipPresence.hidden
+    /// Counts the loops tip's showings, each of which pulses New Loop.
+    @State private var newLoopPulses = 0
     #if os(iOS)
         /// Where a tool panel's sheet zooms out of its tool's button.
         @Namespace private var toolZoom
     #endif
 
+    /// Whether loop mode keeps the tool row where Listen has it. On touch, people find the tools
+    /// by where they sit. On the Mac the tools may move down, so the zoomed waveform keeps its
+    /// own height.
+    #if os(iOS)
+        static let holdsToolsInLoopMode = true
+    #else
+        static let holdsToolsInLoopMode = false
+    #endif
+
     var body: some View {
-        let layout = PlayerLayout {
+        let layout = PlayerLayout(replacesMainStage: Self.holdsToolsInLoopMode && model.isEditingLoops) {
             PlayerNotices(model: model, notice: notice, disabledReason: disabledReason)
         } stage: {
-            if model.isEditingLoops {
-                LoopEditingStage(
-                    model: model, peaks: peaks, disabledReason: disabledReason, waveformFocus: waveformFocus)
-            } else {
-                ListenStage(model: model, peaks: peaks, disabledReason: disabledReason)
+            PlayerModeLayers(showsLoopMode: model.isEditingLoops) {
+                if model.isEditingLoops {
+                    LoopEditingStage(
+                        model: model, peaks: peaks, disabledReason: disabledReason, waveformFocus: waveformFocus,
+                        showsLoopsTip: loopsTip.isShown
+                    )
+                    // As on the web, the tip waits until the recording has played on the page, so
+                    // the person knows the player, and has a loop. With no loop, the empty
+                    // waveform's line already says the same.
+                    .claimsTip(LoopsTip(), presence: $loopsTip, when: hasPlayed && model.hasLoops)
+                    .onChange(of: loopsTip) { if loopsTip.isShown { newLoopPulses += 1 } }
+                    .loopModeLayer()
+                    .modeLayerTransition(LoopModeMotion.transition)
+                } else {
+                    // The times sit in the stage, outside the controls column, so they line up with
+                    // the waveform's ends at every width.
+                    VStack(spacing: spacing.stackGap) {
+                        ListenStage(model: model, peaks: peaks, disabledReason: disabledReason)
+                        ListenTimes(model: model, disabledReason: disabledReason)
+                    }
+                    .modeLayerTransition(.opacity)
+                }
             }
         } readout: {
-            if model.isEditingLoops {
-                LoopEditingReadout(model: model, disabledReason: disabledReason, onDeleted: onDeleted)
-            } else {
-                ListenTimes(model: model, disabledReason: disabledReason)
-            }
-        } repeating: {
-            if !model.isEditingLoops {
-                ListenRepeating(model: model, disabledReason: disabledReason)
+            // Loop mode's controls take the Repeating line's place, in one slot so they share it
+            // while one fades out and the other in.
+            PlayerModeLayers(showsLoopMode: model.isEditingLoops) {
+                if model.isEditingLoops {
+                    LoopEditingReadout(
+                        model: model, disabledReason: disabledReason, newLoopPulses: newLoopPulses,
+                        onDeleted: onDeleted
+                    )
+                    .loopModeLayer()
+                    // Moved by the transition itself: a step that reads the arrival from the
+                    // environment here stays at rest through the change.
+                    .modeLayerTransition(LoopModeMotion.controlsTransition)
+                } else {
+                    ListenRepeating(model: model, disabledReason: disabledReason)
+                        .modeLayerTransition(.opacity)
+                }
             }
         } transport: {
             PracticeControls(model: model, disabledReason: disabledReason)
+                // The first layout after a switch between Listen and loop mode places the
+                // transport by the old mode's stale measured heights. Animated, that brief
+                // misplacement shows as a bounce or a slide, so the transport jumps instead,
+                // which also keeps Reduce Motion to a cross-fade.
+                .animation(nil, value: model.isEditingLoops)
         } tools: {
-            #if os(iOS)
-                PracticeToolRow(
-                    model: model, isAvailable: disabledReason == nil, zoom: toolZoom, focusOutside: focusScreen)
-            #else
-                PracticeToolRow(model: model, isAvailable: disabledReason == nil, focusOutside: focusScreen)
-            #endif
+            Group {
+                #if os(iOS)
+                    PracticeToolRow(
+                        model: model, isAvailable: disabledReason == nil, zoom: toolZoom, focusOutside: focusScreen)
+                #else
+                    PracticeToolRow(model: model, isAvailable: disabledReason == nil, focusOutside: focusScreen)
+                #endif
+            }
+            // Loops shows it is open the moment it is pressed, ahead of the change it starts.
+            .animation(nil, value: model.isEditingLoops)
         }
+        .animation(
+            LoopModeMotion.animation(arriving: model.isEditingLoops, reduceMotion: reduceMotion),
+            value: model.isEditingLoops
+        )
+        .modifier(FirstPlayWatch(model: model, hasPlayed: $hasPlayed))
         #if os(iOS)
             layout
                 .modifier(LoopNameBarInset(model: model))
@@ -139,6 +194,77 @@ struct PracticePlayer: View {
         #else
             layout
         #endif
+    }
+}
+
+/// Sets `hasPlayed` once the recording plays. A modifier of its own, so a play or a pause redraws
+/// it and not the whole player.
+private struct FirstPlayWatch: ViewModifier {
+    let model: PracticeModel
+    @Binding var hasPlayed: Bool
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.isPlaying, initial: true) { if model.isPlaying { hasPlayed = true } }
+    }
+}
+
+/// Listen's and loop mode's versions of one part of the player, laid over each other and sized
+/// by the one showing. The one leaving takes no room while it fades, so the page below holds
+/// still through the change and its measured height is always the showing mode's.
+private struct PlayerModeLayers: Layout {
+    let showsLoopMode: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.filter(isShowing).reduce(CGSize.zero) { size, subview in
+            let fit = subview.sizeThatFits(proposal)
+            return CGSize(width: max(size.width, fit.width), height: max(size.height, fit.height))
+        }
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            let height =
+                isShowing(subview)
+                ? bounds.height : subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+            subview.place(
+                at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: height))
+        }
+    }
+
+    private func isShowing(_ subview: LayoutSubview) -> Bool {
+        subview[IsLoopModeLayer.self] == showsLoopMode
+    }
+}
+
+private struct IsLoopModeLayer: LayoutValueKey {
+    static let defaultValue = false
+}
+
+extension View {
+    /// Marks this as loop mode's version in ``PlayerModeLayers``.
+    fileprivate func loopModeLayer() -> some View {
+        layoutValue(key: IsLoopModeLayer.self, value: true)
+    }
+
+    /// Comes and goes with `transition` as one of ``PlayerModeLayers``' versions. The one
+    /// leaving takes no taps and leaves VoiceOver while it fades, so a press on it cannot act
+    /// on the mode just closed.
+    fileprivate func modeLayerTransition(_ transition: AnyTransition) -> some View {
+        self.transition(
+            transition.combined(
+                with: .modifier(
+                    active: ModeLayerInteraction(isShowing: false), identity: ModeLayerInteraction(isShowing: true))))
+    }
+}
+
+/// Lets a ``PlayerModeLayers`` version take taps and VoiceOver focus only while it shows.
+private struct ModeLayerInteraction: ViewModifier {
+    let isShowing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .allowsHitTesting(isShowing)
+            .accessibilityHidden(!isShowing)
     }
 }
 

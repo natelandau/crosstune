@@ -27,13 +27,13 @@ struct PeriodHeader: View {
                 : AnyLayout(HStackLayout(spacing: spacing(8)))
             rowLayout {
                 HStack(spacing: spacing(4)) {
-                    arrow(-1, name: StatsCopy.previousYear, systemImage: "chevron.left")
+                    arrow(-1, label: StatsCopy.previousYear, systemImage: "chevron.left")
                     Text(StatsCopy.periodName(period))
                         .font(.platform(.largeTitle, mac: .readout).weight(.bold))
                         .monospacedDigit()
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
-                    arrow(1, name: StatsCopy.nextYear, systemImage: "chevron.right")
+                    arrow(1, label: StatsCopy.nextYear, systemImage: "chevron.right")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Chip(.choice(isChosen: period == .allTime)) {
@@ -57,15 +57,9 @@ struct PeriodHeader: View {
     }
 
     /// An arrow that steps the year. At either end, and in All time, it dims and does nothing.
-    private func arrow(_ delta: Int, name: String, systemImage: String) -> some View {
-        Button {
+    private func arrow(_ delta: Int, label: String, systemImage: String) -> some View {
+        StepArrowButton(label: label, systemImage: systemImage, isEnabled: model.canStepYear(delta)) {
             model.stepYear(delta)
-        } label: {
-            Label(name, systemImage: systemImage)
-                .labelStyle(.iconOnly)
         }
-        .buttonStyle(.icon)
-        .disabled(!model.canStepYear(delta))
-        .help(name)
     }
 }

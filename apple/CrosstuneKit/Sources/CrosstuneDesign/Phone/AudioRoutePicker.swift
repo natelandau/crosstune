@@ -65,7 +65,7 @@ import SwiftUI
         package init() {}
 
         package var body: some View {
-            ToolButtonFace(caption: PlayerToolText.airPlay, state: .default) {
+            ToolButtonFace(caption: PlayerToolText.airPlay, state: .default, isOpen: false) {
                 Color.clear.frame(width: minimumTapTarget, height: minimumTapTarget)
             }
             .accessibilityHidden(true)

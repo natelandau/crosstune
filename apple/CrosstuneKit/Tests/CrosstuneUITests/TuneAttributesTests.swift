@@ -1,5 +1,4 @@
 import CoreGraphics
-import CrosstuneDesign
 import CrosstuneStore
 import CrosstuneTestSupport
 import CrosstuneVocabulary
@@ -11,77 +10,10 @@ import Testing
 struct TuneAttributesTests {
     // MARK: Row arrangement
 
-    @Test func aWideColumnSetsEachValueBesideItsLabel() {
-        let beside = PageStyle.attributesColumnBesideWidth
-        #expect(AttributeRowArrangement.arrangement(forColumnWidth: PageStyle.attributesColumnWidth) == .stacked)
-        #expect(AttributeRowArrangement.arrangement(forColumnWidth: beside - 1) == .stacked)
-        #expect(AttributeRowArrangement.arrangement(forColumnWidth: beside) == .beside)
-    }
-
     @Test func anAccessibilityTextSizeStacksEveryRow() {
         #expect(AttributeRowArrangement.arrangement(.beside, accessibilitySize: true) == .stacked)
         #expect(AttributeRowArrangement.arrangement(.beside, accessibilitySize: false) == .beside)
         #expect(AttributeRowArrangement.arrangement(.stacked, accessibilitySize: false) == .stacked)
-    }
-
-    // MARK: Pinning
-
-    @Test func theColumnStaysPutUntilItsTopReachesThePin() {
-        #expect(PinsWhileScrolling.offset(top: 50, minY: 120, containerHeight: 1000, attributesHeight: 400) == 0)
-        #expect(PinsWhileScrolling.offset(top: 50, minY: 50, containerHeight: 1000, attributesHeight: 400) == 0)
-    }
-
-    @Test func thePinnedColumnFollowsTheScroll() {
-        #expect(PinsWhileScrolling.offset(top: 50, minY: -100, containerHeight: 1000, attributesHeight: 400) == 150)
-    }
-
-    @Test func thePinnedColumnStopsAtTheColumnsEnd() {
-        #expect(PinsWhileScrolling.offset(top: 50, minY: -900, containerHeight: 1000, attributesHeight: 400) == 600)
-        #expect(PinsWhileScrolling.offset(top: 50, minY: -900, containerHeight: 300, attributesHeight: 400) == 0)
-    }
-
-    // MARK: Open editor
-
-    private typealias Key = AttributesOpenState.Key
-
-    @Test func onlyTheOpenedRowShowsItsEditor() {
-        var state = AttributesOpenState()
-        let status = Key(owner: "a", layout: .column, id: AttributeID.status)
-        state.set(status, shown: true)
-        #expect(state.isPresented(status))
-        #expect(state.isPresented(Key(owner: "a", layout: .column, id: AttributeID.key)) == false)
-        #expect(state.isPresented(Key(owner: "b", layout: .column, id: AttributeID.status)) == false)
-        #expect(state.isPresented(Key(owner: "a", layout: .card, id: AttributeID.status)) == false)
-    }
-
-    @Test func anotherRowClosingLeavesTheOpenOneAlone() {
-        var state = AttributesOpenState()
-        let status = Key(owner: "a", layout: .column, id: AttributeID.status)
-        state.set(status, shown: true)
-        state.set(Key(owner: "a", layout: .column, id: AttributeID.key), shown: false)
-        #expect(state.isPresented(status))
-        state.set(status, shown: false)
-        #expect(state.isPresented(status) == false)
-    }
-
-    @Test func anotherTuneOrLayoutClosesTheEditor() {
-        let status = Key(owner: "a", layout: .column, id: AttributeID.status)
-        var swapped = AttributesOpenState()
-        swapped.set(status, shown: true)
-        swapped.keep(owner: "b", layout: .column)
-        swapped.keep(owner: "a", layout: .column)
-        #expect(swapped.isPresented(status) == false, "a return to the tune never reopens it")
-
-        var flipped = AttributesOpenState()
-        flipped.set(status, shown: true)
-        flipped.keep(owner: "a", layout: .card)
-        flipped.keep(owner: "a", layout: .column)
-        #expect(flipped.isPresented(status) == false)
-
-        var same = AttributesOpenState()
-        same.set(status, shown: true)
-        same.keep(owner: "a", layout: .column)
-        #expect(same.isPresented(status))
     }
 
     // MARK: Property buttons

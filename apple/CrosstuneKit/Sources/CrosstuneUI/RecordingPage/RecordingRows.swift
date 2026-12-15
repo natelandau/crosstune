@@ -3,19 +3,17 @@ import Foundation
 
 /// A recording's attributes on its page.
 enum RecordingAttributeID: Hashable, Sendable {
-    case name
     case tune
     case players
     case recorded
+    /// The location box's editor. Location is not a row.
     case location
-    case notes
 }
 
-/// The rows the Details tab and the attributes column show, in order: the recording's own
-/// details, its location, then its notes. Every row opens its editor.
+/// The rows of the Details box, in order: the linked tune while there is one, then when the
+/// recording was made and who played. Location and notes have parts of their own. Every row
+/// opens its editor.
 enum RecordingPageRows {
-    static let groups = [RecordingPageCopy.detailsGroup, RecordingPageCopy.locationGroup, RecordingPageCopy.notesGroup]
-
     nonisolated static func rows(
         _ rows: ScreenRows, locale: Locale = .current, timeZone: TimeZone = .current
     ) -> [AttributeColumnRow<RecordingAttributeID>] {
@@ -23,21 +21,21 @@ enum RecordingPageRows {
         let recorded = recording.knownRecordedDate.map {
             RecordingText.recordedDate($0.at, precision: $0.precision, locale: locale, timeZone: timeZone)
         }
-        let details = RecordingPageCopy.detailsGroup
-        return [
-            AttributeColumnRow(id: .name, label: RecordingPageCopy.name, text: recording.label, group: details),
-            AttributeColumnRow(id: .players, label: RecordingPageCopy.players, text: recording.players, group: details),
-            AttributeColumnRow(id: .recorded, label: RecordingPageCopy.recorded, text: recorded, group: details),
-            AttributeColumnRow(id: .tune, label: RecordingPageCopy.tune, text: rows.tuneTitle, group: details),
-            AttributeColumnRow(
-                id: .location, label: RecordingPageCopy.location, text: rows.shownPlace,
-                group: RecordingPageCopy.locationGroup),
-            AttributeColumnRow(
-                id: .notes, label: RecordingPageCopy.notes, text: recording.notes, group: RecordingPageCopy.notesGroup),
-        ]
+        var result: [AttributeColumnRow<RecordingAttributeID>] = []
+        if rows.tuneID != nil {
+            result.append(AttributeColumnRow(id: .tune, label: RecordingPageCopy.tune, text: rows.tuneTitle))
+        }
+        result.append(AttributeColumnRow(id: .recorded, label: RecordingPageCopy.recorded, text: recorded))
+        result.append(AttributeColumnRow(id: .players, label: RecordingPageCopy.players, text: recording.players))
+        return result
     }
 
-    /// The point the Location group's map shows: the recording's own, else its saved
+    /// Whether the recording has a place to show: a name, or a point on a map.
+    nonisolated static func hasPlace(_ rows: ScreenRows) -> Bool {
+        rows.shownPlace != nil || mapPoint(rows) != nil
+    }
+
+    /// The point the location box's map shows: the recording's own, else its saved
     /// location's. Nil for a recording with no place.
     nonisolated static func mapPoint(_ rows: ScreenRows) -> Coordinate? {
         let recording = rows.recording
@@ -57,12 +55,14 @@ enum RecordingPageRows {
     }
 
     /// The page header's second line: the recorded date, else the day it was added, and the
-    /// trimmed length.
+    /// trimmed length. The title already shows the date for an unnamed recording, so the line is
+    /// then the length alone.
     nonisolated static func subtitle(
         _ rows: ScreenRows, locale: Locale = .current, timeZone: TimeZone = .current
     ) -> String {
-        [
-            RecordingText.date(rows.recording, locale: locale, timeZone: timeZone),
+        let titleIsDate = RecordingText.titleIsDate(rows.recording, tuneTitle: rows.tuneTitle, tuneNamedAbove: true)
+        return [
+            titleIsDate ? nil : RecordingText.date(rows.recording, locale: locale, timeZone: timeZone),
             RecordingText.duration(milliseconds: rows.trimmedLengthMs),
         ]
         .compactMap { $0 }

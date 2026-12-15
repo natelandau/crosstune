@@ -8,39 +8,77 @@ import os
 
 /// The writes a recording page's rows make, one field at a time. Each reads the recording as
 /// stored, writes only a value that differs from it, and reports the change once it lands. A
-/// blank name, players, or notes clears the field, so a blank name goes back to naming the
-/// recording for its tune or its date.
+/// blank name, players, or notes clears the field. The page's title never sends a blank name: an
+/// emptied title restores the stored one instead.
 @MainActor
 @Observable
 final class RecordingAttributeModel {
     /// A filing under a tune started from the tune picker, which fails after the tune is made.
     nonisolated static let filingFailed = "The recording could not be added to this tune."
 
+    /// Where a failed write reports: under the title, under the details box, or under the Notes
+    /// field alone.
+    enum Place: Hashable, Sendable {
+        /// Under the page's title, a rename's, which shows on every tab.
+        case title
+        /// Under the details box: the tune, the date, the players, or the location.
+        case details
+        /// Under the Notes field, so a notes write at typing speed never clears another failure.
+        case notes
+    }
+
     let recordingID: String
-    /// Why the last write did not land, cleared by the next.
-    private(set) var failure: String?
+    /// Why the last rename did not land, cleared by the next.
+    private var titleFailure: String?
+    /// Why the last write under the details box did not land, cleared by the next write there.
+    private var detailsFailure: String?
+    /// Why the last notes write did not land, cleared by the next notes write.
+    private var notesWriteFailure: String?
 
     @ObservationIgnored private let store: CrosstuneStore
     @ObservationIgnored private let analytics: AnalyticsClient
-    @ObservationIgnored private let timeZone: TimeZone
     @ObservationIgnored private let now: () -> Timestamp
+    /// The notes typed since the running notes write began, which the write saves next. Later
+    /// typing replaces it, so only the newest text is ever saved.
+    @ObservationIgnored private var pendingNotes: String?
+    /// The notes write under way, which saves the pending notes until none are left.
+    @ObservationIgnored private var notesWrite: Task<Void, Never>?
     private static let logger = Logger(subsystem: "app.crosstune.Crosstune", category: "recording-attributes")
 
-    /// `timeZone` reads a recording's day; `now` decides which dates are still to come.
+    /// `now` decides which dates are still to come.
     init(
-        store: CrosstuneStore, recordingID: String, analytics: AnalyticsClient, timeZone: TimeZone = .current,
+        store: CrosstuneStore, recordingID: String, analytics: AnalyticsClient,
         now: @escaping () -> Timestamp = { .now }
     ) {
         self.store = store
         self.recordingID = recordingID
         self.analytics = analytics
-        self.timeZone = timeZone
         self.now = now
+    }
+
+    /// Why the last write at `place` did not land, or nil.
+    func failure(at place: Place) -> String? {
+        switch place {
+        case .title: titleFailure
+        case .details: detailsFailure
+        case .notes: notesWriteFailure
+        }
+    }
+
+    /// Sets the failure at `place` only when it changes, so a notes write at typing speed does not
+    /// redraw what reads either failure.
+    private func setFailure(_ failure: String?, at place: Place) {
+        switch place {
+        case .title: if titleFailure != failure { titleFailure = failure }
+        case .details: if detailsFailure != failure { detailsFailure = failure }
+        case .notes: if notesWriteFailure != failure { notesWriteFailure = failure }
+        }
     }
 
     func rename(_ name: String) async {
         let label = name.nilIfBlank
         await write(
+            at: .title,
             when: { $0.label != label },
             { writer, id, time in try writer.updateRecording(id, label: .value(label), at: time) },
             reported: { analytics, before in analytics.recordingRenamed(before) })
@@ -63,11 +101,11 @@ final class RecordingAttributeModel {
     /// Makes a tune by `title` alone and files the recording under it. A filing refused once the
     /// tune is made says so here, and the tune stays.
     func fileUnderNewTune(_ title: String) async {
-        failure = nil
+        setFailure(nil, at: .details)
         do {
             let created = try await Commands(store: store).createTitleOnly(
                 title: title, source: .recording, recordingID: recordingID, analytics: analytics)
-            if created.filingError != nil { failure = Self.filingFailed }
+            if created.filingError != nil { setFailure(Self.filingFailed, at: .details) }
         } catch {
             fail(error)
         }
@@ -80,29 +118,42 @@ final class RecordingAttributeModel {
             { writer, id, time in try writer.updateRecording(id, players: .value(value), at: time) })
     }
 
+    /// Saves `notes` when they differ from the stored notes, checked in the same transaction as
+    /// the write so no read goes before it.
     func setNotes(_ notes: String) async {
+        setFailure(nil, at: .notes)
         let value = notes.nilIfBlank
-        await write(
-            when: { $0.notes != value },
-            { writer, id, time in try writer.updateRecording(id, notes: .value(value), at: time) })
+        let id = recordingID
+        let time = now()
+        do {
+            try await store.write { writer in
+                // A deleted recording takes no notes, as no other field writes to one.
+                guard let stored = try Recording.fetchOne(writer.db, key: id), stored.deletedAt == nil,
+                    stored.notes != value
+                else { return }
+                try writer.updateRecording(id, notes: .value(value), at: time)
+            }
+        } catch {
+            fail(error, at: .notes)
+        }
     }
 
-    /// Writes the recorded date at its most specific part: a year, a month, or a day. Parts that
-    /// match the stored date write nothing, so a recording's exact time survives them.
-    func setRecorded(year: String, month: Int?, day: Int?) async {
-        failure = nil
+    /// Waits until every note typed so far is saved.
+    func settleNotesWrites() async {
+        while let notesWrite { await notesWrite.value }
+    }
+
+    /// Writes the recorded date as `draft` resolves it. A draft left as it opened writes nothing,
+    /// so a recording's exact time survives an editor opened and closed.
+    func setRecorded(_ draft: RecordingDateDraft) async {
+        setFailure(nil, at: .details)
         let id = recordingID
-        guard let before = await read() else { return }
-        var draft = RecordingDateDraft(recording: before, timeZone: timeZone)
-        draft.setYear(year)
-        draft.setMonth(month)
-        draft.setDay(day)
-        guard draft.isChanged else { return }
+        guard draft.isChanged, await read() != nil else { return }
         let resolved: (at: Timestamp?, precision: RecordingPrecision?)
         do {
             resolved = try draft.resolved(now: now())
         } catch {
-            failure = error.message
+            setFailure(failureMessage(error), at: .details)
             return
         }
         let time = now()
@@ -117,44 +168,69 @@ final class RecordingAttributeModel {
 
     /// Shows why a write made elsewhere for this recording, such as the location editor's, failed.
     func report(_ failure: String) {
-        self.failure = failure
+        setFailure(failure, at: .details)
     }
 
     /// The recording as stored, nil once it is deleted, so nothing writes to a recording that is
     /// gone.
-    private func read() async -> Recording? {
+    private func read(failingAt place: Place = .details) async -> Recording? {
         let id = recordingID
         do {
             return try await store.read { db in
                 try Recording.fetchOne(db, key: id).flatMap { $0.deletedAt == nil ? $0 : nil }
             }
         } catch {
-            fail(error)
+            fail(error, at: place)
             return nil
         }
     }
 
     /// One write of the recording, made only when `changed` holds for it as stored, then reported
-    /// with the recording as it was before.
+    /// with the recording as it was before. A failure shows at `place`.
     private func write(
+        at place: Place = .details,
         when changed: (Recording) -> Bool,
         _ apply: @escaping @Sendable (StoreWriter, String, Timestamp) throws -> Void,
         reported: ((AnalyticsClient, Recording) -> Void)? = nil
     ) async {
-        failure = nil
-        guard let before = await read(), changed(before) else { return }
+        setFailure(nil, at: place)
+        guard let before = await read(failingAt: place), changed(before) else { return }
         let id = recordingID
         let time = now()
         do {
             try await store.write { writer in try apply(writer, id, time) }
             reported?(analytics, before)
         } catch {
-            fail(error)
+            fail(error, at: place)
         }
     }
 
-    private func fail(_ error: any Error) {
+    private func fail(_ error: any Error, at place: Place = .details) {
         Self.logger.warning("A recording edit failed: \(error)")
-        failure = failureMessage(error)
+        setFailure(failureMessage(error), at: place)
     }
+}
+
+extension RecordingAttributeModel: NotesFieldModel {
+    var notesFailure: String? { failure(at: .notes) }
+
+    /// Saves the notes as typed. One write runs at a time, and text typed during it waits as the
+    /// one pending value, which newer typing replaces, so a burst of typing writes once or twice
+    /// and the last text typed is always the one saved. Notes of this recording only: the model
+    /// is bound to one recording, so a page that moves to another recording never writes the
+    /// old field's text there.
+    func writeNotes(_ notes: String) {
+        pendingNotes = notes
+        guard notesWrite == nil else { return }
+        notesWrite = Task { [self] in
+            while let next = pendingNotes {
+                pendingNotes = nil
+                await setNotes(next)
+            }
+            notesWrite = nil
+        }
+    }
+
+    /// A recording's notes report no edit event, so the session has nothing to open or close.
+    func noteEditing(began: Bool) {}
 }

@@ -392,60 +392,25 @@ private struct LoopMenus: View, Equatable {
     }
 }
 
-/// What sits over the waveform's bottom corners: the readout at the left, unless it sits under
-/// the waveform, and the zoom control at the right. Each blocks the waveform under it, so a
-/// press here never scrubs, taps, or grabs a handle; the gap between them stays the waveform's.
+/// The zoom control over the waveform's bottom corner. It blocks the waveform under it, so a
+/// press there never scrubs, taps, or grabs a handle.
 struct WaveformOverlay: View {
     let model: PracticeModel
-    /// Why the waveform, transport, and modes cannot be used yet, shown in place of the readout.
+    /// Why the waveform, transport, and modes cannot be used yet, which turns the zoom off.
     let disabledReason: String?
-    /// False where the readout sits under the waveform instead.
-    var showsReadout = true
-
-    @Environment(\.spacing) private var spacing
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: spacing(8)) {
-            if showsReadout {
-                PracticeReadout(model: model, disabledReason: disabledReason)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .modifier(Backing())
-            }
-            Spacer(minLength: 0)
-            ZoomControl(model)
-                .disabled(disabledReason != nil)
-        }
-        .padding(4)
+        ZoomControl(model)
+            .disabled(disabledReason != nil)
+            .padding(4)
     }
 }
 
-/// The playhead's time to the tenth of a second, or why the screen cannot be used yet.
-struct PracticeReadout: View {
-    let model: PracticeModel
-    let disabledReason: String?
-
-    var body: some View {
-        if let disabledReason {
-            Text(disabledReason)
-                .font(.platform(.subheadline).weight(.semibold))
-                .foregroundStyle(.textSecondary)
-                .lineLimit(2)
-        } else {
-            TimelineView(
-                .animation(minimumInterval: 0.1, paused: !model.isPlaying && model.momentumScroll == nil)
-            ) { _ in
-                Text(RecordingScreenText.preciseTime(milliseconds: Int64(model.shownCenterMs(at: model.clock()))))
-                    #if os(macOS)
-                        .font(MacStyle.readout)
-                        .foregroundStyle(Palette.textPrimary)
-                    #else
-                        .font(.platform(.title3).weight(.semibold))
-                        .monospacedDigit()
-                    #endif
-            }
-            .accessibilityHidden(true)
-        }
+extension View {
+    /// Sets text over the waveform on the page's background, so it reads over bars and loop
+    /// tints.
+    func waveformBacking() -> some View {
+        modifier(Backing())
     }
 }
 

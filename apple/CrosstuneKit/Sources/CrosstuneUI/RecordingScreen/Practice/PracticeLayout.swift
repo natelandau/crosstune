@@ -22,6 +22,77 @@ enum PracticeLayout {
         return min(max(floor, waveformCap), floor + max(0, spare ?? 0))
     }
 
+    /// How a player page's stage fits the window: the waveform's height, the empty room under
+    /// the stage's controls, and the height left over.
+    struct StageFit: Equatable {
+        let waveformHeight: Double
+        /// Room under a stand-in stage's controls, making up what it is shorter than the main
+        /// stage, so the transport stays put. Always 0 for the main stage.
+        let gapHeight: Double
+        /// The window's height beyond the main stage's page, negative when that page scrolls.
+        let freeHeight: Double
+    }
+
+    /// Fits a stage to a window `viewportHeight` tall, given `otherHeight`, the page's height
+    /// without the waveform and its notices. A stage that stands in for the page's main one, as
+    /// loop mode does for Listen, passes the main stage's `mainOtherHeight`: it then ends where
+    /// the main stage's page ends, so the transport and the tool row never move, unless its
+    /// waveform would have to pass its floor or cap to do so.
+    static func stageFit(
+        viewportHeight: Double, otherHeight: Double, mainOtherHeight: Double?, isCompactHeight: Bool
+    ) -> StageFit {
+        let floor = waveformFloor(isCompactHeight: isCompactHeight)
+        func waveform(room: Double, other: Double) -> Double {
+            waveformHeight(spare: room - other - floor, isCompactHeight: isCompactHeight)
+        }
+        guard let mainOtherHeight else {
+            let height = waveform(room: viewportHeight, other: otherHeight)
+            return StageFit(
+                waveformHeight: height, gapHeight: 0, freeHeight: viewportHeight - otherHeight - height)
+        }
+        let mainPage = mainOtherHeight + waveform(room: viewportHeight, other: mainOtherHeight)
+        let height = waveform(room: mainPage, other: otherHeight)
+        return StageFit(
+            waveformHeight: height, gapHeight: max(0, mainPage - otherHeight - height),
+            freeHeight: viewportHeight - mainPage)
+    }
+
+    /// The parts of a window's layout that decide the main stage's page height: its width, which
+    /// sets how the controls wrap, whether it is short, and whether the tool row sits at the
+    /// bottom of the screen rather than in the page.
+    struct PlayerWindowLayout: Equatable {
+        let width: Double
+        let isCompactHeight: Bool
+        let pinsTools: Bool
+    }
+
+    /// The main stage's page height without its waveform and notices, and the layout it was
+    /// measured in.
+    struct MainStageMeasurement: Equatable {
+        let otherHeight: Double
+        let layout: PlayerWindowLayout
+    }
+
+    /// Fits a stand-in stage, as loop mode is for Listen, to the main stage's last
+    /// `mainStage` measurement, so the transport and the tool row stay where the main stage
+    /// left them. `layout` gives the window's layout under a fit. A measurement from another
+    /// layout, as after a rotation or a resize, would misplace them, so the stage then takes
+    /// its own fit until the main stage shows again.
+    static func stageFit(
+        viewportHeight: Double, otherHeight: Double, mainStage: MainStageMeasurement?, isCompactHeight: Bool,
+        layout: (StageFit) -> PlayerWindowLayout?
+    ) -> StageFit {
+        let ownFit = stageFit(
+            viewportHeight: viewportHeight, otherHeight: otherHeight, mainOtherHeight: nil,
+            isCompactHeight: isCompactHeight)
+        guard let mainStage else { return ownFit }
+        let heldFit = stageFit(
+            viewportHeight: viewportHeight, otherHeight: otherHeight, mainOtherHeight: mainStage.otherHeight,
+            isCompactHeight: isCompactHeight)
+        // Where the tool row sits hangs on the fit, so the layout to match is the held fit's.
+        return layout(heldFit) == mainStage.layout ? heldFit : ownFit
+    }
+
     /// The least side of a control's press target: a fingertip on iOS, a pointer on the Mac.
     #if os(macOS)
         static let target: CGFloat = 28
@@ -62,14 +133,5 @@ extension View {
     /// Holds a group of controls in the centered controls column.
     func controlsColumn() -> some View {
         modifier(ControlsColumn())
-    }
-
-    /// Shows the view, or keeps its room with nothing there that can be seen, pressed, focused,
-    /// or read.
-    func reserved(shown: Bool) -> some View {
-        opacity(shown ? 1 : 0)
-            .allowsHitTesting(shown)
-            .accessibilityHidden(!shown)
-            .disabled(!shown)
     }
 }

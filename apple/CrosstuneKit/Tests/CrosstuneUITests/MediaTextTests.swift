@@ -79,6 +79,14 @@ struct RecordingTitleTests {
         #expect(RecordingText.title(year, tuneTitle: nil, locale: locale, timeZone: utc) == "Recording, 1937")
     }
 
+    @Test func aFallbackTitleIsNeverSavedAsAName() {
+        let shown = RecordingText.title(
+            recording(), tuneTitle: "Cluck Old Hen", tuneNamedAbove: true, locale: locale, timeZone: utc)
+        #expect(RenamableTitle.renamed(shown, from: shown) == nil)
+        #expect(RenamableTitle.renamed("", from: shown) == nil)
+        #expect(RenamableTitle.renamed("Jam", from: shown) == "Jam")
+    }
+
     @Test func isADateOnlyWhenItFallsThroughToOne() {
         #expect(RecordingText.titleIsDate(recording(), tuneTitle: nil))
         #expect(RecordingText.titleIsDate(recording(), tuneTitle: "Cluck Old Hen") == false)

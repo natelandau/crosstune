@@ -225,7 +225,7 @@ struct TuningRows: View {
     #endif
 }
 
-/// The day the musician learned the tune, or Not set. Setting it starts at today.
+/// The day the musician learned the tune, or Not Set.
 struct LearnedOnRow: View {
     @Binding var day: String
 
@@ -236,53 +236,69 @@ struct LearnedOnRow: View {
     }
 }
 
-/// A calendar day as a form row: a date picker with a button that clears it, or a placeholder
-/// that a press sets to today.
+/// A calendar day as a form row: the day, or a placeholder, where one tap opens the calendar in
+/// the same editor the tune page opens. A tap on a day, Today, or Clear Date sets the row and
+/// closes the calendar.
 struct DateValueRow: View {
     let label: String
-    let day: String
+    /// The stored `YYYY-MM-DD` day, empty when not set. Nil where the row stands for days that
+    /// differ, so Clear Date still empties them though the row holds no day.
+    let day: String?
     let placeholder: String
     let onSet: (String) -> Void
     let onClear: () -> Void
 
+    @Environment(\.locale) private var locale
+    @State private var isEditing = false
+
     var body: some View {
-        if let date = CalendarDay.date(day) {
-            #if os(macOS)
-                // The row names the day, so the picker draws only its value.
-                LabeledContent(label) {
-                    HStack(spacing: 4) {
-                        picker(date).labelsHidden()
-                        clear
-                    }
-                }
-            #else
-                HStack {
-                    picker(date)
-                    clear
-                }
-            #endif
-        } else {
-            LabeledContent(label) {
-                Button(placeholder) { onSet(CalendarDay.day(.now)) }
-                    .formValueButtonStyle()
-                    .accessibilityLabel("\(label), \(placeholder)")
-                    .accessibilityHint(TuneFieldLabels.setsToday)
-            }
+        let shown = shownValue
+        LabeledContent {
+            Button(shown) { isEditing = true }
+                .formValueButtonStyle()
+                .contentMask()
+                .accessibilityLabel(label)
+                .accessibilityValue(shown)
+        } label: {
+            // The button carries the name, so VoiceOver reads it once.
+            Text(label)
+                .accessibilityHidden(true)
         }
+        .attributeEditor(
+            isPresented: $isEditing, label: label, session: AttributeEditSession(stored: day),
+            layout: CalendarDayEditor.layout, onCommit: { Self.commit($0, onSet: onSet, onClear: onClear) },
+            content: { controls in
+                AttributeEditorStack { CalendarDayEditor(day: controls.draft.wrappedValue) { controls.pick($0) } }
+            })
     }
 
-    private func picker(_ date: Date) -> some View {
-        DatePicker(
-            label,
-            selection: Binding {
-                date
-            } set: {
-                onSet(CalendarDay.day($0))
-            }, displayedComponents: .date)
+    private var shownValue: String {
+        guard let day, !day.isEmpty else { return placeholder }
+        return TuneDetail.learnedOn(day, locale: locale)
     }
 
-    private var clear: some View {
-        Button(TuneFieldLabels.clearDate, systemImage: "xmark.circle.fill", action: onClear)
-            .formValueButtonStyle()
+    /// Hands a saved value to the row's owner: a day sets the row, empty text clears it.
+    nonisolated static func commit(_ value: String?, onSet: (String) -> Void, onClear: () -> Void) {
+        guard let value else { return }
+        if value.isEmpty { onClear() } else { onSet(value) }
+    }
+}
+
+/// A calendar day's editor: the calendar, where a tap on a day, Today, or Clear Date saves and
+/// closes. The tune page and the form rows both edit a day through it.
+struct CalendarDayEditor: View {
+    nonisolated static let layout = AttributeEditorLayout.calendar
+
+    /// The stored `YYYY-MM-DD` day. Empty or nil, as for a row of days that differ, opens on no
+    /// day.
+    let day: String?
+    /// Saves the picked day as stored text, or empty text for Clear Date, and closes.
+    let onClose: (String) -> Void
+
+    var body: some View {
+        DateCalendar(
+            selection: day.flatMap { CalendarDay.date($0) }, latest: DateCalendar.latest(),
+            onPick: { onClose(CalendarDay.day($0)) },
+            onClear: { onClose("") })
     }
 }

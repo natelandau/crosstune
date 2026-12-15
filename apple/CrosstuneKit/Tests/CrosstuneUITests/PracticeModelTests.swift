@@ -588,10 +588,11 @@ private final class FakeLoops {
             ])
     }
 
-    @Test func theSwitcherNamesTheSelectedLoopOrNoLoopAndIsGoneWithNoLoops() async throws {
+    /// With no loops the switcher says so; with loops and none chosen it reads No loop.
+    @Test func theSwitcherNamesTheSelectedLoopOrNoLoopOrNoLoopsYet() async throws {
         try await load()
         let model = practice()
-        #expect(model.switcherLabel == nil)
+        #expect(model.switcherLabel == PracticeText.noLoopsYet)
         store.put([loop("a", 5000, 10_000, label: "B part"), loop("b", 20_000, 25_000)])
         #expect(model.switcherLabel == PracticeText.noLoop)
         model.select("a")
@@ -600,83 +601,93 @@ private final class FakeLoops {
         #expect(model.switcherLabel == PracticeText.loopName("0:20"))
     }
 
-    @Test func theSwitchersArrowsGoOffWithNoLoopsOrNoAudio() async throws {
+    /// With no loops the arrows are left out; with loops they show, and go off with no audio.
+    @Test func theSwitchersArrowsShowOnlyWithLoopsAndGoOffWithNoAudio() async throws {
         try await load()
         let model = practice()
+        #expect(model.hasLoops == false)
         #expect(model.canStepLoops == false)
         store.put([loop("a", 5000, 10_000)])
+        #expect(model.hasLoops)
         #expect(model.canStepLoops)
         audio.hasFailed = true
+        #expect(model.hasLoops)
         #expect(model.canStepLoops == false)
     }
 
     // MARK: Loop editing
 
-    /// The main button reads Delete Loop only while the playhead is inside the selected loop.
-    @Test func theMainButtonDeletesOnlyInsideTheSelectedLoop() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("a", 5000, 10_000), loop("b", 20_000, 25_000)])
-        audio.elapsed = 7
-        #expect(model.mainButton.deletes == false)
-        model.select("a")
-        #expect(model.mainButton.deletes)
-        audio.elapsed = 15
-        #expect(model.mainButton.deletes == false)
-        audio.elapsed = 22
-        #expect(model.mainButton.deletes == false)
-    }
-
-    /// New Loop makes a loop around the playhead and selects it; inside a loop it selects that
-    /// loop; inside the selected loop, as Delete Loop, it deletes it and the recording plays on.
-    @Test func theMainButtonMakesSelectsOrDeletes() async throws {
-        try await load()
-        let model = practice()
-        store.put([loop("b", 20_000, 25_000, label: "B part")])
-        audio.elapsed = 40
-        #expect(model.pressMainButton() == false)
-        await model.settle()
-        #expect(store.calls == ["add(36000-44000)"])
-        #expect(model.selectedID == "n1")
-
-        audio.elapsed = 22
-        #expect(model.pressMainButton() == false)
-        await model.settle()
-        #expect(store.calls.count == 1)
-        #expect(model.selectedID == "b")
-        #expect(spoken.said.last == PracticeText.loopSelected("B part"))
-
-        #expect(model.pressMainButton())
-        await model.settle()
-        #expect(store.calls.last == "remove(b)")
-        #expect(model.selectedID == nil)
-        #expect(audio.isPlaying)
-    }
-
-    /// The main button is off, saying why, only where New Loop can place no loop; inside a loop
-    /// it selects or deletes even at the cap.
-    @Test func theMainButtonIsOffOnlyWhereNoLoopFits() async throws {
+    /// New Loop is off inside the selected loop and where no loop fits. Its reason is only its
+    /// VoiceOver hint and its Mac tooltip, never a line on the page, so the page keeps its
+    /// height as the playhead moves.
+    @Test func newLoopGivesItsReasonAsAHintAndATooltip() async throws {
         try await load()
         let model = practice()
         store.put([loop("a", 0, 10_000, label: "B part"), loop("b", 10_499, 20_000)])
+        model.select("a")
         audio.elapsed = 5
-        #expect(model.mainButton.canPress)
-        #expect(model.mainButton.reason == nil)
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: false, reason: PracticeText.insideLoop("B part")))
+        #expect(model.newLoopButton.tooltip == PracticeText.insideLoop("B part"))
 
         audio.elapsed = 10.2
-        #expect(model.mainButton.canPress == false)
-        #expect(model.mainButton.reason == PracticeText.noRoom)
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: false, reason: PracticeText.noRoom))
+        #expect(model.newLoopButton.tooltip == PracticeText.noRoom)
+
+        audio.elapsed = 30
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: true, reason: nil))
+        #expect(model.newLoopButton.tooltip == PracticeText.newLoop)
 
         store.put((0..<100).map { loop("l\($0)", 20_000 + Int64($0) * 300, 20_200 + Int64($0) * 300) })
-        audio.elapsed = 5
-        #expect(model.mainButton.canPress)
         audio.elapsed = 55
-        #expect(model.mainButton.canPress == false)
-        #expect(model.mainButton.reason == PracticeText.loopLimit)
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: false, reason: PracticeText.loopLimit))
 
+        // With no audio the player's own status says why.
         audio.hasFailed = true
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: false, reason: nil))
+    }
+
+    /// Inside a loop that is not selected, New Loop selects that loop and makes none. Inside
+    /// the selected loop it is then off.
+    @Test func newLoopInsideAnUnselectedLoopSelectsIt() async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 0, 10_000, label: "B part")])
         audio.elapsed = 5
-        #expect(model.mainButton.canPress == false)
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: true, reason: nil))
+        model.pressNewLoop()
+        await model.settle()
+        #expect(model.selectedID == "a")
+        #expect(store.calls.isEmpty)
+        #expect(model.newLoopButton == NewLoopButtonState(canPress: false, reason: PracticeText.insideLoop("B part")))
+    }
+
+    /// Leaving loop mode in the middle of a handle move ends it, and Loops is no longer open. A
+    /// drag's loop goes back unwritten, and a late end of the gesture writes nothing. Arrow-key
+    /// steps are written where they left the loop, as if the key were let go.
+    @Test(arguments: [false, true])
+    func leavingLoopModeDuringAHandleDragEndsTheDrag(byKeyStep: Bool) async throws {
+        try await load()
+        let model = practice()
+        store.put([loop("a", 5000, 15_000)])
+        model.toggleLoopEditing()
+        model.select("a")
+        model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 12_000), byKeyStep: byKeyStep)
+        model.leaveLoopEditing()
+        #expect(model.isEditingLoops == false)
+        #expect(model.handleDrag == nil)
+        if byKeyStep {
+            await model.settle()
+            #expect(store.calls == ["update(a, 5000-12000)"])
+            #expect(model.shownSpan("a") == LoopSpan(startMs: 5000, endMs: 12_000))
+            return
+        }
+        #expect(model.shownSpan("a") == LoopSpan(startMs: 5000, endMs: 15_000))
+        // The gesture runs on through loop mode's exit.
+        model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 11_000))
+        #expect(model.shownSpan("a") == LoopSpan(startMs: 5000, endMs: 15_000))
+        model.commitHandles(LoopSpan(startMs: 5000, endMs: 11_000))
+        await model.settle()
+        #expect(store.calls.isEmpty)
     }
 
     /// The player going unavailable closes the open panel and loop editing, back to Listen.
@@ -962,6 +973,7 @@ private final class FakeLoops {
     @Test func aLoopDeletedDuringTheMenuRenameWaitOpensNoField() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         let sleep = ManualSleep()
         model.sleep = sleep.sleep
         store.put([loop("a", 5000, 10_000)])
@@ -985,6 +997,7 @@ private final class FakeLoops {
     @Test func aHandleStopsFlushAtTheNeighbor() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 10_000), loop("b", 12_000, 15_000)])
         model.select("a")
         model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 14_000))
@@ -1007,6 +1020,7 @@ private final class FakeLoops {
     @Test func aMoveCommittedWhereItBeganWritesNothing() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 12_000))
@@ -1020,6 +1034,7 @@ private final class FakeLoops {
     @Test func aRepeatingLoopFollowsItsHandleWhileThePlayheadIsInside() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         audio.elapsed = 6
@@ -1033,6 +1048,7 @@ private final class FakeLoops {
     @Test func aPinchPutsAHandleDragBackAndWritesNothing() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 12_000))
@@ -1050,6 +1066,7 @@ private final class FakeLoops {
     @Test func aSecondDragShowsItsOwnSpanUntilItsWriteLands() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         moveHandles(model, 5000, 14_000)
@@ -1067,6 +1084,7 @@ private final class FakeLoops {
     @Test func heldKeyStepsWriteOnceWhenTheKeyIsLetGo() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         model.moveHandles(to: LoopSpan(startMs: 5100, endMs: 15_000), byKeyStep: true)
@@ -1081,6 +1099,7 @@ private final class FakeLoops {
     @Test func leavingDuringARunOfKeyStepsWritesWhereItLeftTheLoop() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 14_900), byKeyStep: true)
@@ -1095,6 +1114,7 @@ private final class FakeLoops {
     @Test func leavingDuringAHandleDragWritesNothing() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         model.moveHandles(to: LoopSpan(startMs: 5000, endMs: 12_000))
@@ -1108,6 +1128,7 @@ private final class FakeLoops {
     @Test func aSecondStepShowsItsOwnSpanUntilItsWriteLands() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         moveHandles(model, 5100, 15_000)
@@ -1157,6 +1178,7 @@ private final class FakeLoops {
     @Test func anEarlierWriteLandingNeverShowsOverALaterOneStillPending() async throws {
         try await load()
         let model = practice()
+        model.isEditingLoops = true
         store.put([loop("a", 5000, 15_000)])
         model.select("a")
         store.paused = true
@@ -1698,7 +1720,6 @@ private final class FakeLoops {
         model.setEdge(.end)
         model.step(.next)
         #expect(model.deleteSelected() == false)
-        #expect(model.pressMainButton() == false)
         model.deleteLoop("b")
         await model.settle()
         #expect(store.calls.isEmpty)

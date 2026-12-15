@@ -178,13 +178,14 @@ private struct DetailRow: View {
 }
 
 /// A dashed button's face for adding a part a page lacks, such as Add Lyrics: its words in the
-/// accent with a plus, across the column.
+/// accent with an icon, a plus unless another is given, across the column.
 struct DashedAddButtonLabel: View {
     let title: String
+    var systemImage = "plus"
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PageStyle.surfaceRadius)
-        Label(title, systemImage: "plus")
+        Label(title, systemImage: systemImage)
             .font(PageStyle.body)
             .foregroundStyle(Palette.accent)
             .padding(.horizontal, PageStyle.attributesCardInset)

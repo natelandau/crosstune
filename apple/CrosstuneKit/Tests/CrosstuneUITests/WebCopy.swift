@@ -20,6 +20,17 @@ func webTemplate(_ name: String, in path: String) throws -> String? {
     return source[start.upperBound..<end.lowerBound].firstMatch(of: /return `([^`]*)`/).map { String($0.1) }
 }
 
+/// The line of the web's tip `tip` for `input`, `touch` or `mouse`, in its tip copy file, its
+/// `${argument}` places unfilled.
+func webTipLine(_ tip: String, input: String) throws -> String? {
+    let source = try webSource("web/src/features/tips/tipCopy.ts")
+    guard let section = source.range(of: "\n  \(input): {"),
+        let entry = source.range(of: "\n    \(tip): {", range: section.upperBound..<source.endIndex),
+        let end = source.range(of: "\n    },", range: entry.upperBound..<source.endIndex)
+    else { return nil }
+    return source[entry.upperBound..<end.lowerBound].firstMatch(of: /line: `([^`]*)`/).map { String($0.1) }
+}
+
 /// The web's string constants by name, read from one of its copy files, `path` relative to the
 /// repository root. Only plain quoted strings are read; template literals and functions are not.
 func webCopy(_ path: String) throws -> [String: String] {

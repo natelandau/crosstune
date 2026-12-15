@@ -124,13 +124,12 @@ struct KeyModes: Equatable, Sendable {
 }
 
 extension AttributeID {
-    /// Whether the attribute's editor opens holding a text field, which takes focus as it opens.
-    /// Learned on holds its date field only once a day is set.
-    func editorOpensOnTextField(learnedOnIsSet: Bool) -> Bool {
+    /// How the attribute's editor sizes and scrolls, as its body needs.
+    var editorLayout: AttributeEditorLayout {
         switch self {
-        case .status, .key, .partMode, .timeSignature, .isCrooked: false
-        case .learnedOn: learnedOnIsSet
-        case .tuning, .capo, .tuneType, .partStructure, .genre, .composer, .alternateTitles, .learnedFrom: true
+        case .status, .key, .partMode, .timeSignature, .isCrooked: .choices
+        case .learnedOn: CalendarDayEditor.layout
+        case .tuning, .capo, .tuneType, .partStructure, .genre, .composer, .alternateTitles, .learnedFrom: .textField
         }
     }
 }
@@ -211,7 +210,9 @@ private struct AttributeEditing: ViewModifier {
                     controls: controls, suggestions: .catalog { TuneSuggestions.learnedFrom($0.userTunes) })
             }
         case .learnedOn:
-            editing(content, .learnedOn(detail)) { controls in LearnedOnEditor(controls: controls) }
+            editing(content, .learnedOn(detail)) { controls in
+                CalendarDayEditor(day: controls.draft.wrappedValue) { controls.pick($0) }
+            }
         }
     }
 
@@ -220,11 +221,9 @@ private struct AttributeEditing: ViewModifier {
         @ViewBuilder body: @escaping (AttributeEditorControls<Value>) -> Body
     ) -> some View {
         let write = write
-        let learnedOnIsSet = CalendarDay.date(AttributeEdit.learnedOn(detail).session.draft) != nil
         return content.attributeEditor(
             isPresented: $isPresented, anchor: anchor, label: label, session: edit.session,
-            opensOnTextField: id.editorOpensOnTextField(learnedOnIsSet: learnedOnIsSet),
-            onCommit: { write(edit.patch($0)) },
+            layout: id.editorLayout, onCommit: { write(edit.patch($0)) },
             content: { controls in AttributeEditorStack { body(controls) } })
     }
 }
@@ -448,38 +447,5 @@ private struct AlternateTitlesEditor: View {
                 .font(.platform(.footnote))
                 .foregroundStyle(.textSecondary)
         }
-    }
-}
-
-/// The learned-on day. Enter on a date that is not whole says so and stays open.
-struct LearnedOnEditor: View {
-    nonisolated static let incomplete = "Enter the year, month, and day."
-
-    let controls: AttributeEditorControls<String>
-
-    @State private var refused: String?
-
-    /// Why Enter cannot save `day`, or nil when it is a whole date or empty.
-    nonisolated static func refusal(_ day: String) -> String? {
-        day.isEmpty || CalendarDay.date(day) != nil ? nil : incomplete
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LearnedOnRow(day: controls.draft)
-                // A set day is a date field the Mac edits as text; Not set is a button.
-                .openingFocus(
-                    controls.firstField, isTextField: CalendarDay.date(controls.draft.wrappedValue) != nil)
-            if let refused {
-                Text(refused)
-                    .font(.platform(.footnote))
-                    .foregroundStyle(Palette.danger)
-            }
-        }
-        .onSubmit {
-            refused = Self.refusal(controls.draft.wrappedValue)
-            if refused == nil { controls.done() }
-        }
-        .onChange(of: controls.draft.wrappedValue) { refused = nil }
     }
 }

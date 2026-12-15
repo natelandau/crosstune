@@ -95,33 +95,43 @@ private let noLoopWrites = LoopWriter(
     @Test func compactListsListenFirst() throws {
         #expect(
             RecordingPageArrangement.layout(
-                width: 390, allowsWide: false, tab: .details, recordingPlays: true) == .details)
+                width: 390, allowsWide: false, tab: .details, recordingPlays: true, alwaysWide: false) == .details)
         #expect(RecordingPageTab.allCases == [.listen, .details])
         try expectMatchesWeb(
             "web/src/features/recording/recordingPageCopy.ts",
-            [("LISTEN", RecordingPageTab.listen.label), ("DETAILS", RecordingPageTab.details.label)])
+            [
+                ("LISTEN", RecordingPageTab.listen.label), ("DETAILS", RecordingPageTab.details.label),
+                ("LINK_TO_TUNE", RecordingPageCopy.linkToTune), ("ADD_LOCATION", RecordingPageCopy.addLocation),
+            ])
     }
 
-    @Test func regularWidthShowsTheAttributesColumnAndNoTabs() {
-        let layout = RecordingPageArrangement.layout(width: 1000, allowsWide: true, tab: .details, recordingPlays: true)
-        #expect(layout == .wide)
-        #expect(RecordingPageArrangement.showsTabs(layout) == false)
-        // A width that would fit the column never shows it where the page is pushed full screen.
-        #expect(
-            RecordingPageArrangement.layout(width: 1000, allowsWide: false, tab: .details, recordingPlays: true)
-                == .details)
+    /// The Mac has no compact width, so its page never shows the tabs.
+    @Test(arguments: [CGFloat(0), 390, RecordingScreen.minimumWidth, 1400])
+    func macIsAlwaysWide(width: CGFloat) {
+        #if os(macOS)
+            #expect(
+                RecordingPageArrangement.layout(width: width, allowsWide: true, tab: .details, recordingPlays: false)
+                    == .wide)
+        #endif
     }
 
-    @Test func foldsToTabsBelowTheColumnWidth() {
-        let fold = PageStyle.attributesColumnWidth + PageStyle.attributesColumnGap + RecordingScreen.minimumWidth
-        #expect(RecordingPageArrangement.foldWidth == fold)
+    /// An iPad page is wide from the practice view's narrowest width, and folds to the tabs below
+    /// it or where it is pushed over a compact window.
+    @Test func iPadFoldsBelowThePracticeWidth() {
+        let fold = RecordingScreen.minimumWidth
         #expect(
-            RecordingPageArrangement.layout(width: fold, allowsWide: true, tab: .listen, recordingPlays: true)
-                == .wide)
+            RecordingPageArrangement.layout(
+                width: fold, allowsWide: true, tab: .listen, recordingPlays: true, alwaysWide: false) == .wide)
         let folded = RecordingPageArrangement.layout(
-            width: fold - 1, allowsWide: true, tab: .listen, recordingPlays: true)
+            width: fold - 1, allowsWide: true, tab: .listen, recordingPlays: true, alwaysWide: false)
         #expect(folded == .listen)
         #expect(RecordingPageArrangement.showsTabs(folded))
+        #expect(
+            RecordingPageArrangement.layout(
+                width: fold - 1, allowsWide: true, tab: .details, recordingPlays: true, alwaysWide: false) == .details)
+        #expect(
+            RecordingPageArrangement.layout(
+                width: 1000, allowsWide: false, tab: .listen, recordingPlays: true, alwaysWide: false) == .listen)
     }
 
     /// The practice layout follows where practice sits, never the appearance, so a switch of
@@ -334,11 +344,16 @@ private let noLoopWrites = LoopWriter(
         #expect(context.action == .exportRecording(id: "r1"))
     }
 
-    @Test func aLapsedAccountsPageDisablesPlayAndListen() {
-        // Listen opens on Details while it cannot be used.
+    /// A narrow page the plan holds back opens on Details, since Listen cannot be used. A wide
+    /// one stays wide, with the plan's overlay over practice.
+    @Test func heldBackOpensOnDetails() {
         #expect(
-            RecordingPageArrangement.layout(width: 390, allowsWide: false, tab: .listen, recordingPlays: false)
-                == .details)
+            RecordingPageArrangement.layout(
+                width: 390, allowsWide: false, tab: .listen, recordingPlays: false, alwaysWide: false) == .details)
+        #expect(
+            RecordingPageArrangement.layout(
+                width: RecordingScreen.minimumWidth, allowsWide: true, tab: .listen, recordingPlays: false,
+                alwaysWide: false) == .wide)
     }
 
     @Test func expandWhileALinkPlaysOpensItsTune() throws {

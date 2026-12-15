@@ -75,13 +75,12 @@ extension View {
             .onAppear { field.wrappedValue = true }
     }
 
-    /// Binds a control to its view's opening focus. iPhone and iPad give any control focus as the
-    /// view opens. On the Mac only a text field opens focused, so another control waits for Tab
-    /// and opens with no ring. `isTextField` marks a control the Mac edits as a field, such as a
-    /// date picker.
-    @ViewBuilder package func openingFocus(_ field: FocusState<Bool>.Binding, isTextField: Bool = false) -> some View {
+    /// Binds a control that is not a text field to its view's opening focus. iPhone and iPad give
+    /// it focus as the view opens. On the Mac only a text field opens focused, so the control waits
+    /// for Tab and opens with no ring.
+    @ViewBuilder package func openingFocus(_ field: FocusState<Bool>.Binding) -> some View {
         #if os(macOS)
-            if isTextField { focused(field) } else { self }
+            self
         #else
             focused(field)
         #endif

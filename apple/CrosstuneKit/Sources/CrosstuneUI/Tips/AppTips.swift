@@ -131,12 +131,22 @@ struct ListOrderTip: AppTip {
     var rules: [Rule] { [AppTips.unlocked(by: Self.unlocked), AppTips.aloneOnScreen(Self.name)] }
 }
 
-/// A recording first plays in loop editing: New Loop makes a loop.
+/// How New Loop makes a loop. Loop mode's empty waveform shows its line while the recording has
+/// no loops; the tip itself shows over loop mode's stage once a loop exists.
 struct LoopsTip: AppTip {
     static let name = AppTipName.loops
     static let title = "Make a loop"
-    static let message: String? = "Scroll the waveform to where the loop starts, then tap \(PracticeText.newLoop)."
+    static let touchLine = "Scroll the waveform to where the loop starts, then tap \(PracticeText.newLoop)."
+    static let pointerLine = "Scroll the waveform to where the loop starts, then click \(PracticeText.newLoop)."
+    #if os(macOS)
+        static let line = pointerLine
+    #else
+        static let line = touchLine
+    #endif
+    static let message: String? = line
     static let systemImage = "repeat"
+    /// How many times New Loop pulses as the tip shows, as on the web.
+    static let pulseRepeats = 2
 
     var rules: [Rule] { [AppTips.aloneOnScreen(Self.name)] }
 }
