@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { pwaOptions } from './pwa.config.ts'
+import { pwaOptions, PURCHASES_CHUNK, requirePurchasesChunk } from './pwa.config.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string
@@ -75,11 +75,24 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA(pwaOptions),
+      requirePurchasesChunk(),
       // Last, as Sentry requires, so it sees the final bundle.
       ...sentrySourceMaps(env),
     ],
-    // Hidden: the bundle names no map, so a browser never asks for one.
-    build: { sourcemap: uploadsSourceMaps(env) ? 'hidden' : false },
+    build: {
+      // Hidden: the bundle names no map, so a browser never asks for one.
+      sourcemap: uploadsSourceMaps(env) ? 'hidden' : false,
+      // A fixed name, so the precache can leave the purchase library out. Only the name: a
+      // codeSplitting group would also change how every other chunk splits.
+      rolldownOptions: {
+        output: {
+          chunkFileNames: ({ facadeModuleId }) =>
+            facadeModuleId && /node_modules[\\/]@revenuecat[\\/]/.test(facadeModuleId)
+              ? `assets/${PURCHASES_CHUNK}-[hash].js`
+              : 'assets/[name]-[hash].js',
+        },
+      },
+    },
     define: { __APP_VERSION__: JSON.stringify(pkg.version) },
     // A dev server that drifted off 5173 would lose the Clerk origin and the Apple app's
     // storage origin, so a taken port is an error instead.
