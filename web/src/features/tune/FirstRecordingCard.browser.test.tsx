@@ -2,15 +2,17 @@ import { page } from 'vitest/browser'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { renderWithProviders } from '../../test/render'
 import { FirstRecordingCard } from './FirstRecordingCard'
+import { LINK_RECORDING_ITEM } from './linkRecordingCopy'
 import { FIRST_RECORDING_HINT, SEARCH_ONLINE, PASTE_LINK, RECORD } from './tuneMediaCopy'
 
 function mount(recordAvailable: boolean) {
-  const handlers = { onRecord: vi.fn(), onPaste: vi.fn(), find: vi.fn() }
+  const handlers = { onRecord: vi.fn(), onLinkRecording: vi.fn(), onPaste: vi.fn(), find: vi.fn() }
   renderWithProviders(
     <FirstRecordingCard
       recordAvailable={recordAvailable}
       find={{ label: SEARCH_ONLINE, onPress: handlers.find }}
       onRecord={handlers.onRecord}
+      onLinkRecording={handlers.onLinkRecording}
       onPaste={handlers.onPaste}
     />,
   )
@@ -19,12 +21,14 @@ function mount(recordAvailable: boolean) {
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 
-it('offers Record, Paste Link, and Search Online where recording is available', async () => {
+it('offers Record, Link Recording…, Paste Link, and Search Online where recording is available', async () => {
   const handlers = mount(true)
   await button(RECORD).click()
+  await button(LINK_RECORDING_ITEM).click()
   await button(PASTE_LINK).click()
   await button(SEARCH_ONLINE).click()
   await expect.poll(() => handlers.onRecord).toHaveBeenCalledOnce()
+  await expect.poll(() => handlers.onLinkRecording).toHaveBeenCalledOnce()
   await expect.poll(() => handlers.onPaste).toHaveBeenCalledOnce()
   await expect.poll(() => handlers.find).toHaveBeenCalledOnce()
 })
@@ -43,6 +47,7 @@ it('shows the refusal only after a tap, and not again on a later offline spell',
       recordAvailable
       find={{ label: SEARCH_ONLINE, onPress: vi.fn(), refused }}
       onRecord={vi.fn()}
+      onLinkRecording={vi.fn()}
       onPaste={vi.fn()}
     />
   )
@@ -72,6 +77,9 @@ it.each([
   ['two columns at a phone width', 380, '100%', true, 2, 'pointer'],
   ['two columns on touch at a phone width', 380, '100%', true, 2, 'touch'],
   ['one column once the text is larger', 380, '125%', true, 1, 'pointer'],
+  // A phone's card at the default and the largest text size setting.
+  ['two columns on a phone at the default text size', 354, '100%', true, 2, 'touch'],
+  ['one column on a phone at the largest text size', 357, '106.25%', true, 1, 'touch'],
   ['one column in a narrow window', 260, '100%', true, 1, 'pointer'],
   ['one column with no gap where Record would be', 260, '100%', false, 1, 'pointer'],
 ] as const)(
@@ -86,12 +94,15 @@ it.each([
           recordAvailable={record}
           find={{ label: SEARCH_ONLINE, onPress: vi.fn() }}
           onRecord={vi.fn()}
+          onLinkRecording={vi.fn()}
           onPaste={vi.fn()}
         />
       </div>,
       { density },
     )
-    const names = record ? [RECORD, PASTE_LINK, SEARCH_ONLINE] : [PASTE_LINK, SEARCH_ONLINE]
+    const names = record
+      ? [RECORD, LINK_RECORDING_ITEM, PASTE_LINK, SEARCH_ONLINE]
+      : [LINK_RECORDING_ITEM, PASTE_LINK, SEARCH_ONLINE]
     await expect.element(button(SEARCH_ONLINE)).toBeVisible()
     const boxes = names.map((name) => button(name).element() as HTMLElement)
     names.forEach((name, at) => expect(labelLines(boxes[at]!, name)).toBe(1))

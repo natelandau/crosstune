@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { useLocation } from 'react-router'
 import { useDb } from '../../db/DbProvider'
+import type { StorageUsage } from '../../db/meta'
 import { useStorage } from '../../db/useStorage'
 import type { LocalRecordingLink } from '../../db/types'
 import { lyricOpening } from '../lyrics/lyricLines'
@@ -59,10 +60,12 @@ import { useTuneFormLauncher } from './formLauncher'
 import { LinkRow, MediaList, RecordingRow } from './MediaRow'
 import { TuneNotesField } from './TuneNotesField'
 import { FirstRecordingCard } from './FirstRecordingCard'
+import { LinkRecordingSheet } from './LinkRecordingSheet'
 import { PageSection } from '../../ui/PageSection'
 import { GrowingList } from '../../ui/GrowingList'
 import { ZoomOrigin } from '../../ui/ZoomOrigin'
 import { PressableRow } from '../../ui/PressableRow'
+import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
 import { useFocusWhenReplaced } from '../../ui/useFocusWhenReplaced'
 import { TuneHeader } from './TuneHeader'
 import { TuneDetails } from './TuneDetails'
@@ -207,6 +210,9 @@ function TuneDocument({
     startRecording: record.start,
   })
   const scans = useTuneScans(tuneId)
+  // Read once for the Recordings section and the Link Recording sheet, rather than by each row.
+  const storage = useStorage() ?? null
+  const localOnlyRows = useLocalOnlyRows()
   const { ready, missing, attributes, deletingName } = screen
   useUndoWithdrawn(
     tuneId,
@@ -259,6 +265,8 @@ function TuneDocument({
       screen={screen}
       media={media}
       scans={scans}
+      storage={storage}
+      localOnlyRows={localOnlyRows}
       recordAvailable={record.available}
       onRecord={() => record.start({ tuneId, source: 'tune' })}
       onAddLyrics={() => form.open({ tuneId, focus: 'lyrics' })}
@@ -318,6 +326,13 @@ function TuneDocument({
         tuneId={tuneId}
         isOpen={media.pasting && current}
         onOpenChange={media.setPasting}
+      />
+      <LinkRecordingSheet
+        tune={{ id: tuneId, title: title ?? '' }}
+        isOpen={media.linking && current && !deletingName}
+        onClose={() => media.setLinking(false)}
+        storage={storage}
+        localOnlyRows={localOnlyRows}
       />
       <FindRecordingsSheet
         tuneId={tuneId}
@@ -408,6 +423,8 @@ function TuneSections({
   screen,
   media,
   scans,
+  storage,
+  localOnlyRows,
   recordAvailable,
   onRecord,
   onAddLyrics,
@@ -426,6 +443,10 @@ function TuneSections({
   screen: TuneScreenData
   media: ReturnType<typeof useTuneMedia>
   scans: TuneScansParts
+  /** The server's storage report, read once by the page rather than by each row. */
+  storage: StorageUsage | null
+  /** `useLocalOnlyRows`, read once by the page. */
+  localOnlyRows: ReadonlySet<string> | undefined
   recordAvailable: boolean
   /** Opens the recorder, filing the recording under this tune. */
   onRecord: () => void
@@ -452,8 +473,6 @@ function TuneSections({
   // A row's play starts this tune's queue at the row's item.
   const startTuneQueue = useStartTune(tuneId)
   const recordingRows = folded && !unfolded ? [] : media.recordingRows
-  const storage = useStorage() ?? null
-  const localOnlyRows = useLocalOnlyRows()
   const sections = tunePageSections({
     view,
     hasMedia: !media.empty,
@@ -473,15 +492,28 @@ function TuneSections({
   const mediaError = <ErrorLine error={media.error} place="inline" />
   // The start card stands alone, with no heading, as the one way to add while there is nothing.
   const startCard = sections.includes('startCard')
+  // Closing Link Recording may leave the control that opened it gone, so focus goes to the start
+  // card's Link Recording… while the card shows, a new element when an undo draws it again, and
+  // otherwise to this section's add button.
+  const addButton = useRef<HTMLButtonElement>(null)
+  const linkRecordingButton = useRef<HTMLButtonElement>(null)
+  useFocusAfterOverlay(
+    () => (startCard ? linkRecordingButton : addButton).current,
+    media.focusAfterLinking,
+    media.focusedAfterLinking,
+    startCard,
+  )
   const recordingsSection = startCard ? (
     <div>
       <FirstRecordingCard
         recordAvailable={recordAvailable}
         find={media.find}
         onRecord={onRecord}
+        onLinkRecording={() => media.setLinking(true)}
         onPaste={() => media.setPasting(true)}
         takesFocus={media.startCardTakesFocus}
         onFocused={media.startCardFocused}
+        linkRecordingRef={linkRecordingButton}
       />
       {mediaError}
     </div>
@@ -491,7 +523,7 @@ function TuneSections({
       add={
         <Menu
           label={ADD_RECORDING}
-          trigger={<IconButton icon={Plus} label={ADD_RECORDING} />}
+          trigger={<IconButton ref={addButton} icon={Plus} label={ADD_RECORDING} />}
           items={menuEntries(addItems)}
         />
       }

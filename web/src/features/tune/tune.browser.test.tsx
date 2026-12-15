@@ -71,6 +71,7 @@ import {
   RECORD,
   REMOVE,
 } from './tuneMediaCopy'
+import { LINK_RECORDING_ITEM, LINK_RECORDING_TITLE, linkRecordingName } from './linkRecordingCopy'
 import { SEARCH_NEEDS_CONNECTION } from '../links/findRecordingsCopy'
 import { destination } from '../../layout/destinations'
 import { renderApp } from '../../test/renderApp'
@@ -174,7 +175,7 @@ it('a new tune shows the start card, no action button row, and no empty-state bl
   await renderApp({ path: '/catalog/t1', db, frame: PHONE })
   await expect.element(tunePage().getByText(FIRST_RECORDING_TITLE, { exact: true })).toBeVisible()
   // The card is the way on; with nothing to play there is no action button row at all.
-  for (const name of [RECORD, PASTE_LINK, SEARCH_ONLINE]) {
+  for (const name of [RECORD, LINK_RECORDING_ITEM, PASTE_LINK, SEARCH_ONLINE]) {
     await expect.element(tunePage().getByRole('button', { name, exact: true })).toBeVisible()
   }
   for (const name of [TRANSPORT_PLAY, PRACTICE]) {
@@ -206,6 +207,59 @@ it('the start card gives way to the Recordings section and its add control with 
   await expect.element(card).not.toBeInTheDocument()
   const recordings = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
   await expect.element(recordings.getByRole('button', { name: ADD_RECORDING })).toBeVisible()
+})
+
+it('links a recording from the start card', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  await db.recordings.put(recordingRow('loose', { label: 'Porch jam' }))
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  await tunePage().getByRole('button', { name: LINK_RECORDING_ITEM, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: LINK_RECORDING_TITLE })
+  await dialog
+    .getByRole('row', { name: new RegExp(`^${linkRecordingName('Porch jam')}(,|$)`) })
+    .getByText('Porch jam', { exact: true })
+    .click()
+  await expect.poll(async () => (await db.recordings.get('loose'))?.tune_id).toBe('t1')
+  await dialog.getByRole('button', { name: DONE, exact: true }).click()
+  const recordings = tunePage().getByRole('region', { name: RECORDINGS_SECTION })
+  await expect.element(recordings.getByText('Porch jam')).toBeVisible()
+  // The start card is gone, so focus lands on the Recordings add control.
+  await expect.element(recordings.getByRole('button', { name: ADD_RECORDING })).toHaveFocus()
+})
+
+it.each([
+  { visit: 'nothing was linked', linkThenUndo: false },
+  { visit: 'a link was undone', linkThenUndo: true },
+])('returns focus to Link Recording… when $visit', async ({ linkThenUndo }) => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  await db.recordings.put(recordingRow('loose', { label: 'Porch jam' }))
+  await renderApp({ path: '/catalog/t1', db, frame: PHONE })
+  const opener = tunePage().getByRole('button', { name: LINK_RECORDING_ITEM, exact: true })
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: LINK_RECORDING_TITLE })
+  if (linkThenUndo) {
+    const porchJam = () => dialog.getByRole('row', { name: /Porch jam/ }).getByText('Porch jam')
+    await porchJam().click()
+    await expect.poll(async () => (await db.recordings.get('loose'))?.tune_id).toBe('t1')
+    await expect.element(opener).not.toBeInTheDocument()
+    await porchJam().click()
+    await expect.poll(async () => (await db.recordings.get('loose'))?.tune_id).toBeNull()
+    await expect.element(opener).toBeInTheDocument()
+  }
+  await dialog.getByRole('button', { name: DONE, exact: true }).click()
+  await expect.element(opener).toHaveFocus()
+})
+
+it('the add menu opens Link Recording…', async () => {
+  const db = openTestDb()
+  await seedTune(db, 't1', 'Cluck Old Hen')
+  await db.recording_links.put(linkRow('l1', 't1', { title: 'Henry Reed' }))
+  await renderApp({ path: '/catalog/t1', db, frame: WIDE })
+  await tunePage().getByRole('button', { name: ADD_RECORDING }).click()
+  await page.getByRole('menuitem', { name: LINK_RECORDING_ITEM }).click()
+  await expect.element(page.getByRole('dialog', { name: LINK_RECORDING_TITLE })).toBeVisible()
 })
 
 it('Search Online refuses on tap while offline and clears once back online', async () => {

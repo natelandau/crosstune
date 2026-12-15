@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState, type Ref } from 'react'
+import { mergeRefs } from 'react-aria'
 import { Button } from '../../ui/Button'
 import { ErrorLine } from '../../ui/ErrorLine'
 import type { MenuItem } from '../../ui/menuTypes'
@@ -11,35 +12,52 @@ import {
   RECORD,
   SEARCH_ONLINE,
 } from './tuneMediaCopy'
+import { LINK_RECORDING_ITEM } from './linkRecordingCopy'
 
-// An empty cell holds its place in two columns and leaves no blank row in one.
-const EMPTY_CELL = 'hidden @min-[18rem]:block'
+// Two columns only while the longest label fits its half on one line; larger text stacks them.
+// The container takes the labels' font size, so the query's em part follows the label at either
+// density and its rem part the fixed padding and gap, with no measuring. An empty cell holds
+// Record's place in two columns and leaves no blank row in one, so it shares the query.
+const GRID = {
+  container: '@container t-body',
+  columns: 'grid grid-cols-1 gap-2 @min-[calc(11.2em_+_8.2rem)]:grid-cols-2',
+  emptyCell: 'hidden @min-[calc(11.2em_+_8.2rem)]:block',
+}
 
 /**
  * An empty Recordings section's start card, the one way to add while there is nothing in it:
- * record, paste a link, or search online. The grid keeps a place for Link Recording…, left empty
- * until that choice ships. Search goes where the add menu's Search goes, and refuses on tap
- * while it needs a connection.
+ * record, link a recording, paste a link, or search online. Search goes where the add menu's
+ * Search goes, and refuses on tap while it needs a connection.
  */
 export function FirstRecordingCard({
   recordAvailable,
   find,
   onRecord,
+  onLinkRecording,
   onPaste,
   takesFocus = false,
   onFocused,
+  linkRecordingRef,
 }: {
   recordAvailable: boolean
   find: MenuItem
   onRecord: () => void
+  onLinkRecording: () => void
   onPaste: () => void
   /** Moves focus to the first button, then calls `onFocused`. */
   takesFocus?: boolean
   onFocused?: () => void
+  /** The Link Recording… button, which takes focus back as the Link Recording sheet closes. */
+  linkRecordingRef?: Ref<HTMLButtonElement>
 }) {
-  const firstButton = useRef<HTMLButtonElement>(null)
+  const recordButton = useRef<HTMLButtonElement>(null)
+  const linkRecordingButton = useRef<HTMLButtonElement>(null)
+  const setLinkRecordingButton = useMemo(
+    () => mergeRefs<HTMLButtonElement>(linkRecordingButton, linkRecordingRef),
+    [linkRecordingRef],
+  )
   useFocusAfterOverlay(
-    () => firstButton.current,
+    () => (recordAvailable ? recordButton : linkRecordingButton).current,
     takesFocus,
     () => onFocused?.(),
   )
@@ -50,13 +68,11 @@ export function FirstRecordingCard({
     <div className="border-strong flex flex-col gap-3 rounded-(--radius) border-[1.5px] border-dashed p-5">
       <h3 className="t-heading">{FIRST_RECORDING_TITLE}</h3>
       <p className="t-secondary text-secondary">{FIRST_RECORDING_HINT}</p>
-      {/* Two columns only while the longest label fits its half on one line; larger text
-          stacks them. A query on the width in rem tracks the text size with no measuring. */}
-      <div className="@container">
-        <div className="grid grid-cols-1 gap-2 @min-[18rem]:grid-cols-2">
+      <div className={GRID.container}>
+        <div className={GRID.columns}>
           {recordAvailable ? (
             <Button
-              ref={firstButton}
+              ref={recordButton}
               variant="secondary"
               fullWidth
               glyph={<span aria-hidden className="bg-record size-3 shrink-0 rounded-full" />}
@@ -64,18 +80,16 @@ export function FirstRecordingCard({
               onPress={onRecord}
             />
           ) : (
-            <div className={EMPTY_CELL} />
+            <div className={GRID.emptyCell} />
           )}
-          {/* Holds the place of Link Recording…, a button not built yet, so the grid keeps its
-              shape when it ships. */}
-          <div className={EMPTY_CELL} />
           <Button
-            ref={recordAvailable ? undefined : firstButton}
+            ref={setLinkRecordingButton}
             variant="secondary"
             fullWidth
-            label={PASTE_LINK}
-            onPress={onPaste}
+            label={LINK_RECORDING_ITEM}
+            onPress={onLinkRecording}
           />
+          <Button variant="secondary" fullWidth label={PASTE_LINK} onPress={onPaste} />
           <Button
             variant="secondary"
             fullWidth
