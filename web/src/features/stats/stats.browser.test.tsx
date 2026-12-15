@@ -12,13 +12,26 @@ import {
   ACTIVITY_HEADER,
   activityDayDetail,
   catalogCountsLine,
+  countKeys,
+  countTimes,
   countRecordings,
   formatTimePlaying,
   HIGHLIGHT_LABELS,
+  HOW_YOU_PLAY_HEADER,
   keysHeadline,
+  loopName,
+  mostLoopedDetail,
+  PLAY_TILE_LABELS,
+  playsInARow,
+  speedChange,
+  speedRange,
   KEYS_HEADER,
   MOST_PLAYED_HEADER,
   MOST_PLAYED_LINE,
+  MOST_PLAYED_PLAYS,
+  MOST_PLAYED_PLAYS_LINE,
+  MOST_PLAYED_TIME,
+  countPlays,
   PLACES_HEADER,
   placesHeadline,
   PLAYED_WITH_HEADER,
@@ -64,7 +77,15 @@ import {
 import { shownMeasures } from './measures'
 import type { ActivityDay } from './types'
 import { openTestDb } from '../../test/db'
-import { playEventRow, scanRow, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
+import {
+  loopRow,
+  playEventRow,
+  practiceSessionRow,
+  scanRow,
+  recordingRow,
+  tuneRow,
+  userTuneRow,
+} from '../../test/rows'
 import { destination } from '../../layout/destinations'
 import { SIDEBAR } from '../../app/Sidebar'
 import { TUNE } from '../tune/tunePageCopy'
@@ -284,12 +305,94 @@ it('opens a most played tune from its row', async () => {
       }),
     )
   })
-  const mostPlayed = page.getByRole('region', { name: MOST_PLAYED_HEADER })
-  await expect.element(mostPlayed.getByText(MOST_PLAYED_LINE, { exact: true })).toBeVisible()
-  await mostPlayed
-    .getByRole('link', { name: rankedRowLabel('Sally Ann', formatTimePlaying(12 * 60_000)) })
+  await mostPlayed()
+    .getByRole('link', { name: rankedRowLabel('Sally Ann', countPlays(1)) })
     .click()
   await expect.poll(at(router)).toBe(statsTunePath('t1'))
+})
+
+const mostPlayed = () => page.getByRole('region', { name: MOST_PLAYED_HEADER })
+const mostPlayedRanking = (name: string) => mostPlayed().getByRole('radio', { name, exact: true })
+const mostPlayedRows = () =>
+  mostPlayed()
+    .getByRole('link')
+    .elements()
+    .map((row) => row.getAttribute('aria-label'))
+
+it('ranks Most played by plays, switches to Time, and opens a new period on Plays', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann')
+    await addTune(db, 't2', 'Cluck Old Hen')
+    const play = (id: string, tune_id: string, started_at: string, minutes: number) =>
+      db.play_events.put(playEventRow(id, { tune_id, started_at, listened_ms: minutes * 60_000 }))
+    await play('p1', 't1', '2026-03-14T12:00:00.000Z', 2)
+    await play('p2', 't1', '2026-03-15T12:00:00.000Z', 2)
+    await play('p3', 't1', '2026-03-16T12:00:00.000Z', 2)
+    await play('p4', 't2', '2026-03-17T12:00:00.000Z', 20)
+    await play('p5', 't1', '2025-03-14T12:00:00.000Z', 2)
+  })
+  await expect.element(mostPlayedRanking(MOST_PLAYED_PLAYS)).toBeChecked()
+  await expect
+    .element(mostPlayed().getByText(MOST_PLAYED_PLAYS_LINE, { exact: true }))
+    .toBeVisible()
+  await expect
+    .poll(mostPlayedRows)
+    .toEqual([
+      rankedRowLabel('Sally Ann', countPlays(3)),
+      rankedRowLabel('Cluck Old Hen', countPlays(1)),
+    ])
+
+  // The switch is one tab stop, reached with Tab, whose choice follows the arrow keys.
+  const plays = mostPlayedRanking(MOST_PLAYED_PLAYS).element() as HTMLElement
+  const tabStops = [
+    ...document.querySelectorAll<HTMLElement>('a[href], button, [tabindex]'),
+  ].filter((element) => element.tabIndex >= 0 && element.checkVisibility())
+  tabStops[tabStops.indexOf(plays) - 1]?.focus()
+  await userEvent.keyboard('{Tab}')
+  await expect.element(mostPlayedRanking(MOST_PLAYED_PLAYS)).toHaveFocus()
+  await userEvent.keyboard('{ArrowRight}')
+  await expect.element(mostPlayedRanking(MOST_PLAYED_TIME)).toBeChecked()
+  await expect.element(mostPlayed().getByText(MOST_PLAYED_LINE, { exact: true })).toBeVisible()
+  await expect
+    .poll(mostPlayedRows)
+    .toEqual([
+      rankedRowLabel('Cluck Old Hen', formatTimePlaying(20 * 60_000)),
+      rankedRowLabel('Sally Ann', formatTimePlaying(6 * 60_000)),
+    ])
+
+  await page.getByRole('button', { name: PREVIOUS_YEAR }).click()
+  await expect.element(mostPlayedRanking(MOST_PLAYED_PLAYS)).toBeChecked()
+  await expect.poll(mostPlayedRows).toEqual([rankedRowLabel('Sally Ann', countPlays(1))])
+})
+
+it.each([
+  {
+    only: 'Time, when every play was skipped',
+    play: { recording_id: 'rec-1', skipped: true },
+    line: MOST_PLAYED_LINE,
+    value: formatTimePlaying(4 * 60_000),
+  },
+  {
+    only: 'Plays, when every play was of a link',
+    play: { recording_id: null, link_id: 'l1', timed: false, service: 'youtube' as const },
+    line: MOST_PLAYED_PLAYS_LINE,
+    value: countPlays(1),
+  },
+])('shows Most played by $only alone, with no switch', async ({ play, line, value }) => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann')
+    await db.play_events.put(
+      playEventRow('p1', {
+        tune_id: 't1',
+        started_at: '2026-03-14T12:00:00.000Z',
+        listened_ms: 4 * 60_000,
+        ...play,
+      }),
+    )
+  })
+  await expect.element(mostPlayed().getByText(line, { exact: true })).toBeVisible()
+  await expect.poll(mostPlayedRows).toEqual([rankedRowLabel('Sally Ann', value)])
+  await expect.element(mostPlayed().getByRole('radiogroup')).not.toBeInTheDocument()
 })
 
 /** Recordings added in the current year, two at a named place and one known only by its spot. */
@@ -802,8 +905,176 @@ it('leaves out every optional card on an empty account, and shows no NaN', async
     MOST_PLAYED_HEADER,
     PLAYED_WITH_HEADER,
     PLACES_HEADER,
+    HOW_YOU_PLAY_HEADER,
   ]) {
     await expect.element(page.getByRole('region', { name: header })).not.toBeInTheDocument()
   }
   await expect.element(page.getByText('NaN')).not.toBeInTheDocument()
+})
+
+/**
+ * A year of play in March: a run of three plays of Sally Ann, Cluck Old Hen raised from 60% to
+ * full speed, and twelve minutes on Sally Ann's loop B part.
+ */
+async function seedPlaying(db: CrosstuneDb) {
+  await addTune(db, 't1', 'Sally Ann', { key: 'D' })
+  await addTune(db, 't2', 'Cluck Old Hen', { key: 'G' })
+  await db.recordings.put(recordingRow('rec-1', { tune_id: 't1' }))
+  await db.recordings.put(recordingRow('rec-2', { tune_id: 't2' }))
+  await db.recording_loops.put(loopRow({ id: 'loop-1', recording_id: 'rec-1', label: 'B part' }))
+  for (const [i, repeated] of [false, true, true].entries()) {
+    await db.play_events.put(
+      playEventRow(`run${i}`, {
+        tune_id: 't1',
+        recording_id: 'rec-1',
+        started_at: `2026-03-14T12:0${i}:00.000Z`,
+        repeated,
+      }),
+    )
+  }
+  await db.practice_sessions.put(
+    practiceSessionRow('slow', {
+      tune_id: 't2',
+      recording_id: 'rec-2',
+      started_at: '2026-03-15T12:00:00.000Z',
+      speed_percent: 60,
+    }),
+  )
+  await db.play_events.put(
+    playEventRow('full', {
+      tune_id: 't2',
+      recording_id: 'rec-2',
+      started_at: '2026-03-16T12:00:00.000Z',
+    }),
+  )
+  await db.practice_sessions.put(
+    practiceSessionRow('looped', {
+      tune_id: 't1',
+      recording_id: 'rec-1',
+      started_at: '2026-03-17T12:00:00.000Z',
+      duration_ms: 12 * MINUTE,
+      loop_ids: ['loop-1'],
+    }),
+  )
+}
+
+const howYouPlay = () => page.getByRole('region', { name: HOW_YOU_PLAY_HEADER })
+const playTile = (label: string) =>
+  howYouPlay().getByRole('button', { name: new RegExp(`^${label} `) })
+
+it('shows On repeat, Biggest speed gain, and Most looped, and opens each one’s tune', async () => {
+  const { router } = await mount(SETTINGS_STATS_PATH, PHONE, seedPlaying)
+  const cards = [
+    [HIGHLIGHT_LABELS.on_repeat, 'Sally Ann', playsInARow(3), 't1'],
+    [HIGHLIGHT_LABELS.speed_gain, 'Cluck Old Hen', speedChange(60, 100), 't2'],
+    [HIGHLIGHT_LABELS.most_looped, 'B part', mostLoopedDetail('Sally Ann', 12 * MINUTE), 't1'],
+  ] as const
+  for (const [label, value, detail, tuneId] of cards) {
+    await highlights()
+      .getByRole('link', { name: [label, value, detail].join(' '), exact: true })
+      .click()
+    await expect.poll(at(router)).toBe(statsTunePath(tuneId))
+    await router.navigate(SETTINGS_STATS_PATH)
+    await expect.element(highlights()).toBeVisible()
+  }
+})
+
+it('shows a Most looped loop whose recording has no tune, and opens nothing from it', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await db.recordings.put(recordingRow('rec-1'))
+    await db.recording_loops.put(loopRow({ id: 'loop-1', start_ms: 32_000, end_ms: 48_000 }))
+    await db.practice_sessions.put(
+      practiceSessionRow('looped', {
+        started_at: '2026-03-17T12:00:00.000Z',
+        duration_ms: 11 * MINUTE,
+        loop_ids: ['loop-1'],
+      }),
+    )
+  })
+  await expect
+    .element(highlights().getByText(loopName(null, 32_000, 48_000), { exact: true }))
+    .toBeVisible()
+  await expect
+    .element(
+      highlights().getByRole('link', { name: new RegExp(`^${HIGHLIGHT_LABELS.most_looped} `) }),
+    )
+    .not.toBeInTheDocument()
+  await expect
+    .element(
+      highlights().getByRole('button', { name: new RegExp(`^${HIGHLIGHT_LABELS.most_looped} `) }),
+    )
+    .not.toBeInTheDocument()
+})
+
+it('opens one How you play list at a time from its tile, and closes it from the same tile', async () => {
+  const { router } = await mount(SETTINGS_STATS_PATH, PHONE, seedPlaying)
+  const speed = playTile(PLAY_TILE_LABELS.speed)
+  const loops = playTile(PLAY_TILE_LABELS.loops)
+  const speedRow = howYouPlay().getByRole('link', {
+    name: rankedRowLabel('Cluck Old Hen', speedChange(60, 100)),
+  })
+  const loopRowName = rankedRowLabel(
+    `B part${SUMMARY_SEPARATOR}Sally Ann`,
+    formatTimePlaying(12 * MINUTE),
+  )
+  await expect.element(speed).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(howYouPlay().getByRole('link')).not.toBeInTheDocument()
+
+  await speed.click()
+  await expect.element(speed).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(speedRow).toBeVisible()
+  await expect.element(howYouPlay().getByText(speedRange(60, 100), { exact: true })).toBeVisible()
+
+  await loops.click()
+  await expect.element(speed).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(loops).toHaveAttribute('aria-pressed', 'true')
+  await expect.element(speedRow).not.toBeInTheDocument()
+  await expect.element(howYouPlay().getByRole('link', { name: loopRowName })).toBeVisible()
+
+  await loops.click()
+  await expect.element(loops).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(howYouPlay().getByRole('link')).not.toBeInTheDocument()
+
+  await speed.click()
+  await speedRow.click()
+  await expect.poll(at(router)).toBe(statsTunePath('t2'))
+})
+
+it('shows no tile or headline for a tool the musician never used', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann', { key: 'D' })
+    await db.play_events.put(
+      playEventRow('p1', { tune_id: 't1', started_at: '2026-03-14T12:00:00.000Z' }),
+    )
+  })
+  await expect.element(playTile(PLAY_TILE_LABELS.keys)).toBeVisible()
+  for (const label of [PLAY_TILE_LABELS.speed, PLAY_TILE_LABELS.loops, PLAY_TILE_LABELS.isolate]) {
+    await expect.element(playTile(label)).not.toBeInTheDocument()
+  }
+  // With only Keys used, the headline names the key count, as the Keys tile's value does.
+  await expect
+    .poll(() => howYouPlay().getByText(countKeys(1), { exact: true }).elements().length)
+    .toBe(2)
+})
+
+it('shows a How you play tile with no list to open as plain text', async () => {
+  await mount(SETTINGS_STATS_PATH, PHONE, async (db) => {
+    await addTune(db, 't1', 'Sally Ann')
+    await db.play_events.put(
+      playEventRow('p1', {
+        tune_id: 't1',
+        started_at: '2026-03-14T12:00:00.000Z',
+        context: 'list',
+        skipped: true,
+      }),
+    )
+  })
+  await expect.element(howYouPlay().getByText(countTimes(1), { exact: true })).toBeVisible()
+  const label = howYouPlay().getByText(PLAY_TILE_LABELS.skipped, { exact: true })
+  await expect.element(label).toBeVisible()
+  await expect.element(playTile(PLAY_TILE_LABELS.skipped)).not.toBeInTheDocument()
+  await expect.element(howYouPlay().getByRole('button')).not.toBeInTheDocument()
+  await label.click()
+  // Only the tiles' own list: no ranked list opened under them.
+  await expect.poll(() => howYouPlay().getByRole('list').elements().length).toBe(1)
 })

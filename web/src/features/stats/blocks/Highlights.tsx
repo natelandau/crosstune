@@ -1,5 +1,16 @@
-import { AudioLines, CalendarDays, History, Mic, Music, Star, type LucideIcon } from 'lucide-react'
-import { useId } from 'react'
+import {
+  AudioLines,
+  CalendarDays,
+  Gauge,
+  History,
+  Mic,
+  Music,
+  Repeat,
+  Repeat2,
+  Star,
+  type LucideIcon,
+} from 'lucide-react'
+import { useId, type CSSProperties } from 'react'
 import { useOpenRecordingPage, type OpenRecordingPage } from '../../player/recordingPageOpener'
 import type { StatsColor } from '../../../theme/tokens'
 import { statsTunePath } from '../../settings/settingsPaths'
@@ -12,10 +23,14 @@ import {
   dayLabel,
   HIGHLIGHT_LABELS,
   HIGHLIGHTS_HEADER,
+  loopName,
+  mostLoopedDetail,
   onThisDayLine,
   playingRecordingsPart,
+  playsInARow,
   rarityLine,
   recordedTotal,
+  speedChange,
   SUMMARY_SEPARATOR,
 } from '../copy'
 import { equivalenceText } from '../equivalences'
@@ -98,6 +113,36 @@ function cardOf(
           : undefined,
       }
     }
+    case 'on_repeat':
+      return {
+        icon: Repeat,
+        color: 'time_playing',
+        label: HIGHLIGHT_LABELS.on_repeat,
+        value: titleOf(highlight.tune_id),
+        detail: playsInARow(highlight.plays),
+        action: { to: statsTunePath(highlight.tune_id) },
+      }
+    case 'speed_gain':
+      return {
+        icon: Gauge,
+        color: 'time_playing',
+        label: HIGHLIGHT_LABELS.speed_gain,
+        value: titleOf(highlight.tune_id),
+        detail: speedChange(highlight.from_percent, highlight.to_percent),
+        action: { to: statsTunePath(highlight.tune_id) },
+      }
+    case 'most_looped':
+      return {
+        icon: Repeat2,
+        color: 'time_playing',
+        label: HIGHLIGHT_LABELS.most_looped,
+        value: loopName(highlight.label, highlight.start_ms, highlight.end_ms),
+        detail: mostLoopedDetail(
+          highlight.tune_id === null ? null : titleOf(highlight.tune_id),
+          highlight.ms,
+        ),
+        action: highlight.tune_id === null ? undefined : { to: statsTunePath(highlight.tune_id) },
+      }
     case 'longest_recording':
       return {
         icon: Mic,
@@ -224,8 +269,10 @@ function HighlightCard({ card }: { card: Card }) {
 
 /**
  * The Highlights row: a tinted card per highlight the period holds, each with a label, a large
- * value, and one line of detail. The row scrolls sideways on a narrow page and fills one row on
- * a wide one. Busiest day selects its day in Activity, when Activity can show it; the other cards open what they name.
+ * value, and one line of detail. The row scrolls sideways on a narrow page. On a wide one the
+ * cards fill one row when each has room for its value, else they go in rows of three. Busiest
+ * day selects its day in Activity, when Activity can show it; the other cards open what they
+ * name.
  */
 export function Highlights({
   highlights,
@@ -245,7 +292,10 @@ export function Highlights({
         {HIGHLIGHTS_HEADER}
       </h2>
       {/* The vertical padding keeps a card's focus ring clear of the scroll box's clip. */}
-      <ul className="@stats-columns:mx-0 @stats-columns:grid @stats-columns:auto-cols-fr @stats-columns:grid-flow-col @stats-columns:overflow-visible @stats-columns:px-0 -mx-4 -my-1 flex snap-x gap-2.5 overflow-x-auto px-4 py-1">
+      <ul
+        className="highlights-row @stats-columns:mx-0 @stats-columns:grid @stats-columns:grid-cols-(--highlights-columns) @stats-columns:overflow-visible @stats-columns:px-0 -mx-4 -my-1 flex snap-x overflow-x-auto px-4 py-1"
+        style={{ '--highlight-count': highlights.length } as CSSProperties}
+      >
         {highlights.map((highlight, index) => (
           <li
             key={`${highlight.kind}:${index}`}

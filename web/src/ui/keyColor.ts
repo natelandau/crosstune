@@ -1,3 +1,5 @@
+import { floorMod } from '../math'
+
 /** Semitones above C for each note name. */
 const NOTES = new Map([
   ['C', 0],
@@ -31,7 +33,7 @@ export function pitchClass(value: string): number | null {
   const note = NOTES.get(text.slice(0, 1).toUpperCase())
   const accidental = ACCIDENTALS.get(text.slice(1))
   if (note === undefined || accidental === undefined) return null
-  return (note + accidental + 12) % 12
+  return floorMod(note + accidental, 12)
 }
 
 /** The parts of a key's colors, as the token files name them. */

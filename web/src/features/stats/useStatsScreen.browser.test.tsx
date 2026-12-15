@@ -91,7 +91,7 @@ describe('useStatsScreen period', () => {
     const { result } = setup()
     expect(result.current.period).toEqual({ kind: 'year', year: 2026 })
     await expect
-      .poll(() => result.current.periodStats?.period)
+      .poll(() => result.current.shown?.periodStats.period)
       .toEqual({ kind: 'year', year: 2026 })
     await expect.poll(() => result.current.overview?.years).toEqual([2024, 2026])
   })
@@ -108,7 +108,7 @@ describe('useStatsScreen period', () => {
     await expect.poll(() => result.current.selectedDate).toBeNull()
     act(() => result.current.stepYear(-1))
     await expect.poll(() => yearOf(result.current.period)).toBe(2024)
-    await expect.poll(() => result.current.periodStats?.totals.tunes_added).toBe(1)
+    await expect.poll(() => result.current.shown?.periodStats.totals.tunes_added).toBe(1)
   })
 
   it('returns to the year shown before when All time is toggled twice', async () => {
@@ -119,7 +119,7 @@ describe('useStatsScreen period', () => {
     await expect.poll(() => yearOf(result.current.period)).toBe(2024)
     act(() => result.current.toggleAllTime())
     await expect.poll(() => yearOf(result.current.period)).toBe('all_time')
-    await expect.poll(() => result.current.periodStats?.totals.tunes_added).toBe(2)
+    await expect.poll(() => result.current.shown?.periodStats.totals.tunes_added).toBe(2)
     act(() => result.current.toggleAllTime())
     await expect.poll(() => yearOf(result.current.period)).toBe(2024)
   })
@@ -135,7 +135,7 @@ describe('useStatsScreen period', () => {
     act(() => result.current.toggleAllTime())
     await expect.poll(() => yearOf(result.current.period)).toBe('all_time')
     const busiest = () =>
-      result.current.periodStats?.highlights.find(
+      result.current.shown?.periodStats.highlights.find(
         (highlight): highlight is Extract<Highlight, { kind: 'busiest_day' }> =>
           highlight.kind === 'busiest_day',
       )
@@ -150,7 +150,7 @@ describe('useStatsScreen period', () => {
     const { result } = setup()
     await expect.poll(() => result.current.overview).toBeDefined()
     act(() => result.current.toggleAllTime())
-    await expect.poll(() => result.current.periodStats?.period.kind).toBe('all_time')
+    await expect.poll(() => result.current.shown?.periodStats.period.kind).toBe('all_time')
     act(() => result.current.selectDate('2026-02-10'))
     await expect.poll(() => result.current.selectedDate).toBe('2026-02-10')
     await expect.poll(() => yearOf(result.current.period)).toBe('all_time')
@@ -162,12 +162,12 @@ describe('useStatsScreen period', () => {
   it('recomputes a period already shown when the rows change', async () => {
     await seedYears()
     const { result } = setup()
-    await expect.poll(() => result.current.periodStats?.totals.recordings).toBe(0)
+    await expect.poll(() => result.current.shown?.periodStats.totals.recordings).toBe(0)
     act(() => result.current.stepYear(-1))
-    await expect.poll(() => yearOf(result.current.periodStats!.period)).toBe(2024)
+    await expect.poll(() => yearOf(result.current.shown!.periodStats.period)).toBe(2024)
     await db.recordings.put(recordingRow('r1', { added_at: '2026-03-14T12:00:00.000Z' }))
     act(() => result.current.stepYear(1))
-    await expect.poll(() => result.current.periodStats?.totals.recordings).toBe(1)
+    await expect.poll(() => result.current.shown?.periodStats.totals.recordings).toBe(1)
   })
 
   it.each([

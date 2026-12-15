@@ -5,9 +5,9 @@ import { writeSearchQuery } from '../../ui/searchSession'
 import { useCatalogFilters } from '../catalog/useCatalogFilters'
 import { yearOf } from './calendar'
 import { periodKey } from './period'
-import { computePeriodStats, prepareStatsInput, type PreparedStatsInput } from './periodStats'
+import { computeShownPeriodStats, prepareStatsInput, type ShownPeriodStats } from './periodStats'
 import { shownMeasures } from './measures'
-import type { Measure, Period, PeriodStats, StatsOverview } from './types'
+import type { Measure, Period, StatsOverview } from './types'
 import { statsDayOf, useStats, type StatsView } from './useStats'
 
 export interface StatsScreenOptions {
@@ -21,8 +21,8 @@ export interface StatsScreen {
   /** The years and boundaries every period shares; undefined until the rows have been read. */
   overview: StatsOverview | undefined
   period: Period
-  /** The shown period's stats; undefined until the rows have been read. */
-  periodStats: PeriodStats | undefined
+  /** The shown period's stats and play statistics; undefined until the rows have been read. */
+  shown: ShownPeriodStats | undefined
   /** Steps to the next or previous year with data. Does nothing at either end or in All time. */
   stepYear(delta: -1 | 1): void
   /** Enters All time, or leaves it for the year shown before it. */
@@ -53,21 +53,6 @@ export interface StatsScreen {
 interface PeriodState {
   year: number
   allTime: boolean
-}
-
-/** The period's stats from the cache, computed and stored on the first ask. */
-function periodStatsFor(
-  cache: Map<string, PeriodStats>,
-  prepared: PreparedStatsInput,
-  period: Period,
-): PeriodStats {
-  const key = periodKey(period)
-  const cached = cache.get(key)
-  if (cached) return cached
-  const computed = computePeriodStats(prepared, period)
-  // Written during render: an idempotent lazy cache, the same input always gives the same result.
-  cache.set(key, computed)
-  return computed
 }
 
 /**
@@ -107,7 +92,7 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
   // One entry per period shown, so stepping back to a year does not compute it again. A new
   // input means the rows changed, which starts an empty cache.
   const periodCache = useMemo(
-    () => (prepared ? new Map<string, PeriodStats>() : undefined),
+    () => (prepared ? new Map<string, ShownPeriodStats>() : undefined),
     [prepared],
   )
 
@@ -118,7 +103,16 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     () => (shownPeriod.allTime ? { kind: 'all_time' } : { kind: 'year', year: shownPeriod.year }),
     [shownPeriod],
   )
-  const periodStats = prepared && periodCache && periodStatsFor(periodCache, prepared, period)
+  let shown: ShownPeriodStats | undefined
+  if (prepared && periodCache) {
+    const key = periodKey(period)
+    shown = periodCache.get(key)
+    if (!shown) {
+      shown = computeShownPeriodStats(prepared, period)
+      // Written during render: an idempotent lazy cache, the same input always gives the same result.
+      periodCache.set(key, shown)
+    }
+  }
   // A measure the page no longer shows, such as Tunes learned once no tune is learned, falls back
   // to the first, so Over time never shows a measure with no chip.
   const measure =
@@ -142,7 +136,7 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
   }
 
   const selectDate = (date: string | null) => {
-    const activity = periodStats?.activity
+    const activity = shown?.periodStats.activity
     const outsideActivity =
       date !== null && activity !== undefined && (date < activity.start || date > activity.end)
     if (periodState.allTime && outsideActivity) showYear(yearOf(date))
@@ -171,7 +165,7 @@ export function useStatsScreen({ openCatalog, now }: StatsScreenOptions): StatsS
     view,
     overview,
     period,
-    periodStats,
+    shown,
     stepYear,
     toggleAllTime,
     measure,

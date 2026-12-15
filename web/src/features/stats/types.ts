@@ -66,6 +66,16 @@ export interface StatsPlayEvent {
   tune_id?: string | null
   recording_id?: string | null
   link_id?: string | null
+  /** False for a link play, whose listening time the app cannot see. */
+  timed?: boolean | null
+  /** The link's provider, such as `youtube`. */
+  service?: string | null
+  opened_externally?: boolean | null
+  skipped?: boolean | null
+  /** True when the player started this play by repeating the one before. */
+  repeated?: boolean | null
+  /** Where the play started: `row`, `list`, `dock`, `recording_screen`, or `tune`. */
+  context?: string | null
 }
 
 export interface StatsPracticeSession {
@@ -73,6 +83,21 @@ export interface StatsPracticeSession {
   started_at: string
   duration_ms: number
   tune_id?: string | null
+  recording_id?: string | null
+  loop_ids?: readonly string[] | null
+  speed_percent?: number | null
+  pitch_cents?: number | null
+  /** As stored, so it may name an effect from a newer server. */
+  isolate?: string | null
+}
+
+export interface StatsRecordingLoop {
+  id: string
+  recording_id: string
+  label?: string | null
+  start_ms: number
+  end_ms: number
+  deleted_at?: string | null
 }
 
 export interface StatsStatusChange {
@@ -109,6 +134,8 @@ export interface StatsInput {
   practice_sessions: readonly StatsPracticeSession[]
   status_changes: readonly StatsStatusChange[]
   places: readonly StatsPlace[]
+  /** Absent reads as empty. */
+  recording_loops?: readonly StatsRecordingLoop[]
 }
 
 export interface Counts {
@@ -279,6 +306,9 @@ export type Highlight =
       /** Whether the day's year shows Activity, so selecting the day lands on a day shown. */
       selectable: boolean
     }
+  | { kind: 'on_repeat'; tune_id: string; plays: number }
+  | { kind: 'speed_gain'; tune_id: string; from_percent: number; to_percent: number }
+  | ({ kind: 'most_looped' } & LoopRow)
   | { kind: 'longest_recording'; recording_id: string; length_ms: number }
   | { kind: 'most_recorded'; tune_id: string; count: number }
   | { kind: 'recorded'; total_ms: number; equivalence: Equivalence | null }
@@ -309,4 +339,106 @@ export interface PeriodStats {
   places: RecordingPlace[]
   /** At most six, in a fixed order of kinds. */
   highlights: Highlight[]
+}
+
+export interface TunePlayCount {
+  tune_id: string
+  plays: number
+}
+
+export interface SpeedRow {
+  tune_id: string
+  /** The speed of the tune's first play below full speed in the period. */
+  first_percent: number
+  /** The speed of the tune's latest play in the period that has one, at most 100. */
+  latest_percent: number
+}
+
+export interface SpeedStats {
+  /** The rows whose latest play is at full speed. */
+  reached_full: number
+  /** Every row: each tune played below full speed in the period. */
+  below_full: number
+  rows: SpeedRow[]
+}
+
+export interface LoopRow {
+  loop_id: string
+  /** Null when the loop's recording is not in the stats or its tune is not counted. */
+  tune_id: string | null
+  label: string | null
+  start_ms: number
+  end_ms: number
+  /** The whole time of every session in the period that played the loop. */
+  ms: number
+}
+
+export interface LoopStats {
+  /** Each session that played a counted loop, counted once. */
+  total_ms: number
+  loop_count: number
+  rows: LoopRow[]
+}
+
+export interface KeyTimeRow {
+  /** The key's most common spelling in the catalog. */
+  key: string
+  ms: number
+  /** The part of `ms` that a pitch shift moved into this key. */
+  shifted_ms: number
+}
+
+export interface KeyStats {
+  /** Every key row, before the rows are capped. */
+  key_count: number
+  /** The rows reached only by a pitch shift. */
+  shifted_only: number
+  rows: KeyTimeRow[]
+}
+
+export interface IsolateRow {
+  tune_id: string
+  sessions: number
+}
+
+export interface IsolateStats {
+  sessions: number
+  solo: number
+  mute: number
+  rows: IsolateRow[]
+}
+
+export interface ServicePlayCount {
+  service: string
+  plays: number
+}
+
+export interface LinkStats {
+  plays: number
+  opened_externally: number
+  rows: ServicePlayCount[]
+}
+
+export interface SkippedRow {
+  tune_id: string
+  skipped: number
+  /** Every play of the tune started from a list, skipped or not. */
+  plays: number
+}
+
+export interface SkippedStats {
+  skipped: number
+  rows: SkippedRow[]
+}
+
+/** How the musician used the player in one period. A tile is null when it does not show. */
+export interface PlayStats {
+  /** The top five tunes by plays. */
+  most_played_by_plays: TunePlayCount[]
+  speed: SpeedStats | null
+  loops: LoopStats | null
+  keys: KeyStats | null
+  isolate: IsolateStats | null
+  links: LinkStats | null
+  skipped: SkippedStats | null
 }

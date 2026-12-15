@@ -1,3 +1,5 @@
+import { floorMod } from '../../../math'
+
 export type NoteName = 'C' | 'C♯' | 'D' | 'D♯' | 'E' | 'F' | 'F♯' | 'G' | 'G♯' | 'A' | 'A♯' | 'B'
 
 export interface Note {
@@ -26,7 +28,7 @@ export function noteFor(frequency: number, a4: number): Note | null {
   const midi = A4_MIDI + 12 * Math.log2(frequency / a4)
   if (!Number.isFinite(midi)) return null
   const nearest = Math.round(midi)
-  const pitchClass = ((nearest % 12) + 12) % 12
+  const pitchClass = floorMod(nearest, 12)
   return {
     name: NAMES[pitchClass]!,
     octave: Math.floor(nearest / 12) - 1,
