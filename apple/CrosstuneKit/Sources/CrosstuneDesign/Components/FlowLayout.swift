@@ -19,14 +19,15 @@ public struct FlowLayout: Layout {
     {
         var lines: [[Int]] = []
         var lineWidth: CGFloat = 0
-        // The widest line, summed exactly as the fit test sums it: in another order, fractional
-        // widths round differently, and placing at the reported width would wrap a line early.
         var width: CGFloat = 0
         for (index, size) in sizes.enumerated() {
-            let fits = maxWidth.map { lineWidth + spacing + size.width <= $0 } ?? true
+            // One sum for the fit test and the line width: summed in another order, fractional
+            // widths round differently, and placing at the reported width would wrap early.
+            let extended = lineWidth + spacing + size.width
+            let fits = maxWidth.map { extended <= $0 } ?? true
             if let last = lines.indices.last, fits {
                 lines[last].append(index)
-                lineWidth += spacing + size.width
+                lineWidth = extended
             } else {
                 lines.append([index])
                 lineWidth = size.width
