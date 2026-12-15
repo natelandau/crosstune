@@ -1,0 +1,32 @@
+/* The Highlights cards at regular width: one row of `--highlight-count` cards when each gets at
+   least `--highlight-card-min`, else rows of three. The `* 999` term is a step: zero or less
+   when one row has room, very large when it has not. Each track's minimum gives up half a pixel
+   so that rounding never drops the last track of a full row. */
+.highlights-row {
+  /* The narrowest a card may be and still sit in one row with the others: room for a long word
+     of a tune title at the value's size. In rem, so it grows with the text size setting; smaller
+     with a pointer, as the value is. */
+  --highlight-card-min: 11.5rem;
+  --highlights-gap: calc(var(--spacing) * 2.5);
+  --highlights-one-row: calc(
+    (100% - (var(--highlight-count) - 1) * var(--highlights-gap)) / var(--highlight-count)
+  );
+  --highlights-row-of-three: calc((100% - 2 * var(--highlights-gap)) / 3);
+  --highlights-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        var(--highlights-one-row) - 0.5px,
+        min(
+          var(--highlights-row-of-three) - 0.5px,
+          (var(--highlight-card-min) - var(--highlights-one-row)) * 999
+        )
+      ),
+      1fr
+    )
+  );
+  gap: var(--highlights-gap);
+}
+html[data-density='pointer'] .highlights-row {
+  --highlight-card-min: 9.5rem;
+}

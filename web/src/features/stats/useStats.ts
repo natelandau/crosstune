@@ -69,14 +69,15 @@ export function useStats(
         db.user_settings.get(settingsId(userId)),
       ],
     )
-    const [plays, sessions, views, changes] = history
+    const [plays, sessions, views, changes, loops] = history
       ? await Promise.all([
           db.play_events.toArray(),
           db.practice_sessions.toArray(),
           db.scan_views.toArray(),
           db.status_changes.toArray(),
+          db.recording_loops.toArray(),
         ])
-      : [[], [], [], []]
+      : [[], [], [], [], []]
     return {
       tunes,
       userTunes,
@@ -90,6 +91,7 @@ export function useStats(
       sessions,
       views,
       changes,
+      loops,
     }
   }, [db, userId, history])
 
@@ -123,6 +125,7 @@ export function useStats(
       practice_sessions: rows.sessions,
       status_changes: rows.changes,
       places: rows.places,
+      recording_loops: rows.loops,
     }
     const stats = computeStats(input)
     const tunesById = new Map(rows.tunes.map((tune) => [tune.id, tune]))

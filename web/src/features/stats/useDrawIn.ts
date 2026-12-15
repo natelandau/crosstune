@@ -112,6 +112,10 @@ export function useLiveAttribute<T extends string | number>(
   return value.get()
 }
 
+function fadeIn(element: Element | null | undefined): void {
+  element?.animate({ opacity: [0, 1] }, { duration: DURATION.base * 1000, easing: EASE_CSS })
+}
+
 /**
  * Fades the element in each time `value` changes under reduced motion, the change that stands
  * in for the moves of a chart or the count of a number. The first value shows with no fade.
@@ -123,6 +127,18 @@ export function useFadeOnChange(ref: RefObject<Element | null>, value: unknown):
     if (Object.is(shownValue.current, value)) return
     shownValue.current = value
     if (!reduceMotion) return
-    ref.current?.animate({ opacity: [0, 1] }, { duration: DURATION.base * 1000, easing: EASE_CSS })
+    fadeIn(ref.current)
   }, [ref, value, reduceMotion])
+}
+
+/**
+ * Fades the element in as it appears under reduced motion, standing in for a chart that draws
+ * in as it opens.
+ */
+export function useFadeInOnMount(ref: RefObject<Element | null>): void {
+  const reduceMotion = useReducedMotion()
+  const reduceMotionRef = useLatest(reduceMotion)
+  useLayoutEffect(() => {
+    if (reduceMotionRef.current) fadeIn(ref.current)
+  }, [ref, reduceMotionRef])
 }

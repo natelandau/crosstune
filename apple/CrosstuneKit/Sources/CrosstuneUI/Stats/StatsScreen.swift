@@ -51,14 +51,14 @@ struct StatsRoute: Hashable {}
 
 /// One section of the stats screen after the Over time chart, in the order the screen shows them.
 enum StatsSection: Hashable {
-    case highlights, activity, whenYouPlay, mostPlayed, catalog, keys
+    case highlights, activity, whenYouPlay, mostPlayed, howYouPlay, catalog, keys
     /// A breakdown of one attribute, headed by the label of the catalog filter its values set.
     case breakdown(CatalogFacet)
     case playedWith, places
 
-    /// The sections `stats` and today's `catalog` hold something for. A section whose data is
-    /// empty is absent; Catalog always shows.
-    static func shown(_ stats: PeriodStats, catalog: Stats) -> [StatsSection] {
+    /// The sections `stats`, `play`, and today's `catalog` hold something for. A section whose
+    /// data is empty is absent; Catalog always shows.
+    static func shown(_ stats: PeriodStats, play: PlayStats, catalog: Stats) -> [StatsSection] {
         let breakdowns = catalog.breakdowns
         // An instrument this build cannot name has no catalog filter to open.
         let tunings = breakdowns.tunings.map(\.instrument).filter { Vocabulary.instrumentLabels[$0] != nil }
@@ -68,7 +68,11 @@ enum StatsSection: Hashable {
         if !stats.highlights.isEmpty { sections.append(.highlights) }
         if stats.activity.visible { sections.append(.activity) }
         if stats.hours != nil && stats.busiestTime != nil { sections.append(.whenYouPlay) }
-        if !stats.mostPlayed.isEmpty { sections.append(.mostPlayed) }
+        if !MostPlayedRankings.of(stats, play: play).isEmpty {
+            sections.append(.mostPlayed)
+        }
+        // A period where the musician used no tool of the player has no headline and no tile.
+        if StatsCopy.howYouPlayHeadline(play) != nil { sections.append(.howYouPlay) }
         sections.append(.catalog)
         if !breakdowns.key.isEmpty { sections.append(.keys) }
         sections += facets.filter { !values(of: $0, in: breakdowns).isEmpty }.map(StatsSection.breakdown)
@@ -213,13 +217,17 @@ struct StatsDocument: View {
                     .pageTitleFont()
                     .accessibilityAddTraits(.isHeader)
             }
-            if let periodStats = model.periodStats, let periodStatsID = model.periodStatsID {
+            if let periodStats = model.periodStats, let playStats = model.playStats,
+                let periodStatsID = model.periodStatsID
+            {
                 PeriodHeader(model: model, overview: view.overview, today: view.today, stats: periodStats)
                 StatTiles(model: model, overview: view.overview, today: view.today, stats: periodStats)
                     .drawsIn(.tiles, state: drawIn, reduceMotion: reduceMotion)
                 OverTimeChart(model: model, overview: view.overview, today: view.today, stats: periodStats)
                     .drawsIn(.overTime, state: drawIn, reduceMotion: reduceMotion)
-                sections(StatsSection.shown(periodStats, catalog: view.stats), stats: periodStats, id: periodStatsID)
+                sections(
+                    StatsSection.shown(periodStats, play: playStats, catalog: view.stats), stats: periodStats,
+                    play: playStats, id: periodStatsID)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,27 +245,33 @@ struct StatsDocument: View {
         width >= minimumColumnWidth * 2 + spacing ? 2 : 1
     }
 
-    @ViewBuilder private func sections(_ shown: [StatsSection], stats: PeriodStats, id: PeriodStatsID) -> some View {
+    @ViewBuilder private func sections(
+        _ shown: [StatsSection], stats: PeriodStats, play: PlayStats, id: PeriodStatsID
+    ) -> some View {
         if compact {
-            ForEach(shown, id: \.self) { drawnSection($0, stats: stats, id: id) }
+            ForEach(shown, id: \.self) { drawnSection($0, stats: stats, play: play, id: id) }
         } else {
             let spanning = shown.filter(\.spansColumns)
             let paired = shown.filter { !$0.spansColumns }
-            ForEach(spanning, id: \.self) { drawnSection($0, stats: stats, id: id) }
+            ForEach(spanning, id: \.self) { drawnSection($0, stats: stats, play: play, id: id) }
             CardRowsLayout(horizontalSpacing: columnSpacing, verticalSpacing: PageStyle.sectionGap) {
-                ForEach(paired, id: \.self) { drawnSection($0, stats: stats, id: id) }
+                ForEach(paired, id: \.self) { drawnSection($0, stats: stats, play: play, id: id) }
             }
             // Each card fills its row's height, so the two cards of a row line up.
             .environment(\.statsCardFillsRow, true)
         }
     }
 
-    private func drawnSection(_ section: StatsSection, stats: PeriodStats, id: PeriodStatsID) -> some View {
-        self.section(section, stats: stats, id: id)
+    private func drawnSection(
+        _ section: StatsSection, stats: PeriodStats, play: PlayStats, id: PeriodStatsID
+    ) -> some View {
+        self.section(section, stats: stats, play: play, id: id)
             .drawsIn(.section(section), state: drawIn, reduceMotion: reduceMotion)
     }
 
-    @ViewBuilder private func section(_ section: StatsSection, stats: PeriodStats, id: PeriodStatsID) -> some View {
+    @ViewBuilder private func section(
+        _ section: StatsSection, stats: PeriodStats, play: PlayStats, id: PeriodStatsID
+    ) -> some View {
         let breakdowns = view.stats.breakdowns
         switch section {
         case .highlights:
@@ -271,7 +285,12 @@ struct StatsDocument: View {
                     .id(stats.period)
             }
         case .mostPlayed:
-            MostPlayedCard(tunes: stats.mostPlayed, view: view)
+            MostPlayedCard(
+                model: model, rankings: .of(stats, play: play), view: view)
+        case .howYouPlay:
+            HowYouPlayCard(play: play, tiles: model.playTiles, compact: compact)
+                // A new period opens with no list open.
+                .id(stats.period)
         case .catalog:
             CatalogCard(counts: view.stats.counts, open: tapThrough)
         case .keys:

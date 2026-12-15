@@ -1,0 +1,98 @@
+{
+  "description": "A pitch shift rounds to the nearest semitone, half away from zero, so +150 cents is +2 and -50 is -1; F# and Gb are one row in the most common spelling among all counted tunes, F#, even though the played tunes favor Gb; C moved down one semitone is B; a shift into a pitch class no tune uses takes the fixed spelling; a key with no pitch class never moves and shows the most common catalog spelling of its fold group, h over H; key_count and shifted_only count all 7 rows, though the rows stop at 6.",
+  "input": {
+    "today": "2026-12-05",
+    "time_zone": "UTC",
+    "instruments": [],
+    "tunes": [
+      {"id": "t1", "title": "Kesh", "key": "G", "modes": ["major"]},
+      {"id": "t2", "title": "Cooley's", "key": "E", "modes": ["dorian"]},
+      {"id": "t3", "title": "Butterfly", "key": "F#", "modes": ["minor"]},
+      {"id": "t4", "title": "Swallowtail", "key": "Gb", "modes": ["minor"]},
+      {"id": "t5", "title": "Out on the Ocean", "key": "F#", "modes": ["minor"]},
+      {"id": "t6", "title": "Silver Spear", "key": "H", "modes": []},
+      {"id": "t7", "title": "Drowsy Maggie", "key": "D", "modes": ["major"]},
+      {"id": "t8", "title": "The Lark", "key": "C", "modes": ["major"]},
+      {"id": "t9", "title": "Fisher's", "key": "F#", "modes": ["minor"]},
+      {"id": "t10", "title": "Tobin's", "key": "Gb", "modes": ["minor"]},
+      {"id": "t11", "title": "Harvest Home", "key": "h", "modes": []},
+      {"id": "t12", "title": "Boys of Bluehill", "key": "h", "modes": []},
+      {"id": "t13", "title": "Wind That Shakes the Barley", "key": "A", "modes": ["major"]}
+    ],
+    "user_tunes": [
+      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u3", "tune_id": "t3", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u4", "tune_id": "t4", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u5", "tune_id": "t5", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u6", "tune_id": "t6", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u7", "tune_id": "t7", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u8", "tune_id": "t8", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u9", "tune_id": "t9", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u10", "tune_id": "t10", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u11", "tune_id": "t11", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u12", "tune_id": "t12", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"},
+      {"id": "u13", "tune_id": "t13", "status": "known", "created_at": "2026-10-01T12:00:00.000Z"}
+    ],
+    "recordings": [],
+    "recording_links": [],
+    "recording_loops": [],
+    "lists": [],
+    "scans": [],
+    "scan_views": [],
+    "play_events": [
+      {"id": "p1", "started_at": "2026-11-01T12:00:00.000Z", "listened_ms": 100000, "tune_id": "t4", "recording_id": "r4", "timed": true, "skipped": false, "repeated": false, "context": "row"},
+      {"id": "p2", "started_at": "2026-11-01T13:00:00.000Z", "listened_ms": 100000, "tune_id": "t1", "recording_id": "r1", "timed": true, "skipped": false, "repeated": false, "context": "row"},
+      {"id": "p3", "started_at": "2026-11-01T14:00:00.000Z", "listened_ms": 50000, "tune_id": "t2", "recording_id": "r2", "timed": true, "skipped": false, "repeated": false, "context": "row"},
+      {"id": "p4", "started_at": "2026-11-01T15:00:00.000Z", "listened_ms": 50000, "tune_id": "t10", "recording_id": "r10", "timed": true, "skipped": false, "repeated": false, "context": "row"}
+    ],
+    "practice_sessions": [
+      {"id": "s1", "started_at": "2026-11-02T12:00:00.000Z", "duration_ms": 200000, "tune_id": "t3", "recording_id": "r3", "loop_ids": [], "speed_percent": 100, "pitch_cents": 0, "isolate": null},
+      {"id": "s2", "started_at": "2026-11-02T13:00:00.000Z", "duration_ms": 300000, "tune_id": "t1", "recording_id": "r1", "loop_ids": [], "speed_percent": 100, "pitch_cents": -50, "isolate": null},
+      {"id": "s3", "started_at": "2026-11-02T14:00:00.000Z", "duration_ms": 400000, "tune_id": "t7", "recording_id": "r7", "loop_ids": [], "speed_percent": 100, "pitch_cents": 150, "isolate": null},
+      {"id": "s4", "started_at": "2026-11-02T15:00:00.000Z", "duration_ms": 250000, "tune_id": "t2", "recording_id": "r2", "loop_ids": [], "speed_percent": 100, "pitch_cents": -100, "isolate": null},
+      {"id": "s5", "started_at": "2026-11-02T16:00:00.000Z", "duration_ms": 150000, "tune_id": "t6", "recording_id": "r6", "loop_ids": [], "speed_percent": 100, "pitch_cents": 200, "isolate": null},
+      {"id": "s6", "started_at": "2026-11-02T17:00:00.000Z", "duration_ms": 120000, "tune_id": "t8", "recording_id": "r8", "loop_ids": [], "speed_percent": 100, "pitch_cents": -100, "isolate": null},
+      {"id": "s7", "started_at": "2026-11-02T18:00:00.000Z", "duration_ms": 10000, "tune_id": "t13", "recording_id": "r13", "loop_ids": [], "speed_percent": 100, "pitch_cents": 100, "isolate": null}
+    ],
+    "status_changes": [],
+    "places": []
+  },
+  "overview": {
+    "years": [2026],
+    "first_month": "2026-10",
+    "tracking_start": "2026-11-01",
+    "uses_learning": false
+  },
+  "periods": [
+    {
+      "period": {"kind": "year", "year": 2026},
+      "expected": {
+        "most_played_by_plays": [
+          {"tune_id": "t2", "plays": 2},
+          {"tune_id": "t1", "plays": 2},
+          {"tune_id": "t3", "plays": 1},
+          {"tune_id": "t7", "plays": 1},
+          {"tune_id": "t6", "plays": 1}
+        ],
+        "speed": null,
+        "loops": null,
+        "keys": {
+          "key_count": 7,
+          "shifted_only": 3,
+          "rows": [
+            {"key": "F#", "ms": 650000, "shifted_ms": 300000},
+            {"key": "E", "ms": 450000, "shifted_ms": 400000},
+            {"key": "Eb", "ms": 250000, "shifted_ms": 250000},
+            {"key": "h", "ms": 150000, "shifted_ms": 0},
+            {"key": "B", "ms": 120000, "shifted_ms": 120000},
+            {"key": "G", "ms": 100000, "shifted_ms": 0}
+          ]
+        },
+        "isolate": null,
+        "links": null,
+        "skipped": null
+      }
+    }
+  ]
+}

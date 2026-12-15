@@ -5,3 +5,8 @@ export const MAX_TIMER_MS = 2_147_483_647
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
+
+/** `value` wrapped into `[0, modulus)`, so a negative value wraps from the top, as pitch classes do. */
+export function floorMod(value: number, modulus: number): number {
+  return ((value % modulus) + modulus) % modulus
+}

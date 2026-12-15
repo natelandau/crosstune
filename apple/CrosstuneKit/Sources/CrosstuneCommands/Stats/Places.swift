@@ -32,11 +32,7 @@ private func placeKey(_ recording: StatsInput.Recording, saved: StatsInput.Place
 
 /// The spelling most recordings use, ties to the first in UTF-16 code unit order.
 private func mostCommonName(_ recordings: [StatsInput.Recording]) -> String? {
-    groupByFold(recordings, spelling: \.placeName)
-        .min { a, b in
-            a.members.count != b.members.count ? a.members.count > b.members.count : precedes(a.shown, b.shown)
-        }?
-        .shown
+    mostCommonText(groupByFold(recordings, spelling: \.placeName).map { (text: $0.shown, count: $0.members.count) })
 }
 
 /// The mean of the recordings' coordinates, summed in input order, else the saved place's.

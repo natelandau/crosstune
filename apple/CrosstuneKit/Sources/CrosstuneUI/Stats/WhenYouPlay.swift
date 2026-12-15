@@ -113,6 +113,8 @@ struct WhenYouPlayCard: View {
         .font(.platform(.caption2))
         .monospacedDigit()
         .foregroundStyle(.textSecondary)
+        // Larger labels run into each other over a phone-width grid.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
     }
 

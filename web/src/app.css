@@ -8,6 +8,7 @@
 @import './theme/tunerTheme.css';
 @import './features/practice/practice.css';
 @import './features/capture/record.css';
+@import './features/stats/highlights.css';
 @import './ui/focus.css';
 @import './ui/controls.css';
 

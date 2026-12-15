@@ -4,6 +4,12 @@ import {
   activityDayDetail,
   averageLine,
   changeLine,
+  countPlays,
+  howYouPlayHeadline,
+  howYouPlayTiles,
+  byPitchShift,
+  loopName,
+  speedRange,
   formatTimePlaying,
   hourCellDetail,
   measureUnitLine,
@@ -17,7 +23,7 @@ import {
   valueLabel,
   weekMonthLabels,
 } from './copy'
-import type { ActivityDay } from './types'
+import type { ActivityDay, PlayStats } from './types'
 
 describe('weekMonthLabels', () => {
   it('labels the week holding each 1st and leaves the rest blank', () => {
@@ -167,5 +173,129 @@ describe('activityDayDetail', () => {
     expect(activityDayDetail({ ...day, playing_ms: 0, tunes_added: 0 }, '2027-01-02')).toBe(
       'Sat, Mar 14, 2026 · 1 recording made',
     )
+  })
+})
+
+const NO_PLAY_STATS: PlayStats = {
+  most_played_by_plays: [],
+  speed: null,
+  loops: null,
+  keys: null,
+  isolate: null,
+  links: null,
+  skipped: null,
+}
+const SPEED = (reached_full: number, below_full: number) => ({ reached_full, below_full, rows: [] })
+const LOOPS = (loop_count: number) => ({ total_ms: 600_000, loop_count, rows: [] })
+// Rows stop at 6, so a count above 6 checks that the copy reads `key_count`.
+const KEYS = (count: number) => ({
+  key_count: count,
+  shifted_only: 0,
+  rows: Array.from({ length: Math.min(count, 6) }, (_, i) => ({
+    key: `K${i}`,
+    ms: 1,
+    shifted_ms: 0,
+  })),
+})
+const ISOLATE = { sessions: 5, solo: 3, mute: 2, rows: [] }
+const LINKS = { plays: 8, opened_externally: 1, rows: [{ service: 'youtube', plays: 8 }] }
+const SKIPPED = { skipped: 4, rows: [{ tune_id: 't1', skipped: 4, plays: 9 }] }
+
+describe('howYouPlayHeadline', () => {
+  it.each([
+    [
+      'tunes up to full speed first',
+      { speed: SPEED(4, 6), loops: LOOPS(3), keys: KEYS(7) },
+      '4 tunes up to full speed',
+    ],
+    ['singular tune', { speed: SPEED(1, 1) }, '1 tune up to full speed'],
+    [
+      'loops when no tune reached full speed',
+      { speed: SPEED(0, 2), loops: LOOPS(3), keys: KEYS(7) },
+      '3 loops played',
+    ],
+    ['singular loop', { loops: LOOPS(1) }, '1 loop played'],
+    ['keys when no loops', { speed: SPEED(0, 2), keys: KEYS(7) }, '7 keys'],
+    ['singular key', { keys: KEYS(1) }, '1 key'],
+    [
+      'speed slowed down, none at full speed',
+      { speed: SPEED(0, 2), isolate: ISOLATE },
+      '2 tunes slowed down',
+    ],
+    ['singular tune slowed down', { speed: SPEED(0, 1) }, '1 tune slowed down'],
+    [
+      'isolate after speed',
+      { isolate: ISOLATE, links: LINKS, skipped: SKIPPED },
+      '5 times with Isolate',
+    ],
+    ['singular isolate time', { isolate: { ...ISOLATE, sessions: 1 } }, '1 time with Isolate'],
+    ['links after isolate', { links: LINKS, skipped: SKIPPED }, '8 link plays'],
+    ['singular link play', { links: { ...LINKS, plays: 1 } }, '1 link play'],
+    ['skipped last', { skipped: SKIPPED }, '4 skips in lists'],
+    ['singular skip', { skipped: { ...SKIPPED, skipped: 1 } }, '1 skip in lists'],
+    ['nothing used', {}, null],
+  ])('%s', (_name, parts, headline) => {
+    expect(howYouPlayHeadline({ ...NO_PLAY_STATS, ...parts })).toBe(headline)
+  })
+})
+
+describe('howYouPlayTiles', () => {
+  it('leaves out unused tools and keeps the fixed order', () => {
+    const tiles = howYouPlayTiles(
+      { ...NO_PLAY_STATS, skipped: SKIPPED, links: LINKS, speed: SPEED(0, 3) },
+      () => "Cooley's",
+    )
+    expect(tiles.map((tile) => [tile.kind, tile.value, tile.detail])).toEqual([
+      ['speed', '3 tunes', 'slowed down'],
+      ['links', '8 plays', 'Mostly YouTube'],
+      ['skipped', '4 times', "Most often Cooley's"],
+    ])
+  })
+
+  it('names an unknown link service as a link', () => {
+    const links = { ...LINKS, rows: [{ service: 'vimeo', plays: 8 }] }
+    const [tile] = howYouPlayTiles({ ...NO_PLAY_STATS, links }, () => null)
+    expect(tile?.detail).toBe('Mostly Link')
+  })
+
+  it('omits the Skipped detail when the tune has no title', () => {
+    const [tile] = howYouPlayTiles({ ...NO_PLAY_STATS, skipped: SKIPPED }, () => null)
+    expect(tile?.detail).toBeNull()
+  })
+})
+
+describe('loopName', () => {
+  it.each([
+    ['B part', 32_000, 48_000, 'B part'],
+    [null, 32_000, 48_000, '0:32\u20130:48'],
+    ['', 65_000, 600_000, '1:05\u201310:00'],
+  ])('uses the label, else the time range: %s', (label, start, end, name) => {
+    expect(loopName(label, start, end)).toBe(name)
+  })
+})
+
+describe('countPlays', () => {
+  it.each([
+    [1, '1 play'],
+    [48, '48 plays'],
+    [1200, '1,200 plays'],
+  ])('is singular only at one: %i', (n, text) => {
+    expect(countPlays(n)).toBe(text)
+  })
+})
+
+describe('speedRange', () => {
+  it('draws the first and latest speed as a range', () => {
+    expect(speedRange(60, 100)).toBe('60% \u2192 100%')
+  })
+})
+
+describe('byPitchShift', () => {
+  it.each([
+    [3_600_000, '1 h by pitch shift'],
+    [9_000_000, '2 h 30 m by pitch shift'],
+    [1_200_000, '20 min by pitch shift'],
+  ])('drops zero minutes from whole hours: %i ms', (ms, text) => {
+    expect(byPitchShift(ms)).toBe(text)
   })
 })

@@ -12,6 +12,8 @@ import type {
   StatsRecording,
 } from './types'
 
+/** How many tunes each Most played ranking lists. */
+export const MOST_PLAYED_COUNT = 5
 const MAX_ON_THIS_DAY = 3
 // Under a minute recorded, no comparison reads as more than a joke.
 const MIN_EQUIVALENCE_MS = 60_000
@@ -20,6 +22,17 @@ const MIN_EQUIVALENCE_MS = 60_000
 export function trimmedLength(recording: StatsRecording): number {
   const end = recording.trim_end_ms ?? recording.duration_ms ?? 0
   return Math.max(0, end - recording.trim_start_ms)
+}
+
+/** Tune totals, top first: by total, then title, then tune ID. */
+export function rankByTune(
+  totals: ReadonlyMap<string, number>,
+  titles: ReadonlyMap<string, string>,
+): [string, number][] {
+  return [...totals].sort(
+    ([a, aTotal], [b, bTotal]) =>
+      bTotal - aTotal || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
+  )
 }
 
 /** Every user-tune not deleted, with its tune when that is not deleted either. */

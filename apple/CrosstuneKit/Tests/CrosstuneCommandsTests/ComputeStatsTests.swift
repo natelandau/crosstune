@@ -14,6 +14,7 @@ private let fixturesRoot = URL(filePath: #filePath)
 
 private let fixtureDirectory = fixturesRoot.appending(path: "stats", directoryHint: .isDirectory)
 private let periodFixtureDirectory = fixturesRoot.appending(path: "stats-period", directoryHint: .isDirectory)
+private let playFixtureDirectory = fixturesRoot.appending(path: "stats-play", directoryHint: .isDirectory)
 
 private func jsonNames(in directory: URL) -> [String] {
     ((try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? [])
@@ -23,6 +24,7 @@ private func jsonNames(in directory: URL) -> [String] {
 
 private let fixtureNames = jsonNames(in: fixtureDirectory)
 private let periodFixtureNames = jsonNames(in: periodFixtureDirectory)
+private let playFixtureNames = jsonNames(in: playFixtureDirectory)
 
 private struct Fixture: Decodable {
     let input: StatsInput
@@ -67,15 +69,35 @@ struct ComputeStatsTests {
     }
 }
 
-private struct PeriodFixture: Decodable {
+/// A case of fixtures/stats-period or fixtures/stats-play: one input and the expected value of
+/// each period.
+private struct PeriodFixture<Expected: Decodable>: Decodable {
     struct Case: Decodable {
         let period: Period
-        let expected: PeriodStats
+        let expected: Expected
     }
 
     let input: StatsInput
     let overview: StatsOverview
     let periods: [Case]
+}
+
+/// Each case's `expected` object as plain JSON, nulls removed: a nil key may be omitted or null.
+private func rawExpectedCases(_ data: Data) throws -> [NSDictionary] {
+    let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    let periods = root?["periods"] as? [[String: Any]] ?? []
+    return periods.compactMap { withoutNulls($0["expected"] as Any) as? NSDictionary }
+}
+
+private func withoutNulls(_ value: Any) -> Any {
+    switch value {
+    case let object as [String: Any]:
+        object.filter { !($0.value is NSNull) }.mapValues(withoutNulls) as NSDictionary
+    case let array as [Any]:
+        array.map(withoutNulls) as NSArray
+    default:
+        value
+    }
 }
 
 /// The cases of fixtures/stats-period, which the web module passes too.
@@ -87,7 +109,7 @@ struct PeriodStatsTests {
     @Test(arguments: periodFixtureNames)
     func matchesTheSharedFixture(_ name: String) throws {
         let data = try Data(contentsOf: periodFixtureDirectory.appending(path: name))
-        let fixture = try JSONDecoder().decode(PeriodFixture.self, from: data)
+        let fixture = try JSONDecoder().decode(PeriodFixture<PeriodStats>.self, from: data)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let prepared = prepareStatsInput(fixture.input)
@@ -95,30 +117,13 @@ struct PeriodStatsTests {
         let rawExpected = try rawExpectedCases(data)
         #expect(rawExpected.count == fixture.periods.count)
         for (periodCase, rawCase) in zip(fixture.periods, rawExpected) {
-            let stats = computePeriodStats(prepared, period: periodCase.period)
+            let stats = computePeriodStats(
+                prepared, period: periodCase.period, play: computePlayStats(prepared, period: periodCase.period))
             #expect(stats == periodCase.expected, "\(periodCase.period)")
             #expect(try encoder.encode(stats) == encoder.encode(periodCase.expected), "\(periodCase.period)")
             // Decoding drops keys the Swift types lack, so only the fixture's own JSON shows a missing field.
             let encoded = try JSONSerialization.jsonObject(with: encoder.encode(stats))
             #expect(withoutNulls(encoded) as? NSDictionary == rawCase, "\(periodCase.period)")
-        }
-    }
-
-    /// Each case's `expected` object as plain JSON, nulls removed: a nil key may be omitted or null.
-    private func rawExpectedCases(_ data: Data) throws -> [NSDictionary] {
-        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        let periods = root?["periods"] as? [[String: Any]] ?? []
-        return periods.compactMap { withoutNulls($0["expected"] as Any) as? NSDictionary }
-    }
-
-    private func withoutNulls(_ value: Any) -> Any {
-        switch value {
-        case let object as [String: Any]:
-            object.filter { !($0.value is NSNull) }.mapValues(withoutNulls) as NSDictionary
-        case let array as [Any]:
-            array.map(withoutNulls) as NSArray
-        default:
-            value
         }
     }
 
@@ -134,6 +139,32 @@ struct PeriodStatsTests {
     ])
     func readsPlayerNames(_ text: String, _ names: [String]) {
         #expect(playerNames(text) == names)
+    }
+}
+
+/// The cases of fixtures/stats-play, which the web module passes too.
+struct PlayStatsTests {
+    @Test func findsTheSharedFixtures() {
+        #expect(playFixtureNames.count >= 11)
+    }
+
+    @Test(arguments: playFixtureNames)
+    func matchesTheSharedFixture(_ name: String) throws {
+        let data = try Data(contentsOf: playFixtureDirectory.appending(path: name))
+        let fixture = try JSONDecoder().decode(PeriodFixture<PlayStats>.self, from: data)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let prepared = prepareStatsInput(fixture.input)
+        #expect(prepared.overview == fixture.overview)
+        let rawExpected = try rawExpectedCases(data)
+        #expect(rawExpected.count == fixture.periods.count)
+        for (periodCase, rawCase) in zip(fixture.periods, rawExpected) {
+            let stats = computePlayStats(prepared, period: periodCase.period)
+            #expect(stats == periodCase.expected, "\(periodCase.period)")
+            // Decoding drops keys the Swift types lack, so only the fixture's own JSON shows a missing field.
+            let encoded = try JSONSerialization.jsonObject(with: encoder.encode(stats))
+            #expect(withoutNulls(encoded) as? NSDictionary == rawCase, "\(periodCase.period)")
+        }
     }
 }
 

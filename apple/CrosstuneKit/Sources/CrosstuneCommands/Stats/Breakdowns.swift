@@ -17,6 +17,11 @@ func compareText(_ a: String, _ b: String) -> Int {
     precedes(a, b) ? -1 : precedes(b, a) ? 1 : 0
 }
 
+/// The text with the largest count, ties to the first in UTF-16 code unit order; nil when empty.
+func mostCommonText(_ counts: [(text: String, count: Int)]) -> String? {
+    counts.min { a, b in a.count != b.count ? a.count > b.count : precedes(a.text, b.text) }?.text
+}
+
 /// A value JavaScript reads as truthy: present and not empty.
 func isSet(_ value: String?) -> Bool {
     value.map { !$0.isEmpty } ?? false

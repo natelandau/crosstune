@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { CATALOG_HEADER, STATS_TITLE } from './copy'
+import { CATALOG_HEADER, hasPlayTiles, STATS_TITLE } from './copy'
 import { periodKey } from './period'
 import { useStatsScreen } from './useStatsScreen'
 import { destination } from '../../layout/destinations'
@@ -16,6 +16,7 @@ import { Activity } from './blocks/Activity'
 import { Highlights } from './blocks/Highlights'
 import { WhenYouPlay } from './blocks/WhenYouPlay'
 import { MostPlayed } from './blocks/MostPlayed'
+import { HowYouPlay } from './blocks/HowYouPlay'
 import { PlayedWith } from './blocks/PlayedWith'
 import { Places } from './blocks/Places'
 
@@ -34,7 +35,7 @@ export function StatsPage({ now }: { now?: Date }) {
     view,
     overview,
     period,
-    periodStats,
+    shown,
     stepYear,
     toggleAllTime,
     measure,
@@ -64,33 +65,33 @@ export function StatsPage({ now }: { now?: Date }) {
         <h1 ref={titleRef} className="t-page-title pb-6 select-text">
           {STATS_TITLE}
         </h1>
-        {view && overview && periodStats && (
+        {view && overview && shown && (
           <div className="flex flex-col gap-4 pb-8">
             <PeriodHeader
               period={period}
               overview={overview}
-              totals={periodStats.totals}
+              totals={shown.periodStats.totals}
               today={view.today}
               onStepYear={stepYear}
               onToggleAllTime={toggleAllTime}
             />
             <StatTiles
-              stats={periodStats}
+              stats={shown.periodStats}
               overview={overview}
               today={view.today}
               measure={measure}
               onSelectMeasure={selectMeasure}
             />
             <OverTime
-              stats={periodStats}
+              stats={shown.periodStats}
               overview={overview}
               today={view.today}
               measure={measure}
               onSelectMeasure={selectMeasure}
             />
-            {periodStats.highlights.length > 0 && (
+            {shown.periodStats.highlights.length > 0 && (
               <Highlights
-                highlights={periodStats.highlights}
+                highlights={shown.periodStats.highlights}
                 sources={{
                   input: view.input,
                   today: view.today,
@@ -101,24 +102,33 @@ export function StatsPage({ now }: { now?: Date }) {
               />
             )}
             <div className="@stats-columns:grid-cols-2 grid gap-4">
-              {periodStats.activity.visible && (
+              {shown.periodStats.activity.visible && (
                 <Activity
-                  activity={periodStats.activity}
+                  activity={shown.periodStats.activity}
                   allTime={period.kind === 'all_time'}
                   today={view.today}
                   selectedDate={selectedDate}
                   onSelectDate={selectDate}
                 />
               )}
-              {periodStats.hours && periodStats.busiest_time && (
+              {shown.periodStats.hours && shown.periodStats.busiest_time && (
                 <WhenYouPlay
                   key={periodKey(period)}
-                  hours={periodStats.hours}
-                  busiest={periodStats.busiest_time}
+                  hours={shown.periodStats.hours}
+                  busiest={shown.periodStats.busiest_time}
                 />
               )}
-              {periodStats.most_played.length > 0 && (
-                <MostPlayed tunes={periodStats.most_played} tunesById={view.tunesById} />
+              {(shown.playStats.most_played_by_plays.length > 0 ||
+                shown.periodStats.most_played.length > 0) && (
+                <MostPlayed
+                  byPlays={shown.playStats.most_played_by_plays}
+                  byTime={shown.periodStats.most_played}
+                  tunesById={view.tunesById}
+                  period={period}
+                />
+              )}
+              {hasPlayTiles(shown.playStats) && (
+                <HowYouPlay play={shown.playStats} tunesById={view.tunesById} period={period} />
               )}
               <Catalog
                 counts={view.stats.counts}
@@ -130,9 +140,11 @@ export function StatsPage({ now }: { now?: Date }) {
                 onFilter={filter}
                 filterError={filterError}
               />
-              {periodStats.players.length > 0 && <PlayedWith players={periodStats.players} />}
-              {periodStats.places.length > 0 && (
-                <Places period={period} places={periodStats.places} />
+              {shown.periodStats.players.length > 0 && (
+                <PlayedWith players={shown.periodStats.players} />
+              )}
+              {shown.periodStats.places.length > 0 && (
+                <Places period={period} places={shown.periodStats.places} />
               )}
             </div>
           </div>

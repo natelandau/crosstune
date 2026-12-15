@@ -19,8 +19,8 @@ export const DEFAULT_ISOLATE: IsolateSetting = {
   highHz: RECORDING_RANGES.isolate_high_hz.max,
 }
 
-// A pulled row may carry an effect from a newer server.
-function isIsolateEffect(value: string): value is IsolateEffect {
+/** Narrow a stored effect, since a pulled row may carry one from a newer server. */
+export function isIsolateEffect(value: string): value is IsolateEffect {
   return (ISOLATE_EFFECTS as readonly string[]).includes(value)
 }
 

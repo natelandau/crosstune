@@ -1,5 +1,7 @@
 import { INSTRUMENT_LABELS, STATUS_LABELS } from '../../constants'
 import { isInstrument } from '../../db/types'
+import { ISOLATE_LABEL, LOOPS_LABEL, MUTE, SOLO, SPEED_LABEL } from '../../ui/player/playerToolCopy'
+import { providerLabel } from '../links/display'
 import { yearOf } from './calendar'
 import { formatRecorded } from './formatRecorded'
 import type {
@@ -10,6 +12,7 @@ import type {
   OnThisDay,
   PartOfDay,
   Period,
+  PlayStats,
   Rarity,
 } from './types'
 
@@ -235,6 +238,9 @@ export const MEASURE_LABELS: Record<Measure, string> = {
 /** The label of every highlight card but a rarity's, which is its rarity line. */
 export const HIGHLIGHT_LABELS: Record<Exclude<Highlight['kind'], 'rarity'>, string> = {
   busiest_day: 'Busiest day',
+  on_repeat: 'On repeat',
+  speed_gain: 'Biggest speed gain',
+  most_looped: 'Most looped',
   longest_recording: 'Longest recording',
   most_recorded: 'Most recorded',
   recorded: RECORDED_HEADER,
@@ -559,4 +565,179 @@ export function activityDayDetail(day: ActivityDay, today: string): string {
   return [format.format(new Date(`${day.date}T00:00:00Z`)), ...activityDayParts(day)].join(
     SUMMARY_SEPARATOR,
   )
+}
+
+// Play statistics: Most played by plays, the new highlights, and the How you play card.
+
+export const MOST_PLAYED_PLAYS = 'Plays'
+export const MOST_PLAYED_TIME = 'Time'
+export const MOST_PLAYED_PLAYS_LINE = 'Plays of each tune, recordings and links'
+/** What a screen reader calls Most played's Plays and Time switch. */
+export const MOST_PLAYED_RANKING_LABEL = 'Rank by'
+export const HOW_YOU_PLAY_HEADER = 'How you play'
+export const HOW_YOU_PLAY_LINE = 'Speed, loops, keys, and more from the player'
+
+/** A count of plays: `1 play`, `48 plays`. */
+export const countPlays = (n: number) => count(n, 'play', 'plays')
+
+/** A count of times: `1 time`, `12 times`. */
+export const countTimes = (n: number) => count(n, 'time', 'times')
+
+/** The On repeat detail: `11 plays in a row`. */
+export function playsInARow(n: number): string {
+  return `${countPlays(n)} in a row`
+}
+
+/** The Biggest speed gain detail: `60% to 100%`. */
+export function speedChange(from: number, to: number): string {
+  return `${from}% to ${to}%`
+}
+
+/** A Speed list row's value, drawn as a range: `60% → 100%`. */
+export function speedRange(from: number, to: number): string {
+  return `${from}% → ${to}%`
+}
+
+/** A time inside a recording as `m:ss`: `0:32`. */
+function clockTime(ms: number): string {
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** A loop's name: its label, else its time range as `0:32–0:48`. */
+export function loopName(label: string | null, startMs: number, endMs: number): string {
+  return label !== null && label !== '' ? label : `${clockTime(startMs)}–${clockTime(endMs)}`
+}
+
+/** A Keys list row's note for time that a pitch shift moved into the key: `1 h 20 m by pitch shift`. */
+export function byPitchShift(ms: number): string {
+  const time = formatTimePlaying(ms)
+  return `${time.endsWith(' 0 m') ? time.slice(0, -' 0 m'.length) : time} by pitch shift`
+}
+
+/** The Most looped detail: the loop's tune and its time, `Morrison's Jig, 2 h 10 m`. */
+export function mostLoopedDetail(tuneTitle: string | null, ms: number): string {
+  const time = formatTimePlaying(ms)
+  return tuneTitle === null ? time : `${tuneTitle}, ${time}`
+}
+
+/** The Links list's last line: `14 opened in their own app or site`. */
+export function openedOutside(n: number): string {
+  return `${formatCount(n)} opened in their own app or site`
+}
+
+/** A Skipped row's value, skipped of all plays in lists: `9 of 14`. */
+export function skippedOf(skipped: number, plays: number): string {
+  return `${formatCount(skipped)} of ${formatCount(plays)}`
+}
+
+/** A count of keys, as the Keys tile and the How you play headline show it: `3 keys`. */
+export function countKeys(n: number): string {
+  return count(n, 'key', 'keys')
+}
+
+/** A count of loops, as the Loops tile and the How you play headline show it: `3 loops`. */
+function countLoops(n: number): string {
+  return count(n, 'loop', 'loops')
+}
+
+export type PlayTileKind = 'speed' | 'loops' | 'keys' | 'isolate' | 'links' | 'skipped'
+
+/** The label of each How you play tile. */
+export const PLAY_TILE_LABELS: Record<PlayTileKind, string> = {
+  speed: SPEED_LABEL,
+  loops: LOOPS_LABEL,
+  keys: 'Keys you played in',
+  isolate: ISOLATE_LABEL,
+  links: LINKS_LABEL,
+  skipped: 'Skipped',
+}
+
+/**
+ * One How you play tile, labeled by `PLAY_TILE_LABELS[kind]`. `detail` is null when the tile has
+ * no second line.
+ */
+export interface PlayTile {
+  kind: PlayTileKind
+  value: string
+  detail: string | null
+}
+
+/**
+ * Whether the How you play card has a tile to show: true when the musician used any tool in the
+ * period. Check it before rendering the card.
+ */
+export function hasPlayTiles(play: PlayStats): boolean {
+  return howYouPlayTiles(play, () => null).length > 0
+}
+
+/**
+ * The tiles of the How you play card in their fixed order, leaving out each tool the musician
+ * never used. `tuneTitle` names a tune by ID for the Skipped detail, which is omitted when it
+ * returns null.
+ */
+export function howYouPlayTiles(
+  play: PlayStats,
+  tuneTitle: (tuneId: string) => string | null,
+): PlayTile[] {
+  const { speed, loops, keys, isolate, links, skipped } = play
+  const tiles: (PlayTile | null)[] = [
+    speed && {
+      kind: 'speed',
+      value: countTunes(speed.reached_full > 0 ? speed.reached_full : speed.below_full),
+      detail: speed.reached_full > 0 ? 'reached 100%' : 'slowed down',
+    },
+    loops && {
+      kind: 'loops',
+      value: formatTimePlaying(loops.total_ms),
+      detail: `on ${countLoops(loops.loop_count)}`,
+    },
+    keys && {
+      kind: 'keys',
+      value: countKeys(keys.key_count),
+      detail:
+        keys.shifted_only > 0 ? `${formatCount(keys.shifted_only)} only by pitch shift` : null,
+    },
+    isolate && {
+      kind: 'isolate',
+      value: countTimes(isolate.sessions),
+      detail: `${SOLO} ${formatCount(isolate.solo)}${SUMMARY_SEPARATOR}${MUTE} ${formatCount(isolate.mute)}`,
+    },
+    links && {
+      kind: 'links',
+      value: countPlays(links.plays),
+      detail: links.rows[0] ? `Mostly ${providerLabel({ provider: links.rows[0].service })}` : null,
+    },
+    skipped && {
+      kind: 'skipped',
+      value: countTimes(skipped.skipped),
+      detail: mostOften(skipped.rows[0]?.tune_id, tuneTitle),
+    },
+  ]
+  return tiles.filter((tile) => tile !== null)
+}
+
+function mostOften(
+  tuneId: string | undefined,
+  tuneTitle: (tuneId: string) => string | null,
+): string | null {
+  const title = tuneId === undefined ? null : tuneTitle(tuneId)
+  return title === null ? null : `Most often ${title}`
+}
+
+/**
+ * The How you play headline: tunes up to full speed, else loops played, else keys, else the
+ * first of Speed, Isolate, Links, and Skipped that shows. Null when none shows.
+ */
+export function howYouPlayHeadline(play: PlayStats): string | null {
+  if (play.speed && play.speed.reached_full > 0) {
+    return `${countTunes(play.speed.reached_full)} up to full speed`
+  }
+  if (play.loops) return `${countLoops(play.loops.loop_count)} played`
+  if (play.keys) return countKeys(play.keys.key_count)
+  if (play.speed) return `${countTunes(play.speed.below_full)} slowed down`
+  if (play.isolate) return `${countTimes(play.isolate.sessions)} with Isolate`
+  if (play.links) return count(play.links.plays, 'link play', 'link plays')
+  if (play.skipped) return `${count(play.skipped.skipped, 'skip', 'skips')} in lists`
+  return null
 }

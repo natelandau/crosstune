@@ -17,6 +17,10 @@ public struct StatsView: Equatable, Sendable {
     public var overview: StatsOverview { prepared.overview }
     /// The current year's stats, computed with the rest so the page opens without computing it.
     public var openingPeriod: PeriodStats
+    /// The current year's play stats, computed with `openingPeriod`.
+    public var openingPlay: PlayStats
+    /// The How you play tiles of `openingPlay`, built with it off the main actor.
+    private(set) var openingTiles: [PlayTile] = []
     /// The local date the stats were computed for, `YYYY-MM-DD`.
     public var today: String
     /// Every tune's title, deleted ones included, for the lines that name a tune.
@@ -40,28 +44,45 @@ public struct StatsView: Equatable, Sendable {
         }
     }
 
+    /// The key chip of each tune in `tuneIDs`, read in one pass over the catalog, for the lists
+    /// that show a key beside a tune.
+    nonisolated func keyTexts(of tuneIDs: [String]) -> [String: KeyModeText] {
+        let listed = Set(tuneIDs)
+        var keys: [String: KeyModeText] = [:]
+        for tune in input.tunes where listed.contains(tune.id) {
+            keys[tune.id] = KeyModeText(key: tune.key, modes: tune.modes)
+        }
+        return keys
+    }
+
     /// Computes the stats of `read`: the catalog's, and the current year's, so the page opens
     /// without computing it. Slow over a long history, so it runs off the main actor.
     nonisolated init(_ read: StatsRead) {
         let prepared = prepareStatsInput(read.input)
+        let opening = Period.year(calendarYear(read.today))
+        let openingPlay = computePlayStats(prepared, period: opening)
         self.init(
             stats: computeStats(read.input), input: read.input, prepared: prepared,
-            openingPeriod: computePeriodStats(prepared, period: .year(calendarYear(read.today))), today: read.today,
+            openingPeriod: computePeriodStats(prepared, period: opening, play: openingPlay),
+            openingPlay: openingPlay, today: read.today,
             tuneTitles: read.tuneTitles, recordingTitles: read.recordingTitles, readID: read.readID)
     }
 
     private nonisolated init(
-        stats: Stats, input: StatsInput, prepared: PreparedStatsInput, openingPeriod: PeriodStats, today: String,
-        tuneTitles: [String: String], recordingTitles: [String: String?], readID: UUID
+        stats: Stats, input: StatsInput, prepared: PreparedStatsInput, openingPeriod: PeriodStats,
+        openingPlay: PlayStats, today: String, tuneTitles: [String: String], recordingTitles: [String: String?],
+        readID: UUID
     ) {
         self.stats = stats
         self.input = input
         self.prepared = prepared
         self.openingPeriod = openingPeriod
+        self.openingPlay = openingPlay
         self.today = today
         self.tuneTitles = tuneTitles
         self.recordingTitles = recordingTitles
         self.readID = readID
+        openingTiles = PlayTile.tiles(openingPlay, view: self)
     }
 
     /// Reads every row stats needs and computes them.
@@ -103,6 +124,7 @@ struct StatsRead: Equatable, Sendable {
         // Every period reads the whole history: All time and past years reach back to the oldest row.
         let plays = try StatsRows.Play.fetchAll(db)
         let sessions = try StatsRows.Session.fetchAll(db)
+        let loops = try StatsRows.Loop.fetchAll(db)
         let views = try StatsRows.View.fetchAll(db)
         let changes = try StatsRows.Change.fetchAll(db)
         let played = Set(settings?.instruments ?? [])
@@ -137,11 +159,15 @@ struct StatsRead: Equatable, Sendable {
             playEvents: plays.map {
                 StatsInput.PlayEvent(
                     id: $0.id, startedAt: $0.startedAt.iso, listenedMs: Int($0.listenedMs), tuneID: $0.tuneID,
-                    recordingID: $0.recordingID, linkID: $0.linkID)
+                    recordingID: $0.recordingID, linkID: $0.linkID, timed: $0.timed, service: $0.service,
+                    openedExternally: $0.openedExternally, skipped: $0.skipped, repeated: $0.repeated,
+                    context: $0.context)
             },
             practiceSessions: sessions.map {
                 StatsInput.PracticeSession(
-                    id: $0.id, startedAt: $0.startedAt.iso, durationMs: Int($0.durationMs), tuneID: $0.tuneID)
+                    id: $0.id, startedAt: $0.startedAt.iso, durationMs: Int($0.durationMs), tuneID: $0.tuneID,
+                    recordingID: $0.recordingID, loopIDs: $0.loopIDs, speedPercent: $0.speedPercent,
+                    pitchCents: $0.pitchCents, isolate: $0.isolate)
             },
             statusChanges: changes.map {
                 StatsInput.StatusChange(
@@ -150,6 +176,11 @@ struct StatsRead: Equatable, Sendable {
             },
             places: places.map {
                 StatsInput.Place(id: $0.id, name: $0.name, lat: $0.lat, lon: $0.lon, deletedAt: $0.deletedAt?.iso)
+            },
+            recordingLoops: loops.map {
+                StatsInput.RecordingLoop(
+                    id: $0.id, recordingID: $0.recordingID, label: $0.label, startMs: Int($0.startMs),
+                    endMs: Int($0.endMs), deletedAt: $0.deletedAt?.iso)
             })
         let tuneTitles = Dictionary(tunes.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let recordingTitles = Dictionary(
@@ -308,14 +339,21 @@ private enum StatsRows {
         var tuneID: String?
         var recordingID: String?
         var linkID: String?
+        var timed: Bool
+        var service: String?
+        var openedExternally: Bool
+        var skipped: Bool
+        var repeated: Bool
+        var context: String
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
-            case id
+            case id, timed, service, skipped, repeated, context
             case startedAt = "started_at"
             case listenedMs = "listened_ms"
             case tuneID = "tune_id"
             case recordingID = "recording_id"
             case linkID = "link_id"
+            case openedExternally = "opened_externally"
         }
     }
 
@@ -327,12 +365,42 @@ private enum StatsRows {
         var startedAt: Timestamp
         var durationMs: Int64
         var tuneID: String?
+        var recordingID: String
+        var loopIDs: [String]
+        var speedPercent: Int
+        var pitchCents: Int
+        var isolate: String?
 
         enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
-            case id
+            case id, isolate
             case startedAt = "started_at"
             case durationMs = "duration_ms"
             case tuneID = "tune_id"
+            case recordingID = "recording_id"
+            case loopIDs = "loop_ids"
+            case speedPercent = "speed_percent"
+            case pitchCents = "pitch_cents"
+        }
+    }
+
+    struct Loop: Decodable, FetchableRecord, TableRecord {
+        static let databaseTableName = SyncTable.recordingLoops.rawValue
+        static var databaseSelection: [any SQLSelectable] { CodingKeys.allCases }
+        static func fetchAll(_ db: Database) throws -> [Self] { try all().order(Column.rowID).fetchAll(db) }
+
+        var id: String
+        var recordingID: String
+        var label: String?
+        var startMs: Int64
+        var endMs: Int64
+        var deletedAt: Timestamp?
+
+        enum CodingKeys: String, CodingKey, CaseIterable, ColumnExpression {
+            case id, label
+            case recordingID = "recording_id"
+            case startMs = "start_ms"
+            case endMs = "end_ms"
+            case deletedAt = "deleted_at"
         }
     }
 
@@ -438,6 +506,8 @@ public final class StatsModel {
     private var showsAllTime = false
     /// The measure last chosen, which `measure` shows while the page offers it.
     private var chosenMeasure: StatsMeasure = .tunesAdded
+    /// The ranking Most played shows. Not saved: each period shown opens on Plays.
+    private(set) var mostPlayedMeasure: MostPlayedMeasure = .plays
     /// One entry per period shown since the rows last changed, so stepping back to a year does
     /// not compute it again.
     @ObservationIgnored private var periodCache = PeriodCache()
@@ -450,6 +520,11 @@ public final class StatsModel {
     /// Names `periodStats`, so a view built from them can tell new stats from the ones it last
     /// drew without comparing them.
     private(set) var periodStatsID: PeriodStatsID?
+    /// The shown period's play stats, published with `periodStats` so the two always name the
+    /// same period.
+    public private(set) var playStats: PlayStats?
+    /// The How you play tiles of `playStats`, built off the main actor with them.
+    private(set) var playTiles: [PlayTile] = []
     /// The day selected in Activity, `YYYY-MM-DD`, or nil.
     public var selectedDate: String?
 
@@ -533,9 +608,15 @@ public final class StatsModel {
         selectedDate = date
     }
 
+    /// Shows the `measure` ranking in Most played until the period changes.
+    func select(mostPlayed measure: MostPlayedMeasure) {
+        mostPlayedMeasure = measure
+    }
+
     private func resetCacheIfStale(_ view: StatsView) {
         if periodCache.read != view.readID {
-            periodCache = PeriodCache(read: view.readID, entries: [view.openingPeriod.period: view.openingPeriod])
+            let opening = PeriodValues(stats: view.openingPeriod, play: view.openingPlay, tiles: view.openingTiles)
+            periodCache = PeriodCache(read: view.readID, entries: [opening.stats.period: opening])
         }
     }
 
@@ -583,21 +664,27 @@ public final class StatsModel {
             show(cached, read: view.readID)
             return
         }
-        let computed = await Self.compute(view.prepared, period: key.period)
+        let computed = await Self.compute(view, period: key.period)
         guard view.readID == self.view?.readID else { return }
         periodCache.entries[key.period] = computed
         if period == key.period { show(computed, read: view.readID) }
     }
 
-    private func show(_ stats: PeriodStats, read: UUID) {
-        periodStats = stats
-        periodStatsID = PeriodStatsID(read: read, period: stats.period)
+    private func show(_ values: PeriodValues, read: UUID) {
+        // Reset with the new period's stats, not the period change, so the card on screen never
+        // flips to Plays while the new period still computes.
+        if let shown = periodStats?.period, shown != values.stats.period { mostPlayedMeasure = .plays }
+        periodStats = values.stats
+        playStats = values.play
+        playTiles = values.tiles
+        periodStatsID = PeriodStatsID(read: read, period: values.stats.period)
     }
 
-    @concurrent private nonisolated static func compute(_ prepared: PreparedStatsInput, period: Period) async
-        -> PeriodStats
-    {
-        computePeriodStats(prepared, period: period)
+    @concurrent private nonisolated static func compute(_ view: StatsView, period: Period) async -> PeriodValues {
+        let play = computePlayStats(view.prepared, period: period)
+        return PeriodValues(
+            stats: computePeriodStats(view.prepared, period: period, play: play), play: play,
+            tiles: PlayTile.tiles(play, view: view))
     }
 
     /// Starts the history pull, once per model. The screen keeps drawing from what is stored and
@@ -633,8 +720,16 @@ private struct PeriodKey: Equatable, Sendable {
     var period: Period
 }
 
+/// One period's stats and play stats, computed and shown together.
+private struct PeriodValues: Sendable {
+    let stats: PeriodStats
+    let play: PlayStats
+    /// The How you play tiles of `play`.
+    let tiles: [PlayTile]
+}
+
 /// Period stats computed from one read of the rows.
 private struct PeriodCache {
     var read: UUID?
-    var entries: [Period: PeriodStats] = [:]
+    var entries: [Period: PeriodValues] = [:]
 }

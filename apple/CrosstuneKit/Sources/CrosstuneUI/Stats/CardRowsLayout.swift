@@ -1,14 +1,18 @@
 import SwiftUI
 
-/// Lays cards out in rows of two equal columns, each row as tall as its tallest card, and offers
-/// every card its row's full height so the cards of a row line up. With `oneRowMinimumWidth`, the
-/// cards share one row instead whenever all of them fit there at their ideal widths, each at least
-/// that wide.
+/// Lays cards out in rows of equal columns, two unless set, each row as tall as its tallest card,
+/// and offers every card its row's full height so the cards of a row line up. With
+/// `oneRowMinimumWidth`, the cards share one row instead whenever all of them fit there at their
+/// ideal widths, each at least that wide.
 struct CardRowsLayout: Layout {
     var horizontalSpacing: CGFloat
     var verticalSpacing: CGFloat
+    var columns = 2
     /// Set to let the cards share one row when they all fit in it.
     var oneRowMinimumWidth: CGFloat?
+    /// Whether one row also needs room for each card's ideal width. Off, the minimum alone
+    /// decides, for cards whose text wraps to fit any width at or above it.
+    var oneRowNeedsIdealWidths = true
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(for: proposal.width, subviews: subviews)
@@ -60,17 +64,28 @@ struct CardRowsLayout: Layout {
     }
 
     /// Every card in one row when a minimum is set and the cards' ideal widths fit `width`,
-    /// else two.
+    /// else `columns`.
     private func columnCount(for width: CGFloat?, subviews: Subviews) -> Int {
-        guard oneRowMinimumWidth != nil, !subviews.isEmpty else { return 2 }
+        guard oneRowMinimumWidth != nil, !subviews.isEmpty else { return columns }
         guard let width else { return subviews.count }
-        let oneRowWidth =
-            subviews.map(idealWidth(of:)).reduce(0, +) + horizontalSpacing * CGFloat(subviews.count - 1)
-        return oneRowWidth <= width ? subviews.count : 2
+        return Self.columnCount(
+            width: width, oneRowCardWidths: subviews.map(idealWidth(of:)), spacing: horizontalSpacing,
+            columns: columns)
     }
 
-    /// A card's ideal width, and at least the one-row minimum when there is one.
+    /// Every card in one row when `oneRowCardWidths`, with `spacing` between them, fit `width`,
+    /// else `columns`.
+    nonisolated static func columnCount(
+        width: CGFloat, oneRowCardWidths: [CGFloat], spacing: CGFloat, columns: Int
+    ) -> Int {
+        let oneRowWidth = oneRowCardWidths.reduce(0, +) + spacing * CGFloat(max(oneRowCardWidths.count - 1, 0))
+        return oneRowWidth <= width ? oneRowCardWidths.count : columns
+    }
+
+    /// A card's ideal width, and at least the one-row minimum when there is one. With
+    /// `oneRowNeedsIdealWidths` off, the minimum alone.
     private func idealWidth(of subview: LayoutSubview) -> CGFloat {
-        max(subview.sizeThatFits(.unspecified).width, oneRowMinimumWidth ?? 0)
+        if !oneRowNeedsIdealWidths, let oneRowMinimumWidth { return oneRowMinimumWidth }
+        return max(subview.sizeThatFits(.unspecified).width, oneRowMinimumWidth ?? 0)
     }
 }

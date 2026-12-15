@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { computePeriodStats, prepareStatsInput } from './periodStats'
+import { computePlayStats } from './playStats'
 import type { Period, PeriodStats, StatsInput, StatsOverview } from './types'
 
 interface Fixture {
@@ -27,7 +28,8 @@ describe('computePeriodStats', () => {
     const prepared = prepareStatsInput(input)
     expect(prepared.overview).toEqual(overview)
     for (const { period, expected } of periods) {
-      expect(computePeriodStats(prepared, period)).toEqual(expected)
+      const play = computePlayStats(prepared, period)
+      expect(computePeriodStats(prepared, period, play)).toEqual(expected)
     }
   })
 })

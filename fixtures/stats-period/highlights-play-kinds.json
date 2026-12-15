@@ -1,0 +1,181 @@
+{
+  "description": "In the current year and in All time all nine kinds of highlight qualify, so the list keeps the order busiest day, on repeat, biggest speed gain, most looped, longest recording, most recorded, and stops at six, leaving out recorded, rarity, and on this day.",
+  "input": {
+    "today": "2026-02-10",
+    "time_zone": "UTC",
+    "instruments": [],
+    "tunes": [
+      {"id": "t1", "title": "Banish Misfortune", "modes": [], "tune_type": "reel"},
+      {"id": "t2", "title": "Cooley's", "modes": [], "tune_type": "reel"},
+      {"id": "t3", "title": "Kesh", "modes": [], "tune_type": "jig"},
+      {"id": "t4", "title": "Morrison's", "modes": [], "tune_type": "jig"},
+      {"id": "t5", "title": "Rights of Man", "modes": [], "tune_type": "hornpipe"}
+    ],
+    "user_tunes": [
+      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2025-02-10T12:00:00.000Z"},
+      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2025-02-10T12:00:00.000Z"},
+      {"id": "u3", "tune_id": "t3", "status": "known", "created_at": "2026-01-15T12:00:00.000Z"},
+      {"id": "u4", "tune_id": "t4", "status": "known", "created_at": "2026-01-15T12:00:00.000Z"},
+      {"id": "u5", "tune_id": "t5", "status": "known", "created_at": "2026-01-15T12:00:00.000Z"}
+    ],
+    "recordings": [
+      {"id": "r1", "tune_id": "t3", "recorded_at": "2026-02-01T12:00:00.000Z", "duration_ms": 300000, "trim_start_ms": 0},
+      {"id": "r2", "tune_id": "t3", "recorded_at": "2026-02-02T12:00:00.000Z", "duration_ms": 300000, "trim_start_ms": 0},
+      {"id": "r3", "tune_id": "t4", "recorded_at": "2026-02-03T12:00:00.000Z", "duration_ms": 700000, "trim_start_ms": 100000},
+      {"id": "r4", "tune_id": "t4", "recorded_at": "2026-02-04T12:00:00.000Z", "duration_ms": 60000, "trim_start_ms": 0}
+    ],
+    "recording_links": [],
+    "recording_loops": [
+      {"id": "l1", "recording_id": "r1", "label": "B part", "start_ms": 32000, "end_ms": 48000, "deleted_at": null}
+    ],
+    "lists": [],
+    "scans": [],
+    "scan_views": [],
+    "play_events": [
+      {"id": "p1", "started_at": "2026-02-05T12:00:00.000Z", "listened_ms": 0, "tune_id": "t1", "link_id": "k1", "timed": false, "service": "youtube", "opened_externally": false, "skipped": false, "repeated": false, "context": "row"},
+      {"id": "p2", "started_at": "2026-02-05T12:03:00.000Z", "listened_ms": 0, "tune_id": "t1", "link_id": "k1", "timed": false, "service": "youtube", "opened_externally": false, "skipped": false, "repeated": true, "context": "row"},
+      {"id": "p3", "started_at": "2026-02-05T12:06:00.000Z", "listened_ms": 0, "tune_id": "t1", "link_id": "k1", "timed": false, "service": "youtube", "opened_externally": false, "skipped": false, "repeated": true, "context": "row"}
+    ],
+    "practice_sessions": [
+      {"id": "s1", "started_at": "2026-02-02T15:00:00.000Z", "duration_ms": 600000, "recording_id": "r1", "loop_ids": ["l1"], "speed_percent": 100, "pitch_cents": 0, "isolate": null},
+      {"id": "s2", "started_at": "2026-02-06T15:00:00.000Z", "duration_ms": 60000, "tune_id": "t2", "loop_ids": [], "speed_percent": 60, "pitch_cents": 0, "isolate": null},
+      {"id": "s3", "started_at": "2026-02-07T15:00:00.000Z", "duration_ms": 60000, "tune_id": "t2", "loop_ids": [], "speed_percent": 90, "pitch_cents": 0, "isolate": null}
+    ],
+    "status_changes": [],
+    "places": []
+  },
+  "overview": {
+    "years": [2025, 2026],
+    "first_month": "2025-02",
+    "tracking_start": "2026-02-02",
+    "uses_learning": false
+  },
+  "periods": [
+    {
+      "period": {"kind": "year", "year": 2026},
+      "expected": {
+        "period": {"kind": "year", "year": 2026},
+        "totals": {"tunes_added": 3, "tunes_learned": 0, "recordings": 4, "time_playing_ms": 720000},
+        "previous": {"tunes_added": 2, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null},
+        "series": [
+          {"label": "2026-01", "values": {"tunes_added": 3, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-02", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 4, "time_playing_ms": 720000}}
+        ],
+        "previous_series": [
+          {"label": "2025-01", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-02", "values": {"tunes_added": 2, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-03", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-04", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-05", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-06", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-07", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-08", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-09", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-10", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-11", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}}
+        ],
+        "activity": {
+          "visible": true,
+          "start": "2026-01-01",
+          "end": "2026-02-10",
+          "active_days": 7,
+          "days": [
+            {"date": "2026-01-15", "playing_ms": 0, "recordings": 0, "tunes_added": 3, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-02-01", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 300000, "level": 3},
+            {"date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 900000, "level": 4},
+            {"date": "2026-02-03", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 600000, "level": 3},
+            {"date": "2026-02-04", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 60000, "level": 1},
+            {"date": "2026-02-06", "playing_ms": 60000, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 60000, "level": 1},
+            {"date": "2026-02-07", "playing_ms": 60000, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 60000, "level": 1}
+          ]
+        },
+        "hours": [
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300000, 0, 0, 600000, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 600000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60000, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60000, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        ],
+        "busiest_time": {"weekday": 0, "part": "afternoon"},
+        "most_played": [
+          {"tune_id": "t2", "ms": 120000}
+        ],
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0, "selectable": true},
+          {"kind": "on_repeat", "tune_id": "t1", "plays": 3},
+          {"kind": "speed_gain", "tune_id": "t2", "from_percent": 60, "to_percent": 90},
+          {"kind": "most_looped", "loop_id": "l1", "tune_id": "t3", "label": "B part", "start_ms": 32000, "end_ms": 48000, "ms": 600000},
+          {"kind": "longest_recording", "recording_id": "r3", "length_ms": 600000},
+          {"kind": "most_recorded", "tune_id": "t3", "count": 2}
+        ]
+      }
+    },
+    {
+      "period": {"kind": "all_time"},
+      "expected": {
+        "period": {"kind": "all_time"},
+        "totals": {"tunes_added": 5, "tunes_learned": 0, "recordings": 4, "time_playing_ms": 720000},
+        "previous": null,
+        "series": [
+          {"label": "2025-02", "values": {"tunes_added": 2, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-03", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-04", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-05", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-06", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-07", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-08", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-09", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-10", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-11", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2025-12", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-01", "values": {"tunes_added": 3, "tunes_learned": 0, "recordings": 0, "time_playing_ms": null}},
+          {"label": "2026-02", "values": {"tunes_added": 0, "tunes_learned": 0, "recordings": 4, "time_playing_ms": 720000}}
+        ],
+        "previous_series": [],
+        "activity": {
+          "visible": true,
+          "start": "2025-03-01",
+          "end": "2026-02-10",
+          "active_days": 7,
+          "days": [
+            {"date": "2026-01-15", "playing_ms": 0, "recordings": 0, "tunes_added": 3, "status_changes": 0, "scan_views": 0, "weight_ms": 0, "level": 1},
+            {"date": "2026-02-01", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 300000, "level": 3},
+            {"date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 900000, "level": 4},
+            {"date": "2026-02-03", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 600000, "level": 3},
+            {"date": "2026-02-04", "playing_ms": 0, "recordings": 1, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 60000, "level": 1},
+            {"date": "2026-02-06", "playing_ms": 60000, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 60000, "level": 1},
+            {"date": "2026-02-07", "playing_ms": 60000, "recordings": 0, "tunes_added": 0, "status_changes": 0, "scan_views": 0, "weight_ms": 60000, "level": 1}
+          ]
+        },
+        "hours": [
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300000, 0, 0, 600000, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 600000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60000, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60000, 0, 0, 0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        ],
+        "busiest_time": {"weekday": 0, "part": "afternoon"},
+        "most_played": [
+          {"tune_id": "t2", "ms": 120000}
+        ],
+        "players": [],
+        "places": [],
+        "highlights": [
+          {"kind": "busiest_day", "date": "2026-02-02", "playing_ms": 600000, "recordings": 1, "tunes_added": 0, "selectable": true},
+          {"kind": "on_repeat", "tune_id": "t1", "plays": 3},
+          {"kind": "speed_gain", "tune_id": "t2", "from_percent": 60, "to_percent": 90},
+          {"kind": "most_looped", "loop_id": "l1", "tune_id": "t3", "label": "B part", "start_ms": 32000, "end_ms": 48000, "ms": 600000},
+          {"kind": "longest_recording", "recording_id": "r3", "length_ms": 600000},
+          {"kind": "most_recorded", "tune_id": "t3", "count": 2}
+        ]
+      }
+    }
+  ]
+}

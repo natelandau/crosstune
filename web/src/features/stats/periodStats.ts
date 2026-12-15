@@ -1,7 +1,14 @@
 import { compareText } from '../../text/spelling'
 import { rarities, type Entry } from './breakdowns'
 import { addMonths, localDate, monthEnd, monthsBetween, yearLabel, yearOf } from './calendar'
-import { catalogEntries, equivalence, onThisDay, quartileLevels } from './computeStats'
+import {
+  catalogEntries,
+  equivalence,
+  MOST_PLAYED_COUNT,
+  onThisDay,
+  quartileLevels,
+  rankByTune,
+} from './computeStats'
 import {
   busiestTime,
   hourGrid,
@@ -13,6 +20,7 @@ import {
 import { learnedDates } from './learned'
 import { groupPlaces } from './places'
 import { playerCounts } from './players'
+import { computePlayStats, playHighlights, readPlayRows, type PlayRows } from './playStats'
 import {
   periodRange,
   previousSpan,
@@ -30,6 +38,7 @@ import type {
   MeasureValues,
   Period,
   PeriodStats,
+  PlayStats,
   PreviousValues,
   SeriesPoint,
   StatsInput,
@@ -39,7 +48,6 @@ import type {
 
 // Under this many active days, the Activity and When you play cards are absent.
 const MIN_ACTIVE_DAYS = 7
-const MOST_PLAYED_COUNT = 5
 const MAX_HIGHLIGHTS = 6
 const MAX_HIGHLIGHT_RARITIES = 2
 const MAX_HIGHLIGHT_ANNIVERSARIES = 2
@@ -86,6 +94,8 @@ export interface PreparedStatsInput {
   /** Each catalog entry's tune title, by tune ID. */
   titles: Map<string, string>
   events: LocalPlayingEvent[]
+  /** The play events and sessions with their player fields, for the play stats. */
+  plays: PlayRows
   /** Every live recording. */
   recordings: LocalRecording[]
   /** What happened on each local date with any activity, by date. */
@@ -297,6 +307,7 @@ export function prepareStatsInput(input: StatsInput): PreparedStatsInput {
     .map((play) => localDate(play.started_at, zone))
     .filter(notAfterToday)
   const firstCatalogDate = earliestDate(catalogDates)
+  const titles = new Map(entries.map(({ tune }) => [tune.id, tune.title]))
   return {
     input,
     overview: {
@@ -310,8 +321,9 @@ export function prepareStatsInput(input: StatsInput): PreparedStatsInput {
     },
     entries,
     current: entries.filter((entry) => !entry.userTune.archived_at),
-    titles: new Map(entries.map(({ tune }) => [tune.id, tune.title])),
+    titles,
     events,
+    plays: readPlayRows(input, entries, titles),
     recordings,
     days: dayCounts(input, events, recordings, items.tunesAdded),
     ...bucketItems(items),
@@ -368,17 +380,6 @@ function activity(active: readonly ActivityDay[], range: DateRange): Activity {
     active_days: active.length,
     days: active.map((day) => ({ ...day, level: day.weight_ms > 0 ? levelOf(day.weight_ms) : 1 })),
   }
-}
-
-/** Tune totals, top first: by total, then title, then tune ID. */
-function rankByTune(
-  totals: ReadonlyMap<string, number>,
-  titles: ReadonlyMap<string, string>,
-): [string, number][] {
-  return [...totals].sort(
-    ([a, aTotal], [b, bTotal]) =>
-      bTotal - aTotal || compareText(titles.get(a)!, titles.get(b)!) || compareText(a, b),
-  )
 }
 
 /**
@@ -454,6 +455,9 @@ function mostRecorded(
 }
 
 interface HighlightSources {
+  range: DateRange
+  /** The period's play statistics. */
+  play: PlayStats
   /** The active days in the period range. */
   active: readonly ActivityDay[]
   /** The period's live recordings. */
@@ -472,6 +476,10 @@ function highlights(prepared: PreparedStatsInput, sources: HighlightSources): Hi
     if (highlight) list.push(highlight)
   }
   add(busiestDay(prepared, sources.active))
+  const plays = playHighlights(prepared.plays, sources.range, sources.play)
+  add(plays.onRepeat)
+  add(plays.speedGain)
+  add(plays.mostLooped)
   add(longestRecording(sources.recordings))
   add(mostRecorded(prepared.titles, sources.recordings))
   if (sources.totalMs > 0) {
@@ -493,10 +501,14 @@ function highlights(prepared: PreparedStatsInput, sources: HighlightSources): Hi
 /**
  * The four measures of one period, their change against the year before, the series the
  * tiles and Over time chart draw, and the Highlights, Activity, When you play, Most played,
- * Played with, and Places cards.
+ * Played with, and Places cards. `play` is the same period's `computePlayStats`.
  * Pure: the Swift module must return the same for every case in fixtures/stats-period.
  */
-export function computePeriodStats(prepared: PreparedStatsInput, period: Period): PeriodStats {
+export function computePeriodStats(
+  prepared: PreparedStatsInput,
+  period: Period,
+  play: PlayStats,
+): PeriodStats {
   const { input, overview } = prepared
   const range = periodRange(period, overview, input.today)
   const totals = measureValues(prepared, range)
@@ -530,6 +542,8 @@ export function computePeriodStats(prepared: PreparedStatsInput, period: Period)
     players: playerCounts(recordingRows),
     places: groupPlaces(recordingRows, input.places),
     highlights: highlights(prepared, {
+      range,
+      play,
       active,
       recordings,
       totalMs,
@@ -537,4 +551,19 @@ export function computePeriodStats(prepared: PreparedStatsInput, period: Period)
       includesToday: period.kind === 'all_time' || period.year === yearOf(input.today),
     }),
   }
+}
+
+/** Everything the stats page shows for one period. */
+export interface ShownPeriodStats {
+  periodStats: PeriodStats
+  playStats: PlayStats
+}
+
+/** One period's stats and play statistics, each computed once. */
+export function computeShownPeriodStats(
+  prepared: PreparedStatsInput,
+  period: Period,
+): ShownPeriodStats {
+  const playStats = computePlayStats(prepared, period)
+  return { periodStats: computePeriodStats(prepared, period, playStats), playStats }
 }

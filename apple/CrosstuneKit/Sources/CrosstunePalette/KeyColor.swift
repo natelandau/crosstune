@@ -1,3 +1,4 @@
+import CrosstuneVocabulary
 import SwiftUI
 
 /// The colors of a musical key's pill.
@@ -37,22 +38,6 @@ public enum KeyColor {
         public let text: RGB
     }
 
-    private static let noteSemitones: [String: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
-    private static let accidentals: [String: Int] = ["": 0, "#": 1, "♯": 1, "b": -1, "♭": -1]
-
-    /// The pitch class a stored key names, 0 for C through 11 for B, or nil when it is not one.
-    ///
-    /// The note is the first character and the accidental the rest, so a leading `b` is the
-    /// note B and a trailing one a flat. Mode has its own field, so anything past an accidental
-    /// (`Am`, `Dm7`) is not a key and gets no color rather than a guessed one.
-    public static func pitchClass(_ key: String) -> Int? {
-        let text = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = text.first, let note = noteSemitones[String(first).uppercased()],
-            let accidental = accidentals[String(text.dropFirst())]
-        else { return nil }
-        return (note + accidental + 12) % 12
-    }
-
     /// The pitch class's hue in degrees: C at 20, each fifth up 30 more.
     package static func hue(pitchClass: Int) -> Double {
         let position = (pitchClass * 7) % 12
@@ -74,7 +59,7 @@ public enum KeyColor {
 
     /// The pill colors for `key`'s pitch class, or nil for a key with none.
     public static func pillColors(key: String, scheme: ColorScheme, chosen: Bool) -> PillColors? {
-        pitchClass(key).map { pillColors(pitchClass: $0, scheme: scheme, chosen: chosen) }
+        keyPitchClass(key).map { pillColors(pitchClass: $0, scheme: scheme, chosen: chosen) }
     }
 
     /// The pill's colors for a pitch class. Choosing a key changes only the weight, never the

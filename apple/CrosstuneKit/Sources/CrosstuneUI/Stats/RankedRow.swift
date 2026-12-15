@@ -2,13 +2,18 @@ import CrosstuneDesign
 import CrosstuneStore
 import SwiftUI
 
-/// One row of a ranked stats section (Most played, a breakdown, Played with, Places): a leading
-/// mark, the name, a bar as long as the row's share of the top row, and the value. A row that
-/// opens something is wrapped in a button by its caller.
+/// One row of a ranked stats section (Most played, a breakdown, Played with, Places, a How you play
+/// list): a leading mark, the name, a bar as long as the row's share of the top row or marking a
+/// range on a fixed track, and the value. A row that opens something is wrapped in a button by its
+/// caller.
 struct RankedRow<Mark: View>: View {
     private let name: String
     private let value: String
-    private let fraction: Double
+    /// Where the bar starts and ends on the row's track, each from 0 to 1.
+    private let bar: ClosedRange<Double>
+    /// A range is never shorter than the bar is tall, so a range with no change still marks its
+    /// place on the track.
+    private let isRange: Bool
     private let barColor: Color
     private let label: String
     private let mark: Mark
@@ -27,9 +32,23 @@ struct RankedRow<Mark: View>: View {
         _ name: String, value: String, amount: Int, top: Int, barColor: Color, label: String? = nil,
         @ViewBuilder mark: () -> Mark
     ) {
+        self.init(
+            name, value: value, bar: 0...Self.share(count: amount, max: top), isRange: false, barColor: barColor,
+            label: label, mark: mark)
+    }
+
+    /// - Parameters:
+    ///   - bar: Where the bar starts and ends on the row's track, each from 0 to 1.
+    ///   - isRange: Whether the bar marks a range on a fixed track, which keeps a mark the bar's
+    ///     height long for a range with no length.
+    init(
+        _ name: String, value: String, bar: ClosedRange<Double>, isRange: Bool, barColor: Color, label: String? = nil,
+        @ViewBuilder mark: () -> Mark
+    ) {
         self.name = name
         self.value = value
-        fraction = Self.share(count: amount, max: top)
+        self.bar = bar.clamped(to: 0...1)
+        self.isRange = isRange
         self.barColor = barColor
         self.label = label ?? "\(name), \(value)"
         self.mark = mark()
@@ -53,14 +72,17 @@ struct RankedRow<Mark: View>: View {
                 }
                 // The bar grows from its start as the card draws in, and to a new length.
                 GeometryReader { proxy in
+                    let width = proxy.size.width
+                    let length = max(width * (bar.upperBound - bar.lowerBound), isRange ? Self.barHeight : 0)
                     Capsule()
                         .fill(barColor)
-                        .frame(width: proxy.size.width * fraction * (drawn ? 1 : 0))
+                        .frame(width: length * (drawn ? 1 : 0))
+                        .offset(x: max(min(width * bar.lowerBound, width - length), 0))
                         .statsAnimation(reduced: nil, value: drawn)
-                        .statsAnimation(reduced: nil, value: fraction)
-                        .statsChangeFade(fraction)
+                        .statsAnimation(reduced: nil, value: bar)
+                        .statsChangeFade(bar)
                 }
-                .frame(height: 4)
+                .frame(height: Self.barHeight)
             }
         }
         .frame(minHeight: PageStyle.minTarget)
@@ -68,6 +90,8 @@ struct RankedRow<Mark: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
+
+    private static var barHeight: CGFloat { 4 }
 
     /// The bar's fraction of the row: `count` over `max`, within 0 to 1, and 0 when `max` is 0.
     nonisolated static func share(count: Int, max: Int) -> Double {

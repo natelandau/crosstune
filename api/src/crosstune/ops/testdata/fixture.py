@@ -33,7 +33,17 @@ from crosstune.schemas.common import Change
 from crosstune.schemas.rows import DATA_SCHEMAS
 from crosstune.sync.tables import TABLE_ORDER
 from crosstune.vocabulary import (
+    LOOP_COLOR_COUNT,
+    MAX_EVENT_DURATION_MS,
+    MAX_LOOPS_PER_RECORDING,
     MAX_SCANS_PER_TUNE,
+    MIN_LOOP_MS,
+    PITCH_CENTS_MAX,
+    PITCH_CENTS_MIN,
+    SPEED_PERCENT_MAX,
+    SPEED_PERCENT_MIN,
+    IsolateEffect,
+    PlayContext,
     RecordingOrigin,
     RecordingPrecision,
     RecordingSource,
@@ -69,6 +79,16 @@ LIST_FACETS = frozenset({"modes", "alternate_titles"})
 # A list past the fixture's names reuses one with this many random characters appended.
 LIST_TAG_LENGTH = 5
 LIST_TAG_ALPHABET = string.ascii_lowercase + string.digits
+# History ends this long before now, so no planned play or session ends after now.
+HISTORY_END_MARGIN = timedelta(hours=1)
+PRACTICE_MS_RANGE = (2 * 60_000, 6 * 60_000)
+SHORTEST_PLAY_MS = 3_000
+SKIPPED_MS_RANGE = (1_000, 6_000)
+REPEAT_RUN_LENGTHS = (3, 5)
+PLAY_GAP = timedelta(seconds=2)
+OTHER_SKIP_CHANCE = 0.1
+UNFILED_PLAY_CONTEXTS = (PlayContext.ROW, PlayContext.DOCK, PlayContext.RECORDING_SCREEN)
+ISOLATE_CHOICES = (None, None, None, IsolateEffect.SOLO, IsolateEffect.MUTE)
 
 NonNegative = Annotated[int, Field(ge=0)]
 
@@ -161,6 +181,40 @@ class ListsConfig(_Strict):
 
 
 TuningChoice = str | dict[str, Any]
+SpeedPercent = Annotated[int, Field(ge=SPEED_PERCENT_MIN, le=SPEED_PERCENT_MAX)]
+PitchCents = Annotated[int, Field(ge=PITCH_CENTS_MIN, le=PITCH_CENTS_MAX)]
+
+
+class HistoryConfig(_Strict):
+    """The play history seeded on the planned microphone recordings.
+
+    Recordings are filed microphone recordings; plays and practice sessions fall between
+    `first_created` and now.
+    """
+
+    audio_ms: int = Field(gt=0, le=MAX_EVENT_DURATION_MS)
+    loops_per_recording: Annotated[int, Field(ge=0, le=MAX_LOOPS_PER_RECORDING)]
+    loop_labels: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1)
+    practiced_recordings: NonNegative
+    sessions_per_recording: NonNegative
+    sessions_per_speed: Annotated[int, Field(gt=0)]
+    speed_steps: list[SpeedPercent] = Field(min_length=1)
+    pitch_cents: list[PitchCents] = Field(min_length=1)
+    plays: NonNegative
+    repeat_runs: NonNegative
+    list_plays: NonNegative
+
+    @model_validator(mode="after")
+    def _loops_fit(self) -> HistoryConfig:
+        if self.loops_per_recording and self.audio_ms // (2 * self.loops_per_recording) < (
+            MIN_LOOP_MS
+        ):
+            msg = (
+                f"{self.loops_per_recording} loops of at least {MIN_LOOP_MS} ms with gaps "
+                f"do not fit in audio_ms {self.audio_ms}"
+            )
+            raise ValueError(msg)
+        return self
 
 
 class TunesConfig(_Strict):
@@ -200,6 +254,7 @@ class _FixtureFile(_Strict):
     names: NamesConfig
     tunes: TunesConfig
     lists: ListsConfig | None = None
+    history: HistoryConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +270,7 @@ class Fixture:
     names: NamesConfig
     lists: ListsConfig | None
     tunes: TunesConfig
+    history: HistoryConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +300,15 @@ class PlannedFile:
     id: uuid.UUID
     path: Path
     source: RecordingSource | None
+
+
+@dataclass(frozen=True)
+class PlannedRecording:
+    """A planned recording's id, kind, and the tune it is filed to, if any."""
+
+    id: uuid.UUID
+    source: RecordingSource
+    tune_id: uuid.UUID | None
 
 
 @dataclass(frozen=True)
@@ -365,6 +430,7 @@ def load_fixture(path: Path) -> Fixture:
         names=parsed.names,
         lists=parsed.lists,
         tunes=parsed.tunes,
+        history=parsed.history,
     )
 
 
@@ -523,10 +589,16 @@ def _plan_lists(
     count: int,
     user_tune_ids: Sequence[uuid.UUID],
     taken: frozenset[str],
-) -> None:
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Plan the lists and their items.
+
+    Returns:
+        dict: Each planned list's id, mapped to its user tune ids in list order.
+    """
     config = planner.fixture.lists
+    contents: dict[uuid.UUID, list[uuid.UUID]] = {}
     if config is None or not count or not user_tune_ids:
-        return
+        return contents
     # Its own stream, so editing [tunes] never changes the lists.
     rng = random.Random(planner.fixture.seed)  # noqa: S311 - repeatable picks, not secrets
     names = _list_names(rng, config.names, count, taken)
@@ -537,16 +609,18 @@ def _plan_lists(
             "lists", {"created_at": planner.now, "name": name, "position": position}
         )
         size = rng.randint(config.min_size, config.max_size)
-        for item in range(min(size, len(user_tune_ids))):
+        contents[list_id] = [next(cursor) for _ in range(min(size, len(user_tune_ids)))]
+        for item, user_tune_id in enumerate(contents[list_id]):
             planner.add(
                 "list_items",
                 {
                     "created_at": planner.now,
                     "list_id": list_id,
-                    "user_tune_id": next(cursor),
+                    "user_tune_id": user_tune_id,
                     "position": item,
                 },
             )
+    return contents
 
 
 def _unfiled(kinds: list[RecordingSource], count: int) -> set[int]:
@@ -561,8 +635,11 @@ def _unfiled(kinds: list[RecordingSource], count: int) -> set[int]:
     return picked
 
 
-def _plan_recordings(planner: _Planner, count: int, tune_ids: Sequence[uuid.UUID]) -> None:
+def _plan_recordings(
+    planner: _Planner, count: int, tune_ids: Sequence[uuid.UUID]
+) -> list[PlannedRecording]:
     config = planner.fixture.recordings
+    planned: list[PlannedRecording] = []
     split = split_recordings(count, config.mix)
     kinds = (
         [RecordingSource.MICROPHONE] * split.microphone
@@ -602,6 +679,8 @@ def _plan_recordings(planner: _Planner, count: int, tune_ids: Sequence[uuid.UUID
         planner.recordings.append(
             PlannedFile(id=recording_id, path=planner.fixture.files.audio_path, source=source)
         )
+        planned.append(PlannedRecording(id=recording_id, source=source, tune_id=tune_id))
+    return planned
 
 
 def _plan_scans(planner: _Planner, count: int, tune_ids: Sequence[uuid.UUID]) -> None:
@@ -618,6 +697,212 @@ def _plan_scans(planner: _Planner, count: int, tune_ids: Sequence[uuid.UUID]) ->
             },
         )
         planner.scans.append(PlannedFile(id=scan_id, path=files.image_path, source=None))
+
+
+@dataclass(frozen=True)
+class _HistoryWindow:
+    """The span history falls in: from the fixture's first date to just before now."""
+
+    start: datetime
+    end: datetime
+
+    def at(self, fraction: float) -> datetime:
+        return self.start + (self.end - self.start) * fraction
+
+
+def _plan_loops(
+    planner: _Planner, config: HistoryConfig, recording_id: uuid.UUID, count: int, at: datetime
+) -> list[uuid.UUID]:
+    """Plan `count` loops, each in the middle half of its own equal part of the audio."""
+    if not count:
+        return []
+    part = config.audio_ms // count
+    return [
+        planner.add(
+            "recording_loops",
+            {
+                "created_at": at,
+                "recording_id": recording_id,
+                # Every other loop is unlabeled, as a loop a person never named.
+                "label": config.loop_labels[index % len(config.loop_labels)]
+                if index % 2 == 0
+                else None,
+                "start_ms": index * part + part // 4,
+                "end_ms": index * part + part // 4 + part // 2,
+                "color": index % LOOP_COLOR_COUNT,
+            },
+        )
+        for index in range(count)
+    ]
+
+
+def _practice_sessions(
+    rng: random.Random,
+    config: HistoryConfig,
+    window: _HistoryWindow,
+    practiced: Sequence[PlannedRecording],
+    loops: dict[uuid.UUID, list[uuid.UUID]],
+) -> list[dict[str, Any]]:
+    """Plan sessions whose speed steps up over time, each recording starting a little later."""
+    sessions: list[dict[str, Any]] = []
+    for order, recording in enumerate(practiced):
+        first = window.at(order / (2 * len(practiced)))
+        for index in range(config.sessions_per_recording):
+            fraction = (index + rng.random() / 2) / config.sessions_per_recording
+            started = first + (window.end - first) * fraction
+            duration = rng.randint(*PRACTICE_MS_RANGE)
+            step = min(index // config.sessions_per_speed, len(config.speed_steps) - 1)
+            own_loops = loops[recording.id]
+            sessions.append(
+                {
+                    "created_at": started + timedelta(milliseconds=duration),
+                    "recording_id": recording.id,
+                    "tune_id": recording.tune_id,
+                    "started_at": started,
+                    "duration_ms": duration,
+                    "loop_ids": rng.sample(own_loops, rng.randint(0, len(own_loops))),
+                    "speed_percent": config.speed_steps[step],
+                    "pitch_cents": rng.choice(config.pitch_cents),
+                    "isolate": rng.choice(ISOLATE_CHOICES),
+                }
+            )
+    return sessions
+
+
+def _play(
+    recording: PlannedRecording,
+    started: datetime,
+    listened_ms: int,
+    context: PlayContext,
+    *,
+    list_id: uuid.UUID | None = None,
+    skipped: bool = False,
+    repeated: bool = False,
+) -> dict[str, Any]:
+    return {
+        "created_at": started + timedelta(milliseconds=listened_ms),
+        "tune_id": recording.tune_id,
+        "recording_id": recording.id,
+        "context": context,
+        "list_id": list_id,
+        "started_at": started,
+        "listened_ms": listened_ms,
+        "skipped": skipped,
+        "repeated": repeated,
+    }
+
+
+def _single_plays(
+    rng: random.Random,
+    config: HistoryConfig,
+    window: _HistoryWindow,
+    microphone: Sequence[PlannedRecording],
+) -> list[dict[str, Any]]:
+    """Plan one-off plays and runs of back-to-back plays of the microphone recordings."""
+    plays: list[dict[str, Any]] = []
+    for _ in range(config.plays):
+        recording = rng.choice(microphone)
+        contexts = UNFILED_PLAY_CONTEXTS + ((PlayContext.TUNE,) if recording.tune_id else ())
+        plays.append(
+            _play(
+                recording,
+                window.at(rng.random()),
+                rng.randint(min(SHORTEST_PLAY_MS, config.audio_ms), config.audio_ms),
+                rng.choice(contexts),
+            )
+        )
+    for _ in range(config.repeat_runs):
+        recording = rng.choice(microphone)
+        context = rng.choice(UNFILED_PLAY_CONTEXTS)
+        started = window.at(rng.random())
+        for index in range(rng.randint(*REPEAT_RUN_LENGTHS)):
+            plays.append(_play(recording, started, config.audio_ms, context, repeated=index > 0))
+            started += timedelta(milliseconds=config.audio_ms) + PLAY_GAP
+    return plays
+
+
+def _list_plays(
+    rng: random.Random,
+    config: HistoryConfig,
+    window: _HistoryWindow,
+    recordings: Sequence[PlannedRecording],
+    lists: dict[uuid.UUID, list[uuid.UUID]],
+) -> list[dict[str, Any]]:
+    """Play through the list with the most tunes that have a recording, skipping one tune.
+
+    The second playable tune is skipped in every play-through but the first, so one tune
+    stands out as the one a person skips in that list.
+    """
+    first_recording: dict[uuid.UUID, PlannedRecording] = {}
+    for recording in recordings:
+        if recording.tune_id is not None:
+            first_recording.setdefault(recording.tune_id, recording)
+    playable = {
+        list_id: [first_recording[tune_id] for tune_id in tune_ids if tune_id in first_recording]
+        for list_id, tune_ids in lists.items()
+    }
+    if not playable:
+        return []
+    list_id, tracks = max(playable.items(), key=lambda item: len(item[1]))
+    if len(tracks) < 2:  # noqa: PLR2004 - one tune to skip and one to play
+        return []
+    shortest, longest = (min(bound, config.audio_ms) for bound in SKIPPED_MS_RANGE)
+    plays: list[dict[str, Any]] = []
+    for play_through in range(config.list_plays):
+        started = window.at(rng.random())
+        for index, recording in enumerate(tracks):
+            skipped = play_through > 0 if index == 1 else rng.random() < OTHER_SKIP_CHANCE
+            listened = rng.randint(shortest, longest) if skipped else config.audio_ms
+            plays.append(
+                _play(
+                    recording,
+                    started,
+                    listened,
+                    PlayContext.LIST,
+                    list_id=list_id,
+                    skipped=skipped,
+                )
+            )
+            started += timedelta(milliseconds=listened) + PLAY_GAP
+    return plays
+
+
+def _plan_history(
+    planner: _Planner,
+    config: HistoryConfig,
+    recordings: Sequence[PlannedRecording],
+    lists: dict[uuid.UUID, list[uuid.UUID]],
+) -> None:
+    """Plan loops, practice sessions, and plays dated from the fixture's first date to now."""
+    window = _HistoryWindow(
+        start=datetime.combine(planner.fixture.first_created, CREATED_TIME),
+        end=planner.now - HISTORY_END_MARGIN,
+    )
+    microphone = [r for r in recordings if r.source == RecordingSource.MICROPHONE]
+    if window.end <= window.start or not microphone:
+        return
+    # Its own stream, so editing other sections never changes the history.
+    rng = random.Random(planner.fixture.seed)  # noqa: S311 - repeatable picks, not secrets
+    practiced = [r for r in microphone if r.tune_id is not None][: config.practiced_recordings]
+    # Fewer loops on each later recording, so some practiced recordings have none.
+    loops = {
+        recording.id: _plan_loops(
+            planner,
+            config,
+            recording.id,
+            max(0, config.loops_per_recording - order),
+            window.start,
+        )
+        for order, recording in enumerate(practiced)
+    }
+    sessions = _practice_sessions(rng, config, window, practiced, loops)
+    plays = _single_plays(rng, config, window, microphone) + _list_plays(
+        rng, config, window, recordings, lists
+    )
+    for fields in sorted(sessions, key=lambda row: row["started_at"]):
+        planner.add("practice_sessions", fields)
+    for fields in sorted(plays, key=lambda row: row["started_at"]):
+        planner.add("play_events", fields)
 
 
 def build_plan(
@@ -676,12 +961,23 @@ def build_plan(
     planner = _Planner(fixture, now, list_start)
     planned = _plan_tunes(planner, tune_count, taken_titles)
     tune_ids = [tune_id for tune_id, _ in planned]
-    _plan_lists(
+    list_contents = _plan_lists(
         planner,
         list_count,
         [user_tune_id for _, user_tune_id in planned],
         taken_list_names,
     )
-    _plan_recordings(planner, recording_count, tune_ids)
+    recordings = _plan_recordings(planner, recording_count, tune_ids)
     _plan_scans(planner, scan_count, tune_ids)
+    if fixture.history is not None:
+        tune_of = {user_tune_id: tune_id for tune_id, user_tune_id in planned}
+        _plan_history(
+            planner,
+            fixture.history,
+            recordings,
+            {
+                list_id: [tune_of[user_tune_id] for user_tune_id in user_tune_ids]
+                for list_id, user_tune_ids in list_contents.items()
+            },
+        )
     return planner.plan()

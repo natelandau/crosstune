@@ -113,6 +113,15 @@ private func statsFromEveryRow(_ db: Database, settingsRow: String, today: Strin
             }))
 }
 
+/// The instant `count` minutes after `noon`.
+private func minutesAfterNoon(_ count: Int64) -> Timestamp {
+    Timestamp(milliseconds: noon.milliseconds + count * 60_000)
+}
+
+/// A loop of Sally Ann, played long enough to be the Most looped highlight.
+private let sallyAnnLoop = PlayStats.LoopRow(
+    loopID: "l1", tuneID: "t1", label: "B part", startMs: 0, endMs: 16_000, ms: 600_000)
+
 @MainActor
 private func loaded(
     _ store: CrosstuneStore, engine: SyncEngine? = nil, sourceLocation: SourceLocation = #_sourceLocation
@@ -194,7 +203,10 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let root = TemporaryRoot()
         let model = try await loaded(try root.open())
         let view = try #require(model.view)
-        #expect(StatsSection.shown(try #require(model.periodStats), catalog: view.stats) == [.catalog])
+        #expect(
+            StatsSection.shown(
+                try #require(model.periodStats), play: try #require(model.playStats), catalog: view.stats) == [.catalog]
+        )
     }
 
     @Test func unusedAttributeHasNoSection() async throws {
@@ -202,7 +214,9 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         let store = try root.open()
         try await store.write { try addTune($0, "t1", "Sally Ann", key: "D", modes: ["major"]) }
         let model = try await loaded(store)
-        let sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        let sections = StatsSection.shown(
+            try #require(model.periodStats), play: try #require(model.playStats),
+            catalog: try #require(model.view).stats)
         #expect(sections == [.catalog, .keys])
     }
 
@@ -213,7 +227,9 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try addTune($0, "t1", "Sally Ann", composer: "Ed Haley", timeSignature: "3/4", learnedFrom: "Kevin")
         }
         let model = try await loaded(store)
-        let sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        let sections = StatsSection.shown(
+            try #require(model.periodStats), play: try #require(model.playStats),
+            catalog: try #require(model.view).stats)
         let facets = sections.compactMap { section -> CatalogFacet? in
             if case .breakdown(let facet) = section { facet } else { nil }
         }
@@ -301,6 +317,13 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         #expect(StatsDocument.columnCount(width: width, minimumColumnWidth: 320, spacing: 16) == columns)
     }
 
+    @Test(arguments: [(CGFloat(1_009), 3), (1_010, 6), (1_400, 6)])
+    func cardsShareOneRowOnlyWhereEveryCardFits(width: CGFloat, columns: Int) {
+        let sixCards = Array(repeating: CGFloat(160), count: 6)
+        #expect(
+            CardRowsLayout.columnCount(width: width, oneRowCardWidths: sixCards, spacing: 10, columns: 3) == columns)
+    }
+
     @Test(arguments: [
         // A year's months: all when they fit, else every second or third from January.
         (12, 12, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
@@ -365,7 +388,9 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
             try writer.put(Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000))
         }
         let model = try await loaded(store)
-        var sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        var sections = StatsSection.shown(
+            try #require(model.periodStats), play: try #require(model.playStats),
+            catalog: try #require(model.view).stats)
         #expect(sections.contains(.playedWith) == false)
         #expect(sections.contains(.places) == false)
 
@@ -376,7 +401,9 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
                     players: "Ruth Adams", placeLat: 45.5, placeLon: -122.6))
         }
         try await eventually { model.periodStats?.places.isEmpty == false }
-        sections = StatsSection.shown(try #require(model.periodStats), catalog: try #require(model.view).stats)
+        sections = StatsSection.shown(
+            try #require(model.periodStats), play: try #require(model.playStats),
+            catalog: try #require(model.view).stats)
         #expect(sections.contains(.playedWith))
         #expect(sections.contains(.places))
     }
@@ -861,6 +888,373 @@ private func loadedSummary(_ store: CrosstuneStore, sourceLocation: SourceLocati
         try await eventually { model.overview?.usesLearning == false }
         #expect(model.measure == .tunesAdded)
         #expect(model.measures.contains(model.measure))
+    }
+
+    @Test func mostPlayedOpensOnPlaysAndSwitchesToTime() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann")
+            try addTune(writer, "t2", "Cluck Old Hen")
+            try writer.put(Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000))
+            try writer.put(Recording(id: "r2", tuneID: "t2", source: "microphone", addedAt: noon, durationMs: 60_000))
+            for _ in 0..<48 {
+                try writer.record(
+                    PlayEvent(context: "tune", startedAt: noon, listenedMs: 1_000, recordingID: "r1", tuneID: "t1"))
+            }
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 600_000, recordingID: "r2", tuneID: "t2"))
+        }
+        let model = try await loaded(store)
+        func shownRows() throws -> (offersSwitch: Bool, tuneIDs: [String], values: [String]) {
+            let rankings = MostPlayedRankings.of(
+                try #require(model.periodStats), play: try #require(model.playStats))
+            let rows = rankings.rows(rankings.shown(model.mostPlayedMeasure))
+            return (rankings.offersSwitch, rows.map(\.tuneID), rows.map(\.value))
+        }
+        let opened = try shownRows()
+        #expect(opened.offersSwitch)
+        #expect(opened.tuneIDs == ["t1", "t2"])
+        #expect(opened.values == [StatsCopy.countPlays(48), StatsCopy.countPlays(1)])
+
+        model.select(mostPlayed: .time)
+        let switched = try shownRows()
+        #expect(switched.tuneIDs == ["t2", "t1"])
+        #expect(switched.values == [StatsCopy.formatTimePlaying(600_000), StatsCopy.formatTimePlaying(48_000)])
+    }
+
+    @Test(arguments: [
+        (plays: true, time: false, shown: MostPlayedMeasure.plays),
+        (plays: false, time: true, shown: MostPlayedMeasure.time),
+    ])
+    func mostPlayedShowsTheOnlyRankingWithRowsAndNoSwitch(plays: Bool, time: Bool, shown: MostPlayedMeasure) {
+        let rankings = MostPlayedRankings(
+            byPlays: plays ? [PlayStats.TunePlays(tuneID: "t1", plays: 3)] : [],
+            byTime: time ? [PeriodStats.TunePlayingTime(tuneID: "t1", ms: 60_000)] : [])
+        #expect(!rankings.offersSwitch)
+        for chosen in MostPlayedMeasure.allCases {
+            #expect(rankings.shown(chosen) == shown)
+        }
+        #expect(rankings.rows(shown).map(\.tuneID) == ["t1"])
+    }
+
+    @Test func mostPlayedShowsForAPeriodWithOnlyLinkPlays() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann")
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 60_000, linkID: "l1", tuneID: "t1"))
+        }
+        let model = try await loaded(store)
+        #expect(model.periodStats?.mostPlayed.isEmpty == true)
+        let sections = StatsSection.shown(
+            try #require(model.periodStats), play: try #require(model.playStats),
+            catalog: try #require(model.view).stats)
+        #expect(sections.contains(.mostPlayed))
+    }
+
+    @Test func mostPlayedReturnsToPlaysWhenThePeriodChanges() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", created: Timestamp(iso: "2025-03-14T12:00:00.000Z")!)
+        }
+        let model = try await loaded(store)
+        try await eventually { model.overview?.years == [2025, 2026] }
+        model.select(mostPlayed: .time)
+        model.stepYear(-1)
+        #expect(model.mostPlayedMeasure == .time)
+        try await eventually { model.periodStats?.period == .year(2025) }
+        #expect(model.mostPlayedMeasure == .plays)
+        model.select(mostPlayed: .time)
+        model.toggleAllTime()
+        try await eventually { model.periodStats?.period == .allTime }
+        #expect(model.mostPlayedMeasure == .plays)
+        model.select(mostPlayed: .time)
+        model.selectBusiestDay("2025-03-14")
+        try await eventually { model.periodStats?.period == .year(2025) }
+        #expect(model.mostPlayedMeasure == .plays)
+        model.select(mostPlayed: .time)
+        model.selectBusiestDay("2025-03-20")
+        #expect(model.mostPlayedMeasure == .time)
+    }
+
+    /// The stats of a catalog that holds Sally Ann in D, for the play cards that name a tune.
+    private func sallyAnnView() async throws -> StatsView {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in try addTune(writer, "t1", "Sally Ann", key: "D") }
+        let model = try await loaded(store)
+        return try withExtendedLifetime(root) { try #require(model.view) }
+    }
+
+    @Test(
+        arguments: [
+            (Highlight.onRepeat(tuneID: "t1", plays: 11), "Sally Ann", HighlightContent.Action.open(.tune("t1"))),
+            (.speedGain(tuneID: "t1", fromPercent: 60, toPercent: 100), "Sally Ann", .open(.tune("t1"))),
+            (.mostLooped(sallyAnnLoop), "B part", .open(.tune("t1"))),
+            (
+                .mostLooped(PlayStats.LoopRow(loopID: "l2", tuneID: nil, label: "A part", startMs: 0, endMs: 1, ms: 1)),
+                "A part", nil
+            ),
+        ] as [(Highlight, String, HighlightContent.Action?)])
+    func playHighlightsShowACardThatOpensTheirTune(
+        highlight: Highlight, value: String, action: HighlightContent.Action?
+    ) async throws {
+        let content = HighlightContent(highlight, view: try await sallyAnnView())
+        #expect(content.value == value)
+        #expect(content.action == action)
+    }
+
+    /// Play stats with one row in every list, or only the parts named.
+    private static func playStats(_ kinds: Set<PlayTileKind> = Set(PlayTileKind.allCases), rows: Bool = true)
+        -> PlayStats
+    {
+        PlayStats(
+            mostPlayedByPlays: [],
+            speed: kinds.contains(.speed)
+                ? .init(
+                    reachedFull: 1, belowFull: 1,
+                    rows: rows ? [.init(tuneID: "t1", firstPercent: 60, latestPercent: 100)] : []) : nil,
+            loops: kinds.contains(.loops)
+                ? .init(totalMs: 600_000, loopCount: 1, rows: rows ? [sallyAnnLoop] : []) : nil,
+            keys: kinds.contains(.keys)
+                ? .init(keyCount: 1, shiftedOnly: 0, rows: rows ? [.init(key: "D", ms: 600_000, shiftedMs: 0)] : [])
+                : nil,
+            isolate: kinds.contains(.isolate)
+                ? .init(sessions: 1, solo: 1, mute: 0, rows: rows ? [.init(tuneID: "t1", sessions: 1)] : []) : nil,
+            links: kinds.contains(.links)
+                ? .init(plays: 1, openedExternally: 0, rows: rows ? [.init(service: "youtube", plays: 1)] : []) : nil,
+            skipped: kinds.contains(.skipped)
+                ? .init(skipped: 1, rows: rows ? [.init(tuneID: "t1", skipped: 1, plays: 3)] : []) : nil)
+    }
+
+    @Test(arguments: [
+        [PlayTileKind.speed, .loops, .keys, .isolate, .links, .skipped], [.keys], [.links, .skipped], [],
+    ])
+    func howYouPlayShowsATileOnlyForEachToolUsed(kinds: [PlayTileKind]) async throws {
+        let tiles = PlayTile.tiles(Self.playStats(Set(kinds)), view: try await sallyAnnView())
+        #expect(tiles.map(\.kind) == kinds)
+    }
+
+    @Test(arguments: [
+        (PlayTileKind.speed, "t1" as String?), (.loops, "t1"), (.keys, nil), (.isolate, "t1"), (.links, nil),
+        (.skipped, "t1"),
+    ])
+    func aListRowOpensItsTuneOrNothing(kind: PlayTileKind, tuneID: String?) async throws {
+        let tile = try #require(PlayTile.tiles(Self.playStats([kind]), view: try await sallyAnnView()).first)
+        #expect(tile.rows.map(\.tuneID) == [tuneID])
+    }
+
+    @Test func aTileWithNoRowsOpensNothing() async throws {
+        let tiles = PlayTile.tiles(Self.playStats(rows: false), view: try await sallyAnnView())
+        #expect(tiles.count == PlayTileKind.allCases.count)
+        #expect(tiles.allSatisfy { $0.opens == false })
+    }
+
+    @Test func aMusicianWhoOnlyPlaysSeesNoSpeedLoopsOrIsolateTile() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", key: "D")
+            try writer.put(Recording(id: "r1", tuneID: "t1", source: "microphone", addedAt: noon, durationMs: 60_000))
+            try writer.record(
+                PlayEvent(context: "tune", startedAt: noon, listenedMs: 60_000, recordingID: "r1", tuneID: "t1"))
+        }
+        let model = try await loaded(store)
+        let play = try #require(model.playStats)
+        let kinds = PlayTile.tiles(play, view: try #require(model.view)).map(\.kind)
+        #expect(kinds == [.keys])
+        let sections = StatsSection.shown(
+            try #require(model.periodStats), play: play, catalog: try #require(model.view).stats)
+        #expect(sections.contains(.howYouPlay))
+    }
+
+    // Every value differs from the others, so a column the read drops or swaps changes one.
+    @Test func playStatisticsReadEveryPlayColumnFromTheStore() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        try await store.write { writer in
+            try addTune(writer, "t1", "Sally Ann", key: "D")
+            try addTune(writer, "t2", "Whiskey Before Breakfast")
+            try addTune(writer, "t3", "Kitchen Girl")
+            for (recording, tune) in [("r1", "t1"), ("r2", "t2"), ("r3", "t3")] {
+                try writer.put(
+                    Recording(id: recording, tuneID: tune, source: "microphone", addedAt: noon, durationMs: 60_000))
+            }
+            try writer.put(
+                RecordingLoop(
+                    id: "loop1", createdAt: noon, recordingID: "r1", label: "B part", startMs: 4_000, endMs: 20_000,
+                    color: 0))
+            try writer.put(
+                RecordingLoop(
+                    id: "loop2", createdAt: noon, deletedAt: noon, recordingID: "r1", startMs: 0, endMs: 2_000,
+                    color: 0))
+            try writer.record(
+                PracticeSession(
+                    recordingID: "r1", tuneID: "t1", startedAt: minutesAfterNoon(0), durationMs: 300_000,
+                    speedPercent: 80,
+                    pitchCents: 100, loopIDs: ["loop1", "loop2"], isolate: Vocabulary.IsolateEffect.solo.rawValue))
+            // An untimed play counts as a play but adds no speed and no time in its key.
+            try writer.record(
+                PlayEvent(
+                    context: "tune", startedAt: minutesAfterNoon(5), listenedMs: 7_000, recordingID: "r1", tuneID: "t1",
+                    timed: false))
+            try writer.record(
+                PlayEvent(
+                    context: "tune", startedAt: minutesAfterNoon(10), listenedMs: 90_000, recordingID: "r1",
+                    tuneID: "t1"))
+            for (offset, skipped) in [(11, false), (12, true), (13, false)] {
+                try writer.record(
+                    PlayEvent(
+                        context: Vocabulary.PlayContext.list.rawValue, startedAt: minutesAfterNoon(Int64(offset)),
+                        listenedMs: 30_000, recordingID: "r2", tuneID: "t2", skipped: skipped))
+            }
+            try writer.record(
+                PlayEvent(
+                    context: "tune", startedAt: minutesAfterNoon(14), listenedMs: 45_000, linkID: "link1", tuneID: "t1",
+                    timed: false, openedExternally: true, service: "youtube"))
+            for (offset, repeated) in [(15, false), (16, true), (17, true)] {
+                try writer.record(
+                    PlayEvent(
+                        context: "tune", startedAt: minutesAfterNoon(Int64(offset)), listenedMs: 60_000,
+                        recordingID: "r3",
+                        tuneID: "t3", repeated: repeated))
+            }
+        }
+        let model = try await loaded(store)
+        let play = try #require(model.playStats)
+        #expect(
+            play.mostPlayedByPlays == [
+                .init(tuneID: "t1", plays: 4), .init(tuneID: "t3", plays: 3), .init(tuneID: "t2", plays: 2),
+            ])
+        #expect(
+            play.speed
+                == .init(
+                    reachedFull: 1, belowFull: 1, rows: [.init(tuneID: "t1", firstPercent: 80, latestPercent: 100)]))
+        #expect(
+            play.loops
+                == .init(
+                    totalMs: 300_000, loopCount: 1,
+                    rows: [
+                        .init(
+                            loopID: "loop1", tuneID: "t1", label: "B part", startMs: 4_000, endMs: 20_000, ms: 300_000)
+                    ]))
+        #expect(
+            play.keys
+                == .init(
+                    keyCount: 2, shiftedOnly: 1,
+                    rows: [
+                        .init(key: "Eb", ms: 300_000, shiftedMs: 300_000), .init(key: "D", ms: 90_000, shiftedMs: 0),
+                    ]
+                ))
+        #expect(play.isolate == .init(sessions: 1, solo: 1, mute: 0, rows: [.init(tuneID: "t1", sessions: 1)]))
+        #expect(play.links == .init(plays: 1, openedExternally: 1, rows: [.init(service: "youtube", plays: 1)]))
+        #expect(play.skipped == .init(skipped: 1, rows: [.init(tuneID: "t2", skipped: 1, plays: 3)]))
+        let highlights = try #require(model.periodStats).highlights
+        #expect(highlights.contains(.onRepeat(tuneID: "t3", plays: 3)))
+    }
+
+    @Test func howYouPlayIsAbsentWhenNoToolWasUsed() async throws {
+        let root = TemporaryRoot()
+        let model = try await loaded(try root.open())
+        let sections = StatsSection.shown(
+            try #require(model.periodStats), play: Self.playStats([]), catalog: try #require(model.view).stats)
+        #expect(sections.contains(.howYouPlay) == false)
+    }
+}
+
+@Suite("Play statistics copy")
+struct PlayStatsCopyTests {
+    private func playStats(
+        speed: PlayStats.Speed? = nil, loops: PlayStats.Loops? = nil, keys: PlayStats.Keys? = nil,
+        isolate: PlayStats.Isolate? = nil, links: PlayStats.Links? = nil, skipped: PlayStats.Skipped? = nil
+    ) -> PlayStats {
+        PlayStats(
+            mostPlayedByPlays: [], speed: speed, loops: loops, keys: keys, isolate: isolate, links: links,
+            skipped: skipped)
+    }
+
+    private let slowed = PlayStats.Speed(reachedFull: 0, belowFull: 3, rows: [])
+    private let reached = PlayStats.Speed(reachedFull: 4, belowFull: 6, rows: [])
+    private let loops = PlayStats.Loops(totalMs: 60_000, loopCount: 18, rows: [])
+    private let keys = PlayStats.Keys(keyCount: 7, shiftedOnly: 2, rows: [])
+    private let isolate = PlayStats.Isolate(sessions: 41, solo: 29, mute: 12, rows: [])
+    private let links = PlayStats.Links(plays: 62, openedExternally: 14, rows: [])
+    private let skipped = PlayStats.Skipped(skipped: 9, rows: [])
+
+    @Test func headlineFollowsTheFallbackChain() {
+        #expect(
+            StatsCopy.howYouPlayHeadline(playStats(speed: reached, loops: loops, keys: keys))
+                == "4 tunes up to full speed")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(speed: slowed, loops: loops, keys: keys)) == "18 loops played")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(speed: slowed, keys: keys)) == "7 keys")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(speed: slowed, isolate: isolate)) == "3 tunes slowed down")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(isolate: isolate, links: links)) == "41 times with Isolate")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(links: links, skipped: skipped)) == "62 link plays")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(skipped: skipped)) == "9 skips in lists")
+        #expect(StatsCopy.howYouPlayHeadline(playStats()) == nil)
+    }
+
+    @Test func headlineUsesTheSingularAtOne() {
+        let oneLoop = PlayStats.Loops(totalMs: 0, loopCount: 1, rows: [])
+        let oneKey = PlayStats.Keys(keyCount: 1, shiftedOnly: 0, rows: [])
+        #expect(
+            StatsCopy.howYouPlayHeadline(playStats(speed: .init(reachedFull: 1, belowFull: 1, rows: [])))
+                == "1 tune up to full speed")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(loops: oneLoop)) == "1 loop played")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(keys: oneKey)) == "1 key")
+        #expect(
+            StatsCopy.howYouPlayHeadline(playStats(speed: .init(reachedFull: 0, belowFull: 1, rows: [])))
+                == "1 tune slowed down")
+        #expect(
+            StatsCopy.howYouPlayHeadline(playStats(isolate: .init(sessions: 1, solo: 1, mute: 0, rows: [])))
+                == "1 time with Isolate")
+        #expect(
+            StatsCopy.howYouPlayHeadline(playStats(links: .init(plays: 1, openedExternally: 0, rows: [])))
+                == "1 link play")
+        #expect(StatsCopy.howYouPlayHeadline(playStats(skipped: .init(skipped: 1, rows: []))) == "1 skip in lists")
+    }
+
+    @Test func headlineReadsTheKeyCountNotTheRowCount() {
+        let capped = PlayStats.Keys(keyCount: 9, shiftedOnly: 0, rows: [.init(key: "D", ms: 1, shiftedMs: 0)])
+        #expect(StatsCopy.howYouPlayHeadline(playStats(keys: capped)) == "9 keys")
+    }
+
+    @Test(arguments: [("B part", "B part"), (nil, "0:32–0:48")] as [(String?, String)])
+    func loopNameIsTheLabelElseItsTimeRange(label: String?, expected: String) {
+        #expect(StatsCopy.loopName(label: label, startMs: 32_000, endMs: 48_000) == expected)
+    }
+
+    @Test(arguments: [(1, "1 play"), (48, "48 plays"), (1_204, "1,204 plays")])
+    func countPlaysIsSingularAtOne(n: Int, expected: String) {
+        #expect(StatsCopy.countPlays(n) == expected)
+    }
+
+    @Test(arguments: [
+        (3_600_000, "1 h by pitch shift"), (9_000_000, "2 h 30 m by pitch shift"),
+        (2_700_000, "45 min by pitch shift"), (3_660_000, "1 h 1 m by pitch shift"),
+    ])
+    func pitchShiftTimeDropsZeroMinutesOnWholeHours(ms: Int, expected: String) {
+        #expect(StatsCopy.byPitchShift(ms) == expected)
+    }
+
+    @Test func speedTileReadsReachedFullElseSlowedDown() {
+        #expect(StatsCopy.speedTileValue(reached) == "4 tunes")
+        #expect(StatsCopy.speedTileDetail(reached) == "reached 100%")
+        #expect(StatsCopy.speedTileValue(slowed) == "3 tunes")
+        #expect(StatsCopy.speedTileDetail(slowed) == "slowed down")
+    }
+
+    @Test func keysTileNotesPitchShiftOnlyWhenAKeyNeedsIt() {
+        #expect(StatsCopy.keysTileDetail(keys) == "2 only by pitch shift")
+        #expect(StatsCopy.keysTileDetail(.init(keyCount: 3, shiftedOnly: 0, rows: [])) == nil)
+    }
+
+    @Test func linksTileNamesTheServiceFromTheProviderLabels() {
+        #expect(StatsCopy.linksTileDetail(service: "youtube") == "Mostly YouTube")
+        #expect(StatsCopy.linksTileDetail(service: "unknown_service") == "Mostly Link")
     }
 }
 

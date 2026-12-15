@@ -235,7 +235,7 @@ extension StoreWriter {
                 .order(Column("id")).select(Column("id"), as: String.self).fetchAll(db)
             _ = try self.deleteRecordings(recordingIDs, at: time)
         }
-        for tuneID in tuneIDs { try deleteCascadingLeavingRevivalHold(.tunes, id: tuneID, at: time) }
+        for tuneID in tuneIDs { _ = try deleteCascadingLeavingRevivalHold(.tunes, id: tuneID, at: time) }
         try clearRevivalHolds(tuneIDs)
     }
 }
