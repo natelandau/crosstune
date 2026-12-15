@@ -78,8 +78,8 @@ SwiftUI and UIKit behavior that a new screen runs into.
   `GroupedForm` gives its buttons the accent. Any other view that needs
   the accent (a worded button, a link, a selected state) names
   `Palette.accent`, never `.tint`. UIKit-drawn pieces (list selection,
-  focus rings, default buttons, alerts, menus) ignore tint and take the
-  `AccentColor` asset, which carries the accent.
+  focus rings, menus) ignore tint and take the `AccentColor` asset,
+  which carries the accent.
 - A system prominent style fills with the tint (primary text), not
   `accentFill`, so it never draws a filled button.
 - The system fills a confirm toolbar button and a focused list selection

@@ -154,14 +154,16 @@ private struct UpdatePrompt: ViewModifier {
                 }
             #else
                 .coversShell(shows)
-                .alert(UpdatePromptText.title, isPresented: isPresented) {
-                    if let appStoreURL {
-                        Button(UpdatePromptText.update) { openURL(appStoreURL) }
-                        .keyboardShortcut(.defaultAction)
+                .alertWithDefaultButton { presenter in
+                    presenter.alert(UpdatePromptText.title, isPresented: isPresented) {
+                        if let appStoreURL {
+                            Button(UpdatePromptText.update) { openURL(appStoreURL) }
+                            .keyboardShortcut(.defaultAction)
+                        }
+                        Button(UpdatePromptText.notNow, role: .cancel) {}
+                    } message: {
+                        Text(UpdatePromptText.message)
                     }
-                    Button(UpdatePromptText.notNow, role: .cancel) {}
-                } message: {
-                    Text(UpdatePromptText.message)
                 }
             #endif
             .onChange(of: due) { judge() }

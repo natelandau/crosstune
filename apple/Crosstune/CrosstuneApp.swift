@@ -130,6 +130,10 @@ struct CrosstuneApp: App {
         }
         session.signOutOfPurchases = { [purchases] in await purchases?.signedOut() }
         #if os(iOS)
+            // An alert's default button fills with the alert's UIKit tint, which would otherwise be
+            // the AccentColor asset: too light under white text in dark mode.
+            UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor =
+                UIColor(Palette.accentFill)
             let shareHost = ShareHost.appGroup(
                 resolve: LinkSheetModel.lookUpOnDevice, analytics: analytics,
                 diagnostics: diagnostics)
