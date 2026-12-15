@@ -6,7 +6,8 @@ Each file is one case for the stats module on every client
 musician's `instruments`, and the local rows of `tunes`, `user_tunes`,
 `recordings`, `recording_links`, `lists`, `scans`, `scan_views`,
 `play_events`, `practice_sessions`, `status_changes`, and saved `places`. Every list is
-present in every case, as `[]` when empty. Rows use the wire field names.
+present in every case, as `[]` when empty, except `recording_loops`, as
+"Player fields" says. Rows use the wire field names.
 A row may carry a field stats never reads, and a null field may be
 written as `null` or left out; a client reads both spellings the same.
 `expected` is the whole `Stats` the module returns for that input, and a
@@ -17,7 +18,33 @@ stats' Highlights row draws from.
 
 `Stats` holds the values that are the same in every period: counts and
 breakdowns. The period stats have their own cases and rules in
-`fixtures/stats-period/README.md`.
+`fixtures/stats-period/README.md`, and the play stats in
+`fixtures/stats-play/README.md`.
+
+## Player fields
+
+The play stats read these fields as well. Each one can be absent, and an
+absent field and `null` read the same: the default applies. Rows written
+before the player recorded a field read as the default.
+
+| Row | Field | Type | Default |
+| --- | --- | --- | --- |
+| `play_events` | `timed` | bool | true |
+| | `service` | string or null | null |
+| | `opened_externally` | bool | false |
+| | `skipped` | bool | false |
+| | `repeated` | bool | false |
+| | `context` | string: `row`, `list`, `dock`, `recording_screen`, or `tune` | `"row"` |
+| `practice_sessions` | `recording_id` | string or null | null |
+| | `loop_ids` | string[] | [] |
+| | `speed_percent` | int | 100 |
+| | `pitch_cents` | int | 0 |
+| | `isolate` | `"solo"`, `"mute"`, or null | null |
+| top level | `recording_loops` | `{id, recording_id, label, start_ms, end_ms, deleted_at}`[] | [] |
+
+A loop's `label` can be null.
+
+## Rules
 
 Rules the cases pin that every implementation must match:
 

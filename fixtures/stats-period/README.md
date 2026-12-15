@@ -164,13 +164,31 @@ Rules the cases pin that every implementation must match:
      period, not the activity range. `selectable` is true when the
      day's year, as a year period's range, holds at least 7 active
      days.
-  2. `longest_recording`: the period's recording with the longest
+  2. `on_repeat`: the longest run of 3 or more plays of one item, with
+     its `tune_id` and `plays`. Read the play events in time order. A run
+     is an unskipped play followed by unskipped plays with `repeated`
+     true of the same `recording_id` or `link_id`, with no other play
+     event between them. A skipped play ends a run. The run's first play
+     dates it, and its tune must be a counted tune, as
+     `fixtures/stats-play/README.md` defines it. Ties go to the run that
+     started first.
+  3. `speed_gain`: the first `speed` row of the period's play stats, when
+     its rise is 10 or more. It reports `tune_id`, `from_percent` (the
+     row's `first_percent`), and `to_percent` (the row's
+     `latest_percent`).
+  4. `most_looped`: the first `loops` row of the period's play stats,
+     with all its fields, when its `ms` is 600000 or more. Its `tune_id`
+     can be null.
+  5. `longest_recording`: the period's recording with the longest
      trimmed length above 0, ties by recording ID.
-  3. `most_recorded`: the tune with the most of the period's recordings,
+  6. `most_recorded`: the tune with the most of the period's recordings,
      at least 2, ties by title and then tune ID. Its tune and user-tune
      are live; an archived tune counts.
-  4. `recorded`: when the period's recorded total is above 0, with the
+  7. `recorded`: when the period's recorded total is above 0, with the
      period's equivalence.
-  5. In the year of `today` and All time only: the first 2 rarities and
+  8. In the year of `today` and All time only: the first 2 rarities and
      then the first 2 on-this-day lines, by the rules in
      `fixtures/stats/README.md`, over today's catalog.
+- The player fields in `input` are in `fixtures/stats/README.md`. The
+  play stats rules that `speed_gain` and `most_looped` read are in
+  `fixtures/stats-play/README.md`.

@@ -1,0 +1,52 @@
+{
+  "description": "With no rows, Most played by plays is empty and every tile is null, in the current year and in All time.",
+  "input": {
+    "today": "2026-12-05",
+    "time_zone": "UTC",
+    "instruments": [],
+    "tunes": [],
+    "user_tunes": [],
+    "recordings": [],
+    "recording_links": [],
+    "recording_loops": [],
+    "lists": [],
+    "scans": [],
+    "scan_views": [],
+    "play_events": [],
+    "practice_sessions": [],
+    "status_changes": [],
+    "places": []
+  },
+  "overview": {
+    "years": [2026],
+    "first_month": null,
+    "tracking_start": null,
+    "uses_learning": false
+  },
+  "periods": [
+    {
+      "period": {"kind": "year", "year": 2026},
+      "expected": {
+        "most_played_by_plays": [],
+        "speed": null,
+        "loops": null,
+        "keys": null,
+        "isolate": null,
+        "links": null,
+        "skipped": null
+      }
+    },
+    {
+      "period": {"kind": "all_time"},
+      "expected": {
+        "most_played_by_plays": [],
+        "speed": null,
+        "loops": null,
+        "keys": null,
+        "isolate": null,
+        "links": null,
+        "skipped": null
+      }
+    }
+  ]
+}
