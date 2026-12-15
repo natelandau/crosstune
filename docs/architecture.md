@@ -106,8 +106,10 @@
 
 ### Client modules
 
-- Apple color tokens live in `CrosstunePalette`. It depends on no other
-  module, so the extensions can link it.
+- Apple color tokens live in `CrosstunePalette`. A module an extension
+  links depends only on modules that hold plain data and pure functions,
+  never the store, sync, network, or screens, so every extension can
+  link it.
 - Apple styles, other tokens, and controls with no feature knowledge live
   in `CrosstuneDesign`. `CrosstuneUI` depends on it, never the reverse, so
   the compiler rejects a style that reaches into a screen. A type that

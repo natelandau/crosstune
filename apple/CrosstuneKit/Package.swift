@@ -129,7 +129,7 @@ let package = Package(
             name: "CrosstuneDesign",
             dependencies: ["CrosstuneAnalytics", "CrosstunePalette", "CrosstuneVocabulary"]
         ),
-        .target(name: "CrosstunePalette"),
+        .target(name: "CrosstunePalette", dependencies: ["CrosstuneVocabulary"]),
         .target(
             name: "CrosstuneUI",
             dependencies: [
