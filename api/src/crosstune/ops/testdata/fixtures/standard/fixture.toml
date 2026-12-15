@@ -265,3 +265,23 @@ Don't she rock 'em, die-dee-oh."""]
         "Waltzes",
         "Wedding set",
     ]
+
+# Play history on the microphone recordings, dated from first_created to now.
+# audio_ms is the length of `files.audio`. The first practiced_recordings filed
+# microphone recordings get loops (one fewer on each) and practice sessions whose
+# speed walks up speed_steps, sessions_per_speed at a time, then stays at the last.
+# list_plays play through the list with the most tunes that have a recording; its
+# second such tune is skipped in every play-through but the first. The seed adds
+# no links, so there are no link plays.
+[history]
+    audio_ms               = 30000
+    list_plays             = 6
+    loop_labels            = ["A part", "B part", "Turnaround"]
+    loops_per_recording    = 3
+    pitch_cents            = [0, 0, 0, -50, 150, 200, -200]
+    plays                  = 120
+    practiced_recordings   = 4
+    repeat_runs            = 8
+    sessions_per_recording = 16
+    sessions_per_speed     = 3
+    speed_steps            = [60, 70, 85, 100]

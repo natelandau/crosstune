@@ -438,6 +438,36 @@ def test_plan_created_never_passes_now() -> None:
     assert created[-1] <= NOW
 
 
+# The second now leaves a history window of a few minutes, shorter than a practice session.
+@pytest.mark.parametrize("now", [NOW, datetime(2025, 6, 1, 13, 5, tzinfo=UTC)])
+def test_plan_history_between_first_created_and_now(now: datetime) -> None:
+    """Every play and practice session starts on or after first_created and ends by now."""
+    fixture = load_fixture(STANDARD)
+    plan = build_plan(fixture, Counts(), now=now)
+    events = _rows(plan, "play_events") + _rows(plan, "practice_sessions")
+
+    assert events
+    first = datetime.combine(fixture.first_created, datetime.min.time(), tzinfo=UTC)
+    for row in events:
+        assert datetime.fromisoformat(row["started_at"]) >= first
+        assert datetime.fromisoformat(row["created_at"]) <= now
+
+
+def test_plan_session_loops_are_on_its_recording() -> None:
+    """A practice session names only loops on the recording it practiced."""
+    plan = _plan(load_fixture(STANDARD))
+    loop_recording = {
+        str(change.id): (change.data or {})["recording_id"]
+        for change in plan.changes
+        if change.table == "recording_loops"
+    }
+    sessions = _rows(plan, "practice_sessions")
+
+    assert any(row["loop_ids"] for row in sessions)
+    for row in sessions:
+        assert {loop_recording[loop_id] for loop_id in row["loop_ids"]} <= {row["recording_id"]}
+
+
 def test_plan_created_a_day_apart_when_they_fit() -> None:
     """A few tunes are created a day apart from the fixture's first date."""
     fixture = load_fixture(STANDARD)
