@@ -63,8 +63,14 @@ AREAS = {
             ".github/actions/setup-node/**",
             "scripts/gate-cache.sh",
             "scripts/settings.just",
+            "scripts/check_main_file_size.py",
         ),
-        ci_only=(".github/workflows/web.yml", ".github/actions/setup-node/**"),
+        # The size budget has its own pre-push hook, so the test hook skips its script.
+        ci_only=(
+            ".github/workflows/web.yml",
+            ".github/actions/setup-node/**",
+            "scripts/check_main_file_size.py",
+        ),
     ),
     "site": Area(
         workflow="site.yml",

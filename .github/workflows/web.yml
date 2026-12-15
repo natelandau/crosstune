@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["web/**", "apple/CrosstuneKit/Sources/CrosstuneDesign/Style/**", "apple/CrosstuneKit/Sources/CrosstunePalette/**", "brand/**", "fixtures/**", "analytics/tracking-plan.json", "api/openapi.json", ".github/workflows/web.yml", ".github/actions/setup-node/**", "scripts/gate-cache.sh", "scripts/settings.just"]
+    paths: ["web/**", "apple/CrosstuneKit/Sources/CrosstuneDesign/Style/**", "apple/CrosstuneKit/Sources/CrosstunePalette/**", "brand/**", "fixtures/**", "analytics/tracking-plan.json", "api/openapi.json", ".github/workflows/web.yml", ".github/actions/setup-node/**", "scripts/gate-cache.sh", "scripts/settings.just", "scripts/check_main_file_size.py"]
   workflow_call:
 
 # A push to a pull request cancels that PR's previous run. Every other run, including a
@@ -42,7 +42,7 @@ jobs:
       - id: changes
         uses: ./.github/actions/changes
         with:
-          pattern: '^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-node/|scripts/(gate-cache\.sh|settings\.just)$)'
+          pattern: '^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-node/|scripts/(gate-cache\.sh|settings\.just|check_main_file_size\.py)$)'
 
   lint:
     needs: changes
@@ -64,14 +64,7 @@ jobs:
         with:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: just lint
-      # A DSN and a key bundle Sentry and PostHog, as the hosted build does, so a chunk too
-      # large to precache fails here and not only on deploy. Both are placeholders and report
-      # nowhere.
-      - run: just build
-        env:
-          VITE_SENTRY_DSN: https://public@o0.ingest.sentry.io/0
-          VITE_SENTRY_ENVIRONMENT: production
-          VITE_POSTHOG_KEY: phc_placeholder
+      - run: just ci-build
 
   # The Chromium tests are most of the suite's time, and Linux runners cost a
   # public repository nothing, so the files split across parallel runners.

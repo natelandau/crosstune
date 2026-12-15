@@ -160,6 +160,38 @@ build:
     pnpm vite build
     pnpm wrangler deploy --dry-run
 
+# A DSN and a key bundle Sentry and PostHog, as the hosted build does, so the size counts them
+# and a chunk too large to precache fails before deploy. Both are placeholders and report
+# nowhere. The empty token keeps a token set elsewhere from uploading source maps.
+placeholder_build_env := "SENTRY_AUTH_TOKEN= VITE_SENTRY_DSN=https://public@o0.ingest.sentry.io/0 VITE_SENTRY_ENVIRONMENT=production VITE_POSTHOG_KEY=phc_placeholder"
+
+# Build as CI does and check the main file size
+[group('build')]
+ci-build:
+    {{ placeholder_build_env }} pnpm vite build
+    pnpm wrangler deploy --dry-run
+    just check-size dist
+
+# Fail when a build's main file is over budget
+[group('build')]
+[arg("dist", help="The build's output folder, such as dist")]
+check-size dist:
+    uv run --project .. python ../scripts/check_main_file_size.py {{ dist }}
+
+# Build in a temporary folder and check its size
+[group('build')]
+size-budget:
+    {{ gate }} web-size-budget {{ paths }} {{ uv_paths }} --path scripts/check_main_file_size.py --file .env --tool 'node --version' just _size-budget
+
+# Built outside dist/, so a running preview or end-to-end suite keeps its files
+[script]
+_size-budget:
+    out=.cache/size-budget
+    rm -rf "$out"
+    trap 'rm -rf "$out"' EXIT
+    {{ placeholder_build_env }} pnpm vite build --outDir "$out"
+    just check-size "$out"
+
 # Regenerate the favicon and PWA icons
 [group('build')]
 icons:
