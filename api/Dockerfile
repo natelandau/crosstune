@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.13.12-python3.13-trixie-slim@sha256:71415039adbf7e27f8a6afcbe1905f20d564858e3e24eadaf83e2f9873e5f884 AS builder
+FROM ghcr.io/astral-sh/uv:0.13.15-python3.13-trixie-slim@sha256:38698d254ca91aa02369aafb0d5eddad6b1a0efae58c9cbd692b2668a7f5ea24 AS builder
 ENV UV_COMPILE_BYTECODE=1
 WORKDIR /app
 COPY uv.lock pyproject.toml ./

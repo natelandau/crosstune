@@ -86,9 +86,9 @@ class _EnergyReducer:
         samples = pcm_samples(data[:whole])
         left, right = samples[0::2], samples[1::2]
         # sumprod runs in C and stays exact on ints.
-        self._left += math.sumprod(left, left)
-        self._right += math.sumprod(right, right)
-        self._cross += math.sumprod(left, right)
+        self._left += int(math.sumprod(left, left))
+        self._right += int(math.sumprod(right, right))
+        self._cross += int(math.sumprod(left, right))
         self._frames += len(left)
 
     def is_mono(self) -> bool:
