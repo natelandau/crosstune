@@ -295,7 +295,7 @@ private struct TuneContent: View {
             )
             #if DEBUG
                 .modifier(
-                    OpensTuneSurfaces(detail: detail, actions: actions, edit: { edit(detail) }) {
+                    OpensTuneSurfaces(model: model, detail: detail, actions: actions, edit: { edit(detail) }) {
                         confirmsDelete = true
                     })
             #endif
@@ -353,6 +353,7 @@ private struct TuneContent: View {
 #if DEBUG
     /// Opens the surface the sample launch names from the tune page, by the page's own actions.
     private struct OpensTuneSurfaces: ViewModifier {
+        let model: TuneModel
         let detail: TuneDetail
         let actions: TuneScreenActions
         let edit: @MainActor () -> Void
@@ -365,6 +366,9 @@ private struct TuneContent: View {
                 .opensForSample(.deleteTune, delete)
                 .opensForSample(.listPicker) { actions.addToList?(detail.userTune.id) }
                 .opensForSample(.link) { actions.addLink?(tuneID) }
+                .opensForSample(.linkRecording) {
+                    actions.linkRecording?(model.linkRecordingRequest(for: detail))
+                }
                 .opensForSample(.findRecordings) { actions.findRecordings?(tuneID, nil) }
                 .opensForSample(
                     .musicServices, step: "find recordings", when: SampleScreen.musicServicesFromFindRecordings
@@ -498,6 +502,10 @@ struct TuneMediaAddMenu: View {
                 actions.record?(detail.tune.id)
             }
             .disabled(actions.record == nil)
+            Button(FirstRecordingCard.linkRecording, systemImage: "waveform") {
+                actions.linkRecording?(model.linkRecordingRequest(for: detail))
+            }
+            .disabled(actions.linkRecording == nil)
             Button(FirstRecordingCard.pasteLink, systemImage: "link") {
                 actions.addLink?(detail.tune.id)
             }
@@ -508,7 +516,11 @@ struct TuneMediaAddMenu: View {
                 // On the label itself, since on the menu the style would reach its items too.
                 .labelStyle(.iconOnly)
         }
-        .disabled(actions.record == nil && actions.addLink == nil && actions.findRecordings == nil)
+        .disabled(
+            actions.record == nil && actions.linkRecording == nil && actions.addLink == nil
+                && actions.findRecordings == nil
+        )
+        .takesFocusAfterLinkRecording(model, as: .addMenu)
         #if os(macOS)
             .help(TuneScreen.addRecording)
         #endif

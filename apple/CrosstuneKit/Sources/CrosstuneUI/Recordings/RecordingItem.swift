@@ -37,25 +37,16 @@ struct RecordingItem: View {
     /// Retries a stuck upload or transcode; the slot's press and its Retry both land here.
     let onRetry: (RecordingText.Retry) -> Void
 
-    @Environment(PlayerModel.self) private var player: PlayerModel?
-    @Environment(RecordingTransferActions.self) private var transfers: RecordingTransferActions?
-    @Environment(AccountSession.self) private var session: AccountSession?
-    @Environment(RecorderHost.self) private var recorders: RecorderHost?
+    private var rowState = RecordingRowState()
     @Environment(\.openRecordingPage) private var openRecordingPage
-    @Environment(\.plan) private var plan
     @Environment(\.premium) private var premium
 
     var body: some View {
-        let id = view.id
-        let offline = session?.isOffline ?? false
-        let row = RecordingRowContent(
-            recording: view.recording, file: view.file, uploadLimits: uploadLimits, tuneTitle: view.tuneTitle,
-            tuneNamedAbove: tuneNamedAbove,
-            loaded: player?.holds(.recording, id: id) ?? false, downloading: transfers?.isDownloading(id) ?? false,
-            downloadFailed: transfers?.failedDownloads.contains(id) ?? false, offline: offline,
-            playBlocked: recorders?.isCapturing ?? false, storage: storage, sort: sort,
-            isLocalOnly: plan?.localOnlyRows.contains(id) ?? false,
-            playing: plan.playing.keeping(loadedIn: player), isDevice: session?.isDevice ?? false)
+        let player = rowState.player
+        let transfers = rowState.transfers
+        let offline = rowState.isOffline
+        let row = rowState.content(
+            for: view, uploadLimits: uploadLimits, tuneNamedAbove: tuneNamedAbove, storage: storage, sort: sort)
         MediaRow(
             recording: row,
             sourceLine: MediaRow.SourceLine(recording: view.recording),
@@ -89,20 +80,9 @@ struct RecordingItem: View {
         download: @escaping @MainActor (String) async -> Void, premium: PremiumPresenter?
     ) {
         switch tap {
-        case .play:
-            if let onPlay {
-                onPlay()
-            } else {
-                player?.play(.recording(view.recording, tuneTitle: view.tuneTitle), origin: .row, source: source)
-            }
-        case .close: player?.close()
-        // Refused rather than disabled while offline, so the slot keeps its press and its name;
-        // Offline in the meta line says why.
-        case .download:
-            if !offline {
-                let id = view.id
-                Task { await download(id) }
-            }
+        case .play, .close, .download:
+            RecordingRowState.playStopOrDownload(
+                tap, view: view, player: player, offline: offline, source: source, onPlay: onPlay, download: download)
         case .retry(let kind): retry(kind, premium: premium)
         case .premium: offerPremium(premium, player: player)
         }
@@ -124,6 +104,63 @@ struct RecordingItem: View {
 
     private var subject: PremiumSubject {
         PremiumSubject(recordingID: view.recording.id)
+    }
+}
+
+/// What a recording row reads from the player, the transfers, the account, the recorder, and the
+/// plan. Every recording row builds its content and runs its control through this, so the rows
+/// on every screen show and act alike.
+@MainActor
+struct RecordingRowState: DynamicProperty {
+    @Environment(PlayerModel.self) var player: PlayerModel?
+    @Environment(RecordingTransferActions.self) var transfers: RecordingTransferActions?
+    @Environment(AccountSession.self) private var session: AccountSession?
+    @Environment(RecorderHost.self) private var recorders: RecorderHost?
+    @Environment(\.plan) private var plan
+
+    var isOffline: Bool { session?.isOffline ?? false }
+
+    /// The row's content for `view`. `storage` is the account's storage, for a recording the
+    /// quota blocked; `sort` picks the date the meta line shows.
+    func content(
+        for view: RecordingView, uploadLimits: StorageUsage?, tuneNamedAbove: Bool, storage: StorageUsage? = nil,
+        sort: RecordingSort?
+    ) -> RecordingRowContent {
+        let id = view.id
+        return RecordingRowContent(
+            recording: view.recording, file: view.file, uploadLimits: uploadLimits, tuneTitle: view.tuneTitle,
+            tuneNamedAbove: tuneNamedAbove, loaded: player?.holds(.recording, id: id) ?? false,
+            downloading: transfers?.isDownloading(id) ?? false,
+            downloadFailed: transfers?.failedDownloads.contains(id) ?? false, offline: isOffline,
+            playBlocked: recorders?.isCapturing ?? false, storage: storage, sort: sort,
+            isLocalOnly: plan?.localOnlyRows.contains(id) ?? false,
+            playing: plan.playing.keeping(loadedIn: player), isDevice: session?.isDevice ?? false)
+    }
+
+    /// Runs a press on a recording row's play, stop, or download control, and does nothing for
+    /// Retry and the plan, which each row handles its own way. Plays through `onPlay` when set,
+    /// else on its own as started from `source`.
+    static func playStopOrDownload(
+        _ tap: RecordingRowContent.Tap, view: RecordingView, player: PlayerModel?, offline: Bool,
+        source: ActionSource, onPlay: (() -> Void)? = nil, download: @escaping @MainActor (String) async -> Void
+    ) {
+        switch tap {
+        case .play:
+            if let onPlay {
+                onPlay()
+            } else {
+                player?.play(.recording(view.recording, tuneTitle: view.tuneTitle), origin: .row, source: source)
+            }
+        case .close: player?.close()
+        // Refused rather than disabled while offline, so the control keeps its press and its
+        // name; Offline in the meta line says why.
+        case .download:
+            if !offline {
+                let id = view.id
+                Task { await download(id) }
+            }
+        case .retry, .premium: break
+        }
     }
 }
 

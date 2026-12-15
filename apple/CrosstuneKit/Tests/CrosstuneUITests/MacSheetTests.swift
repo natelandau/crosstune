@@ -217,7 +217,7 @@
         static let migratedSheets = [
             "Links/LinkSheet.swift", "TuneForm/TuneFormSheet.swift", "Selection/BulkEditSheet.swift",
             "Catalog/CatalogFilterSheet.swift", "Lists/ListNameSheet.swift", "Lists/ListPickerSheet.swift",
-            "Catalog/TunePicker.swift", "Import/ImportSheet.swift",
+            "Pickers/PickerSheet.swift", "Import/ImportSheet.swift",
             "Recordings/RecordingsFilterSheet.swift", "RecordingPage/Location/LocationEditor.swift",
             "Recording/RecordSheet.swift",
             "Links/FindRecordingsSheet.swift", "Lyrics/LyricsReader.swift", "Scans/ScanViewer.swift",

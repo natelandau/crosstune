@@ -1,18 +1,19 @@
 import { ArrowUpRight, AudioLines, ExternalLink, SquareArrowOutUpRight } from 'lucide-react'
-import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { Key, Selection } from 'react-aria-components'
 import { closeLinkName, linkOutText, openOnProviderName } from '../links/linkNames'
 import { useLinkRow } from '../links/useLinkRow'
 import { openOn } from '../recordings/recordingCopy'
 import type { RecordingSort } from '../recordings/arrangeRecordings'
-import {
-  downloadingName,
-  LOCKED,
-  openTuneName,
-  RETRY,
-  retryName,
-  slotName,
-} from '../recordings/recordingNames'
+import { LOCKED, openTuneName, RETRY, retryName } from '../recordings/recordingNames'
+import { RecordingSlot } from '../recordings/RecordingSlot'
 import { useRecordingRow } from '../recordings/useRecordingRow'
 import { applySelection } from '../selection/applySelection'
 import type { SelectionMode } from '../selection/useSelectionMode'
@@ -25,9 +26,9 @@ import {
   LinkControlGlyph,
   RecordingControlGlyph,
   RING_ROW_HOVER,
-  SlotButton,
 } from '../../ui/rowGlyphs'
 import type { Source } from '../../usage/events'
+import { keepPress } from '../../ui/keepPress'
 import { useLatest } from '../../ui/useLatest'
 import { useNewRecording } from '../capture/useNewRecording'
 import { Button } from '../../ui/Button'
@@ -41,17 +42,6 @@ import { formatDuration } from '../../text/format'
 import { useEngineState, usePlaybackEngine } from '../player/PlaybackEngineProvider'
 import { usePlayhead, usePlayheadClock } from '../player/playheadClock'
 import { playingTime } from './tuneMediaCopy'
-
-// The row, its lines, and its slot answer different taps, so a line or slot that is its own
-// control keeps its press from reaching the row. Other keys still reach the list, so the
-// arrows move on from it.
-const keepPress = {
-  onClick: (event: { stopPropagation: () => void }) => event.stopPropagation(),
-  onPointerDown: (event: { stopPropagation: () => void }) => event.stopPropagation(),
-  onKeyDown: (event: { key: string; stopPropagation: () => void }) => {
-    if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
-  },
-}
 
 const LINE = 't-secondary inline-flex min-h-6 max-w-full items-center gap-1'
 
@@ -115,11 +105,33 @@ export function MediaList({
   )
 }
 
-/** A detail line as plain text, which wraps rather than cut a long tune title short. */
-function PlainLine({ children }: { children: string }) {
+/**
+ * A detail line as plain text, which wraps rather than cut a long tune title short. Use it for a
+ * row's line that opens nothing, such as while the row's own press selects or picks it. It takes
+ * a line of its own, so two in a row never run together.
+ */
+export function PlainLine({ glyph, children }: { glyph?: ReactNode; children: string }) {
   return (
-    <span className={`${LINE} min-h-(--target)`}>
+    <span className="t-secondary flex min-h-(--target) items-center gap-1">
+      {glyph}
       <span className="min-w-0 break-words break-keep">{children}</span>
+    </span>
+  )
+}
+
+/**
+ * A recording's details line, such as its length, state, and date. Use it for every recording
+ * row, so a line too long for the row wraps between its parts rather than cut the date off.
+ */
+export function RecordingDetails({ parts }: { parts: string[] }) {
+  return (
+    <span className="t-num block">
+      {parts.map((part, at) => (
+        <Fragment key={at}>
+          {at > 0 && ' · '}
+          <span className="whitespace-nowrap">{part}</span>
+        </Fragment>
+      ))}
     </span>
   )
 }
@@ -300,7 +312,7 @@ export function RecordingRow({
           {data.loaded && kindShown ? (
             <PlayingTime />
           ) : (
-            meta && <span className="t-num block truncate">{meta}</span>
+            data.meta.length > 0 && <RecordingDetails parts={data.meta} />
           )}
           {/* While selecting a tap anywhere on the row toggles it, so the lines show as text. */}
           {origin && selecting ? (
@@ -342,18 +354,15 @@ export function RecordingRow({
           <ActionSlot {...keepPress} worded>
             <Button label={RETRY} name={retryName(retry, title)} onPress={() => onRetry(retry)} />
           </ActionSlot>
-        ) : control === 'downloading' ? (
-          <ActionSlot data-media-glyph role="status" aria-label={downloadingName(title)}>
-            {glyph}
-          </ActionSlot>
-        ) : slot && control !== 'none' ? (
-          <span {...keepPress} data-media-glyph className="contents">
-            <SlotButton name={slotName(control, title)} onPress={slot}>
-              {glyph}
-            </SlotButton>
-          </span>
         ) : (
-          <ActionSlot />
+          <RecordingSlot
+            control={control}
+            offline={data.offlineDownload}
+            title={title}
+            onPress={slot}
+            keepFromRow
+            data-media-glyph
+          />
         )
       }
       actions={selecting ? NO_ACTIONS : actions}

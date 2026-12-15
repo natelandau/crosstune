@@ -21,6 +21,7 @@ import { PlayerContext } from '../player/usePlayer'
 import { SEARCH_NEEDS_CONNECTION, searchService } from '../links/findRecordingsCopy'
 import { SEARCHABLE_PROVIDERS } from '../settings/searchProviders'
 import { PASTE_LINK } from '../links/pasteLinkCopy'
+import { LINK_RECORDING_ITEM } from './linkRecordingCopy'
 import { useRecordingsWithFiles } from '../recordings/useRecordings'
 import { useTune } from './useTune'
 import { useTuneMedia } from './useTuneMedia'
@@ -227,19 +228,21 @@ describe('useTuneMedia', () => {
     expect(offered.filter((n) => n.includes('add-to-recordings'))).toHaveLength(1)
   })
 
-  it('names the ways to add: record, paste, and find, which needs a connection', async () => {
+  it('names the ways to add: record, link, paste, and find, which needs a connection', async () => {
     const { result, start } = mount()
     await waitFor(() => expect(result.current.ready).toBe(true))
     const { addItems } = result.current.media
-    expect(addItems.map(label)).toEqual([RECORD, PASTE_LINK, SEARCH_ONLINE])
-    expect(addItems[2]!.refused).toBeUndefined()
-    expect(result.current.media.find).toBe(addItems[2])
+    expect(addItems.map(label)).toEqual([RECORD, LINK_RECORDING_ITEM, PASTE_LINK, SEARCH_ONLINE])
+    expect(addItems[3]!.refused).toBeUndefined()
+    expect(result.current.media.find).toBe(addItems[3])
     act(() => addItems[0]!.onPress())
     expect(start).toHaveBeenCalledWith({ tuneId: ids.tuneId, source: 'tune' })
     act(() => addItems[1]!.onPress())
+    expect(result.current.media.linking).toBe(true)
+    act(() => addItems[2]!.onPress())
     expect(result.current.media.pasting).toBe(true)
     act(() => result.current.media.setPasting(false))
-    act(() => addItems[2]!.onPress())
+    act(() => addItems[3]!.onPress())
     expect(result.current.media.finding).toBe(true)
   })
 
@@ -247,7 +250,7 @@ describe('useTuneMedia', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     const { result } = mount()
     await waitFor(() => expect(result.current.ready).toBe(true))
-    expect(result.current.media.addItems[2]!.refused).toBe(SEARCH_NEEDS_CONNECTION)
+    expect(result.current.media.addItems[3]!.refused).toBe(SEARCH_NEEDS_CONNECTION)
   })
 
   it('goes straight to the one chosen service, searching from the tune title and type', async () => {
@@ -263,12 +266,12 @@ describe('useTuneMedia', () => {
     const { result } = mount({ engine: fakeEngine({ searchRecordings }) })
     await waitFor(() => expect(result.current.media.only).toBe('youtube'))
     await waitFor(() =>
-      expect(result.current.media.addItems[2]!.label).toBe(searchService(PROVIDER_LABELS.youtube)),
+      expect(result.current.media.addItems[3]!.label).toBe(searchService(PROVIDER_LABELS.youtube)),
     )
-    expect(result.current.media.addItems[2]!.opensTab).toBe(true)
+    expect(result.current.media.addItems[3]!.opensTab).toBe(true)
     // The prefill is read ahead of the tap, so the tap waits until it has landed.
     await waitFor(() => expect(result.current.media.prefill).toBe("Soldier's Joy reel"))
-    await act(async () => result.current.media.addItems[2]!.onPress())
+    await act(async () => result.current.media.addItems[3]!.onPress())
     await waitFor(() => expect(searchRecordings).toHaveBeenCalledTimes(1))
     expect(open).toHaveBeenCalledTimes(1)
     expect(searchRecordings.mock.calls[0]![0]).toBe("Soldier's Joy reel")
@@ -447,7 +450,7 @@ describe('useTuneMedia', () => {
     await waitFor(() => expect(result.current.media.only).toBe('spotify'))
     await waitFor(() => expect(result.current.media.prefill).toBeTruthy())
 
-    act(() => result.current.media.addItems[2]!.onPress())
+    act(() => result.current.media.addItems[3]!.onPress())
 
     await expect
       .poll(() => analytics.sends())

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CircleDot, Link, Search } from 'lucide-react'
+import { AudioWaveform, CircleDot, Link, Search } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import { serviceOf } from '../../usage/service'
@@ -39,6 +39,7 @@ import { useRecordingActionsWith } from '../recordings/useRecordingActionsWith'
 import type { RecordingView } from '../recordings/useRecordings'
 import { useSearchProviders } from '../settings/searchProviders'
 import { useResetOnChange } from '../../ui/useResetOnChange'
+import { LINK_RECORDING_ITEM } from './linkRecordingCopy'
 import { LINK_COPIED, RECORD, removeRowQuestion, SEARCH_ONLINE } from './tuneMediaCopy'
 import { tuneRowActions, type TuneRow } from './tuneRowMenu'
 import { TUNE_NOT_FOUND } from '../../commands/messages'
@@ -75,7 +76,7 @@ export interface TuneMediaData {
   /** True while a row action is in flight. */
   pending: boolean
   retry: (view: RecordingView, kind: 'upload' | 'transcode') => void
-  /** The ways to add a recording: record, paste a link, and find one. */
+  /** The ways to add a recording: record, link one already made, paste a link, and find one. */
   addItems: MenuItem[]
   /** The last of those, also offered on its own by an empty Recordings section. */
   find: MenuItem
@@ -83,6 +84,15 @@ export interface TuneMediaData {
   prefill: string | undefined
   /** The one chosen search service, or null when none or several are chosen. */
   only: Provider | null
+  /** True while the Link Recording sheet is open. */
+  linking: boolean
+  setLinking: (open: boolean) => void
+  /**
+   * True once the Link Recording sheet closed, until the Recordings add button, or the start
+   * card's Link Recording… button while the card shows, has taken focus.
+   */
+  focusAfterLinking: boolean
+  focusedAfterLinking: () => void
   pasting: boolean
   setPasting: (open: boolean) => void
   finding: boolean
@@ -125,6 +135,15 @@ export function useTuneMedia(
   const toast = useToast()
   const [pasting, setPasting] = useState(false)
   const [finding, setFinding] = useState(false)
+  const [linking, setLinkingOpen] = useState(false)
+  const [focusAfterLinking, setFocusAfterLinking] = useState(false)
+  const focusedAfterLinking = useCallback(() => setFocusAfterLinking(false), [])
+  // Closing the sheet may leave the control that opened it gone, replaced by the add button or
+  // by a start card drawn again, so focus goes to whichever shows.
+  const setLinking = useCallback((open: boolean) => {
+    setLinkingOpen(open)
+    if (!open) setFocusAfterLinking(true)
+  }, [])
   const [startCardTakesFocus, setStartCardTakesFocus] = useState(false)
   const startCardFocused = useCallback(() => setStartCardTakesFocus(false), [])
   // The pin is read here rather than passed down, beside the link rows that change it. A pin
@@ -139,6 +158,8 @@ export function useTuneMedia(
   useResetOnChange(tuneId, () => {
     setPasting(false)
     setFinding(false)
+    setLinkingOpen(false)
+    setFocusAfterLinking(false)
     setStartCardTakesFocus(false)
     setUploadError(null)
   })
@@ -305,12 +326,17 @@ export function useTuneMedia(
         icon: CircleDot,
         onPress: () => startRecording({ tuneId, source: 'tune' }),
       },
+      { label: LINK_RECORDING_ITEM, icon: AudioWaveform, onPress: () => setLinking(true) },
       { label: PASTE_LINK, icon: Link, onPress: () => setPasting(true) },
       findItem,
     ],
     find: findItem,
     prefill,
     only,
+    linking,
+    setLinking,
+    focusAfterLinking,
+    focusedAfterLinking,
     pasting,
     setPasting,
     finding,

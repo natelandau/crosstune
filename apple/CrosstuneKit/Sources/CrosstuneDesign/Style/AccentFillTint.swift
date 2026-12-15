@@ -16,6 +16,14 @@ extension View {
     package func accentTrackTint() -> some View {
         tint(Palette.accentTrack)
     }
+
+    /// Attaches an alert that has a default button. Every such alert uses it, never a bare
+    /// `.alert`: iPhone and iPad color the default button's label with the tint of the view that
+    /// carries the alert, and the app's primary-text tint is unreadable on the button's accent
+    /// fill. The alert hangs on a clear background without that tint, so this view keeps it.
+    package func alertWithDefaultButton(@ViewBuilder _ alert: (Color) -> some View) -> some View {
+        background { alert(.clear).tint(nil) }
+    }
 }
 
 /// A sheet's confirm button in its toolbar. Every confirm item is one of these, never a bare

@@ -2,7 +2,7 @@ import { containsText, foldText } from '../../text/fold'
 import { tabLabel } from '../../layout/tabs'
 import { GO_TO, type ShortcutId } from '../keyboard/keymap'
 import { matchTunes } from '../catalog/tuneMatches'
-import { recordingLabel, recordingMatches } from '../recordings/recordingMatch'
+import { recordingMatches, recordingSearchFields } from '../recordings/recordingMatch'
 import { recordingTitle } from '../recordings/recordingRow'
 import type { RecordingView } from '../recordings/useRecordings'
 import { compareNames } from '../../text/collate'
@@ -157,7 +157,7 @@ export function rankResults({ query, tunes, lists, recordings, commands }: Quick
       recordings
         .filter((view) => recordingMatches(view, needle))
         .sort((a, b) => compareNames(recordingTitle(a), recordingTitle(b))),
-      (view) => [recordingLabel(view), view.tuneTitle ?? '', view.shownPlace ?? ''],
+      recordingSearchFields,
       needle,
     )
     sections.push(

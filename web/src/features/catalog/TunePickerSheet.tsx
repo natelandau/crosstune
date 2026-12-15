@@ -1,14 +1,8 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import type { Instrument } from '../../api/vocabulary'
 import type { CatalogEntry } from '../../db/types'
-import { DONE } from '../../ui/confirmCopy'
-import { ErrorLine } from '../../ui/ErrorLine'
-import { ButtonRow } from '../../ui/form/ButtonRow'
-import { Group } from '../../ui/form/Group'
-import { RowList } from '../../ui/RowList'
-import { SearchField } from '../../ui/SearchField'
-import { Sheet } from '../../ui/Sheet'
 import { ChosenMark } from '../../ui/ChosenMark'
+import { PickerSheet, type PickerSubmit } from '../../ui/PickerSheet'
 import { PickGlyph } from '../../ui/PickGlyph'
 import { useInstruments } from '../settings/useInstruments'
 import { AddTypedTitle } from './AddTypedTitle'
@@ -82,13 +76,11 @@ export function TunePickerSheet({
   error?: string | null
 }) {
   const instruments = useInstruments() ?? NO_INSTRUMENTS
-  const searchRef = useRef<HTMLInputElement>(null)
   const { query, setQuery } = search
   const { entries, matches, outcome } = search.matches
   const idle = !query.trim()
   const multiple = selection.mode === 'multiple'
   const taken = multiple ? selection.taken : undefined
-  const clear = multiple ? undefined : selection.clear
   const chosenTuneId = multiple ? undefined : selection.chosenTuneId
   // A blank query lists the whole catalog; a typed one, every match. Either can run long, so the
   // rows are windowed.
@@ -98,103 +90,83 @@ export function TunePickerSheet({
   )
   const isTaken = (entry: CatalogEntry) => taken?.has(entry.userTune.id) ?? false
 
-  const pick = (entry: CatalogEntry) => {
-    onPick(entry)
-    if (multiple) searchRef.current?.focus()
-    else onOpenChange(false)
-  }
-
-  const create = (typed: string) => {
-    onCreate(typed)
-    if (!multiple) onOpenChange(false)
-  }
-
-  const submit = () => {
-    if (!entries) return
+  const submit = (): PickerSubmit => {
+    if (!entries) return 'nothing'
     // Every match counts, the taken ones included, so Enter never creates a tune whose title
     // already exists.
     const action = enterAction(query, matches, outcome)
     if (action.kind === 'open') {
       // Enter only picks: a lone taken match stays taken.
       const entry = matches.find((match) => match.tune.id === action.tuneId)
-      if (entry && !isTaken(entry)) pick(entry)
-    } else if (action.kind === 'create') create(action.title)
-    else searchRef.current?.blur()
+      if (entry && !isTaken(entry)) {
+        onPick(entry)
+        return 'picked'
+      }
+      return 'nothing'
+    }
+    if (action.kind === 'create') {
+      onCreate(action.title)
+      return 'created'
+    }
+    return 'dismissKeyboard'
   }
 
   return (
-    <Sheet
+    <PickerSheet
+      title={title}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       onClosed={onClosed}
-      title={title}
-      // Several picks in one visit want the room of the full height.
-      height={multiple ? 'full' : 'part'}
-      cancel={null}
-      primary={{ label: DONE, onPress: () => onOpenChange(false) }}
-    >
-      {clear && (
-        <Group>
-          <ButtonRow
-            title={title}
-            button={{
-              label: clear.label,
-              variant: 'destructive',
-              onPress: () => {
-                clear.onPress()
-                onOpenChange(false)
-              },
+      selection={
+        selection.mode === 'multiple'
+          ? { mode: 'multiple' }
+          : { mode: 'single', clear: selection.clear }
+      }
+      search={{ label: SEARCH_TUNES, query, setQuery, onSubmit: submit }}
+      list={{
+        // The catalog and a search's matches each get their own list, so typing never carries the
+        // catalog's scroll position or row measurements into the matches.
+        key: idle ? 'catalog' : 'matches',
+        label: TUNE_LIST,
+        onAction: (key) => {
+          const entry = shown.find((match) => match.userTune.id === key)
+          if (entry) onPick(entry)
+        },
+      }}
+      hasRows={shown.length > 0}
+      loaded={entries !== undefined}
+      emptyHint={emptyHint}
+      error={error}
+      footer={(finishCreate) =>
+        !idle && (
+          <AddTypedTitle
+            outcome={outcome}
+            onCreate={(typed) => {
+              onCreate(typed)
+              finishCreate()
             }}
           />
-        </Group>
-      )}
-      <div className="px-4 pt-2 pb-2">
-        <SearchField
-          ref={searchRef}
-          label={SEARCH_TUNES}
-          value={query}
-          onChange={setQuery}
-          onSubmit={submit}
-        />
-      </div>
-      <ErrorLine error={error} place="bar" />
-      {idle && entries?.length === 0 && emptyHint && (
-        <p className="t-secondary text-secondary px-4 pt-2">{emptyHint}</p>
-      )}
-      {shown.length > 0 && (
-        <RowList
-          // The catalog and a search's matches each get their own list, so typing never carries the
-          // catalog's scroll position or row measurements into the matches.
-          key={idle ? 'catalog' : 'matches'}
-          label={TUNE_LIST}
-          virtualized="own"
-          onAction={(key) => {
-            const entry = shown.find((match) => match.userTune.id === key)
-            if (entry) pick(entry)
-          }}
-        >
-          {shown.map((entry) => {
-            const inList = isTaken(entry)
-            const chosen = entry.tune.id === chosenTuneId
-            return (
-              <TuneRowView
-                key={entry.userTune.id}
-                id={entry.userTune.id}
-                entry={entry}
-                instruments={instruments}
-                end={multiple ? <PickGlyph added={inList} /> : chosen ? <ChosenMark /> : null}
-                chosen={chosen}
-                showsStatus={!multiple}
-                name={pickRowName(
-                  rowName(entry.tune.title, inList),
-                  entry.userTune.archived_at !== null,
-                )}
-              />
-            )
-          })}
-        </RowList>
-      )}
-      {!idle && <AddTypedTitle outcome={outcome} onCreate={create} />}
-    </Sheet>
+        )
+      }
+      rows={shown.map((entry) => {
+        const inList = isTaken(entry)
+        const chosen = entry.tune.id === chosenTuneId
+        return (
+          <TuneRowView
+            key={entry.userTune.id}
+            id={entry.userTune.id}
+            entry={entry}
+            instruments={instruments}
+            end={multiple ? <PickGlyph added={inList} /> : chosen ? <ChosenMark /> : null}
+            chosen={chosen}
+            showsStatus={!multiple}
+            name={pickRowName(
+              rowName(entry.tune.title, inList),
+              entry.userTune.archived_at !== null,
+            )}
+          />
+        )
+      })}
+    />
   )
 }

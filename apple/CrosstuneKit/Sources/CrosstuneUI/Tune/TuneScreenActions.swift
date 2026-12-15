@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// What the tune screen starts but another part of the app owns: the list picker, the paste
-/// link and Find recordings sheets, the record sheet, the lyrics reader, and the scan viewer.
+/// link, Link Recording, and Find recordings sheets, the record sheet, the lyrics reader, and the
+/// scan viewer.
 /// The shell supplies them; a control whose action is missing shows disabled.
 ///
 /// Two values are equal when the same hosts supplied them, so a host redrawing never redraws the
@@ -12,6 +13,8 @@ public struct TuneScreenActions: Equatable {
     public var addToList: (@MainActor (_ userTuneID: String) -> Void)?
     /// Opens the paste link sheet for a tune.
     public var addLink: (@MainActor (_ tuneID: String) -> Void)?
+    /// Opens the Link Recording picker for a tune.
+    public var linkRecording: (@MainActor (LinkRecordingRequest) -> Void)?
     /// Opens the Find recordings sheet for a tune, on its list of services or straight on one
     /// service's results.
     public var findRecordings: (@MainActor (_ tuneID: String, _ service: String?) -> Void)?
@@ -27,19 +30,22 @@ public struct TuneScreenActions: Equatable {
 
     public init(
         addToList: (@MainActor (String) -> Void)? = nil, addLink: (@MainActor (String) -> Void)? = nil,
+        linkRecording: (@MainActor (LinkRecordingRequest) -> Void)? = nil,
         findRecordings: (@MainActor (String, String?) -> Void)? = nil, record: (@MainActor (String) -> Void)? = nil,
         readLyrics: (@MainActor (String) -> Void)? = nil,
         viewScans: (@MainActor (String, Int, ScanViewOrigin) -> Void)? = nil
     ) {
         self.addToList = addToList
         self.addLink = addLink
+        self.linkRecording = linkRecording
         self.findRecordings = findRecordings
         self.record = record
         self.readLyrics = readLyrics
         self.viewScans = viewScans
         // Closures handed in here have no host to identify them, so they never equal another set.
         let supplied =
-            addToList != nil || addLink != nil || findRecordings != nil || record != nil || readLyrics != nil
+            addToList != nil || addLink != nil || linkRecording != nil || findRecordings != nil || record != nil
+            || readLyrics != nil
             || viewScans != nil
         sources = supplied ? [UUID()] : []
     }

@@ -5,6 +5,7 @@ import { useDeleteAndLeave } from './useDeleteAndLeave'
 import { renderWithProviders } from '../test/render'
 import { Button } from './Button'
 import { CANCEL, DELETE, OK, useAlert, useConfirm, useConfirmWithOption } from './Confirm'
+import type { ActionTone } from './buttonTone'
 import type { ConfirmAnswer } from './confirmQuestion'
 
 /** A page that deletes the tune it shows, as the tune page does. */
@@ -134,4 +135,24 @@ it('leaves the option out of a plain confirmation', async () => {
   expect(page.getByRole('checkbox').query()).toBeNull()
   await page.getByRole('button', { name: DELETE }).click()
   await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(true)
+})
+
+function TonePage({ tone }: { tone: ActionTone }) {
+  const confirm = useConfirm()
+  return (
+    <Button
+      label="Ask"
+      onPress={() => void confirm({ title: 'Go on?', message: 'It changes.', action: 'Go', tone })}
+    />
+  )
+}
+
+it.each<[ActionTone, string]>([
+  ['danger', CANCEL],
+  ['warning', CANCEL],
+  ['neutral', 'Go'],
+])('starts focus on the default choice of a %s question', async (tone, focused) => {
+  renderWithProviders(<TonePage tone={tone} />, { density: 'pointer' })
+  await page.getByRole('button', { name: 'Ask' }).click()
+  await expect.element(page.getByRole('button', { name: focused })).toHaveFocus()
 })

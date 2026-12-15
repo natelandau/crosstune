@@ -6,12 +6,13 @@ export function recordingLabel(view: RecordingView): string {
   return view.recording.label?.trim() ?? ''
 }
 
-/** Whether a search finds a recording: by its own label, its tune's title, or its location. */
+/** The text a search finds a recording by: its own label, its tune's title, and its location. */
+export function recordingSearchFields(view: RecordingView): string[] {
+  return [recordingLabel(view), view.tuneTitle ?? '', view.shownPlace ?? '']
+}
+
+/** Whether a search finds a recording by any of its `recordingSearchFields`. */
 export function recordingMatches(view: RecordingView, query: string): boolean {
   const needle = query.trim()
-  return (
-    containsText(recordingLabel(view), needle) ||
-    containsText(view.tuneTitle ?? '', needle) ||
-    containsText(view.shownPlace ?? '', needle)
-  )
+  return recordingSearchFields(view).some((field) => containsText(field, needle))
 }

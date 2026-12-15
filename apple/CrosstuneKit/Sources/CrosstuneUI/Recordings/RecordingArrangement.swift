@@ -227,8 +227,11 @@ public struct RecordingArrangement: Equatable, Sendable {
 
     nonisolated private static func sign<T: Comparable>(_ a: T, _ b: T) -> Int { a < b ? -1 : a > b ? 1 : 0 }
 
-    // Equal instants break by id, so the order is stable and reversing it mirrors it exactly.
-    nonisolated private static func newestAddedFirst(_ a: Recording, _ b: Recording) -> Int {
+    /// The Recordings tab's default order, as a comparison: negative when `a` comes first. Use it
+    /// wherever recordings are listed newest added first, so every list agrees with this screen.
+    ///
+    /// Equal instants break by id, so the order is stable and reversing it mirrors it exactly.
+    nonisolated static func newestAddedFirst(_ a: Recording, _ b: Recording) -> Int {
         let byDate = sign(b.addedAt.milliseconds, a.addedAt.milliseconds)
         return byDate != 0 ? byDate : sign(b.id, a.id)
     }
@@ -337,6 +340,16 @@ struct ArrangeableRecording: Hashable, Sendable {
     init(_ view: RecordingView) {
         self.view = view
         label = trimmedText(view.recording.label ?? "")
-        fields = [label, view.tuneTitle ?? "", view.shownPlace ?? ""].map(FoldedText.init)
+        fields = Self.searchFields(label: label, tuneTitle: view.tuneTitle, place: view.shownPlace)
+    }
+
+    /// What the Recordings tab's search reads for a recording, folded. Pass the tune whose title
+    /// should match, which a list may take from somewhere other than the view's current tune.
+    static func searchFields(_ view: RecordingView, tuneTitle: String?) -> [FoldedText] {
+        searchFields(label: trimmedText(view.recording.label ?? ""), tuneTitle: tuneTitle, place: view.shownPlace)
+    }
+
+    private static func searchFields(label: String, tuneTitle: String?, place: String?) -> [FoldedText] {
+        [label, tuneTitle ?? "", place ?? ""].map(FoldedText.init)
     }
 }

@@ -5,13 +5,7 @@ import SwiftUI
 
 /// One row a tune picker shows.
 public struct TunePickerRow: Identifiable, Equatable {
-    public enum State: Equatable {
-        case open
-        /// Already where the picker puts tunes: shown with a check, and a pick takes it back out.
-        case taken
-        /// A single picker's current choice.
-        case chosen
-    }
+    public typealias State = PickerRowState
 
     public let entry: CatalogEntry
     public let state: State
@@ -49,30 +43,39 @@ public enum TunePickerSubmit: Equatable {
     case dismissKeyboard
 }
 
-/// Whether a picker adds several tunes in one visit or picks one and closes.
-enum TunePickerSelection {
-    case many
-    case one
-}
-
 /// The state behind a ``TunePicker``: a search over the whole catalog, archived tunes included,
 /// and what a pick, a create, or Return does with it.
 @MainActor
-protocol TunePickerSource: AnyObject, Observable {
-    var query: String { get set }
+protocol TunePickerSource: PickerSource {
     var isIdle: Bool { get }
     /// Nil until the catalog is read.
     var results: TunePickerResults? { get }
     /// The whole catalog A to Z while the search is empty; empty once something is typed.
     var idleResults: [TunePickerRow]? { get }
     var instruments: Set<String> { get }
-    /// The last pick's failure while the sheet is open.
-    var failure: String? { get }
     /// Whether the idle picker has nothing to list, so the sheet says what it is for.
     var showsHint: Bool { get }
     func pick(_ entry: CatalogEntry) async
     func create(_ title: String) async
     func submit() async -> TunePickerSubmit
+}
+
+extension TunePickerSource {
+    /// Shows the catalog hint only while the search is empty and the picker has nothing to list.
+    var hint: String? { isIdle && showsHint ? TunePickerText.hint : nil }
+
+    /// Return as the sheet runs it: a create by the typed title starts behind the sheet, which
+    /// answers it as it does a pick.
+    func submitSearch() async -> PickerSubmit {
+        switch await submit() {
+        case .nothing: return .nothing
+        case .picked: return .picked
+        case .create(let title):
+            Task { await create(title) }
+            return .created
+        case .dismissKeyboard: return .dismissKeyboard
+        }
+    }
 }
 
 /// Finds a tune in the catalog: a search over every tune A to Z, narrowed as the musician types,
@@ -81,11 +84,11 @@ protocol TunePickerSource: AnyObject, Observable {
 /// on its pick. `header` shows above the results, for actions on the current choice.
 struct TunePicker<Model: TunePickerSource, Header: View>: View {
     let title: String
-    let selection: TunePickerSelection
+    let selection: PickerSelection
     let model: Model?
     let header: Header
 
-    init(title: String, selection: TunePickerSelection, model: Model?, @ViewBuilder header: () -> Header) {
+    init(title: String, selection: PickerSelection, model: Model?, @ViewBuilder header: () -> Header) {
         self.title = title
         self.selection = selection
         self.model = model
@@ -93,30 +96,15 @@ struct TunePicker<Model: TunePickerSource, Header: View>: View {
     }
 
     var body: some View {
-        #if os(macOS)
-            if let model {
-                TunePickerContent(title: title, selection: selection, model: model, header: header)
-            } else {
-                Color.clear.macSheetFrame(.picker)
-            }
-        #else
-            NavigationStack {
-                Group {
-                    if let model {
-                        TunePickerContent(title: title, selection: selection, model: model, header: header)
-                    } else {
-                        Color.clear
-                    }
-                }
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-            }
-        #endif
+        PickerSheet(
+            title: title, searchPrompt: CatalogScreen.searchPrompt, selection: selection, model: model,
+            header: { header },
+            content: { model, action in TunePickerRows(selection: selection, model: model, action: action) })
     }
 }
 
 extension TunePicker where Header == EmptyView {
-    init(title: String, selection: TunePickerSelection, model: Model?) {
+    init(title: String, selection: PickerSelection, model: Model?) {
         self.init(title: title, selection: selection, model: model) { EmptyView() }
     }
 }
@@ -124,7 +112,6 @@ extension TunePicker where Header == EmptyView {
 /// The words every tune picker shows.
 enum TunePickerText {
     static let hint = "Search the catalog to add tunes."
-    static let done = "Done"
 
     /// A row as VoiceOver reads it: the action, then the whole row, so two tunes with one title
     /// still sound apart.
@@ -134,240 +121,70 @@ enum TunePickerText {
     }
 }
 
-private struct TunePickerContent<Model: TunePickerSource, Header: View>: View {
-    let title: String
-    let selection: TunePickerSelection
-    @Bindable var model: Model
-    let header: Header
+/// The tune picker's rows: the catalog while the search is empty, then the matches, the note
+/// when no tune has the typed title, and the row that creates it.
+private struct TunePickerRows<Model: TunePickerSource>: View {
+    let selection: PickerSelection
+    let model: Model
+    let action: PickerRowAction
 
     /// A picker that adds several tunes leaves out each row's status, so its +/check is the
     /// row's only glyph.
     private var showsStatus: Bool { selection == .one }
 
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.spacing) private var spacing
-    @FocusState private var searchFocused: Bool
-    #if !os(macOS)
-        /// Counts presses that add or remove, so each one plays its haptic as the finger lands
-        /// rather than when the write does.
-        @State private var toggles = 0
-    #endif
-
-    #if os(macOS)
-        /// The search over a listing of the catalog A to Z, which the search narrows once typed.
-        /// Done is not the default: Return belongs to the search, which picks its only match.
-        var body: some View {
-            MacSheet(
-                title: title, size: .picker, cancel: nil,
-                primary: .init(TunePickerText.done, isDefault: false) { dismiss() },
-                escape: { FilterSearchField.escape(clearing: $model.query) { dismiss() } },
-                openingFocus: .firstField
-            ) {
-                VStack(spacing: 0) {
-                    FilterSearchField(
-                        prompt: CatalogScreen.searchPrompt, query: $model.query, isFocused: $searchFocused,
-                        onSubmit: submitSearch
-                    )
-                    .padding(.horizontal, MacStyle.sheetMargin)
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            header
-                                .padding(.horizontal, MacRowStyle.labelInset)
-                            if let failure = model.failure {
-                                FailureText(failure)
-                                    .padding(.horizontal, MacRowStyle.labelInset)
-                            }
-                            if model.isIdle {
-                                if model.showsHint {
-                                    Text(TunePickerText.hint)
-                                        .font(MacStyle.secondary)
-                                        .foregroundStyle(Palette.textSecondary)
-                                        .padding(.horizontal, MacRowStyle.labelInset)
-                                }
-                                ForEach(model.idleResults ?? []) { macRow($0) }
-                            } else if let results = model.results {
-                                ForEach(results.rows) { macRow($0) }
-                                if let note = results.noTuneCalled {
-                                    Text(note)
-                                        .contentMask()
-                                        .font(MacStyle.secondary)
-                                        .foregroundStyle(Palette.textSecondary)
-                                        .padding(.horizontal, MacRowStyle.labelInset)
-                                        .padding(.vertical, 4)
-                                }
-                                if let label = results.outcome.addTypedTitleLabel, let title = results.outcome.title {
-                                    Button {
-                                        create(title)
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            MacPickGlyph(kind: .add)
-                                            Text(label)
-                                                .contentMask()
-                                        }
-                                    }
-                                    .buttonStyle(.macRow)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, MacStyle.sheetMargin - MacRowStyle.labelInset)
-                        .padding(.bottom, 12)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                }
-            }
-            .onAppear { searchFocused = true }
-            // The screen under this sheet disables its Find, so Command-F reaches this search.
-            .focusedSceneValue(\.findAction, MenuAction { searchFocused = true })
-        }
-
-        private func macRow(_ row: TunePickerRow) -> some View {
-            Button {
-                pick(row)
-            } label: {
-                HStack(spacing: 8) {
-                    TuneRow(
-                        tune: row.entry.tune, userTune: row.entry.userTune, instruments: model.instruments,
-                        showsStatus: showsStatus
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    MacPickGlyph(kind: macGlyph(row))
-                }
-            }
-            .buttonStyle(.macRow)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(row.name)
-            .accessibilityAddTraits(row.state == .open ? .isButton : [.isButton, .isSelected])
-        }
-
-        private func macGlyph(_ row: TunePickerRow) -> MacPickGlyph.Kind {
-            switch (selection, row.state) {
-            case (_, .chosen), (_, .taken): .done
-            case (.many, .open): .add
-            case (.one, .open): .addOnHighlight
-            }
-        }
-    #else
-        var body: some View {
-            List {
-                header
-                if let failure = model.failure {
-                    Text(failure)
+    var body: some View {
+        if model.isIdle {
+            ForEach(model.idleResults ?? []) { tuneRow($0) }
+        } else if let results = model.results {
+            ForEach(results.rows) { tuneRow($0) }
+            if let note = results.noTuneCalled {
+                #if os(macOS)
+                    Text(note)
+                        .contentMask()
+                        .font(MacStyle.secondary)
+                        .foregroundStyle(Palette.textSecondary)
+                        .padding(.horizontal, MacRowStyle.labelInset)
+                        .padding(.vertical, 4)
+                #else
+                    Text(note)
+                        .contentMask()
                         .font(.platform(.footnote))
-                        .foregroundStyle(Palette.danger)
-                }
-                if model.isIdle {
-                    if model.showsHint {
-                        Text(TunePickerText.hint)
-                            .font(.platform(.footnote))
-                            .foregroundStyle(.textSecondary)
-                            .listRowSeparator(.hidden)
-                    }
-                    ForEach(model.idleResults ?? []) { pickerRow($0) }
-                } else if let results = model.results {
-                    ForEach(results.rows) { pickerRow($0) }
-                    if let note = results.noTuneCalled {
-                        Text(note)
-                            .contentMask()
-                            .font(.platform(.footnote))
-                            .foregroundStyle(.textSecondary)
-                    }
-                    if let label = results.outcome.addTypedTitleLabel, let title = results.outcome.title {
-                        AddTypedTitleRow(label: label) { create(title) }
-                    }
-                }
+                        .foregroundStyle(.textSecondary)
+                #endif
             }
-            .listStyle(.plain)
-            .sensoryFeedback(.impact(weight: .light), trigger: toggles)
-            .pageBackground()
-            .listSearch(text: $model.query, prompt: CatalogScreen.searchPrompt)
-            .searchFocused($searchFocused)
-            .onSubmit(of: .search, submitSearch)
-            .toolbar {
-                ConfirmToolbarItem {
-                    Button(TunePickerText.done) { dismiss() }
-                }
-            }
-            // The screen under this sheet disables its Find, so Command-F reaches this search.
-            .focusedSceneValue(\.findAction, MenuAction { searchFocused = true })
-        }
-
-        private func pickerRow(_ row: TunePickerRow) -> some View {
-            Button {
-                pick(row)
-            } label: {
-                HStack(spacing: spacing(12)) {
-                    TuneRow(
-                        tune: row.entry.tune, userTune: row.entry.userTune, instruments: model.instruments,
-                        showsStatus: showsStatus
-                    )
-                    .foregroundStyle(.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    switch selection {
-                    case .many: PickGlyph(isAdded: row.isTaken)
-                    case .one: SelectionMark(.single(isChosen: row.state == .chosen))
+            if let label = results.outcome.addTypedTitleLabel, let title = results.outcome.title {
+                #if os(macOS)
+                    Button {
+                        create(title)
+                    } label: {
+                        HStack(spacing: 8) {
+                            MacPickGlyph(kind: .add)
+                            Text(label)
+                                .contentMask()
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
+                    .buttonStyle(.macRow)
+                #else
+                    AddTypedTitleRow(label: label) { create(title) }
+                #endif
             }
-            // The automatic style takes the list's row highlight.
-            .buttonStyle(.automatic)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(row.name)
-            .accessibilityAddTraits(row.state == .open ? .isButton : [.isButton, .isSelected])
-            .scaledRowInsets()
         }
-    #endif
-
-    private func pick(_ row: TunePickerRow) {
-        switch selection {
-        case .many:
-            #if os(macOS)
-                // The field keeps focus, so the next tune can be typed straight away.
-                searchFocused = true
-            #else
-                toggles += 1
-            #endif
-        case .one:
-            dismiss()
-        }
-        Task { await model.pick(row.entry) }
     }
 
-    private func submitSearch() {
-        Task {
-            switch await model.submit() {
-            case .nothing: searchFocused = true
-            case .picked:
-                if selection == .one {
-                    dismiss()
-                } else {
-                    searchFocused = true
-                    #if !os(macOS)
-                        toggles += 1
-                    #endif
-                }
-            case .create(let title):
-                searchFocused = true
-                create(title)
-            case .dismissKeyboard: searchFocused = false
-            }
-        }
+    private func tuneRow(_ row: TunePickerRow) -> some View {
+        PickerRow(
+            name: row.name, state: row.state, selection: selection, action: action,
+            work: { await model.pick(row.entry) },
+            label: {
+                TuneRow(
+                    tune: row.entry.tune, userTune: row.entry.userTune, instruments: model.instruments,
+                    showsStatus: showsStatus)
+            })
     }
 
     /// A `.many` picker creates and stays, since a musician often adds several tunes to a set
-    /// list in a row; a `.one` picker closes on it as on a pick.
+    /// list in a row; a `.one` picker closes on it as on a pick. Only a toggle plays the haptic.
     private func create(_ title: String) {
-        switch selection {
-        case .many:
-            #if os(macOS)
-                searchFocused = true
-            #endif
-        case .one:
-            dismiss()
-        }
-        Task { await model.create(title) }
+        action(playsHaptic: false) { await model.create(title) }
     }
 }

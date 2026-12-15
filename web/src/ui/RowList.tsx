@@ -23,6 +23,7 @@ import {
 import { useStampedDensity } from '../platform/density'
 import { useListMotion } from './listMotion'
 import { useLatest } from './useLatest'
+import { useSubheadingLevel } from './headingLevel'
 import {
   beginReorderDrag,
   dropIndex,
@@ -88,6 +89,8 @@ export const ROW_BOX = 'group-rows border-default rounded-(--radius) border'
 // Clips the rows to its corners, so a row's tint or swipe actions never cross the outline.
 const BOX = `${ROW_BOX} overflow-hidden`
 
+// A heading is a note that names a group, so both share the prefix that holds them out of
+// selection, actions, and drags.
 const NOTE_KEY_PREFIX = 'row-list-note:'
 
 const isNoteKey = (key: Key) => typeof key === 'string' && key.startsWith(NOTE_KEY_PREFIX)
@@ -121,13 +124,33 @@ export function RowListNote({
   )
 }
 
-/** Whether `children` hold a `RowListNote`, at any depth of fragments. */
-function holdsRowListNote(children: ReactNode): boolean {
+/**
+ * Name a group of rows in a `RowList`, such as "Not Linked" above the rows that are. A screen
+ * reader announces it as a heading. Like a note it never selects, opens, or drags.
+ * @param id Unique among the list's headings.
+ */
+export function RowListHeading({ id, children }: { id: string; children: string }) {
+  const Heading = `h${useSubheadingLevel()}` as const
+  return (
+    <GridListItem
+      id={`${NOTE_KEY_PREFIX}heading:${id}`}
+      textValue={children}
+      {...{ [ROW_NOTE_ATTRIBUTE]: '' }}
+      className="px-3 pt-3 pb-1"
+    >
+      <Heading className="t-secondary text-secondary">{children}</Heading>
+    </GridListItem>
+  )
+}
+
+/** Whether `children` hold a `RowListNote` or `RowListHeading`, at any depth of fragments. */
+function holdsNoteOrHeading(children: ReactNode): boolean {
   return Children.toArray(children).some(
     (child) =>
       isValidElement<{ children?: ReactNode }>(child) &&
       (child.type === RowListNote ||
-        (child.type === Fragment && holdsRowListNote(child.props.children))),
+        child.type === RowListHeading ||
+        (child.type === Fragment && holdsNoteOrHeading(child.props.children))),
   )
 }
 
@@ -168,7 +191,7 @@ export function RowList({
   moveLabel = (item) => moveRowLabel(item.title),
   frames,
   arriving = false,
-  virtualized,
+  virtualized = false,
 }: {
   label: string
   children: ReactNode
@@ -202,15 +225,15 @@ export function RowList({
   /** Fades in, since it took the place of an empty state; see `useHadContent`. */
   arriving?: boolean
   /**
-   * Renders only the rows in view, for a list as long as the catalog: `own` in a scroll area of
-   * its own capped at 60dvh, `page` at full height in whatever scrolls the page. Rows of a
-   * virtualized list are plain items: no reorder, since a drag measures every row.
+   * Renders only the rows in view, for a list as long as the catalog, at full height in whatever
+   * scrolls around it, such as a pane or a sheet. Rows of a virtualized list are plain items: no
+   * reorder, since a drag measures every row.
    */
-  virtualized?: 'own' | 'page'
+  virtualized?: boolean
 }) {
   const gate = useSwipeGate()
   const list = useRef<HTMLDivElement>(null)
-  const holdsNote = virtualized !== undefined && holdsRowListNote(children)
+  const observesItemSize = virtualized && holdsNoteOrHeading(children)
   const onReorderRef = useLatest(onReorder)
   const moveLabelRef = useLatest(moveLabel)
   const reduceMotion = useReducedMotionConfig() ?? false
@@ -218,8 +241,8 @@ export function RowList({
   const holding = useRef(false)
   // State as well as the ref, since the list mounts again once it can first reorder.
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null)
-  useListMotion(listElement, reduceMotion, virtualized !== undefined)
-  const estimate = useRowEstimate(listElement, virtualized !== undefined)
+  useListMotion(listElement, reduceMotion, virtualized)
+  const estimate = useRowEstimate(listElement, virtualized)
   const layoutOptions = useMemo(() => ({ estimatedRowHeight: estimate }), [estimate])
   const listRef = useCallback((element: HTMLDivElement | null) => {
     list.current = element
@@ -432,7 +455,7 @@ export function RowList({
       }
       // Positioned and isolated, so a removed row's last frame is placed within the list and
       // fades beneath the rows that slide over it.
-      className={`relative isolate ${virtualized ? '' : 'flex flex-col'} ${boxed ? BOX : bleed && virtualized !== 'own' ? '-mx-3' : virtualized ? '' : 'px-2'} ${arriving ? 'arrive' : ''} ${virtualized ? VIRTUAL_POINTER : ''}`}
+      className={`relative isolate ${virtualized ? '' : 'flex flex-col'} ${boxed ? BOX : bleed ? '-mx-3' : virtualized ? '' : 'px-2'} ${arriving ? 'arrive' : ''} ${virtualized ? VIRTUAL_POINTER : ''}`}
     >
       {children}
     </GridList>
@@ -440,26 +463,18 @@ export function RowList({
   // The virtualizer sizes its rows to the list's full width, padding included, so a virtualized
   // list takes its inset from a wrapper or it would overhang its edge. A list never scrolls its
   // own box: the box moves with its rows, so a row's place in it is the same before and after
-  // a scroll. A bleeding list's box bleeds in its place, since a box that scrolls clips a row
-  // that overhangs it.
-  const placed =
-    virtualized === 'own' ? (
-      <div className={`max-h-[60dvh] overflow-y-auto ${bleed ? '-mx-3' : 'px-2'}`}>{grid}</div>
-    ) : virtualized === 'page' && !bleed ? (
-      <div className="px-2">{grid}</div>
-    ) : (
-      grid
-    )
+  // a scroll.
+  const placed = virtualized && !bleed ? <div className="px-2">{grid}</div> : grid
   return (
     <SwipeGroup gate={gate}>
       <ReorderContext value={reorderable ? reorder : null}>
         {virtualized ? (
-          // A note, such as a tip, changes its height as it enters and leaves, so items are
-          // observed while one is in the list.
+          // A note, such as a tip, changes its height as it enters and leaves, and a heading
+          // wraps with the text size, so items are observed while either is in the list.
           <Virtualizer
             layout={RowLayout}
             layoutOptions={layoutOptions}
-            shouldObserveItemSize={holdsNote}
+            shouldObserveItemSize={observesItemSize}
           >
             {placed}
           </Virtualizer>

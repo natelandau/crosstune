@@ -121,7 +121,8 @@ private struct ListTunes: View {
     @Environment(ScanTunes.self) private var scanTunes: ScanTunes?
     @Environment(\.tuneScreenActions) private var tuneScreenActions
     @State private var pushed: String?
-    @State private var picking = false
+    /// The list Add Tunes is open for.
+    @State private var addingTunesTo: String?
     @State private var confirmsDelete = false
     @State private var selection = TuneSelection()
     @State private var nameShows = true
@@ -199,11 +200,9 @@ private struct ListTunes: View {
             .modifier(RefreshesBySync(engine: engine))
             .claimsTip(ListOrderTip(), presence: $listOrderTip, when: rows.count > 1 && !selection.isActive)
             .modifier(PushesTune(tuneID: $pushed, isPushing: detailTune == nil, zoom: zoom))
-            .sheet(isPresented: $picking) {
-                TunePickerSheet(listID: list.id, onLateFailure: model.report)
-            }
+            .tunePickerSheet(addingTo: $addingTunesTo, onLateFailure: model.report)
             #if DEBUG
-                .opensForSample(.tunePicker) { picking = true }
+                .opensForSample(.tunePicker) { addingTunesTo = list.id }
             #endif
             .onChange(of: model.announcement) { _, announcement in
                 if let announcement { AccessibilityNotification.Announcement(announcement.text).post() }
@@ -349,7 +348,7 @@ private struct ListTunes: View {
     #endif
 
     private var addTunesButton: some View {
-        Button(ListScreen.addTunes, systemImage: "plus") { picking = true }
+        Button(ListScreen.addTunes, systemImage: "plus") { addingTunesTo = list.id }
     }
 
     /// More, which also asks before deleting the list, so the question points at it.
@@ -486,7 +485,7 @@ private struct ListTunes: View {
             } description: {
                 Text(ListScreen.emptyHint)
             } actions: {
-                Button(ListScreen.addTunes) { picking = true }
+                Button(ListScreen.addTunes) { addingTunesTo = list.id }
                     .buttonStyle(.filled)
             }
         } else if rows.isEmpty {

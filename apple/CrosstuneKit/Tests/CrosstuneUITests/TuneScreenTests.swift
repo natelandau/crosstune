@@ -204,6 +204,17 @@ struct TuneDetailTests {
         try await eventually { model.shown?.playFirst == UserSettings.playFirstAppleMusic }
     }
 
+    @Test func theLinkRecordingPickersLateFailureShowsUnderThePagesMedia() async throws {
+        let root = TemporaryRoot()
+        let model = TuneModel(store: try await SampleCatalog.copiedStore(root: root.url), tuneID: soldiersJoy.tune.id)
+        try await eventually { model.shown != nil }
+        let request = model.linkRecordingRequest(for: try #require(model.shown))
+        #expect(request.tuneID == soldiersJoy.tune.id && request.tuneTitle == "Soldier's Joy")
+        #expect(request.reportLateFailure("The link failed"))
+        #expect(model.failure(at: .media) == "The link failed")
+        #expect(model.failure(at: .screen) == nil)
+    }
+
     @Test func showsAnUnknownTuneAsGone() async throws {
         let root = TemporaryRoot()
         let model = TuneModel(store: try await SampleCatalog.copiedStore(root: root.url), tuneID: "no_such_tune")
@@ -726,12 +737,54 @@ struct TunePageTests {
         #expect(TuneScreen.moreOnTitleRow(mac: false, compactWidth: true) == false)
     }
 
-    @Test func theStartCardOffersOnlyWhatCanAct() {
+    @Test(
+        arguments: [
+            (
+                record: true, linkRecording: true, pasteLink: true, find: true,
+                slots: [.record, .linkRecording, .pasteLink, .find]
+            ),
+            (
+                record: false, linkRecording: true, pasteLink: true, find: true,
+                slots: [nil, .linkRecording, .pasteLink, .find]
+            ),
+            (record: true, linkRecording: false, pasteLink: true, find: false, slots: [.record, nil, .pasteLink, nil]),
+            (record: false, linkRecording: false, pasteLink: false, find: true, slots: [nil, nil, nil, .find]),
+        ] as [(record: Bool, linkRecording: Bool, pasteLink: Bool, find: Bool, slots: [FirstRecordingCard.Action?])])
+    func theStartCardOffersOnlyWhatCanAct(
+        record: Bool, linkRecording: Bool, pasteLink: Bool, find: Bool, slots: [FirstRecordingCard.Action?]
+    ) {
         #expect(
-            FirstRecordingCard.slots(record: true, pasteLink: true, find: true) == [.record, nil, .pasteLink, .find])
-        #expect(
-            FirstRecordingCard.slots(record: false, pasteLink: true, find: true) == [nil, nil, .pasteLink, .find])
-        #expect(FirstRecordingCard.slots(record: false, pasteLink: false, find: false).allSatisfy { $0 == nil })
+            FirstRecordingCard.slots(record: record, linkRecording: linkRecording, pasteLink: pasteLink, find: find)
+                == slots)
+    }
+
+    /// The start card's button takes focus only while the card shows, and leaves the request
+    /// for a "+" menu that may replace it. The "+" menu takes it whenever it shows, and ends it.
+    @Test(arguments: [
+        (target: LinkRecordingFocusTarget.startCard, startCardShows: true, takes: true, ends: false),
+        (target: .startCard, startCardShows: false, takes: false, ends: false),
+        (target: .addMenu, startCardShows: false, takes: true, ends: true),
+        (target: .addMenu, startCardShows: true, takes: true, ends: true),
+    ])
+    func focusGoesToTheControlThePageShows(
+        target: LinkRecordingFocusTarget, startCardShows: Bool, takes: Bool, ends: Bool
+    ) {
+        #expect(target.takesFocus(startCardShows: startCardShows) == takes)
+        #expect(target.endsRequest == ends)
+    }
+
+    /// A focus request a control does not take at once lapses, so no control that appears
+    /// later takes focus from it.
+    @Test(
+        arguments: [
+            (age: 0, fresh: true),
+            (age: LinkRecordingFocusRequest.lifetime - 0.01, fresh: true),
+            (age: LinkRecordingFocusRequest.lifetime, fresh: false),
+            (age: LinkRecordingFocusRequest.lifetime * 30, fresh: false),
+        ] as [(age: TimeInterval, fresh: Bool)])
+    func aFocusRequestLapsesUntaken(age: TimeInterval, fresh: Bool) {
+        let issued = Date(timeIntervalSinceReferenceDate: 1000)
+        #expect(LinkRecordingFocusRequest(issuedAt: issued).isFresh(at: issued.addingTimeInterval(age)) == fresh)
     }
 
     /// The first read of a tune's scans settles which parts show; the page shows them at once,
