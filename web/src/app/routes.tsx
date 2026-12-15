@@ -1,5 +1,6 @@
 import { replace, type RouteObject } from 'react-router'
 import { tuneHomePath } from '../layout/tuneHome'
+import type * as RecordingRoutes from '../features/recording/recordingRoutes'
 import { ListsLayout } from '../features/lists/ListsLayout'
 import { RecordingsLayout } from '../features/recordings/RecordingsLayout'
 import { isSettingsPage } from '../features/settings/settingsPages'
@@ -16,12 +17,6 @@ import {
   RecordingsTune,
   StatsTune,
 } from '../features/tune/tuneRoutes'
-import {
-  CatalogRecording,
-  ListRecording,
-  RecordingsRecording,
-  StatsRecording,
-} from '../features/recording/recordingRoutes'
 import { CatalogLayout } from './CatalogLayout'
 import { DestinationTracker } from './DestinationTracker'
 import { NOT_FOUND } from './notFound'
@@ -29,8 +24,14 @@ import { NotFoundPage } from './NotFoundPage'
 import { destination } from '../layout/destinations'
 import { SIGN_UP_PATH } from '../auth/links'
 
-// Tuner, stats, and settings load on first visit, off the startup path; the service worker
-// precaches their chunks, so they still open offline.
+// Tuner, stats, settings, and the recording page load on first visit, off the startup path; the
+// service worker precaches their chunks, so they still open offline.
+
+const recordingPage =
+  (name: keyof typeof RecordingRoutes): RouteObject['lazy'] =>
+  async () => ({
+    Component: (await import('../features/recording/recordingRoutes'))[name],
+  })
 
 // Each redirect replaces its entry, so Back never lands on an address that sends it forward again.
 const tuneHome: RouteObject['loader'] = ({ params }) => replace(tuneHomePath(params.tuneId))
@@ -78,7 +79,7 @@ export function appRoutes(dev: boolean): RouteObject[] {
           children: [
             { path: 'new', element: <CatalogNewTune /> },
             { path: ':tuneId', element: <CatalogTune /> },
-            { path: ':tuneId/recordings/:recordingId', element: <CatalogRecording /> },
+            { path: ':tuneId/recordings/:recordingId', lazy: recordingPage('CatalogRecording') },
           ],
         },
         {
@@ -89,7 +90,10 @@ export function appRoutes(dev: boolean): RouteObject[] {
             { index: true, element: null },
             { path: ':listId', element: null },
             { path: ':listId/tunes/:tuneId', element: <ListTune /> },
-            { path: ':listId/tunes/:tuneId/recordings/:recordingId', element: <ListRecording /> },
+            {
+              path: ':listId/tunes/:tuneId/recordings/:recordingId',
+              lazy: recordingPage('ListRecording'),
+            },
           ],
         },
         {
@@ -98,7 +102,7 @@ export function appRoutes(dev: boolean): RouteObject[] {
           // A recording's page sits under its own segment, so it never reads as a tune's id.
           element: <RecordingsLayout />,
           children: [
-            { path: 'recording/:recordingId', element: <RecordingsRecording /> },
+            { path: 'recording/:recordingId', lazy: recordingPage('RecordingsRecording') },
             { path: ':tuneId', element: <RecordingsTune /> },
           ],
         },
@@ -124,7 +128,10 @@ export function appRoutes(dev: boolean): RouteObject[] {
               }),
             },
             { path: 'stats/tunes/:tuneId', element: <StatsTune /> },
-            { path: 'stats/tunes/:tuneId/recordings/:recordingId', element: <StatsRecording /> },
+            {
+              path: 'stats/tunes/:tuneId/recordings/:recordingId',
+              lazy: recordingPage('StatsRecording'),
+            },
             { path: `recordings/${SAVED_LOCATIONS_SEGMENT}/:placeId`, element: null },
             { path: 'saved-locations/:placeId', loader: legacySavedLocation },
             { path: ':page', loader: knownSettingsPage, element: null },

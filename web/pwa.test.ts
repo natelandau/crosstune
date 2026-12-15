@@ -3,9 +3,19 @@ import { resolve } from 'node:path'
 import { minimatch } from 'minimatch'
 import { describe, expect, it } from 'vitest'
 import assetsConfig from './pwa-assets.config'
-import { pwaOptions } from './pwa.config'
+import { pwaOptions, PURCHASES_CHUNK, requirePurchasesChunk } from './pwa.config'
 import { APP_SHELL, NAVIGATION_DENYLIST } from './src/sw/navigation'
 import { parseBrand, readBrand } from './src/test/brand'
+
+/** Whether the precache config takes a built file: a pattern matches it and no ignore does. */
+function precached(file: string): boolean {
+  const patterns = pwaOptions.injectManifest?.globPatterns ?? []
+  const ignores = pwaOptions.injectManifest?.globIgnores ?? []
+  return (
+    patterns.some((pattern) => minimatch(file, pattern)) &&
+    !ignores.some((pattern) => minimatch(file, pattern))
+  )
+}
 
 describe('pwaOptions', () => {
   it('never falls back to the shell for the API', () => {
@@ -14,22 +24,19 @@ describe('pwaOptions', () => {
     expect(NAVIGATION_DENYLIST.some((re) => re.test('/tunes/abc'))).toBe(false)
   })
 
-  // Config only: whether the built chunk is actually precached is for the task that mounts
-  // the engine and can run a real build against it.
-  it('config would precache lazily loaded .js chunks like the audio stage, and nothing excludes them', () => {
-    const sampleChunks = ['assets/audioStage-abc123.js', 'assets/SignalsmithStretch-abc123.js']
-    const patterns = pwaOptions.injectManifest?.globPatterns ?? []
-    const ignores = pwaOptions.injectManifest?.globIgnores ?? []
-    for (const chunk of sampleChunks) {
-      expect(patterns.some((pattern) => minimatch(chunk, pattern))).toBe(true)
-      expect(ignores.some((pattern) => minimatch(chunk, pattern))).toBe(false)
-    }
+  // Config only: the built files are checked by a real build.
+  it.each([
+    'assets/audioStage-abc123.js',
+    'assets/SignalsmithStretch-abc123.js',
+    'assets/recordingRoutes-abc123.js',
+    'assets/module.no-external-abc123.js',
+    APP_SHELL,
+  ])('precaches %s', (file) => {
+    expect(precached(file)).toBe(true)
   })
 
-  it('precaches the app shell', () => {
-    const manifest = pwaOptions.injectManifest
-    expect((manifest?.globPatterns ?? []).some((glob) => minimatch(APP_SHELL, glob))).toBe(true)
-    expect((manifest?.globIgnores ?? []).some((glob) => minimatch(APP_SHELL, glob))).toBe(false)
+  it('leaves the purchase library out of the precache', () => {
+    expect(precached(`assets/${PURCHASES_CHUNK}-abc123.js`)).toBe(false)
   })
 
   it('updates the shell in place and stays enabled', () => {
@@ -76,5 +83,32 @@ describe('pwaOptions', () => {
       ...corners.map(([cx, cy]) => Math.hypot(cx - 256, cy - 256) * scale * (1 - padding)),
     )
     expect(reach).toBeLessThanOrEqual(0.4 * 512)
+  })
+})
+
+describe('requirePurchasesChunk', () => {
+  type GenerateBundle = (this: { error: (message: string) => never }, ...args: unknown[]) => void
+  const build = (files: string[]) => {
+    const hook = requirePurchasesChunk().generateBundle as GenerateBundle
+    const bundle = Object.fromEntries(files.map((file) => [file, {}]))
+    hook.call(
+      {
+        error: (message) => {
+          throw new Error(message)
+        },
+      },
+      {},
+      bundle,
+    )
+  }
+
+  it('fails a build that gives the purchase library no file of its own', () => {
+    expect(() => build(['assets/index-abc.js', 'assets/Purchases.es-abc.js'])).toThrow(
+      PURCHASES_CHUNK,
+    )
+  })
+
+  it('passes a build with the purchase library in its named file', () => {
+    expect(() => build(['assets/index-abc.js', `assets/${PURCHASES_CHUNK}-abc.js`])).not.toThrow()
   })
 })

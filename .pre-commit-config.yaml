@@ -166,6 +166,15 @@ repos:
         files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
+      - id: web-size-budget
+        name: web main file size
+        entry: just web::size-budget
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+        files: ^(web/|scripts/(check_main_file_size\.py|gate-cache\.sh|settings\.just)$)
+        exclude: (?i)(^|/)(readme|claude)\.md$
+
       - id: site-eslint
         name: eslint
         entry: just site::eslint
