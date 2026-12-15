@@ -160,6 +160,7 @@ private struct CatalogContent: View {
                 .measuresMacEmptyStateRoom($emptyStateRoom, isMeasuring: isEmptyCatalog)
             #else
                 .listStyle(.plain)
+                .rootTitleList()
                 .columnListBackground()
                 .accentSelectionTint()
                 .swipeGroup()
@@ -387,40 +388,66 @@ private struct CatalogContent: View {
             selection: TuneSelection.listBinding(
                 $selection, visible: { results?.visible.map(\.tune.id) ?? [] }, detail: detailTune?.binding)
         ) {
-            #if os(macOS)
-                ColumnTitle(macTitle)
-                    .columnTitleBaseline(.insetList)
-                    .listRowInsets(MacStyle.columnRowInsets())
-                    .plainListRow()
-                switch CatalogScreen.macHeadBlock(
-                    isSelecting: selection.isActive, showsFilterRow: results.map(showsFilterRow) ?? false,
-                    hasTunes: results?.entries.isEmpty == false)
-                {
-                case .selectionBar:
-                    SelectionBarSlot()
-                        .frame(
-                            minHeight: CatalogScreen.macSelectionBarHeight(
-                                showsFilterRow: results.map(showsFilterRow) ?? false, filterRowHeight: filterRowHeight),
-                            alignment: .top
-                        )
-                        .listRowInsets(MacStyle.columnBarInsets)
+            RootTitleListRows {
+                #if os(macOS)
+                    ColumnTitle(macTitle)
+                        .columnTitleBaseline(.insetList)
+                        .listRowInsets(MacStyle.columnRowInsets())
                         .plainListRow()
-                case .reserved:
-                    Color.clear
-                        .frame(height: MacStyle.columnBarHeight)
-                        .listRowInsets(MacStyle.columnBarInsets)
+                    switch CatalogScreen.macHeadBlock(
+                        isSelecting: selection.isActive, showsFilterRow: results.map(showsFilterRow) ?? false,
+                        hasTunes: results?.entries.isEmpty == false)
+                    {
+                    case .selectionBar:
+                        SelectionBarSlot()
+                            .frame(
+                                minHeight: CatalogScreen.macSelectionBarHeight(
+                                    showsFilterRow: results.map(showsFilterRow) ?? false,
+                                    filterRowHeight: filterRowHeight),
+                                alignment: .top
+                            )
+                            .listRowInsets(MacStyle.columnBarInsets)
+                            .plainListRow()
+                    case .reserved:
+                        Color.clear
+                            .frame(height: MacStyle.columnBarHeight)
+                            .listRowInsets(MacStyle.columnBarInsets)
+                            .plainListRow()
+                            .accessibilityHidden(true)
+                    case .filterRow, nil:
+                        EmptyView()
+                    }
+                #endif
+                if let results, showsFilterRow(results), !Self.selectionBarShows(selection) {
+                    CatalogFilterRow(results: results, model: model, statusChoices: statusChoices)
+                        #if os(macOS)
+                            .frame(minHeight: MacStyle.columnBarHeight)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { filterRowHeight = $0 }
+                            .listRowInsets(MacStyle.columnBarInsets)
+                        #else
+                            .listRowInsets(
+                                EdgeInsets(
+                                    top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                    trailing: Spacing.rowSideInset))
+                        #endif
                         .plainListRow()
-                        .accessibilityHidden(true)
-                case .filterRow, nil:
-                    EmptyView()
                 }
-            #endif
-            if let results, showsFilterRow(results), !Self.selectionBarShows(selection) {
-                CatalogFilterRow(results: results, model: model, statusChoices: statusChoices)
+                if let results, results.visible.isEmpty, !Self.onboards(results, query: model.query),
+                    !showsNoTunesState(results)
+                {
+                    emptyStateRow(searchEmptyState(results))
+                }
+                if offerRowShows {
+                    AccountOfferRow(accountOffer: .catalog(for: .current)) { answer in
+                        guard answer == .notNow else { return }
+                        withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) {
+                            catalogOfferDismissed = true
+                        }
+                        AccountOfferRows.save(.catalogOfferAnswered, in: store, diagnostics: diagnostics)
+                    }
+                    .drawnInList(offerPresence)
                     #if os(macOS)
-                        .frame(minHeight: MacStyle.columnBarHeight)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { filterRowHeight = $0 }
-                        .listRowInsets(MacStyle.columnBarInsets)
+                        .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
                     #else
                         .listRowInsets(
                             EdgeInsets(
@@ -428,60 +455,37 @@ private struct CatalogContent: View {
                                 trailing: Spacing.rowSideInset))
                     #endif
                     .plainListRow()
-            }
-            if let results, results.visible.isEmpty, !Self.onboards(results, query: model.query),
-                !showsNoTunesState(results)
-            {
-                emptyStateRow(searchEmptyState(results))
-            }
-            if offerRowShows {
-                AccountOfferRow(accountOffer: .catalog(for: .current)) { answer in
-                    guard answer == .notNow else { return }
-                    withAnimation(AccountOfferRow.dismissAnimation(reduceMotion: reduceMotion)) {
-                        catalogOfferDismissed = true
+                    .selectionDisabled()
+                }
+                if let results, !results.visible.isEmpty {
+                    ListHeader(count: results.countLabel, choice: selection.isActive ? nil : chosenSort)
+                        .listRowInsets(PageStyle.listHeaderInsets)
+                        .plainListRow()
+                    // One structure whether or not the tip shows, so the tip's arrival and departure
+                    // change only its own slot and never rebuild the rows around it.
+                    ForEach(results.visible.prefix(1)) { entry in
+                        row(entry, instruments: results.instruments)
                     }
-                    AccountOfferRows.save(.catalogOfferAnswered, in: store, diagnostics: diagnostics)
+                    if tuneActionsTip != .hidden {
+                        AppTipListRow(tip: TuneActionsTip(), presence: tuneActionsTip)
+                    }
+                    ForEach(results.visible.dropFirst()) { entry in
+                        row(entry, instruments: results.instruments)
+                    }
+                    if let hidden = results.outcome.hidden {
+                        HiddenMatchNote(match: hidden, onOpen: open)
+                            .listRowSeparator(.hidden)
+                            .selectionDisabled()
+                    }
+                    if let label = results.outcome.addTypedTitleLabel, let title = results.outcome.title {
+                        AddTypedTitleRow(label: label) { createFromSearch(title) }
+                            .selectionDisabled()
+                    }
                 }
-                .drawnInList(offerPresence)
-                #if os(macOS)
-                    .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 8))
-                #else
-                    .listRowInsets(
-                        EdgeInsets(
-                            top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
-                            trailing: Spacing.rowSideInset))
-                #endif
-                .plainListRow()
-                .selectionDisabled()
-            }
-            if let results, !results.visible.isEmpty {
-                ListHeader(count: results.countLabel, choice: selection.isActive ? nil : chosenSort)
-                    .listRowInsets(PageStyle.listHeaderInsets)
-                    .plainListRow()
-                // One structure whether or not the tip shows, so the tip's arrival and departure
-                // change only its own slot and never rebuild the rows around it.
-                ForEach(results.visible.prefix(1)) { entry in
-                    row(entry, instruments: results.instruments)
+                // Under the rows, so the first tune arrives above it and nothing slides over it.
+                if let results, showsNoTunesState(results) {
+                    emptyStateRow(noTunesState.emptyStateEntrance(.tune, leaving: noTunesPresence == .leaving))
                 }
-                if tuneActionsTip != .hidden {
-                    AppTipListRow(tip: TuneActionsTip(), presence: tuneActionsTip)
-                }
-                ForEach(results.visible.dropFirst()) { entry in
-                    row(entry, instruments: results.instruments)
-                }
-                if let hidden = results.outcome.hidden {
-                    HiddenMatchNote(match: hidden, onOpen: open)
-                        .listRowSeparator(.hidden)
-                        .selectionDisabled()
-                }
-                if let label = results.outcome.addTypedTitleLabel, let title = results.outcome.title {
-                    AddTypedTitleRow(label: label) { createFromSearch(title) }
-                        .selectionDisabled()
-                }
-            }
-            // Under the rows, so the first tune arrives above it and nothing slides over it.
-            if let results, showsNoTunesState(results) {
-                emptyStateRow(noTunesState.emptyStateEntrance(.tune, leaving: noTunesPresence == .leaving))
             }
         }
     }

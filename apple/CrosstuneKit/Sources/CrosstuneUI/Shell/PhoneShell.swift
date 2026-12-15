@@ -102,7 +102,7 @@ enum TabSlot: Hashable {
         @Bindable var place: ShellPlace
         /// Made once, so the screens' environment stays the same from one shell pass to the next.
         @State private var stackPath: ShellValue<PagePath>
-        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @State private var titleCollapse = RootTitleCollapse()
 
         init(destination: Destination, place: ShellPlace) {
             self.destination = destination
@@ -130,17 +130,11 @@ enum TabSlot: Hashable {
 
         private var root: some View {
             DestinationScreen(destination: destination)
-                .toolbarTitleDisplayMode(titleDisplayMode)
+                .rootTitle(destination.title, collapse: titleCollapse)
+                .environment(titleCollapse)
                 .syncBadgeToolbar(leading: destination == .catalog)
                 .environment(\.showAccount, MenuAction(id: ObjectIdentifier(place)) { place.showSettings() })
                 .environment(\.stackPath, stackPath)
-        }
-
-        /// On one line with the toolbar buttons at the default text size and smaller, or on a line
-        /// of its own at any larger size, where the buttons grow and leave the title too little
-        /// room on a narrow phone.
-        private var titleDisplayMode: ToolbarTitleDisplayMode {
-            dynamicTypeSize > .large ? .large : .inlineLarge
         }
     }
 

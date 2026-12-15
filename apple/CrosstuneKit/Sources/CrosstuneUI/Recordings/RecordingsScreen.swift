@@ -251,86 +251,90 @@ private struct RecordingsContent: View {
         List(
             selection: TuneSelection.listBinding($selection, visible: { ids }, detail: openRecording)
         ) {
-            #if os(macOS)
-                // Title, then the set source, then one header line, then the groups, as the
-                // catalog's column runs; the storage meter sits in a bar at the column's foot.
-                ColumnTitle(macTitle)
-                    .columnTitleBaseline(.insetList)
-                    .listRowInsets(MacStyle.columnRowInsets())
-                    .plainListRow()
-                if selection.isActive {
-                    SelectionBarSlot()
-                        .listRowInsets(MacStyle.columnBarInsets)
+            RootTitleListRows {
+                #if os(macOS)
+                    // Title, then the set source, then one header line, then the groups, as the
+                    // catalog's column runs; the storage meter sits in a bar at the column's foot.
+                    ColumnTitle(macTitle)
+                        .columnTitleBaseline(.insetList)
+                        .listRowInsets(MacStyle.columnRowInsets())
                         .plainListRow()
-                } else if model.filterCount > 0 {
-                    RecordingsFilterBar(choice: model.choice) {
-                        Task { await model.resetSource() }
+                    if selection.isActive {
+                        SelectionBarSlot()
+                            .listRowInsets(MacStyle.columnBarInsets)
+                            .plainListRow()
+                    } else if model.filterCount > 0 {
+                        RecordingsFilterBar(choice: model.choice) {
+                            Task { await model.resetSource() }
+                        }
+                        .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
+                        .plainListRow()
                     }
-                    .listRowInsets(MacStyle.columnRowInsets(top: 8, bottom: 2))
-                    .plainListRow()
-                }
-                reminderRow
-                if let arrangement, showsCount {
-                    ListHeader(
-                        count: model.countLabel(arrangement, playing: planModel.playing),
-                        choice: arrangement.isEmpty ? nil : sortChoice, note: countNote
-                    )
-                    .listRowInsets(MacStyle.columnRowInsets())
-                    .plainListRow()
-                }
-            #else
-                reminderRow
-                if model.filterCount > 0 {
-                    RecordingsFilterRow(choice: model.choice) { Task { await model.resetSource() } }
-                        .listRowInsets(
-                            EdgeInsets(
-                                top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
-                                trailing: Spacing.rowSideInset)
+                    reminderRow
+                    if let arrangement, showsCount {
+                        ListHeader(
+                            count: model.countLabel(arrangement, playing: planModel.playing),
+                            choice: arrangement.isEmpty ? nil : sortChoice, note: countNote
                         )
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
-            #endif
-            #if os(macOS)
-                if model.showsUnfinished { unfinishedSection }
-                if let arrangement {
-                    if !arrangement.unfiled.isEmpty { unfiledSection(arrangement) }
-                    filedSection(arrangement.filed, listHeader: nil)
-                }
-            #else
-                let order = RecordingArrangement.sectionOrder(
-                    hasUnfinished: model.showsUnfinished, hasUnfiled: arrangement?.unfiled.isEmpty == false,
-                    tuneCount: arrangement.map(Self.filedCount) ?? 0,
-                    showsCountAlone: arrangement.map { $0.isEmpty && showsCount } ?? false,
-                    showsEmptyState: hasNoRecordingsAtAll || model.showsNothingMatches(arrangement))
-                ForEach(order, id: \.self) { section in
-                    switch section {
-                    case .unfinished: unfinishedSection
-                    case .count: arrangement.map(countSection)
-                    case .unfiled: arrangement.map(unfiledSection)
-                    case .tunes:
-                        arrangement.map { filedSection($0.filed, listHeader: $0.unfiled.isEmpty ? $0 : nil) }
-                    case .storage:
-                        if let storage = model.storage(plan: plan) {
-                            StorageSummary(storage: storage)
-                                .listRowInsets(
-                                    EdgeInsets(
-                                        top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
-                                        trailing: Spacing.rowSideInset)
-                                )
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
+                        .listRowInsets(MacStyle.columnRowInsets())
+                        .plainListRow()
+                    }
+                #else
+                    reminderRow
+                    if model.filterCount > 0 {
+                        RecordingsFilterRow(choice: model.choice) { Task { await model.resetSource() } }
+                            .listRowInsets(
+                                EdgeInsets(
+                                    top: spacing.stackGap, leading: Spacing.rowSideInset, bottom: spacing.stackGap,
+                                    trailing: Spacing.rowSideInset)
+                            )
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
+                #endif
+                #if os(macOS)
+                    if model.showsUnfinished { unfinishedSection }
+                    if let arrangement {
+                        if !arrangement.unfiled.isEmpty { unfiledSection(arrangement) }
+                        filedSection(arrangement.filed, listHeader: nil)
+                    }
+                #else
+                    let order = RecordingArrangement.sectionOrder(
+                        hasUnfinished: model.showsUnfinished, hasUnfiled: arrangement?.unfiled.isEmpty == false,
+                        tuneCount: arrangement.map(Self.filedCount) ?? 0,
+                        showsCountAlone: arrangement.map { $0.isEmpty && showsCount } ?? false,
+                        showsEmptyState: hasNoRecordingsAtAll || model.showsNothingMatches(arrangement))
+                    ForEach(order, id: \.self) { section in
+                        switch section {
+                        case .unfinished: unfinishedSection
+                        case .count: arrangement.map(countSection)
+                        case .unfiled: arrangement.map(unfiledSection)
+                        case .tunes:
+                            arrangement.map { filedSection($0.filed, listHeader: $0.unfiled.isEmpty ? $0 : nil) }
+                        case .storage:
+                            if let storage = model.storage(plan: plan) {
+                                StorageSummary(storage: storage)
+                                    .listRowInsets(
+                                        EdgeInsets(
+                                            top: spacing.stackGap, leading: Spacing.rowSideInset,
+                                            bottom: spacing.stackGap,
+                                            trailing: Spacing.rowSideInset)
+                                    )
+                                    .listRowSeparator(.hidden)
+                                    .listRowBackground(Color.clear)
+                            }
                         }
                     }
-                }
-            #endif
-            emptyStateRow(arrangement)
+                #endif
+                emptyStateRow(arrangement)
+            }
         }
         #if os(iOS)
             .listStyle(.plain)
             .columnListBackground()
             .accentSelectionTint()
             .swipeGroup()
+            .rootTitleList()
         #endif
         #if os(macOS)
             // Inside the pane bar, so the outline frames the rows and never crosses the search.
