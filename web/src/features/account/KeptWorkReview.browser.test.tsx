@@ -217,7 +217,8 @@ describe('Review', () => {
       const userId = await pressDelete()
       await page.getByRole('button', { name: DELETE, exact: true }).click()
       await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
-      expect(await Dexie.exists(databaseName(userId))).toBe(false)
+      // The sign-in form can render before the database delete finishes
+      await expect.poll(() => Dexie.exists(databaseName(userId))).toBe(false)
       expect(page.getByRole('button', { name: REVIEW }).query()).toBeNull()
     })
   })
