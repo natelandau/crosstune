@@ -66,6 +66,17 @@ struct FlowLayoutTests {
         }
     }
 
+    /// Fractional widths, as text measures at 3x, sum to slightly different values in a
+    /// different order. Placing at the measured width must still give the measured lines.
+    @Test func keepsItsLinesWhenPlacedAtTheWidthItReported() {
+        let sizes = [104, 136.66666666666666, 199.66666666666666].map { CGSize(width: $0, height: 32) }
+        let measuredResult = FlowLayout.arrange(sizes: sizes, maxWidth: 400, spacing: 8, lineSpacing: 12)
+        let placed = FlowLayout.arrange(
+            sizes: sizes, maxWidth: measuredResult.size.width, spacing: 8, lineSpacing: 12)
+        #expect(placed.origins == measuredResult.origins)
+        #expect(placed.size == measuredResult.size)
+    }
+
     @Test func neverWrapsPastTheBounds() {
         #expect(FlowLayout.wrapWidth(proposal: 100, bounds: 150) == 100)
         #expect(FlowLayout.wrapWidth(proposal: 100, bounds: 80) == 80)

@@ -75,6 +75,8 @@ public struct MediaRow: View {
     private let isPinned: Bool
     /// The row the player is on: its title in the accent, and its time in place of its meta.
     private let isCurrent: Bool
+    /// The gap between a line's text and its glyph. Every row line that pairs the two uses it.
+    static let lineGlyphSpacing: CGFloat = 4
     /// How far a row that cannot act fades.
     static let dimmedOpacity = 0.6
     private let isDimmed: Bool
@@ -85,7 +87,6 @@ public struct MediaRow: View {
     @Environment(\.spacing) private var spacing
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
-    @Environment(\.mediaNoticeInHeading) private var noticeInHeading
     @Environment(\.mediaRowGlyphSize) private var glyphBase
     @Environment(PlayerModel.self) private var player: PlayerModel?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -131,63 +132,22 @@ public struct MediaRow: View {
         // the player, so a play or pause redraws no other row.
         let isPlaying = isCurrent && player.map { PlayerPlayState($0).isPlaying } == true
         let showsTime = if case .text = secondLine { true } else { false }
-        let timeRuns = isCurrent && player?.transport?.isPlaying == true
-        TimelineView(.animation(minimumInterval: 0.5, paused: !(timeRuns && (showsTime || voiceOverEnabled)))) { _ in
+        PlayingRowClock(isCurrent: isCurrent, isNeeded: showsTime || voiceOverEnabled) {
             rowBody(isPlaying: isPlaying)
         }
     }
 
     private func rowBody(isPlaying: Bool) -> some View {
         HStack(alignment: .center, spacing: spacing(4)) {
-            VStack(alignment: .leading, spacing: spacing.rowLineGap) {
-                HStack(spacing: spacing(4)) {
-                    Text(title)
-                        .contentMask()
-                        .font(Self.titleFont)
-                        .modifier(CurrentTitle(isCurrent: isCurrent))
-                    if isPinned {
-                        Image(systemName: RowAction.playFirst.systemImage)
-                            .font(Self.smallFont)
-                            .foregroundStyle(.textSecondary)
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .opacity(fade)
-                if case .text(let meta) = secondLine {
-                    Group {
-                        if isCurrent {
-                            playingTime(fallback: meta)
-                        } else {
-                            Text(meta)
-                        }
-                    }
-                    .font(Self.lineFont)
-                    .monospacedDigit()
-                    .foregroundStyle(.textSecondary)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .opacity(fade)
-                }
+            MediaRowLines(
+                title: title, meta: meta, notice: notice, error: error, fade: fade, isPinned: isPinned,
+                isCurrent: isCurrent
+            ) {
                 ForEach(lineControls) { control in
                     innerControl(control)
                         .opacity(fade)
                 }
-                if let notice, !noticeInHeading {
-                    Text(notice)
-                        .font(Self.smallFont)
-                        .foregroundStyle(.textSecondary)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                if let error {
-                    Text(error)
-                        .font(Self.smallFont)
-                        .foregroundStyle(Palette.danger)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .opacity(fade)
-                }
+            } footer: {
                 if let retry, dynamicTypeSize.isAccessibilitySize {
                     // Beside the text it would leave a column too narrow for whole words.
                     retryButton(retry)
@@ -244,22 +204,16 @@ public struct MediaRow: View {
         return Self.playingValue(isPlaying: isPlaying, elapsed: transport?.elapsed, duration: transport?.duration)
     }
 
-    /// The playing row's time, "1:12 of 3:04", counting up with digits that do not shift;
-    /// `fallback` until the player knows the length.
-    @ViewBuilder private func playingTime(fallback: String) -> some View {
-        if let transport = player?.transport, let duration = transport.duration, duration > 0 {
-            Text(ScrubDrag.positionText(transport.elapsed, duration: duration))
-        } else {
-            Text(fallback)
-        }
-    }
-
     /// What VoiceOver says of the row the player is on: whether it plays, then its time when the
     /// player knows its length, as the row shows it.
     nonisolated static func playingValue(isPlaying: Bool, elapsed: Double?, duration: Double?) -> String {
         let state = isPlaying ? MediaText.playing : MediaText.paused
         guard let elapsed, let duration, duration > 0 else { return state }
         return "\(state), \(ScrubDrag.positionText(elapsed, duration: duration))"
+    }
+
+    private var meta: String? {
+        if case .text(let meta) = secondLine { meta } else { nil }
     }
 
     /// A control inside the row, over the row's own.
@@ -326,7 +280,7 @@ public struct MediaRow: View {
     /// A line of text that opens a page outside the app.
     private func linkOut(_ text: String, url: URL, name: String) -> some View {
         Link(destination: url) {
-            HStack(spacing: 4) {
+            HStack(spacing: Self.lineGlyphSpacing) {
                 Text(text)
                 Image(systemName: "arrow.up.right")
                     .imageScale(.small)
@@ -350,7 +304,7 @@ public struct MediaRow: View {
         Button {
             openURL(line.url)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Self.lineGlyphSpacing) {
                 Text(line.title)
                     .contentMask()
                     .multilineTextAlignment(.leading)
@@ -374,7 +328,7 @@ public struct MediaRow: View {
     /// playing. Only as wide as its text, leaving the rest of the line to the row.
     private func tuneLineButton(_ line: TuneLine) -> some View {
         Button(action: line.action) {
-            HStack(spacing: 4) {
+            HStack(spacing: Self.lineGlyphSpacing) {
                 Text(line.title)
                     .contentMask()
                     .multilineTextAlignment(.leading)
@@ -438,11 +392,9 @@ public struct MediaRow: View {
     }
 
     #if os(macOS)
-        private static let titleFont = MacStyle.body
         private static let lineFont = MacStyle.secondary
         private static let smallFont = MacStyle.secondary
     #else
-        private static let titleFont = Font.body
         private static let lineFont = Font.subheadline
         private static let smallFont = Font.footnote
     #endif
@@ -471,24 +423,10 @@ public struct MediaRow: View {
     /// acts without opening the page. One download glyph holds both the control and the plain
     /// glyph, so a finished download's handoff survives the switch from one to the other.
     private var slotControl: some View {
-        RowDownloadGlyph(
-            isDownloading: glyph == .downloading, readySymbol: glyph == .play ? glyph.systemName : nil,
-            ringLabel: slotName ?? ""
-        ) {
-            if slotIsControl, let action {
-                let name = slotName ?? title
-                RowActionSlot {
-                    RowSlotButton(action: action) { symbol.foregroundStyle(.textPrimary) }
-                        .accessibilityLabel(name)
-                        #if os(macOS)
-                            .help(name)
-                        #endif
-                }
-            } else {
-                settledGlyphSlot
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(slotName ?? "")
-            }
+        MediaSlotControl(glyph: glyph, title: title, name: slotName, action: slotIsControl ? action : nil) {
+            settledGlyphSlot
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(slotName ?? "")
         }
         .allowsHitTesting(slotIsControl)
         .accessibilityHidden(!slotIsControl && slotName == nil)
@@ -499,8 +437,155 @@ public struct MediaRow: View {
     }
 }
 
+/// A media row's lines: the title, the meta or the playing time, `lines`, the notice, the error,
+/// then `footer`. Every row that shows a recording's lines draws them through this, so their
+/// fonts, fading, and notice match. The lines only show; a press on them reaches the row under
+/// them.
+struct MediaRowLines<Lines: View, Footer: View>: View {
+    let title: String
+    let meta: String?
+    let notice: String?
+    let error: String?
+    /// The opacity of every line but the notice, which says why the row cannot act and so stays
+    /// readable.
+    let fade: Double
+    var isPinned = false
+    let isCurrent: Bool
+    @ViewBuilder let lines: Lines
+    @ViewBuilder let footer: Footer
+
+    @Environment(\.spacing) private var spacing
+    @Environment(\.mediaNoticeInHeading) private var noticeInHeading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing.rowLineGap) {
+            HStack(spacing: spacing(4)) {
+                Text(title)
+                    .contentMask()
+                    .font(.platform(.body))
+                    .modifier(CurrentTitle(isCurrent: isCurrent))
+                if isPinned {
+                    Image(systemName: RowAction.playFirst.systemImage)
+                        .font(.platform(.footnote))
+                        .foregroundStyle(.textSecondary)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .opacity(fade)
+            if let meta {
+                PlayingRowMeta(meta: meta, isCurrent: isCurrent)
+                    .font(.platform(.subheadline))
+                    .monospacedDigit()
+                    .foregroundStyle(.textSecondary)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .opacity(fade)
+            }
+            lines
+            if let notice, !noticeInHeading {
+                Text(notice)
+                    .font(.platform(.footnote))
+                    .foregroundStyle(.textSecondary)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            if let error {
+                Text(error)
+                    .font(.platform(.footnote))
+                    .foregroundStyle(Palette.danger)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .opacity(fade)
+            }
+            footer
+        }
+    }
+}
+
+extension MediaRowLines where Footer == EmptyView {
+    init(
+        title: String, meta: String?, notice: String?, error: String?, fade: Double, isCurrent: Bool,
+        @ViewBuilder lines: () -> Lines
+    ) {
+        self.init(
+            title: title, meta: meta, notice: notice, error: error, fade: fade, isCurrent: isCurrent,
+            lines: lines, footer: { EmptyView() })
+    }
+}
+
+/// A media row's action slot as a control of its own: the glyph as a button that runs `action`,
+/// the download's ring while it downloads, or `placeholder` when there is no action. One download
+/// glyph holds both the button and the placeholder, so a finished download's handoff survives the
+/// switch from one to the other.
+struct MediaSlotControl<Placeholder: View>: View {
+    let glyph: MediaGlyph
+    let title: String
+    /// The button's and the ring's spoken name, "Play Jam", or nil to name the button by `title`.
+    let name: String?
+    let action: (() -> Void)?
+    @ViewBuilder let placeholder: Placeholder
+
+    var body: some View {
+        RowDownloadGlyph(
+            isDownloading: glyph == .downloading, readySymbol: glyph == .play ? glyph.systemName : nil,
+            ringLabel: name ?? ""
+        ) {
+            if let action, let symbol = glyph.systemName {
+                RowActionSlot {
+                    RowSlotButton(action: action) {
+                        RowGlyphImage(systemName: symbol).foregroundStyle(.textPrimary)
+                    }
+                    .accessibilityLabel(name ?? title)
+                    #if os(macOS)
+                        .help(name ?? title)
+                    #endif
+                }
+            } else {
+                placeholder
+            }
+        }
+    }
+}
+
+/// Redraws a row while the player plays its item, so its time counts up. Every other row's
+/// clock stays paused and never reads the player, so a play or pause redraws no other row. Wrap
+/// any row that shows ``PlayingRowMeta``.
+struct PlayingRowClock<Content: View>: View {
+    let isCurrent: Bool
+    /// False when the row shows no time and no one listens for it, which also pauses the clock.
+    var isNeeded = true
+    @ViewBuilder let content: () -> Content
+
+    @Environment(PlayerModel.self) private var player: PlayerModel?
+
+    var body: some View {
+        let timeRuns = isCurrent && player?.transport?.isPlaying == true
+        TimelineView(.animation(minimumInterval: 0.5, paused: !(timeRuns && isNeeded))) { _ in
+            content()
+        }
+    }
+}
+
+/// A row's meta line, or on the row the player is on, its time, "1:12 of 3:04", with digits
+/// that do not shift. The meta shows until the player knows the length.
+struct PlayingRowMeta: View {
+    let meta: String
+    let isCurrent: Bool
+
+    @Environment(PlayerModel.self) private var player: PlayerModel?
+
+    var body: some View {
+        if isCurrent, let transport = player?.transport, let duration = transport.duration, duration > 0 {
+            Text(ScrubDrag.positionText(transport.elapsed, duration: duration))
+        } else {
+            Text(meta)
+        }
+    }
+}
+
 /// The playing row's title in the accent; any other row's keeps the style around it.
-private struct CurrentTitle: ViewModifier {
+struct CurrentTitle: ViewModifier {
     let isCurrent: Bool
 
     func body(content: Content) -> some View {

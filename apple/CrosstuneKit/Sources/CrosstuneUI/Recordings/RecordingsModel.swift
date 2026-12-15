@@ -255,8 +255,22 @@ public final class RecordingsModel {
     }
 
     nonisolated static func fetch(_ db: Database) throws -> RecordingsSnapshot {
-        let live = try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db)
         let files = try RecordingFile.fetchAll(db)
+        let views = try fetchViews(db, files: files)
+        let unfinished = files.filter { $0.localState == .capturing }
+            .sorted { ($0.recordedAt?.milliseconds ?? 0) > ($1.recordedAt?.milliseconds ?? 0) }
+        return RecordingsSnapshot(
+            views: views, recordings: views.map(ArrangeableRecording.init), unfinished: unfinished)
+    }
+
+    /// Every recording not deleted, with its file, tune, and place, for a list that sorts and
+    /// searches the views itself.
+    nonisolated static func fetchViews(_ db: Database) throws -> [RecordingView] {
+        try fetchViews(db, files: RecordingFile.fetchAll(db))
+    }
+
+    nonisolated private static func fetchViews(_ db: Database, files: [RecordingFile]) throws -> [RecordingView] {
+        let live = try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db)
         let filesByID = Dictionary(files.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let tuneIDs = Set(live.compactMap(\.tuneID))
         let tunes = try Tune.fetchAll(db, keys: tuneIDs).filter { $0.deletedAt == nil }
@@ -264,17 +278,13 @@ public final class RecordingsModel {
             try SavedPlace.fetchAll(db).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let titles = Dictionary(tunes.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let waiting = RecordingLimits.waitingParentIDs(in: live)
-        let views = live.map { recording in
+        return live.map { recording in
             let tuneID = recording.tuneID.flatMap { titles[$0] == nil ? nil : $0 }
             return RecordingView(
                 recording: recording, file: filesByID[recording.id], tuneID: tuneID,
                 tuneTitle: tuneID.flatMap { titles[$0] }, shownPlace: shownPlaceName(recording, places: places),
                 holdsSplitAudio: RecordingLimits.holdsSplitAudio(recording, waitingParentIDs: waiting))
         }
-        let unfinished = files.filter { $0.localState == .capturing }
-            .sorted { ($0.recordedAt?.milliseconds ?? 0) > ($1.recordedAt?.milliseconds ?? 0) }
-        return RecordingsSnapshot(
-            views: views, recordings: views.map(ArrangeableRecording.init), unfinished: unfinished)
     }
 
     nonisolated static func fetchSettings(_ db: Database) throws -> RecordingsSettings {

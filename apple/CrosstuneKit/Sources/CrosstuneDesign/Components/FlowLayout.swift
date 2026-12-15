@@ -19,6 +19,9 @@ public struct FlowLayout: Layout {
     {
         var lines: [[Int]] = []
         var lineWidth: CGFloat = 0
+        // The widest line, summed exactly as the fit test sums it: in another order, fractional
+        // widths round differently, and placing at the reported width would wrap a line early.
+        var width: CGFloat = 0
         for (index, size) in sizes.enumerated() {
             let fits = maxWidth.map { lineWidth + spacing + size.width <= $0 } ?? true
             if let last = lines.indices.last, fits {
@@ -28,11 +31,11 @@ public struct FlowLayout: Layout {
                 lines.append([index])
                 lineWidth = size.width
             }
+            width = max(width, lineWidth)
         }
 
         var origins = Array(repeating: CGPoint.zero, count: sizes.count)
         var y: CGFloat = 0
-        var width: CGFloat = 0
         for line in lines {
             let height = line.map { sizes[$0].height }.max() ?? 0
             var x: CGFloat = 0
@@ -40,7 +43,6 @@ public struct FlowLayout: Layout {
                 origins[index] = CGPoint(x: x, y: y + (height - sizes[index].height) / 2)
                 x += sizes[index].width + spacing
             }
-            width = max(width, x - spacing)
             y += height + lineSpacing
         }
         return (origins, CGSize(width: width, height: lines.isEmpty ? 0 : y - lineSpacing))
