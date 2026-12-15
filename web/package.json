@@ -22,7 +22,7 @@
     "contract": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts"
   },
   "devDependencies": {
-    "@clerk/testing": "^2.3.15",
+    "@clerk/testing": "^2.3.16",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
     "@react-aria/optimize-locales-plugin": "^2.1.1",
@@ -48,7 +48,7 @@
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "knip": "^6.53.0",
-    "minimatch": "^11.0.11",
+    "minimatch": "^11.0.12",
     "neonctl": "9.15.3",
     "openapi-typescript": "^7.13.0",
     "pixelmatch": "^8.0.0",
@@ -66,7 +66,7 @@
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1",
     "workbox-window": "^7.4.1",
-    "wrangler": "^4.171.1"
+    "wrangler": "^4.172.0"
   },
   "dependencies": {
     "@clerk/react": "^6.20.1",
