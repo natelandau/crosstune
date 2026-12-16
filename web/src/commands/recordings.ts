@@ -12,6 +12,7 @@ import {
   type LocalFileState,
   type RecordingFile,
 } from '../db/recordings'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalRecording } from '../db/types'
@@ -96,8 +97,10 @@ async function putRecordingRow(
     notes: null,
     players: null,
     player_names: [],
-    source_name: null,
-    source_url: null,
+    // Written now, as the API's import job does, so an edit pushed before the next pull keeps it.
+    ...(fields.origin === 'slippery_hill'
+      ? { source_name: SLIPPERY_HILL_SOURCE_NAME, source_url: fields.originUrl ?? null }
+      : { source_name: null, source_url: null }),
     key: null,
     place_name: null,
     place_id: null,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RECORDING_LIMITS } from '../api/vocabulary'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { pendingFor } from '../db/outbox'
 import { getKeepOffline, setKeepOffline } from '../db/meta'
 import { hasLocalAudio, readLocalAudio } from '../db/recordings'
@@ -824,6 +825,8 @@ describe('addRecordingFromLink', () => {
       source: 'import',
       origin: 'slippery_hill',
       origin_url: link.url,
+      source_name: SLIPPERY_HILL_SOURCE_NAME,
+      source_url: link.url,
       recorded_at: null,
       recorded_precision: null,
       state: 'pending_upload',
@@ -837,6 +840,8 @@ describe('addRecordingFromLink', () => {
       source: 'import',
       origin: 'slippery_hill',
       origin_url: link.url,
+      source_name: SLIPPERY_HILL_SOURCE_NAME,
+      source_url: link.url,
       added_at: row?.created_at,
       recorded_at: null,
       recorded_precision: null,

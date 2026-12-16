@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { splitNameText } from '../text/names'
 import { DATABASE_NAME_PREFIX } from './names'
 import { META_PULL_CURSOR, META_SCAN_INVERT } from './meta'
@@ -547,7 +548,18 @@ export class CrosstuneDb extends Dexie {
             .toCollection()
             .modify((row: Record<string, unknown>) => {
               row[list] ??= splitNameText(typeof row[text] === 'string' ? row[text] : null)
-              if (table === 'recordings') for (const key of RECORDING_SOURCE_KEYS) row[key] ??= null
+              if (table !== 'recordings') return
+              // The source the API's migration gives a live import, written before a push can
+              // send it as null. A row pulled with a source keeps it.
+              if (
+                row.source_name === undefined &&
+                row.origin === 'slippery_hill' &&
+                row.deleted_at == null
+              ) {
+                row.source_name = SLIPPERY_HILL_SOURCE_NAME
+                row.source_url = row.origin_url ?? null
+              }
+              for (const key of RECORDING_SOURCE_KEYS) row[key] ??= null
             })
         }
       })

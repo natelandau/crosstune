@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
 import openapi from '../../../api/openapi.json'
+import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { noopAnalytics } from '../usage/client'
 import { openTestDb } from '../test/db'
 import { createFakeApi } from '../test/fakeApi'
@@ -1041,7 +1042,33 @@ describe('schema', () => {
         learned_from_names: ['C / D'],
       }),
     }
-    await v27.table('recordings').bulkPut([before.recording, before.pulledRecording])
+    const pageUrl = 'https://www.slippery-hill.com/recording/7'
+    const imports = {
+      live: withoutKeys(
+        recordingRow('rec-import', { origin: 'slippery_hill', origin_url: pageUrl }),
+        recordingKeys,
+      ),
+      deleted: withoutKeys(
+        recordingRow('rec-import-gone', {
+          origin: 'slippery_hill',
+          origin_url: pageUrl,
+          deleted_at: '2026-02-01T00:00:00.000Z',
+        }),
+        recordingKeys,
+      ),
+      pulled: withoutKeys(
+        recordingRow('rec-import-pulled', {
+          origin: 'slippery_hill',
+          origin_url: pageUrl,
+          source_name: 'Field recordings',
+          source_url: null,
+        }),
+        ['player_names', 'key'],
+      ),
+    }
+    await v27
+      .table('recordings')
+      .bulkPut([before.recording, before.pulledRecording, ...Object.values(imports)])
     await v27.table('tunes').bulkPut([before.tune, before.pulledTune])
     await v27.table('user_tunes').bulkPut([before.userTune, before.pulledUserTune])
     const queued = [
@@ -1080,6 +1107,18 @@ describe('schema', () => {
       expect(await opened.recordings.get('rec-pulled')).toEqual({
         ...before.pulledRecording,
         ...recordingDefaults,
+      })
+      expect(await opened.recordings.get('rec-import')).toMatchObject({
+        source_name: SLIPPERY_HILL_SOURCE_NAME,
+        source_url: pageUrl,
+      })
+      expect(await opened.recordings.get('rec-import-gone')).toMatchObject({
+        source_name: null,
+        source_url: null,
+      })
+      expect(await opened.recordings.get('rec-import-pulled')).toMatchObject({
+        source_name: 'Field recordings',
+        source_url: null,
       })
       expect(await opened.tunes.get(tune.id)).toEqual({
         ...before.tune,

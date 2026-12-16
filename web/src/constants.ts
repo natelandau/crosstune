@@ -212,6 +212,9 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 
 // ---- Recording -----------------------------------------------------------------------------
 
+/** The source a Slippery-Hill import stores, the same value the API's import job writes. */
+export const SLIPPERY_HILL_SOURCE_NAME = 'Slippery-Hill'
+
 /** Bits per second for each channel; a stereo recording uses twice the rate. */
 export const AUDIO_BITRATES: Record<AudioQuality, number> = {
   low: 48_000,
