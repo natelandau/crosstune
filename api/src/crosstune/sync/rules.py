@@ -24,6 +24,7 @@ from crosstune.models import (
     UserSettings,
     UserTune,
 )
+from crosstune.names import names_text, split_name_text
 from crosstune.places.matching import (
     MATCH_RADIUS_M,
     Area,
@@ -59,7 +60,9 @@ from crosstune.recordings.split_rules import (
 from crosstune.recordings.trim_rules import clamp_trim, original_range
 from crosstune.sync.tables import TABLES, scrub_values, stored_unfiled_values
 from crosstune.vocabulary import (
+    LIMITS,
     MAX_LOOPS_PER_RECORDING,
+    MAX_NAMES,
     MAX_SCANS_PER_TUNE,
     MAX_SPLIT_PIECES,
     MIN_LOOP_MS,
@@ -167,6 +170,52 @@ class RowRules:
             )
         )
         return live or 0
+
+    def _keep_omitted(
+        self, data: dict[str, Any], stored: object | None, columns: Iterable[str]
+    ) -> None:
+        """Keep the stored value of each column the push leaves out, in place.
+
+        The schema fills an omitted field with its default, so without this a client that
+        predates a column would clear it on every edit.
+
+        Args:
+            data: The validated fields the upsert writes.
+            stored: The caller's stored row, or None when there is none.
+            columns: The columns to keep when omitted.
+        """
+        if stored is None:
+            return
+        pushed = self.change.data or {}
+        for column in columns:
+            if column not in pushed:
+                data[column] = getattr(stored, column)
+
+    def _settle_names(
+        self, data: dict[str, Any], stored: object | None, *, text_column: str, list_column: str
+    ) -> None:
+        """Keep a column of names as text in step with its list of names, in place.
+
+        Released Apple builds read and push only the text. A pushed list wins and sets the
+        text, an empty list clearing it. Text pushed without a list keeps the stored list
+        while it is the stored text, since the text of a long list holds only the names that
+        fit, and otherwise becomes the list split from the text.
+
+        Args:
+            data: The validated fields the upsert writes.
+            stored: The caller's stored row, read before the upsert, or None when there is none.
+            text_column: The column older clients read and write.
+            list_column: The column that holds the names as a list.
+        """
+        if list_column in (self.change.data or {}):
+            data[text_column] = names_text(
+                data[list_column], limit=LIMITS[self.change.table][text_column]
+            )
+        elif stored is not None and data[text_column] == getattr(stored, text_column):
+            data[list_column] = list(getattr(stored, list_column))
+        else:
+            # Text within the column limit can still hold more short names than a list may.
+            data[list_column] = split_name_text(data[text_column])[:MAX_NAMES]
 
     async def written(self, row: Any) -> None:  # noqa: ARG002 -- the row's model varies by table
         """Act on the row the upsert wrote, before the result is read."""
@@ -422,6 +471,8 @@ _SPLIT_PARENTS = "crosstune.split_parents"
 # Splitting is Premium, and a split's size raises the recording's upload and duration caps.
 _SPLIT_COLUMNS = ("split_id", "split_size")
 _TRIM_COLUMNS = ("trim_start_ms", "trim_end_ms")
+# Recording columns that clients older than them leave out of every push.
+_RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key")
 
 
 def _keep_stored(data: dict[str, Any], stored: Recording, columns: tuple[str, ...]) -> None:
@@ -473,6 +524,8 @@ class RecordingRules(RowRules):
                 self.stored.place_lon,
                 self.stored.place_name,
             )
+        self._keep_omitted(data, self.stored, _RECORDING_DETAIL_COLUMNS)
+        self._settle_names(data, self.stored, text_column="players", list_column="player_names")
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
         self._merge_split(data)
@@ -1274,14 +1327,16 @@ class TuneRules(RowRules):
     def _caller_user_tunes(self) -> _CallerUserTunes:
         return self.session.info.get(_CALLER_USER_TUNES, _CallerUserTunes())
 
-    async def prepare(self, data: dict[str, Any]) -> str | None:  # noqa: ARG002 -- the hook's signature
-        """Remember whether the stored tune is deleted, to tell a revival from an edit."""
+    async def prepare(self, data: dict[str, Any]) -> str | None:
+        """Remember whether the stored tune is deleted, and keep the composer text and list in step.
+
+        The deleted state tells a revival from an edit.
+        """
         stored = await self.session.get(Tune, self.change.id)
-        self.stored_deleted = (
-            stored is not None
-            and TABLES["tunes"].row_owned_by(stored, self.user_id)
-            and stored.deleted_at is not None
-        )
+        if stored is not None and not TABLES["tunes"].row_owned_by(stored, self.user_id):
+            stored = None
+        self.stored_deleted = stored is not None and stored.deleted_at is not None
+        self._settle_names(data, stored, text_column="composer", list_column="composer_names")
         return None
 
     def revived(self, row: Tune, *, wrote: bool) -> bool:
@@ -1316,13 +1371,22 @@ class UserTuneRules(RowRules):
 
     prior_status: str | None = None
 
-    async def prepare(self, data: dict[str, Any]) -> str | None:  # noqa: ARG002 -- the hook's signature
-        """Read the status stored before the write, for the history row."""
-        # A scalar read, never an instance: the upsert's populate_existing would overwrite it.
-        self.prior_status = await self.session.scalar(
-            select(UserTune.status).where(
-                UserTune.id == self.change.id, UserTune.user_id == self.user_id
+    async def prepare(self, data: dict[str, Any]) -> str | None:
+        """Read the status stored before the write, and keep the learned-from text and list in step.
+
+        The stored status goes in the history row.
+        """
+        # A column read, never an instance: the upsert's populate_existing would overwrite it.
+        stored = (
+            await self.session.execute(
+                select(UserTune.status, UserTune.learned_from, UserTune.learned_from_names).where(
+                    UserTune.id == self.change.id, UserTune.user_id == self.user_id
+                )
             )
+        ).one_or_none()
+        self.prior_status = stored.status if stored is not None else None
+        self._settle_names(
+            data, stored, text_column="learned_from", list_column="learned_from_names"
         )
         return None
 

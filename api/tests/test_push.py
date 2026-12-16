@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 from sqlalchemy import Integer, event, func, literal, select, text
@@ -23,7 +23,20 @@ from crosstune.models import (
 from crosstune.schemas.common import MAX_CASCADED_ROWS, Change
 from crosstune.sync.push import CLIENT_CLOCK_TOLERANCE, _write
 from crosstune.sync.rules import settings_id
-from tests.helpers import T0, T1, T2, USER_A_SETTINGS, change, pull, push, recording, split_uid, uid
+from tests.helpers import (
+    CLIPPED_NAMES,
+    CLIPPED_NAMES_TEXT,
+    T0,
+    T1,
+    T2,
+    USER_A_SETTINGS,
+    change,
+    pull,
+    push,
+    recording,
+    split_uid,
+    uid,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -2288,3 +2301,83 @@ async def test_a_tune_upsert_reports_revived_while_the_user_tune_is_deleted_with
 
     assert result["status"] == "applied"
     assert result["revived"] is revived
+
+
+class _NameColumns(NamedTuple):
+    table: str
+    text: str
+    names: str
+
+
+class _NamePush(NamedTuple):
+    """A row's stored names, a later push of them, and what the row holds after it.
+
+    Each push gives `text` or `names`, which name the text and the list columns.
+    """
+
+    stored: dict
+    pushed: dict
+    names: list[str]
+    text: str
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        _NameColumns("tunes", "composer", "composer_names"),
+        _NameColumns("user_tunes", "learned_from", "learned_from_names"),
+    ],
+    ids=["composer", "learned-from"],
+)
+@pytest.mark.parametrize(
+    "case",
+    [
+        _NamePush(
+            stored={"text": "Ed Haley"},
+            pushed={"names": ["Bruce Molsky", "Rayna Gellert"]},
+            names=["Bruce Molsky", "Rayna Gellert"],
+            text="Bruce Molsky, Rayna Gellert",
+        ),
+        _NamePush(
+            stored={"names": CLIPPED_NAMES},
+            pushed={"text": CLIPPED_NAMES_TEXT},
+            names=CLIPPED_NAMES,
+            text=CLIPPED_NAMES_TEXT,
+        ),
+        _NamePush(
+            stored={"names": ["Bruce Molsky"]},
+            pushed={"text": "Ed Haley & Clark Kessinger"},
+            names=["Ed Haley", "Clark Kessinger"],
+            text="Ed Haley & Clark Kessinger",
+        ),
+    ],
+    ids=[
+        "names-set-the-text",
+        "older-push-of-the-same-text-keeps-the-names",
+        "older-push-of-new-text-splits-it",
+    ],
+)
+async def test_a_push_keeps_name_text_and_list_in_step(
+    client, auth_headers, columns: _NameColumns, case: _NamePush
+) -> None:
+    headers = auth_headers("user_a")
+    tune_id, user_tune_id = uid(), uid()
+    row_id = tune_id if columns.table == "tunes" else user_tune_id
+
+    def row_change(at: datetime, values: dict) -> dict:
+        fields = {getattr(columns, kind): value for kind, value in values.items()}
+        if columns.table == "tunes":
+            return change("tunes", tune_id, at, title="Angeline", **fields)
+        return change("user_tunes", user_tune_id, at, tune_id=tune_id, status="known", **fields)
+
+    await push(client, headers, change("tunes", tune_id, T0, title="Angeline"))
+    await push(client, headers, row_change(T1, case.stored))
+    await push(client, headers, row_change(T2, case.pushed))
+
+    [row] = [
+        r["row"]
+        for r in (await pull(client, headers))["rows"]
+        if r["table"] == columns.table and r["row"]["id"] == row_id
+    ]
+    assert row[columns.names] == case.names
+    assert row[columns.text] == case.text

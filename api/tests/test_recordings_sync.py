@@ -16,6 +16,7 @@ from crosstune.models import Job, Recording, RecordingLoop
 from crosstune.sync import rules
 from crosstune.vocabulary import (
     LIMITS,
+    MAX_NAMES,
     PLACE_ACCURACY_M_MAX,
     SPLIT_FULL,
     SPLIT_ID_NOT_V7,
@@ -24,6 +25,8 @@ from crosstune.vocabulary import (
     JobKind,
 )
 from tests.helpers import (
+    CLIPPED_NAMES,
+    CLIPPED_NAMES_TEXT,
     T0,
     T1,
     T2,
@@ -169,6 +172,82 @@ async def test_push_without_is_mono_keeps_stored_value(client, auth_headers) -> 
     assert result["status"] == "applied"
     rows = [r["row"] for r in (await pull(client, headers))["rows"] if r["table"] == "recordings"]
     assert [r["is_mono"] for r in rows] == [True]
+
+
+async def _pulled_recording(client, headers: dict, rec: str) -> dict:
+    [row] = [
+        r["row"]
+        for r in (await pull(client, headers))["rows"]
+        if r["table"] == "recordings" and r["row"]["id"] == rec
+    ]
+    return row
+
+
+@pytest.mark.parametrize(
+    ("names", "text"),
+    [
+        (["Bruce Molsky", "Rayna Gellert"], "Bruce Molsky, Rayna Gellert"),
+        (CLIPPED_NAMES, CLIPPED_NAMES_TEXT),
+        ([], None),
+    ],
+    ids=["names", "names past the limit", "no names"],
+)
+async def test_a_push_with_names_sets_the_text(
+    client, auth_headers, names: list[str], text: str | None
+) -> None:
+    rec = uid()
+    headers = auth_headers("user_a")
+    await push(client, headers, recording(rec, players="Ed Haley"))
+    await push(client, headers, recording(rec, T1, players="Ed Haley", player_names=names))
+    row = await _pulled_recording(client, headers, rec)
+    assert row["players"] == text
+    assert row["player_names"] == names
+
+
+async def test_an_older_push_with_the_same_text_keeps_the_names(client, auth_headers) -> None:
+    rec = uid()
+    headers = auth_headers("user_a")
+    await push(client, headers, recording(rec, player_names=CLIPPED_NAMES))
+    # A released Apple build knows only the text, and echoes it unchanged with another edit.
+    await push(client, headers, recording(rec, T1, players=CLIPPED_NAMES_TEXT, label="Renamed"))
+    row = await _pulled_recording(client, headers, rec)
+    assert row["player_names"] == CLIPPED_NAMES
+    assert row["players"] == CLIPPED_NAMES_TEXT
+
+
+# More short names than a list may hold, in text within the column limit.
+_TOO_MANY_NAMES = [f"{first}{second}" for first in "ab" for second in "abcdefghijklmnopqrstuvwxyz"]
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("Ed Haley & Clark Kessinger", ["Ed Haley", "Clark Kessinger"]),
+        (",".join(_TOO_MANY_NAMES), _TOO_MANY_NAMES[:MAX_NAMES]),
+    ],
+    ids=["names", "more names than a list holds"],
+)
+async def test_an_older_push_with_new_text_splits_it(
+    client, auth_headers, text: str, names: list[str]
+) -> None:
+    rec = uid()
+    headers = auth_headers("user_a")
+    await push(client, headers, recording(rec, player_names=["Bruce Molsky", "Rayna Gellert"]))
+    await push(client, headers, recording(rec, T1, players=text))
+    row = await _pulled_recording(client, headers, rec)
+    assert row["player_names"] == names
+    assert row["players"] == text
+
+
+async def test_an_older_push_keeps_source_and_key(client, auth_headers) -> None:
+    rec = uid()
+    headers = auth_headers("user_a")
+    source = {"source_name": "Field Recordings", "source_url": "https://example.com/a", "key": "D"}
+    await push(client, headers, recording(rec, **source))
+    await push(client, headers, recording(rec, T1, label="Renamed"))
+    row = await _pulled_recording(client, headers, rec)
+    assert {column: row[column] for column in source} == source
+    assert row["label"] == "Renamed"
 
 
 async def test_push_clamps_trim_to_playback_range(client, auth_headers, verify_session) -> None:
