@@ -7,17 +7,17 @@ import Testing
 
 private func at(_ day: Int) -> Timestamp { Timestamp(milliseconds: Int64(day) * 86_400_000) }
 
-private func recording(_ id: String, players: String?, day: Int, deleted: Bool = false) -> Recording {
+private func recording(_ id: String, players: [String], day: Int, deleted: Bool = false) -> Recording {
     Recording(
         id: id, createdAt: at(day), updatedAt: at(day), deletedAt: deleted ? at(day) : nil, tuneID: nil,
-        source: "microphone", addedAt: at(day), players: players)
+        source: "microphone", addedAt: at(day), playerNames: players)
 }
 
 struct NameIndexTests {
     private let recordings = [
-        recording("r1", players: "Tommy Jarrell, Sam Tomlin", day: 1),
-        recording("r2", players: "tommy jarrell", day: 5),
-        recording("r3", players: "Gone Player", day: 9, deleted: true),
+        recording("r1", players: ["Tommy Jarrell", "Sam Tomlin"], day: 1),
+        recording("r2", players: ["tommy jarrell"], day: 5),
+        recording("r3", players: ["Gone Player"], day: 9, deleted: true),
     ]
 
     @Test func groupsNamesByFoldAndCountsRecordings() {
@@ -29,6 +29,16 @@ struct NameIndexTests {
         #expect(jarrell?.lastUsedAt == at(5).date)
     }
 
+    @Test func readsTheStoredListsNotTheText() {
+        let band = Recording(
+            id: "r9", tuneID: nil, source: "microphone", players: "Simon and Garfunkel",
+            playerNames: ["Simon and Garfunkel"])
+
+        let index = NameIndex.build(recordings: [band], tunes: [], userTunes: [])
+
+        #expect(index.map(\.name) == ["Simon and Garfunkel"])
+    }
+
     @Test func ignoresDeletedRows() {
         let index = NameIndex.build(recordings: recordings, tunes: [], userTunes: [])
 
@@ -36,8 +46,9 @@ struct NameIndexTests {
     }
 
     @Test func countsATuneOnceForComposerAndLearnedFrom() {
-        let tune = Tune(id: "t1", createdAt: at(2), title: "Tune", composer: "Ed Haley")
-        let userTune = UserTune(id: "u1", createdAt: at(3), tuneID: "t1", status: "known", learnedFrom: "ed haley")
+        let tune = Tune(id: "t1", createdAt: at(2), title: "Tune", composerNames: ["Ed Haley"])
+        let userTune = UserTune(
+            id: "u1", createdAt: at(3), tuneID: "t1", status: "known", learnedFromNames: ["ed haley"])
 
         let index = NameIndex.build(recordings: [], tunes: [tune], userTunes: [userTune])
 

@@ -184,7 +184,7 @@ struct RecordingsFilterTests {
         await model.setChoice("slippery_hill")
         try await eventually { model.arrangement(.default)?.unfiled.isEmpty == true }
         #expect(model.arrangement(.default).map(filedViews)?.map(\.id) == ["theirs"])
-        #expect(try await store.meta(.recordingsOrigin, as: String.self) == "slippery_hill")
+        #expect(try await store.meta(.recordingsFilters, as: String.self) == "slippery_hill")
         #expect(model.filterCount == 1)
         await model.setChoice("own")
         try await eventually { model.arrangement(.default).map(filedViews)?.isEmpty == true }
@@ -201,14 +201,14 @@ struct RecordingsFilterTests {
         await model.resetSource()
         #expect(model.choice == "all")
         #expect(model.filterCount == 0)
-        #expect(try await store.meta(.recordingsOrigin, as: String.self) == "all")
+        #expect(try await store.meta(.recordingsFilters, as: String.self) == "all")
     }
 
     @Test func keepsAStaleSiteAsAnOptionWhileItIsChosen() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "mine")
-        try await store.setMeta(.recordingsOrigin, to: "slippery_hill")
+        try await store.setMeta(.recordingsFilters, to: "slippery_hill")
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
         #expect(model.choice == "slippery_hill")
@@ -228,7 +228,7 @@ struct RecordingsFilterTests {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "theirs", origin: "slippery_hill")
-        try await store.setMeta(.recordingsOrigin, to: "own")
+        try await store.setMeta(.recordingsFilters, to: "own")
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
         #expect(model.sourceOptions == ["all", "own", "slippery_hill"])
@@ -330,7 +330,7 @@ struct RecordingsFilterTests {
         let root = TemporaryRoot()
         let store = try root.open()
         try await putRecording(store, "mine")
-        try await store.setMeta(.recordingsOrigin, to: 5)
+        try await store.setMeta(.recordingsFilters, to: 5)
         let model = RecordingsModel(store: store)
         try await eventually { model.arrangement(.default) != nil }
         #expect(model.choice == "all")
@@ -616,7 +616,8 @@ struct RecordingsScreenPartsTests {
         let edit = RecordingLocationEdit(store: store, recording: opened)
         try await store.write { writer in
             try writer.updateRecording(
-                "r1", label: .value("Synced name"), notes: .value("Synced notes"), players: .value("Fred Cockerham"))
+                "r1", label: .value("Synced name"), notes: .value("Synced notes"),
+                playerNames: .value(["Fred Cockerham"]))
         }
         let galax = RecordingPlace(name: "Galax, VA", coordinate: Coordinate(lat: 36.66, lon: -80.92))
         edit.setPlace(galax, method: .search)
@@ -624,7 +625,7 @@ struct RecordingsScreenPartsTests {
         let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
         #expect(saved?.label == "Synced name")
         #expect(saved?.notes == "Synced notes")
-        #expect(saved?.players == "Fred Cockerham")
+        #expect(saved?.playerNames == ["Fred Cockerham"])
         #expect(saved?.placeName == "Galax, VA")
     }
 

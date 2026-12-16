@@ -89,11 +89,11 @@ struct TuneFormValuesTests {
     @Test func carriesTheComposerAndLyricsThroughAndNilsBlankOnes() {
         let stored = tune("Lucy Farr", composer: "Ed Reavy", lyrics: "Did you ever go to meeting")
         var values = TuneFormValues(tune: stored, userTune: userTune(stored.id))
-        #expect(values.tuneInput.composer == "Ed Reavy")
+        #expect(values.tuneInput.composerNames == ["Ed Reavy"])
         #expect(values.tuneInput.lyrics == "Did you ever go to meeting")
         values.composer = "  "
         values.lyrics = "  \n\n  "
-        #expect(values.tuneInput.composer == nil)
+        #expect(values.tuneInput.composerNames == [])
         #expect(values.tuneInput.lyrics == nil)
     }
 

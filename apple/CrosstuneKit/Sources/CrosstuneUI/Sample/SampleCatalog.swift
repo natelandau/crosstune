@@ -242,12 +242,14 @@
             let slug = title.lowercased().filter { $0.isLetter || $0.isNumber }
             let tune = Tune(
                 id: "sample_tune_\(slug)", createdAt: now, title: title, alternateTitles: details.alternateTitles,
-                composer: composer, genre: genre, tuneType: type, key: key, modes: modes,
+                composer: composer, composerNames: Names.split(composer), genre: genre, tuneType: type, key: key,
+                modes: modes,
                 timeSignature: details.timeSignature, partStructure: details.partStructure, lyrics: details.lyrics,
                 tunings: tunings)
             let userTune = UserTune(
                 id: "sample_user_tune_\(slug)", createdAt: now, tuneID: tune.id, status: status,
-                learnedFrom: details.learnedFrom, learnedOn: details.learnedOn, notes: details.notes,
+                learnedFrom: details.learnedFrom, learnedFromNames: Names.split(details.learnedFrom),
+                learnedOn: details.learnedOn, notes: details.notes,
                 archivedAt: archived ? now : nil)
             return Entry(tune: tune, userTune: userTune)
         }

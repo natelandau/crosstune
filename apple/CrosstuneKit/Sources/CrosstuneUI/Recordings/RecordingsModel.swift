@@ -222,7 +222,7 @@ public final class RecordingsModel {
         chosen = next
         failure = nil
         do {
-            try await store.setMeta(.recordingsOrigin, to: next)
+            try await store.setMeta(.recordingsFilters, to: next)
         } catch {
             chosen = previous
             report(error)
@@ -295,7 +295,7 @@ public final class RecordingsModel {
     }
 
     nonisolated private static func storedChoice(_ db: Database) -> String {
-        guard let stored = try? MetaKey.recordingsOrigin.value(in: db, as: String.self), !stored.isEmpty
+        guard let stored = try? MetaKey.recordingsFilters.value(in: db, as: String.self), !stored.isEmpty
         else { return allChoice }
         return stored
     }

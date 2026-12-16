@@ -314,3 +314,76 @@ private func wire(_ json: String) throws -> JSONObject {
     #expect(Entitlement.table == .entitlements)
     #expect(SyncTable.entitlements.isEvent == false)
 }
+
+@Test func aWireRowReadsItsNameListsAndRecordingSourceAndKey() throws {
+    let recording = try Recording(
+        wire: wire(
+            #"""
+            {
+              "id": "recording-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
+              "deleted_at": null, "server_seq": 6, "user_id": "owner-1",
+              "tune_id": null, "source": "import", "added_at": "2026-09-20T18:04:11Z", "position": 0,
+              "state": "ready", "players": "Ann, Bo", "player_names": ["Ann", "Bo"],
+              "source_name": "Slippery-Hill", "source_url": "https://www.slippery-hill.com/recordings/1", "key": "D"
+            }
+            """#))
+    #expect(recording.playerNames == ["Ann", "Bo"])
+    #expect(recording.sourceName == "Slippery-Hill")
+    #expect(recording.sourceURL == "https://www.slippery-hill.com/recordings/1")
+    #expect(recording.key == "D")
+    #expect(recording.extra == [:])
+
+    let tune = try Tune(
+        wire: wire(
+            #"""
+            {
+              "id": "tune-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
+              "deleted_at": null, "server_seq": 1, "title": "Grey Eagle", "modes": [],
+              "composer": "Ed Haley", "composer_names": ["Ed Haley"]
+            }
+            """#))
+    #expect(tune.composerNames == ["Ed Haley"])
+
+    let userTune = try UserTune(
+        wire: wire(
+            #"""
+            {
+              "id": "user-tune-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
+              "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning",
+              "learned_from": "Kevin", "learned_from_names": ["Kevin"]
+            }
+            """#))
+    #expect(userTune.learnedFromNames == ["Kevin"])
+}
+
+@Test func aWireRowWithoutNameListsReadsThemAsEmpty() throws {
+    let recording = try Recording(
+        wire: wire(
+            #"""
+            {
+              "id": "recording-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
+              "deleted_at": null, "server_seq": 6, "tune_id": null, "source": "microphone",
+              "added_at": "2026-09-20T18:04:11Z", "position": 0, "state": "ready"
+            }
+            """#))
+    let tune = try Tune(
+        wire: wire(
+            #"""
+            {
+              "id": "tune-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
+              "deleted_at": null, "server_seq": 1, "title": "Grey Eagle", "modes": []
+            }
+            """#))
+    let userTune = try UserTune(
+        wire: wire(
+            #"""
+            {
+              "id": "user-tune-1", "created_at": "2026-09-20T18:04:11Z", "updated_at": "2026-09-21T02:15:40Z",
+              "deleted_at": null, "server_seq": 2, "tune_id": "tune-1", "status": "learning"
+            }
+            """#))
+    #expect(recording.playerNames == [])
+    #expect(recording.sourceName == nil && recording.sourceURL == nil && recording.key == nil)
+    #expect(tune.composerNames == [])
+    #expect(userTune.learnedFromNames == [])
+}

@@ -177,7 +177,9 @@ public enum BatchEdit {
             switch field {
             case .status:
                 if let text, Vocabulary.statuses.contains(text) { patch.userTune.status = .value(text) }
-            case .learnedFrom: patch.userTune.learnedFrom = .value(text)
+            // A name field adds the typed names. Clearing it removes nothing: the patch does
+            // not know which names the tunes hold.
+            case .learnedFrom: patch.userTune.learnedFromNames = NameListChange(add: Names.split(text))
             case .learnedOn: patch.userTune.learnedOn = .value(text)
             case .mode:
                 if let text {
@@ -193,7 +195,7 @@ public enum BatchEdit {
             case .genre: patch.tune.genre = .value(text)
             case .tuneType: patch.tune.tuneType = .value(text)
             case .partStructure: patch.tune.partStructure = .value(text)
-            case .composer: patch.tune.composer = .value(text)
+            case .composer: patch.tune.composerNames = NameListChange(add: Names.split(text))
             case .tuning(let instrument): patch.tunings[instrument] = .value(text)
             }
         }

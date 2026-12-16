@@ -148,7 +148,7 @@ public struct TuneFormValues: Hashable, Sendable {
         TuneInput(
             title: trimmed(title), alternateTitles: splitTitles(alternateTitles), genre: genre.nilIfBlank,
             lyrics: lyrics.nilIfBlank, key: key.nilIfBlank, tuneType: tuneType.nilIfBlank,
-            modes: modes.filter { !$0.isEmpty }, composer: composer.nilIfBlank, tunings: tuningsMap(stored: [:]),
+            modes: modes.filter { !$0.isEmpty }, composerNames: Names.split(composer), tunings: tuningsMap(stored: [:]),
             partStructure: partStructure.nilIfBlank,
             timeSignature: timeSignature.isEmpty ? unknownTimeSignature : timeSignature, isCrooked: isCrooked)
     }
@@ -156,7 +156,7 @@ public struct TuneFormValues: Hashable, Sendable {
     /// The musician's own row fields as the form holds them, trimmed.
     public var userTuneInput: UserTuneInput {
         UserTuneInput(
-            status: status, learnedFrom: learnedFrom.nilIfBlank, learnedOn: learnedOn.isEmpty ? nil : learnedOn,
+            status: status, learnedFromNames: Names.split(learnedFrom), learnedOn: learnedOn.isEmpty ? nil : learnedOn,
             notes: notes.nilIfBlank)
     }
 
@@ -189,7 +189,7 @@ public struct TuneFormValues: Hashable, Sendable {
         tune.key = changed(next.key, before.key)
         tune.tuneType = changed(next.tuneType, before.tuneType)
         tune.modes = changed(next.modes, before.modes)
-        tune.composer = changed(next.composer, before.composer)
+        tune.composerNames = changed(next.composerNames, before.composerNames)
         tune.tunings = changed(tuningsMap(stored: storedTunings), storedTunings)
         tune.partStructure = changed(next.partStructure, before.partStructure)
         tune.timeSignature = changed(next.timeSignature, before.timeSignature)
@@ -199,7 +199,7 @@ public struct TuneFormValues: Hashable, Sendable {
         let beforeUser = opened.userTuneInput
         var userTune = UserTunePatch()
         userTune.status = changed(nextUser.status, beforeUser.status)
-        userTune.learnedFrom = changed(nextUser.learnedFrom, beforeUser.learnedFrom)
+        userTune.learnedFromNames = changed(nextUser.learnedFromNames, beforeUser.learnedFromNames)
         userTune.learnedOn = changed(nextUser.learnedOn, beforeUser.learnedOn)
         userTune.notes = changed(nextUser.notes, beforeUser.notes)
         return (tune, userTune)
@@ -225,11 +225,11 @@ public struct TuneFormValues: Hashable, Sendable {
         if !tune.tuneType.isKeep { changed.insert(.tuneType) }
         if !tune.timeSignature.isKeep { changed.insert(.timeSignature) }
         if !tune.partStructure.isKeep { changed.insert(.partStructure) }
-        if !tune.composer.isKeep { changed.insert(.composer) }
+        if !tune.composerNames.isKeep { changed.insert(.composer) }
         if !tune.isCrooked.isKeep { changed.insert(.isCrooked) }
         if !tune.lyrics.isKeep { changed.insert(.lyrics) }
         if !userTune.notes.isKeep { changed.insert(.notes) }
-        if !userTune.learnedFrom.isKeep { changed.insert(.learnedFrom) }
+        if !userTune.learnedFromNames.isKeep { changed.insert(.learnedFrom) }
         if !userTune.learnedOn.isKeep { changed.insert(.learnedOn) }
         return TuneField.allCases.filter(changed.contains)
     }

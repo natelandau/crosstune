@@ -150,7 +150,8 @@ import Testing
                 "recorded_precision", "label", "position",
                 "trim_start_ms", "trim_end_ms", "speed_percent", "pitch_cents", "isolate_effect", "isolate_pan_start",
                 "isolate_pan_end", "isolate_low_hz", "isolate_high_hz", "is_mono", "notes", "players",
-                "place_name", "place_lat", "place_lon", "place_accuracy_m", "place_id", "place_origin", "mood",
+                "player_names", "source_name", "source_url", "key", "place_name", "place_lat", "place_lon",
+                "place_accuracy_m", "place_id", "place_origin", "mood",
                 "split_from_id", "split_id", "split_size", "created_by_split_id",
             ])
     #expect(data["created_at"] == .string("2026-09-25T12:00:00.000Z"))
@@ -246,12 +247,12 @@ import Testing
     let observer = DatabaseRegionObservation(tracking: Table("meta"))
         .start(in: store.database, onError: { _ in }, onChange: { _ in commits.withLock { $0 += 1 } })
 
-    try await store.setMeta(.recordingsOrigin, to: "own")
-    try await store.setMeta(.recordingsOrigin, to: "own")
+    try await store.setMeta(.recordingsFilters, to: "own")
+    try await store.setMeta(.recordingsFilters, to: "own")
     #expect(commits.withLock { $0 } == 1)
 
-    try await store.setMeta(.recordingsOrigin, to: "all")
+    try await store.setMeta(.recordingsFilters, to: "all")
     #expect(commits.withLock { $0 } == 2)
-    #expect(try await store.meta(.recordingsOrigin, as: String.self) == "all")
+    #expect(try await store.meta(.recordingsFilters, as: String.self) == "all")
     observer.cancel()
 }

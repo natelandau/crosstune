@@ -16,8 +16,6 @@ public enum NameIndex {
     /// Every name on a live recording, tune composer, or learned-from, grouped by fold. A tune
     /// counts once for a name, whether it is the composer or learned from. `lastUsedAt` is the
     /// newest `updatedAt` of a row holding the name.
-    ///
-    /// Names come from splitting the text fields, since the rows hold no lists yet.
     public static func build(recordings: [Recording], tunes: [Tune], userTunes: [UserTune]) -> [NameUse] {
         struct Mention {
             var name: String
@@ -27,17 +25,17 @@ public enum NameIndex {
         }
         var mentions: [Mention] = []
         for recording in recordings where recording.deletedAt == nil {
-            for name in Names.split(recording.players) {
+            for name in recording.playerNames {
                 mentions.append(Mention(name: name, recordingID: recording.id, usedAt: recording.updatedAt))
             }
         }
         for tune in tunes where tune.deletedAt == nil {
-            for name in Names.split(tune.composer) {
+            for name in tune.composerNames {
                 mentions.append(Mention(name: name, tuneID: tune.id, usedAt: tune.updatedAt))
             }
         }
         for userTune in userTunes where userTune.deletedAt == nil {
-            for name in Names.split(userTune.learnedFrom) {
+            for name in userTune.learnedFromNames {
                 mentions.append(Mention(name: name, tuneID: userTune.tuneID, usedAt: userTune.updatedAt))
             }
         }

@@ -150,10 +150,11 @@ struct DefaultRecordingLabelTests {
                     speedPercent: 80, placeName: "Denver, CO", placeLat: 1.5, placeLon: 2.5, placeAccuracyM: 9))
         }
 
-        try await commands.updateRecording("r1", notes: .value("Slow set"), players: .value("Ann, Bo"))
+        try await commands.updateRecording("r1", notes: .value("Slow set"), playerNames: .value(["Ann", "Bo"]))
 
         let row = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
         #expect(row.notes == "Slow set")
+        #expect(row.playerNames == ["Ann", "Bo"])
         #expect(row.players == "Ann, Bo")
         #expect(row.label == "Recording")
         #expect(row.trimStartMs == 500)
@@ -166,7 +167,53 @@ struct DefaultRecordingLabelTests {
         try await commands.updateRecording("r1", notes: .value(nil))
         let cleared = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
         #expect(cleared.notes == nil)
+        #expect(cleared.playerNames == ["Ann", "Bo"])
         #expect(cleared.players == "Ann, Bo")
+    }
+
+    @Test func setsTidiedPlayersWithTheirTextAndSendsBoth() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await store.write { writer in
+            try writer.put(Recording(id: "r1", tuneID: nil, source: "microphone", players: "Old text"))
+        }
+        let long = String(repeating: "x", count: 190)
+
+        try await commands.updateRecording("r1", playerNames: .value([" Ann ", "ann", "Bo, Cy", long]))
+
+        let row = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        #expect(row.playerNames == ["Ann", "Bo", "Cy", long])
+        // The text holds the whole names that fit the column, never a cut name.
+        #expect(row.players == "Ann, Bo, Cy")
+        let data = try #require(try await store.pendingChanges(limit: 10).last?.data)
+        #expect(data["player_names"] == .array([.string("Ann"), .string("Bo"), .string("Cy"), .string(long)]))
+        #expect(data["players"] == .string("Ann, Bo, Cy"))
+
+        try await commands.updateRecording("r1", playerNames: .value([]))
+        let cleared = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        #expect(cleared.playerNames == [])
+        #expect(cleared.players == nil)
+    }
+
+    @Test func setsAndClearsTheSourceItsLinkAndTheKey() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await store.write { writer in try writer.put(Recording(id: "r1", tuneID: nil, source: "microphone")) }
+
+        try await commands.updateRecording(
+            "r1", sourceName: .value("Slippery-Hill"), sourceURL: .value("https://x.test"), key: .value("D"))
+        let row = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        #expect(row.sourceName == "Slippery-Hill")
+        #expect(row.sourceURL == "https://x.test")
+        #expect(row.key == "D")
+
+        try await commands.updateRecording("r1", sourceURL: .value(nil), key: .value(nil))
+        let cleared = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        #expect(cleared.sourceName == "Slippery-Hill")
+        #expect(cleared.sourceURL == nil)
+        #expect(cleared.key == nil)
     }
 
     @Test func rejectsMovingARecordingToADeletedTuneAndLeavesTheRowUnchanged() async throws {

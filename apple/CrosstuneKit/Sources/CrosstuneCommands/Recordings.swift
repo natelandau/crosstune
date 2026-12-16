@@ -185,15 +185,17 @@ extension StoreWriter {
             at: time)
     }
 
-    /// Applies an edit to a recording: label, tune, trim, speed, pitch, isolate, notes, players, or place. Moving it to a
-    /// different, live tune repositions it past that tune's other recordings; clearing its tune
-    /// keeps its position. A failed upload is put back in the queue, since the edit re-pushes the
+    /// Applies an edit to a recording: label, tune, trim, speed, pitch, isolate, notes, players,
+    /// source, key, or place. Moving it to a different, live tune repositions it past that tune's
+    /// other recordings; clearing its tune keeps its position. Players are tidied, and the players
+    /// text follows them. A failed upload is put back in the queue, since the edit re-pushes the
     /// row.
     public func updateRecording(
         _ recordingID: String, label: Patch<String?> = .keep, tuneID: Patch<String?> = .keep,
         trimStartMs: Patch<Int64> = .keep, trimEndMs: Patch<Int64?> = .keep, speedPercent: Patch<Int> = .keep,
         pitchCents: Patch<Int> = .keep, isolate: Patch<IsolateSetting> = .keep, isMono: Patch<Bool?> = .keep,
-        notes: Patch<String?> = .keep, players: Patch<String?> = .keep,
+        notes: Patch<String?> = .keep, playerNames: Patch<[String]> = .keep, sourceName: Patch<String?> = .keep,
+        sourceURL: Patch<String?> = .keep, key: Patch<String?> = .keep,
         place: Patch<RecordingPlace?> = .keep, at time: Timestamp = .now
     ) throws {
         guard var recording = try Recording.fetchOne(db, key: recordingID), recording.deletedAt == nil else {
@@ -215,7 +217,10 @@ extension StoreWriter {
         if case .value(let newIsolate) = isolate { recording.isolate = newIsolate }
         recording.isMono = isMono.resolved(from: recording.isMono)
         recording.notes = notes.resolved(from: recording.notes)
-        recording.players = players.resolved(from: recording.players)
+        if case .value(let names) = playerNames { recording.setPlayerNames(names) }
+        recording.sourceName = sourceName.resolved(from: recording.sourceName)
+        recording.sourceURL = sourceURL.resolved(from: recording.sourceURL)
+        recording.key = key.resolved(from: recording.key)
         if case .value(let newPlace) = place {
             recording.placeName = newPlace?.name
             recording.placeLat = newPlace?.coordinate.lat
@@ -425,14 +430,15 @@ extension Commands {
         _ recordingID: String, label: Patch<String?> = .keep, tuneID: Patch<String?> = .keep,
         trimStartMs: Patch<Int64> = .keep, trimEndMs: Patch<Int64?> = .keep, speedPercent: Patch<Int> = .keep,
         pitchCents: Patch<Int> = .keep, isolate: Patch<IsolateSetting> = .keep, isMono: Patch<Bool?> = .keep,
-        notes: Patch<String?> = .keep, players: Patch<String?> = .keep,
+        notes: Patch<String?> = .keep, playerNames: Patch<[String]> = .keep, sourceName: Patch<String?> = .keep,
+        sourceURL: Patch<String?> = .keep, key: Patch<String?> = .keep,
         place: Patch<RecordingPlace?> = .keep, at time: Timestamp = .now
     ) async throws {
         try await store.write { writer in
             try writer.updateRecording(
                 recordingID, label: label, tuneID: tuneID, trimStartMs: trimStartMs, trimEndMs: trimEndMs,
                 speedPercent: speedPercent, pitchCents: pitchCents, isolate: isolate, isMono: isMono, notes: notes,
-                players: players,
+                playerNames: playerNames, sourceName: sourceName, sourceURL: sourceURL, key: key,
                 place: place, at: time)
         }
     }

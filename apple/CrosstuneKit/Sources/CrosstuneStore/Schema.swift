@@ -1,3 +1,5 @@
+import CrosstuneVocabulary
+import Foundation
 import GRDB
 
 /// The store's tables, built by migrations recorded in GRDB's `grdb_migrations` table.
@@ -580,8 +582,67 @@ enum Schema {
                     """,
                 arguments: [practice])
         }
+        migrator.registerMigration("v31") { db in
+            try db.alter(table: SyncTable.recordings.rawValue) { t in
+                t.add(column: "player_names", .jsonText).notNull().defaults(sql: "'[]'")
+                t.add(column: "source_name", .text)
+                t.add(column: "source_url", .text)
+                t.add(column: "key", .text)
+            }
+            try db.alter(table: SyncTable.tunes.rawValue) { t in
+                t.add(column: "composer_names", .jsonText).notNull().defaults(sql: "'[]'")
+            }
+            try db.alter(table: SyncTable.userTunes.rawValue) { t in
+                t.add(column: "learned_from_names", .jsonText).notNull().defaults(sql: "'[]'")
+            }
+            // A row pulled from a server that already had the fields kept them in `extra`.
+            for column in ["source_name", "source_url", "key"] {
+                try db.execute(
+                    sql: """
+                        UPDATE recordings SET \(column) = json_extract(extra, '$.\(column)')
+                        WHERE json_type(extra, '$.\(column)') = 'text'
+                        """)
+            }
+            try db.execute(
+                sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
+            try fillNameList(db, table: .recordings, list: "player_names", text: "players")
+            try fillNameList(db, table: .tunes, list: "composer_names", text: "composer")
+            try fillNameList(db, table: .userTunes, list: "learned_from_names", text: "learned_from")
+            // Queued changes stay as they are: the server keeps the stored list when a push
+            // omits it, and splits the pushed text only when the text changed.
+            try db.execute(sql: "DELETE FROM meta WHERE key = 'recordings_origin'")
+            // The source and key of rows pulled before this build, and the source the server
+            // gives older imports, are known only to the server.
+            try repull(db)
+        }
         return migrator
     }()
+
+    /// Fills a new name list column: a list pulled into `extra` before this build knew the
+    /// column moves there as it is, and every other row gets the names split from its text.
+    private static func fillNameList(_ db: Database, table: SyncTable, list: String, text: String) throws {
+        let pulledList = """
+            json_type(extra, '$.\(list)') IS 'array'
+                AND NOT EXISTS (SELECT 1 FROM json_each(extra, '$.\(list)') WHERE type != 'text')
+            """
+        let rows = try Row.fetchAll(
+            db,
+            sql: "SELECT id, \(text) AS text FROM \(table.rawValue) WHERE \(text) IS NOT NULL AND NOT (\(pulledList))")
+        for row in rows {
+            let names = Names.split(row["text"] as String?)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            let encoded = String(decoding: try encoder.encode(names), as: UTF8.self)
+            try db.execute(
+                sql: "UPDATE \(table.rawValue) SET \(list) = ? WHERE id = ?", arguments: [encoded, row["id"] as String])
+        }
+        try db.execute(
+            sql: """
+                UPDATE \(table.rawValue) SET \(list) = json_extract(extra, '$.\(list)')
+                WHERE \(pulledList)
+                """)
+        try db.execute(sql: "UPDATE \(table.rawValue) SET extra = json_remove(extra, '$.\(list)')")
+    }
 
     /// Makes the next pull fetch every row again. Queued changes stay and win over pulled rows
     /// that are older, as they always do.

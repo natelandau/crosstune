@@ -112,10 +112,10 @@ final class RecordingAttributeModel {
     }
 
     func setPlayers(_ players: String) async {
-        let value = players.nilIfBlank
+        let names = Names.split(players)
         await write(
-            when: { $0.players != value },
-            { writer, id, time in try writer.updateRecording(id, players: .value(value), at: time) })
+            when: { $0.playerNames != names },
+            { writer, id, time in try writer.updateRecording(id, playerNames: .value(names), at: time) })
     }
 
     /// Saves `notes` when they differ from the stored notes, checked in the same transaction as

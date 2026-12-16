@@ -10,14 +10,15 @@ public struct BulkTunePatch: Equatable, Sendable {
     public var key: Patch<String?>
     public var tuneType: Patch<String?>
     public var modes: Patch<[String]>
-    public var composer: Patch<String?>
+    /// Names to add to and take out of every tune's composers, nil to leave them alone.
+    public var composerNames: NameListChange?
     public var partStructure: Patch<String?>
     public var timeSignature: Patch<String?>
     public var isCrooked: Patch<Bool>
 
     public init(
         genre: Patch<String?> = .keep, lyrics: Patch<String?> = .keep, key: Patch<String?> = .keep,
-        tuneType: Patch<String?> = .keep, modes: Patch<[String]> = .keep, composer: Patch<String?> = .keep,
+        tuneType: Patch<String?> = .keep, modes: Patch<[String]> = .keep, composerNames: NameListChange? = nil,
         partStructure: Patch<String?> = .keep, timeSignature: Patch<String?> = .keep, isCrooked: Patch<Bool> = .keep
     ) {
         self.genre = genre
@@ -25,7 +26,7 @@ public struct BulkTunePatch: Equatable, Sendable {
         self.key = key
         self.tuneType = tuneType
         self.modes = modes
-        self.composer = composer
+        self.composerNames = composerNames
         self.partStructure = partStructure
         self.timeSignature = timeSignature
         self.isCrooked = isCrooked
@@ -35,12 +36,15 @@ public struct BulkTunePatch: Equatable, Sendable {
 /// The user tune fields a bulk edit can set; per-tune text such as notes stays out.
 public struct BulkUserTunePatch: Equatable, Sendable {
     public var status: Patch<String>
-    public var learnedFrom: Patch<String?>
+    /// Names to add to and take out of every tune's learned-from list, nil to leave them alone.
+    public var learnedFromNames: NameListChange?
     public var learnedOn: Patch<String?>
 
-    public init(status: Patch<String> = .keep, learnedFrom: Patch<String?> = .keep, learnedOn: Patch<String?> = .keep) {
+    public init(
+        status: Patch<String> = .keep, learnedFromNames: NameListChange? = nil, learnedOn: Patch<String?> = .keep
+    ) {
         self.status = status
-        self.learnedFrom = learnedFrom
+        self.learnedFromNames = learnedFromNames
         self.learnedOn = learnedOn
     }
 }
@@ -97,6 +101,18 @@ private func applyIfChanged<Value: Equatable>(
     return true
 }
 
+/// Applies `change` to `names` and, when the list changes, hands the old and new lists to
+/// `write`. Returns whether it changed.
+private func applyNameChange(
+    _ change: NameListChange?, to names: [String], write: ([String], [String]) -> Void
+) -> Bool {
+    guard let change else { return false }
+    let next = Names.applying(change, to: names)
+    guard next != names else { return false }
+    write(names, next)
+    return true
+}
+
 extension StoreWriter {
     /// Write back each snapshot's fields onto the row as it is now, so edits made to other
     /// fields since the bulk write survive. A row deleted since is skipped.
@@ -150,7 +166,10 @@ extension StoreWriter {
             let keyChanged = applyIfChanged(patch.tune.key, to: &tune.key, before: &tuneBefore.key)
             let tuneTypeChanged = applyIfChanged(patch.tune.tuneType, to: &tune.tuneType, before: &tuneBefore.tuneType)
             let modesChanged = applyIfChanged(patch.tune.modes, to: &tune.modes, before: &tuneBefore.modes)
-            let composerChanged = applyIfChanged(patch.tune.composer, to: &tune.composer, before: &tuneBefore.composer)
+            let composerChanged = applyNameChange(patch.tune.composerNames, to: tune.composerNames) { before, after in
+                tuneBefore.composerNames = .value(before)
+                tune.setComposerNames(after)
+            }
             let partStructureChanged = applyIfChanged(
                 patch.tune.partStructure, to: &tune.partStructure, before: &tuneBefore.partStructure)
             let timeSignatureChanged = applyIfChanged(
@@ -172,8 +191,11 @@ extension StoreWriter {
             var userTuneBefore = UserTunePatch()
             let statusChanged = applyIfChanged(
                 patch.userTune.status, to: &userTune.status, before: &userTuneBefore.status)
-            let learnedFromChanged = applyIfChanged(
-                patch.userTune.learnedFrom, to: &userTune.learnedFrom, before: &userTuneBefore.learnedFrom)
+            let learnedFromChanged = applyNameChange(patch.userTune.learnedFromNames, to: userTune.learnedFromNames) {
+                before, after in
+                userTuneBefore.learnedFromNames = .value(before)
+                userTune.setLearnedFromNames(after)
+            }
             let learnedOnChanged = applyIfChanged(
                 patch.userTune.learnedOn, to: &userTune.learnedOn, before: &userTuneBefore.learnedOn)
             if statusChanged || learnedFromChanged || learnedOnChanged {

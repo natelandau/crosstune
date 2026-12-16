@@ -133,8 +133,10 @@ struct BatchEditPatchTests {
             patch
                 == BulkPatch(
                     tune: BulkTunePatch(
-                        genre: .value(nil), modes: .value([]), composer: .value("Ed Reavy"), isCrooked: .value(true)),
-                    userTune: BulkUserTunePatch(status: .value("known"), learnedFrom: .value("Bruce Molsky")),
+                        genre: .value(nil), modes: .value([]), composerNames: NameListChange(add: ["Ed Reavy"]),
+                        isCrooked: .value(true)),
+                    userTune: BulkUserTunePatch(
+                        status: .value("known"), learnedFromNames: NameListChange(add: ["Bruce Molsky"])),
                     tunings: ["violin": .value("Cross A (AEAE)")]))
     }
 

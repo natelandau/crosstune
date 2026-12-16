@@ -416,10 +416,10 @@ extension BulkPatch {
         if !tune.tuneType.isKeep { fields.insert(.tuneType) }
         if !tune.timeSignature.isKeep { fields.insert(.timeSignature) }
         if !tune.partStructure.isKeep { fields.insert(.partStructure) }
-        if !tune.composer.isKeep { fields.insert(.composer) }
+        if tune.composerNames != nil { fields.insert(.composer) }
         if !tune.isCrooked.isKeep { fields.insert(.isCrooked) }
         if !tune.lyrics.isKeep { fields.insert(.lyrics) }
-        if !userTune.learnedFrom.isKeep { fields.insert(.learnedFrom) }
+        if userTune.learnedFromNames != nil { fields.insert(.learnedFrom) }
         if !userTune.learnedOn.isKeep { fields.insert(.learnedOn) }
         return TuneField.allCases.filter(fields.contains)
     }

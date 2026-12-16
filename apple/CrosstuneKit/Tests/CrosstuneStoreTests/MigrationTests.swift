@@ -298,12 +298,8 @@ private struct V4Fixture {
         #expect(tunes.map { $0["play_recording_id"] as String? } == [nil, nil])
         #expect(tunes.map { $0["play_link_id"] as String? } == [nil, "link-1"])
         #expect(tunes.map { $0["extra"] as String } == ["{}", #"{"theme":"dark"}"#])
-        let pinned = try #require(try UserTune.fetchOne(db, key: "ut-2"))
-        #expect(pinned.playLinkID == "link-1")
-        #expect(pinned.extra == ["theme": .string("dark")])
-
         // Read as rows, since the record follows the current schema and later migrations add
-        // settings columns.
+        // columns.
         let settings = try Row.fetchAll(
             db, sql: "SELECT play_first, audio_quality, extra FROM user_settings ORDER BY id")
         #expect(settings.map { $0["play_first"] as String } == ["recordings", "apple_music"])
@@ -1579,5 +1575,83 @@ private let v16Schema = """
                 #"{"duration_ms":30000,"isolate":null}"#,
                 #"{"title":"Jam"}"#,
             ])
+    }
+}
+
+@Test func theV31MigrationFillsNameListsAndRecordingSourceAndKeyAndPullsEveryRowAgain() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v30")
+    let time = "2026-12-16T12:00:00.000Z"
+    try queue.write { db in
+        // The second row of each table was pulled from a server that already had the fields, so
+        // they sit in `extra`, and its list differs from a split of its text.
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, server_seq, source, added_at, position, state, players, extra)
+                VALUES
+                    ('r-1', ?, ?, 0, 'microphone', ?, 0, 'ready', 'Ann and Bo', '{}'),
+                    ('r-2', ?, ?, 3, 'import', ?, 1, 'ready', 'Ann and Bo',
+                        '{"player_names":["Ann and Bo"],"source_name":"Slippery-Hill","source_url":"https://x.test","key":"D","theme":"dark"}'),
+                    ('r-3', ?, ?, 0, 'microphone', ?, 2, 'ready', NULL, '{}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 9)))
+        try db.execute(
+            sql: """
+                INSERT INTO tunes (id, created_at, updated_at, server_seq, title, alternate_titles, composer, modes,
+                    is_crooked, tunings, extra)
+                VALUES
+                    ('t-1', ?, ?, 0, 'Jam', '[]', 'Ed Haley & Trad.', '[]', 0, '{}', '{}'),
+                    ('t-2', ?, ?, 4, 'Reel', '[]', 'Ed Haley & Trad.', '[]', 0, '{}',
+                        '{"composer_names":["Ed Haley & Trad."]}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 4)))
+        try db.execute(
+            sql: """
+                INSERT INTO user_tunes (id, created_at, updated_at, server_seq, tune_id, status, learned_from, extra)
+                VALUES
+                    ('u-1', ?, ?, 0, 't-1', 'known', 'Kevin; Ann', '{}'),
+                    ('u-2', ?, ?, 5, 't-2', 'known', 'Kevin; Ann', '{"learned_from_names":["Kevin"]}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 4)))
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('recordings', 'r-1', 'upsert', ?, '{"label":"Recording 1","players":"Ann and Bo"}'),
+                    ('tunes', 't-1', 'upsert', ?, '{"title":"Jam","composer":"Ed Haley & Trad."}')
+                """,
+            arguments: [time, time])
+        try db.execute(
+            sql: """
+                INSERT INTO meta (key, value) VALUES ('pull_cursor', '40'), ('recordings_origin', '"own"'),
+                    ('keep_offline', 'true')
+                """)
+    }
+    let outbox = "SELECT * FROM outbox ORDER BY seq"
+    let before = try queue.read { db in try Row.fetchAll(db, sql: outbox) }
+
+    try Schema.migrator.migrate(queue, upTo: "v31")
+
+    try queue.read { db in
+        let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
+        #expect(recordings.map(\.playerNames) == [["Ann", "Bo"], ["Ann and Bo"], []])
+        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil])
+        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil])
+        #expect(recordings.map(\.key) == [nil, "D", nil])
+        #expect(recordings.map(\.players) == ["Ann and Bo", "Ann and Bo", nil])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
+        let tunes = try Tune.order(Tune.CodingKeys.id).fetchAll(db)
+        #expect(tunes.map(\.composerNames) == [["Ed Haley", "Trad."], ["Ed Haley & Trad."]])
+        #expect(tunes.map(\.extra) == [[:], [:]])
+        let userTunes = try UserTune.order(UserTune.CodingKeys.id).fetchAll(db)
+        #expect(userTunes.map(\.learnedFromNames) == [["Kevin", "Ann"], ["Kevin"]])
+        #expect(userTunes.map(\.extra) == [[:], [:]])
+        // A queued change that predates the lists is pushed as it is: the server keeps the
+        // stored lists, or splits the text when it changed.
+        #expect(try Row.fetchAll(db, sql: outbox) == before)
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'recordings_origin'") == nil)
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'keep_offline'") == "true")
+        // Source and key, and the imports' Source, are known only to the server.
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == nil)
     }
 }

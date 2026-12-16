@@ -97,7 +97,7 @@ import Testing
         try await publishing(store) {
             try await eventually { !reloads.summaries.isEmpty }
             // The composer is not in the summary, so this change writes nothing.
-            try await commands.updateTune(tune.tuneID, patch: TunePatch(composer: .value("Traditional")))
+            try await commands.updateTune(tune.tuneID, patch: TunePatch(composerNames: .value(["Traditional"])))
             let list = try await commands.createList("Session")
             try await eventually { reloads.summaries.last??.lists.map(\.id) == [list] }
             #expect(reloads.summaries.count == 2)

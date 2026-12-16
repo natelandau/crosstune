@@ -12,7 +12,7 @@ public struct TuneInput: Sendable {
     public var key: String?
     public var tuneType: String?
     public var modes: [String]
-    public var composer: String?
+    public var composerNames: [String]
     public var tunings: JSONObject
     public var partStructure: String?
     public var timeSignature: String?
@@ -20,7 +20,7 @@ public struct TuneInput: Sendable {
 
     public init(
         title: String, alternateTitles: [String] = [], genre: String? = nil, lyrics: String? = nil,
-        key: String? = nil, tuneType: String? = nil, modes: [String] = [], composer: String? = nil,
+        key: String? = nil, tuneType: String? = nil, modes: [String] = [], composerNames: [String] = [],
         tunings: JSONObject = [:], partStructure: String? = nil, timeSignature: String? = nil,
         isCrooked: Bool = false
     ) {
@@ -31,7 +31,7 @@ public struct TuneInput: Sendable {
         self.key = key
         self.tuneType = tuneType
         self.modes = modes
-        self.composer = composer
+        self.composerNames = composerNames
         self.tunings = tunings
         self.partStructure = partStructure
         self.timeSignature = timeSignature
@@ -42,13 +42,15 @@ public struct TuneInput: Sendable {
 /// What a screen gathers to create the signed-in musician's own row for a tune.
 public struct UserTuneInput: Sendable {
     public var status: String
-    public var learnedFrom: String?
+    public var learnedFromNames: [String]
     public var learnedOn: String?
     public var notes: String?
 
-    public init(status: String, learnedFrom: String? = nil, learnedOn: String? = nil, notes: String? = nil) {
+    public init(
+        status: String, learnedFromNames: [String] = [], learnedOn: String? = nil, notes: String? = nil
+    ) {
         self.status = status
-        self.learnedFrom = learnedFrom
+        self.learnedFromNames = learnedFromNames
         self.learnedOn = learnedOn
         self.notes = notes
     }
@@ -64,7 +66,7 @@ public struct TunePatch: Sendable {
     public var key: Patch<String?>
     public var tuneType: Patch<String?>
     public var modes: Patch<[String]>
-    public var composer: Patch<String?>
+    public var composerNames: Patch<[String]>
     public var tunings: Patch<JSONObject>
     public var partStructure: Patch<String?>
     public var timeSignature: Patch<String?>
@@ -73,7 +75,7 @@ public struct TunePatch: Sendable {
     public init(
         title: Patch<String> = .keep, alternateTitles: Patch<[String]> = .keep, genre: Patch<String?> = .keep,
         lyrics: Patch<String?> = .keep, key: Patch<String?> = .keep, tuneType: Patch<String?> = .keep,
-        modes: Patch<[String]> = .keep, composer: Patch<String?> = .keep, tunings: Patch<JSONObject> = .keep,
+        modes: Patch<[String]> = .keep, composerNames: Patch<[String]> = .keep, tunings: Patch<JSONObject> = .keep,
         partStructure: Patch<String?> = .keep, timeSignature: Patch<String?> = .keep, isCrooked: Patch<Bool> = .keep
     ) {
         self.title = title
@@ -83,7 +85,7 @@ public struct TunePatch: Sendable {
         self.key = key
         self.tuneType = tuneType
         self.modes = modes
-        self.composer = composer
+        self.composerNames = composerNames
         self.tunings = tunings
         self.partStructure = partStructure
         self.timeSignature = timeSignature
@@ -94,7 +96,7 @@ public struct TunePatch: Sendable {
     /// fails until it does.
     public var isEmpty: Bool {
         title.isKeep && alternateTitles.isKeep && genre.isKeep && lyrics.isKeep && key.isKeep && tuneType.isKeep
-            && modes.isKeep && composer.isKeep && tunings.isKeep && partStructure.isKeep && timeSignature.isKeep
+            && modes.isKeep && composerNames.isKeep && tunings.isKeep && partStructure.isKeep && timeSignature.isKeep
             && isCrooked.isKeep
     }
 }
@@ -102,16 +104,16 @@ public struct TunePatch: Sendable {
 /// A partial edit to a musician's own row for a tune.
 public struct UserTunePatch: Sendable {
     public var status: Patch<String>
-    public var learnedFrom: Patch<String?>
+    public var learnedFromNames: Patch<[String]>
     public var learnedOn: Patch<String?>
     public var notes: Patch<String?>
 
     public init(
-        status: Patch<String> = .keep, learnedFrom: Patch<String?> = .keep, learnedOn: Patch<String?> = .keep,
+        status: Patch<String> = .keep, learnedFromNames: Patch<[String]> = .keep, learnedOn: Patch<String?> = .keep,
         notes: Patch<String?> = .keep
     ) {
         self.status = status
-        self.learnedFrom = learnedFrom
+        self.learnedFromNames = learnedFromNames
         self.learnedOn = learnedOn
         self.notes = notes
     }
@@ -119,7 +121,7 @@ public struct UserTunePatch: Sendable {
     /// Whether the patch keeps every field. A new field joins this check; `PatchEmptinessTests`
     /// fails until it does.
     public var isEmpty: Bool {
-        status.isKeep && learnedFrom.isKeep && learnedOn.isKeep && notes.isKeep
+        status.isKeep && learnedFromNames.isKeep && learnedOn.isKeep && notes.isKeep
     }
 }
 
@@ -134,16 +136,18 @@ extension StoreWriter {
         guard !title.isEmpty else { throw CommandError.tuneTitleRequired }
         let tuneID = givenID ?? newID(at: time)
         let userTuneID = newID(at: time)
-        try put(
-            Tune(
-                id: tuneID, createdAt: time, updatedAt: time, title: title, alternateTitles: tune.alternateTitles,
-                composer: tune.composer, genre: tune.genre, tuneType: tune.tuneType, key: tune.key,
-                modes: tune.modes, timeSignature: tune.timeSignature, partStructure: tune.partStructure,
-                isCrooked: tune.isCrooked, lyrics: tune.lyrics, tunings: tune.tunings), at: time)
-        try put(
-            UserTune(
-                id: userTuneID, createdAt: time, updatedAt: time, tuneID: tuneID, status: userTune.status,
-                learnedFrom: userTune.learnedFrom, learnedOn: userTune.learnedOn, notes: userTune.notes), at: time)
+        var newTune = Tune(
+            id: tuneID, createdAt: time, updatedAt: time, title: title, alternateTitles: tune.alternateTitles,
+            genre: tune.genre, tuneType: tune.tuneType, key: tune.key, modes: tune.modes,
+            timeSignature: tune.timeSignature, partStructure: tune.partStructure, isCrooked: tune.isCrooked,
+            lyrics: tune.lyrics, tunings: tune.tunings)
+        newTune.setComposerNames(tune.composerNames)
+        try put(newTune, at: time)
+        var newUserTune = UserTune(
+            id: userTuneID, createdAt: time, updatedAt: time, tuneID: tuneID, status: userTune.status,
+            learnedOn: userTune.learnedOn, notes: userTune.notes)
+        newUserTune.setLearnedFromNames(userTune.learnedFromNames)
+        try put(newUserTune, at: time)
         return (tuneID, userTuneID)
     }
 
@@ -166,7 +170,7 @@ extension StoreWriter {
         tune.key = patch.key.resolved(from: tune.key)
         tune.tuneType = patch.tuneType.resolved(from: tune.tuneType)
         tune.modes = patch.modes.resolved(from: tune.modes)
-        tune.composer = patch.composer.resolved(from: tune.composer)
+        if case .value(let names) = patch.composerNames { tune.setComposerNames(names) }
         tune.tunings = patch.tunings.resolved(from: tune.tunings)
         tune.partStructure = patch.partStructure.resolved(from: tune.partStructure)
         tune.timeSignature = patch.timeSignature.resolved(from: tune.timeSignature)
@@ -180,7 +184,7 @@ extension StoreWriter {
             throw CommandError.tuneNotFound
         }
         userTune.status = patch.status.resolved(from: userTune.status)
-        userTune.learnedFrom = patch.learnedFrom.resolved(from: userTune.learnedFrom)
+        if case .value(let names) = patch.learnedFromNames { userTune.setLearnedFromNames(names) }
         userTune.learnedOn = patch.learnedOn.resolved(from: userTune.learnedOn)
         userTune.notes = patch.notes.resolved(from: userTune.notes)
         try put(userTune, at: time)
