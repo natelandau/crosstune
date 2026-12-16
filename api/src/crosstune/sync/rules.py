@@ -209,10 +209,16 @@ class RowRules:
     ) -> None:
         """Keep a column of names as text in step with its list of names, in place.
 
-        Released Apple builds read and push only the text. A pushed list wins and sets the
-        text, an empty list clearing it. Text pushed without a list keeps the stored list
-        while it is the stored text, since the text of a long list holds only the names that
-        fit, and otherwise becomes the list split from the text.
+        Released Apple builds read and write only the text, and echo the list they pulled
+        unchanged beside it, so an unchanged list never outranks new text. The rules, in order:
+
+        1. A new list, or a list pushed without text, is an edit of the list: it sets the
+           text to the whole names that fit, and an empty list clears it.
+        2. The stored text keeps the stored list, since the text of a long list holds only
+           the names that fit.
+        3. Text that the pushed list makes keeps that list, so a name such as "Simon and
+           Garfunkel" is never split.
+        4. Any other text is an edit by an older build and becomes the list split from it.
 
         Args:
             data: The validated fields the upsert writes.
@@ -220,12 +226,17 @@ class RowRules:
             text_column: The column older clients read and write.
             list_column: The column that holds the names as a list.
         """
-        if list_column in (self.change.data or {}):
-            data[text_column] = names_text(
-                data[list_column], limit=LIMITS[self.change.table][text_column]
-            )
+        pushed = self.change.data or {}
+        limit = LIMITS[self.change.table][text_column]
+        list_pushed = list_column in pushed
+        if list_pushed and (
+            stored is None or data[list_column] != stored.names or text_column not in pushed
+        ):
+            data[text_column] = names_text(data[list_column], limit=limit)
         elif stored is not None and data[text_column] == stored.text:
             data[list_column] = list(stored.names)
+        elif list_pushed and data[text_column] == names_text(data[list_column], limit=limit):
+            return
         else:
             # Text within the column limit can still hold more short names than a list may.
             data[list_column] = split_name_text(data[text_column])[:MAX_NAMES]
