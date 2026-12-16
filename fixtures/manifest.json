@@ -132,12 +132,23 @@
         "CrosstuneCommandsTests/PlayStatsTests"
       ]
     },
+    "names": {
+      "sources": [
+        "api/src/crosstune/names.py"
+      ],
+      "readers": [
+        "api/tests/test_names.py"
+      ],
+      "apple_suites": []
+    },
     "text": {
       "sources": [
+        "api/src/crosstune/names.py",
         "web/src/text/fold.ts",
         "apple/CrosstuneKit/Sources/CrosstuneVocabulary/TextFold.swift"
       ],
       "readers": [
+        "api/tests/test_names.py",
         "web/src/text/fold.test.ts",
         "apple/CrosstuneKit/Tests/CrosstuneVocabularyTests/TextFoldTests.swift"
       ],

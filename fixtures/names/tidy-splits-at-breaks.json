@@ -1,0 +1,15 @@
+{
+  "description": "A typed or pasted entry with a comma becomes two names.",
+  "input": {
+    "op": "tidy",
+    "value": [
+      "Bruce Molsky, Rayna Gellert"
+    ]
+  },
+  "expected": {
+    "names": [
+      "Bruce Molsky",
+      "Rayna Gellert"
+    ]
+  }
+}

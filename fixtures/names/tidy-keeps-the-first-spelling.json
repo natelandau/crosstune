@@ -1,0 +1,16 @@
+{
+  "description": "Names that fold the same keep only the first, in its own spelling.",
+  "input": {
+    "op": "tidy",
+    "value": [
+      "bruce molsky",
+      "Bruce Molsky",
+      "Br\u00face Molsky"
+    ]
+  },
+  "expected": {
+    "names": [
+      "bruce molsky"
+    ]
+  }
+}

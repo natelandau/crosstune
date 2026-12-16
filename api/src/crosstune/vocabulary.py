@@ -87,6 +87,8 @@ class TimeSignature(StrEnum):
 MAX_MODES: Final[int] = 4
 # Far past any tune's real names, and low enough that one tune row stays small.
 MAX_ALTERNATE_TITLES: Final[int] = 50
+# The most names one Players, Learned From, or Composer list holds.
+MAX_NAMES: Final[int] = 50
 
 
 class Provider(StrEnum):

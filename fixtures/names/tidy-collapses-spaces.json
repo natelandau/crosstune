@@ -1,0 +1,14 @@
+{
+  "description": "Tidy trims a name and collapses each run of spaces to one.",
+  "input": {
+    "op": "tidy",
+    "value": [
+      "  Bruce   Molsky "
+    ]
+  },
+  "expected": {
+    "names": [
+      "Bruce Molsky"
+    ]
+  }
+}

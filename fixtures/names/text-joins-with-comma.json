@@ -1,0 +1,14 @@
+{
+  "description": "Names join with a comma and a space.",
+  "input": {
+    "op": "text",
+    "value": [
+      "Bruce Molsky",
+      "Rayna Gellert"
+    ],
+    "limit": 200
+  },
+  "expected": {
+    "text": "Bruce Molsky, Rayna Gellert"
+  }
+}

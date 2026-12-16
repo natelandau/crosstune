@@ -1,0 +1,11 @@
+{
+  "description": "An empty list gives null text.",
+  "input": {
+    "op": "text",
+    "value": [],
+    "limit": 200
+  },
+  "expected": {
+    "text": null
+  }
+}
