@@ -1,44 +1,55 @@
 {
   "iphone": [
-    { "capture": "store-catalog", "headline": "The app for musicians who learn by ear", "sub": "Every tune you know, are learning, or want to learn" },
-    { "capture": "store-tune", "headline": "Open a tune and everything is there", "sub": "Recordings, links, scans, lyrics, and who you learned it from" },
-    { "capture": "store-practice", "headline": "Slow it down. Loop the hard part", "sub": "Change the speed without changing the key" },
-    { "capture": "store-tuner", "headline": "Tune up without leaving the app", "sub": "Crosstune's tuner is built in and free forever" },
-    { "capture": "store-record", "headline": "Record a tune in one tap", "sub": "File it under the tune, or sort it out later" },
-    { "capture": "store-lists", "headline": "Lists that play like a playlist", "sub": "Set lists, practice lists, and every tune from Clifftop" },
-    { "capture": "store-listen", "headline": "Hear any version without leaving the app", "sub": "Apple Music, Spotify, YouTube, Bandcamp, and more" },
-    { "capture": "store-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, and modal keys. Works with no signal" },
-    { "capture": "store-scans", "headline": "Scans of your music, kept with the tune", "sub": "Sheet music, lyric sheets, and handwritten notes" }
+    { "capture": "store-catalog", "headline": "The app for musicians who learn by ear", "sub": "Your tune list, recorder, and tuner, together on your phone." },
+    { "capture": "store-filters", "headline": "Find a tune by key, tuning, and more", "sub": "Filters for every detail you keep about a tune." },
+    { "capture": "store-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, modal keys, and notes." },
+    { "capture": "store-listen", "headline": "Listen within Crosstune", "sub": "Apple Music, Spotify, YouTube, Slippery-Hill, and more." },
+    { "capture": "store-record", "headline": "Record in one tap", "sub": "Recordings stay with your tune list, not in a separate app." },
+    { "capture": "store-practice", "headline": "Slow it down. Loop the hard part.", "sub": "Change the speed or the key, and loop any part of the tune." },
+    { "capture": "store-lists", "headline": "Create playlists", "sub": "Make lists for a show, for a festival, or for the tunes you are learning." },
+    { "capture": "store-tuner", "headline": "Tune up without leaving the app", "sub": "No need for a separate tuner on your phone." },
+    { "capture": "store-scans", "headline": "Keep scans and lyrics with each tune", "sub": "Sheet music, lyric sheets, and handwritten notes." }
   ],
   "ipad": [
-    { "capture": "store-ipad-tune", "headline": "Open a tune and everything is there", "sub": "Recordings, links, scans, lyrics, and who you learned it from" },
-    { "capture": "store-ipad-catalog", "headline": "The app for musicians who learn by ear", "sub": "Every tune you know, are learning, or want to learn" },
-    { "capture": "store-ipad-practice", "headline": "Slow it down. Loop the hard part", "sub": "Change the speed without changing the key" },
-    { "capture": "store-ipad-tuner", "headline": "Tune up without leaving the app", "sub": "Crosstune's tuner is built in and free forever" },
-    { "capture": "store-ipad-lists", "headline": "Lists that play like a playlist", "sub": "Set lists, practice lists, and every tune from Clifftop" }
+    { "capture": "store-ipad-tune", "headline": "The app for musicians who learn by ear", "sub": "Your tune list, recorder, and tuner, together on your iPad." },
+    { "capture": "store-ipad-filters", "headline": "Find a tune by key, tuning, and more", "sub": "Filters for every detail you keep about a tune." },
+    { "capture": "store-ipad-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, modal keys, and notes." },
+    { "capture": "store-ipad-listen", "headline": "Listen within Crosstune", "sub": "Apple Music, Spotify, YouTube, Slippery-Hill, and more." },
+    { "capture": "store-ipad-record", "headline": "Record in one tap", "sub": "Recordings stay with your tune list, not in a separate app." },
+    { "capture": "store-ipad-practice", "headline": "Slow it down. Loop the hard part.", "sub": "Change the speed or the key, and loop any part of the tune." },
+    { "capture": "store-ipad-lists", "headline": "Create playlists", "sub": "Make lists for a show, for a festival, or for the tunes you are learning." },
+    { "capture": "store-ipad-tuner", "headline": "Tune up without leaving the app", "sub": "No need for a separate tuner on your iPad." },
+    { "capture": "store-ipad-scans", "headline": "Keep scans and lyrics with each tune", "sub": "Sheet music, lyric sheets, and handwritten notes." }
   ],
   "iphone-duo-outer": [
-    { "capture": "duo-store-catalog", "headline": "The app for musicians who learn by ear", "sub": "Every tune you know, are learning, or want to learn" },
-    { "capture": "duo-store-tune", "headline": "Open a tune and everything is there", "sub": "Recordings, links, scans, lyrics, and who you learned it from" },
-    { "capture": "duo-store-practice", "headline": "Slow it down. Loop the hard part", "sub": "Change the speed without changing the key" },
-    { "capture": "duo-store-tuner", "headline": "Tune up without leaving the app", "sub": "Crosstune's tuner is built in and free forever" },
-    { "capture": "duo-store-record", "headline": "Record a tune in one tap", "sub": "File it under the tune, or sort it out later" },
-    { "capture": "duo-store-lists", "headline": "Lists that play like a playlist", "sub": "Set lists, practice lists, and every tune from Clifftop" },
-    { "capture": "duo-store-listen", "headline": "Hear any version without leaving the app", "sub": "Apple Music, Spotify, YouTube, Bandcamp, and more" },
-    { "capture": "duo-store-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, and modal keys. Works with no signal" },
-    { "capture": "duo-store-scans", "headline": "Scans of your music, kept with the tune", "sub": "Sheet music, lyric sheets, and handwritten notes" }
+    { "capture": "duo-store-catalog", "headline": "The app for musicians who learn by ear", "sub": "Your tune list, recorder, and tuner, together on your phone." },
+    { "capture": "duo-store-filters", "headline": "Find a tune by key, tuning, and more", "sub": "Filters for every detail you keep about a tune." },
+    { "capture": "duo-store-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, modal keys, and notes." },
+    { "capture": "duo-store-listen", "headline": "Listen within Crosstune", "sub": "Apple Music, Spotify, YouTube, Slippery-Hill, and more." },
+    { "capture": "duo-store-record", "headline": "Record in one tap", "sub": "Recordings stay with your tune list, not in a separate app." },
+    { "capture": "duo-store-practice", "headline": "Slow it down. Loop the hard part.", "sub": "Change the speed or the key, and loop any part of the tune." },
+    { "capture": "duo-store-lists", "headline": "Create playlists", "sub": "Make lists for a show, for a festival, or for the tunes you are learning." },
+    { "capture": "duo-store-tuner", "headline": "Tune up without leaving the app", "sub": "No need for a separate tuner on your phone." },
+    { "capture": "duo-store-scans", "headline": "Keep scans and lyrics with each tune", "sub": "Sheet music, lyric sheets, and handwritten notes." }
   ],
   "iphone-duo-inner": [
-    { "capture": "duo-store-ipad-tune", "headline": "Open a tune and everything is there", "sub": "Recordings, links, scans, lyrics, and who you learned it from" },
-    { "capture": "duo-store-ipad-catalog", "headline": "The app for musicians who learn by ear", "sub": "Every tune you know, are learning, or want to learn" },
-    { "capture": "duo-store-ipad-practice", "headline": "Slow it down. Loop the hard part", "sub": "Change the speed without changing the key" },
-    { "capture": "duo-store-ipad-tuner", "headline": "Tune up without leaving the app", "sub": "Crosstune's tuner is built in and free forever" },
-    { "capture": "duo-store-ipad-lists", "headline": "Lists that play like a playlist", "sub": "Set lists, practice lists, and every tune from Clifftop" }
+    { "capture": "duo-store-ipad-tune", "headline": "The app for musicians who learn by ear", "sub": "Your tune list, recorder, and tuner, together on your phone." },
+    { "capture": "duo-store-ipad-filters", "headline": "Find a tune by key, tuning, and more", "sub": "Filters for every detail you keep about a tune." },
+    { "capture": "duo-store-ipad-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, modal keys, and notes." },
+    { "capture": "duo-store-ipad-listen", "headline": "Listen within Crosstune", "sub": "Apple Music, Spotify, YouTube, Slippery-Hill, and more." },
+    { "capture": "duo-store-ipad-record", "headline": "Record in one tap", "sub": "Recordings stay with your tune list, not in a separate app." },
+    { "capture": "duo-store-ipad-practice", "headline": "Slow it down. Loop the hard part.", "sub": "Change the speed or the key, and loop any part of the tune." },
+    { "capture": "duo-store-ipad-lists", "headline": "Create playlists", "sub": "Make lists for a show, for a festival, or for the tunes you are learning." },
+    { "capture": "duo-store-ipad-tuner", "headline": "Tune up without leaving the app", "sub": "No need for a separate tuner on your phone." },
+    { "capture": "duo-store-ipad-scans", "headline": "Keep scans and lyrics with each tune", "sub": "Sheet music, lyric sheets, and handwritten notes." }
   ],
   "mac": [
-    { "capture": "store-mac-tune", "headline": "The app for musicians who learn by ear", "sub": "Your tune list, recordings, and practice tools in one app" },
-    { "capture": "store-mac-practice", "headline": "Slow it down. Loop the hard part", "sub": "Change the speed without changing the key" },
-    { "capture": "store-mac-tuner", "headline": "Tune up without leaving the app", "sub": "Crosstune's tuner is built in and free forever" },
-    { "capture": "store-mac-lists", "headline": "Lists that play like a playlist", "sub": "Set lists, practice lists, and every tune from Clifftop" }
+    { "capture": "store-mac-tune", "headline": "The app for musicians who learn by ear", "sub": "Your tune list, recorder, and tuner, together on your Mac." },
+    { "capture": "store-mac-filters", "headline": "Find a tune by key, tuning, and more", "sub": "Filters for every detail you keep about a tune." },
+    { "capture": "store-mac-folk", "headline": "Built for folk musicians", "sub": "Tunings, crooked parts, modal keys, and notes." },
+    { "capture": "store-mac-record", "headline": "Record in one click", "sub": "Recordings stay with your tune list, not in a separate app." },
+    { "capture": "store-mac-practice", "headline": "Slow it down. Loop the hard part.", "sub": "Change the speed or the key, and loop any part of the tune." },
+    { "capture": "store-mac-lists", "headline": "Create playlists", "sub": "Make lists for a show, for a festival, or for the tunes you are learning." },
+    { "capture": "store-mac-tuner", "headline": "Tune up without leaving the app", "sub": "No need for a separate tuner on your Mac." }
   ]
 }

@@ -77,10 +77,10 @@ for full in "${names[@]}"; do
     # inner one.
     only="-only-testing:CrosstuneMarketingUITests/$class/$method"
     case "$full" in
-        duo-folk | duo-store-folk) duo_folk+=("$only") ;;
+        duo-folk) duo_folk+=("$only") ;;
         duo-*ipad*) duo_inner+=("$only") ;;
         duo-*) duo_outer+=("$only") ;;
-        folk | store-folk) folk+=("$only") ;;
+        folk) folk+=("$only") ;;
         *ipad*) pad+=("$only") ;;
         *) phone+=("$only") ;;
     esac

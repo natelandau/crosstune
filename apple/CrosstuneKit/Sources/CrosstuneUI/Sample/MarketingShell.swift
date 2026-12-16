@@ -68,8 +68,31 @@
             return place
         }
 
+        /// Sets the catalog's filters to the stored filters JSON in `-MarketingFilters <json>`, such
+        /// as `{"key":"D"}`, for a capture that shows a filtered catalog without tapping there.
+        private static func applyFilters(in store: CrosstuneStore) async throws {
+            guard let text = value("-MarketingFilters") else { return }
+            let stored = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+            let filters = CatalogFilters(stored: stored)
+            try await store.setMeta(.catalogFilters, to: filters.stored)
+        }
+
+        /// Plays the list named by `-MarketingPlayList <list id>` from its first tune, as its Play
+        /// button does, for the Mac capture of the list's queue.
+        private func playList(in store: CrosstuneStore) async throws {
+            guard let id = Self.value("-MarketingPlayList") else { return }
+            // Started the moment the catalog opens, the Mac passes over the list's first tune.
+            try await Task.sleep(for: .seconds(2))
+            let outcome = try await playbackQueue.startList(
+                listID: id, from: store, online: true, playing: .unknown, shuffled: false, at: nil)
+            guard case .started = outcome else {
+                throw MarketingLaunchError.listDidNotPlay(id: id, outcome: String(describing: outcome))
+            }
+        }
+
         /// Plays the recording named by `-MarketingRecording <recording id>` and opens its page,
-        /// playing at `-MarketingSpeed <percent>` when given, for the Mac capture.
+        /// playing at `-MarketingSpeed <percent>` when given, for the Mac capture. The page opens on
+        /// the tab named by `-MarketingRecordingTab <tab>` when given, else on Listen.
         private func openRecording(in store: CrosstuneStore) async {
             guard let id = Self.value("-MarketingRecording") else { return }
             let found = try? await store.read { db -> (Recording, String?)? in
@@ -79,7 +102,8 @@
             guard let (recording, title) = found ?? nil else { return }
             // Played as from its page, so the capture shows the recording's saved settings.
             player.play(.recording(recording, tuneTitle: title), page: UUID())
-            place.openRecordingPage(recording.id, tab: .listen, source: .player)
+            let tab = Self.value("-MarketingRecordingTab").flatMap(RecordingPageTab.init(rawValue:)) ?? .listen
+            place.openRecordingPage(recording.id, tab: tab, source: .player)
             if let speed = Self.value("-MarketingSpeed").flatMap(Int.init) { player.setSpeed(speed) }
         }
 
@@ -96,6 +120,9 @@
                     // A capture never shows the system review request.
                     .environment(\.reviewPrompt, nil)
                     .environment(\.tunerListensWhileHidden, true)
+                    // Opens the surface `-SampleScreen <name>` names, such as a recording in
+                    // progress, which the Mac captures cannot click their way to.
+                    .environment(\.sampleScreen, SampleScreen.fromArguments())
                 } else if let failure {
                     ContentUnavailableView(
                         "The marketing catalog did not open", systemImage: "exclamationmark.triangle",
@@ -111,10 +138,24 @@
                         store: opened, api: OfflineSyncAPI(), uploads: UploadsDisabled(), isOffline: { true })
                     store = opened
                     playbackQueue.attach(to: opened, online: { true })
+                    try await Self.applyFilters(in: opened)
                     await openRecording(in: opened)
+                    try await playList(in: opened)
                 } catch {
                     failure = String(describing: error)
                 }
+            }
+        }
+    }
+
+    /// Why a marketing launch argument could not set up the screen it names.
+    private enum MarketingLaunchError: Error, CustomStringConvertible {
+        case listDidNotPlay(id: String, outcome: String)
+
+        var description: String {
+            switch self {
+            case .listDidNotPlay(let id, let outcome):
+                "-MarketingPlayList \(id) should start the list, but the start ended as \(outcome)"
             }
         }
     }

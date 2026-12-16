@@ -39,8 +39,6 @@ LEFT, TOP = (WIDTH - PHONE_W) // 2, (HEIGHT - PHONE_H) // 2
 OPEN, HOLD, CLOSE, TARGET = 1.0, 0.9, 2.5, 20.0
 # A still screen is one that changes less than this, for at least STILL seconds.
 NOISE, STILL = 0.001, 0.5
-# The app's launch, which also changes the screen, ends within this many seconds.
-LAUNCH = 2.0
 
 # The screenshots' background, and over it a bezel whose screen is a transparent hole, so the
 # footage drawn under it shows through with the screen's rounded corners.
@@ -57,13 +55,25 @@ div {{ position: absolute; left: {LEFT}px; top: {TOP}px; width: {PHONE_W}px; hei
 </style></head><body><div></div></body></html>"""
 
 
-def recording(capture: Path) -> Path:
-    """Find the preview test's screen recording among the exported attachments."""
+def recording(capture: Path) -> tuple[Path, float]:
+    """Find the preview test's screen recording among the exported attachments.
+
+    Returns the recording and the second in it when the test started its timeline, which it
+    does once the catalog's rows have loaded.
+    """
     folder = capture / "attachments"
     for test in json.loads((folder / "manifest.json").read_text()):
         if "test_preview_filter" in test["testIdentifier"]:
-            video = next(i for i in test["attachments"] if i["exportedFileName"].endswith(".mp4"))
-            return folder / video["exportedFileName"]
+            attachments = test["attachments"]
+            video = next(i for i in attachments if i["exportedFileName"].endswith(".mp4"))
+            timeline = next(
+                (i for i in attachments if i["exportedFileName"].endswith(".json")), None
+            )
+            if timeline is None:
+                msg = f"the {NAME} capture in {folder} has a recording but no timeline"
+                raise SystemExit(msg)
+            started = json.loads((folder / timeline["exportedFileName"]).read_text())["start"]
+            return folder / video["exportedFileName"], started - video["timestamp"]
     msg = f"no {NAME} capture in {folder}; run just apple::capture-test {NAME}"
     raise SystemExit(msg)
 
@@ -106,17 +116,18 @@ def duration(video: Path) -> float:
     return float(result.stdout)
 
 
-def spans(video: Path) -> list[tuple[float, float]]:
+def spans(video: Path, loaded: float) -> list[tuple[float, float]]:
     """Choose the spans of the recording the clip keeps, as (start, end) seconds.
 
-    The clip runs from the loaded catalog to the end. Each action plays at its own pace, and
-    each still screen after one is cut to a hold, since the test's waits are not the story.
+    The clip runs from the loaded catalog, the still screen that holds at `loaded` seconds, to
+    the end. Each action plays at its own pace, and each still screen after one is cut to a
+    hold, since the test's waits are not the story.
     """
-    # The blank screen the app shows while the catalog opens starts within the launch, so the
-    # first still that starts after it is the loaded catalog.
-    found = [(start, end) for start, end in stills(video) if start > LAUNCH]
+    # The app draws a blank screen, then the catalog's title, then its rows, and each can hold
+    # still, so only the test knows when the catalog has loaded.
+    found = [(start, end) for start, end in stills(video) if end > loaded]
     if len(found) < MIN_STILLS:
-        msg = f"{video} holds still {len(found)} times after the launch; the preview needs the catalog and an action"
+        msg = f"{video} holds still {len(found)} times after {loaded:.1f} s; the preview needs the catalog and an action"
         raise SystemExit(msg)
     first, rest = found[0], found[1:]
     moving = sum(nxt[0] - cur[1] for cur, nxt in zip(found, rest, strict=False))
@@ -142,11 +153,11 @@ def main() -> int:
     args = parser.parse_args()
     capture, out = args.capture.resolve(), args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    video = recording(capture)
+    video, loaded = recording(capture)
     with tempfile.TemporaryDirectory() as folder:
         scratch = Path(folder)
         retimed = normalized(video, scratch)
-        kept = spans(retimed)
+        kept = spans(retimed, loaded)
         length = sum(end - start for start, end in kept)
         if not SHORTEST <= length <= LONGEST:
             msg = f"the preview runs {length:.1f} s; App Store Connect takes 15 to 30 s"
