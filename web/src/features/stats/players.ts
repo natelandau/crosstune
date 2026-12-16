@@ -1,23 +1,11 @@
 import { foldText } from '../../text/fold'
-import { compareText, groupByFold, heldSpelling } from '../../text/spelling'
+import { splitNameText } from '../../text/names'
+import { compareText, groupByFold } from '../../text/spelling'
 import type { PlayerCount, StatsRecording } from './types'
 
 const MAX_PLAYERS = 5
-const NAME_BREAK = /[,;\r\n]/
-// A joining word splits only with whitespace on both sides, so "Anderson" and "AC/DC" stay whole.
-// The lookahead leaves the trailing whitespace for the next match, so "Ada & & Ben" splits twice.
-const NAME_JOINER = /\s+(?:and|&|\+|\/)(?=\s)/i
-
-/**
- * The names in a recording's free-text players field, trimmed, in the order written. Call it to
- * read who played on a recording the way the Played with card counts them.
- */
-export function playerNames(text: string): string[] {
-  return text
-    .split(NAME_BREAK)
-    .flatMap((part) => ` ${part} `.split(NAME_JOINER))
-    .flatMap((name) => heldSpelling(name) ?? [])
-}
+/** The names in a recording's free-text players field, in the order written. */
+export const playerNames = splitNameText
 
 /**
  * The five names on the most recordings, ties by name in UTF-16 code unit order. Names the
