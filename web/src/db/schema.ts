@@ -1,5 +1,4 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
-import { SLIPPERY_HILL_SOURCE_NAME } from '../constants'
 import { splitNameText } from '../text/names'
 import { DATABASE_NAME_PREFIX } from './names'
 import { META_PULL_CURSOR, META_SCAN_INVERT } from './meta'
@@ -153,6 +152,9 @@ const NAME_LIST_COLUMNS = [
 ] as const
 
 const RECORDING_SOURCE_KEYS = ['source_name', 'source_url', 'key'] as const
+
+// Frozen at version 28: the source the API's migration gives a live Slippery-Hill import.
+const SLIPPERY_HILL_SOURCE_AT_V28 = 'Slippery-Hill'
 
 /**
  * Give a Dexie error the stack of the code that started its transaction, so an error report
@@ -535,8 +537,9 @@ export class CrosstuneDb extends Dexie {
       })
 
     // Recordings gain a source and a key, and each text column of names gains a list beside it.
-    // A row pulled with its list keeps it. Queued changes stay as they are, since the server
-    // keeps a stored value a push leaves out. The next pull brings every list as the server holds it.
+    // Each row gets the values the API's migration gave it, since a push can run before the
+    // repull and would otherwise send them as empty. A row pulled with a value keeps it. Queued
+    // changes stay as they are: a change that leaves a field out keeps the server's value.
     this.version(28)
       .stores({})
       .upgrade(async (tx) => {
@@ -549,14 +552,12 @@ export class CrosstuneDb extends Dexie {
             .modify((row: Record<string, unknown>) => {
               row[list] ??= splitNameText(typeof row[text] === 'string' ? row[text] : null)
               if (table !== 'recordings') return
-              // The source the API's migration gives a live import, written before a push can
-              // send it as null. A row pulled with a source keeps it.
               if (
                 row.source_name === undefined &&
                 row.origin === 'slippery_hill' &&
                 row.deleted_at == null
               ) {
-                row.source_name = SLIPPERY_HILL_SOURCE_NAME
+                row.source_name = SLIPPERY_HILL_SOURCE_AT_V28
                 row.source_url = row.origin_url ?? null
               }
               for (const key of RECORDING_SOURCE_KEYS) row[key] ??= null
