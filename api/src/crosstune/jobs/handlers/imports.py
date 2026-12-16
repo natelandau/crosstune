@@ -145,9 +145,9 @@ async def _commit(
 
     Dates the recording from its page's year unless it already has a recorded date, and
     names its players, one per name in the page's artist, when the page names one and the
-    recording has no player names yet. Fills its source and link unless it already has either. The user may have set
-    any of these while the file downloaded. Leaves `write.committed` false when the job
-    is no longer this attempt's to finish.
+    recording has no player names yet. Fills its source and link unless it already has
+    either. The user may have set any of these while the file downloaded. Leaves
+    `write.committed` false when the job is no longer this attempt's to finish.
 
     Raises:
         ImportRefused: When the file would take the user past their quota.

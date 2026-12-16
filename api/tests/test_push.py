@@ -39,6 +39,7 @@ from tests.helpers import (
 )
 
 if TYPE_CHECKING:
+    import httpx2
     from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.anyio
@@ -2322,10 +2323,14 @@ _NAME_COLUMNS = pytest.mark.parametrize(
 
 
 class _NameFields(NamedTuple):
-    """The name fields one push carries. A field left None is left out of the push."""
+    """The name fields one push carries.
+
+    A field left None is left out of the push. `clears_text` pushes the text as null.
+    """
 
     text: str | None = None
     names: list[str] | None = None
+    clears_text: bool = False
 
 
 class _NamePush(NamedTuple):
@@ -2345,7 +2350,9 @@ class _NamedRow(NamedTuple):
     row_id: str
 
     def change(self, at: datetime, values: _NameFields) -> dict[str, object]:
-        fields: dict[str, str | list[str]] = {}
+        fields: dict[str, str | list[str] | None] = {}
+        if values.clears_text:
+            fields[self.columns.text] = None
         if values.text is not None:
             fields[self.columns.text] = values.text
         if values.names is not None:
@@ -2356,7 +2363,9 @@ class _NamedRow(NamedTuple):
             return change("tunes", self.tune_id, at, title="Angeline", **fields)
         return change("user_tunes", self.row_id, at, tune_id=self.tune_id, status="known", **fields)
 
-    async def pulled(self, client, headers: dict) -> tuple[list[str], str | None]:
+    async def pulled(
+        self, client: httpx2.AsyncClient, headers: dict[str, str]
+    ) -> tuple[list[str], str | None]:
         [row] = [
             r["row"]
             for r in (await pull(client, headers))["rows"]
@@ -2365,7 +2374,9 @@ class _NamedRow(NamedTuple):
         return row[self.columns.names], row[self.columns.text]
 
 
-async def _named_row(client, headers: dict, columns: _NameColumns) -> _NamedRow:
+async def _named_row(
+    client: httpx2.AsyncClient, headers: dict[str, str], columns: _NameColumns
+) -> _NamedRow:
     tune_id = uid()
     await push(client, headers, change("tunes", tune_id, T0, title="Angeline"))
     return _NamedRow(columns, tune_id, tune_id if columns.table == "tunes" else uid())
@@ -2425,6 +2436,12 @@ async def _named_row(client, headers: dict, columns: _NameColumns) -> _NamedRow:
             names=["Simon and Garfunkel"],
             text="Simon and Garfunkel",
         ),
+        _NamePush(
+            stored=_NameFields(names=["Bruce Molsky", "Rayna Gellert"]),
+            pushed=_NameFields(clears_text=True, names=["Bruce Molsky", "Rayna Gellert"]),
+            names=[],
+            text=None,
+        ),
     ],
     ids=[
         "names-set-the-text",
@@ -2435,6 +2452,7 @@ async def _named_row(client, headers: dict, columns: _NameColumns) -> _NamedRow:
         "older-push-of-new-text-beside-an-echoed-empty-list-splits-it",
         "older-push-of-new-text-beside-the-echoed-list-splits-it",
         "push-of-the-stored-text-and-list-keeps-them",
+        "older-push-clearing-the-text-beside-the-echoed-list-clears-the-names",
     ],
 )
 async def test_a_push_keeps_name_text_and_list_in_step(
