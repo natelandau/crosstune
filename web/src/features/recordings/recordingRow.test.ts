@@ -19,7 +19,6 @@ import {
   bulkDeleteQuestion,
   DELETE_SYNCED_NOTE,
   DELETE_UNSYNCED_NOTE,
-  isWebUrl,
   originLabel,
   originLink,
   recordingMeta,
@@ -161,18 +160,6 @@ describe('originLabel', () => {
     expect(originLabel('slippery_hill')).toBe(PROVIDER_LABELS.slippery_hill)
     expect(originLabel('own')).toBeNull()
     expect(originLabel('future_site')).toBe(PROVIDER_LABELS.other)
-  })
-})
-
-describe('isWebUrl', () => {
-  it('takes only an http or https page', () => {
-    expect(isWebUrl('https://www.slippery-hill.com/content/x')).toBe(true)
-    expect(isWebUrl('http://example.com')).toBe(true)
-    expect(isWebUrl('javascript:alert(1)')).toBe(false)
-    expect(isWebUrl('file:///etc/passwd')).toBe(false)
-    expect(isWebUrl('data:text/html,hi')).toBe(false)
-    expect(isWebUrl('not a url')).toBe(false)
-    expect(isWebUrl('')).toBe(false)
   })
 })
 

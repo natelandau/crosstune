@@ -54,20 +54,35 @@ it.each([
   for (const each of names) await expect.element(page.getByText(each)).toBeVisible()
 })
 
-it("opens a row's link in a new tab from its own button, not the row", async () => {
+it('keeps a name wider than the row inside the row', async () => {
+  await page.viewport(390, 844)
+  const long = 'Bartholomew Montgomery-Fitzgerald of the Old Western Mountains and Hollows'
+  renderCard([{ id: 'players', label: 'Players', text: null, names: [long] }])
+  const row = page.getByRole('button', { name: `Players, ${long}` })
+  await expect.element(row).toBeVisible()
+  const name = row.getByText(long).element().getBoundingClientRect()
+  expect(name.right).toBeLessThanOrEqual(row.element().getBoundingClientRect().right)
+})
+
+const SOURCE_ROW = { id: 'source', label: 'Source', text: 'Slippery-Hill' }
+const OPEN_SOURCE = 'Open Slippery-Hill'
+
+it("opens a row's web link in a new tab from its own button, not the row", async () => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
-  renderCard([
-    {
-      id: 'source',
-      label: 'Source',
-      text: 'Slippery-Hill',
-      link: { url: 'https://example.com/tune', label: 'Open Slippery-Hill' },
-    },
-  ])
-  await userEvent.click(page.getByRole('button', { name: 'Open Slippery-Hill' }))
+  renderCard([{ ...SOURCE_ROW, link: { url: 'https://example.com/tune', label: OPEN_SOURCE } }])
+  await userEvent.click(page.getByRole('button', { name: OPEN_SOURCE }))
   expect(open).toHaveBeenCalledWith('https://example.com/tune', '_blank', 'noopener,noreferrer')
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   open.mockRestore()
+})
+
+it.each([
+  { case: 'a script', url: 'javascript:alert(1)' },
+  { case: 'text with no scheme', url: 'example.com/tune' },
+])('shows no link button for $case', async ({ url }) => {
+  renderCard([{ ...SOURCE_ROW, link: { url, label: OPEN_SOURCE } }])
+  await expect.element(page.getByRole('button', { name: 'Source, Slippery-Hill' })).toBeVisible()
+  await expect.element(page.getByRole('button', { name: OPEN_SOURCE })).not.toBeInTheDocument()
 })
 
 /** Saves at once. */

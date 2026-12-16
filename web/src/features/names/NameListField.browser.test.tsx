@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 import { DbContext } from '../../db/DbProvider'
 import type { CrosstuneDb } from '../../db/schema'
 import { openTestDb } from '../../test/db'
+import { pressPage } from '../../test/pressPage'
 import { renderWithProviders } from '../../test/render'
 import { recordingRow, tuneRow } from '../../test/rows'
+import { useAttributeEdit } from '../../ui/attributes/AttributeEditor'
+import { AttributesCard } from '../../ui/attributes/AttributesCard'
 import { CANCEL } from '../../ui/confirmCopy'
+import { NOT_SET } from '../../ui/fieldCopy'
 import { NameListField } from './NameListField'
 import {
   ALL_NAMES,
@@ -17,6 +21,8 @@ import {
   NAME_LABEL,
   USED_BEFORE,
   addName,
+  nameRemoved,
+  nameSelected,
   mergeNote,
   removeName,
   renameTitle,
@@ -27,6 +33,10 @@ import {
 const LABEL = 'Players'
 
 let db: CrosstuneDb
+
+afterAll(async () => {
+  await page.viewport(390, 844)
+})
 
 beforeEach(() => {
   db = openTestDb()
@@ -63,6 +73,7 @@ function renderField(initial: string[] = [], onRenamed?: (scope: 'here' | 'every
   return renderWithProviders(<Field initial={initial} onRenamed={onRenamed} />)
 }
 
+const status = (text: string) => page.getByRole('status').filter({ hasText: text })
 const input = () => page.getByRole('textbox', { name: NAME_LABEL })
 const capsule = (name: string) => page.getByRole('group', { name, exact: true })
 const capsuleNames = () =>
@@ -125,9 +136,11 @@ it('selects the last name on Backspace in the empty field and removes it on a se
   await userEvent.click(input())
   await userEvent.keyboard('{Backspace}')
   await expect.element(capsule('Rayna Gellert')).toHaveAttribute('aria-current', 'true')
+  await expect.element(status(nameSelected('Rayna Gellert'))).toBeInTheDocument()
   expect(capsuleNames()).toEqual(['Bruce Molsky', 'Rayna Gellert'])
   await userEvent.keyboard('{Backspace}')
   await expect.poll(capsuleNames).toEqual(['Bruce Molsky'])
+  await expect.element(status(nameRemoved('Rayna Gellert'))).toBeInTheDocument()
 })
 
 it('removes a name with its remove button', async () => {
@@ -161,6 +174,42 @@ it('offers the five names used last, leaving out those in the field, then every 
     ])
   await userEvent.click(page.getByRole('option', { name: showAllNames(6) }))
   await expect.poll(() => optionNames(ALL_NAMES)).toEqual(used.slice(0, 6))
+  // Show All's own row leaves the list, and focus stays on a row of the list that replaces it.
+  await expect
+    .poll(() =>
+      page.getByRole('listbox', { name: ALL_NAMES }).element().contains(document.activeElement),
+    )
+    .toBe(true)
+})
+
+it('offers the names used last again once typed text is cleared after Show All', async () => {
+  await seedNames([
+    'Alice Gerrard',
+    'Bruce Molsky',
+    'Clyde Davenport',
+    'Ed Haley',
+    'Henry Reed',
+    'Melvin Wine',
+  ])
+  renderField()
+  await userEvent.click(page.getByRole('option', { name: showAllNames(6) }))
+  await expect.element(page.getByRole('listbox', { name: ALL_NAMES })).toBeVisible()
+  await userEvent.click(input())
+  await userEvent.keyboard('a{Backspace}')
+  await expect.element(page.getByRole('listbox', { name: USED_BEFORE })).toBeVisible()
+})
+
+it('adds typed text as focus leaves the field, but not when a suggestion takes the press', async () => {
+  await seedNames(['Tommy Jarrell'])
+  renderField()
+  await userEvent.click(input())
+  await userEvent.keyboard('jar')
+  await userEvent.click(page.getByRole('option', { name: 'Tommy Jarrell' }))
+  await expect.poll(capsuleNames).toEqual(['Tommy Jarrell'])
+  await userEvent.click(input())
+  await userEvent.keyboard('Ed Haley')
+  await pressPage({ position: { x: 5, y: 5 } })
+  await expect.poll(capsuleNames).toEqual(['Tommy Jarrell', 'Ed Haley'])
 })
 
 it('adds a suggestion when it is picked', async () => {
@@ -268,4 +317,52 @@ it('leaves the name as it was on Cancel', async () => {
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   expect(capsuleNames()).toEqual(['Bruce Molsky'])
   expect(onRenamed).not.toHaveBeenCalled()
+})
+
+const WIDE = { width: 1280, height: 800 }
+const STORED: { names: string[] } = { names: [] }
+
+/** The field as the Players row's editor, which saves the draft as it closes. */
+function EditorBody() {
+  const edit = useAttributeEdit<{ names: string[] }>()
+  const [names, setNames] = useState<string[]>([])
+  return (
+    <NameListField
+      label={LABEL}
+      names={names}
+      onChange={(next) => {
+        setNames(next)
+        edit.onDraft({ names: next })
+      }}
+    />
+  )
+}
+
+it.each([
+  {
+    case: 'saves typed text when the editor closes',
+    close: () => pressPage({ position: { x: 1200, y: 700 } }),
+    saved: [[{ names: ['Ed Haley'] }]],
+  },
+  { case: 'discards typed text on Escape', close: () => userEvent.keyboard('{Escape}'), saved: [] },
+])('$case', async ({ close, saved }) => {
+  await page.viewport(WIDE.width, WIDE.height)
+  const onCommit = vi.fn()
+  renderWithProviders(
+    <DbContext.Provider value={db}>
+      <AttributesCard
+        rows={[{ id: 'players', label: LABEL, text: null, names: [] }]}
+        emptyText={NOT_SET}
+        stored={STORED}
+        onCommit={onCommit}
+        editorFor={() => <EditorBody />}
+      />
+    </DbContext.Provider>,
+  )
+  await page.getByRole('button', { name: `${LABEL}, ${NOT_SET}` }).click()
+  await expect.element(input()).toHaveFocus()
+  await userEvent.keyboard('Ed Haley')
+  await close()
+  await expect.element(page.getByRole('dialog', { name: LABEL })).not.toBeInTheDocument()
+  await expect.poll(() => onCommit.mock.calls).toEqual(saved)
 })

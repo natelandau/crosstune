@@ -2,6 +2,7 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { useCallback, useRef, type ReactNode, type Ref } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
 import { CapsuleLabel } from '../Capsule'
+import { isWebUrl, openExternal } from '../../platform/openExternal'
 import { FIELD_LABEL, FIELD_VALUE_SHAPE } from '../form/FieldRow'
 import { IconButton } from '../IconButton'
 import { ROW_PRESS } from '../press'
@@ -31,7 +32,8 @@ interface RowFace {
   /** Shows the value as one capsule per name in place of `text`; empty shows `emptyText`. */
   names?: readonly string[]
   /** A web address the row opens from a button of its own after it, the rest of the row still
-   * opening the editor. `label` names that button. */
+   * opening the editor. `label` names that button. An address that is not an http or https page
+   * shows no button. */
   link?: RowLink
 }
 
@@ -85,7 +87,8 @@ function RowText(face: RowFace) {
       // One capsule per name, wrapping between names and never inside one.
       <span className="flex min-w-0 flex-1 flex-wrap justify-end gap-1 py-1.5">
         {names.map((name) => (
-          <CapsuleLabel key={name} set className="whitespace-nowrap">
+          // A name wider than the row wraps inside its capsule, and only then.
+          <CapsuleLabel key={name} set wraps className="py-0.5">
             {name}
           </CapsuleLabel>
         ))}
@@ -129,6 +132,8 @@ export function AttributeRowButton({
   'aria-haspopup'?: 'dialog' | 'menu' | boolean
   'aria-expanded'?: boolean
 }) {
+  // Checked here, so no caller can open a script or a local file from a stored address.
+  const link = face.link && isWebUrl(face.link.url) ? face.link : undefined
   const button = (
     <AriaButton
       ref={ref}
@@ -137,25 +142,18 @@ export function AttributeRowButton({
       aria-expanded={expanded}
       onPress={onPress}
       onPressStart={onPressStart}
-      className={`${shapeOf(face).button} ${face.link ? 'min-w-0 flex-1' : ''}`}
+      className={`${shapeOf(face).button} ${link ? 'min-w-0 flex-1' : ''}`}
     >
       <RowText {...face} />
     </AriaButton>
   )
-  const { link } = face
   if (!link) return button
   // A sibling of the row's button, never inside it, so each is a control of its own.
   return (
     <div className="flex items-center">
       {button}
       <span className="me-2 shrink-0">
-        <IconButton
-          icon={ArrowUpRight}
-          label={link.label}
-          onPress={() => {
-            window.open(link.url, '_blank', 'noopener,noreferrer')
-          }}
-        />
+        <IconButton icon={ArrowUpRight} label={link.label} onPress={() => openExternal(link.url)} />
       </span>
     </div>
   )

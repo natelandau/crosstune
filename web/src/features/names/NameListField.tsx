@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react'
 import { Input, Label, TextField as AriaTextField } from 'react-aria-components'
 import { renameName } from '../../commands/names'
 import { useDb } from '../../db/DbProvider'
@@ -17,6 +17,8 @@ import {
   NAME_PLACEHOLDER,
   USED_BEFORE,
   addName,
+  nameRemoved,
+  nameSelected,
   removeName,
   showAllNames,
 } from './namesCopy'
@@ -68,32 +70,65 @@ function suggestionsFor(
   }
 }
 
-/**
- * The editor of a list of names, such as a recording's players: the names as capsules, a field
- * that adds a name on Return or a comma, and suggestions from every name the user has stored.
- * Pressing a capsule renames that name here or everywhere. Call it inside the in-place editor of
- * Players, Learned From, or Composer, which saves the list `onChange` reports when it closes.
- */
-export function NameListField({
-  label,
-  names,
-  onChange,
-  onRenamed,
-}: {
+/** What the field shows and reports, whichever way it reads the user's names. */
+interface NameListProps {
   /** The field's name, such as Players, which names the group of capsules. */
   label: string
   names: readonly string[]
   onChange: (names: string[]) => void
   /** Runs after a rename, so the screen can report which kind it was. */
   onRenamed?: (scope: NameRename['scope']) => void
-}) {
+  /** Focuses the Name field as it mounts, as an editor that opens to add a name does. */
+  autoFocus?: boolean
+}
+
+/**
+ * The editor of a list of names, such as a recording's players: the names as capsules, a field
+ * that adds a name on Return or a comma, and suggestions from every name the user has stored.
+ * Pressing a capsule renames that name here or everywhere. Call it inside the in-place editor of
+ * Players, Learned From, or Composer, which saves the list `onChange` reports when it closes.
+ * Text typed and not yet added is added as focus leaves the field for anywhere but the editor's
+ * own controls, so closing the editor saves it. Report each `onChange` to the editor's draft at
+ * once, since the editor saves the draft it holds as it closes.
+ */
+export function NameListField(props: NameListProps) {
   const db = useDb()
   const index = useNameIndex()
+  return (
+    <NameListEditor
+      {...props}
+      index={index}
+      renameEverywhere={(from, to) => renameName(db, from, to)}
+    />
+  )
+}
+
+/**
+ * `NameListField` with its names and its rename handed in rather than read from the database,
+ * for a demo of the control with sample names.
+ */
+export function NameListEditor({
+  label,
+  names,
+  onChange,
+  onRenamed,
+  autoFocus = true,
+  index,
+  renameEverywhere,
+}: NameListProps & {
+  /** Every name the user has stored, which the suggestions and the rename note read. */
+  index: readonly NameUse[]
+  /** Changes `from` to `to` in every row that holds it. */
+  renameEverywhere: (from: string, to: string) => Promise<unknown>
+}) {
   const [text, setText] = useState('')
   // The last capsule, picked by a Backspace in the empty field, which a second one removes.
   const [lastPicked, setLastPicked] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
+  // The name the last removal took out, which the status line states until the next edit.
+  const [removed, setRemoved] = useState<string | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const add = (entries: readonly string[]) => {
@@ -102,17 +137,22 @@ export function NameListField({
     setText('')
     setLastPicked(false)
     setShowAll(false)
+    setRemoved(null)
   }
 
   const remove = (name: string) => {
     onChange(names.filter((each) => each !== name))
     setLastPicked(false)
+    setRemoved(name)
     // The capsule that held focus has gone, so the field takes it rather than the page.
     input.current?.focus()
   }
 
   const type = (value: string) => {
     setLastPicked(false)
+    setRemoved(null)
+    // Typing then clearing the field shows Used Before again, never the list Show All opened.
+    setShowAll(false)
     const pieces = value.split(NAME_BREAK)
     const rest = pieces.pop() ?? ''
     if (pieces.length > 0) add(pieces)
@@ -140,7 +180,10 @@ export function NameListField({
       if (last === undefined) return
       event.preventDefault()
       if (lastPicked) remove(last)
-      else setLastPicked(true)
+      else {
+        setLastPicked(true)
+        setRemoved(null)
+      }
     }
   }
 
@@ -153,18 +196,37 @@ export function NameListField({
     input.current?.focus()
   }
 
+  const leaveField = (event: FocusEvent<HTMLInputElement>) => {
+    setLastPicked(false)
+    // A press on a suggestion or a capsule acts on its own; anywhere else keeps the typed name.
+    const next = event.relatedTarget
+    if (next instanceof Node && root.current?.contains(next)) return
+    if (text.trim() !== '') add([text])
+  }
+
+  const lastName = names.at(-1)
+  const status =
+    lastPicked && lastName !== undefined
+      ? nameSelected(lastName)
+      : removed !== null
+        ? nameRemoved(removed)
+        : ''
+
   const suggestions = suggestionsFor(index, names, tidyNames([text])[0], showAll)
 
   const rename = async ({ to, scope }: NameRename) => {
     if (renaming === null) return
-    if (scope === 'everywhere') await renameName(db, renaming, to)
+    if (scope === 'everywhere') await renameEverywhere(renaming, to)
     onChange(replaceName(names, renaming, to))
     setRenaming(null)
     onRenamed?.(scope)
   }
 
   return (
-    <div className="flex flex-col">
+    <div ref={root} className="flex flex-col">
+      <p role="status" aria-live="polite" className="sr-only">
+        {status}
+      </p>
       {names.length > 0 && (
         <div role="group" aria-label={label} className="flex flex-wrap gap-2 px-4 pt-4">
           {names.map((name, position) => (
@@ -182,7 +244,12 @@ export function NameListField({
         </div>
       )}
       <Group footer={NAME_HELP}>
-        <AriaTextField value={text} onChange={type} autoFocus className={FIELD_ROW_BARE}>
+        <AriaTextField
+          value={text}
+          onChange={type}
+          autoFocus={autoFocus}
+          className={FIELD_ROW_BARE}
+        >
           <Label className={`${FIELD_LABEL} ps-4`}>{NAME_LABEL}</Label>
           <Input
             ref={input}
@@ -190,7 +257,7 @@ export function NameListField({
             autoComplete="off"
             onKeyDown={keyDown}
             onPaste={paste}
-            onBlur={() => setLastPicked(false)}
+            onBlur={leaveField}
             className={`t-body placeholder:text-secondary min-h-(--size-row) min-w-0 flex-1 bg-transparent pe-4 text-end ${NO_ZOOM}`}
           />
         </AriaTextField>

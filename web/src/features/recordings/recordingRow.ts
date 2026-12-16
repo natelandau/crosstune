@@ -13,6 +13,7 @@ import {
 } from '../../text/format'
 import { mustSplitToUpload } from '../../domain/recordingLimits'
 import { providerLabel } from '../links/display'
+import { isWebUrl } from '../../platform/openExternal'
 import type { RecordingSort } from './arrangeRecordings'
 import { OVER_FREE_LIMIT, WAITS_FOR_ROOM } from './recordingCopy'
 import { recordingLabel } from './recordingMatch'
@@ -92,16 +93,6 @@ export function originLabel(origin: string): string | null {
 /** The words a Recordings source choice shows as: All, Mine, or the import site. */
 export function sourceLabel(choice: OriginChoice): string {
   return choice === 'all' ? ALL_RECORDINGS : (originLabel(choice) ?? MY_RECORDINGS)
-}
-
-/** Only a page, never a script or a local scheme, may be opened from a stored URL. */
-export function isWebUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value)
-    return protocol === 'http:' || protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 /**

@@ -12,6 +12,10 @@ export const ALL_NAMES = 'All Names'
 export const showAllNames = (count: number) => `Show All ${count} Names…`
 export const addName = (text: string) => `Add "${text}"`
 export const removeName = (name: string) => `Remove ${name}`
+/** Heard only: the capsule a Backspace in the empty field picked, which a second removes. */
+export const nameSelected = (name: string) => `${name} selected`
+/** Heard only: the name a removal took out of the list. */
+export const nameRemoved = (name: string) => `${name} removed`
 
 export const renameTitle = (name: string) => `Rename "${name}"`
 export const CHANGE_EVERYWHERE = 'Change Everywhere'
