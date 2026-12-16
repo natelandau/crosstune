@@ -14,8 +14,11 @@ describe('matchNames', () => {
     recordings: [playedBy('r1', ['Sam Tomlin', 'Tommy Jarrell', 'Bruce'])],
   })
 
-  it('finds a name by the start of any word', () => {
-    expect(matchNames(index, 'jar', []).map((use) => use.name)).toEqual(['Tommy Jarrell'])
+  it.each([
+    { case: 'one word', query: 'jar' },
+    { case: 'words running on', query: 'tommy jar' },
+  ])('finds a name by the start of any word, from $case', ({ query }) => {
+    expect(matchNames(index, query, []).map((use) => use.name)).toEqual(['Tommy Jarrell'])
   })
 
   it('lists names that start with the query before names with a later word match', () => {

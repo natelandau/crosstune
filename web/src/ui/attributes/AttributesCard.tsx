@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ErrorLine } from '../ErrorLine'
 import { ROW_BOX } from '../RowList'
-import { AttributeRowButton, AttributeRowEditor } from './AttributeRowEditor'
+import { AttributeRowButton, AttributeRowEditor, type RowLink } from './AttributeRowEditor'
 
 export interface AttributeCardRow {
   id: string
@@ -17,6 +17,10 @@ export interface AttributeCardRow {
   chevron?: boolean
   /** Runs as a press on the row begins, such as to start loading the editor's controls. */
   onPressStart?: () => void
+  /** Shows the value as one capsule per name in place of `text`. */
+  names?: readonly string[]
+  /** A web address the row opens from a button of its own. */
+  link?: RowLink
 }
 
 /**
@@ -72,6 +76,8 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
       variant: 'grouped' as const,
       wraps,
       chevron: row.chevron,
+      names: row.names,
+      link: row.link,
     }
     const buttonRef = buttonRefs.get(row.id)
     if (!row.onPress) {

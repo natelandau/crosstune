@@ -10,8 +10,7 @@
   "ignoreDependencies": ["neonctl", "wrangler"],
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
-    "src/api/vocabulary.ts": ["exports", "types"],
-    "src/features/names/useNameIndex.ts": ["files"]
+    "src/api/vocabulary.ts": ["exports", "types"]
   },
   "rules": {
     "types": "off"

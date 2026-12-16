@@ -27,6 +27,11 @@ interface CapsuleProps extends Omit<
   /** Renders a token with a trailing remove control. */
   onRemove?: () => void
   removeLabel?: string
+  /**
+   * Marks a token the keyboard has picked, such as the one a second Backspace removes: a deeper
+   * tint than a set capsule, and `aria-current` so a screen reader hears it.
+   */
+  isCurrent?: boolean
   /** Renders a link to this path, with the capsule's look. */
   to?: string
   /** Makes a toggle: a selected capsule takes the set tone in semibold. */
@@ -77,6 +82,7 @@ export function Capsule({
   set,
   onRemove,
   removeLabel,
+  isCurrent = false,
   to,
   isSelected,
   onChange,
@@ -140,12 +146,14 @@ export function Capsule({
       </AriaButton>
     )
   }
+  const tokenSet = set || isCurrent
   return (
     <CapsuleLabel
-      set={set}
-      className={`${set ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} ps-3 pe-0`}
+      set={tokenSet}
+      className={`${tokenSet ? 'hover:bg-tint-strong' : 'hover:bg-field-hover'} aria-[current=true]:bg-tint-strong ps-3 pe-0`}
       role="group"
       aria-label={label}
+      aria-current={isCurrent || undefined}
       data-set={set ? label : undefined}
     >
       <AriaButton {...rest} ref={buttonRef} className={`${CAPSULE_HIT} ${PRESS} h-full`}>

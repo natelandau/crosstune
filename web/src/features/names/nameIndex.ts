@@ -91,13 +91,12 @@ export function matchNames(
 ): NameUse[] {
   const needle = foldText(query)
   const startRank = (use: NameUse) => (foldText(use.name).startsWith(needle) ? 0 : 1)
-  return without(index, exclude)
-    .filter((use) =>
-      foldText(use.name)
-        .split(' ')
-        .some((word) => word.startsWith(needle)),
-    )
-    .sort((a, b) => startRank(a) - startRank(b) || compareNames(a, b))
+  return (
+    without(index, exclude)
+      // A query of several words matches from the start of any word on.
+      .filter((use) => ` ${foldText(use.name)}`.includes(` ${needle}`))
+      .sort((a, b) => startRank(a) - startRank(b) || compareNames(a, b))
+  )
 }
 
 /** Every name A to Z, for the editor's full list. */

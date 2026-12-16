@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { page, userEvent } from 'vitest/browser'
-import { afterAll, expect, it } from 'vitest'
+import { afterAll, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../test/render'
 import { holdMotionClock, motionFrames } from '../../test/motionClock'
 import { DONE } from '../confirmCopy'
@@ -39,6 +39,35 @@ it('opens a popover on a wide frame', async () => {
 it('shows the empty text for a row with no value', async () => {
   renderCard([{ id: 'where', label: 'Location', text: null }])
   await expect.element(page.getByText(NOT_SET)).toBeVisible()
+})
+
+it.each([
+  {
+    case: 'names',
+    names: ['Bruce Molsky', 'Rayna Gellert'],
+    name: 'Players, Bruce Molsky, Rayna Gellert',
+  },
+  { case: 'no names', names: [], name: `Players, ${NOT_SET}` },
+])('names a row of $case by its label and its names', async ({ names, name }) => {
+  renderCard([{ id: 'players', label: 'Players', text: null, names }])
+  await expect.element(page.getByRole('button', { name })).toBeVisible()
+  for (const each of names) await expect.element(page.getByText(each)).toBeVisible()
+})
+
+it("opens a row's link in a new tab from its own button, not the row", async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  renderCard([
+    {
+      id: 'source',
+      label: 'Source',
+      text: 'Slippery-Hill',
+      link: { url: 'https://example.com/tune', label: 'Open Slippery-Hill' },
+    },
+  ])
+  await userEvent.click(page.getByRole('button', { name: 'Open Slippery-Hill' }))
+  expect(open).toHaveBeenCalledWith('https://example.com/tune', '_blank', 'noopener,noreferrer')
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  open.mockRestore()
 })
 
 /** Saves at once. */

@@ -1,6 +1,7 @@
 import { foldText } from './fold'
 
-const NAME_BREAK = /[,;\r\n]/
+/** The characters a stored name never holds, where typed or pasted text breaks into names. */
+export const NAME_BREAK = /[,;\r\n]/
 // A joining word splits only with whitespace on both sides, so "Anderson" and "AC/DC" stay whole.
 // The lookahead leaves the trailing whitespace for the next match, so "Ada & & Ben" splits twice.
 const NAME_JOINER = /\s+(?:and|&|\+|\/)(?=\s)/i
