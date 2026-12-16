@@ -44,13 +44,13 @@ public enum Names {
     }
 
     /// The names joined with a comma and a space, stopping before the first name that would make
-    /// the text longer than `limit` characters, so a name is never cut. Nil for no names. Call it
-    /// to keep a text column in step with its list.
+    /// the text longer than `limit` code points, as the server counts, so a name is never cut. Nil
+    /// for no names. Call it to keep a text column in step with its list.
     public static func text(_ names: [String], limit: Int) -> String? {
         var text = ""
         for name in names {
             let next = text.isEmpty ? name : text + ", " + name
-            guard next.utf16.count <= limit else { break }
+            guard next.unicodeScalars.count <= limit else { break }
             text = next
         }
         return text.isEmpty ? nil : text

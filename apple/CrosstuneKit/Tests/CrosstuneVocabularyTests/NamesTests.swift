@@ -105,6 +105,12 @@ struct NamesTests {
         #expect(Names.split(nil) == [])
     }
 
+    @Test func measuresTheTextLimitInCodePoints() {
+        // "Ann, \u{1F3BB} Bo" is 9 code points but 10 UTF-16 code units.
+        #expect(Names.text(["Ann", "\u{1F3BB} Bo"], limit: 9) == "Ann, \u{1F3BB} Bo")
+        #expect(Names.text(["Ann", "\u{1F3BB} Bo"], limit: 8) == "Ann")
+    }
+
     @Test func callsNamesThatFoldTheSameTheSameName() {
         #expect(Names.same("Br\u{FB}ce Molsky", " bruce molsky "))
         #expect(!Names.same("Bruce", "Bruce Molsky"))
