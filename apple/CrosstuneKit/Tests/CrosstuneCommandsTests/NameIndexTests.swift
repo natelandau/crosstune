@@ -65,6 +65,24 @@ struct NameIndexTests {
         #expect(NameIndex.matches(index, query: "tom", excluding: ["TOMMY jarrell"]).map(\.name) == ["Sam Tomlin"])
     }
 
+    /// A query of several words matches from any word start on, so the person can type a name
+    /// from its middle word.
+    @Test(arguments: [
+        ("tommy jarrell", ["Tommy Jarrell Smith"]),
+        ("  Tommy   JARRELL ", ["Tommy Jarrell Smith"]),
+        ("jarrell", ["Tommy Jarrell Smith"]),
+        ("jarrell smith", ["Tommy Jarrell Smith"]),
+        ("arrell", []),
+        ("tommy smith", []),
+    ])
+    func matchesAQueryOfSeveralWordsFromAnyWordStart(query: String, expected: [String]) {
+        let index = NameIndex.build(
+            recordings: [Recording(id: "r1", tuneID: nil, source: "microphone", playerNames: ["Tommy Jarrell Smith"])],
+            tunes: [], userTunes: [])
+
+        #expect(NameIndex.matches(index, query: query, excluding: []).map(\.name) == expected)
+    }
+
     @Test func returnsTheNewestNamesWithoutExcludedOnes() {
         let index = NameIndex.build(recordings: recordings, tunes: [], userTunes: [])
 

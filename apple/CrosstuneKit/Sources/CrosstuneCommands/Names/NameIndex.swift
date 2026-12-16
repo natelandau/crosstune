@@ -57,10 +57,12 @@ public enum NameIndex {
         return Array(sorted.prefix(limit))
     }
 
-    /// The names with a word that starts with the query, those whose own start matches first, then
-    /// A to Z, without the excluded names.
+    /// The names that read as the query from their start or from any word start on, so a query of
+    /// several words such as "jarrell smith" finds "Tommy Jarrell Smith". Names whose own start
+    /// matches come first, then the rest, each A to Z, without the excluded names.
     public static func matches(_ index: [NameUse], query: String, excluding excluded: [String]) -> [NameUse] {
-        let key = foldText(query)
+        // Stored names hold single spaces, so the query's runs of whitespace collapse to match.
+        let key = foldText(query).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !key.isEmpty else { return [] }
         var starting: [NameUse] = []
         var inside: [NameUse] = []
@@ -68,7 +70,9 @@ public enum NameIndex {
             let folded = foldText(use.name)
             if folded.hasPrefix(key) {
                 starting.append(use)
-            } else if folded.split(whereSeparator: { $0 == " " }).contains(where: { $0.hasPrefix(key) }) {
+            } else if folded.indices.contains(where: { index in
+                folded[index] == " " && folded[folded.index(after: index)...].hasPrefix(key)
+            }) {
                 inside.append(use)
             }
         }
