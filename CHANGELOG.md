@@ -1,3 +1,31 @@
+## v1.10.0 (2026-12-15)
+
+### Feat
+
+- **stats**: show play statistics on the Stats page (#452)
+- **ios**: show tab screen titles below the toolbar (#447)
+- **tune**: link recordings from the tune page (#432)
+- **recording**: redesign the page, loops, and date fields (#430)
+- **api**: log who makes each request (#429)
+- **ios**: use full-height swipe buttons in every list (#425)
+- **tune**: redesign the tune page (#424)
+- **player**: add stop and close player for embedded links (#423)
+- **player**: add a full player and queue for lists (#421)
+- **player**: redesign the recording player (#420)
+- **analytics**: mark test accounts as test users (#419)
+- **web**: put the phone screen title on its own row (#415)
+
+### Fix
+
+- **apple**: stop filter chips wrapping onto a new line (#446)
+- **tune**: unfile a tune's recording instead of deleting it (#422)
+- **stats**: count only recordings made in Crosstune (#418)
+- **web**: give web error reports readable stacks (#416)
+
+### Perf
+
+- **web**: load the recording page and purchases on demand (#431)
+
 ## v1.9.0 (2026-12-07)
 
 ### Feat
