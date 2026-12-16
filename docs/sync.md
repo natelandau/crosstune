@@ -23,7 +23,9 @@ keeps serving older clients. The rest of the system: `architecture.md`.
 - A missing optional field takes its default, so an upsert from a client
   that predates the field resets it.
 - A field the server protects from older clients keeps its stored value
-  when a push omits it: `tuner_a4_hz`, `place_id`, `place_origin`.
+  when a push omits it: `tuner_a4_hz`, `place_id`, `place_origin`,
+  `source_name`, `source_url`, `key`, `player_names`, `learned_from_names`,
+  `composer_names`.
 - Every client command that deletes dependents locally lists each one in
   the root row's change, `cascaded`. A change that replaces a queued one
   keeps its `cascaded` refs. The server sends every listed row it holds
