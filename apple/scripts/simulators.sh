@@ -31,6 +31,8 @@ print(max(ios, key=lambda r: [int(p) for p in r["version"].split(".")])["identif
         DidShowContinuousPathIntroduction -bool true
     # Location refused up front, so no recording opens on the location note or tags a place.
     xcrun simctl privacy "$device" revoke location app.crosstune.Crosstune
+    # An app launched while Settings is open shows a back link to Settings in its status bar.
+    xcrun simctl terminate "$device" com.apple.Preferences > /dev/null 2>&1 || true
     status_bar "$device" full
     echo "$device"
 }

@@ -3,7 +3,7 @@
     {
       "id": "962efbde-9011-596c-bc6e-2ca1f55d1056",
       "created_at": "2025-04-12T19:00:00.000Z",
-      "instruments": ["violin", "five_string_banjo"],
+      "instruments": ["violin"],
       "audio_quality": "standard",
       "play_first": "recordings",
       "search_providers": [
@@ -34,10 +34,6 @@
       "tunings": {
         "violin": {
           "tuning": "Standard (GDAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Double C (gCGCD)",
-          "capo": 2
         }
       }
     },
@@ -78,9 +74,6 @@
       "tunings": {
         "violin": {
           "tuning": "Cross A (AEAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Open A (aEAC#E)"
         }
       }
     },
@@ -101,10 +94,6 @@
       "tunings": {
         "violin": {
           "tuning": "Standard (GDAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Double C (gCGCD)",
-          "capo": 2
         }
       }
     },
@@ -125,10 +114,6 @@
       "tunings": {
         "violin": {
           "tuning": "Standard (GDAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Double C (gCGCD)",
-          "capo": 2
         }
       }
     },
@@ -169,10 +154,6 @@
       "tunings": {
         "violin": {
           "tuning": "Cross A (AEAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Double C (gCGCD)",
-          "capo": 2
         }
       }
     },
@@ -193,10 +174,6 @@
       "tunings": {
         "violin": {
           "tuning": "Standard (GDAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Double C (gCGCD)",
-          "capo": 2
         }
       }
     },
@@ -265,9 +242,6 @@
       "tunings": {
         "violin": {
           "tuning": "Standard (GDAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Open G (gDGBD)"
         }
       }
     },
@@ -288,10 +262,6 @@
       "tunings": {
         "violin": {
           "tuning": "Standard (GDAE)"
-        },
-        "five_string_banjo": {
-          "tuning": "Open G (gDGBD)",
-          "capo": 2
         }
       }
     },
@@ -796,6 +766,28 @@
       "position": 0
     },
     {
+      "id": "b1a9393f-2760-5bd6-9f5f-8f76ad4a857d",
+      "created_at": "2026-08-10T14:00:00.000Z",
+      "tune_id": "b799a120-dc98-5960-9f31-b1f05165e760",
+      "url": "https://www.slippery-hill.com/system/files/Tunes/Soldiers_Joy.mp3",
+      "provider": "slippery_hill",
+      "provider_ref": "Tunes/Soldiers_Joy.mp3",
+      "title": "Soldier's Joy (field recording)",
+      "artwork_url": null,
+      "position": 0
+    },
+    {
+      "id": "0b26fc6d-6b26-5bd6-a863-a9c1df58fb69",
+      "created_at": "2026-08-10T14:00:00.000Z",
+      "tune_id": "07965a5d-b56a-5cdf-947d-2021bff15951",
+      "url": "https://www.slippery-hill.com/system/files/Tunes/Half_Past_Four.mp3",
+      "provider": "slippery_hill",
+      "provider_ref": "Tunes/Half_Past_Four.mp3",
+      "title": "Half Past Four (field recording)",
+      "artwork_url": null,
+      "position": 0
+    },
+    {
       "id": "6e38ee3b-01f3-580b-b8e5-8c6d16acb875",
       "created_at": "2026-08-10T14:00:00.000Z",
       "tune_id": "72a24a31-5318-5581-a826-1885a911a22e",
@@ -819,6 +811,8 @@
       "recorded_at": "2026-09-12T00:00:00.000Z",
       "recorded_precision": "day",
       "label": "With the band",
+      "players": "Joe, Ruth, and Sam",
+      "place_name": "Clifftop, West Virginia",
       "position": 0,
       "trim_start_ms": 0,
       "trim_end_ms": null,
@@ -873,6 +867,8 @@
       "recorded_at": "2026-09-20T19:15:00.000Z",
       "recorded_precision": "time",
       "label": "Saturday session",
+      "players": "Ruth and Sam",
+      "place_name": "Floyd, Virginia",
       "position": 0,
       "trim_start_ms": 0,
       "trim_end_ms": null,

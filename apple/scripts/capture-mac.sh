@@ -67,25 +67,65 @@ shoot() {
     echo "$name never showed ${loaded_text:-Backstep Cindy} in the Mac app; its window is in $capture/$name-tree.txt" >&2
     exit 1
   fi
-  # Long enough for an opened tune's page to draw.
-  sleep 2
+  # Long enough for an opened tune's page to draw, or $settle seconds when set.
+  sleep "${settle:-2}"
   # Captured by window id: the app's window has no accessibility match that the
-  # app-and-title selectors need. The main window is titled with its sidebar row.
-  id="$(peekaboo window list --pid "$pid" --json | python3 -c '
+  # app-and-title selectors need. The main window is titled with its sidebar row. An open
+  # sheet is a window of its own, untitled, so it is captured too and drawn over the main
+  # window where it sits: "<main id> [<sheet id> <x> <y>]", the offset in points.
+  local windows sheet x y
+  windows="$(peekaboo window list --pid "$pid" --json | python3 -c '
 import json, sys
 windows = json.load(sys.stdin)["data"]["windows"]
-print(next(w["window_id"] for w in windows if w["window_title"]))
+main = next(w for w in windows if w["window_title"])
+sheets = [w for w in windows if not w["window_title"]]
+line = [main["window_id"]]
+if sheets:
+    sheet = sheets[0]
+    line += [sheet["window_id"], sheet["bounds"]["x"] - main["bounds"]["x"], sheet["bounds"]["y"] - main["bounds"]["y"]]
+print(*line)
 ')"
+  read -r id sheet x y <<< "$windows"
   peekaboo see --window-id "$id" --no-elements --retina --path "$out" > /dev/null
+  if [[ -n "$sheet" ]]; then
+    local shots
+    shots="$(mktemp -d)"
+    # Two matching captures in a row, so an animating control, such as a recording's
+    # timer, is never caught partway.
+    peekaboo see --window-id "$sheet" --no-elements --retina --path "$shots/a.png" > /dev/null
+    for _ in $(seq 1 20); do
+      sleep 0.2
+      peekaboo see --window-id "$sheet" --no-elements --retina --path "$shots/b.png" > /dev/null
+      cmp -s "$shots/a.png" "$shots/b.png" && break
+      mv "$shots/b.png" "$shots/a.png"
+    done
+    # Points to pixels: the window captures are at 2x.
+    ffmpeg -loglevel error -y -i "$out" -i "$shots/a.png" \
+      -filter_complex "[0:v][1:v]overlay=$((x * 2)):$((y * 2))" "$shots/composite.png"
+    mv "$shots/composite.png" "$out"
+    rm -rf "$shots"
+  fi
   "${mac_app[@]}" "done" > /dev/null
   echo "captured the Mac app to $out"
 }
 
 shoot family-mac
 shoot store-mac-tune -MarketingTune "$(id_of tune 'Sail Away Ladies')"
-shoot store-mac-lists -MarketingList "$(id_of list 'Saturday session')" \
-  -MarketingTune "$(id_of tune 'Backstep Cindy')"
+# The tunes in D with the violin in standard tuning, in the stored form the catalog keeps.
+loaded_text='7 of 17 tunes' shoot store-mac-filters -MarketingTune "$(id_of tune 'Backstep Cindy')" \
+  -MarketingFilters '{"key":"D","tuning:violin":"Standard (GDAE)"}'
+loaded_text='Crooked' shoot store-mac-folk -MarketingTune "$(id_of tune 'Lost Indian')"
+# The stills that play a recording set the Now Playing panel themselves, since the app keeps
+# whether it was left open.
+# A recording in progress, from the bundled audio file rather than the microphone, held until
+# its live waveform fills the window.
+settle=5 loaded_text='Stop' shoot store-mac-record -SampleScreen record \
+  -RecordFromFile "$staged/assets/jam-recording.m4a" -nowPlayingPanel NO
+# The list plays with the Now Playing panel closed, so the player bar sits under the list.
+loaded_text='Pause' shoot store-mac-lists -MarketingList "$(id_of list 'Saturday session')" \
+  -MarketingTune "$(id_of tune 'Backstep Cindy')" -MarketingPlayList "$(id_of list 'Saturday session')" \
+  -nowPlayingPanel NO
 loaded_text='With the band' shoot store-mac-practice \
-  -MarketingRecording "$(id_of recording 'With the band')" -MarketingSpeed 75
+  -MarketingRecording "$(id_of recording 'With the band')" -MarketingSpeed 75 -nowPlayingPanel NO
 # An A 2 cents sharp, which reads as in tune. The spoken reading marks the tuner hearing it.
 loaded_text='A4, in tune' shoot store-mac-tuner -MarketingSidebar tuner -TunerTone 440.51

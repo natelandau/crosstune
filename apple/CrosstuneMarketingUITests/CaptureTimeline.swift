@@ -107,8 +107,9 @@ class CaptureTestCase: XCTestCase {
     }
 
     /// The test plan's arguments and environment reach only the runner, so the app gets its
-    /// fixture, record-from-file audio, and appearance here.
-    func launchMarketing() -> XCUIApplication {
+    /// fixture, record-from-file audio, and appearance here. `arguments` go to the app after
+    /// those, such as the marketing shell's `-MarketingFilters`.
+    func launchMarketing(_ arguments: [String] = []) -> XCUIApplication {
         guard let fixture = ProcessInfo.processInfo.environment["CAPTURE_FIXTURE"] else {
             XCTFail("CAPTURE_FIXTURE is not set; run with the Marketing test plan")
             return XCUIApplication()
@@ -117,11 +118,16 @@ class CaptureTestCase: XCTestCase {
         let recording = catalog.deletingLastPathComponent().appending(path: "assets/jam-recording.m4a")
         let app = XCUIApplication()
         // The tuner hears an A 2 cents sharp, which reads as in tune, rather than the room.
-        app.launchArguments = [
-            "-MarketingShell", catalog.path, "-RecordFromFile", recording.path, "-crosstune.appearance", "light",
-            "-TunerTone", "440.51",
-        ]
+        app.launchArguments =
+            [
+                "-MarketingShell", catalog.path, "-RecordFromFile", recording.path, "-crosstune.appearance", "light",
+                "-TunerTone", "440.51",
+            ] + arguments
         app.launch()
+        // The shell reopens on the tab a simulator last showed, so every capture starts from the
+        // catalog. The open iPhone Duo's vertical bar and the tab bars name it as a button.
+        let catalogTab = app.buttons["Catalog"].firstMatch
+        if catalogTab.waitForExistence(timeout: 60) { catalogTab.tap() }
         // The catalog title shows before its rows load on a cold launch.
         XCTAssertTrue(app.staticTexts["Backstep Cindy"].firstMatch.waitForExistence(timeout: 60), "catalog rows")
         return app
