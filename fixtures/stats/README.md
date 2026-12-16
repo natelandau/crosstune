@@ -71,6 +71,11 @@ Rules the cases pin that every implementation must match:
   A group shows its most common trimmed spelling, ties to the first in
   UTF-16 code unit order, and rows order by that spelling. Rarities count
   groups, so a value another tune holds in another case is not rare.
+- The composer and learned-from breakdowns read a tune's `composer_names`
+  and a user-tune's `learned_from_names`, never the `composer` and
+  `learned_from` text. Each name counts on its own, so a tune with two
+  names adds one to each group. An absent or `null` list reads as empty.
+  The same fold groups the names.
 - The key breakdown spells each mode one way in every key: the vocabulary's
   spelling when the mode folds to a known mode, otherwise the spelling
   most tunes use for it across the whole catalog.

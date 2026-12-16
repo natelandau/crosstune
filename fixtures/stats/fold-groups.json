@@ -6,20 +6,20 @@
       "violin"
     ],
     "tunes": [
-      {"id": "t1", "title": "Alpha", "modes": ["Major"], "key": "D", "tune_type": "Reel", "genre": "Irish", "tunings": {"violin": {"tuning": "GDAE"}}},
-      {"id": "t2", "title": "Beta", "modes": ["Major"], "key": "d", "tune_type": "reel", "genre": "irish", "tunings": {"violin": {"tuning": "gdae"}}},
+      {"id": "t1", "title": "Alpha", "composer": "Traditional, Ray Alden", "composer_names": ["Traditional", "Ray Alden"], "modes": ["Major"], "key": "D", "tune_type": "Reel", "genre": "Irish", "tunings": {"violin": {"tuning": "GDAE"}}},
+      {"id": "t2", "title": "Beta", "composer": "traditional", "composer_names": ["traditional"], "modes": ["Major"], "key": "d", "tune_type": "reel", "genre": "irish", "tunings": {"violin": {"tuning": "gdae"}}},
       {"id": "t3", "title": "Gamma", "modes": ["major", "Major"], "key": " D ", "tune_type": "Jig", "genre": "\u00cdrish"},
       {"id": "t4", "title": "Delta", "modes": ["MAJOR"], "key": "G", "tune_type": "JIG", "genre": "Scottish", "tunings": {"violin": {"tuning": "AEAE"}}},
       {"id": "t5", "title": "Epsilon", "modes": [], "key": "A", "tune_type": "Hornpipe", "genre": "Cape Breton"},
       {"id": "t6", "title": "Zeta", "modes": [], "tune_type": "Jig", "genre": "\u0300"}
     ],
     "user_tunes": [
-      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Se\u00e1n"},
-      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Sean"},
-      {"id": "u3", "tune_id": "t3", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "  "},
-      {"id": "u4", "tune_id": "t4", "status": "known", "created_at": "2026-09-20T16:00:00Z"},
+      {"id": "u1", "tune_id": "t1", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Se\u00e1n", "learned_from_names": ["Se\u00e1n"]},
+      {"id": "u2", "tune_id": "t2", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "Sean", "learned_from_names": ["Sean"]},
+      {"id": "u3", "tune_id": "t3", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "  ", "learned_from_names": ["  "]},
+      {"id": "u4", "tune_id": "t4", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "sean, Ray Alden", "learned_from_names": ["sean", "Ray Alden"]},
       {"id": "u5", "tune_id": "t5", "status": "known", "created_at": "2026-09-20T16:00:00Z"},
-      {"id": "u6", "tune_id": "t6", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "\u0301\u0302"}
+      {"id": "u6", "tune_id": "t6", "status": "known", "created_at": "2026-09-20T16:00:00Z", "learned_from": "\u0301\u0302", "learned_from_names": ["\u0301\u0302"]}
     ],
     "recordings": [],
     "recording_links": [],
@@ -50,9 +50,13 @@
         {"value": "Scottish", "count": 1}
       ],
       "time_signature": [],
-      "composer": [],
+      "composer": [
+        {"value": "Traditional", "count": 2},
+        {"value": "Ray Alden", "count": 1}
+      ],
       "learned_from": [
-        {"value": "Sean", "count": 2}
+        {"value": "Sean", "count": 3},
+        {"value": "Ray Alden", "count": 1}
       ],
       "tunings": [
         {"instrument": "violin", "values": [
