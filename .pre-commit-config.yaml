@@ -2,6 +2,11 @@
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit, manual]
 fail_fast: true
+# Every pre-push test gate shares push-tests, so they run at the same time. The commit message
+# check runs first, so a bad message fails before the tests start.
+priorities:
+  push-commits: 100
+  push-tests: 101
 repos:
   - repo: "https://github.com/pre-commit/pre-commit-hooks"
     rev: v6.0.0
@@ -106,10 +111,11 @@ repos:
 
       - id: pytest
         name: pytest
-        entry: just api::test-all
+        entry: just api::test
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(api/|compose\.yml$|fixtures/|scripts/((gate-cache|media-tools)\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -127,6 +133,7 @@ repos:
         stages: [pre-push]
         pass_filenames: false
         always_run: true
+        priority: push-commits
 
       - id: web-eslint
         name: eslint
@@ -163,6 +170,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(web/|apple/CrosstuneKit/Sources/CrosstuneDesign/Style/|apple/CrosstuneKit/Sources/CrosstunePalette/|brand/|fixtures/|analytics/tracking-plan\.json$|api/openapi\.json$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -172,6 +180,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(web/|scripts/(check_main_file_size\.py|gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -202,6 +211,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(site/|brand/|analytics/tracking-plan\.json$|web/src/features/plan/planCopy\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -233,6 +243,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(analytics/|pyproject\.toml$|uv\.lock$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -250,6 +261,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         # The tests also read every justfile, workflow, and hook, and every fixture and the
         # files fixtures/manifest.json lists.
         files: ^(scripts/|apple/scripts/|pyproject\.toml$|uv\.lock$|\.github/workflows/|\.pre-commit-config\.yaml$|fixtures/|web/src/|apple/CrosstuneKit/(Sources|Tests)/|api/)|(^|/)justfile$|\.just$
@@ -261,6 +273,7 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|fixtures/|api/openapi\.json$|analytics/tracking-plan\.json$|web/src/(.*/)?[^/]*Copy\.ts$|web/src/sync/labels\.ts$|web/src/text/format\.ts$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
 
@@ -270,5 +283,6 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+        priority: push-tests
         files: ^(apple/(?!scripts/)|apple/scripts/(scrub-env\.sh|xcodebuild\.sh|source_packages\.py)$|scripts/(gate-cache\.sh|settings\.just)$)
         exclude: (?i)(^|/)(readme|claude)\.md$
