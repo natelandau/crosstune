@@ -31,16 +31,33 @@ enum AttributeRowArrangement: Equatable, Sendable {
     }
 }
 
+/// A web address a row opens from a button of its own at the row's end.
+struct AttributeRowLink: Hashable, Sendable {
+    let url: URL
+    /// The button's accessible name, such as "Open" and the source.
+    let label: String
+}
+
 /// One row of an attributes column or card.
 struct AttributeColumnRow<ID: Hashable>: Hashable, Identifiable {
     let id: ID
     let label: String
     /// Nil when the attribute holds no value, so the row shows the column's empty text.
     let text: String?
+    /// The names of a list of names, shown as capsules in place of `text`. Nil for any other
+    /// attribute.
+    var names: [String]? = nil
+    var link: AttributeRowLink? = nil
+
+    /// True while the attribute holds no value.
+    var isEmpty: Bool {
+        names.map(\.isEmpty) ?? (text == nil)
+    }
 
     /// The row's value, or `emptyText` while the attribute holds none.
     func value(emptyText: String) -> String {
-        text ?? emptyText
+        if let names { return names.isEmpty ? emptyText : names.joined(separator: ", ") }
+        return text ?? emptyText
     }
 
     func accessibilityLabel(emptyText: String) -> String {
@@ -60,13 +77,30 @@ struct AttributeRowButton<ID: Hashable>: View {
     var showsChevron = false
     let action: () -> Void
 
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
-        Button(action: action) {
-            AttributeRowLabel(
-                row: row, layout: layout, arrangement: arrangement, emptyText: emptyText, showsChevron: showsChevron)
+        HStack(spacing: 0) {
+            Button(action: action) {
+                AttributeRowLabel(
+                    row: row, layout: layout, arrangement: arrangement, emptyText: emptyText,
+                    showsChevron: showsChevron)
+            }
+            .attributeRowButton(column: layout == .column)
+            .accessibilityLabel(row.accessibilityLabel(emptyText: emptyText))
+            // A sibling of the row's button, never inside it, so each keeps its own press and
+            // accessible name.
+            if let link = row.link {
+                Button {
+                    openURL(link.url)
+                } label: {
+                    Image(systemName: "arrow.up.right.square")
+                }
+                .buttonStyle(.icon)
+                .accessibilityLabel(link.label)
+                .help(link.label)
+            }
         }
-        .attributeRowButton(column: layout == .column)
-        .accessibilityLabel(row.accessibilityLabel(emptyText: emptyText))
     }
 }
 
@@ -134,10 +168,14 @@ private struct AttributeRowContent<ID: Hashable>: View {
         .padding(.vertical, 6)
     }
 
-    private var value: some View {
-        Text(row.value(emptyText: emptyText))
-            .contentMask()
-            .foregroundStyle(row.text == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
+    @ViewBuilder private var value: some View {
+        if let names = row.names, !names.isEmpty {
+            NameChips(names: names)
+        } else {
+            Text(row.value(emptyText: emptyText))
+                .contentMask()
+                .foregroundStyle(row.isEmpty ? .textSecondary : AnyShapeStyle(.textPrimary))
+        }
     }
 }
 
@@ -191,13 +229,17 @@ private struct AttributeColumnRowText<ID: Hashable>: View {
                 .font(stacked ? .platform(.caption) : PageStyle.secondary)
                 .foregroundStyle(.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.value(emptyText: emptyText))
-                .contentMask()
-                // Medium, matching the web client's attribute values, so a set value reads over its label.
-                .fontWeight(row.text == nil ? nil : .medium)
-                .monospacedDigit()
-                .foregroundStyle(row.text == nil ? .textSecondary : AnyShapeStyle(.textPrimary))
-                .multilineTextAlignment(stacked ? .leading : .trailing)
+            if let names = row.names, !names.isEmpty {
+                NameChips(names: names)
+            } else {
+                Text(row.value(emptyText: emptyText))
+                    .contentMask()
+                    // Medium, matching the web client's attribute values, so a set value reads over its label.
+                    .fontWeight(row.isEmpty ? nil : .medium)
+                    .monospacedDigit()
+                    .foregroundStyle(row.isEmpty ? .textSecondary : AnyShapeStyle(.textPrimary))
+                    .multilineTextAlignment(stacked ? .leading : .trailing)
+            }
         }
     }
 }

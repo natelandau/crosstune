@@ -37,14 +37,34 @@ extension TextFieldStyle where Self == FilledTextFieldStyle {
         let content: Content
 
         @FocusState private var isFocused: Bool
-        @ScaledMetric(relativeTo: .body) private var lineHeight = ControlMetrics.rowHeight
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: ControlMetrics.containerRadius)
             content
                 .font(.body)
                 .contentMask()
                 .focused($isFocused)
+                .filledFieldFrame(isFocused: isFocused, isMultiline: isMultiline)
+                .onTapGesture { isFocused = true }
+        }
+    }
+
+    extension View {
+        /// The filled field's padding, fill, height, and focus ring around a field the style
+        /// cannot reach, such as a UIKit text field, which reports its own focus.
+        package func filledFieldFrame(isFocused: Bool, isMultiline: Bool = false) -> some View {
+            modifier(FilledFieldFrame(isFocused: isFocused, isMultiline: isMultiline))
+        }
+    }
+
+    private struct FilledFieldFrame: ViewModifier {
+        let isFocused: Bool
+        let isMultiline: Bool
+
+        @ScaledMetric(relativeTo: .body) private var lineHeight = ControlMetrics.rowHeight
+
+        func body(content: Content) -> some View {
+            let shape = RoundedRectangle(cornerRadius: ControlMetrics.containerRadius)
+            content
                 .padding(.horizontal, 12)
                 .padding(.vertical, isMultiline ? 10 : 0)
                 .frame(
@@ -55,7 +75,6 @@ extension TextFieldStyle where Self == FilledTextFieldStyle {
                 .overlay { shape.strokeBorder(Palette.accent, lineWidth: 2).opacity(isFocused ? 1 : 0) }
                 .phoneAnimation(Motion.state, value: isFocused)
                 .contentShape(shape)
-                .onTapGesture { isFocused = true }
                 .keyboardFieldArea()
         }
     }

@@ -20,10 +20,19 @@ package enum ChipKind: Equatable {
 package struct Chip<Label: View>: View {
     package typealias Kind = ChipKind
 
+    /// A removable chip's own remove button, beside the press on its value.
+    package struct Removal {
+        /// The button's accessible name, such as "Remove" and the value.
+        let label: String
+        let action: () -> Void
+    }
+
     private let kind: Kind
     private let color: Color?
     private let labelColor: Color?
     private let ring: Color?
+    private var removal: Removal?
+    private var isSelected = false
     private let action: () -> Void
     private let label: Label
 
@@ -45,6 +54,15 @@ package struct Chip<Label: View>: View {
     }
 
     package var body: some View {
+        if let removal {
+            removableBody(removal)
+        } else {
+            buttonBody
+        }
+    }
+
+    /// One button: the press acts on the whole chip.
+    @ViewBuilder private var buttonBody: some View {
         #if os(macOS)
             Button(action: action) {
                 MacChipContent(kind: kind) { label }
@@ -60,6 +78,56 @@ package struct Chip<Label: View>: View {
                 .buttonStyle(ChipButtonStyle(kind: kind, color: color, labelColor: labelColor, ring: ring))
                 .accessibilityAddTraits(kind == .choice(isChosen: true) ? .isSelected : [])
         #endif
+    }
+
+    /// Two buttons on one removable capsule: the value, which runs `action`, and the x, which
+    /// removes it. Never one inside the other, so each keeps its own press and accessible name.
+    @ViewBuilder private func removableBody(_ removal: Removal) -> some View {
+        // The value is often a name the musician gave.
+        let value = Button(action: action) { label }
+            .buttonStyle(.labelOnly)
+            .contentMask()
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        let remove = Button(action: removal.action) {
+            Image(systemName: "xmark")
+        }
+        .buttonStyle(.labelOnly)
+        .accessibilityLabel(removal.label)
+        #if os(macOS)
+            HStack(spacing: 4) {
+                value.lineLimit(1)
+                remove.font(.system(size: 8, weight: .bold))
+            }
+            .fixedSize()
+            .macChip(state: .set, ring: ring, size: .standalone)
+        #else
+            ChipFace(kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: false, drawsRemove: false)
+            {
+                HStack(spacing: 0) {
+                    value
+                    remove
+                        .font(.caption.weight(.semibold))
+                        // The x is small, so its press reaches across the capsule's end.
+                        .frame(minWidth: minimumTapTarget / 2)
+                        .contentShape(.rect)
+                }
+            }
+        #endif
+    }
+}
+
+extension Chip where Label == Text {
+    /// A removable chip whose value is a button of its own, such as a name that opens Rename,
+    /// and whose x removes it. `isSelected` rings the capsule, as the one a Backspace will remove.
+    package init(
+        removable title: String, isSelected: Bool, removeLabel: String, onRemove: @escaping () -> Void,
+        action: @escaping () -> Void
+    ) {
+        self.init(.removable, ring: isSelected ? Palette.accent : nil, action: action) {
+            Text(title)
+        }
+        self.removal = Removal(label: removeLabel, action: onRemove)
+        self.isSelected = isSelected
     }
 }
 
@@ -182,7 +250,8 @@ extension Chip where Label == Text {
 }
 
 /// A chip's look without its button, for a chip inside a `Menu`, a `Button`, or a navigation link
-/// of its own, or one that only reports a value. `isCompact` sizes it for a line of row metadata,
+/// of its own, or one that only reports a value. A removable kind draws without its x, for a value
+/// shown where only its editor removes it. `isCompact` sizes it for a line of row metadata,
 /// with no tap target. `systemImage` leads the value in a secondary glyph, as a list token's
 /// glyph does. Its text is masked, since a chip's value is often a name the musician gave.
 package struct ChipLabel: View {
@@ -210,19 +279,27 @@ package struct ChipLabel: View {
             macChip
         #else
             ChipFace(
-                kind: kind, color: color, labelColor: labelColor, isCompact: isCompact,
+                kind: kind, color: color, labelColor: labelColor, isCompact: isCompact, drawsRemove: false,
                 tabularDigits: systemImage == nil
             ) { content }
         #endif
     }
 
     #if os(macOS)
+        private var macState: MacChipState {
+            switch kind {
+            case .choice(isChosen: true): .chosen
+            case .removable: .set
+            default: .rest
+            }
+        }
+
         private var macChip: some View {
             // A token's name truncates in a narrow column, as a Mac list token always has.
             content
                 .fixedSize(horizontal: systemImage == nil, vertical: systemImage == nil)
                 .macChip(
-                    state: kind == .choice(isChosen: true) ? .chosen : .rest, hue: color ?? kind.macHue,
+                    state: macState, hue: color ?? kind.macHue,
                     hueText: labelColor ?? kind.macHueText,
                     size: isCompact ? .row : .standalone,
                     minWidth: isCompact ? MacChip.minRowWidth : nil)
@@ -278,6 +355,9 @@ package struct ChipLabel: View {
         let labelColor: Color?
         var ring: Color?
         let isCompact: Bool
+        /// Whether a removable chip draws its x, which a chip with a remove button of its own or
+        /// a label that removes nothing leaves out.
+        var drawsRemove = true
         var tabularDigits = true
         @ViewBuilder let content: Content
 
@@ -292,7 +372,7 @@ package struct ChipLabel: View {
         private func face(disabled: Bool) -> ChipFaceBody<Content> {
             ChipFaceBody(
                 kind: kind, color: color, labelColor: labelColor, ring: ring, isCompact: isCompact,
-                disabled: disabled, tabularDigits: tabularDigits, content: content)
+                disabled: disabled, drawsRemove: drawsRemove, tabularDigits: tabularDigits, content: content)
         }
     }
 
@@ -319,6 +399,7 @@ package struct ChipLabel: View {
         let ring: Color?
         let isCompact: Bool
         let disabled: Bool
+        let drawsRemove: Bool
         let tabularDigits: Bool
         let content: Content
 
@@ -344,7 +425,7 @@ package struct ChipLabel: View {
                 if case .menu = kind {
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                 }
-                if kind == .removable {
+                if kind == .removable && drawsRemove {
                     Image(systemName: "xmark").font(.caption.weight(.semibold))
                 }
             }
