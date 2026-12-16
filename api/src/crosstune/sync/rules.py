@@ -89,6 +89,14 @@ if TYPE_CHECKING:
     from crosstune.schemas.common import Change
 
 
+@dataclass(frozen=True)
+class _StoredNames:
+    """A stored row's names as text and as a list, read before the upsert refreshes the row."""
+
+    text: str | None
+    names: list[str]
+
+
 class RowRules:
     """Hooks a table adds around the generic upsert of one pushed row. The base adds none.
 
@@ -192,7 +200,12 @@ class RowRules:
                 data[column] = getattr(stored, column)
 
     def _settle_names(
-        self, data: dict[str, Any], stored: object | None, *, text_column: str, list_column: str
+        self,
+        data: dict[str, Any],
+        stored: _StoredNames | None,
+        *,
+        text_column: str,
+        list_column: str,
     ) -> None:
         """Keep a column of names as text in step with its list of names, in place.
 
@@ -203,7 +216,7 @@ class RowRules:
 
         Args:
             data: The validated fields the upsert writes.
-            stored: The caller's stored row, read before the upsert, or None when there is none.
+            stored: The caller's stored names, or None when the caller has no stored row.
             text_column: The column older clients read and write.
             list_column: The column that holds the names as a list.
         """
@@ -211,8 +224,8 @@ class RowRules:
             data[text_column] = names_text(
                 data[list_column], limit=LIMITS[self.change.table][text_column]
             )
-        elif stored is not None and data[text_column] == getattr(stored, text_column):
-            data[list_column] = list(getattr(stored, list_column))
+        elif stored is not None and data[text_column] == stored.text:
+            data[list_column] = list(stored.names)
         else:
             # Text within the column limit can still hold more short names than a list may.
             data[list_column] = split_name_text(data[text_column])[:MAX_NAMES]
@@ -525,7 +538,14 @@ class RecordingRules(RowRules):
                 self.stored.place_name,
             )
         self._keep_omitted(data, self.stored, _RECORDING_DETAIL_COLUMNS)
-        self._settle_names(data, self.stored, text_column="players", list_column="player_names")
+        self._settle_names(
+            data,
+            None
+            if self.stored is None
+            else _StoredNames(text=self.stored.players, names=self.stored.player_names),
+            text_column="players",
+            list_column="player_names",
+        )
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
         self._merge_split(data)
@@ -1336,7 +1356,14 @@ class TuneRules(RowRules):
         if stored is not None and not TABLES["tunes"].row_owned_by(stored, self.user_id):
             stored = None
         self.stored_deleted = stored is not None and stored.deleted_at is not None
-        self._settle_names(data, stored, text_column="composer", list_column="composer_names")
+        self._settle_names(
+            data,
+            None
+            if stored is None
+            else _StoredNames(text=stored.composer, names=stored.composer_names),
+            text_column="composer",
+            list_column="composer_names",
+        )
         return None
 
     def revived(self, row: Tune, *, wrote: bool) -> bool:
@@ -1386,7 +1413,12 @@ class UserTuneRules(RowRules):
         ).one_or_none()
         self.prior_status = stored.status if stored is not None else None
         self._settle_names(
-            data, stored, text_column="learned_from", list_column="learned_from_names"
+            data,
+            None
+            if stored is None
+            else _StoredNames(text=stored.learned_from, names=stored.learned_from_names),
+            text_column="learned_from",
+            list_column="learned_from_names",
         )
         return None
 

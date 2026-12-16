@@ -2309,14 +2309,18 @@ class _NameColumns(NamedTuple):
     names: str
 
 
+class _NameFields(NamedTuple):
+    """The name fields one push carries. A field left None is left out of the push."""
+
+    text: str | None = None
+    names: list[str] | None = None
+
+
 class _NamePush(NamedTuple):
-    """A row's stored names, a later push of them, and what the row holds after it.
+    """A row's stored names, a later push of them, and what the row holds after it."""
 
-    Each push gives `text` or `names`, which name the text and the list columns.
-    """
-
-    stored: dict
-    pushed: dict
+    stored: _NameFields
+    pushed: _NameFields
     names: list[str]
     text: str
 
@@ -2333,20 +2337,20 @@ class _NamePush(NamedTuple):
     "case",
     [
         _NamePush(
-            stored={"text": "Ed Haley"},
-            pushed={"names": ["Bruce Molsky", "Rayna Gellert"]},
+            stored=_NameFields(text="Ed Haley"),
+            pushed=_NameFields(names=["Bruce Molsky", "Rayna Gellert"]),
             names=["Bruce Molsky", "Rayna Gellert"],
             text="Bruce Molsky, Rayna Gellert",
         ),
         _NamePush(
-            stored={"names": CLIPPED_NAMES},
-            pushed={"text": CLIPPED_NAMES_TEXT},
+            stored=_NameFields(names=CLIPPED_NAMES),
+            pushed=_NameFields(text=CLIPPED_NAMES_TEXT),
             names=CLIPPED_NAMES,
             text=CLIPPED_NAMES_TEXT,
         ),
         _NamePush(
-            stored={"names": ["Bruce Molsky"]},
-            pushed={"text": "Ed Haley & Clark Kessinger"},
+            stored=_NameFields(names=["Bruce Molsky"]),
+            pushed=_NameFields(text="Ed Haley & Clark Kessinger"),
             names=["Ed Haley", "Clark Kessinger"],
             text="Ed Haley & Clark Kessinger",
         ),
@@ -2364,8 +2368,12 @@ async def test_a_push_keeps_name_text_and_list_in_step(
     tune_id, user_tune_id = uid(), uid()
     row_id = tune_id if columns.table == "tunes" else user_tune_id
 
-    def row_change(at: datetime, values: dict) -> dict:
-        fields = {getattr(columns, kind): value for kind, value in values.items()}
+    def row_change(at: datetime, values: _NameFields) -> dict:
+        fields: dict[str, str | list[str]] = {}
+        if values.text is not None:
+            fields[columns.text] = values.text
+        if values.names is not None:
+            fields[columns.names] = values.names
         if columns.table == "tunes":
             return change("tunes", tune_id, at, title="Angeline", **fields)
         return change("user_tunes", user_tune_id, at, tune_id=tune_id, status="known", **fields)
