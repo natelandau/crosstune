@@ -134,6 +134,7 @@ async function readyOnServer(id: string, tuneId: string | null = null): Promise<
     source: 'microphone',
     origin: 'own',
     origin_url: null,
+    player_names: [],
     added_at: AT,
     recorded_at: AT,
     recorded_precision: 'time',

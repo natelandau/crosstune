@@ -80,7 +80,8 @@ private func json(_ data: Data?, sourceLocation: SourceLocation = #_sourceLocati
                   {"table": "tunes", "id": "t1", "status": "stale", "reason": null, "row": {
                     "id": "t1", "created_at": "2026-09-20T18:04:11Z",
                     "updated_at": "2026-09-21T02:15:40.123999Z", "deleted_at": null, "server_seq": 9,
-                    "owner_user_id": "u", "title": "Theirs", "modes": [], "field_added_later": 3
+                    "owner_user_id": "u", "title": "Theirs", "modes": [], "composer_names": [],
+                    "field_added_later": 3
                   }},
                   {"table": "user_tunes", "id": "ut1", "status": "invalid", "reason": "not found"}
                 ]}

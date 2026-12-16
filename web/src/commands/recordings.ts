@@ -94,6 +94,7 @@ async function putRecordingRow(
     origin_url: fields.originUrl ?? null,
     notes: null,
     players: null,
+    player_names: [],
     place_name: null,
     place_id: null,
     place_origin: fields.place ? 'device' : null,

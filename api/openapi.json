@@ -2317,6 +2317,19 @@
             "title": "Isolate Pan Start",
             "type": "integer"
           },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Key"
+          },
           "label": {
             "anyOf": [
               {
@@ -2446,6 +2459,16 @@
             ],
             "default": null
           },
+          "player_names": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Player Names",
+            "type": "array"
+          },
           "players": {
             "anyOf": [
               {
@@ -2490,6 +2513,34 @@
           },
           "source": {
             "$ref": "#/components/schemas/RecordingSource"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Url"
           },
           "speed_percent": {
             "default": 100,
@@ -3064,6 +3115,18 @@
             "title": "Isolate Pan Start",
             "type": "integer"
           },
+          "key": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
           "label": {
             "anyOf": [
               {
@@ -3250,6 +3313,15 @@
             ],
             "title": "Playback Start Ms"
           },
+          "player_names": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Player Names",
+            "type": "array"
+          },
           "players": {
             "anyOf": [
               {
@@ -3306,6 +3378,32 @@
               }
             ],
             "title": "Source Duration Ms"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
           },
           "speed_percent": {
             "default": 100,
@@ -3415,6 +3513,7 @@
           "created_at",
           "source",
           "added_at",
+          "player_names",
           "user_id",
           "state",
           "duration_ms",
@@ -4414,6 +4513,15 @@
             ],
             "title": "Composer"
           },
+          "composer_names": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Composer Names",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4559,6 +4667,7 @@
           "created_at",
           "title",
           "modes",
+          "composer_names",
           "owner_user_id"
         ],
         "title": "TuneRow",
@@ -5001,6 +5110,15 @@
             ],
             "title": "Learned From"
           },
+          "learned_from_names": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Learned From Names",
+            "type": "array"
+          },
           "learned_on": {
             "anyOf": [
               {
@@ -5080,6 +5198,7 @@
           "created_at",
           "tune_id",
           "status",
+          "learned_from_names",
           "user_id"
         ],
         "title": "UserTuneRow",

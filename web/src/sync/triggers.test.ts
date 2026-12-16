@@ -39,6 +39,7 @@ function processingRecording(overrides: Partial<LocalRecording> = {}): LocalReco
     source: 'microphone',
     origin: 'own',
     origin_url: null,
+    player_names: [],
     added_at: '2026-09-14T00:00:00.000Z',
     recorded_at: '2026-09-14T00:00:00.000Z',
     recorded_precision: 'time',

@@ -2624,6 +2624,8 @@ extension Components {
             public var isolatePanEnd: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingData/isolate_pan_start`.
             public var isolatePanStart: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/RecordingData/key`.
+            public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/label`.
             public var label: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/notes`.
@@ -2646,6 +2648,8 @@ extension Components {
             public var placeName: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/place_origin`.
             public var placeOrigin: Components.Schemas.PlaceOrigin?
+            /// - Remark: Generated from `#/components/schemas/RecordingData/player_names`.
+            public var playerNames: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/RecordingData/players`.
             public var players: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/position`.
@@ -2656,6 +2660,10 @@ extension Components {
             public var recordedPrecision: Components.Schemas.RecordingPrecision?
             /// - Remark: Generated from `#/components/schemas/RecordingData/source`.
             public var source: Components.Schemas.RecordingSource
+            /// - Remark: Generated from `#/components/schemas/RecordingData/source_name`.
+            public var sourceName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingData/source_url`.
+            public var sourceUrl: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingData/speed_percent`.
             public var speedPercent: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingData/split_from_id`.
@@ -2682,6 +2690,7 @@ extension Components {
             ///   - isolateLowHz:
             ///   - isolatePanEnd:
             ///   - isolatePanStart:
+            ///   - key:
             ///   - label:
             ///   - notes:
             ///   - origin:
@@ -2693,11 +2702,14 @@ extension Components {
             ///   - placeLon:
             ///   - placeName:
             ///   - placeOrigin:
+            ///   - playerNames:
             ///   - players:
             ///   - position:
             ///   - recordedAt:
             ///   - recordedPrecision:
             ///   - source:
+            ///   - sourceName:
+            ///   - sourceUrl:
             ///   - speedPercent:
             ///   - splitFromId:
             ///   - splitId:
@@ -2715,6 +2727,7 @@ extension Components {
                 isolateLowHz: Swift.Int? = nil,
                 isolatePanEnd: Swift.Int? = nil,
                 isolatePanStart: Swift.Int? = nil,
+                key: Swift.String? = nil,
                 label: Swift.String? = nil,
                 notes: Swift.String? = nil,
                 origin: Components.Schemas.RecordingOrigin? = nil,
@@ -2726,11 +2739,14 @@ extension Components {
                 placeLon: Swift.Double? = nil,
                 placeName: Swift.String? = nil,
                 placeOrigin: Components.Schemas.PlaceOrigin? = nil,
+                playerNames: [Swift.String]? = nil,
                 players: Swift.String? = nil,
                 position: Swift.Int? = nil,
                 recordedAt: Foundation.Date? = nil,
                 recordedPrecision: Components.Schemas.RecordingPrecision? = nil,
                 source: Components.Schemas.RecordingSource,
+                sourceName: Swift.String? = nil,
+                sourceUrl: Swift.String? = nil,
                 speedPercent: Swift.Int? = nil,
                 splitFromId: Swift.String? = nil,
                 splitId: Swift.String? = nil,
@@ -2748,6 +2764,7 @@ extension Components {
                 self.isolateLowHz = isolateLowHz
                 self.isolatePanEnd = isolatePanEnd
                 self.isolatePanStart = isolatePanStart
+                self.key = key
                 self.label = label
                 self.notes = notes
                 self.origin = origin
@@ -2759,11 +2776,14 @@ extension Components {
                 self.placeLon = placeLon
                 self.placeName = placeName
                 self.placeOrigin = placeOrigin
+                self.playerNames = playerNames
                 self.players = players
                 self.position = position
                 self.recordedAt = recordedAt
                 self.recordedPrecision = recordedPrecision
                 self.source = source
+                self.sourceName = sourceName
+                self.sourceUrl = sourceUrl
                 self.speedPercent = speedPercent
                 self.splitFromId = splitFromId
                 self.splitId = splitId
@@ -2782,6 +2802,7 @@ extension Components {
                 case isolateLowHz = "isolate_low_hz"
                 case isolatePanEnd = "isolate_pan_end"
                 case isolatePanStart = "isolate_pan_start"
+                case key
                 case label
                 case notes
                 case origin
@@ -2793,11 +2814,14 @@ extension Components {
                 case placeLon = "place_lon"
                 case placeName = "place_name"
                 case placeOrigin = "place_origin"
+                case playerNames = "player_names"
                 case players
                 case position
                 case recordedAt = "recorded_at"
                 case recordedPrecision = "recorded_precision"
                 case source
+                case sourceName = "source_name"
+                case sourceUrl = "source_url"
                 case speedPercent = "speed_percent"
                 case splitFromId = "split_from_id"
                 case splitId = "split_id"
@@ -3440,6 +3464,8 @@ extension Components {
             public var isolatePanEnd: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/isolate_pan_start`.
             public var isolatePanStart: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/RecordingRow/key`.
+            public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/label`.
             public var label: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/notes`.
@@ -3474,6 +3500,8 @@ extension Components {
             public var playbackRev: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/playback_start_ms`.
             public var playbackStartMs: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/RecordingRow/player_names`.
+            public var playerNames: [Swift.String]
             /// - Remark: Generated from `#/components/schemas/RecordingRow/players`.
             public var players: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/position`.
@@ -3488,6 +3516,10 @@ extension Components {
             public var source: Components.Schemas.RecordingSource
             /// - Remark: Generated from `#/components/schemas/RecordingRow/source_duration_ms`.
             public var sourceDurationMs: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/RecordingRow/source_name`.
+            public var sourceName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RecordingRow/source_url`.
+            public var sourceUrl: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/speed_percent`.
             public var speedPercent: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/RecordingRow/split_completed_id`.
@@ -3528,6 +3560,7 @@ extension Components {
             ///   - isolateLowHz:
             ///   - isolatePanEnd:
             ///   - isolatePanStart:
+            ///   - key:
             ///   - label:
             ///   - notes:
             ///   - origin:
@@ -3545,6 +3578,7 @@ extension Components {
             ///   - playbackMime:
             ///   - playbackRev:
             ///   - playbackStartMs:
+            ///   - playerNames:
             ///   - players:
             ///   - position:
             ///   - recordedAt:
@@ -3552,6 +3586,8 @@ extension Components {
             ///   - serverSeq:
             ///   - source:
             ///   - sourceDurationMs:
+            ///   - sourceName:
+            ///   - sourceUrl:
             ///   - speedPercent:
             ///   - splitCompletedId:
             ///   - splitFromId:
@@ -3578,6 +3614,7 @@ extension Components {
                 isolateLowHz: Swift.Int? = nil,
                 isolatePanEnd: Swift.Int? = nil,
                 isolatePanStart: Swift.Int? = nil,
+                key: Swift.String? = nil,
                 label: Swift.String? = nil,
                 notes: Swift.String? = nil,
                 origin: Components.Schemas.RecordingOrigin? = nil,
@@ -3595,6 +3632,7 @@ extension Components {
                 playbackMime: Swift.String? = nil,
                 playbackRev: Swift.String? = nil,
                 playbackStartMs: Swift.Int? = nil,
+                playerNames: [Swift.String],
                 players: Swift.String? = nil,
                 position: Swift.Int? = nil,
                 recordedAt: Foundation.Date? = nil,
@@ -3602,6 +3640,8 @@ extension Components {
                 serverSeq: Swift.Int,
                 source: Components.Schemas.RecordingSource,
                 sourceDurationMs: Swift.Int? = nil,
+                sourceName: Swift.String? = nil,
+                sourceUrl: Swift.String? = nil,
                 speedPercent: Swift.Int? = nil,
                 splitCompletedId: Swift.String? = nil,
                 splitFromId: Swift.String? = nil,
@@ -3628,6 +3668,7 @@ extension Components {
                 self.isolateLowHz = isolateLowHz
                 self.isolatePanEnd = isolatePanEnd
                 self.isolatePanStart = isolatePanStart
+                self.key = key
                 self.label = label
                 self.notes = notes
                 self.origin = origin
@@ -3645,6 +3686,7 @@ extension Components {
                 self.playbackMime = playbackMime
                 self.playbackRev = playbackRev
                 self.playbackStartMs = playbackStartMs
+                self.playerNames = playerNames
                 self.players = players
                 self.position = position
                 self.recordedAt = recordedAt
@@ -3652,6 +3694,8 @@ extension Components {
                 self.serverSeq = serverSeq
                 self.source = source
                 self.sourceDurationMs = sourceDurationMs
+                self.sourceName = sourceName
+                self.sourceUrl = sourceUrl
                 self.speedPercent = speedPercent
                 self.splitCompletedId = splitCompletedId
                 self.splitFromId = splitFromId
@@ -3679,6 +3723,7 @@ extension Components {
                 case isolateLowHz = "isolate_low_hz"
                 case isolatePanEnd = "isolate_pan_end"
                 case isolatePanStart = "isolate_pan_start"
+                case key
                 case label
                 case notes
                 case origin
@@ -3696,6 +3741,7 @@ extension Components {
                 case playbackMime = "playback_mime"
                 case playbackRev = "playback_rev"
                 case playbackStartMs = "playback_start_ms"
+                case playerNames = "player_names"
                 case players
                 case position
                 case recordedAt = "recorded_at"
@@ -3703,6 +3749,8 @@ extension Components {
                 case serverSeq = "server_seq"
                 case source
                 case sourceDurationMs = "source_duration_ms"
+                case sourceName = "source_name"
+                case sourceUrl = "source_url"
                 case speedPercent = "speed_percent"
                 case splitCompletedId = "split_completed_id"
                 case splitFromId = "split_from_id"
@@ -3768,6 +3816,10 @@ extension Components {
                 self.isolatePanStart = try container.decodeIfPresent(
                     Swift.Int.self,
                     forKey: .isolatePanStart
+                )
+                self.key = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .key
                 )
                 self.label = try container.decodeIfPresent(
                     Swift.String.self,
@@ -3837,6 +3889,10 @@ extension Components {
                     Swift.Int.self,
                     forKey: .playbackStartMs
                 )
+                self.playerNames = try container.decode(
+                    [Swift.String].self,
+                    forKey: .playerNames
+                )
                 self.players = try container.decodeIfPresent(
                     Swift.String.self,
                     forKey: .players
@@ -3864,6 +3920,14 @@ extension Components {
                 self.sourceDurationMs = try container.decodeIfPresent(
                     Swift.Int.self,
                     forKey: .sourceDurationMs
+                )
+                self.sourceName = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .sourceName
+                )
+                self.sourceUrl = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .sourceUrl
                 )
                 self.speedPercent = try container.decodeIfPresent(
                     Swift.Int.self,
@@ -3923,6 +3987,7 @@ extension Components {
                     "isolate_low_hz",
                     "isolate_pan_end",
                     "isolate_pan_start",
+                    "key",
                     "label",
                     "notes",
                     "origin",
@@ -3940,6 +4005,7 @@ extension Components {
                     "playback_mime",
                     "playback_rev",
                     "playback_start_ms",
+                    "player_names",
                     "players",
                     "position",
                     "recorded_at",
@@ -3947,6 +4013,8 @@ extension Components {
                     "server_seq",
                     "source",
                     "source_duration_ms",
+                    "source_name",
+                    "source_url",
                     "speed_percent",
                     "split_completed_id",
                     "split_from_id",
@@ -4013,6 +4081,10 @@ extension Components {
                 try container.encodeIfPresent(
                     self.isolatePanStart,
                     forKey: .isolatePanStart
+                )
+                try container.encodeIfPresent(
+                    self.key,
+                    forKey: .key
                 )
                 try container.encodeIfPresent(
                     self.label,
@@ -4082,6 +4154,10 @@ extension Components {
                     self.playbackStartMs,
                     forKey: .playbackStartMs
                 )
+                try container.encode(
+                    self.playerNames,
+                    forKey: .playerNames
+                )
                 try container.encodeIfPresent(
                     self.players,
                     forKey: .players
@@ -4109,6 +4185,14 @@ extension Components {
                 try container.encodeIfPresent(
                     self.sourceDurationMs,
                     forKey: .sourceDurationMs
+                )
+                try container.encodeIfPresent(
+                    self.sourceName,
+                    forKey: .sourceName
+                )
+                try container.encodeIfPresent(
+                    self.sourceUrl,
+                    forKey: .sourceUrl
                 )
                 try container.encodeIfPresent(
                     self.speedPercent,
@@ -5161,6 +5245,8 @@ extension Components {
             public var alternateTitles: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/TuneRow/composer`.
             public var composer: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TuneRow/composer_names`.
+            public var composerNames: [Swift.String]
             /// - Remark: Generated from `#/components/schemas/TuneRow/created_at`.
             public var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/TuneRow/deleted_at`.
@@ -5200,6 +5286,7 @@ extension Components {
             /// - Parameters:
             ///   - alternateTitles:
             ///   - composer:
+            ///   - composerNames:
             ///   - createdAt:
             ///   - deletedAt:
             ///   - genre:
@@ -5220,6 +5307,7 @@ extension Components {
             public init(
                 alternateTitles: [Swift.String]? = nil,
                 composer: Swift.String? = nil,
+                composerNames: [Swift.String],
                 createdAt: Foundation.Date,
                 deletedAt: Foundation.Date? = nil,
                 genre: Swift.String? = nil,
@@ -5240,6 +5328,7 @@ extension Components {
             ) {
                 self.alternateTitles = alternateTitles
                 self.composer = composer
+                self.composerNames = composerNames
                 self.createdAt = createdAt
                 self.deletedAt = deletedAt
                 self.genre = genre
@@ -5261,6 +5350,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case alternateTitles = "alternate_titles"
                 case composer
+                case composerNames = "composer_names"
                 case createdAt = "created_at"
                 case deletedAt = "deleted_at"
                 case genre
@@ -5287,6 +5377,10 @@ extension Components {
                 self.composer = try container.decodeIfPresent(
                     Swift.String.self,
                     forKey: .composer
+                )
+                self.composerNames = try container.decode(
+                    [Swift.String].self,
+                    forKey: .composerNames
                 )
                 self.createdAt = try container.decode(
                     Foundation.Date.self,
@@ -5355,6 +5449,7 @@ extension Components {
                 additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [
                     "alternate_titles",
                     "composer",
+                    "composer_names",
                     "created_at",
                     "deleted_at",
                     "genre",
@@ -5382,6 +5477,10 @@ extension Components {
                 try container.encodeIfPresent(
                     self.composer,
                     forKey: .composer
+                )
+                try container.encode(
+                    self.composerNames,
+                    forKey: .composerNames
                 )
                 try container.encode(
                     self.createdAt,
@@ -5961,6 +6060,8 @@ extension Components {
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/UserTuneRow/learned_from`.
             public var learnedFrom: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/UserTuneRow/learned_from_names`.
+            public var learnedFromNames: [Swift.String]
             /// - Remark: Generated from `#/components/schemas/UserTuneRow/learned_on`.
             public var learnedOn: Swift.String?
             /// - Remark: Generated from `#/components/schemas/UserTuneRow/notes`.
@@ -5989,6 +6090,7 @@ extension Components {
             ///   - deletedAt:
             ///   - id:
             ///   - learnedFrom:
+            ///   - learnedFromNames:
             ///   - learnedOn:
             ///   - notes:
             ///   - playLinkId:
@@ -6005,6 +6107,7 @@ extension Components {
                 deletedAt: Foundation.Date? = nil,
                 id: Swift.String,
                 learnedFrom: Swift.String? = nil,
+                learnedFromNames: [Swift.String],
                 learnedOn: Swift.String? = nil,
                 notes: Swift.String? = nil,
                 playLinkId: Swift.String? = nil,
@@ -6021,6 +6124,7 @@ extension Components {
                 self.deletedAt = deletedAt
                 self.id = id
                 self.learnedFrom = learnedFrom
+                self.learnedFromNames = learnedFromNames
                 self.learnedOn = learnedOn
                 self.notes = notes
                 self.playLinkId = playLinkId
@@ -6038,6 +6142,7 @@ extension Components {
                 case deletedAt = "deleted_at"
                 case id
                 case learnedFrom = "learned_from"
+                case learnedFromNames = "learned_from_names"
                 case learnedOn = "learned_on"
                 case notes
                 case playLinkId = "play_link_id"
@@ -6069,6 +6174,10 @@ extension Components {
                 self.learnedFrom = try container.decodeIfPresent(
                     Swift.String.self,
                     forKey: .learnedFrom
+                )
+                self.learnedFromNames = try container.decode(
+                    [Swift.String].self,
+                    forKey: .learnedFromNames
                 )
                 self.learnedOn = try container.decodeIfPresent(
                     Swift.String.self,
@@ -6112,6 +6221,7 @@ extension Components {
                     "deleted_at",
                     "id",
                     "learned_from",
+                    "learned_from_names",
                     "learned_on",
                     "notes",
                     "play_link_id",
@@ -6144,6 +6254,10 @@ extension Components {
                 try container.encodeIfPresent(
                     self.learnedFrom,
                     forKey: .learnedFrom
+                )
+                try container.encode(
+                    self.learnedFromNames,
+                    forKey: .learnedFromNames
                 )
                 try container.encodeIfPresent(
                     self.learnedOn,

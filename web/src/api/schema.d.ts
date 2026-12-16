@@ -1638,6 +1638,11 @@ export interface components {
              */
             isolate_pan_start: number;
             /**
+             * Key
+             * @default null
+             */
+            key: string | null;
+            /**
              * Label
              * @default null
              */
@@ -1687,6 +1692,11 @@ export interface components {
             /** @default null */
             place_origin: components["schemas"]["PlaceOrigin"] | null;
             /**
+             * Player Names
+             * @default []
+             */
+            player_names: string[];
+            /**
              * Players
              * @default null
              */
@@ -1704,6 +1714,16 @@ export interface components {
             /** @default null */
             recorded_precision: components["schemas"]["RecordingPrecision"] | null;
             source: components["schemas"]["RecordingSource"];
+            /**
+             * Source Name
+             * @default null
+             */
+            source_name: string | null;
+            /**
+             * Source Url
+             * @default null
+             */
+            source_url: string | null;
             /**
              * Speed Percent
              * @default 100
@@ -1980,6 +2000,8 @@ export interface components {
              * @default -100
              */
             isolate_pan_start: number;
+            /** Key */
+            key?: string | null;
             /** Label */
             label?: string | null;
             /** Notes */
@@ -2016,6 +2038,8 @@ export interface components {
             playback_rev: string | null;
             /** Playback Start Ms */
             playback_start_ms: number | null;
+            /** Player Names */
+            player_names: string[];
             /** Players */
             players?: string | null;
             /**
@@ -2031,6 +2055,10 @@ export interface components {
             source: components["schemas"]["RecordingSource"];
             /** Source Duration Ms */
             source_duration_ms: number | null;
+            /** Source Name */
+            source_name?: string | null;
+            /** Source Url */
+            source_url?: string | null;
             /**
              * Speed Percent
              * @default 100
@@ -2542,6 +2570,8 @@ export interface components {
             alternate_titles: string[];
             /** Composer */
             composer?: string | null;
+            /** Composer Names */
+            composer_names: string[];
             /**
              * Created At
              * Format: date-time
@@ -2778,6 +2808,8 @@ export interface components {
             id: string;
             /** Learned From */
             learned_from?: string | null;
+            /** Learned From Names */
+            learned_from_names: string[];
             /** Learned On */
             learned_on?: string | null;
             /** Notes */

@@ -109,6 +109,7 @@ function pieceRow(
     origin_url: parent.origin_url,
     notes: parent.notes,
     players: parent.players,
+    player_names: parent.player_names,
     place_name: parent.place_name,
     place_id: parent.place_id,
     place_origin: parent.place_origin,

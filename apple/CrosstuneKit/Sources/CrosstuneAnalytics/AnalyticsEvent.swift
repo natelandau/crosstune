@@ -81,6 +81,10 @@ public enum AnalyticsEvent: Sendable, Equatable {
     case recordingUnfiled(origin: RecordingOrigin, recordingID: String)
     /// Never the name.
     case recordingRenamed(origin: RecordingOrigin, recordingID: String)
+    /// Never the values.
+    case recordingDetailsEdited(fieldsChanged: [RecordingDetailField], origin: RecordingOrigin, recordingID: String)
+    /// Never the name.
+    case nameRenamed(scope: NameRenameScope, field: NameListField)
     /// Never the location itself.
     case recordingLocationSet(recordingID: String, method: LocationMethod, replaced: Bool)
     case recordingLocationCleared(recordingID: String)
@@ -183,6 +187,8 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .recordingFiled: "recording_filed"
         case .recordingUnfiled: "recording_unfiled"
         case .recordingRenamed: "recording_renamed"
+        case .recordingDetailsEdited: "recording_details_edited"
+        case .nameRenamed: "name_renamed"
         case .recordingLocationSet: "recording_location_set"
         case .recordingLocationCleared: "recording_location_cleared"
         case .savedLocationCreated: "saved_location_created"
@@ -323,6 +329,13 @@ public enum AnalyticsEvent: Sendable, Equatable {
         case .recordingUnfiled(let origin, let recordingID), .recordingRenamed(let origin, let recordingID),
             .recordingDeleted(let origin, let recordingID):
             ["origin": .string(origin.rawValue), "recording_id": .string(recordingID)]
+        case .recordingDetailsEdited(let fields, let origin, let recordingID):
+            [
+                "fields_changed": .strings(fields.map(\.rawValue)), "origin": .string(origin.rawValue),
+                "recording_id": .string(recordingID),
+            ]
+        case .nameRenamed(let scope, let field):
+            ["scope": .string(scope.rawValue), "field": .string(field.rawValue)]
         case .recordingLocationSet(let recordingID, let method, let replaced):
             ["recording_id": .string(recordingID), "method": .string(method.rawValue), "replaced": .bool(replaced)]
         case .savedLocationCreated(let method):

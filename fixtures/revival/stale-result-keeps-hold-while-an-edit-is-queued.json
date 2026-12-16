@@ -148,7 +148,8 @@
           "time_signature": null,
           "tune_type": null,
           "tunings": {},
-          "owner_user_id": "user-1"
+          "owner_user_id": "user-1",
+          "composer_names": []
         }
       }
     ],

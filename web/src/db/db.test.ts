@@ -63,6 +63,7 @@ const tune: LocalTune = {
   tune_type: null,
   modes: ['major'],
   composer: null,
+  composer_names: [],
   lyrics: null,
   key: 'D',
   tunings: {},
@@ -1742,6 +1743,7 @@ describe('row shaping', () => {
     expect(Object.keys(data).sort()).toEqual([
       'alternate_titles',
       'composer',
+      'composer_names',
       'created_at',
       'genre',
       'is_crooked',

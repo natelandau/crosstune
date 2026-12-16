@@ -721,6 +721,7 @@ describe('keep offline and local audio', () => {
       source: 'microphone',
       origin: 'own',
       origin_url: null,
+      player_names: [],
       added_at: AT,
       recorded_at: AT,
       recorded_precision: 'time',

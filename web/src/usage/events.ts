@@ -73,6 +73,9 @@ export const TUNE_FIELDS = [
   'learned_from',
   'learned_on',
 ] as const
+export const RECORDING_FIELDS = ['players', 'source', 'source_link', 'key'] as const
+export const NAME_RENAME_SCOPES = ['here', 'everywhere'] as const
+export const NAME_FIELDS = ['players', 'learned_from', 'composer'] as const
 export const FILTERS = [
   'status',
   'key',
@@ -196,6 +199,9 @@ export const ENUMS = {
   audio_import_via: AUDIO_IMPORT_VIAS,
   scan_via: SCAN_VIAS,
   tune_field: TUNE_FIELDS,
+  recording_field: RECORDING_FIELDS,
+  name_rename_scope: NAME_RENAME_SCOPES,
+  name_field: NAME_FIELDS,
   filter: FILTERS,
   audio_format: AUDIO_FORMATS,
   export_format: EXPORT_FORMATS,
@@ -238,6 +244,9 @@ export type LinkVia = (typeof LINK_VIAS)[number]
 export type AudioImportVia = (typeof AUDIO_IMPORT_VIAS)[number]
 export type ScanVia = (typeof SCAN_VIAS)[number]
 export type TuneField = (typeof TUNE_FIELDS)[number]
+export type RecordingField = (typeof RECORDING_FIELDS)[number]
+export type NameRenameScope = (typeof NAME_RENAME_SCOPES)[number]
+export type NameField = (typeof NAME_FIELDS)[number]
 export type Filter = (typeof FILTERS)[number]
 export type AudioFormat = (typeof AUDIO_FORMATS)[number]
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
@@ -354,6 +363,12 @@ export interface EventProps {
   recording_filed: { from: FiledFrom; origin: Origin; recording_id: string; tune_id: string }
   recording_unfiled: { origin: Origin; recording_id: string }
   recording_renamed: { origin: Origin; recording_id: string }
+  recording_details_edited: {
+    fields_changed: RecordingField[]
+    origin: Origin
+    recording_id: string
+  }
+  name_renamed: { scope: NameRenameScope; field: NameField }
   recording_location_set: { method: LocationMethod; recording_id: string; replaced: boolean }
   recording_location_cleared: { recording_id: string }
   saved_location_created: { method: SavedLocationMethod }

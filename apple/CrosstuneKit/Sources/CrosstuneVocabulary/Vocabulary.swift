@@ -68,9 +68,13 @@ public enum Vocabulary {
             public static let alternateTitles = 200
             public static let alternateTitlesCount = 50
             public static let composer = 200
+            public static let composerNames = 200
+            public static let composerNamesCount = 50
             public static let genre = 100
             public static let key = 10
             public static let learnedFrom = 200
+            public static let learnedFromNames = 200
+            public static let learnedFromNamesCount = 50
             public static let lyrics = 20000
             public static let modes = 4
             public static let notes = 20000
@@ -94,11 +98,16 @@ public enum Vocabulary {
             public static let name = 200
         }
         public enum Recording {
+            public static let key = 10
             public static let label = 200
             public static let notes = 20000
             public static let originUrl = 2048
             public static let placeName = 200
+            public static let playerNames = 200
+            public static let playerNamesCount = 50
             public static let players = 200
+            public static let sourceName = 200
+            public static let sourceUrl = 2048
         }
         public enum RecordingLoop {
             public static let label = 100
