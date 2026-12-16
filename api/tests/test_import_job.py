@@ -633,7 +633,7 @@ async def test_import_keeps_players_set_while_downloading(
     assert rec.players == "My band"
 
 
-async def test_import_keeps_the_names_that_fit_the_limits(
+async def test_import_caps_the_names_at_fifty_and_fits_each_to_its_limit(
     importer, verify_session, mock_http: MockHttp
 ) -> None:
     runner, _ = importer

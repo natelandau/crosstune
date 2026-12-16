@@ -144,10 +144,10 @@ async def _commit(
     """Under the user's lock, check the quota and hand the uploaded file to a transcode.
 
     Dates the recording from its page's year unless it already has a recorded date, and
-    names its players from the page's artist unless it already has player names, and
-    fills its source and link unless it already has either; the user may have set any of
-    these while the file downloaded. Splits the artist into one name per player. Leaves `write.committed` false when the
-    job is no longer this attempt's to finish.
+    names its players, one per name in the page's artist, unless it already has player
+    names. Fills its source and link unless it already has either. The user may have set
+    any of these while the file downloaded. Leaves `write.committed` false when the job
+    is no longer this attempt's to finish.
 
     Raises:
         ImportRefused: When the file would take the user past their quota.
