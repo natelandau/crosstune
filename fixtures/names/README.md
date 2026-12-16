@@ -25,5 +25,7 @@ Each case has an `input` with an `op`, a `value`, and for `text` a `limit`. `exp
   text, such as data from before the lists. A name typed in an editor is tidied only, so
   "Simon and Garfunkel" stays one name.
 - Text: join the names with a comma and a space. Stop before the first name that would make the
-  text longer than `limit`, so a name is never cut. No names gives `null`.
+  text longer than `limit`, so a name is never cut. No names gives `null`. The limit counts
+  Unicode code points, as Postgres does. It does not count UTF-16 units, bytes, or grapheme
+  clusters.
 - Same name: two names are the same when their folds are equal.

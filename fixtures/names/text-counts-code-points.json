@@ -1,0 +1,15 @@
+{
+  "description": "The limit counts Unicode code points, as Postgres varchar does: not UTF-16 units, bytes, or grapheme clusters.",
+  "input": {
+    "op": "text",
+    "value": [
+      "Aaaa",
+      "B\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+      "e\u0301\u0302\u0303\u0304"
+    ],
+    "limit": 14
+  },
+  "expected": {
+    "text": "Aaaa, B\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+  }
+}
