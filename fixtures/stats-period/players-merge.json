@@ -1,5 +1,5 @@
 {
-  "description": "Played with merges names that differ in case or accents, shows the most common spelling, counts a name once per recording, skips a deleted recording, and keeps the top five, with ties by name.",
+  "description": "Played with reads each recording's stored name list and merges names that differ in case or accents, shows the most common spelling, counts a name once per recording that lists it, skips a deleted recording, and keeps the top five, with ties by name.",
   "input": {
     "today": "2026-02-10",
     "time_zone": "UTC",
@@ -7,14 +7,14 @@
     "tunes": [],
     "user_tunes": [],
     "recordings": [
-      {"id": "r1", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Ruth, Ben and Ada"},
-      {"id": "r2", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "ruth & Zoë"},
-      {"id": "r3", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Zoe / Ben + Ben"},
-      {"id": "r4", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Ruth\nCy; Dee"},
-      {"id": "r5", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Eve, Ruth"},
-      {"id": "r6", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Fay and Fay"},
-      {"id": "r7", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Fay, Ada", "deleted_at": "2026-02-02T12:00:00.000Z"},
-      {"id": "r8", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": " , "}
+      {"id": "r1", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Ruth, Ben and Ada", "player_names": ["Ruth", "Ben", "Ada"]},
+      {"id": "r2", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "ruth & Zoë", "player_names": ["ruth", "Zoë"]},
+      {"id": "r3", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Zoe / Ben + Ben", "player_names": ["Zoe", "Ben"]},
+      {"id": "r4", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Ruth\nCy; Dee", "player_names": ["Ruth", "Cy", "Dee"]},
+      {"id": "r5", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Eve, Ruth", "player_names": ["Eve", "Ruth"]},
+      {"id": "r6", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Fay and Fay", "player_names": ["Fay"]},
+      {"id": "r7", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": "Fay, Ada", "player_names": ["Fay", "Ada"], "deleted_at": "2026-02-02T12:00:00.000Z"},
+      {"id": "r8", "recorded_at": "2026-02-01T12:00:00.000Z", "trim_start_ms": 0, "players": " , ", "player_names": []}
     ],
     "recording_links": [],
     "lists": [],
