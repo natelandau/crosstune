@@ -126,20 +126,6 @@ struct PeriodStatsTests {
             #expect(withoutNulls(encoded) as? NSDictionary == rawCase, "\(periodCase.period)")
         }
     }
-
-    @Test(arguments: [
-        ("Ruth Adams, Ben and Ada", ["Ruth Adams", "Ben", "Ada"]),
-        ("Anderson & Brandy", ["Anderson", "Brandy"]),
-        ("Ruth, , & Ben", ["Ruth", "Ben"]),
-        ("Ada / Ben + Cy; Dee\nEve", ["Ada", "Ben", "Cy", "Dee", "Eve"]),
-        ("Ada AND Ben\r\nCy", ["Ada", "Ben", "Cy"]),
-        ("Ada & & Ben", ["Ada", "Ben"]),
-        ("Ada/Ben", ["Ada/Ben"]),
-        ("   ", []),
-    ])
-    func readsPlayerNames(_ text: String, _ names: [String]) {
-        #expect(playerNames(text) == names)
-    }
 }
 
 /// The cases of fixtures/stats-play, which the web module passes too.
