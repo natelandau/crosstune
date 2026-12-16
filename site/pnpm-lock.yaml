@@ -222,8 +222,8 @@ importers:
         specifier: ^31.0.1
         version: 31.0.1
       knip:
-        specifier: ^6.53.0
-        version: 6.53.0(@clack/prompts@1.9.0)
+        specifier: ^6.55.0
+        version: 6.55.0(@clack/prompts@1.9.0)
       playwright:
         specifier: 1.66.0
         version: 1.66.0
@@ -246,8 +246,8 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       wrangler:
-        specifier: ^4.172.0
-        version: 4.172.0(@types/node@22.20.7)(vitest@5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+        specifier: ^4.172.1
+        version: 4.172.1(@types/node@22.20.7)(vitest@5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
 
 packages:
 
@@ -2285,8 +2285,8 @@ packages:
     resolution: {integrity: sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==}
     engines: {node: '>= 0.4'}
 
-  get-tsconfig@4.14.3:
-    resolution: {integrity: sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA==}
+  get-tsconfig@4.14.6:
+    resolution: {integrity: sha512-rAoS+bjL3OtXp9TsB5FQZc3qPh01/82Ymqn1/VQUvtp5f+rKIfxyKLm9ZcT5/lj5j1VAndqJUzMdxjjXe7GC+A==}
 
   get-tsconfig@5.0.0-beta.6:
     resolution: {integrity: sha512-X6fBC0pmImC70gvX2zm56go9hx0MyoGVdG0tUCkg/D+Xnh5TJsOZ7iDbOdI3PvmtrDxnu1YdDufpK2QJX1Meqw==}
@@ -2443,8 +2443,8 @@ packages:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
 
-  knip@6.53.0:
-    resolution: {integrity: sha512-wCShzCQnYAH6Xdpbv8KZfMxTla4E3MbsUUrAPQ7uRuA8FOSklbj6REjfuyrBwNM19W3MxuEh8WiIQZ4Jl2sylg==}
+  knip@6.55.0:
+    resolution: {integrity: sha512-in9W70/o85y4Ogy060DARmwvzVkvqfurrVX0yOyOFyMV2qlqVXIAt9GumiG5pIH1WfK5ZjUZllLNQ253N5HxXQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
@@ -2579,8 +2579,8 @@ packages:
     resolution: {integrity: sha512-ZDY+bPm5zTTF+YpCrAU9nK0UgICYPT0QtT1NZWFv4s++TNkcgVaT0g6+4R2uI4MjQjzysHB1zxuWL50hzaeXiw==}
     engines: {node: '>= 0.6'}
 
-  miniflare@5.20261207.0:
-    resolution: {integrity: sha512-3y9//Uy7zv87kvpmaZ1uenv0lpKrohsoYNYo/yHshHwZcdII359NPcnir+9iKGrEm4/2X5e3Coh8EO4ptweXQQ==}
+  miniflare@5.20261207.1:
+    resolution: {integrity: sha512-GnsYrwst8LwY15YjhY5T0+v/cZeLeSwXqlzqjbjluFjhIhuSFnFggaTEb5xBUX5Oa5zd2GZORSOiro114WRXkA==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       kerberos: ^2.0.0
@@ -3442,8 +3442,8 @@ packages:
     engines: {node: '>=16'}
     hasBin: true
 
-  wrangler@4.172.0:
-    resolution: {integrity: sha512-H6eeAv+fcnzttejkg9Lovm7HyObVH8YDhrDCfFt1zzHHT7tqRMAER1MyV8uqRnTauCpuYuYG4vY1d4i58ongNA==}
+  wrangler@4.172.1:
+    resolution: {integrity: sha512-SbuDOa55HmlQp1f4WhAMYeswaQUcpdonZ7k1QxduwtP6HV/pve56VqodAiPAkbHEVqV9/ZWZbJI1ZN8CEGdWaQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -5390,7 +5390,7 @@ snapshots:
       dunder-proto: 1.0.1
       es-object-atoms: 1.1.2
 
-  get-tsconfig@4.14.3:
+  get-tsconfig@4.14.6:
     dependencies:
       resolve-pkg-maps: 1.0.0
 
@@ -5550,10 +5550,10 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knip@6.53.0(@clack/prompts@1.9.0):
+  knip@6.55.0(@clack/prompts@1.9.0):
     dependencies:
       formatly: 0.12.3(@clack/prompts@1.9.0)
-      get-tsconfig: 4.14.3
+      get-tsconfig: 4.14.6
       globster: 1.0.1
       jiti: 2.7.0
       oxc-parser: 0.161.0
@@ -5679,7 +5679,7 @@ snapshots:
     dependencies:
       mime-db: 1.52.0
 
-  miniflare@5.20261207.0(@types/node@22.20.7):
+  miniflare@5.20261207.1(@types/node@22.20.7):
     dependencies:
       '@cloudflare/workers-types': 5.20261207.1
       '@cspotcode/source-map-support': 0.8.1
@@ -6507,7 +6507,7 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261207.1
       '@cloudflare/workerd-windows-64': 1.20261207.1
 
-  wrangler@4.172.0(@types/node@22.20.7)(vitest@5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))):
+  wrangler@4.172.1(@types/node@22.20.7)(vitest@5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261207.1)
@@ -6518,7 +6518,7 @@ snapshots:
       cloudflare: 5.2.0
       devtools-protocol: 0.0.1182435
       esbuild: 0.28.2
-      miniflare: 5.20261207.0(@types/node@22.20.7)
+      miniflare: 5.20261207.1(@types/node@22.20.7)
       path-to-regexp: 6.3.0
       undici: 7.30.2
       unenv: 2.0.0-rc.24
