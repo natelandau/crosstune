@@ -63,6 +63,7 @@ typos *paths:
 
 # Run every unit and integration suite
 [group('check')]
+[parallel]
 test: api::test web::test site::test apple::test analytics::test scripts::test
 
 # Run the end-to-end suite

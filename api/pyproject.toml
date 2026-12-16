@@ -74,7 +74,7 @@
     addopts        = "--color=yes --strict-config --strict-markers -n auto --dist worksteal"
     cache_dir      = ".cache/pytest"
     filterwarnings = ["error", "ignore::DeprecationWarning:"]
-    # `just test` leaves these out; `just test-all`, the pre-push hook, and CI run them
+    # `just test` and the pre-push hook leave these out; `just test-all` and CI run them
     markers        = ["slow: runs for tens of seconds on its own, such as hours of audio or a sync search"]
     testpaths      = ["tests"]
     xfail_strict   = true
