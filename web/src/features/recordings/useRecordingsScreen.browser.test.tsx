@@ -83,7 +83,11 @@ describe('useRecordingsScreen', () => {
   })
 
   it('lists Unfiled apart from the filed recordings, each with Delete as its only action', async () => {
-    const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: "Soldier's Joy" },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.recordings.put(recordingRow('r1', { label: 'Loose recording' }))
     await db.recordings.put(recordingRow('r2', { label: 'Filed recording', tune_id: tuneId }))
     const { result } = setup()

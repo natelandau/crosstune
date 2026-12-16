@@ -17,7 +17,11 @@ let tuneId: string
 beforeEach(async () => {
   db = openTestDb()
   listId = await createList(db, 'Tuesday jam')
-  const { userTuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
+  const { userTuneId } = await createTune(
+    db,
+    { composer_names: [], title: "Soldier's Joy" },
+    { learned_from_names: [], status: 'known' },
+  )
   await addToList(db, listId, userTuneId)
 })
 
@@ -91,7 +95,11 @@ describe('useListRowSources', () => {
 
 describe('useListRowSources across rows', () => {
   it("gives each row its own tune's source", async () => {
-    const { userTuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     await addToList(db, listId, userTuneId)
     const wrapper = dataProviders({ db })
     const list = renderHook(() => useListView(listId), { wrapper })

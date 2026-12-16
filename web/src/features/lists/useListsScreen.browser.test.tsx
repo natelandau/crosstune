@@ -47,7 +47,11 @@ describe('useListsScreen', () => {
   it('reports a delete with the bucketed count of active items counted before it', async () => {
     const [list] = await db.lists.toArray()
     for (const title of ['A', 'B', 'C']) {
-      const { userTuneId } = await createTune(db, { title }, { status: 'known' })
+      const { userTuneId } = await createTune(
+        db,
+        { composer_names: [], title },
+        { learned_from_names: [], status: 'known' },
+      )
       const itemId = await addToList(db, list!.id, userTuneId)
       // A removed item is not active, so it must not count.
       if (title === 'C') await removeFromList(db, itemId)

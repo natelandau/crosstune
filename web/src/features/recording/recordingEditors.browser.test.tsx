@@ -116,7 +116,11 @@ const sent = (analytics: ReturnType<typeof recordingAnalytics>, name: string) =>
 
 it('files under a tune from the Linked Tune row', async () => {
   const { db, analytics } = await mount()
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await row(LINKED_TUNE_LABEL, 'Old Joe Clark').click()
   const picker = editor(LINKED_TUNE_LABEL)
   await expect
@@ -142,7 +146,11 @@ it('files under a tune from the Linked Tune row', async () => {
 
 it('files under the match Enter picks in the tune search', async () => {
   const { db } = await mount()
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await row(LINKED_TUNE_LABEL, 'Old Joe Clark').click()
   await editor(LINKED_TUNE_LABEL)
     .getByRole('searchbox', { name: SEARCH_TUNES })

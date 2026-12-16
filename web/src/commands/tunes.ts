@@ -17,7 +17,7 @@ export interface TuneInput {
   key?: string | null
   tune_type?: string | null
   modes?: Mode[]
-  composer_names?: string[]
+  composer_names: string[]
   tunings?: TuningsMap
   part_structure?: string | null
   /** A known time signature, or a stored one this client does not offer, kept as it was. */
@@ -27,7 +27,7 @@ export interface TuneInput {
 
 export interface UserTuneInput {
   status: TuneStatus
-  learned_from_names?: string[]
+  learned_from_names: string[]
   learned_on?: string | null
   notes?: string | null
 }
@@ -56,7 +56,7 @@ export async function createTune(
       key: tune.key ?? null,
       tune_type: tune.tune_type ?? null,
       modes: tune.modes ?? [],
-      ...composerFields(tune.composer_names ?? []),
+      ...composerFields(tune.composer_names),
       tunings: tune.tunings ?? {},
       part_structure: tune.part_structure ?? null,
       time_signature: tune.time_signature ?? null,
@@ -70,7 +70,7 @@ export async function createTune(
       server_seq: 0,
       tune_id: tuneId,
       status: userTune.status,
-      ...learnedFromFields(userTune.learned_from_names ?? []),
+      ...learnedFromFields(userTune.learned_from_names),
       learned_on: userTune.learned_on ?? null,
       notes: userTune.notes ?? null,
       archived_at: null,

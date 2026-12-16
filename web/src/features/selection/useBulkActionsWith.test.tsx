@@ -39,7 +39,11 @@ beforeEach(async () => {
   db = openTestDb()
   entries = []
   for (const title of TITLES) {
-    const { tuneId, userTuneId } = await createTune(db, { title }, { status: 'want_to_learn' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title },
+      { learned_from_names: [], status: 'want_to_learn' },
+    )
     entries.push({
       tune: (await db.tunes.get(tuneId))!,
       userTune: (await db.user_tunes.get(userTuneId))!,

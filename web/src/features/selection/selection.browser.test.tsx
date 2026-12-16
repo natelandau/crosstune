@@ -57,7 +57,13 @@ async function seedCatalog(db: CrosstuneDb): Promise<Record<string, string>> {
     status: 'known' | 'learning' | 'want_to_learn',
     tune: Partial<Parameters<typeof createTune>[1]> = {},
   ) => {
-    ids[title] = (await createTune(db, { title, ...tune }, { status })).tuneId
+    ids[title] = (
+      await createTune(
+        db,
+        { composer_names: [], title, ...tune },
+        { learned_from_names: [], status },
+      )
+    ).tuneId
   }
   await add('Angeline the Baker', 'want_to_learn', { modes: ['major'] })
   await add('Cluck Old Hen', 'learning', { modes: ['dorian'] })

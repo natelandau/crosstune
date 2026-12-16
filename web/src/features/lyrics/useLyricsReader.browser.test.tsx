@@ -22,7 +22,11 @@ beforeEach(async () => {
   localStorage.clear()
   vi.mocked(useWakeLock).mockClear()
   db = openTestDb()
-  ;({ tuneId } = await createTune(db, { title: 'Uncle Joe', lyrics: WORDS }, { status: 'known' }))
+  ;({ tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Uncle Joe', lyrics: WORDS },
+    { learned_from_names: [], status: 'known' },
+  ))
 })
 
 function setup(open = true) {

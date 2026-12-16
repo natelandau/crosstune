@@ -11,7 +11,11 @@ import { useTuneActions } from './useTuneActions'
 async function setup() {
   const db = openTestDb()
   const analytics = recordingAnalytics()
-  const ids = await createTune(db, { title: 'Soldier' }, { status: 'known' })
+  const ids = await createTune(
+    db,
+    { composer_names: [], title: 'Soldier' },
+    { learned_from_names: [], status: 'known' },
+  )
   const { result } = renderHook(() => useTuneActions(), {
     wrapper: dataProviders({ db, analytics }),
   })

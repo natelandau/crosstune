@@ -277,7 +277,11 @@ describe('capture', () => {
   })
 
   it('attaches to a tune and positions after existing recordings', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await captured(tuneId)
     const second = await captured(tuneId)
     expect((await db.recordings.get(second))?.position).toBe(1)
@@ -489,7 +493,11 @@ describe('uploads and edits', () => {
   })
 
   it('updates label and tune and queues the row', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const id = await captured()
     await updateRecording(db, id, { label: 'Recording 2', tune_id: tuneId })
     expect(await db.recordings.get(id)).toMatchObject({ label: 'Recording 2', tune_id: tuneId })
@@ -650,7 +658,11 @@ describe('uploads and edits', () => {
   })
 
   it('rejects moving a recording to a deleted tune and leaves the row unchanged', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await deleteTune(db, tuneId, { deleteRecordings: false })
     const id = await captured()
     const before = await db.recordings.get(id)
@@ -799,7 +811,11 @@ describe('addRecordingFromLink', () => {
   }
 
   it('writes an import row from the link and queues it with no file', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, link)
     const id = await addRecordingFromLink(db, linkId)
     expect(await db.recordings.get(id)).toMatchObject({
@@ -830,7 +846,11 @@ describe('addRecordingFromLink', () => {
   })
 
   it('adds the link only once, however often it is asked', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, link)
     const first = await addRecordingFromLink(db, linkId)
     const second = await addRecordingFromLink(db, linkId)
@@ -840,7 +860,11 @@ describe('addRecordingFromLink', () => {
   })
 
   it('adds the link once when asked twice at the same time', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, link)
     const [first, second] = await Promise.all([
       addRecordingFromLink(db, linkId),
@@ -852,7 +876,11 @@ describe('addRecordingFromLink', () => {
   })
 
   it('adds the link again once its recording is deleted', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, link)
     const first = await addRecordingFromLink(db, linkId)
     await deleteRecording(db, first)
@@ -861,14 +889,22 @@ describe('addRecordingFromLink', () => {
   })
 
   it('leaves the label empty for an untitled link', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, { ...link, title: '' })
     const id = await addRecordingFromLink(db, linkId)
     expect((await db.recordings.get(id))?.label).toBeNull()
   })
 
   it('cuts a long link title to the longest label a recording takes', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, { ...link, title: '\u{1F3BB}'.repeat(250) })
     const id = await addRecordingFromLink(db, linkId)
     expect((await db.recordings.get(id))?.label).toBe('\u{1F3BB}'.repeat(RECORDING_LIMITS.label))
@@ -876,7 +912,11 @@ describe('addRecordingFromLink', () => {
 
   it('rejects a link that is missing or removed', async () => {
     await expect(addRecordingFromLink(db, 'nope')).rejects.toThrow(LINK_NOT_FOUND)
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, link)
     await removeLink(db, linkId)
     await expect(addRecordingFromLink(db, linkId)).rejects.toThrow(LINK_NOT_FOUND)
@@ -885,8 +925,16 @@ describe('addRecordingFromLink', () => {
 
 describe('bulk link and delete', () => {
   it('links every recording to one tune, moving one filed elsewhere, and undo puts each back', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
-    const b = await createTune(db, { title: 'B' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const b = await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
     const onA = await captured(a.tuneId)
     const unfiled = await captured()
     const { undo } = await linkRecordings(db, [onA, unfiled], b.tuneId)
@@ -899,7 +947,11 @@ describe('bulk link and delete', () => {
   })
 
   it('leaves a recording already on the tune untouched and out of the undo', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
     const there = await captured(a.tuneId)
     const unfiled = await captured()
     const stamp = '2020-01-01T00:00:00.000Z'
@@ -913,7 +965,11 @@ describe('bulk link and delete', () => {
   })
 
   it('skips a recording deleted or missing since it was selected', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
     const gone = await captured()
     await deleteRecordings(db, [gone])
     const unfiled = await captured()
@@ -924,8 +980,16 @@ describe('bulk link and delete', () => {
   })
 
   it('undoes onto unfiled when the earlier tune is gone', async () => {
-    const a = await createTune(db, { title: 'A' }, { status: 'known' })
-    const b = await createTune(db, { title: 'B' }, { status: 'known' })
+    const a = await createTune(
+      db,
+      { composer_names: [], title: 'A' },
+      { learned_from_names: [], status: 'known' },
+    )
+    const b = await createTune(
+      db,
+      { composer_names: [], title: 'B' },
+      { learned_from_names: [], status: 'known' },
+    )
     const onA = await captured(a.tuneId)
     const { undo } = await linkRecordings(db, [onA], b.tuneId)
     await deleteTune(db, a.tuneId, { deleteRecordings: false })
@@ -934,7 +998,11 @@ describe('bulk link and delete', () => {
   })
 
   it('links nothing when the tune is gone', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await deleteTune(db, tuneId, { deleteRecordings: false })
     const id = await captured()
     await expect(linkRecordings(db, [id], tuneId)).rejects.toThrow(TUNE_NOT_FOUND)

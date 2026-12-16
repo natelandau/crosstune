@@ -73,16 +73,22 @@ async function seed(db: CrosstuneDb): Promise<Seeded> {
   const ids: Record<string, string> = {}
   const add = async (
     title: string,
-    tune: Parameters<typeof createTune>[1] = { title },
+    tune: Parameters<typeof createTune>[1] = { title, composer_names: [] },
     status: 'known' | 'learning' | 'want_to_learn' = 'known',
   ) => {
-    ids[title] = (await createTune(db, { ...tune, title }, { status })).tuneId
+    ids[title] = (
+      await createTune(db, { ...tune, title }, { learned_from_names: [], status })
+    ).tuneId
   }
-  await add("Soldier's Joy", { title: '', key: 'D', modes: ['major'] })
-  await add('Cluck Old Hen', { title: '', key: 'A', modes: ['dorian'] }, 'learning')
-  await add('Angeline the Baker', { title: '', key: 'D' }, 'want_to_learn')
-  await add('Forked Deer', { title: '', key: 'D' })
-  await add('Old Joe Clark', { title: '', key: 'A', modes: ['mixolydian'] })
+  await add("Soldier's Joy", { composer_names: [], title: '', key: 'D', modes: ['major'] })
+  await add(
+    'Cluck Old Hen',
+    { composer_names: [], title: '', key: 'A', modes: ['dorian'] },
+    'learning',
+  )
+  await add('Angeline the Baker', { composer_names: [], title: '', key: 'D' }, 'want_to_learn')
+  await add('Forked Deer', { composer_names: [], title: '', key: 'D' })
+  await add('Old Joe Clark', { composer_names: [], title: '', key: 'A', modes: ['mixolydian'] })
   await db.user_tunes
     .where('tune_id')
     .equals(ids['Old Joe Clark']!)
@@ -418,7 +424,11 @@ it('offers to add the typed title under the results', async () => {
 
 it(`adds a tune by the title from the empty state's Add`, async () => {
   const db = openTestDb()
-  await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   const { launcher } = await mount(db)
   await search().fill("Soldier's Joy")
   await page
@@ -469,7 +479,11 @@ it('shows the first tune, ready to open, while the empty catalog leaves', async 
   const heading = page.getByRole('heading', { name: NO_TUNES_TITLE, includeHidden: true })
   await expect.element(heading).toHaveStyle({ opacity: '1' })
   holdMotionClock()
-  await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   // Each read moves Motion's clock a frame, until the exit has begun fading the title.
   await expect
     .poll(() => {
@@ -658,7 +672,11 @@ it('shows Clear search only while the field has focus', async () => {
 
 it('gives a title its full width in the default wide column while actions rest', async () => {
   const db = openTestDb()
-  await createTune(db, { title: 'Billy in the Lowground', key: 'C' }, { status: 'learning' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Billy in the Lowground', key: 'C' },
+    { learned_from_names: [], status: 'learning' },
+  )
   await mount(db, { frame: WIDE })
   const title = () => row('Billy in the Lowground').element().querySelector('[data-row-title]')!
   await expect.element(row('Billy in the Lowground')).toBeVisible()
@@ -671,12 +689,18 @@ it('shows a row tuning whole or not at all on pointer', async () => {
   await setInstruments(db, 'user_1', ['violin', 'five_string_banjo'])
   await createTune(
     db,
-    { title: 'Duck River', key: 'A', tunings: { violin: { tuning: 'Cross A (AEAE)' } } },
-    { status: 'want_to_learn' },
+    {
+      composer_names: [],
+      title: 'Duck River',
+      key: 'A',
+      tunings: { violin: { tuning: 'Cross A (AEAE)' } },
+    },
+    { learned_from_names: [], status: 'want_to_learn' },
   )
   await createTune(
     db,
     {
+      composer_names: [],
       title: 'Cluck Old Hen',
       key: 'A',
       modes: ['dorian'],
@@ -685,7 +709,7 @@ it('shows a row tuning whole or not at all on pointer', async () => {
         five_string_banjo: { tuning: 'Sawmill (gDGCD)' },
       },
     },
-    { status: 'learning' },
+    { learned_from_names: [], status: 'learning' },
   )
   await mount(db, { frame: WIDE })
   const detail = (title: string) => row(title).element().querySelector('[data-row-detail]')

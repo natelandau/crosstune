@@ -19,7 +19,11 @@ beforeEach(async () => {
   sessionStorage.clear()
   db = openTestDb()
   for (const title of ["Soldier's Joy", 'The Banshee', 'Drowsy Maggie', 'Cooley’s']) {
-    const { tuneId, userTuneId } = await createTune(db, { title }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title },
+      { learned_from_names: [], status: 'known' },
+    )
     ids[title] = tuneId
     ids[`${title}:user`] = userTuneId
   }
@@ -154,7 +158,11 @@ describe('useCatalogScreen', () => {
     expect(result.current.announcement).toBe('')
     act(() => result.current.setQuery('banshee'))
     expect(result.current.announcement).toBe('')
-    await createTune(db, { title: 'Kesh Jig' }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: 'Kesh Jig' },
+      { learned_from_names: [], status: 'known' },
+    )
     await expect.poll(() => result.current.announcement).toBe('1 of 5 tunes')
   })
 

@@ -37,7 +37,11 @@ const keyTile = () => page.getByRole('button', { name: KEY_TILE_EMPTY })
 
 async function setup(frame?: { width: number; height: number }) {
   const db = openTestDb()
-  await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   const analytics = recordingAnalytics()
   const app = await renderApp({
     path: CATALOG.root,

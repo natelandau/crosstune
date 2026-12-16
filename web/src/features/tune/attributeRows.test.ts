@@ -18,7 +18,11 @@ async function view(
   tune: Partial<Parameters<typeof createTune>[1]> = {},
   user: Partial<Parameters<typeof createTune>[2]> = {},
 ): Promise<TuneView> {
-  const ids = await createTune(db, { title: 'Test', ...tune }, { status: 'learning', ...user })
+  const ids = await createTune(
+    db,
+    { composer_names: [], title: 'Test', ...tune },
+    { learned_from_names: [], status: 'learning', ...user },
+  )
   const t = (await db.tunes.get(ids.tuneId))!
   const u = (await db.user_tunes.get(ids.userTuneId))!
   return { tune: t, userTune: u, links: [] }

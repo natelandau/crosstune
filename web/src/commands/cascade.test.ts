@@ -29,7 +29,11 @@ function remove(table: Parameters<typeof deleteCascading>[1], id: string) {
 
 describe('deleteCascading', () => {
   it('a tune delete unfiles its recordings and names none of them', async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const listId = await createList(db, 'Reels')
     const itemId = await addToList(db, listId, userTuneId)
     await db.recordings.put(recordingRow('rec-1', { tune_id: tuneId, server_seq: 4 }))
@@ -48,7 +52,11 @@ describe('deleteCascading', () => {
   })
 
   it('an unfiled recording keeps its file and queued upload', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const recording = recordingRow('rec-1', { tune_id: tuneId, state: 'pending_upload' })
     await recordingTx(db, async () => {
       await db.recordings.put(recording)

@@ -45,12 +45,13 @@ export function sameName(a: string, b: string): boolean {
 /**
  * The names joined as a text column, stopping before the first name that would pass `limit`
  * so a name is never cut. Null when no name fits. Call it to keep a text column in step with a list.
+ * The limit counts code points, as the API's column limit does, so an emoji counts once.
  */
 export function nameListText(names: readonly string[], limit: number): string | null {
   let text = ''
   for (const name of names) {
     const next = text === '' ? name : `${text}, ${name}`
-    if (next.length > limit) break
+    if ([...next].length > limit) break
     text = next
   }
   return text === '' ? null : text

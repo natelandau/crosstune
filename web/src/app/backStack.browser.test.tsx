@@ -34,7 +34,11 @@ const path = (router: { state: { location: { pathname: string } } }) => () =>
 async function seedList(db: CrosstuneDb): Promise<string> {
   const listId = await createList(db, 'Thursday jam')
   for (const title of ['Cluck Old Hen', 'Forked Deer']) {
-    const { userTuneId } = await createTune(db, { title }, { status: 'learning' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title },
+      { learned_from_names: [], status: 'learning' },
+    )
     await addToList(db, listId, userTuneId)
   }
   return listId
@@ -42,7 +46,11 @@ async function seedList(db: CrosstuneDb): Promise<string> {
 
 /** Seeds the tune whose edit form a test opens. */
 async function seedTune(db: CrosstuneDb) {
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'learning' },
+  )
   return tuneId
 }
 

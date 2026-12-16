@@ -60,10 +60,13 @@ function Harness({
   )
 }
 
-async function open(id: EditorId, tune: Parameters<typeof createTune>[1] = { title: 'Reel' }) {
+async function open(
+  id: EditorId,
+  tune: Parameters<typeof createTune>[1] = { title: 'Reel', composer_names: [] },
+) {
   await page.viewport(1280, 800)
   const db = openTestDb()
-  const { tuneId } = await createTune(db, tune, { status: 'learning' })
+  const { tuneId } = await createTune(db, tune, { learned_from_names: [], status: 'learning' })
   const Data = dataProviders({ db })
   const onCommit = vi.fn<(patch: AttributePatch) => void>()
   renderWithProviders(
@@ -92,7 +95,7 @@ it('saves a key pick and keeps modes reachable', async () => {
 })
 
 it('clears the key when the chosen one is pressed', async () => {
-  const { db, tuneId } = await open('key', { title: 'Reel', key: 'D' })
+  const { db, tuneId } = await open('key', { composer_names: [], title: 'Reel', key: 'D' })
   await page.getByRole('option', { name: spokenKey('D') }).click()
   await expect.poll(async () => (await db.tunes.get(tuneId))?.key).toBeNull()
 })

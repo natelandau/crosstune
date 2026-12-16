@@ -239,7 +239,11 @@ describe('useTuneScreen', () => {
   })
 
   async function switching() {
-    const other = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const other = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const confirm = vi.fn(async (): Promise<ConfirmAnswer> => ({
       confirmed: true,
       optionSelected: false,

@@ -39,10 +39,26 @@ const WIDE = { width: 1280, height: 800 }
 const CATALOG = destination('catalog')
 
 async function seed(db: CrosstuneDb) {
-  await createTune(db, { title: 'Angeline' }, { status: 'known' })
-  await createTune(db, { title: 'Arkansas Traveler' }, { status: 'known' })
-  const { userTuneId } = await createTune(db, { title: 'Bill Cheatham' }, { status: 'learning' })
-  const { userTuneId: archived } = await createTune(db, { title: 'Old' }, { status: 'learning' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Angeline' },
+    { learned_from_names: [], status: 'known' },
+  )
+  await createTune(
+    db,
+    { composer_names: [], title: 'Arkansas Traveler' },
+    { learned_from_names: [], status: 'known' },
+  )
+  const { userTuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Bill Cheatham' },
+    { learned_from_names: [], status: 'learning' },
+  )
+  const { userTuneId: archived } = await createTune(
+    db,
+    { composer_names: [], title: 'Old' },
+    { learned_from_names: [], status: 'learning' },
+  )
   await db.user_tunes.update(archived, { archived_at: '2026-01-01T00:00:00.000Z' })
   const listId = await createList(db, 'Tuesday jam')
   await addToList(db, listId, userTuneId)
@@ -230,7 +246,11 @@ it('describes each count in words and keeps it out of the name', async () => {
 
 it('counts a status the client does not know as Unknown', async () => {
   const db = openTestDb()
-  const { userTuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+  const { userTuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Angeline' },
+    { learned_from_names: [], status: 'known' },
+  )
   await db.user_tunes.update(userTuneId, { status: 'mystery' })
   await renderApp({ path: '/catalog', db, frame: WIDE })
   await expect
@@ -382,7 +402,11 @@ it('sets the stored status filter and marks the row current', async () => {
 
 it('renders a deep link inside the shell at 1280', async () => {
   const db = openTestDb()
-  const { tuneId } = await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: WIDE })
   await expect.element(sidebar()).toBeVisible()
   await expect
@@ -392,7 +416,11 @@ it('renders a deep link inside the shell at 1280', async () => {
 
 it('tabs from the sidebar to the content column, then the detail column, on wide', async () => {
   const db = openTestDb()
-  const { tuneId } = await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: WIDE })
   const detail = page.getByRole('main', { name: TUNE })
   await expect.element(detail.getByRole('heading', { level: 1 })).toHaveTextContent('Forked Deer')
@@ -479,7 +507,11 @@ it.each([
 ])('scrolls only inside its columns at the %s frame', async (_name, frame) => {
   const db = openTestDb()
   for (let index = 0; index < 40; index++) {
-    await createTune(db, { title: `Tune ${String(index).padStart(2, '0')}` }, { status: 'known' })
+    await createTune(
+      db,
+      { composer_names: [], title: `Tune ${String(index).padStart(2, '0')}` },
+      { learned_from_names: [], status: 'known' },
+    )
   }
   await renderApp({ path: '/catalog', db, frame })
   await expect.element(page.getByRole('row', { name: /Tune 00/ })).toBeVisible()

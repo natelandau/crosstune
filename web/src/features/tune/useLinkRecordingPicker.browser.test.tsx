@@ -24,10 +24,22 @@ let sallyAnn: string
 beforeEach(async () => {
   db = openTestDb()
   forkedDeer = {
-    id: (await createTune(db, { title: 'Forked Deer' }, { status: 'known' })).tuneId,
+    id: (
+      await createTune(
+        db,
+        { composer_names: [], title: 'Forked Deer' },
+        { learned_from_names: [], status: 'known' },
+      )
+    ).tuneId,
     title: 'Forked Deer',
   }
-  sallyAnn = (await createTune(db, { title: 'Sally Ann' }, { status: 'known' })).tuneId
+  sallyAnn = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'Sally Ann' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).tuneId
   await db.recordings.bulkPut([
     recordingRow('loose', { label: 'Porch jam', added_at: '2026-01-03T12:00:00.000Z' }),
     recordingRow('sally', {
@@ -38,8 +50,18 @@ beforeEach(async () => {
   ])
   // Read by the picker as the Recordings tab reads them: a deleted recording never shows, one
   // on a tune deleted before the visit is unfiled, and one on an archived tune keeps its tune.
-  const oldJoe = (await createTune(db, { title: 'Old Joe Clark' }, { status: 'known' })).tuneId
-  const hen = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const oldJoe = (
+    await createTune(
+      db,
+      { composer_names: [], title: 'Old Joe Clark' },
+      { learned_from_names: [], status: 'known' },
+    )
+  ).tuneId
+  const hen = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await db.recordings.bulkPut([
     recordingRow('deleted', { deleted_at: '2026-01-02T00:00:00.000Z' }),
     recordingRow('orphan', { tune_id: oldJoe, added_at: '2026-01-01T10:00:00.000Z' }),

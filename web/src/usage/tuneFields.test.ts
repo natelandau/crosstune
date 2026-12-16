@@ -2,8 +2,8 @@ import { expect, it } from 'vitest'
 import { tuneRow, userTuneRow } from '../test/rows'
 import { bulkPatchFields, titleOnlyFieldsSet, tuneFieldsChanged } from './tuneFields'
 
-const blank = { title: 'Soldier', time_signature: null }
-const user = { status: 'want_to_learn' as const }
+const blank = { title: 'Soldier', time_signature: null, composer_names: [] }
+const user = { status: 'want_to_learn' as const, learned_from_names: [] }
 
 it('sets only the fields a new tune carries beyond its title', () => {
   expect(titleOnlyFieldsSet(blank, user)).toEqual(['title'])
@@ -17,7 +17,7 @@ it('sets only the fields a new tune carries beyond its title', () => {
         genre: 'Old-time',
         lyrics: 'words',
       },
-      { status: 'learning', notes: 'slow' },
+      { ...user, status: 'learning', notes: 'slow' },
     ),
   ).toEqual(['title', 'status', 'key', 'mode', 'tuning', 'capo', 'genre', 'lyrics', 'notes'])
 })
@@ -58,9 +58,9 @@ it('reports only changed fields', () => {
     lyrics: null,
     is_crooked: false,
   }
-  expect(tuneFieldsChanged(before, same, { status: 'learning', notes: 'old' })).toEqual([])
+  expect(tuneFieldsChanged(before, same, { ...user, status: 'learning', notes: 'old' })).toEqual([])
   expect(
-    tuneFieldsChanged(before, { ...same, key: 'G' }, { status: 'known', notes: 'new' }),
+    tuneFieldsChanged(before, { ...same, key: 'G' }, { ...user, status: 'known', notes: 'new' }),
   ).toEqual(['status', 'key', 'notes'])
 })
 

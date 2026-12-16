@@ -67,7 +67,11 @@ async function setup(
   if (frame === 'phone') await page.viewport(390, 844)
   else await page.viewport(1280, 800)
   const db = openTestDb()
-  const { tuneId } = await createTune(db, tune, { status: 'learning', ...user })
+  const { tuneId } = await createTune(db, tune, {
+    learned_from_names: [],
+    status: 'learning',
+    ...user,
+  })
   const Data = dataProviders({ db })
   renderWithProviders(
     <Data>
@@ -214,9 +218,12 @@ it.each([
 ] as const)(
   "saves %s picked from its button's menu and closes the menu",
   async (_, tune, instrument, button, path, read, want) => {
-    const { db, tuneId } = await setup(tune as Parameters<typeof setup>[0], 'wide', {}, [
-      instrument,
-    ])
+    const { db, tuneId } = await setup(
+      { composer_names: [], ...tune } as Parameters<typeof setup>[0],
+      'wide',
+      {},
+      [instrument],
+    )
     await buttons().getByRole('button', { name: button }).click()
     await pickAll(path)
     await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
@@ -231,7 +238,7 @@ it.each([
 ] as const)(
   'moves focus to Status after None takes the %s button away',
   async (label, tune, value) => {
-    await setup({ title: 'Reel', ...tune })
+    await setup({ title: 'Reel', composer_names: [], ...tune })
     const button = buttons().getByRole('button', { name: attributeRowName(label, value) })
     await button.click()
     await pickAll([NONE_CHOICE])
@@ -257,7 +264,13 @@ it.each([
     DETAIL_LABELS.part_structure,
   ],
 ] as const)('%s opens the editor with its text field', async (other, where, opener, field) => {
-  await setup({ title: 'Reel', tune_type: 'Reel', genre: 'Old-time', part_structure: 'AABB' })
+  await setup({
+    composer_names: [],
+    title: 'Reel',
+    tune_type: 'Reel',
+    genre: 'Old-time',
+    part_structure: 'AABB',
+  })
   await where().getByRole('button', { name: opener }).click()
   await pickAll([other])
   await expect.element(page.getByRole('combobox', { name: field })).toBeVisible()
@@ -295,7 +308,7 @@ it.each([
     ],
   ],
 ] as const)('shows %s', async (_, tune, instruments, want) => {
-  await setup({ title: 'Reel', ...tune }, 'wide', {}, [...instruments])
+  await setup({ title: 'Reel', composer_names: [], ...tune }, 'wide', {}, [...instruments])
   for (const [name, text] of want)
     await expect
       .poll(() => buttons().getByRole('button', { name }).element().textContent)
@@ -303,7 +316,11 @@ it.each([
 })
 
 it('offers only None for a capo stored on an instrument that takes none', async () => {
-  await setup({ title: 'Reel', tunings: { violin: { tuning: 'AEAE', capo: 2 } } })
+  await setup({
+    composer_names: [],
+    title: 'Reel',
+    tunings: { violin: { tuning: 'AEAE', capo: 2 } },
+  })
   await buttons()
     .getByRole('button', { name: attributeRowName(tuningLabel('violin'), 'AEAE, capo 2') })
     .click()
@@ -321,7 +338,7 @@ it('offers only None for a capo stored on an instrument that takes none', async 
 })
 
 it('checks no tuning when the stored one is not in the list', async () => {
-  await setup({ title: 'Reel', tunings: { violin: { tuning: 'AEAC' } } })
+  await setup({ composer_names: [], title: 'Reel', tunings: { violin: { tuning: 'AEAC' } } })
   await buttons()
     .getByRole('button', { name: attributeRowName(tuningLabel('violin'), 'AEAC') })
     .click()
@@ -447,7 +464,7 @@ it.each([
     () => page.getByRole('combobox', { name: tuningLabel('violin') }),
   ],
 ] as const)('Add Detail… opens the editor for %s', async (_, item, field) => {
-  await setup({ title: 'Reel' })
+  await setup({ composer_names: [], title: 'Reel' })
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: item }).click()
   await expect.element(page.getByRole('dialog', { name: item })).toBeVisible()
@@ -455,7 +472,7 @@ it.each([
 })
 
 it('turns crooked on from Add Detail… and focuses its new row', async () => {
-  const { db, tuneId } = await setup({ title: 'Reel' })
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' })
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: DETAIL_LABELS.is_crooked }).click()
   await expect.poll(async () => (await db.tunes.get(tuneId))?.is_crooked).toBe(true)
@@ -465,7 +482,7 @@ it('turns crooked on from Add Detail… and focuses its new row', async () => {
 })
 
 it('adds a key from Add Detail… and focuses its new row', async () => {
-  const { db, tuneId } = await setup({ title: 'Reel' })
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' })
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: KEY }).click()
   await page.getByRole('option', { name: spokenKey('A'), exact: true }).click()
@@ -526,7 +543,7 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
 })
 
 it('focuses the capo row after Add Detail… saves only a capo', async () => {
-  const { db, tuneId } = await setup({ title: 'Reel' }, 'wide', {}, ['guitar'])
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel' }, 'wide', {}, ['guitar'])
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: tuningLabel('guitar') }).click()
   await page.getByRole('button', { name: new RegExp(capoLabel('guitar')) }).click()
@@ -541,7 +558,7 @@ it('focuses the capo row after Add Detail… saves only a capo', async () => {
 })
 
 it("adds the next part's mode from Add Detail… and shows it as a row", async () => {
-  const { db, tuneId } = await setup({ title: 'Reel', modes: ['major'] })
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Reel', modes: ['major'] })
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: PART_MODE_LABELS[1] }).click()
   await page
@@ -553,12 +570,13 @@ it("adds the next part's mode from Add Detail… and shows it as a row", async (
   await expect.element(row(attributeRowName(PART_MODE_LABELS[1], 'minor'))).toBeVisible()
 })
 
-it.each([
-  ['the first detail', { title: 'Reel' }, {}],
+it.each<[string, Parameters<typeof setup>[0], Parameters<typeof setup>[2]]>([
+  ['the first detail', { title: 'Reel', composer_names: [] }, {}],
   [
     'the last empty detail',
     {
       title: 'Reel',
+      composer_names: [],
       tune_type: 'Reel',
       part_structure: 'AABB',
       is_crooked: true,
@@ -570,8 +588,8 @@ it.each([
     },
     { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
   ],
-] as const)('moves focus to the new row after adding %s', async (_, tune, user) => {
-  await setup(tune as Parameters<typeof setup>[0], 'wide', user as Parameters<typeof setup>[2])
+])('moves focus to the new row after adding %s', async (_, tune, user) => {
+  await setup(tune, 'wide', user)
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: DETAIL_LABELS.composer }).click()
   await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Kenny Baker')
@@ -663,7 +681,9 @@ it.each([
 ] as const)(
   "saves %s on one pick from its Details row's menu",
   async (_, tune, opener, pick, read, want) => {
-    const { db, tuneId } = await setup(tune as Parameters<typeof setup>[0])
+    const { db, tuneId } = await setup({ composer_names: [], ...tune } as Parameters<
+      typeof setup
+    >[0])
     await details().getByRole('button', { name: opener }).click()
     await pickAll([pick])
     await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
@@ -747,7 +767,11 @@ it('opens one editor at a time', async () => {
 it('lists link to the list and add to a list', async () => {
   const onAddToList = vi.fn()
   const db = openTestDb()
-  const { userTuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+  const { userTuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Reel' },
+    { learned_from_names: [], status: 'learning' },
+  )
   const listId = await createList(db, 'Fall practice')
   await addToList(db, listId, userTuneId)
   const Data = dataProviders({ db })

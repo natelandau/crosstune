@@ -22,7 +22,15 @@ beforeEach(async () => {
   dance = await createList(db, 'Square dance set')
   tunes = []
   for (const title of ["Soldier's Joy", 'Cluck Old Hen', 'Forked Deer']) {
-    tunes.push((await createTune(db, { title }, { status: 'known' })).userTuneId)
+    tunes.push(
+      (
+        await createTune(
+          db,
+          { composer_names: [], title },
+          { learned_from_names: [], status: 'known' },
+        )
+      ).userTuneId,
+    )
   }
 })
 

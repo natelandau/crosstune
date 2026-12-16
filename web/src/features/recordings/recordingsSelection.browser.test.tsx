@@ -57,8 +57,16 @@ async function startSelecting() {
 }
 
 it('links an unfiled and a filed recording to one tune with Undo', async () => {
-  const a = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
-  const b = await createTune(db, { title: 'Forked Deer' }, { status: 'known' })
+  const a = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
+  const b = await createTune(
+    db,
+    { composer_names: [], title: 'Forked Deer' },
+    { learned_from_names: [], status: 'known' },
+  )
   await db.recordings.bulkPut([
     recordingRow('loose', { label: 'Loose recording' }),
     recordingRow('filed', { label: 'Filed recording', tune_id: a.tuneId }),
@@ -91,7 +99,11 @@ it('links an unfiled and a filed recording to one tune with Undo', async () => {
 })
 
 it('links a recording a free plan does not play', async () => {
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await db.entitlements.put(entitlementRow())
   await db.recordings.bulkPut([...oldestRecordings(), recordingRow('sixth', { label: 'Sixth' })])
   await show()
@@ -196,7 +208,11 @@ it("opens selection from a row's menu, and Escape leaves it", async () => {
 })
 
 it('returns focus to the section the mode was opened from', async () => {
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await db.recordings.bulkPut([
     recordingRow('loose', { label: 'Loose recording' }),
     recordingRow('filed', { label: 'Filed recording', tune_id: tuneId }),
@@ -215,7 +231,11 @@ it('returns focus to the section the mode was opened from', async () => {
 })
 
 it('toggles a row from its tune line while selecting, and stays on the list', async () => {
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'known' },
+  )
   await db.recordings.put(recordingRow('filed', { label: 'Filed recording', tune_id: tuneId }))
   // Off the tune sort the filed rows are one list, and each row names its tune.
   await show()

@@ -218,7 +218,11 @@ it('adds to a new list', async () => {
 it('adds to an existing list after its items', async () => {
   const db = openTestDb()
   const listId = await createList(db, 'Tuesday jam')
-  const { userTuneId } = await createTune(db, { title: 'Old Joe Clark' }, { status: 'known' })
+  const { userTuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Old Joe Clark' },
+    { learned_from_names: [], status: 'known' },
+  )
   await addToList(db, listId, userTuneId)
   const { analytics } = render(db)
   await review(['Red Haired Boy', 'Cluck Old Hen'])

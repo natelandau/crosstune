@@ -55,7 +55,7 @@ async function setup(
 ) {
   const db = openTestDb()
   const analytics = recordingAnalytics()
-  const { tuneId } = await createTune(db, tune, { status: 'learning' })
+  const { tuneId } = await createTune(db, tune, { learned_from_names: [], status: 'learning' })
   const Data = dataProviders({ db, analytics })
   renderWithProviders(
     <Data>
@@ -74,7 +74,7 @@ const field = () => page.getByRole('textbox', { name: TUNE_TITLE_LABEL })
 const BELOW_HEADER = { position: { x: 195, y: 600 } }
 
 it('a tune with no key offers Add key', async () => {
-  await setup({ title: 'Cluck Old Hen' })
+  await setup({ composer_names: [], title: 'Cluck Old Hen' })
   const tile = page.getByRole('button', { name: KEY_TILE_EMPTY })
   await expect.element(tile).toBeVisible()
   await tile.click()
@@ -82,7 +82,7 @@ it('a tune with no key offers Add key', async () => {
 })
 
 it('renaming saves on Enter', async () => {
-  const { title, analytics } = await setup({ title: 'Sally Goodin' })
+  const { title, analytics } = await setup({ composer_names: [], title: 'Sally Goodin' })
   await heading().click()
   await expect.element(field()).toHaveValue('Sally Goodin')
   await field().fill('Sally Gooden')
@@ -97,7 +97,7 @@ it('renaming saves on Enter', async () => {
 })
 
 it('an emptied title restores on blur', async () => {
-  const { title } = await setup({ title: 'Sally Goodin' })
+  const { title } = await setup({ composer_names: [], title: 'Sally Goodin' })
   await heading().click()
   await field().fill('   ')
   await pressPage(BELOW_HEADER)
@@ -110,7 +110,7 @@ it.each([
   ['the Rename button with a pointer', 'pointer', () => rename('Sally Goodin')],
   ['the title on touch, which has no Rename button', 'touch', heading],
 ] as const)('Escape restores the title and returns focus to %s', async (_, density, target) => {
-  const { title } = await setup({ title: 'Sally Goodin' }, density)
+  const { title } = await setup({ composer_names: [], title: 'Sally Goodin' }, density)
   await heading().click()
   await field().fill('Sally Gooden')
   await userEvent.keyboard('{Escape}')
@@ -120,7 +120,7 @@ it.each([
 })
 
 it('leaving the field saves what was typed', async () => {
-  const { title } = await setup({ title: 'Sally Goodin' })
+  const { title } = await setup({ composer_names: [], title: 'Sally Goodin' })
   await heading().click()
   await field().fill('Sally Gooden')
   await pressPage(BELOW_HEADER)
@@ -129,7 +129,11 @@ it('leaving the field saves what was typed', async () => {
 
 it('a page that goes with the field open saves what was typed', async () => {
   const db = openTestDb()
-  const { tuneId } = await createTune(db, { title: 'Sally Goodin' }, { status: 'learning' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Sally Goodin' },
+    { learned_from_names: [], status: 'learning' },
+  )
   const Data = dataProviders({ db })
   const { rerender } = renderWithProviders(
     <Data>
@@ -144,7 +148,7 @@ it('a page that goes with the field open saves what was typed', async () => {
 })
 
 it('selecting the title reads it rather than renaming', async () => {
-  await setup({ title: 'Sally Goodin' })
+  await setup({ composer_names: [], title: 'Sally Goodin' })
   await expect.element(heading()).toHaveTextContent('Sally Goodin')
   const text = heading().element().firstChild!
   window.getSelection()!.setBaseAndExtent(text, 0, text, 5)
@@ -157,7 +161,7 @@ it('selecting the title reads it rather than renaming', async () => {
 })
 
 it('renames from the keyboard', async () => {
-  const { title } = await setup({ title: 'Sally Goodin' })
+  const { title } = await setup({ composer_names: [], title: 'Sally Goodin' })
   await expect.element(rename('Sally Goodin')).toBeInTheDocument()
   await userEvent.tab()
   await userEvent.tab()
@@ -169,7 +173,7 @@ it('renames from the keyboard', async () => {
 })
 
 it('says an archived tune is archived', async () => {
-  const { db, tuneId } = await setup({ title: 'Sally Goodin' })
+  const { db, tuneId } = await setup({ composer_names: [], title: 'Sally Goodin' })
   await expect.element(heading()).toBeVisible()
   expect(page.getByText(ARCHIVED, { exact: true }).elements()).toHaveLength(0)
   const userTune = (await db.user_tunes.where('tune_id').equals(tuneId).first())!
@@ -178,7 +182,7 @@ it('says an archived tune is archived', async () => {
 })
 
 it('says why a key from the tile was refused', async () => {
-  await setup({ title: 'Sally Goodin' })
+  await setup({ composer_names: [], title: 'Sally Goodin' })
   vi.mocked(tunes.updateTuneEntry).mockRejectedValueOnce(new Error('Could not save'))
   await page.getByRole('button', { name: KEY_TILE_EMPTY }).click()
   await page.getByRole('option', { name: 'D' }).click()
@@ -187,7 +191,7 @@ it('says why a key from the tile was refused', async () => {
 
 it('returns focus to the key tile after Escape', async () => {
   await page.viewport(1280, 800)
-  await setup({ title: 'Reel' })
+  await setup({ composer_names: [], title: 'Reel' })
   await page.getByRole('button', { name: KEY_TILE_EMPTY }).click()
   await expect.element(page.getByRole('dialog', { name: KEY })).toBeVisible()
   await userEvent.keyboard('{Escape}')
@@ -196,7 +200,7 @@ it('returns focus to the key tile after Escape', async () => {
 
 it('returns focus to the key tile after a pick and a click outside', async () => {
   await page.viewport(1280, 800)
-  await setup({ title: 'Reel' })
+  await setup({ composer_names: [], title: 'Reel' })
   await page.getByRole('button', { name: KEY_TILE_EMPTY }).click()
   await page.getByRole('option', { name: spokenKey('D') }).click()
   await expect.element(page.getByRole('button', { name: 'Key, D' })).toBeInTheDocument()
@@ -206,14 +210,14 @@ it('returns focus to the key tile after a pick and a click outside', async () =>
 })
 
 it('leaves a mode out of the tile when the attributes leave it out', async () => {
-  await setup({ title: 'Reel', key: 'A', modes: ['other'] })
+  await setup({ composer_names: [], title: 'Reel', key: 'A', modes: ['other'] })
   const tile = page.getByRole('button', { name: 'Key, A', exact: true })
   await expect.element(tile).toBeVisible()
   await expect.element(tile).not.toHaveTextContent('other')
 })
 
 it('hides Rename at rest with a pointer', async () => {
-  await setup({ title: 'Reel' }, 'pointer')
+  await setup({ composer_names: [], title: 'Reel' }, 'pointer')
   // The browser pointer is shared between tests, so one left over an earlier test's title would
   // reveal the button here.
   await userEvent.unhover(page.elementLocator(document.body))
@@ -223,7 +227,7 @@ it('hides Rename at rest with a pointer', async () => {
 })
 
 it('leaves out Rename on touch, where a tap on the title renames it', async () => {
-  await setup({ title: 'Reel' }, 'touch')
+  await setup({ composer_names: [], title: 'Reel' }, 'touch')
   await expect.element(heading()).toHaveTextContent('Reel')
   expect(rename('Reel').query()).toBeNull()
 })

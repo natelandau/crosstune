@@ -21,7 +21,11 @@ beforeEach(async () => {
   listId = await createList(db, 'Tuesday jam')
   userTuneIds.length = 0
   for (const title of titles) {
-    const { userTuneId } = await createTune(db, { title }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title },
+      { learned_from_names: [], status: 'known' },
+    )
     userTuneIds.push(userTuneId)
     await addToList(db, listId, userTuneId)
   }

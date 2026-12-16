@@ -37,7 +37,11 @@ let ids: { tuneId: string; userTuneId: string }
 
 beforeEach(async () => {
   db = openTestDb()
-  ids = await createTune(db, { title: "Soldier's Joy", tune_type: 'reel' }, { status: 'learning' })
+  ids = await createTune(
+    db,
+    { composer_names: [], title: "Soldier's Joy", tune_type: 'reel' },
+    { learned_from_names: [], status: 'learning' },
+  )
 })
 
 afterEach(() => {
@@ -290,7 +294,11 @@ describe('useTuneMedia', () => {
   })
 
   it('closes every sheet and clears the error line when another tune opens', async () => {
-    const other = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const other = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     await addLink(db, ids.tuneId, { url: 'https://example.com/a', provider: 'other' })
     vi.spyOn(commands, 'removeLink').mockRejectedValueOnce(new Error('Remove refused'))
     const { result, rerender } = mount()
@@ -309,7 +317,11 @@ describe('useTuneMedia', () => {
   })
 
   it('shows no refusal from the old tune once another tune is open', async () => {
-    const other = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const other = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     await addLink(db, ids.tuneId, { url: 'https://example.com/a', provider: 'other' })
     let refuse: () => void = () => {}
     const removal = vi.spyOn(commands, 'removeLink').mockImplementationOnce(

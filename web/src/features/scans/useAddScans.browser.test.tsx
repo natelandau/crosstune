@@ -18,7 +18,11 @@ let tuneId: string
 
 beforeEach(async () => {
   db = openTestDb()
-  ;({ tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' }))
+  ;({ tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'learning' },
+  ))
   // A picked file's width is its name's length, so the stored scans say which file each was.
   vi.mocked(prepareImage).mockImplementation(async (file) => {
     if (!file.type.startsWith('image/')) throw new UndecodableImageError(file.name, null)

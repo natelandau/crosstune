@@ -20,7 +20,11 @@ beforeEach(async () => {
     ["Soldier's Joy", 'D'],
     ['Cluck Old Hen', 'A'],
   ] as const) {
-    const { tuneId, userTuneId } = await createTune(db, { title, key }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title, key },
+      { learned_from_names: [], status: 'known' },
+    )
     entries.push({
       tune: (await db.tunes.get(tuneId))!,
       userTune: (await db.user_tunes.get(userTuneId))!,

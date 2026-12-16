@@ -33,16 +33,21 @@ import { STATUS_SCOPE, statusControlLabel } from './scope'
 const CROSS_A = 'Cross A (AEAE)'
 
 async function seed(db: CrosstuneDb, filters: Partial<CatalogFilters> = {}) {
-  await createTune(db, { title: "Soldier's Joy", key: 'D', tune_type: 'reel' }, { status: 'known' })
+  await createTune(
+    db,
+    { composer_names: [], title: "Soldier's Joy", key: 'D', tune_type: 'reel' },
+    { learned_from_names: [], status: 'known' },
+  )
   await createTune(
     db,
     {
+      composer_names: [],
       title: "Bonaparte's Retreat",
       key: 'A',
       tune_type: 'reel',
       tunings: { violin: { tuning: CROSS_A } },
     },
-    { status: 'known' },
+    { learned_from_names: [], status: 'known' },
   )
   await createTune(
     db,
@@ -52,12 +57,12 @@ async function seed(db: CrosstuneDb, filters: Partial<CatalogFilters> = {}) {
       tune_type: 'waltz',
       composer_names: ['Benny Thomasson'],
     },
-    { status: 'known' },
+    { learned_from_names: [], status: 'known' },
   )
   await createTune(
     db,
-    { title: 'Ookpik Waltz', key: 'Bb', tune_type: 'waltz' },
-    { status: 'known' },
+    { composer_names: [], title: 'Ookpik Waltz', key: 'Bb', tune_type: 'waltz' },
+    { learned_from_names: [], status: 'known' },
   )
   await setInstruments(db, 'user_1', ['violin'])
   await setMeta(db, META_CATALOG_FILTERS, { ...DEFAULT_FILTERS, ...filters })
@@ -169,7 +174,11 @@ const barButton = (name: string) =>
 it("the bar's Filters button opens the sheet and names what is set on the phone", async () => {
   const db = openTestDb()
   await seed(db, { status: 'learning' })
-  await createTune(db, { title: 'Cluck Old Hen', key: 'A' }, { status: 'learning' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen', key: 'A' },
+    { learned_from_names: [], status: 'learning' },
+  )
   await mountPhone(db)
   await expect.poll(rootBar).not.toBeNull()
   const button = barButton(filtersLabel(1))
@@ -300,7 +309,11 @@ it('applies each sheet choice at once and Reset clears every filter in the sheet
 it("the sheet sets Status and Key, and the row's capsules show them", async () => {
   const db = openTestDb()
   await seed(db)
-  await createTune(db, { title: 'Cluck Old Hen', key: 'A' }, { status: 'learning' })
+  await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen', key: 'A' },
+    { learned_from_names: [], status: 'learning' },
+  )
   await mount(db, 'pointer', PHONE)
   await expect.poll(rootBar).not.toBeNull()
   await barButton(FILTERS).click()

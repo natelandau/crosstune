@@ -38,6 +38,15 @@ describe('splitNameText', () => {
   })
 })
 
+describe('nameListText', () => {
+  it.each([
+    // 7 code points, 12 UTF-16 units.
+    [['🎻🎻🎻', '🎻🎻', '🎻'], 7, '🎻🎻🎻, 🎻🎻'],
+  ])('joins %j within %i', (names, limit, text) => {
+    expect(nameListText(names, limit)).toBe(text)
+  })
+})
+
 describe('applyNameChange', () => {
   it('removes by same name, then appends and tidies', () => {
     expect(applyNameChange(['Ada', 'Ben'], { remove: ['ADA'], add: ['Cy, Dee', 'ben'] })).toEqual([

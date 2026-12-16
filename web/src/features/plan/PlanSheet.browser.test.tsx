@@ -149,7 +149,11 @@ it('answers Record with the Plan sheet, not the recorder, with no room left', as
 it("answers Record on a tune's start card with the Plan sheet with no room left", async () => {
   fakeMediaForTest()
   const db = openTestDb()
-  const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: "Soldier's Joy" },
+    { learned_from_names: [], status: 'known' },
+  )
   const { analytics } = await mount(db, `/catalog/${tuneId}`)
   await page
     .getByRole('main', { name: TUNE })

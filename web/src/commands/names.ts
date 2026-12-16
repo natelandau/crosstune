@@ -38,13 +38,16 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 /**
  * Swap `from` for `to` in every live recording's players, tune's composers, and user tune's
  * learned-from names, so a misspelled name is fixed everywhere at once. A tune counts once when
- * both its composers and its learned-from names change.
+ * both its composers and its learned-from names change. Throws unless `to` is one name.
  */
 export async function renameName(
   db: CrosstuneDb,
   from: string,
   to: string,
 ): Promise<{ recordings: number; tunes: number }> {
+  if (tidyNames([to]).length !== 1) {
+    throw new Error(`Expected one name to rename to, got ${JSON.stringify(to)}`)
+  }
   const holds = (names: readonly string[]) => names.some((name) => sameName(name, from))
   return writeTx(db, async () => {
     const at = now()

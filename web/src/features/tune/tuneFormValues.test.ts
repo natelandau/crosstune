@@ -105,6 +105,24 @@ describe('tuneFormValues', () => {
     expect(values.modes).toEqual(['major'])
   })
 
+  it('keeps a stored list whose text was clipped until its text changes', () => {
+    const names = ['A'.repeat(150), 'B'.repeat(60)]
+    const stored = {
+      tune: tuneRow('t1', 'Lucy Farr', { composer_names: names, composer: 'A'.repeat(150) }),
+      userTune: userTuneRow('u1', 't1', {
+        learned_from_names: names,
+        learned_from: 'A'.repeat(150),
+      }),
+    }
+    const values = valuesFromRows(stored.tune, stored.userTune)
+    const keyChange = inputsFromValues({ ...values, key: 'G' }, stored)
+    expect(keyChange.tune.composer_names).toEqual(names)
+    expect(keyChange.userTune.learned_from_names).toEqual(names)
+    expect(
+      inputsFromValues({ ...values, composer: 'Ed Reavy' }, stored).tune.composer_names,
+    ).toEqual(['Ed Reavy'])
+  })
+
   it('carries the composer through and empties a blank one', () => {
     const values = valuesFromRows(
       tuneRow('t1', 'Lucy Farr', { composer: 'Ed Reavy' }),
@@ -168,13 +186,14 @@ describe('tuneFormValues', () => {
       bouzouki: { capo: 3 },
     }
     const tune = tuneRow('s1', 'Sally Ann', { tunings })
-    const values = valuesFromRows(tune, userTuneRow('u1', 's1'))
+    const userTune = userTuneRow('u1', 's1')
+    const values = valuesFromRows(tune, userTune)
     expect(values.tunings.guitar).toEqual({ tuning: 'DADGAD', capo: '2' })
     expect(values.tunings.bouzouki).toEqual({ tuning: '', capo: '3' })
     expect(values.tunings.violin).toEqual({ tuning: '', capo: '' })
     values.tunings.violin = { tuning: ' Cross A (AEAE) ', capo: '' }
     values.tunings.guitar = { tuning: '', capo: '' }
-    expect(inputsFromValues(values, tunings).tune.tunings).toEqual({
+    expect(inputsFromValues(values, { tune, userTune }).tune.tunings).toEqual({
       hardanger: { tuning: 'x' },
       bouzouki: { capo: 3 },
       violin: { tuning: 'Cross A (AEAE)' },
@@ -186,15 +205,23 @@ describe('tuneFormValues', () => {
       guitar: { tuning: 'DADGAD', capo: 2, strings: 6 },
       violin: { capo: 1, tuning: 'AEAE' },
     }
-    const values = valuesFromRows(tuneRow('s1', 'Sally Ann', { tunings }), userTuneRow('u1', 's1'))
-    expect(inputsFromValues(values, tunings).tune.tunings).toEqual(tunings)
+    const stored = {
+      tune: tuneRow('s1', 'Sally Ann', { tunings }),
+      userTune: userTuneRow('u1', 's1'),
+    }
+    const values = valuesFromRows(stored.tune, stored.userTune)
+    expect(inputsFromValues(values, stored).tune.tunings).toEqual(tunings)
   })
 
   it('keeps the capo when a stored tuning is cleared', () => {
     const tunings = { guitar: { tuning: 'DADGAD', capo: 2 } }
-    const values = valuesFromRows(tuneRow('s1', 'Sally Ann', { tunings }), userTuneRow('u1', 's1'))
+    const stored = {
+      tune: tuneRow('s1', 'Sally Ann', { tunings }),
+      userTune: userTuneRow('u1', 's1'),
+    }
+    const values = valuesFromRows(stored.tune, stored.userTune)
     values.tunings.guitar = { tuning: '', capo: '2' }
-    expect(inputsFromValues(values, tunings).tune.tunings).toEqual({ guitar: { capo: 2 } })
+    expect(inputsFromValues(values, stored).tune.tunings).toEqual({ guitar: { capo: 2 } })
   })
 
   it('writes only the instruments the form touched for a new tune', () => {

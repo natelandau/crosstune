@@ -64,7 +64,13 @@ describe('importTunes', () => {
 
   it('adds to an existing list after its items', async () => {
     const listId = await createList(db, 'Jam')
-    const first = (await createTune(db, { title: 'Existing' }, { status: 'known' })).userTuneId
+    const first = (
+      await createTune(
+        db,
+        { composer_names: [], title: 'Existing' },
+        { learned_from_names: [], status: 'known' },
+      )
+    ).userTuneId
     await addToList(db, listId, first)
     const [existing] = await activeItems(db, listId)
     const result = await importTunes(db, {

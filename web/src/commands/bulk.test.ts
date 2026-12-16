@@ -21,14 +21,22 @@ beforeEach(() => {
   db = openTestDb()
 })
 
-async function tune(title: string, extra: Parameters<typeof createTune>[1] = { title }) {
-  return createTune(db, { ...extra, title }, { status: 'learning' })
+async function tune(
+  title: string,
+  extra: Parameters<typeof createTune>[1] = { title, composer_names: [] },
+) {
+  return createTune(db, { ...extra, title }, { learned_from_names: [], status: 'learning' })
 }
 
 describe('updateTunes', () => {
   it('writes tune and user tune fields on every selected tune', async () => {
-    const a = await tune('Say Old Man', { title: '', key: 'A' })
-    const b = await tune('Lost Indian', { title: '', key: 'A', genre: 'Old-time' })
+    const a = await tune('Say Old Man', { composer_names: [], title: '', key: 'A' })
+    const b = await tune('Lost Indian', {
+      composer_names: [],
+      title: '',
+      key: 'A',
+      genre: 'Old-time',
+    })
     await updateTunes(db, [a.userTuneId, b.userTuneId], {
       tune: { genre: null },
       tunings: { violin: 'Cross A (AEAE)' },
@@ -55,7 +63,7 @@ describe('updateTunes', () => {
   })
 
   it('leaves a row alone when it already matches the patch', async () => {
-    const a = await tune('Say Old Man', { title: '', key: 'A' })
+    const a = await tune('Say Old Man', { composer_names: [], title: '', key: 'A' })
     await db.outbox.clear()
     const before = await db.tunes.get(a.tuneId)
     await updateTunes(db, [a.userTuneId], { tune: { key: 'A' } })
@@ -65,13 +73,19 @@ describe('updateTunes', () => {
   })
 
   it('keeps a field the patch leaves undefined', async () => {
-    const a = await tune('Say Old Man', { title: '', key: 'A', genre: 'Old-time' })
+    const a = await tune('Say Old Man', {
+      composer_names: [],
+      title: '',
+      key: 'A',
+      genre: 'Old-time',
+    })
     await updateTunes(db, [a.userTuneId], { tune: { key: 'D', genre: undefined } })
     expect(await db.tunes.get(a.tuneId)).toMatchObject({ key: 'D', genre: 'Old-time' })
   })
 
   it('undoes only the fields it changed, keeping an edit made since', async () => {
     const a = await tune('Say Old Man', {
+      composer_names: [],
       title: '',
       key: 'A',
       tunings: { violin: { tuning: 'Standard (GDAE)' } },
@@ -137,7 +151,7 @@ describe('updateTunes', () => {
       violin: { tuning: 'AEAE' },
       hardanger: { tuning: 'x' },
     }
-    const a = await tune('Say Old Man', { title: '', tunings })
+    const a = await tune('Say Old Man', { composer_names: [], title: '', tunings })
     const undo = await updateTunes(db, [a.userTuneId], {
       tunings: { guitar: 'Drop D (DADGBE)', violin: null },
     })
@@ -150,7 +164,11 @@ describe('updateTunes', () => {
   })
 
   it('leaves a tune alone when its tunings already match', async () => {
-    const a = await tune('Say Old Man', { title: '', tunings: { violin: { tuning: 'AEAE' } } })
+    const a = await tune('Say Old Man', {
+      composer_names: [],
+      title: '',
+      tunings: { violin: { tuning: 'AEAE' } },
+    })
     await db.outbox.clear()
     await updateTunes(db, [a.userTuneId], { tunings: { violin: 'AEAE' } })
     expect(await pendingFor(db, 'tunes', a.tuneId)).toBeUndefined()
@@ -158,7 +176,7 @@ describe('updateTunes', () => {
 
   it('leaves a tune alone when its tunings match in another key order', async () => {
     const tunings = { violin: { tuning: 'AEAE' }, guitar: { capo: 2, tuning: 'DADGAD' } }
-    const a = await tune('Say Old Man', { title: '', tunings })
+    const a = await tune('Say Old Man', { composer_names: [], title: '', tunings })
     await db.outbox.clear()
     await updateTunes(db, [a.userTuneId], { tunings: { guitar: 'DADGAD', violin: 'AEAE' } })
     expect(await pendingFor(db, 'tunes', a.tuneId)).toBeUndefined()
@@ -166,14 +184,18 @@ describe('updateTunes', () => {
   })
 
   it('leaves a tune whose modes already match untouched', async () => {
-    const a = await tune('The Kesh', { title: '', modes: ['dorian'] })
+    const a = await tune('The Kesh', { composer_names: [], title: '', modes: ['dorian'] })
     await db.outbox.clear()
     await updateTunes(db, [a.userTuneId], { tune: { modes: ['dorian'] } })
     expect(await db.outbox.count()).toBe(0)
   })
 
   it('restores every part mode on undo', async () => {
-    const a = await tune('The Kesh', { title: '', modes: ['major', 'mixolydian'] })
+    const a = await tune('The Kesh', {
+      composer_names: [],
+      title: '',
+      modes: ['major', 'mixolydian'],
+    })
     const undo = await updateTunes(db, [a.userTuneId], { tune: { modes: ['dorian'] } })
     expect((await db.tunes.get(a.tuneId))?.modes).toEqual(['dorian'])
     await undo()

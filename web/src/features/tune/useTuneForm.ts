@@ -166,7 +166,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
 
   const save = (): SaveStart => {
     if (!writable || !entry || savingIn.current === opens) return 'ignored'
-    const { tune, userTune } = inputsFromValues(values, entry.tune.tunings)
+    const { tune, userTune } = inputsFromValues(values, entry)
     if (!valid) {
       // A rejection from an earlier attempt no longer describes this form.
       clear()

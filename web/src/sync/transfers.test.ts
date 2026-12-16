@@ -212,7 +212,11 @@ describe('uploadPass', () => {
   })
 
   it('requests no slot for an import row, which has no file', async () => {
-    const { tuneId } = await createTune(db, { title: 'Reel' }, { status: 'learning' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Reel' },
+      { learned_from_names: [], status: 'learning' },
+    )
     const linkId = await addLink(db, tuneId, {
       url: 'https://www.slippery-hill.com/recording/7',
       provider: 'slippery_hill',
@@ -483,7 +487,11 @@ describe('uploadPass', () => {
   })
 
   it('restores a captured recording as unfiled when a pulled tombstone deletes its tune elsewhere', async () => {
-    const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const id = newId()
     await beginCapture(db, id, { tuneId, recordedAt: AT })
     await appendChunk(db, id, 0, new Blob(['abc'], { type: 'audio/mp4' }))
@@ -1154,7 +1162,11 @@ describe('recoverInterruptedCaptures', () => {
   })
 
   it('files a recovered recording under the tune it began with, stamped at its start', async () => {
-    const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const id = newId()
     await beginCapture(db, id, { tuneId, recordedAt: AT })
     await appendChunk(db, id, 0, new Blob(['ab'], { type: 'audio/mp4' }))
@@ -1164,7 +1176,11 @@ describe('recoverInterruptedCaptures', () => {
   })
 
   it('files a recovered recording as unfiled when the tune it began with was deleted', async () => {
-    const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const id = newId()
     await beginCapture(db, id, { tuneId, recordedAt: AT })
     await appendChunk(db, id, 0, new Blob(['ab'], { type: 'audio/mp4' }))

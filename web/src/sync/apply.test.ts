@@ -44,7 +44,11 @@ describe('compareTimestamps', () => {
 
 describe('applyPushResults', () => {
   it('stores the server row and clears the entry on applied', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const sent = await pendingBatch(db)
     await applyPushResults(db, sent, [
       {
@@ -61,7 +65,11 @@ describe('applyPushResults', () => {
   })
 
   it('overwrites the local row on stale and reports the rejection on invalid', async () => {
-    const { tuneId } = await createTune(db, { title: 'Mine' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Mine' },
+      { learned_from_names: [], status: 'known' },
+    )
     const sent = await pendingBatch(db)
     const { invalid, settled } = await applyPushResults(db, sent, [
       {
@@ -80,7 +88,11 @@ describe('applyPushResults', () => {
   })
 
   it('settles a rejected delete without reporting it', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.outbox.clear()
     await deleteTune(db, tuneId, { deleteRecordings: false })
     const sent = await pendingBatch(db)
@@ -117,7 +129,11 @@ describe('applyPushResults', () => {
   })
 
   it('counts only the entries it settled', async () => {
-    const { tuneId } = await createTune(db, { title: 'v1' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'v1' },
+      { learned_from_names: [], status: 'known' },
+    )
     const sent = await pendingBatch(db)
     const { settled } = await applyPushResults(db, sent, [
       { table: 'tunes', id: tuneId, status: 'applied' },
@@ -127,7 +143,11 @@ describe('applyPushResults', () => {
   })
 
   it('leaves an entry that changed while the batch was in flight', async () => {
-    const { tuneId } = await createTune(db, { title: 'v1' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'v1' },
+      { learned_from_names: [], status: 'known' },
+    )
     const sent = await pendingBatch(db)
     vi.setSystemTime(new Date('2026-09-11T10:00:05.000Z'))
     await updateTune(db, tuneId, { title: 'v2' })
@@ -145,7 +165,11 @@ describe('applyPushResults', () => {
   })
 
   it('leaves an entry written in the same millisecond as the batch it follows', async () => {
-    const { tuneId } = await createTune(db, { title: 'v1' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'v1' },
+      { learned_from_names: [], status: 'known' },
+    )
     const sent = await pendingBatch(db)
     await updateTune(db, tuneId, { title: 'v2' })
     await applyPushResults(db, sent, [
@@ -254,7 +278,11 @@ describe('applyPushResults under the plan', () => {
   })
 
   it('keeps a scan the server refused for Premium queued and local-only, uncounted', async () => {
-    const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), width: 800, height: 1200 },
     ])
@@ -281,7 +309,11 @@ describe('applyPushResults under the plan', () => {
   })
 
   it('releases a local-only scan once the server applies it', async () => {
-    const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), width: 800, height: 1200 },
     ])
@@ -298,7 +330,11 @@ describe('applyPushResults under the plan', () => {
 
 describe('applyPullPage', () => {
   it('stores rows without ownership, drops older pending entries, and advances the cursor', async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'local' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'local' },
+      { learned_from_names: [], status: 'known' },
+    )
     await applyPullPage(
       db,
       [
@@ -441,7 +477,11 @@ describe('applyPullPage', () => {
   })
 
   it('skips a row with a newer local write still pending', async () => {
-    const { tuneId } = await createTune(db, { title: 'newer local' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'newer local' },
+      { learned_from_names: [], status: 'known' },
+    )
     await applyPullPage(
       db,
       [

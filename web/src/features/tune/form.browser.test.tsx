@@ -26,7 +26,7 @@ async function editTune(
   tune: Parameters<typeof createTune>[1],
   density: 'pointer' | 'touch' = 'pointer',
 ) {
-  const { tuneId } = await createTune(db, tune, { status: 'learning' })
+  const { tuneId } = await createTune(db, tune, { learned_from_names: [], status: 'learning' })
   const app = await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE, density })
   await openTuneForm()
   await expect.element(titleField(EDIT_TUNE_TITLE)).toHaveValue(tune.title)
@@ -35,7 +35,7 @@ async function editTune(
 
 it('keeps typed work through Escape and a backdrop tap, and Cancel discards it', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Forked Deer' })
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Forked Deer' })
   await titleField().fill('Forked Deer Reel')
 
   const escapes = seen('keyup', (event) => (event as KeyboardEvent).key === 'Escape')
@@ -53,14 +53,18 @@ it('keeps typed work through Escape and a backdrop tap, and Cancel discards it',
 
 it('closes on Escape while it holds no typed work', async () => {
   const db = openTestDb()
-  await editTune(db, { title: 'Forked Deer' })
+  await editTune(db, { composer_names: [], title: 'Forked Deer' })
   await userEvent.keyboard('{Escape}')
   await expect.element(sheet(EDIT_TUNE_TITLE)).not.toBeInTheDocument()
 })
 
 it('takes a value typed straight into an open vocabulary', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Old Joe Clark', tune_type: 'reel' })
+  const { tuneId } = await editTune(db, {
+    composer_names: [],
+    title: 'Old Joe Clark',
+    tune_type: 'reel',
+  })
   const form = sheet(EDIT_TUNE_TITLE)
   const type = form.getByRole('combobox', { name: DETAIL_LABELS.tune_type })
   await expect.element(type).toHaveValue('reel')
@@ -73,7 +77,11 @@ it('takes a value typed straight into an open vocabulary', async () => {
 
 it('empties an open vocabulary when its text is deleted', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Old Joe Clark', tune_type: 'reel' })
+  const { tuneId } = await editTune(db, {
+    composer_names: [],
+    title: 'Old Joe Clark',
+    tune_type: 'reel',
+  })
   const form = sheet(EDIT_TUNE_TITLE)
   const type = form.getByRole('combobox', { name: DETAIL_LABELS.tune_type })
   await type.clear()
@@ -85,7 +93,7 @@ it('empties an open vocabulary when its text is deleted', async () => {
 
 it('takes lyrics in their own field and saves them with the tune', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Cluck Old Hen' })
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Cluck Old Hen' })
   const form = sheet(EDIT_TUNE_TITLE)
   // Lyrics are a field of their own, not a row in Details that opens another sheet.
   await expect
@@ -101,7 +109,7 @@ it('takes lyrics in their own field and saves them with the tune', async () => {
 
 it('shows an empty suggested field empty, and takes typing with no pick', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Cluck Old Hen' })
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Cluck Old Hen' })
   const form = sheet(EDIT_TUNE_TITLE)
   const composer = form.getByRole('combobox', { name: DETAIL_LABELS.composer })
   await expect.element(composer).toHaveValue('')
@@ -115,7 +123,7 @@ it('shows an empty suggested field empty, and takes typing with no pick', async 
 
 it('saves a mode picked for the tune and one for its B part', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Cluck Old Hen' })
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Cluck Old Hen' })
   const form = sheet(EDIT_TUNE_TITLE)
   await form.getByRole('button', { name: new RegExp(`${PART_MODE_LABELS[0]}$`) }).click()
   await page.getByRole('option', { name: 'dorian' }).click()
@@ -128,7 +136,7 @@ it('saves a mode picked for the tune and one for its B part', async () => {
 
 it('picks learned on from a calendar the row opens, and saves it with the form', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Angeline the Baker' })
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Angeline the Baker' })
   const form = sheet(EDIT_TUNE_TITLE)
   await form.getByRole('button', { name: new RegExp(DETAIL_LABELS.learned_on) }).click()
   const calendar = page.getByRole('dialog', { name: DETAIL_LABELS.learned_on })
@@ -144,14 +152,18 @@ it('picks learned on from a calendar the row opens, and saves it with the form',
 
 it('closes an edit when its tune is deleted elsewhere', async () => {
   const db = openTestDb()
-  const { tuneId } = await editTune(db, { title: 'Soldier’s Joy' })
+  const { tuneId } = await editTune(db, { composer_names: [], title: 'Soldier’s Joy' })
   await deleteTune(db, tuneId, { deleteRecordings: false })
   await expect.element(sheet(EDIT_TUNE_TITLE)).not.toBeInTheDocument()
 })
 
 it('Add Lyrics opens the form with the lyrics field focused', async () => {
   const db = openTestDb()
-  const { tuneId } = await createTune(db, { title: 'Cluck Old Hen' }, { status: 'learning' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Cluck Old Hen' },
+    { learned_from_names: [], status: 'learning' },
+  )
   await renderApp({ path: `/catalog/${tuneId}`, db, frame: PHONE })
   await page.getByRole('button', { name: ADD_LYRICS }).click()
   await expect

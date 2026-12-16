@@ -67,7 +67,7 @@ export function tuneFieldsChanged(
   input: TuneInput,
   userInput: UserTuneInput,
 ): TuneField[] {
-  const opened = inputsFromValues(valuesFromRows(before.tune, before.userTune), before.tune.tunings)
+  const opened = inputsFromValues(valuesFromRows(before.tune, before.userTune), before)
   return differing(opened, { tune: input, userTune: userInput })
 }
 

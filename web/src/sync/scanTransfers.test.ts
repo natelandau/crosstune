@@ -36,7 +36,11 @@ const quotaRefusal = () =>
   new ApiError(413, { type: QUOTA_PROBLEM, title: 't', status: 413, detail: 'full' })
 
 async function capturedScan(): Promise<{ tuneId: string; scanId: string }> {
-  const { tuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+  const { tuneId } = await createTune(
+    db,
+    { composer_names: [], title: 'Angeline' },
+    { learned_from_names: [], status: 'known' },
+  )
   const [scanId] = await addScans(db, tuneId, [
     { blob: new Blob([IMAGE], { type: 'image/jpeg' }), width: 800, height: 1200 },
   ])

@@ -96,7 +96,11 @@ describe('useRecordSession', () => {
   it('reports the saved recording with its id and tune', async () => {
     fakeMedia()
     const db = openTestDb()
-    const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: "Soldier's Joy" },
+      { learned_from_names: [], status: 'known' },
+    )
     const { result, onDone, onSaved } = setup(db, { tuneId })
     await expect.poll(() => result.current.phase).toBe('recording')
 
@@ -252,7 +256,11 @@ describe('useRecordSession', () => {
     it('sends recording_saved filed under the tune with a duration bucket and ids', async () => {
       fakeMedia()
       const db = openTestDb()
-      const { tuneId } = await createTune(db, { title: "Soldier's Joy" }, { status: 'known' })
+      const { tuneId } = await createTune(
+        db,
+        { composer_names: [], title: "Soldier's Joy" },
+        { learned_from_names: [], status: 'known' },
+      )
       const { result, onDone, analytics } = setup(db, { tuneId })
       await expect.poll(() => result.current.phase).toBe('recording')
 

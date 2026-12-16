@@ -35,8 +35,8 @@ describe('createTune', () => {
   it('writes the tune and the user tune with defaults and queues both', async () => {
     const { tuneId, userTuneId } = await createTune(
       db,
-      { title: ' Cluck Old Hen ' },
-      { status: 'learning' },
+      { composer_names: [], title: ' Cluck Old Hen ' },
+      { learned_from_names: [], status: 'learning' },
     )
     const tune = await db.tunes.get(tuneId)
     const userTune = await db.user_tunes.get(userTuneId)
@@ -63,11 +63,15 @@ describe('createTune', () => {
   it('creates a tune with its tunings map, or an empty one', async () => {
     const withMap = await createTune(
       db,
-      { title: 'Sally Ann', tunings: { guitar: { capo: 2 } } },
-      { status: 'known' },
+      { composer_names: [], title: 'Sally Ann', tunings: { guitar: { capo: 2 } } },
+      { learned_from_names: [], status: 'known' },
     )
     expect((await db.tunes.get(withMap.tuneId))!.tunings).toEqual({ guitar: { capo: 2 } })
-    const without = await createTune(db, { title: 'Sally Goodin' }, { status: 'known' })
+    const without = await createTune(
+      db,
+      { composer_names: [], title: 'Sally Goodin' },
+      { learned_from_names: [], status: 'known' },
+    )
     expect((await db.tunes.get(without.tuneId))!.tunings).toEqual({})
   })
 
@@ -80,7 +84,7 @@ describe('createTune', () => {
         modes: ['major', 'mixolydian'],
         composer_names: ['Ed Haley', 'Traditional'],
       },
-      { status: 'known' },
+      { learned_from_names: [], status: 'known' },
     )
     expect(await db.tunes.get(tuneId)).toMatchObject({
       tune_type: 'Jig',
@@ -91,12 +95,22 @@ describe('createTune', () => {
   })
 
   it('creates a tune with no type, modes, or composer as empty values', async () => {
-    const { tuneId } = await createTune(db, { title: 'Sally Ann' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Sally Ann' },
+      { learned_from_names: [], status: 'known' },
+    )
     expect(await db.tunes.get(tuneId)).toMatchObject({ tune_type: null, modes: [], composer: null })
   })
 
   it('rejects an empty title', async () => {
-    await expect(createTune(db, { title: '  ' }, { status: 'known' })).rejects.toThrow()
+    await expect(
+      createTune(
+        db,
+        { composer_names: [], title: '  ' },
+        { learned_from_names: [], status: 'known' },
+      ),
+    ).rejects.toThrow()
     expect(await db.tunes.count()).toBe(0)
   })
 })
@@ -105,8 +119,8 @@ describe('updateTune / updateUserTune', () => {
   it('bumps updated_at, keeps one outbox entry per row, and ignores undefined', async () => {
     const { tuneId, userTuneId } = await createTune(
       db,
-      { title: 'Angeline', key: 'A' },
-      { status: 'known' },
+      { composer_names: [], title: 'Angeline', key: 'A' },
+      { learned_from_names: [], status: 'known' },
     )
     vi.setSystemTime(new Date('2026-09-11T10:05:00.000Z'))
     await updateTune(db, tuneId, {
@@ -129,7 +143,11 @@ describe('updateTune / updateUserTune', () => {
   })
 
   it('archives and unarchives through archived_at', async () => {
-    const { userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await setArchived(db, userTuneId, true)
     expect((await db.user_tunes.get(userTuneId))?.archived_at).toBe('2026-09-11T10:00:00.000Z')
     await setArchived(db, userTuneId, false)
@@ -139,14 +157,22 @@ describe('updateTune / updateUserTune', () => {
 
 describe('updateTuneEntry', () => {
   it('saves the tune and the user tune together', async () => {
-    const ids = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const ids = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     await updateTuneEntry(db, ids, { key: 'A' }, { notes: 'from Bruce' })
     expect((await db.tunes.get(ids.tuneId))?.key).toBe('A')
     expect((await db.user_tunes.get(ids.userTuneId))?.notes).toBe('from Bruce')
   })
 
   it('writes neither row when the user tune write fails', async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'Angeline' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'Angeline' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.outbox.clear()
     await db.user_tunes.delete(userTuneId)
     await expect(
@@ -159,7 +185,11 @@ describe('updateTuneEntry', () => {
 
 describe('deleteTune', () => {
   it("tombstones the tune and its dependents, turning their queued changes into deletes but dropping its user tune's, and unfiles its recordings", async () => {
-    const { tuneId, userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId, userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const linkId = await addLink(db, tuneId, { url: 'https://youtu.be/abc', provider: 'youtube' })
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg']), width: 10, height: 20 },
@@ -201,7 +231,11 @@ describe('deleteTune', () => {
   })
 
   it("with deleteRecordings queues each recording's own delete", async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.recordings.bulkPut([
       recordingRow('rec-1', { tune_id: tuneId }),
       recordingRow('rec-2', { tune_id: tuneId, position: 1 }),
@@ -224,7 +258,11 @@ describe('deleteTune', () => {
   })
 
   it('keeps a held split parent unfiled when recordings are chosen', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.recordings.bulkPut([
       recordingRow('parent', { tune_id: tuneId }),
       recordingRow('piece', { state: 'processing', split_from_id: 'parent' }),
@@ -243,7 +281,11 @@ describe('deleteTune', () => {
   })
 
   it('keeps the unsent files of the scans the delete takes with it and releases their holds', async () => {
-    const { tuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { tuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     const [scanId] = await addScans(db, tuneId, [
       { blob: new Blob(['jpeg']), width: 10, height: 20 },
     ])
@@ -258,7 +300,11 @@ describe('deleteTune', () => {
 
 describe('setPlaySource', () => {
   it('writes one column, clears the other, and queues the user tune', async () => {
-    const { userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.outbox.clear()
     await setPlaySource(db, userTuneId, { kind: 'recording', id: 'rec-1' })
     expect(await db.user_tunes.get(userTuneId)).toMatchObject({
@@ -285,7 +331,11 @@ describe('setPlaySource', () => {
   })
 
   it('throws for a soft-deleted user tune and leaves it unqueued', async () => {
-    const { userTuneId } = await createTune(db, { title: 'X' }, { status: 'known' })
+    const { userTuneId } = await createTune(
+      db,
+      { composer_names: [], title: 'X' },
+      { learned_from_names: [], status: 'known' },
+    )
     await db.user_tunes.update(userTuneId, { deleted_at: '2026-09-11T09:00:00.000Z' })
     await db.outbox.clear()
     await expect(setPlaySource(db, userTuneId, { kind: 'recording', id: 'rec-1' })).rejects.toThrow(
