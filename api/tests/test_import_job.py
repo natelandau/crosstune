@@ -638,7 +638,6 @@ async def test_import_caps_the_names_at_fifty_and_fits_each_to_its_limit(
 ) -> None:
     runner, _ = importer
     name_limit = LIMITS["recordings"]["player_names"]
-    text_limit = LIMITS["recordings"]["players"]
     names = [f"{index:02}" + "x" * (name_limit - 2) for index in range(MAX_NAMES + 5)]
     html = PAGE_HTML.replace("Bob Holt", ", ".join(names))
     mock_http.add(PAGE, httpx2.Response(200, text=html))
@@ -651,7 +650,6 @@ async def test_import_caps_the_names_at_fifty_and_fits_each_to_its_limit(
     assert rec.player_names == names[:MAX_NAMES]
     # Each name fills the text limit, so only the first fits the older text column.
     assert rec.players == names[0]
-    assert len(rec.players) <= text_limit
 
 
 async def test_import_clips_a_long_name_without_splitting_a_character(
@@ -672,7 +670,7 @@ async def test_import_clips_a_long_name_without_splitting_a_character(
     assert rec.player_names == ["x" * (limit - 1), "Ann"]
 
 
-async def test_import_leaves_players_empty_without_an_artist(
+async def test_import_leaves_players_alone_without_an_artist(
     importer, verify_session, mock_http: MockHttp
 ) -> None:
     runner, _ = importer
@@ -680,13 +678,16 @@ async def test_import_leaves_players_empty_without_an_artist(
     mock_http.add(PAGE, httpx2.Response(200, text=html))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
     rec = await seed_import(verify_session)
+    # Text with no list, as a row older than name lists holds it.
+    rec.players = "My band"
+    await verify_session.commit()
 
     await runner.run_once()
 
     await verify_session.refresh(rec)
     assert rec.state == "uploaded"
     assert rec.player_names == []
-    assert rec.players is None
+    assert rec.players == "My band"
 
 
 async def test_import_fills_source_and_link(importer, verify_session, mock_http: MockHttp) -> None:

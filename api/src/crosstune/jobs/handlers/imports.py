@@ -144,8 +144,8 @@ async def _commit(
     """Under the user's lock, check the quota and hand the uploaded file to a transcode.
 
     Dates the recording from its page's year unless it already has a recorded date, and
-    names its players, one per name in the page's artist, unless it already has player
-    names. Fills its source and link unless it already has either. The user may have set
+    names its players, one per name in the page's artist, when the page names one and the
+    recording has no player names yet. Fills its source and link unless it already has either. The user may have set
     any of these while the file downloaded. Leaves `write.committed` false when the job
     is no longer this attempt's to finish.
 
@@ -163,7 +163,7 @@ async def _commit(
         if fetched.year is not None and recording.recorded_at is None:
             recording.recorded_at = datetime(fetched.year, 1, 1, tzinfo=UTC)
             recording.recorded_precision = RecordingPrecision.YEAR.value
-        if not recording.player_names:
+        if fetched.artist is not None and not recording.player_names:
             names = [
                 whole_characters(name, LIMITS["recordings"]["player_names"]).rstrip()
                 for name in split_name_text(fetched.artist)
