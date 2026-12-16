@@ -20,12 +20,12 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from crosstune.db.base import Base, SyncColumns
 from crosstune.models._checks import in_list
-from crosstune.vocabulary import LIMITS, TuneStatus
+from crosstune.vocabulary import LIMITS, MAX_NAMES, TuneStatus
 
 
 class UserTune(SyncColumns, Base):
@@ -41,6 +41,10 @@ class UserTune(SyncColumns, Base):
             "num_nonnulls(play_recording_id, play_link_id) <= 1",
             name="ck_user_tunes_one_play_source",
         ),
+        CheckConstraint(
+            f"cardinality(learned_from_names) <= {MAX_NAMES}",
+            name="ck_user_tunes_learned_from_names",
+        ),
         Index("ix_user_tunes_user_id_server_seq", "user_id", "server_seq"),
     )
 
@@ -54,6 +58,12 @@ class UserTune(SyncColumns, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     learned_from: Mapped[str | None] = mapped_column(
         String(LIMITS["user_tunes"]["learned_from"]), nullable=True
+    )
+    learned_from_names: Mapped[list[str]] = mapped_column(
+        ARRAY(String(LIMITS["user_tunes"]["learned_from_names"])),
+        nullable=False,
+        default=list,
+        server_default="{}",
     )
     learned_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
