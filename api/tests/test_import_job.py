@@ -20,7 +20,7 @@ from crosstune.jobs.runner import JobRunner
 from crosstune.links.slippery_hill import UPLOAD_FIELD
 from crosstune.models import Job, Recording, User
 from crosstune.storage.store import upload_key
-from crosstune.vocabulary import LIMITS, JobKind
+from crosstune.vocabulary import LIMITS, MAX_NAMES, SLIPPERY_HILL_SOURCE_NAME, JobKind
 from tests.fakes import FakeObjectStore
 from tests.shared_cases import FIXTURES_ROOT
 from tests.test_jobs import add_recording, grant_premium, make_user
@@ -597,11 +597,12 @@ async def test_import_dates_the_recording_from_the_page_year(
     assert rec.updated_at == updated_before
 
 
-async def test_import_fills_players_from_the_artist(
+async def test_import_splits_the_artist_into_players(
     importer, verify_session, mock_http: MockHttp
 ) -> None:
     runner, _ = importer
-    mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
+    html = PAGE_HTML.replace("Bob Holt", "Tommy Jarrell and Fred Cockerham")
+    mock_http.add(PAGE, httpx2.Response(200, text=html))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
     rec = await seed_import(verify_session)
 
@@ -609,7 +610,8 @@ async def test_import_fills_players_from_the_artist(
 
     await verify_session.refresh(rec)
     assert rec.state == "uploaded"
-    assert rec.players == "Bob Holt"
+    assert rec.player_names == ["Tommy Jarrell", "Fred Cockerham"]
+    assert rec.players == "Tommy Jarrell, Fred Cockerham"
 
 
 async def test_import_keeps_players_set_while_downloading(
@@ -620,21 +622,25 @@ async def test_import_keeps_players_set_while_downloading(
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
     rec = await seed_import(verify_session)
     rec.players = "My band"
+    rec.player_names = ["My band"]
     await verify_session.commit()
 
     await runner.run_once()
 
     await verify_session.refresh(rec)
     assert rec.state == "uploaded"
+    assert rec.player_names == ["My band"]
     assert rec.players == "My band"
 
 
-async def test_import_clips_a_long_artist_to_the_players_limit(
+async def test_import_keeps_the_names_that_fit_the_limits(
     importer, verify_session, mock_http: MockHttp
 ) -> None:
     runner, _ = importer
-    limit = LIMITS["recordings"]["players"]
-    html = PAGE_HTML.replace("<span>Bob Holt</span>", f"<span>{'x' * (limit + 50)}</span>")
+    name_limit = LIMITS["recordings"]["player_names"]
+    text_limit = LIMITS["recordings"]["players"]
+    names = [f"{index:02}" + "x" * (name_limit - 2) for index in range(MAX_NAMES + 5)]
+    html = PAGE_HTML.replace("Bob Holt", ", ".join(names))
     mock_http.add(PAGE, httpx2.Response(200, text=html))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
     rec = await seed_import(verify_session)
@@ -642,17 +648,20 @@ async def test_import_clips_a_long_artist_to_the_players_limit(
     await runner.run_once()
 
     await verify_session.refresh(rec)
-    assert rec.players == "x" * limit
+    assert rec.player_names == names[:MAX_NAMES]
+    # Each name fills the text limit, so only the first fits the older text column.
+    assert rec.players == names[0]
+    assert len(rec.players) <= text_limit
 
 
-async def test_import_clips_the_artist_without_splitting_a_character(
+async def test_import_clips_a_long_name_without_splitting_a_character(
     importer, verify_session, mock_http: MockHttp
 ) -> None:
     runner, _ = importer
-    limit = LIMITS["recordings"]["players"]
+    limit = LIMITS["recordings"]["player_names"]
     # The accent lands one past the limit, so a plain slice would strand its base.
-    artist = "x" * (limit - 2) + " é band"
-    html = PAGE_HTML.replace("<span>Bob Holt</span>", f"<span>{artist}</span>")
+    artist = "x" * (limit - 1) + "e\u0301 band"
+    html = PAGE_HTML.replace("Bob Holt", f"{artist}, Ann")
     mock_http.add(PAGE, httpx2.Response(200, text=html))
     mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
     rec = await seed_import(verify_session)
@@ -660,7 +669,7 @@ async def test_import_clips_the_artist_without_splitting_a_character(
     await runner.run_once()
 
     await verify_session.refresh(rec)
-    assert rec.players == "x" * (limit - 2)
+    assert rec.player_names == ["x" * (limit - 1), "Ann"]
 
 
 async def test_import_leaves_players_empty_without_an_artist(
@@ -676,7 +685,39 @@ async def test_import_leaves_players_empty_without_an_artist(
 
     await verify_session.refresh(rec)
     assert rec.state == "uploaded"
+    assert rec.player_names == []
     assert rec.players is None
+
+
+async def test_import_fills_source_and_link(importer, verify_session, mock_http: MockHttp) -> None:
+    runner, _ = importer
+    mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.source_name == SLIPPERY_HILL_SOURCE_NAME
+    assert rec.source_url == PAGE
+
+
+async def test_import_keeps_a_source_the_user_set(
+    importer, verify_session, mock_http: MockHttp
+) -> None:
+    runner, _ = importer
+    mock_http.add(PAGE, httpx2.Response(200, text=PAGE_HTML))
+    mock_http.add(FILE, httpx2.Response(200, content=AUDIO))
+    rec = await seed_import(verify_session)
+    rec.source_name = "CD"
+    rec.source_url = "https://example.com/cd"
+    await verify_session.commit()
+
+    await runner.run_once()
+
+    await verify_session.refresh(rec)
+    assert rec.source_name == "CD"
+    assert rec.source_url == "https://example.com/cd"
 
 
 async def test_import_keeps_a_recorded_date_the_user_set(

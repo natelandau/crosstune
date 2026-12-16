@@ -25,10 +25,16 @@ from crosstune.jobs.importer import (
     fetch_import,
 )
 from crosstune.models import Job, Recording
+from crosstune.names import names_text, split_name_text, tidy_names
 from crosstune.places.names import whole_characters
 from crosstune.recordings.service import enqueue_transcode
 from crosstune.storage.store import upload_key
-from crosstune.vocabulary import LIMITS, RecordingPrecision
+from crosstune.vocabulary import (
+    LIMITS,
+    MAX_NAMES,
+    SLIPPERY_HILL_SOURCE_NAME,
+    RecordingPrecision,
+)
 
 if TYPE_CHECKING:
     import httpx2
@@ -138,8 +144,9 @@ async def _commit(
     """Under the user's lock, check the quota and hand the uploaded file to a transcode.
 
     Dates the recording from its page's year unless it already has a recorded date, and
-    names its players from the page's artist unless it already has players; the user may
-    have set either while the file downloaded. Leaves `write.committed` false when the
+    names its players from the page's artist unless it already has player names, and
+    fills its source and link unless it already has either; the user may have set any of
+    these while the file downloaded. Splits the artist into one name per player. Leaves `write.committed` false when the
     job is no longer this attempt's to finish.
 
     Raises:
@@ -156,10 +163,16 @@ async def _commit(
         if fetched.year is not None and recording.recorded_at is None:
             recording.recorded_at = datetime(fetched.year, 1, 1, tzinfo=UTC)
             recording.recorded_precision = RecordingPrecision.YEAR.value
-        if fetched.artist is not None and recording.players is None:
-            recording.players = (
-                whole_characters(fetched.artist, LIMITS["recordings"]["players"]).rstrip() or None
-            )
+        if not recording.player_names:
+            names = [
+                whole_characters(name, LIMITS["recordings"]["player_names"]).rstrip()
+                for name in split_name_text(fetched.artist)
+            ]
+            recording.player_names = tidy_names(names)[:MAX_NAMES]
+            recording.players = names_text(recording.player_names, LIMITS["recordings"]["players"])
+        if recording.source_name is None and recording.source_url is None:
+            recording.source_name = SLIPPERY_HILL_SOURCE_NAME
+            recording.source_url = recording.origin_url
         recording.playback_bytes = fetched.size
         recording.state = "uploaded"
         recording.error = None
