@@ -36,6 +36,7 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
   editorFor,
   error,
   rowButtonRef,
+  footer,
 }: {
   rows: R[]
   /** What a row with no value says. */
@@ -54,6 +55,8 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
    * stable callback, so the rows keep their buttons attached across renders.
    */
   rowButtonRef?: (id: string, button: HTMLButtonElement | null) => void
+  /** The box's last row, after the attribute rows, such as one that adds an attribute. */
+  footer?: ReactNode
 }) {
   const [openId, setOpenId] = useState<string | null>(null)
   // One callback per row, so React never detaches and reattaches a row's button on a render.
@@ -108,7 +111,10 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
     <div>
       {/* Outlined with no fill, since a gray fill marks only a place to type. Clipped, so a
           row's tint never crosses the outline. */}
-      <div className={`${ROW_BOX} flex flex-col overflow-hidden`}>{rows.map(renderRow)}</div>
+      <div className={`${ROW_BOX} flex flex-col overflow-hidden`}>
+        {rows.map(renderRow)}
+        {footer}
+      </div>
       <ErrorLine error={error ?? null} place="field" />
     </div>
   )

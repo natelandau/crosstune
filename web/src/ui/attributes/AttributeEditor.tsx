@@ -246,10 +246,13 @@ export function AttributeEditor<P extends object>(props: AttributeEditorProps<P>
       ref={body}
       onKeyDownCapture={(event) => {
         // A suggestion the keyboard has focused takes Enter as its pick, which saves on its own.
+        // A dialog the body opens, such as a rename, reaches here through React's tree from
+        // outside the body's DOM, and keeps Enter for its own form.
         if (
           event.key !== 'Enter' ||
           event.nativeEvent.isComposing ||
           !isTextEntry(event.target) ||
+          !event.currentTarget.contains(event.target as Node) ||
           (event.target as HTMLElement).getAttribute('aria-activedescendant')
         ) {
           return

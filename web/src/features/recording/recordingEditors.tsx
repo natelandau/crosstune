@@ -9,6 +9,7 @@ import { recordedTime } from '../../text/format'
 import { AttributesCard } from '../../ui/attributes/AttributesCard'
 import { DateAddedLine } from '../../ui/attributes/DateAddedLine'
 import {
+  AttributeEditor,
   useAttributeEdit,
   useEditorSheetHeight,
   useEnterKey,
@@ -24,13 +25,23 @@ import { Group } from '../../ui/form/Group'
 import { NotesField } from '../../ui/form/NotesField'
 import { DateCalendar, MonthGrid, YearGrid } from '../../ui/form/LazyDateControls'
 import { SuggestField } from '../../ui/form/SuggestField'
+import { TextField } from '../../ui/form/TextField'
+import { TEXT_BUTTON_ROW } from '../../ui/form/FieldRow'
+import { KeyGrid } from '../../ui/KeyGrid'
+import { KEY } from '../../ui/keyName'
+import { Menu } from '../../ui/Menu'
+import { useFocusAfterOverlay } from '../../ui/useFocusAfterOverlay'
+import { useFrame } from '../../platform/frame'
+import { useAnalytics } from '../../usage/AnalyticsProvider'
+import { NameListField } from '../names/NameListField'
+import { ADD_DETAIL } from '../tune/attributeCopy'
 import { LocationMap } from '../../ui/LocationMap'
 import { PageSection } from '../../ui/PageSection'
 import { DAY_LABEL, MONTH_LABEL, YEAR_LABEL, type DateParts } from '../../ui/partialDate'
 import { PressableRow } from '../../ui/PressableRow'
 import { SegmentedChoice } from '../../ui/SegmentedChoice'
 import { TunePickerSheet } from '../catalog/TunePickerSheet'
-import { recordingPlayers } from '../recordings/place'
+import { recentSources } from '../recordings/place'
 import {
   calendarMonthOf,
   partsOf,
@@ -53,11 +64,20 @@ import type { RecordingView } from '../recordings/useRecordings'
 import { LocationEditor } from './location/LocationEditor'
 import {
   ADD_LOCATION,
+  LINK_LABEL,
   LINK_TO_TUNE,
   LINKED_TUNE_LABEL,
   REMOVE_FROM_TUNE,
+  SOURCE_HELP,
+  SOURCE_LABEL,
 } from './recordingPageCopy'
-import { recordingRows, type RecordingAttributeId } from './recordingRows'
+import {
+  addableDetailLabel,
+  addableRecordingDetails,
+  recordingRows,
+  type AddableRecordingDetail,
+  type RecordingAttributeId,
+} from './recordingRows'
 import { RECORDED_HEADER } from '../stats/copy'
 import { useRecordingAttributeWrite, type RecordingPatch } from './useRecordingAttributeWrite'
 import type { RecordingLocation } from './useRecordingPageView'
@@ -67,14 +87,22 @@ type Edit = AttributeEdit<RecordingPatch>
 /** The values the row editors compare their drafts with. The tune row opens the tune sheet. */
 function storedPatch(
   view: RecordingView,
-): Required<Pick<RecordingPatch, 'players' | 'recorded_at' | 'recorded_precision'>> {
+): Required<
+  Pick<
+    RecordingPatch,
+    'player_names' | 'recorded_at' | 'recorded_precision' | 'key' | 'source_name' | 'source_url'
+  >
+> {
   const { recording } = view
   return {
-    players: recording.players ?? null,
+    player_names: recording.player_names,
     recorded_at: recording.recorded_at,
     recorded_precision: isRecordingPrecision(recording.recorded_precision)
       ? recording.recorded_precision
       : null,
+    key: recording.key ?? null,
+    source_name: recording.source_name ?? null,
+    source_url: recording.source_url ?? null,
   }
 }
 
@@ -113,9 +141,63 @@ export function RecordingDetails({
     locationFocus.arm(locationBox.current ?? addLocationButton.current)
     editing.open('location')
   }
+  const adding = useClosingEditor<AddableRecordingDetail>()
+  const addTrigger = useRef<HTMLButtonElement>(null)
+  // Set as the editor of a detail added from the menu saves, so its new row takes focus.
+  const added = useRef<AddableRecordingDetail | null>(null)
+  const [focusRow, setFocusRow] = useState<AddableRecordingDetail | null>(null)
+  const [focusAdd, setFocusAdd] = useState(false)
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>())
+  const rows = recordingRows(view, { openTune: () => editing.open('tune') })
+  const addable = addableRecordingDetails(view.recording)
+  // Waits for the new row, which arrives with the write, and for the closing editor, which
+  // hands focus back to its own trigger first.
+  useFocusAfterOverlay(
+    () => (focusRow === null ? null : rowButtons.current.get(focusRow)),
+    focusRow !== null,
+    () => setFocusRow(null),
+    rows.map((row) => row.id).join(),
+  )
+  // A cleared detail takes its row away, often with focus on it, which the browser then drops
+  // to the page. Add Detail… then offers the cleared detail, so focus moves there.
+  useFocusAfterOverlay(
+    () => addTrigger.current,
+    focusAdd,
+    () => setFocusAdd(false),
+  )
   const rowButtonRef = useCallback((id: string, button: HTMLButtonElement | null) => {
     if (id === 'tune') tuneRow.current = button
+    if (button) {
+      rowButtons.current.set(id, button)
+      return
+    }
+    const gone = rowButtons.current.get(id)
+    rowButtons.current.delete(id)
+    if (!gone || id === 'tune') return
+    const focused = document.activeElement
+    if (!focused || focused === document.body) return
+    queueMicrotask(() => {
+      if (!gone.isConnected && !focused.isConnected) setFocusAdd(true)
+    })
   }, [])
+  const stored = storedPatch(view)
+  const addRow = (addable.length > 0 || adding.editor) && (
+    <div className={TEXT_BUTTON_ROW}>
+      <Menu
+        label={ADD_DETAIL}
+        trigger={<Button ref={addTrigger} variant="text" icon={Plus} label={ADD_DETAIL} />}
+        items={addable.map((id) => ({
+          id,
+          label: addableDetailLabel(id),
+          onAction: () => {
+            added.current = null
+            setFocusRow(null)
+            adding.open(id)
+          },
+        }))}
+      />
+    </div>
+  )
   return (
     <div className="flex flex-col">
       {!view.tuneId && (
@@ -135,14 +217,35 @@ export function RecordingDetails({
       )}
       <AttributesCard
         wraps
-        rows={recordingRows(view, { openTune: () => editing.open('tune') })}
+        rows={rows}
         emptyText={NOT_SET}
-        stored={storedPatch(view)}
+        stored={stored}
         onCommit={(patch) => void write.write(patch)}
         editorFor={(row) => row.id !== 'tune' && <RecordingEditorBody id={row.id} view={view} />}
         error={write.error}
         rowButtonRef={rowButtonRef}
+        footer={addRow}
       />
+      {adding.editor && (
+        <AttributeEditor
+          label={addableDetailLabel(adding.editor.id)}
+          triggerRef={addTrigger}
+          isOpen={adding.editor.open}
+          onOpenChange={adding.onOpenChange}
+          onClosed={() => {
+            adding.onClosed()
+            setFocusRow(added.current)
+            added.current = null
+          }}
+          stored={stored}
+          onCommit={(patch) => {
+            added.current = adding.editor?.id ?? null
+            void write.write(patch)
+          }}
+        >
+          <RecordingEditorBody key={adding.editor.id} id={adding.editor.id} view={view} />
+        </AttributeEditor>
+      )}
       {hasPlace ? (
         <PageSection title={LOCATION_LABEL}>
           <LocationBox
@@ -264,6 +367,10 @@ function RecordingEditorBody({
       return <PlayersBody view={view} edit={edit} />
     case 'recorded':
       return <RecordedBody view={view} edit={edit} />
+    case 'key':
+      return <KeyBody view={view} edit={edit} />
+    case 'source':
+      return <SourceBody view={view} edit={edit} />
   }
 }
 
@@ -313,24 +420,72 @@ function RecordingTuneSheet({
   )
 }
 
+/**
+ * The players as names. Each change goes to the draft at once, since a name typed but not added
+ * is added as the editor closes, and the editor saves the draft it holds then.
+ */
 function PlayersBody({ view, edit }: BodyProps) {
-  const recordings = useAllRecordings()
-  const suggestions = useMemo(() => recordingPlayers(recordings ?? []), [recordings])
-  const [value, setValue] = useState(view.recording.players ?? '')
-  useEnterKey()
+  const analytics = useAnalytics()
+  const [names, setNames] = useState(view.recording.player_names)
   return (
-    <Group>
+    <NameListField
+      label={PLAYERS_LABEL}
+      names={names}
+      onChange={(next) => {
+        setNames(next)
+        edit.onDraft({ player_names: next })
+      }}
+      onRenamed={(scope) => analytics.send('name_renamed', { scope, field: 'players' })}
+    />
+  )
+}
+
+/** The key as the tune's key grid: a pick saves and closes, and picking the key held clears it. */
+function KeyBody({ view, edit }: BodyProps) {
+  const frame = useFrame()
+  return (
+    <Group header={KEY} plain>
+      {/* A popover sizes to its content, so an unbounded grid would lay every key in one row. */}
+      <div className={frame === 'phone' ? undefined : 'w-72'}>
+        <KeyGrid
+          autoFocus
+          value={view.recording.key ?? null}
+          onChange={(picked) => edit.done({ key: picked })}
+        />
+      </div>
+    </Group>
+  )
+}
+
+/** Where the recording came from, suggested from the user's other sources, and a page to open. */
+function SourceBody({ view, edit }: BodyProps) {
+  const recordings = useAllRecordings()
+  const suggestions = useMemo(() => recentSources(recordings ?? []), [recordings])
+  const [source, setSource] = useState({
+    name: view.recording.source_name ?? '',
+    url: view.recording.source_url ?? '',
+  })
+  useEnterKey()
+  const change = (next: typeof source) => {
+    setSource(next)
+    edit.onDraft({ source_name: blankToNull(next.name), source_url: blankToNull(next.url) })
+  }
+  return (
+    <Group footer={SOURCE_HELP}>
       <SuggestField
-        label={PLAYERS_LABEL}
-        value={value}
+        label={SOURCE_LABEL}
+        value={source.name}
         suggestions={suggestions}
-        maxLength={RECORDING_LIMITS.players}
+        maxLength={RECORDING_LIMITS.source_name}
         autoFocus
-        onChange={(next) => {
-          setValue(next)
-          edit.onDraft({ players: blankToNull(next) })
-        }}
-        onPick={(picked) => edit.done({ players: blankToNull(picked) })}
+        onChange={(name) => change({ ...source, name })}
+      />
+      <TextField
+        label={LINK_LABEL}
+        value={source.url}
+        inputMode="url"
+        maxLength={RECORDING_LIMITS.source_url}
+        onChange={(url) => change({ ...source, url })}
       />
     </Group>
   )

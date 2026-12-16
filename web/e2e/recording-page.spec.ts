@@ -30,6 +30,7 @@ import {
 } from '../src/features/recordings/recordingsCopy'
 import { ADD_LOCATION } from '../src/features/recording/recordingPageCopy'
 import { DONE } from '../src/ui/confirmCopy'
+import { NAME_LABEL } from '../src/features/names/namesCopy'
 
 // The Stop button pulses continuously while recording, so Playwright's actionability
 // check never sees it stable. Reduced motion turns the pulse off.
@@ -83,14 +84,18 @@ test('opens a recording page from its row, edits it there, and plays from the sl
   const name = unique('Page recording')
   await renameRecording(page, name)
 
-  const players = unique('Tommy and Fred')
+  const players = [unique('Tommy'), unique('Fred')]
   await showDetails(page)
   await recordingAttribute(page, PLAYERS_LABEL).click()
   const playersEditor = page.getByRole('dialog', { name: PLAYERS_LABEL, exact: true })
-  await playersEditor.getByRole('combobox', { name: PLAYERS_LABEL, exact: true }).fill(players)
-  await page.keyboard.press('Enter')
+  const nameField = playersEditor.getByRole('textbox', { name: NAME_LABEL, exact: true })
+  for (const player of players) {
+    await nameField.fill(player)
+    await page.keyboard.press('Enter')
+  }
+  await playersEditor.getByRole('button', { name: DONE, exact: true }).click()
   await expect(playersEditor).toHaveCount(0)
-  await expect(recordingAttribute(page, PLAYERS_LABEL, players)).toBeVisible()
+  await expect(recordingAttribute(page, PLAYERS_LABEL, players.join(', '))).toBeVisible()
 
   // A place found by search.
   await recordingPage(page).getByRole('button', { name: ADD_LOCATION, exact: true }).click()

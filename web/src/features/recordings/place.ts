@@ -1,6 +1,6 @@
 import type { LocalPlace, LocalRecording } from '../../db/types'
 import { compareNames } from '../../text/collate'
-import { tally } from '../tune/tuneTypes'
+import { sameText } from '../../text/fold'
 
 /** A place picked by hand: its name and full-precision coordinates, with no accuracy. */
 export type PlaceChoice = { name: string; lat: number; lon: number }
@@ -45,9 +45,20 @@ export function recentPlaces(
   return places
 }
 
-/** The players on the musician's recordings, each once whatever its case, by name. */
-export function recordingPlayers(recordings: LocalRecording[]): string[] {
-  return [...tally(live(recordings).map((r) => r.players)).keys()].sort(compareNames)
+/**
+ * The sources on the musician's recordings, each once whatever its case or accents, most
+ * recently edited first: the suggestions under a recording's Source.
+ */
+export function recentSources(recordings: readonly LocalRecording[]): string[] {
+  const sources: string[] = []
+  const newestFirst = live(recordings).sort((a, b) =>
+    a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0,
+  )
+  for (const r of newestFirst) {
+    const source = r.source_name?.trim()
+    if (source && !sources.some((each) => sameText(each, source))) sources.push(source)
+  }
+  return sources
 }
 
 /**

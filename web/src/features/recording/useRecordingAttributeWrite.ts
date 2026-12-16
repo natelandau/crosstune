@@ -4,10 +4,10 @@ import { RECORDING_NOT_FOUND } from '../../commands/messages'
 import { updateRecording } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
-import { tidyNames } from '../../text/names'
 import { messageFor } from '../../ui/useAction'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { AnalyticsClient } from '../../usage/client'
+import { RECORDING_FIELDS, type RecordingField } from '../../usage/events'
 import { recordingOrigin } from '../../usage/origin'
 import { reportRecordingFiled, reportRecordingUnfiled } from '../recordings/reportRecordingFiled'
 
@@ -15,7 +15,15 @@ import { reportRecordingFiled, reportRecordingUnfiled } from '../recordings/repo
 export type RecordingPatch = Partial<
   Pick<
     RecordingRow,
-    'label' | 'tune_id' | 'players' | 'notes' | 'recorded_at' | 'recorded_precision'
+    | 'label'
+    | 'tune_id'
+    | 'player_names'
+    | 'source_name'
+    | 'source_url'
+    | 'key'
+    | 'notes'
+    | 'recorded_at'
+    | 'recorded_precision'
   >
 >
 
@@ -28,11 +36,32 @@ export interface RecordingAttributeWrite {
   error: string | null
 }
 
-/** Reports what a written patch changed: a rename, a filing, or an unfiling. */
+/** The patch's field each analytics field reads, compared with the row the patch replaces. */
+const DETAIL_FIELDS = {
+  players: 'player_names',
+  source: 'source_name',
+  source_link: 'source_url',
+  key: 'key',
+} as const satisfies Record<RecordingField, keyof RecordingPatch & keyof LocalRecording>
+
+/** The details a patch changes, by the names analytics reports them under. */
+function changedDetails(before: LocalRecording, patch: RecordingPatch): RecordingField[] {
+  return RECORDING_FIELDS.filter((field) => {
+    const column = DETAIL_FIELDS[field]
+    const next = patch[column]
+    return next !== undefined && JSON.stringify(next) !== JSON.stringify(before[column] ?? null)
+  })
+}
+
+/** Reports what a written patch changed: a rename, a filing or unfiling, or its details. */
 function reportPatch(analytics: AnalyticsClient, before: LocalRecording, patch: RecordingPatch) {
   const props = { origin: recordingOrigin(before), recording_id: before.id }
   if (patch.label !== undefined && patch.label !== (before.label ?? null)) {
     analytics.send('recording_renamed', props)
+  }
+  const details = changedDetails(before, patch)
+  if (details.length > 0) {
+    analytics.send('recording_details_edited', { fields_changed: details, ...props })
   }
   if (patch.tune_id === undefined) return
   if (patch.tune_id) reportRecordingFiled(analytics, before, patch.tune_id)
@@ -60,12 +89,7 @@ export function useRecordingAttributeWrite(recordingId: string): RecordingAttrib
         // Read first, since the reports classify by the row the write replaces.
         const before = await db.recordings.get(recordingId)
         if (!before || before.deleted_at) throw new Error(RECORDING_NOT_FOUND)
-        // Until the players editor edits a list, its text is one name.
-        const { players, ...rest } = patch
-        await updateRecording(db, recordingId, {
-          ...rest,
-          ...(players !== undefined && { player_names: tidyNames(players ? [players] : []) }),
-        })
+        await updateRecording(db, recordingId, patch)
         reportPatch(analytics, before, patch)
       }),
     [db, analytics, recordingId, run],
