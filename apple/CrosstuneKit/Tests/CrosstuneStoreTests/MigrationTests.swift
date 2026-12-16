@@ -1584,7 +1584,8 @@ private let v16Schema = """
     let time = "2026-12-16T12:00:00.000Z"
     try queue.write { db in
         // The second row of each table was pulled from a server that already had the fields, so
-        // they sit in `extra`, and its list differs from a split of its text.
+        // they sit in `extra`, and its list differs from a split of its text. `u-3` was pulled
+        // the same way, then its text was edited on this device, so its pulled list is stale.
         try db.execute(
             sql: """
                 INSERT INTO recordings
@@ -1596,6 +1597,16 @@ private let v16Schema = """
                     ('r-3', ?, ?, 0, 'microphone', ?, 2, 'ready', NULL, '{}')
                 """,
             arguments: StatementArguments(Array(repeating: time, count: 9)))
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, deleted_at, server_seq, source, added_at, position, state,
+                     origin, origin_url, extra)
+                VALUES
+                    ('r-4', ?, ?, NULL, 5, 'import', ?, 3, 'ready', 'slippery_hill', 'https://x.test/4', '{}'),
+                    ('r-5', ?, ?, ?, 6, 'import', ?, 4, 'ready', 'slippery_hill', 'https://x.test/5', '{}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 7)))
         try db.execute(
             sql: """
                 INSERT INTO tunes (id, created_at, updated_at, server_seq, title, alternate_titles, composer, modes,
@@ -1611,9 +1622,10 @@ private let v16Schema = """
                 INSERT INTO user_tunes (id, created_at, updated_at, server_seq, tune_id, status, learned_from, extra)
                 VALUES
                     ('u-1', ?, ?, 0, 't-1', 'known', 'Kevin; Ann', '{}'),
-                    ('u-2', ?, ?, 5, 't-2', 'known', 'Kevin; Ann', '{"learned_from_names":["Kevin"]}')
+                    ('u-2', ?, ?, 5, 't-2', 'known', 'Kevin', '{"learned_from_names":["Kevin"]}'),
+                    ('u-3', ?, ?, 6, 't-2', 'known', 'Kevin; Ann', '{"learned_from_names":["Kevin"]}')
                 """,
-            arguments: StatementArguments(Array(repeating: time, count: 4)))
+            arguments: StatementArguments(Array(repeating: time, count: 6)))
         try db.execute(
             sql: """
                 INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
@@ -1634,18 +1646,20 @@ private let v16Schema = """
 
     try queue.read { db in
         let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
-        #expect(recordings.map(\.playerNames) == [["Ann", "Bo"], ["Ann and Bo"], []])
-        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil])
-        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil])
-        #expect(recordings.map(\.key) == [nil, "D", nil])
-        #expect(recordings.map(\.players) == ["Ann and Bo", "Ann and Bo", nil])
-        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
+        #expect(recordings.map(\.playerNames) == [["Ann", "Bo"], ["Ann and Bo"], [], [], []])
+        // A live Slippery-Hill import gets the Source and Link the server gave it; an own
+        // recording and a deleted import stay empty.
+        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil, "Slippery-Hill", nil])
+        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil, "https://x.test/4", nil])
+        #expect(recordings.map(\.key) == [nil, "D", nil, nil, nil])
+        #expect(recordings.map(\.players) == ["Ann and Bo", "Ann and Bo", nil, nil, nil])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:], [:], [:]])
         let tunes = try Tune.order(Tune.CodingKeys.id).fetchAll(db)
         #expect(tunes.map(\.composerNames) == [["Ed Haley", "Trad."], ["Ed Haley & Trad."]])
         #expect(tunes.map(\.extra) == [[:], [:]])
         let userTunes = try UserTune.order(UserTune.CodingKeys.id).fetchAll(db)
-        #expect(userTunes.map(\.learnedFromNames) == [["Kevin", "Ann"], ["Kevin"]])
-        #expect(userTunes.map(\.extra) == [[:], [:]])
+        #expect(userTunes.map(\.learnedFromNames) == [["Kevin", "Ann"], ["Kevin"], ["Kevin", "Ann"]])
+        #expect(userTunes.map(\.extra) == [[:], [:], [:]])
         // A queued change that predates the lists is pushed as it is: the server keeps the
         // stored lists, or splits the text when it changed.
         #expect(try Row.fetchAll(db, sql: outbox) == before)

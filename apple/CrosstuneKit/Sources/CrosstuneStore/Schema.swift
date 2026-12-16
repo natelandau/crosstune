@@ -605,9 +605,22 @@ enum Schema {
             }
             try db.execute(
                 sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
-            try fillNameList(db, table: .recordings, list: "player_names", text: "players")
-            try fillNameList(db, table: .tunes, list: "composer_names", text: "composer")
-            try fillNameList(db, table: .userTunes, list: "learned_from_names", text: "learned_from")
+            // The server gave every live Slippery-Hill import its Source and Link without a new
+            // updated_at, so an edit pushed before the next pull would send them back empty.
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET source_name = ?, source_url = origin_url
+                    WHERE origin = 'slippery_hill' AND deleted_at IS NULL AND source_name IS NULL
+                    """,
+                arguments: [Vocabulary.slipperyHillSourceName])
+            try fillNameList(
+                db, table: .recordings, list: "player_names", text: "players",
+                limit: Vocabulary.Limits.Recording.players)
+            try fillNameList(
+                db, table: .tunes, list: "composer_names", text: "composer", limit: Vocabulary.Limits.Tune.composer)
+            try fillNameList(
+                db, table: .userTunes, list: "learned_from_names", text: "learned_from",
+                limit: Vocabulary.Limits.Tune.learnedFrom)
             // Queued changes stay as they are: the server keeps the stored list when a push
             // omits it, and splits the pushed text only when the text changed.
             try db.execute(sql: "DELETE FROM meta WHERE key = 'recordings_origin'")
@@ -618,30 +631,42 @@ enum Schema {
         return migrator
     }()
 
-    /// Fills a new name list column: a list pulled into `extra` before this build knew the
-    /// column moves there as it is, and every other row gets the names split from its text.
-    private static func fillNameList(_ db: Database, table: SyncTable, list: String, text: String) throws {
-        let pulledList = """
-            json_type(extra, '$.\(list)') IS 'array'
-                AND NOT EXISTS (SELECT 1 FROM json_each(extra, '$.\(list)') WHERE type != 'text')
-            """
-        let rows = try Row.fetchAll(
-            db,
-            sql: "SELECT id, \(text) AS text FROM \(table.rawValue) WHERE \(text) IS NOT NULL AND NOT (\(pulledList))")
+    /// Fills a new name list column. A list pulled into `extra` before this build knew the column
+    /// moves there as it is while the row's text still matches it. Every other row, one whose text
+    /// was edited on this device since the pull included, gets the names split from its text, as
+    /// the server decides.
+    private static func fillNameList(
+        _ db: Database, table: SyncTable, list: String, text: String, limit: Int
+    ) throws {
+        let rows = try Row.fetchAll(db, sql: "SELECT id, \(text) AS text, extra FROM \(table.rawValue)")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
         for row in rows {
-            let names = Names.split(row["text"] as String?)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .withoutEscapingSlashes
+            let storedText = row["text"] as String?
+            let extra = try JSONDecoder().decode(JSONObject.self, from: Data((row["extra"] as String).utf8))
+            let names: [String]
+            if let pulled = pulledNames(extra[list]), Names.text(pulled, limit: limit) == storedText {
+                names = pulled
+            } else {
+                names = Names.split(storedText)
+            }
+            guard !names.isEmpty else { continue }
             let encoded = String(decoding: try encoder.encode(names), as: UTF8.self)
             try db.execute(
                 sql: "UPDATE \(table.rawValue) SET \(list) = ? WHERE id = ?", arguments: [encoded, row["id"] as String])
         }
-        try db.execute(
-            sql: """
-                UPDATE \(table.rawValue) SET \(list) = json_extract(extra, '$.\(list)')
-                WHERE \(pulledList)
-                """)
         try db.execute(sql: "UPDATE \(table.rawValue) SET extra = json_remove(extra, '$.\(list)')")
+    }
+
+    /// The names in a pulled list value, nil unless it is an array of strings.
+    private static func pulledNames(_ value: JSONValue?) -> [String]? {
+        guard case .array(let items) = value else { return nil }
+        var names: [String] = []
+        for item in items {
+            guard case .string(let name) = item else { return nil }
+            names.append(name)
+        }
+        return names
     }
 
     /// Makes the next pull fetch every row again. Queued changes stay and win over pulled rows

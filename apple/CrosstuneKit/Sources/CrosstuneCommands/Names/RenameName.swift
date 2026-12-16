@@ -15,13 +15,25 @@ public struct NameRenameResult: Sendable, Hashable {
     }
 }
 
+/// A rename the Rename form prevents, so it carries the refused value and no user-facing copy.
+public struct RenameNameError: Error, Equatable, CustomStringConvertible {
+    /// The new name as given.
+    public let newName: String
+
+    public var description: String {
+        "expected the new name to be exactly one name, got \(newName.debugDescription)"
+    }
+}
+
 extension StoreWriter {
     /// Changes `from` to `to` in the players, composers, and learned-from names of every live
     /// recording, tune, and user tune, so a misspelled name is fixed everywhere at once. A list
     /// that already holds `to` keeps one copy, in the first position either name held. Each
-    /// changed row is queued as an ordinary edit, so the rename works offline.
+    /// changed row is queued as an ordinary edit, so the rename works offline. Refuses a `to` that
+    /// is blank or holds a break, which would remove the name or turn it into several.
     @discardableResult
     public func renameName(_ from: String, to: String, at time: Timestamp = .now) throws -> NameRenameResult {
+        guard Names.tidy([to]).count == 1 else { throw RenameNameError(newName: to) }
         var recordings = 0
         var tuneIDs = Set<String>()
         for var recording in try Recording.filter(Recording.CodingKeys.deletedAt == nil).fetchAll(db) {

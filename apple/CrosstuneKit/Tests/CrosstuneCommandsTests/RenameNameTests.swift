@@ -65,6 +65,21 @@ private func fetch<Record: SyncedRecord>(
         #expect(try await fetch(Recording.self, store, "r1").playerNames == ["Bruce"])
     }
 
+    @Test(arguments: ["", "  ", "Bruce, Ann", "Bruce\nAnn"])
+    func refusesANewNameThatIsNotExactlyOneName(_ newName: String) async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await store.write { writer in
+            try writer.put(Recording(id: "r1", tuneID: nil, source: "microphone", playerNames: ["Bruce"]))
+        }
+
+        await #expect(throws: RenameNameError(newName: newName)) {
+            try await commands.renameName("Bruce", to: newName)
+        }
+        #expect(try await fetch(Recording.self, store, "r1").playerNames == ["Bruce"])
+    }
+
     /// Renaming into a name the list already holds keeps one copy, in the first position either
     /// held, and moves no other name.
     @Test(arguments: [
