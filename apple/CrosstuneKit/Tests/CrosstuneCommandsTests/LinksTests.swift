@@ -100,6 +100,8 @@ private let pageURL = "https://slippery-hill.com/recording/42"
         #expect(row.origin == "slippery_hill")
         #expect(row.originURL == url)
         #expect(row.label == "Sligo Session")
+        #expect(row.sourceName == Vocabulary.slipperyHillSourceName)
+        #expect(row.sourceURL == url)
         #expect(row.state == "pending_upload")
         #expect(row.addedAt == row.createdAt)
         #expect(row.recordedAt == nil)
@@ -113,7 +115,24 @@ private let pageURL = "https://slippery-hill.com/recording/42"
         #expect(queued.data?["source"] == .string("import"))
         #expect(queued.data?["origin"] == .string("slippery_hill"))
         #expect(queued.data?["origin_url"] == .string(url))
+        #expect(queued.data?["source_name"] == .string(Vocabulary.slipperyHillSourceName))
+        #expect(queued.data?["source_url"] == .string(url))
         #expect(queued.data?["tune_id"] == .string(tuneID))
+    }
+
+    @Test func leavesTheSourceEmptyOnAnImportFromAnotherService() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        let (tuneID, _) = try await commands.createTune(TuneInput(title: "X"), userTune: UserTuneInput(status: "known"))
+        let linkID = try await commands.addLink(
+            tuneID: tuneID, link: LinkInput(url: "https://archive.org/details/x", provider: "internet_archive"))
+
+        let id = try await commands.addRecordingFromLink(linkID)
+
+        let row = try #require(try await store.read { db in try Recording.fetchOne(db, key: id) })
+        #expect(row.sourceName == nil)
+        #expect(row.sourceURL == nil)
     }
 
     @Test func cutsALongLinkTitleToTheLongestRecordingLabel() async throws {

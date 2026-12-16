@@ -162,15 +162,20 @@ extension StoreWriter {
         try putNewRecording(
             recordingID, tuneID: link.tuneID, source: "import",
             label: link.title.flatMap { $0.isEmpty ? nil : clippedRecordingLabel($0) },
-            recordedAt: nil, origin: link.provider, originURL: link.url, at: time)
+            recordedAt: nil, origin: link.provider, originURL: link.url,
+            namedSource: link.provider == "slippery_hill"
+                ? (name: Vocabulary.slipperyHillSourceName, url: link.url) : nil,
+            at: time)
         return recordingID
     }
 
     /// `recordedAt` is known only for a recording, which was added the moment it was played.
+    /// `namedSource` fills the Source and its link, which the musician owns from then on.
     @discardableResult
     private func putNewRecording(
         _ recordingID: String, tuneID: String?, source: String, label: String?, recordedAt: Timestamp?,
-        origin: String = "own", originURL: String? = nil, coordinate: Coordinate? = nil, at time: Timestamp
+        origin: String = "own", originURL: String? = nil, namedSource: (name: String, url: String)? = nil,
+        coordinate: Coordinate? = nil, at time: Timestamp
     ) throws -> Recording {
         let siblings = try tuneID.map(activeRecordingsForTune) ?? []
         if let coordinate { try queuePlaceToName(recordingID, place: coordinate) }
@@ -179,7 +184,8 @@ extension StoreWriter {
                 id: recordingID, createdAt: time, tuneID: tuneID, source: source, origin: origin,
                 originURL: originURL, addedAt: recordedAt ?? time, recordedAt: recordedAt,
                 recordedPrecision: recordedAt == nil ? nil : RecordingPrecision.time.rawValue, label: label,
-                position: nextPosition(siblings), placeLat: coordinate?.lat, placeLon: coordinate?.lon,
+                position: nextPosition(siblings), sourceName: namedSource?.name, sourceURL: namedSource?.url,
+                placeLat: coordinate?.lat, placeLon: coordinate?.lon,
                 placeAccuracyM: coordinate?.accuracyM,
                 placeOrigin: coordinate == nil ? nil : PlaceOrigin.device.rawValue),
             at: time)
