@@ -112,13 +112,24 @@ the code cannot say.
   `just --list` shows every recipe.
 - No other task runner. No tool through `uvx`.
 - Spell check: `just typos [paths]`.
-- Always run the lint or test recipe, never skip it on your own judgment.
-  The recipe itself skips a gate that passed on the same files. A skipped
-  gate passed: never run its tool another way to confirm it.
-- A test recipe with arguments runs only those tests, such as
-  `just api::test tests/test_jobs.py` or
-  `just apple::test -only-testing:CrosstuneStoreTests`. The pre-push
-  hook runs every full suite the branch's changes reach.
+- Lint and tests only through their recipes, never their tools directly.
+  A recipe skips a gate that passed on the same files. A skipped gate
+  passed: never run its tool another way to confirm it.
+- Lint: always run the lint recipe, never skip it on your own judgment.
+- Tests while you work, after each change and before each commit: only
+  the tests for the code you changed, through the test recipe with
+  arguments, such as `just api::test tests/test_jobs.py`,
+  `just web::test src/features/tune`, or
+  `just apple::test -only-testing:CrosstuneStoreTests`.
+- Never run a full suite by hand: a test recipe with no arguments, or
+  root `just test`. The pre-push hook runs every full suite the
+  branch's changes reach. Exceptions: the owner asks, the
+  combined-branch stage of a lane session, and the next bullet.
+- A change that reaches a whole module's suite (a dependency, build or
+  test config, shared fixture, migration, or API contract change): run
+  that module's suite once, not root `just test`.
+- A pre-push gate fails: rerun only the failing tests while you fix
+  them, then push again.
 - Before you add or change a gate: run `just gate --skill`, then read
   `docs/operations.md`, Gate cache.
 - Web code, while you iterate: from `web/`, `pnpm exec eslint <files>`
