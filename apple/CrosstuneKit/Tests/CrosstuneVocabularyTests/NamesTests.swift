@@ -25,8 +25,11 @@ private struct NamesCase: Decodable, CustomTestStringConvertible, Sendable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             op = try container.decode(String.self, forKey: .op)
             limit = try container.decodeIfPresent(Int.self, forKey: .limit)
-            text = try? container.decode(String.self, forKey: .value)
-            entries = try? container.decode([String].self, forKey: .value)
+            if let single = try? container.decode(String.self, forKey: .value) {
+                (text, entries) = (single, nil)
+            } else {
+                (text, entries) = (nil, try container.decode([String].self, forKey: .value))
+            }
         }
     }
 
@@ -42,15 +45,28 @@ private struct NamesCase: Decodable, CustomTestStringConvertible, Sendable {
     var testDescription: String { description }
 }
 
-private let namesCases: [NamesCase] = {
-    let files = (try? FileManager.default.contentsOfDirectory(atPath: namesFixtureDirectory.path())) ?? []
-    return files.filter { $0.hasSuffix(".json") }.sorted().compactMap { file in
-        try? JSONDecoder().decode(NamesCase.self, from: Data(contentsOf: namesFixtureDirectory.appending(path: file)))
+private let namesFixtureFiles: [String] = {
+    do {
+        return try FileManager.default.contentsOfDirectory(atPath: namesFixtureDirectory.path())
+            .filter { $0.hasSuffix(".json") }.sorted()
+    } catch {
+        fatalError("Cannot list \(namesFixtureDirectory.path()), expected the fixtures/names folder: \(error)")
     }
 }()
 
+/// Traps on a missing folder or a case that does not decode, so a bad fixture fails the suite.
+private let namesCases: [NamesCase] = namesFixtureFiles.map { file in
+    do {
+        let data = try Data(contentsOf: namesFixtureDirectory.appending(path: file))
+        return try JSONDecoder().decode(NamesCase.self, from: data)
+    } catch {
+        fatalError("Cannot decode fixtures/names/\(file), expected a case with input and expected: \(error)")
+    }
+}
+
 struct NamesTests {
     @Test func findsTheSharedFixtures() {
+        #expect(namesCases.count == namesFixtureFiles.count)
         #expect(namesCases.count >= 11)
     }
 
