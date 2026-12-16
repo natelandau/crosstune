@@ -476,6 +476,7 @@ export async function seedFixture(db: CrosstuneDb, now = new Date()): Promise<vo
   )
   await db.user_tunes.update(`u-${FIXTURE_TUNE}`, {
     learned_from: 'Bruce Molsky',
+    learned_from_names: ['Bruce Molsky'],
     notes: 'Bow the B part in shuffles. Drone the open D under the high part.',
   })
   await db.tunes.update(FIXTURE_TUNE, {

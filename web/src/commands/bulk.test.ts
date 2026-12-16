@@ -90,6 +90,47 @@ describe('updateTunes', () => {
     expect(await pendingFor(db, 'tunes', a.tuneId)).toMatchObject({ op: 'upsert' })
   })
 
+  it('adds and removes names on each tune’s own list, keeps the rest, and undo restores the lists', async () => {
+    const a = await createTune(
+      db,
+      { title: 'Say Old Man', composer_names: ['Trad.', 'John Salyer'] },
+      { status: 'learning', learned_from_names: ['Bruce Molsky'] },
+    )
+    const b = await createTune(
+      db,
+      { title: 'Lost Indian', composer_names: ['trad.'] },
+      { status: 'learning', learned_from_names: [] },
+    )
+    const undo = await updateTunes(db, [a.userTuneId, b.userTuneId], {
+      tune: { composer_names: { add: ['Ed Haley'], remove: ['Trad.'] } },
+      userTune: { learned_from_names: { add: ['Rayna Gellert'], remove: [] } },
+    })
+    expect(await db.tunes.get(a.tuneId)).toMatchObject({
+      composer_names: ['John Salyer', 'Ed Haley'],
+      composer: 'John Salyer, Ed Haley',
+    })
+    expect(await db.tunes.get(b.tuneId)).toMatchObject({
+      composer_names: ['Ed Haley'],
+      composer: 'Ed Haley',
+    })
+    expect(await db.user_tunes.get(a.userTuneId)).toMatchObject({
+      learned_from_names: ['Bruce Molsky', 'Rayna Gellert'],
+      learned_from: 'Bruce Molsky, Rayna Gellert',
+    })
+    expect((await db.user_tunes.get(b.userTuneId))?.learned_from_names).toEqual(['Rayna Gellert'])
+
+    await undo()
+    expect(await db.tunes.get(a.tuneId)).toMatchObject({
+      composer_names: ['Trad.', 'John Salyer'],
+      composer: 'Trad., John Salyer',
+    })
+    expect((await db.tunes.get(b.tuneId))?.composer_names).toEqual(['trad.'])
+    expect(await db.user_tunes.get(b.userTuneId)).toMatchObject({
+      learned_from_names: [],
+      learned_from: null,
+    })
+  })
+
   it('sets one instrument’s tuning, keeps capos and unknown keys, and undoes the whole map', async () => {
     const tunings = {
       guitar: { tuning: 'DADGAD', capo: 2 },

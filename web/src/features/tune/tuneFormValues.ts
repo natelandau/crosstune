@@ -15,6 +15,7 @@ import { storedDay, storedText } from '../../ui/form/calendarDay'
 import { setTuning, tuningEntry, tuningsMap, type TuningsMap } from '../../domain/instruments'
 import { timeSignatureFor } from './tuneTypes'
 import { blankToNull } from '../../text/blank'
+import { tidyNames } from '../../text/names'
 
 /** One instrument's tuning and capo as the form holds them: text, empty when unset. */
 export interface TuningValues {
@@ -145,7 +146,8 @@ export function inputsFromValues(
         .slice(0, TUNE_LIMITS.alternate_titles_count),
       key: blankToNull(values.key),
       modes: values.modes.filter((m): m is Mode => m !== ''),
-      composer: blankToNull(values.composer),
+      // Until the tune form edits a list, its text is one name.
+      composer_names: tidyNames([values.composer]),
       tunings: tuningsFromValues(values, stored),
       genre: blankToNull(values.genre),
       tune_type: blankToNull(values.tune_type),
@@ -156,7 +158,7 @@ export function inputsFromValues(
     },
     userTune: {
       status: values.status,
-      learned_from: blankToNull(values.learned_from),
+      learned_from_names: tidyNames([values.learned_from]),
       learned_on: learnedOnDate(values.learned_on),
       notes: blankToNull(values.notes),
     },

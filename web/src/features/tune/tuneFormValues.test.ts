@@ -105,13 +105,13 @@ describe('tuneFormValues', () => {
     expect(values.modes).toEqual(['major'])
   })
 
-  it('carries the composer through and nulls a blank one', () => {
+  it('carries the composer through and empties a blank one', () => {
     const values = valuesFromRows(
       tuneRow('t1', 'Lucy Farr', { composer: 'Ed Reavy' }),
       userTuneRow('u1', 't1'),
     )
     expect(values.composer).toBe('Ed Reavy')
-    expect(inputsFromValues({ ...values, composer: '  ' }).tune.composer).toBeNull()
+    expect(inputsFromValues({ ...values, composer: '  ' }).tune.composer_names).toEqual([])
   })
 
   describe('part mode rows', () => {

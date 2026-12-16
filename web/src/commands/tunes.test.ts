@@ -78,14 +78,15 @@ describe('createTune', () => {
         title: 'The Kesh',
         tune_type: 'Jig',
         modes: ['major', 'mixolydian'],
-        composer: 'Traditional',
+        composer_names: ['Ed Haley', 'Traditional'],
       },
       { status: 'known' },
     )
     expect(await db.tunes.get(tuneId)).toMatchObject({
       tune_type: 'Jig',
       modes: ['major', 'mixolydian'],
-      composer: 'Traditional',
+      composer_names: ['Ed Haley', 'Traditional'],
+      composer: 'Ed Haley, Traditional',
     })
   })
 

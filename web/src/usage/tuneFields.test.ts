@@ -25,8 +25,8 @@ it('sets only the fields a new tune carries beyond its title', () => {
 it('leaves out empty values', () => {
   expect(
     titleOnlyFieldsSet(
-      { ...blank, key: null, modes: [], composer: null, alternate_titles: [], tunings: {} },
-      { ...user, learned_from: null, notes: null },
+      { ...blank, key: null, modes: [], composer_names: [], alternate_titles: [], tunings: {} },
+      { ...user, learned_from_names: [], notes: null },
     ),
   ).toEqual(['title'])
 })
@@ -48,7 +48,7 @@ it('reports only changed fields', () => {
     title: 'Soldier',
     key: 'D',
     modes: ['mixolydian' as const],
-    composer: 'Trad',
+    composer_names: ['Trad'],
     time_signature: null,
     alternate_titles: [],
     tunings: before.tune.tunings,

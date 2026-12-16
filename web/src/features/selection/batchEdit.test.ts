@@ -112,17 +112,16 @@ describe('toPatch', () => {
       }),
     ).toEqual({
       tune: { genre: null, modes: [], is_crooked: true },
-      userTune: { status: 'known', learned_from: 'Bruce Molsky' },
+      userTune: { status: 'known', learned_from_names: { add: ['Bruce Molsky'], remove: [] } },
       tunings: { violin: 'Cross A (AEAE)' },
     })
   })
 
-  it('trims a composer and clears it when blank', () => {
+  it('adds a trimmed composer to each tune', () => {
     expect(toPatch({ composer: ' Ed Haley ' })).toEqual({
-      tune: { composer: 'Ed Haley' },
+      tune: { composer_names: { add: ['Ed Haley'], remove: [] } },
       userTune: {},
     })
-    expect(toPatch({ composer: null })).toEqual({ tune: { composer: null }, userTune: {} })
   })
 
   it('clears a tuning left blank', () => {

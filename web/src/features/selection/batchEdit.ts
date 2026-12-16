@@ -11,6 +11,7 @@ import {
 } from '../../domain/instruments'
 import { DETAIL_LABELS } from '../tune/detailFields'
 import { isMode } from '../tune/keyMode'
+import { tidyNames } from '../../text/names'
 import type { CatalogEntry } from '../../db/types'
 
 export const EDIT_FIELDS = [
@@ -164,7 +165,10 @@ export function toPatch(touched: Touched): BulkPatch {
       case 'status':
         if (text !== null && isTuneStatus(text)) userTune.status = text
         break
+      // Until batch edit edits a list, its text is one name added to each tune.
       case 'learned_from':
+        userTune.learned_from_names = { add: tidyNames([text ?? '']), remove: [] }
+        break
       case 'learned_on':
         userTune[field] = text
         break
@@ -184,8 +188,10 @@ export function toPatch(touched: Touched): BulkPatch {
       case 'genre':
       case 'tune_type':
       case 'part_structure':
-      case 'composer':
         tune[field] = text
+        break
+      case 'composer':
+        tune.composer_names = { add: tidyNames([text ?? '']), remove: [] }
         break
     }
   }

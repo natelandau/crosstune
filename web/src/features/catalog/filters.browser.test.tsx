@@ -50,7 +50,7 @@ async function seed(db: CrosstuneDb, filters: Partial<CatalogFilters> = {}) {
       title: 'Midnight on the Water',
       key: 'D',
       tune_type: 'waltz',
-      composer: 'Benny Thomasson',
+      composer_names: ['Benny Thomasson'],
     },
     { status: 'known' },
   )

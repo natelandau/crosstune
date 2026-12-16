@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
+import { splitNameText } from '../text/names'
 import { DATABASE_NAME_PREFIX } from './names'
 import { META_PULL_CURSOR, META_SCAN_INVERT } from './meta'
 import type { RecordingChunk, RecordingFile } from './recordings'
@@ -31,6 +32,9 @@ const LEGACY_INVERT_KEY = 'notation_invert'
 
 // The refused scans queued again under a grant or scan tune, kept before version 20.
 const LEGACY_SCAN_REQUEUES_KEY = 'scan_requeues'
+
+// The Recordings tab's origin pick, kept before version 28.
+const LEGACY_RECORDINGS_ORIGIN_KEY = 'recordings_origin'
 
 // Every store the server refilled as of version 6, plus what could only be pushed in an older
 // shape. Recording files and chunks are absent on purpose: they hold audio only this device
@@ -139,6 +143,15 @@ const PLAY_HISTORY_KEYS = {
   },
   practice_sessions: { isolate: null },
 } as const
+
+// Frozen at version 28: each table's text column of names and the list it became.
+const NAME_LIST_COLUMNS = [
+  { table: 'recordings', text: 'players', list: 'player_names' },
+  { table: 'tunes', text: 'composer', list: 'composer_names' },
+  { table: 'user_tunes', text: 'learned_from', list: 'learned_from_names' },
+] as const
+
+const RECORDING_SOURCE_KEYS = ['source_name', 'source_url', 'key'] as const
 
 /**
  * Give a Dexie error the stack of the code that started its transaction, so an error report
@@ -516,6 +529,25 @@ export class CrosstuneDb extends Dexie {
             .filter((entry: OutboxEntry) => entry.table === table && entry.data != null)
             .modify((entry: OutboxEntry) => {
               if (entry.data) fill(entry.data)
+            })
+        }
+      })
+
+    // Recordings gain a source and a key, and each text column of names gains a list beside it.
+    // A row pulled with its list keeps it. Queued changes stay as they are, since the server
+    // keeps a stored value a push leaves out. The next pull brings every list as the server holds it.
+    this.version(28)
+      .stores({})
+      .upgrade(async (tx) => {
+        await repull(tx)
+        await tx.table('meta').delete(LEGACY_RECORDINGS_ORIGIN_KEY)
+        for (const { table, text, list } of NAME_LIST_COLUMNS) {
+          await tx
+            .table(table)
+            .toCollection()
+            .modify((row: Record<string, unknown>) => {
+              row[list] ??= splitNameText(typeof row[text] === 'string' ? row[text] : null)
+              if (table === 'recordings') for (const key of RECORDING_SOURCE_KEYS) row[key] ??= null
             })
         }
       })

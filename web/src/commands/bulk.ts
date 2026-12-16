@@ -6,6 +6,8 @@ import { activeItems, createList, deleteList, restoreListItems } from './lists'
 import { setTuning, tuningEntry, tuningsMap } from '../domain/instruments'
 import { LIST_NOT_FOUND, TUNE_NOT_FOUND, TUNE_NOT_IN_LIST } from './messages'
 import { deleteCascading } from './cascade'
+import { composerFields, learnedFromFields } from './names'
+import { applyNameChange, type NameListChange } from '../text/names'
 import {
   deleteTunesById,
   type TuneDeleteOptions,
@@ -18,8 +20,14 @@ export type Undo = () => Promise<void>
 
 /** Fields that describe many tunes at once; per-tune text such as titles and notes is left out. */
 export interface BulkPatch {
-  tune?: Partial<Omit<TuneInput, 'title' | 'alternate_titles' | 'tunings'>>
-  userTune?: Partial<Omit<UserTuneInput, 'notes'>>
+  tune?: Partial<Omit<TuneInput, 'title' | 'alternate_titles' | 'tunings' | 'composer_names'>> & {
+    /** Names added to and removed from each tune's own composers. */
+    composer_names?: NameListChange
+  }
+  userTune?: Partial<Omit<UserTuneInput, 'notes' | 'learned_from_names'>> & {
+    /** Names added to and removed from each tune's own learned-from names. */
+    learned_from_names?: NameListChange
+  }
   /** A tuning per instrument; null clears it. Capos and other instruments are kept. */
   tunings?: Partial<Record<Instrument, string | null>>
 }
@@ -101,8 +109,12 @@ export async function updateTunes(
   userTuneIds: readonly string[],
   patch: BulkPatch,
 ): Promise<Undo> {
-  const tunePatch: Partial<LocalTune> = patch.tune ?? {}
-  const userTunePatch: Partial<LocalUserTune> = patch.userTune ?? {}
+  const { composer_names: composerChange, ...tunePatch }: NonNullable<BulkPatch['tune']> =
+    patch.tune ?? {}
+  const {
+    learned_from_names: learnedFromChange,
+    ...userTunePatch
+  }: NonNullable<BulkPatch['userTune']> = patch.userTune ?? {}
   const snapshots: Snapshot[] = []
   await writeTx(db, async () => {
     const at = now()
@@ -112,7 +124,9 @@ export async function updateTunes(
       const tune = await db.tunes.get(userTune.tune_id)
       if (!tune || tune.deleted_at) throw new Error(TUNE_NOT_FOUND)
 
-      let rowPatch = tunePatch
+      let rowPatch: Partial<LocalTune> = composerChange
+        ? { ...tunePatch, ...composerFields(applyNameChange(tune.composer_names, composerChange)) }
+        : tunePatch
       const { tunings: tuningsPatch } = patch
       if (tuningsPatch) {
         const touched = INSTRUMENTS.filter((instrument) => {
@@ -124,7 +138,7 @@ export async function updateTunes(
           for (const instrument of touched) {
             tunings = setTuning(tunings, instrument, { tuning: tuningsPatch[instrument] })
           }
-          rowPatch = { ...tunePatch, tunings }
+          rowPatch = { ...rowPatch, tunings }
         }
       }
       const tuneChanges = changes(tune, rowPatch)
@@ -137,7 +151,13 @@ export async function updateTunes(
         })
       }
 
-      const userTuneChanges = changes(userTune, userTunePatch)
+      const userTuneRowPatch: Partial<LocalUserTune> = learnedFromChange
+        ? {
+            ...userTunePatch,
+            ...learnedFromFields(applyNameChange(userTune.learned_from_names, learnedFromChange)),
+          }
+        : userTunePatch
+      const userTuneChanges = changes(userTune, userTuneRowPatch)
       if (Object.keys(userTuneChanges).length > 0) {
         snapshots.push({
           table: 'user_tunes',

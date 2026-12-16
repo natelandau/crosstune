@@ -123,7 +123,7 @@ describe('schema', () => {
     expect(db.tables.map((t) => t.name)).toEqual(
       expect.arrayContaining(['recordings', 'recording_files', 'recording_chunks']),
     )
-    expect(db.verno).toBe(27)
+    expect(db.verno).toBe(28)
   })
 
   const CURRENT_STORES = [
@@ -195,7 +195,7 @@ describe('schema', () => {
     const upgraded = new CrosstuneDb(name)
     try {
       await upgraded.open()
-      expect(upgraded.verno).toBe(27)
+      expect(upgraded.verno).toBe(28)
       expect(Array.from(upgraded.backendDB().objectStoreNames).sort()).toEqual(CURRENT_STORES)
       const kept = ['meta', 'recording_files', 'recording_chunks']
       for (const table of upgraded.tables) {
@@ -300,7 +300,7 @@ describe('schema', () => {
       ])
       expect(await getPullCursor(opened)).toBe(0)
       expect(await opened.recording_loops.count()).toBe(0)
-      expect(opened.verno).toBe(27)
+      expect(opened.verno).toBe(28)
     } finally {
       await opened.delete()
     }
@@ -993,6 +993,114 @@ describe('schema', () => {
     }
   })
 
+  it('version 28 gives stored recordings, tunes, and user tunes their name lists and the recording source and key', async () => {
+    const name = `crosstune-test-${crypto.randomUUID()}`
+    const v27 = new Dexie(name)
+    v27.version(27).stores({
+      tunes: 'id, title',
+      user_tunes: 'id, tune_id',
+      recording_links: 'id, tune_id',
+      lists: 'id',
+      list_items: 'id, list_id, user_tune_id',
+      user_settings: 'id',
+      recordings: 'id, tune_id, state, split_from_id, deleted_at',
+      recording_loops: 'id, recording_id',
+      scans: 'id, tune_id, state',
+      scan_files: 'id, origin, error',
+      recording_files: 'id, local_state',
+      recording_chunks: '[recording_id+idx], recording_id',
+      play_events: 'id, started_at',
+      practice_sessions: 'id, started_at',
+      status_changes: 'id, changed_at',
+      scan_views: 'id, started_at',
+      entitlements: 'id',
+      places: 'id',
+      outbox: '++seq, &[table+row_id]',
+      meta: 'key',
+    })
+    const withoutKeys = (row: object, keys: readonly string[]) => {
+      const copy: Record<string, unknown> = { ...row }
+      for (const key of keys) delete copy[key]
+      return copy
+    }
+    const recordingKeys = ['player_names', 'source_name', 'source_url', 'key']
+    const before = {
+      recording: withoutKeys(recordingRow('rec-old', { players: 'A and B' }), recordingKeys),
+      // Pulled from the server before this build, so it already holds the list.
+      pulledRecording: withoutKeys(
+        recordingRow('rec-pulled', { players: 'A and B', player_names: ['A and B'] }),
+        ['source_name', 'source_url', 'key'],
+      ),
+      tune: withoutKeys({ ...tune, composer: 'Ed Haley; Trad.' }, ['composer_names']),
+      pulledTune: { ...tune, id: 'tune-pulled', composer: 'A & B', composer_names: ['A & B'] },
+      userTune: withoutKeys(userTuneRow('ut-old', tune.id, { learned_from: 'C / D' }), [
+        'learned_from_names',
+      ]),
+      pulledUserTune: userTuneRow('ut-pulled', tune.id, {
+        learned_from: 'C / D',
+        learned_from_names: ['C / D'],
+      }),
+    }
+    await v27.table('recordings').bulkPut([before.recording, before.pulledRecording])
+    await v27.table('tunes').bulkPut([before.tune, before.pulledTune])
+    await v27.table('user_tunes').bulkPut([before.userTune, before.pulledUserTune])
+    const queued = [
+      {
+        table: 'recordings',
+        row_id: 'rec-old',
+        op: 'upsert',
+        updated_at: '',
+        data: before.recording,
+      },
+      { table: 'tunes', row_id: tune.id, op: 'upsert', updated_at: '', data: before.tune },
+      {
+        table: 'user_tunes',
+        row_id: 'ut-old',
+        op: 'upsert',
+        updated_at: '',
+        data: before.userTune,
+      },
+    ]
+    await v27.table('outbox').bulkAdd(queued)
+    await v27.table('meta').bulkPut([
+      { key: META_PULL_CURSOR, value: 42 },
+      { key: 'recordings_origin', value: 'own' },
+    ])
+    v27.close()
+
+    const opened = new CrosstuneDb(name)
+    try {
+      await opened.open()
+      const recordingDefaults = { source_name: null, source_url: null, key: null }
+      expect(await opened.recordings.get('rec-old')).toEqual({
+        ...before.recording,
+        ...recordingDefaults,
+        player_names: ['A', 'B'],
+      })
+      expect(await opened.recordings.get('rec-pulled')).toEqual({
+        ...before.pulledRecording,
+        ...recordingDefaults,
+      })
+      expect(await opened.tunes.get(tune.id)).toEqual({
+        ...before.tune,
+        composer_names: ['Ed Haley', 'Trad.'],
+      })
+      expect(await opened.tunes.get('tune-pulled')).toEqual(before.pulledTune)
+      expect(await opened.user_tunes.get('ut-old')).toEqual({
+        ...before.userTune,
+        learned_from_names: ['C', 'D'],
+      })
+      expect(await opened.user_tunes.get('ut-pulled')).toEqual(before.pulledUserTune)
+      expect((await opened.outbox.orderBy('seq').toArray()).map((e) => e.data)).toEqual(
+        queued.map((e) => e.data),
+      )
+      expect(await opened.meta.get('recordings_origin')).toBeUndefined()
+      expect(await getPullCursor(opened)).toBe(0)
+    } finally {
+      await opened.delete()
+    }
+  })
+
   it('migrates the places table', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const v21 = new Dexie(name)
@@ -1564,7 +1672,7 @@ describe('schema', () => {
   it('refuses to open a database a newer client wrote and leaves its rows', async () => {
     const name = `crosstune-test-${crypto.randomUUID()}`
     const newer = new Dexie(name)
-    newer.version(28).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
+    newer.version(29).stores({ tunes: 'id, title', pieces: 'id', meta: 'key' })
     await newer.table('tunes').put({ id: tune.id, title: tune.title })
     await newer.table('meta').put({ key: META_PULL_CURSOR, value: 42 })
     newer.close()
@@ -1580,7 +1688,7 @@ describe('schema', () => {
     const survivor = new Dexie(name)
     try {
       await survivor.open()
-      expect(survivor.verno).toBe(28)
+      expect(survivor.verno).toBe(29)
       expect(await survivor.table('tunes').count()).toBe(1)
       expect(await survivor.table('meta').get(META_PULL_CURSOR)).toEqual({
         key: META_PULL_CURSOR,

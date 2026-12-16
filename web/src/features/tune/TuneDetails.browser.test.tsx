@@ -59,7 +59,7 @@ function Page({ tuneId, instruments }: { tuneId: string; instruments: Instrument
 }
 
 async function setup(
-  tune: Parameters<typeof createTune>[1] = { title: 'Reel', composer: 'Kenny Baker' },
+  tune: Parameters<typeof createTune>[1] = { title: 'Reel', composer_names: ['Kenny Baker'] },
   frame: 'wide' | 'phone' = 'wide',
   user: Partial<Parameters<typeof createTune>[2]> = {},
   instruments: Instrument[] = ['violin'],
@@ -342,7 +342,7 @@ it("lists every set field in Details, a menu field's row opening its menu", asyn
       alternate_titles: ['Love Somebody'],
       time_signature: '2/4',
       genre: 'Old-time',
-      composer: 'Kenny Baker',
+      composer_names: ['Kenny Baker'],
       tunings: { guitar: { tuning: 'DADGAD', capo: 2 } },
     },
     'wide',
@@ -395,7 +395,7 @@ it("lists every set field in Details, a menu field's row opening its menu", asyn
 })
 
 it('Add Detail… opens a menu of only the empty fields, and an item opens its editor', async () => {
-  await setup({ title: 'Reel', genre: 'Old-time', composer: 'Kenny Baker' }, 'wide', {}, [
+  await setup({ title: 'Reel', genre: 'Old-time', composer_names: ['Kenny Baker'] }, 'wide', {}, [
     'violin',
     'guitar',
   ])
@@ -486,10 +486,10 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
       alternate_titles: ['Love Somebody'],
       time_signature: '2/4',
       genre: 'Old-time',
-      composer: 'Kenny Baker',
+      composer_names: ['Kenny Baker'],
     },
     'wide',
-    { learned_from: 'Henry Reed', learned_on: '2024-03-05' },
+    { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
     ['guitar'],
   )
   await row(ADD_DETAIL).click()
@@ -568,10 +568,10 @@ it.each([
       time_signature: '2/4',
       genre: 'Old-time',
     },
-    { learned_from: 'Henry Reed', learned_on: '2024-03-05' },
+    { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
   ],
 ] as const)('moves focus to the new row after adding %s', async (_, tune, user) => {
-  await setup(tune as Parameters<typeof setup>[0], 'wide', user)
+  await setup(tune as Parameters<typeof setup>[0], 'wide', user as Parameters<typeof setup>[2])
   await row(ADD_DETAIL).click()
   await page.getByRole('menuitem', { name: DETAIL_LABELS.composer }).click()
   await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('Kenny Baker')
@@ -580,7 +580,7 @@ it.each([
 })
 
 it('moves focus to Add Detail… after clearing a detail', async () => {
-  await setup({ title: 'Reel', composer: 'Kenny Baker', genre: 'Old-time' })
+  await setup({ title: 'Reel', composer_names: ['Kenny Baker'], genre: 'Old-time' })
   const composer = row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker'))
   await composer.click()
   await page.getByRole('combobox', { name: DETAIL_LABELS.composer }).fill('')
@@ -601,10 +601,10 @@ it('a tune with every detail set offers no Add Detail…', async () => {
       tunings: { violin: { tuning: 'GDAE' } },
       time_signature: '2/4',
       genre: 'Old-time',
-      composer: 'Kenny Baker',
+      composer_names: ['Kenny Baker'],
     },
     'wide',
-    { learned_from: 'Henry Reed', learned_on: '2024-03-05' },
+    { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
   )
   await expect.element(page.getByRole('heading', { name: DETAILS_SECTION })).toBeVisible()
   expect(row(ADD_DETAIL).query()).toBeNull()
@@ -729,7 +729,9 @@ it('returns focus to the row after Done in the phone sheet', async () => {
 })
 
 it('opens one editor at a time', async () => {
-  await setup({ title: 'Reel', composer: 'Kenny Baker' }, 'wide', { learned_from: 'Henry Reed' })
+  await setup({ title: 'Reel', composer_names: ['Kenny Baker'] }, 'wide', {
+    learned_from_names: ['Henry Reed'],
+  })
   await row(attributeRowName(DETAIL_LABELS.composer, 'Kenny Baker')).click()
   await expect.element(page.getByRole('dialog', { name: DETAIL_LABELS.composer })).toBeVisible()
   // A press outside the open editor only closes it, so the next row takes a press of its own.

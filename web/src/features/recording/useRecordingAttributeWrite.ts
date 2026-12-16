@@ -4,6 +4,7 @@ import { RECORDING_NOT_FOUND } from '../../commands/messages'
 import { updateRecording } from '../../commands/recordings'
 import { useDb } from '../../db/DbProvider'
 import type { LocalRecording } from '../../db/types'
+import { tidyNames } from '../../text/names'
 import { messageFor } from '../../ui/useAction'
 import { useAnalytics } from '../../usage/AnalyticsProvider'
 import type { AnalyticsClient } from '../../usage/client'
@@ -59,7 +60,12 @@ export function useRecordingAttributeWrite(recordingId: string): RecordingAttrib
         // Read first, since the reports classify by the row the write replaces.
         const before = await db.recordings.get(recordingId)
         if (!before || before.deleted_at) throw new Error(RECORDING_NOT_FOUND)
-        await updateRecording(db, recordingId, patch)
+        // Until the players editor edits a list, its text is one name.
+        const { players, ...rest } = patch
+        await updateRecording(db, recordingId, {
+          ...rest,
+          ...(players !== undefined && { player_names: tidyNames(players ? [players] : []) }),
+        })
         reportPatch(analytics, before, patch)
       }),
     [db, analytics, recordingId, run],

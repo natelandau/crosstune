@@ -32,11 +32,11 @@ const EVERY_DETAIL = {
     part_structure: 'AABB',
     is_crooked: true,
     genre: 'Old-time',
-    composer: 'Kenny Baker',
+    composer_names: ['Kenny Baker'],
     alternate_titles: ['Love Somebody'],
     modes: ['major', 'minor', 'dorian', 'mixolydian'],
   },
-  user: { learned_from: 'Henry Reed', learned_on: '2024-03-05' },
+  user: { learned_from_names: ['Henry Reed'], learned_on: '2024-03-05' },
 } as const
 
 describe('detailRows', () => {
@@ -46,7 +46,7 @@ describe('detailRows', () => {
     [
       'key, type, and source',
       { key: 'D', tune_type: 'Reel' },
-      { learned_from: 'Henry Reed' },
+      { learned_from_names: ['Henry Reed'] },
       ['status', 'tune_type', 'key', 'learned_from'],
     ],
     ['parts alone', { part_structure: 'AABB' }, {}, ['status', 'part_structure']],
@@ -180,7 +180,7 @@ describe('addableDetails', () => {
     ['a tune with every field set', EVERY_DETAIL.tune, EVERY_DETAIL.user, []],
     [
       'a tune with some set',
-      { tune_type: 'Reel', genre: 'Old-time', composer: 'Kenny Baker' },
+      { tune_type: 'Reel', genre: 'Old-time', composer_names: ['Kenny Baker'] },
       { learned_on: '2024-03-05' },
       ['part_structure', 'is_crooked', 'key', 'alternate_titles', 'time_signature', 'learned_from'],
     ],

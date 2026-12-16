@@ -381,13 +381,14 @@ describe('uploads and edits', () => {
     const id = await captured()
     await updateRecording(db, id, {
       notes: 'Played slow',
-      players: 'Ann, Bob',
+      player_names: ['Ann', 'Bob'],
       place_name: 'Galax, VA',
       place_lat: 36.66,
       place_lon: -80.92,
     })
     const expected = {
       notes: 'Played slow',
+      player_names: ['Ann', 'Bob'],
       players: 'Ann, Bob',
       place_name: 'Galax, VA',
       place_lat: 36.66,

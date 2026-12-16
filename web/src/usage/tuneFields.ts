@@ -35,11 +35,13 @@ function differing(before: Inputs, after: Inputs): TuneField[] {
   if (differs(t.before.tune_type, t.after.tune_type)) changed.add('tune_type')
   if (differs(t.before.time_signature, t.after.time_signature)) changed.add('time_signature')
   if (differs(t.before.part_structure, t.after.part_structure)) changed.add('part_structure')
-  if (differs(t.before.composer, t.after.composer)) changed.add('composer')
+  if (!sameList(t.before.composer_names, t.after.composer_names)) changed.add('composer')
   if (!!t.before.is_crooked !== !!t.after.is_crooked) changed.add('is_crooked')
   if (differs(t.before.lyrics, t.after.lyrics)) changed.add('lyrics')
   if (differs(u.before.notes, u.after.notes)) changed.add('notes')
-  if (differs(u.before.learned_from, u.after.learned_from)) changed.add('learned_from')
+  if (!sameList(u.before.learned_from_names, u.after.learned_from_names)) {
+    changed.add('learned_from')
+  }
   if (differs(u.before.learned_on, u.after.learned_on)) changed.add('learned_on')
   return TUNE_FIELDS.filter((field) => changed.has(field))
 }
@@ -86,11 +88,11 @@ export function bulkPatchFields(patch: BulkPatch): TuneField[] {
     tune_type: set(tune.tune_type),
     time_signature: set(tune.time_signature),
     part_structure: set(tune.part_structure),
-    composer: set(tune.composer),
+    composer: set(tune.composer_names),
     is_crooked: set(tune.is_crooked),
     lyrics: set(tune.lyrics),
     notes: false,
-    learned_from: set(userTune.learned_from),
+    learned_from: set(userTune.learned_from_names),
     learned_on: set(userTune.learned_on),
   }
   return TUNE_FIELDS.filter((field) => written[field])

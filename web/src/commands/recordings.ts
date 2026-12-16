@@ -30,6 +30,7 @@ import {
   TUNE_NOT_FOUND,
 } from './messages'
 import { deleteCascading } from './cascade'
+import { playerFields } from './names'
 import { activeByPosition, defined, newId, nextPosition, now, putRow, recordingTx } from './write'
 
 function emptyFile(id: string, overrides: Partial<RecordingFile> = {}): RecordingFile {
@@ -95,6 +96,9 @@ async function putRecordingRow(
     notes: null,
     players: null,
     player_names: [],
+    source_name: null,
+    source_url: null,
+    key: null,
     place_name: null,
     place_id: null,
     place_origin: fields.place ? 'device' : null,
@@ -343,7 +347,10 @@ export async function updateRecording(
     recorded_at?: string | null
     recorded_precision?: RecordingPrecision | null
     notes?: string | null
-    players?: string | null
+    player_names?: string[]
+    source_name?: string | null
+    source_url?: string | null
+    key?: string | null
     place_name?: string | null
     place_lat?: number | null
     place_lon?: number | null
@@ -367,7 +374,12 @@ export async function updateRecording(
       position = nextPosition(await activeRecordingsForTune(db, patch.tune_id))
     }
     const changes = defined(patch)
-    const next = { ...row, ...changes, position }
+    const next = {
+      ...row,
+      ...changes,
+      ...(changes.player_names && playerFields(changes.player_names)),
+      position,
+    }
     // New coordinates are the musician's own pick: they carry no accuracy, unlink a saved
     // location, and make the origin `picked`, or none once the place is cleared.
     if (['place_lat', 'place_lon', 'place_accuracy_m'].some((key) => key in changes)) {
