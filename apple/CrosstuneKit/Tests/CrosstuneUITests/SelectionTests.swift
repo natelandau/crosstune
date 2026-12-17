@@ -258,6 +258,20 @@ struct BatchEditNamesTests {
         #expect(editors.learnedFrom.suggestions(excluding: []).isEmpty)
     }
 
+    @MainActor @Test func theFullestSelectedTuneLimitsTheNamesAdded() {
+        let crowded = (1..<NameListEditorModel.maxNames).map { "Name \($0)" }
+        let form = BulkEditForm(
+            entries: [named("one", composers: crowded), named("two", composers: ["Ed"])], instruments: [])
+        let editors = BulkNameEditors()
+        editors.limitRoom(to: form)
+        var names = form.names(.composer)
+        #expect(editors.composer.isFull(names) == false)
+        editors.composer.setText("Ann, Bo", names: &names)
+        #expect(names == ["Ann"])
+        #expect(editors.composer.text == "Bo")
+        #expect(editors.composer.isFull(names))
+    }
+
     @MainActor @Test func aNameTypedButNotAddedHoldsTheSheet() {
         let full = (1...NameListEditorModel.maxNames).map { "Name \($0)" }
         let form = BulkEditForm(

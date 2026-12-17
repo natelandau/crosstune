@@ -603,16 +603,18 @@ enum Schema {
                         WHERE json_type(extra, '$.\(column)') = 'text'
                         """)
             }
-            try db.execute(
-                sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
             // The server gave every live Slippery-Hill import its Source and Link without a new
-            // updated_at, so an edit pushed before the next pull would send them back empty.
+            // updated_at, so an edit pushed before the next pull would send them back empty. A row
+            // pulled with the Source present, even cleared, already holds what the server holds.
             try db.execute(
                 sql: """
                     UPDATE recordings SET source_name = ?, source_url = origin_url
-                    WHERE origin = 'slippery_hill' AND deleted_at IS NULL AND source_name IS NULL
+                    WHERE origin = 'slippery_hill' AND deleted_at IS NULL
+                        AND json_type(extra, '$.source_name') IS NULL
                     """,
                 arguments: [Vocabulary.slipperyHillSourceName])
+            try db.execute(
+                sql: "UPDATE recordings SET extra = json_remove(extra, '$.source_name', '$.source_url', '$.key')")
             try fillNameList(
                 db, table: .recordings, list: "player_names", text: "players",
                 limit: Vocabulary.Limits.Recording.players)

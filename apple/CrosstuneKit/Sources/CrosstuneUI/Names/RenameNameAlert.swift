@@ -57,8 +57,10 @@ private struct RenameNameAlert: ViewModifier {
                         .disabled(!canChange)
                     Button(NamesCopy.cancel, role: .cancel) { model.renaming = nil }
                 } message: {
-                    Text(model.renaming?.note ?? "")
-                        .contentMask()
+                    if let note = model.renaming?.note {
+                        Text(note)
+                            .contentMask()
+                    }
                 }
             }
     }

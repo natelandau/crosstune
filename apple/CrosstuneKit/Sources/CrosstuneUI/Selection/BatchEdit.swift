@@ -255,6 +255,8 @@ public struct BulkEditForm: Equatable, Sendable {
     /// edit compares against these, never against names read later, so a name that became
     /// common elsewhere while the sheet was open is not removed.
     public private(set) var commonNames: [EditField: [String]]
+    /// Each selected tune's names, per list of names, as the sheet opened on them.
+    private var tuneNames: [EditField: [[String]]]
     /// The fields offered, in order.
     public let fields: [EditField]
     public private(set) var touched: [EditField: TouchedValue] = [:]
@@ -263,10 +265,11 @@ public struct BulkEditForm: Equatable, Sendable {
 
     public init(entries: [CatalogEntry], instruments: Set<String>) {
         summaries = BatchEdit.summarize(entries)
-        commonNames = Dictionary(
+        tuneNames = Dictionary(
             uniqueKeysWithValues: EditField.all.filter { $0.kind == .names }.map { field in
-                (field, BatchEdit.commonNames(entries.compactMap { BatchEdit.names($0, field) }))
+                (field, entries.compactMap { BatchEdit.names($0, field) })
             })
+        commonNames = tuneNames.mapValues(BatchEdit.commonNames)
         fields = BatchEdit.visibleFields(entries, instruments: instruments)
     }
 
@@ -307,8 +310,20 @@ public struct BulkEditForm: Equatable, Sendable {
     /// compare against, since the tunes already hold the new spelling. An unsaved edit of the
     /// other list keeps the rename on save, and a list changed only by the rename is untouched.
     mutating func renamedEverywhere(_ rename: NameRename) {
+        tuneNames = tuneNames.mapValues { $0.map(rename.applied) }
         commonNames = commonNames.mapValues(rename.applied)
         for (field, names) in editedNames { setNames(rename.applied(to: names), for: field) }
+    }
+
+    /// How many more names `names`, a list of names as edited, can take before the fullest
+    /// selected tune's list holds the most a list can, so no tune drops a name a save adds.
+    func room(_ field: EditField, editing names: [String]) -> Int {
+        let change = BatchEdit.nameChange(from: commonNames[field] ?? [], to: names)
+        let fullest =
+            (tuneNames[field] ?? []).map { list in
+                (change.map { Names.applying($0, to: list) } ?? list).count
+            }.max() ?? names.count
+        return NameListEditorModel.maxNames - fullest
     }
 
     /// Whether a dismissal would lose work: an edit, or a name typed in one of `editors` that a

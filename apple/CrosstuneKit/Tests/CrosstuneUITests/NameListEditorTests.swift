@@ -105,6 +105,7 @@ struct NameListEditorTests {
         model.setText("Last One, One Too Many", names: &names)
         #expect(names.count == NameListEditorModel.maxNames)
         #expect(names.last == "Last One")
+        #expect(model.text == "One Too Many", "a name that did not fit stays in the field")
     }
 
     @Test func onlyTextASaveWouldAddIsPending() {
@@ -358,10 +359,12 @@ struct NameListEditorTests {
         #expect(NamesCopy.usedOn(recordings: recordings, tunes: tunes) == expected)
     }
 
-    @Test func aNameUsedNowhereNotesOnlyWhatChangeEverywhereDoes() {
+    @Test func aNameUsedNowhereHasANoteOnlyForAMerge() {
         let model = NameListEditorModel()
-        model.beginRename("Bruce", in: ["Bruce"])
-        #expect(model.renaming?.note == NamesCopy.everywhereNote)
+        model.beginRename("Bruce", in: ["Bruce", "Ann"])
+        #expect(model.renaming?.note == nil)
+        model.renaming?.text = "ann"
+        #expect(model.renaming?.note == NamesCopy.mergeNote("Ann"))
     }
 
     @Test(arguments: [

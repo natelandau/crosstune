@@ -17,6 +17,13 @@ final class BulkNameEditors {
         }
     }
 
+    /// Limits each editor to the names the fullest selected tune can still take. Call it as the
+    /// sheet opens and after a Change Everywhere, which can change the tunes' lists.
+    func limitRoom(to form: BulkEditForm) {
+        composer.room = { form.room(.composer, editing: $0) }
+        learnedFrom.room = { form.room(.learnedFrom, editing: $0) }
+    }
+
     /// Reads both editors' suggestions again. Call it after a Change Everywhere, so neither
     /// offers the old spelling.
     func reloadIndexes(from store: CrosstuneStore?) async {

@@ -1604,9 +1604,11 @@ private let v16Schema = """
                      origin, origin_url, extra)
                 VALUES
                     ('r-4', ?, ?, NULL, 5, 'import', ?, 3, 'ready', 'slippery_hill', 'https://x.test/4', '{}'),
-                    ('r-5', ?, ?, ?, 6, 'import', ?, 4, 'ready', 'slippery_hill', 'https://x.test/5', '{}')
+                    ('r-5', ?, ?, ?, 6, 'import', ?, 4, 'ready', 'slippery_hill', 'https://x.test/5', '{}'),
+                    ('r-7', ?, ?, NULL, 7, 'import', ?, 6, 'ready', 'slippery_hill', 'https://x.test/7',
+                        '{"source_name":null}')
                 """,
-            arguments: StatementArguments(Array(repeating: time, count: 7)))
+            arguments: StatementArguments(Array(repeating: time, count: 10)))
         // More names than a list holds: the list keeps the first 50, as the server's migration does.
         try db.execute(
             sql: """
@@ -1656,14 +1658,14 @@ private let v16Schema = """
         let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
         #expect(
             recordings.map(\.playerNames)
-                == [["Ann", "Bo"], ["Ann and Bo"], [], [], [], (0..<50).map { "P\($0)" }])
+                == [["Ann", "Bo"], ["Ann and Bo"], [], [], [], (0..<50).map { "P\($0)" }, []])
         // A live Slippery-Hill import gets the Source and Link the server gave it; an own
-        // recording and a deleted import stay empty.
-        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil, "Slippery-Hill", nil, nil])
-        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil, "https://x.test/4", nil, nil])
-        #expect(recordings.map(\.key) == [nil, "D", nil, nil, nil, nil])
+        // recording, a deleted import, and an import pulled with its Source cleared stay empty.
+        #expect(recordings.map(\.sourceName) == [nil, "Slippery-Hill", nil, "Slippery-Hill", nil, nil, nil])
+        #expect(recordings.map(\.sourceURL) == [nil, "https://x.test", nil, "https://x.test/4", nil, nil, nil])
+        #expect(recordings.map(\.key) == [nil, "D", nil, nil, nil, nil, nil])
         #expect(recordings.map(\.players).prefix(5) == ["Ann and Bo", "Ann and Bo", nil, nil, nil])
-        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:], [:], [:], [:]])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:], [:], [:], [:], [:]])
         let tunes = try Tune.order(Tune.CodingKeys.id).fetchAll(db)
         #expect(tunes.map(\.composerNames) == [["Ed Haley", "Trad."], ["Ed Haley & Trad."]])
         #expect(tunes.map(\.extra) == [[:], [:]])

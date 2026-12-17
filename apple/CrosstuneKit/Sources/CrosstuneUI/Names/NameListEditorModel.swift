@@ -66,11 +66,12 @@ struct NameRenameDraft: Equatable {
         return knownNames.first { Names.same($0, newName) }
     }
 
-    /// Where the name is used, when anywhere, then what Change Everywhere does.
-    var note: String {
-        let change = mergesInto.map(NamesCopy.mergeNote) ?? NamesCopy.everywhereNote
-        guard let usage = NamesCopy.usedOn(recordings: recordings, tunes: tunes) else { return change }
-        return usage + " " + change
+    /// Where the name is used, when anywhere, then what Change Everywhere does. A name used
+    /// nowhere has no other rows to fix, so only a merge has a note, and nil means none.
+    var note: String? {
+        let merge = mergesInto.map(NamesCopy.mergeNote)
+        guard let usage = NamesCopy.usedOn(recordings: recordings, tunes: tunes) else { return merge }
+        return usage + " " + (merge ?? NamesCopy.everywhereNote)
     }
 }
 
@@ -117,6 +118,9 @@ final class NameListEditorModel {
     private(set) var failure: String?
     /// The last selection or removal, for the view to post to VoiceOver.
     private(set) var announcement: NameAnnouncement?
+    /// How many more names a list can take, given the list as edited. The batch edit sheet
+    /// narrows it to what the fullest selected tune can hold.
+    @ObservationIgnored var room: ([String]) -> Int = { maxNames - $0.count }
 
     init(index: [NameUse] = [], alwaysSuggested: [String] = []) {
         self.index = index
@@ -132,7 +136,7 @@ final class NameListEditorModel {
 
     /// Takes the field's new text. A break in it adds the names before it: typed, the text after
     /// the last break stays in the field; pasted, every name goes in. Text longer than a name can
-    /// be is cut to fit.
+    /// be is cut to fit. Names past the list's limit stay in the field, so none is lost unseen.
     func setText(_ new: String, names: inout [String]) {
         // A full list's field takes no typing, as on the web, though Backspace still works.
         if isFull(names) { return }
@@ -147,30 +151,31 @@ final class NameListEditorModel {
         // One character more than before is typing; more is a paste.
         let typed = new.count == text.count + 1
         if typed {
-            add(String(String.UnicodeScalarView(scalars[..<lastBreak])), to: &names)
-            text = String(String.UnicodeScalarView(scalars[(lastBreak + 1)...])).cappedCodePoints(Self.maxNameLength)
+            let leftover = add(String(String.UnicodeScalarView(scalars[..<lastBreak])), to: &names)
+            let rest = String(String.UnicodeScalarView(scalars[(lastBreak + 1)...])).cappedCodePoints(
+                Self.maxNameLength)
+            text = [leftover, rest].filter { !$0.isEmpty }.joined(separator: ", ")
         } else {
-            add(new, to: &names)
-            text = ""
+            text = add(new, to: &names)
         }
     }
 
     /// Whether a save would add the field's text to `names`, so a dismissal would lose it: not
     /// for spaces alone, a name the list holds, or a list already full.
     func addsPendingName(to names: [String]) -> Bool {
-        Self.adding(text, to: names) != names
+        adding(text, to: names) != names
     }
 
-    /// Return in the field: adds what was typed.
+    /// Return in the field: adds what was typed, leaving the names that did not fit.
     func submit(names: inout [String]) {
-        add(text, to: &names)
-        text = ""
+        text = add(text, to: &names)
     }
 
     /// Adds the text still in the field. Call it as the editor closes and saves, so a name typed
-    /// but never added is not lost.
+    /// but never added is not lost. A name that did not fit goes with the closed editor.
     func commitPending(names: inout [String]) {
         submit(names: &names)
+        text = ""
         endEditing()
     }
 
@@ -209,7 +214,7 @@ final class NameListEditorModel {
     }
 
     /// Whether `names` holds the most names a list can, so the Name field takes no more.
-    func isFull(_ names: [String]) -> Bool { names.count >= Self.maxNames }
+    func isFull(_ names: [String]) -> Bool { room(names) <= 0 }
 
     private func announce(_ text: String) {
         announcement = NameAnnouncement(id: (announcement?.id ?? 0) + 1, text: text)
@@ -217,8 +222,7 @@ final class NameListEditorModel {
 
     /// A suggestion or the Add row picked: adds it and empties the field.
     func pick(_ name: String, names: inout [String]) {
-        add(name, to: &names)
-        text = ""
+        text = add(name, to: &names)
     }
 
     // MARK: - Suggestions
@@ -321,17 +325,20 @@ final class NameListEditorModel {
     }
 
     /// Adds the names in `raw`, tidied and each cut to a name's length, after the list's own,
-    /// never one it already holds, and never past the list's limit.
-    private func add(_ raw: String, to names: inout [String]) {
-        guard !Names.tidy([raw]).isEmpty else { return }
-        names = Self.adding(raw, to: names)
+    /// never one it already holds, and never past the list's limit. Returns the names that did
+    /// not fit, joined for the field.
+    private func add(_ raw: String, to names: inout [String]) -> String {
+        let added = Names.tidy([raw]).map { $0.cappedCodePoints(Self.maxNameLength) }
+        guard !added.isEmpty else { return "" }
+        names = adding(raw, to: names)
         showsAllNames = false
         selectedName = nil
+        return added.filter { name in !names.contains { Names.same($0, name) } }.joined(separator: ", ")
     }
 
-    private nonisolated static func adding(_ raw: String, to names: [String]) -> [String] {
-        let added = Names.tidy([raw]).map { $0.cappedCodePoints(maxNameLength) }
+    private func adding(_ raw: String, to names: [String]) -> [String] {
+        let added = Names.tidy([raw]).map { $0.cappedCodePoints(Self.maxNameLength) }
         guard !added.isEmpty else { return names }
-        return Array(Names.tidy(names + added).prefix(max(names.count, maxNames)))
+        return Array(Names.tidy(names + added).prefix(names.count + max(0, room(names))))
     }
 }

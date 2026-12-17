@@ -16,13 +16,17 @@ struct BulkEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.store) private var store
     @State private var form: BulkEditForm
-    @State private var nameEditors = BulkNameEditors()
+    @State private var nameEditors: BulkNameEditors
 
     init(entries: [CatalogEntry], instruments: Set<String>, bulk: BulkActions, onSaved: @escaping () -> Void) {
         self.entries = entries
         self.bulk = bulk
         self.onSaved = onSaved
-        _form = State(initialValue: BulkEditForm(entries: entries, instruments: instruments))
+        let form = BulkEditForm(entries: entries, instruments: instruments)
+        let editors = BulkNameEditors()
+        editors.limitRoom(to: form)
+        _form = State(initialValue: form)
+        _nameEditors = State(initialValue: editors)
     }
 
     var body: some View {
@@ -156,6 +160,7 @@ struct BulkEditSheet: View {
                 editor: editor, field: reported,
                 onChangedEverywhere: { rename in
                     form.renamedEverywhere(rename)
+                    nameEditors.limitRoom(to: form)
                     await nameEditors.reloadIndexes(from: store)
                 })
         }
