@@ -236,7 +236,10 @@ extension StoreWriter {
             let unchanged =
                 current?.seq == entry.seq && current?.updatedAt == entry.updatedAt
                 && Set(current?.cascaded ?? []) == Set(entry.cascaded ?? [])
-            guard unchanged else { continue }
+            guard unchanged else {
+                try advanceServerSeqIfStoredAsSent(entry, result)
+                continue
+            }
 
             if result.status == .invalid, SyncTable.fileTables.contains(entry.tableName), entry.op != .delete,
                 result.reason == premiumRequiredReason
@@ -289,6 +292,40 @@ extension StoreWriter {
             invalid: invalid, settled: settled, keptLocal: reportedKeptLocal,
             moreToSend: revival.moreToSend || moved > 0,
             revivalPush: revivalPush)
+    }
+
+    /// Takes the server's `server_seq` for a row edited again while its change was in flight,
+    /// when the server stored exactly what was sent. The newer local edit and its queued change
+    /// stay. Without this, the next push names a version older than the one the musician saw,
+    /// and the server keeps a value that edit clears.
+    private func advanceServerSeqIfStoredAsSent(_ entry: OutboxEntry, _ result: PushResult) throws {
+        guard result.status == .applied, entry.op == .upsert, let sent = entry.data, let row = result.row,
+            case .integer(let serverSeq) = row["server_seq"],
+            sent.allSatisfy({ key, value in row[key].map { Self.sameStoredValue(value, $0) } ?? false })
+        else { return }
+        try db.execute(
+            sql: "UPDATE \(entry.tableName.rawValue) SET server_seq = ? WHERE id = ?",
+            arguments: [serverSeq, entry.rowID])
+    }
+
+    /// Whether the server's copy of a field holds the value sent. The server writes timestamps
+    /// with more digits and may write a whole number as a decimal, so those compare by value.
+    static func sameStoredValue(_ sent: JSONValue, _ stored: JSONValue) -> Bool {
+        switch (sent, stored) {
+        case (.string(let a), .string(let b)):
+            if a == b { return true }
+            guard let sentAt = Timestamp(iso: a), let storedAt = Timestamp(iso: b) else { return false }
+            return sentAt == storedAt
+        case (.integer(let a), .number(let b)), (.number(let b), .integer(let a)):
+            return Double(a) == b
+        case (.array(let a), .array(let b)):
+            return a.count == b.count && zip(a, b).allSatisfy { sameStoredValue($0, $1) }
+        case (.object(let a), .object(let b)):
+            return a.count == b.count
+                && a.allSatisfy { key, value in b[key].map { sameStoredValue(value, $0) } ?? false }
+        default:
+            return sent == stored
+        }
     }
 
     /// Applies one page of pulled rows: a row with no newer local write pending overwrites the

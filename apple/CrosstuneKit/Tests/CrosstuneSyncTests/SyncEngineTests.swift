@@ -141,6 +141,45 @@ import Testing
         #expect(second.first { $0.id == deleted.id }?.baseServerSeq == nil)
     }
 
+    /// A clear made while an earlier edit is in flight must name the version that edit made, or
+    /// the server keeps the value the clear removes. The version advances only when the server
+    /// stored what was sent.
+    @Test(arguments: [true, false])
+    func aClearMadeWhileAnEditIsInFlightSendsTheVersionThatEditMade(serverStoredWhatWasSent: Bool) async throws {
+        var created = try await createTune(store, title: "v1")
+        created.key = "D"
+        let keyed = created
+        try await store.write { writer in try writer.put(keyed, at: later(1)) }
+        let store = store
+        api.respondToPush = { changes in
+            var cleared = keyed
+            cleared.key = nil
+            let sent = cleared
+            try await store.write { writer in try writer.put(sent, at: later(5_000)) }
+            return changes.map { change in
+                var row = FakeSyncAPI.echo(change)
+                row?["server_seq"] = .integer(42)
+                if !serverStoredWhatWasSent { row?["title"] = .string("Theirs") }
+                return PushResult(table: change.table, id: change.id, status: .applied, row: row)
+            }
+        }
+        let engine = engine()
+
+        await engine.sync()
+
+        let stored = try #require(try await store.read { db in try Tune.fetchOne(db, key: keyed.id) })
+        #expect(stored.serverSeq == (serverStoredWhatWasSent ? 42 : 0))
+        #expect(stored.title == "v1")
+        #expect(stored.key == nil)
+        #expect(try await store.pendingChanges(limit: 10).map { $0.data?["key"] } == [.null])
+
+        api.respondToPush = { changes in changes.map { PushResult(table: $0.table, id: $0.id, status: .applied) } }
+        await engine.sync()
+        let clear = try #require(api.pushes.last?.first { $0.id == keyed.id })
+        #expect(clear.data?["key"] == .null)
+        #expect(clear.baseServerSeq == (serverStoredWhatWasSent ? 42 : 0))
+    }
+
     @Test func keepsAnEntryWrittenWhileItsBatchWasInFlightAndPushesItNext() async throws {
         let tune = try await createTune(store, title: "v1")
         let store = store
