@@ -1,0 +1,15 @@
+{
+  "description": "Tidy drops a name that folds to nothing, such as a lone combining accent.",
+  "input": {
+    "op": "tidy",
+    "value": [
+      "\u0301",
+      "Ann"
+    ]
+  },
+  "expected": {
+    "names": [
+      "Ann"
+    ]
+  }
+}

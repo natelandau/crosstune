@@ -17,7 +17,8 @@ Each case has an `input` with an `op`, a `value`, and for `text` a `limit`. `exp
 ## The rule
 
 - Tidy: break every entry at a comma, semicolon, or line break. Trim each piece and
-  replace each run of whitespace with one space. Drop blank pieces. When two names fold the same
+  replace each run of whitespace with one space. Drop blank pieces and pieces that fold to
+  nothing, such as a lone accent. When two names fold the same
   (see `fixtures/text/README.md`), keep the first. Keep the order. A stored name never holds a
   comma, a semicolon, or a line break.
 - Split: break the text at a comma, semicolon, or line break. Break each piece again at `and`,
