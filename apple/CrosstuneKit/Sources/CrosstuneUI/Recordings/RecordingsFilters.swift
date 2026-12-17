@@ -65,7 +65,7 @@ public enum RecordingsFilterField: String, CaseIterable, Hashable, Sendable, Cod
 
     /// How a screen reader speaks one of the field's values: a key's flat or sharp in words.
     func spoken(_ value: String) -> String {
-        self == .key ? KeyModeText.spokenKey(value) : value
+        self == .key ? KeyModeText(key: value, modes: [])?.spoken ?? value : value
     }
 
     /// The values a recording holds for the field. Blank text holds none.

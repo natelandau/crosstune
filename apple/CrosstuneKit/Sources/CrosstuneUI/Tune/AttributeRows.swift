@@ -61,12 +61,14 @@ public struct AttributeRow: Hashable, Sendable, Identifiable {
     /// The names of a list of names, such as Composer, which the row shows as capsules. Nil for
     /// any other attribute.
     public var names: [String]? = nil
+    /// The value as a screen reader should say it, where it differs from `text`.
+    public var spokenText: String? = nil
 }
 
 extension AttributeRow {
     /// The row as an attribute row button draws it.
     var columnRow: AttributeColumnRow<AttributeID> {
-        AttributeColumnRow(id: id, label: label, text: text, names: names)
+        AttributeColumnRow(id: id, label: label, text: text, names: names, spokenText: spokenText)
     }
 }
 
@@ -88,6 +90,10 @@ public enum AttributeRows {
             guard Vocabulary.capoInstruments.contains(instrument) || entry.capo != nil else { return [tuning] }
             return [tuning, row(.capo(instrument), entry.capo.map { "\($0)" })]
         }
+        let keyText = KeyModeText(key: tune.key, modes: tune.modes)
+        // A first part's mode stored with no key still shows, so it never goes out of sight.
+        var keyRow = row(.key, keyText?.name ?? tune.modes.first.flatMap { KeyModeText.isNamed($0) ? $0 : nil })
+        keyRow.spokenText = keyText?.spoken
         let partModes = partModeRows(tune.modes).map {
             row(.partMode($0.part), $0.mode)
         }
@@ -97,11 +103,7 @@ public enum AttributeRows {
             row(.tuneType, tune.tuneType),
             row(.partStructure, tune.partStructure),
             row(.isCrooked, tune.isCrooked ? TuneFieldLabels.isCrooked : nil),
-            // A first part's mode stored with no key still shows, so it never goes out of sight.
-            row(
-                .key,
-                KeyModeText(key: tune.key, modes: tune.modes)?.spoken
-                    ?? tune.modes.first.flatMap { KeyModeText.isNamed($0) ? $0 : nil }),
+            keyRow,
             row(.alternateTitles, detail.alternateTitles),
         ] + tunings + [row(.timeSignature, tune.timeSignature)] + partModes + [
             row(.genre, tune.genre),

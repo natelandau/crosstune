@@ -14,12 +14,28 @@ struct KeyModeTextTests {
         ("G", "modal", "G modal", "G modal"),
         ("G", "other", "G", "G"),
         ("G", "phrygian", "G", "G"),
+        ("Bb", "major", "Bb", "B flat major"),
+        ("F#", "minor", "F#m", "F sharp minor"),
     ])
     func abbreviatesTheModeForRowsAndSpellsItOutForScreenReaders(
         key: String, mode: String, shown: String, spoken: String
     ) throws {
         let text = try #require(KeyModeText(key: key, modes: [mode]))
         #expect(text.shown == shown)
+        #expect(text.spoken == spoken)
+    }
+
+    /// A flat or sharp reads in words, with or without a mode, while the written name keeps the
+    /// key as stored.
+    @Test(arguments: [
+        ("Bb", [String](), "Bb", "B flat"),
+        ("F#", [], "F#", "F sharp"),
+        ("Bb", ["dorian"], "Bb dorian", "B flat dorian"),
+        ("D", ["major"], "D major", "D major"),
+    ])
+    func speaksAFlatOrSharpInWords(key: String, modes: [String], name: String, spoken: String) throws {
+        let text = try #require(KeyModeText(key: key, modes: modes))
+        #expect(text.name == name)
         #expect(text.spoken == spoken)
     }
 

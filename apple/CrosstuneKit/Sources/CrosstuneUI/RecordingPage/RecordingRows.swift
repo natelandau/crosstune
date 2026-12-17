@@ -50,8 +50,10 @@ enum RecordingPageRows {
         result.append(
             AttributeColumnRow(
                 id: .players, label: RecordingAttributeID.players.label, text: nil, names: recording.playerNames))
-        if let key = KeyModeText(key: recording.key, modes: [])?.spoken {
-            result.append(AttributeColumnRow(id: .key, label: RecordingAttributeID.key.label, text: key))
+        if let key = KeyModeText(key: recording.key, modes: []) {
+            result.append(
+                AttributeColumnRow(
+                    id: .key, label: RecordingAttributeID.key.label, text: key.name, spokenText: key.spoken))
         }
         if let source = shownSource(recording) {
             result.append(

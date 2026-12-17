@@ -46,9 +46,17 @@
                             if option != selection { selection = option }
                         }
                     )
-                    .accessibilityLabel(spokenLabel?(option) ?? label(option))
+                    .spokenChoice(spokenLabel?(option))
                 }
             }
+        }
+    }
+
+    extension View {
+        /// Names a menu choice for a screen reader only when the speech differs from its title,
+        /// so a choice with none keeps the menu item's own name.
+        @ViewBuilder fileprivate func spokenChoice(_ spoken: String?) -> some View {
+            if let spoken { accessibilityLabel(spoken) } else { self }
         }
     }
 

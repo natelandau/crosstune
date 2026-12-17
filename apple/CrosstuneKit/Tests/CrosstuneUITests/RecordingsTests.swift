@@ -131,6 +131,13 @@ struct RecordingsFilterTests {
         #expect(Self.recordings.filter(filters.matches).map(\.id) == expected)
     }
 
+    /// A key filter reads a flat or sharp in words; other fields read their value as it is.
+    @Test func speaksAKeyValueInWords() {
+        #expect(RecordingsFilterField.key.spoken("Bb") == "B flat")
+        #expect(RecordingsFilterField.key.spoken("D") == "D")
+        #expect(RecordingsFilterField.source.spoken("Bb") == "Bb")
+    }
+
     @Test func offersEachValueOnceSourcesAndPlayersAToZKeysInKeyOrder() {
         let choices = RecordingFilterChoices(
             Self.recordings + [

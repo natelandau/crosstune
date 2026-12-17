@@ -53,6 +53,12 @@ import Testing
             two.accessibilityLabel(emptyText: RecordingPageCopy.notSet) == "Players, Bruce Molsky, Rayna Gellert")
     }
 
+    @Test func theKeyRowReadsAFlatInWords() throws {
+        let key = try #require(shown(detailsRecording(key: "Bb")).first { $0.id == .key })
+        #expect(key.text == "Bb")
+        #expect(key.accessibilityLabel(emptyText: RecordingPageCopy.notSet) == "Key, B flat")
+    }
+
     @Test func keyAndSourceRowsShowTheirValues() throws {
         let rows = shown(detailsRecording(key: "D", sourceName: "Slippery-Hill"))
         #expect(rows.first { $0.id == .key }?.text == "D")

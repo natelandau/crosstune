@@ -48,6 +48,9 @@ struct AttributeColumnRow<ID: Hashable>: Hashable, Identifiable {
     /// attribute.
     var names: [String]? = nil
     var link: AttributeRowLink? = nil
+    /// The value as a screen reader should say it, where it differs from `text`, such as a key's
+    /// flat in words.
+    var spokenText: String? = nil
 
     /// True while the attribute holds no value.
     var isEmpty: Bool {
@@ -61,7 +64,7 @@ struct AttributeColumnRow<ID: Hashable>: Hashable, Identifiable {
     }
 
     func accessibilityLabel(emptyText: String) -> String {
-        "\(label), \(value(emptyText: emptyText))"
+        "\(label), \(spokenText ?? value(emptyText: emptyText))"
     }
 }
 

@@ -50,6 +50,13 @@ struct AttributeRowsTests {
         #expect(row(id, in: detail(tune))?.text == text)
     }
 
+    /// The key row shows the key as stored and reads a flat in words.
+    @Test func readsAFlatKeyInWords() throws {
+        let key = try #require(row(.key, in: detail(Tune(createdAt: noon, title: "T", key: "Bb", modes: ["major"]))))
+        #expect(key.text == "Bb major")
+        #expect(key.columnRow.accessibilityLabel(emptyText: "") == "Key, B flat major")
+    }
+
     /// A tuning and its capo are rows of their own: the capo row only on an instrument that takes
     /// a capo or holds one, its value the fret.
     @Test(

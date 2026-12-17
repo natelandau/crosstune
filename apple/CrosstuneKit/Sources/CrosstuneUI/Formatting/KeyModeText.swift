@@ -7,25 +7,32 @@ public struct KeyModeText: Hashable, Sendable {
     public let key: String
     /// What follows the key on a row: `m`, ` dor`, ` mix`, ` modal`, or nothing for major.
     public let suffix: String
-    /// The full name, "E dorian". A mode this build cannot name, or `other`, leaves the key alone.
+    /// The full name as a row writes it, "Bb dorian". A mode this build cannot name, or `other`,
+    /// leaves the key alone.
+    public let name: String
+    /// The full name as a screen reader should say it, "B flat dorian", since it reads "Bb" as two
+    /// letters.
     public let spoken: String
 
     /// Nil for a tune with no key, which shows no mode either.
     public init?(key: String?, modes: [String]) {
         guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return nil }
         self.key = key
+        let spokenKey = Self.spokenKey(key)
         guard let mode = modes.first, Self.isNamed(mode), let suffix = Vocabulary.modeAbbreviations[mode] else {
             suffix = ""
-            spoken = key
+            name = key
+            spoken = spokenKey
             return
         }
         self.suffix = suffix
-        spoken = "\(key) \(mode)"
+        name = "\(key) \(mode)"
+        spoken = "\(spokenKey) \(mode)"
     }
 
-    /// A key as a screen reader should say it, "B flat" or "F sharp", since it reads "Bb" as two
-    /// letters. Any other text comes back as it is.
-    public static func spokenKey(_ key: String) -> String {
+    /// A key with its flat or sharp in words, "B flat" or "F sharp". Any other text comes back as
+    /// it is.
+    private static func spokenKey(_ key: String) -> String {
         guard key.count == 2, let letter = key.first, ("A"..."G").contains(letter) else { return key }
         switch key.last {
         case "b": return "\(letter) flat"
