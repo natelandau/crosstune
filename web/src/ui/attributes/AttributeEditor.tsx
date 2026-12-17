@@ -61,10 +61,13 @@ export interface AttributeEditorFrame {
   children: ReactNode
 }
 
+/** The stored value of each field a patch can carry; a value may be one the patch cannot write. */
+export type StoredValues<P extends object> = { [K in keyof NoInfer<P>]?: unknown }
+
 /** A dismissal saves the draft the body reports, when it changes a stored value. */
 export interface PatchSave<P extends object> {
   /** The stored values, so a draft that changes none of them writes nothing. */
-  stored: P
+  stored: StoredValues<P>
   onCommit: (patch: P) => void
 }
 
@@ -110,7 +113,7 @@ const sameValue = (a: unknown, b: unknown): boolean =>
     ? a.trim() === b.trim()
     : JSON.stringify(a) === JSON.stringify(b)
 
-function changed<P extends object>(draft: P, stored: P): boolean {
+function changed<P extends object>(draft: P, stored: StoredValues<P>): boolean {
   return (Object.keys(draft) as (keyof P)[]).some((key) => !sameValue(draft[key], stored[key]))
 }
 

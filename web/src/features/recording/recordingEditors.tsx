@@ -14,6 +14,7 @@ import {
   useEditorSheetHeight,
   useEnterKey,
   type AttributeEdit,
+  type StoredValues,
 } from '../../ui/attributes/AttributeEditor'
 import { useClosingEditor } from '../../ui/attributes/useClosingEditor'
 import { useFocusWhenReplaced } from '../../ui/useFocusWhenReplaced'
@@ -84,12 +85,12 @@ import type { RecordingLocation } from './useRecordingPageView'
 type Edit = AttributeEdit<RecordingPatch>
 
 /** The values the row editors compare their drafts with. The tune row opens the tune sheet. */
-function storedPatch(
-  view: RecordingView,
-): Required<Pick<RecordingPatch, 'player_names' | 'key' | 'mode' | 'source_name' | 'source_url'>> {
+function storedPatch(view: RecordingView): StoredValues<RecordingPatch> {
   const { recording } = view
   return {
     player_names: recording.player_names,
+    recorded_at: recording.recorded_at,
+    recorded_precision: recording.recorded_precision,
     key: recording.key ?? null,
     mode: isMode(recording.mode) ? recording.mode : null,
     source_name: recording.source_name ?? null,

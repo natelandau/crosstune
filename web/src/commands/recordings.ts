@@ -459,7 +459,13 @@ export const RECORDED_AT_LEEWAY_MS = 24 * 60 * 60 * 1000
  */
 function checkRecordedDate(patch: RecordedDatePatch) {
   const { recorded_at: at, recorded_precision: precision } = patch
-  if (at === undefined) return
+  if (at === undefined && precision === undefined) return
+  // The type forbids these; the check stops an untyped caller, as `new Date(null)` is the epoch.
+  if (typeof at !== 'string' || precision === undefined) {
+    throw new Error(
+      `${RECORDED_DATE_INVALID}: got recorded_at ${JSON.stringify(at)} and recorded_precision ${JSON.stringify(precision)}, expected both set`,
+    )
+  }
   const date = new Date(at)
   if (Number.isNaN(date.getTime())) throw new Error(RECORDED_DATE_INVALID)
   // A time is a device's capture, so a fast clock must still sync; only a partial date is typed.

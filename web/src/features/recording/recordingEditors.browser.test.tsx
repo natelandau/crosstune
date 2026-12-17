@@ -288,6 +288,17 @@ it('saves nothing when a typed day turns into one it cannot take before a press 
   expect(await stored(db)).toEqual({ at: ELEVEN_ON_SEP_24, precision: 'time' })
 })
 
+it('picking the stored date and closing writes nothing', async () => {
+  const { db } = await mount(WIDE, { before: atElevenOnSep24 })
+  const before = await db.recordings.get('rA')
+  await recordedRow().click()
+  const date = editor(RECORDED_HEADER)
+  await dayCell({ year: 2026, month: 9, day: 24 }).click()
+  await pressOutside()
+  await expect.element(date).not.toBeInTheDocument()
+  expect((await db.recordings.get('rA'))?.updated_at).toBe(before?.updated_at)
+})
+
 it('saves nothing when Escape closes the recorded date with a changed day', async () => {
   const { db } = await mount(WIDE, { before: atElevenOnSep24 })
   await recordedRow().click()

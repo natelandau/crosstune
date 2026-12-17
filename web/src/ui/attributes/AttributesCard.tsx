@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ErrorLine } from '../ErrorLine'
 import { ROW_BOX } from '../RowList'
+import type { StoredValues } from './AttributeEditor'
 import { AttributeRowButton, AttributeRowEditor, type RowLink } from './AttributeRowEditor'
 
 export interface AttributeCardRow {
@@ -46,7 +47,7 @@ export function AttributesCard<R extends AttributeCardRow, P extends object>({
   /** The rows wrap a long value onto more lines rather than cutting it short. */
   wraps?: boolean
   /** The values an edit is compared with, so an edit that changes none of them writes nothing. */
-  stored: P
+  stored: StoredValues<P>
   onCommit: (patch: P) => void
   /** The body of the editor a row opens. */
   editorFor: (row: R) => ReactNode

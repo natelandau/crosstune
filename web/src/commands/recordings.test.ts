@@ -36,6 +36,7 @@ import {
   defaultRecordingLabel,
   linkRecordings,
   updateRecording,
+  type RecordedDatePatch,
 } from './recordings'
 import { addLink, removeLink } from './links'
 import { splitRecording } from './split'
@@ -513,6 +514,21 @@ describe('uploads and edits', () => {
     await updateRecording(db, id, date)
     expect(await db.recordings.get(id)).toMatchObject({ ...date, added_at: AT })
     expect((await pendingFor(db, 'recordings', id))?.data).toMatchObject({ ...date, added_at: AT })
+  })
+
+  it('updateRecording refuses a recorded date patch that is null or half set', async () => {
+    const id = await captured()
+    for (const patch of [
+      { recorded_at: null, recorded_precision: null },
+      { recorded_at: '1937-01-01T00:00:00.000Z' },
+      { recorded_precision: 'year' },
+    ]) {
+      // Cast: the type forbids these, the guard is for an untyped caller.
+      await expect(updateRecording(db, id, patch as unknown as RecordedDatePatch)).rejects.toThrow(
+        RECORDED_DATE_INVALID,
+      )
+    }
+    expect((await db.recordings.get(id))?.recorded_at).toBe(AT)
   })
 
   it('updateRecording refuses a partial date off the start of its period', async () => {
