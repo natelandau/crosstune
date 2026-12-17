@@ -95,9 +95,22 @@
     @MainActor final class NameFieldFocusHold {
         fileprivate weak var field: BackspaceTextField?
 
-        /// Call from a press's action: the Name field keeps, or takes, focus through the press.
+        /// Call from a press's action: a focused Name field keeps focus through the press. One
+        /// without focus stays so, leaving a closed keyboard closed.
         func hold() {
             field?.holdFocus()
+        }
+
+        /// The top of the keyboard a keyboard notification reports, in the field's window, as
+        /// SwiftUI's global frames are. Nil while the field is in no window or the notification
+        /// has no frame.
+        func keyboardTop(_ notification: Notification) -> CGFloat? {
+            guard let window = field?.window,
+                let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            else { return nil }
+            // The notification's frame is in screen coordinates, which differ from the window's
+            // in a window that does not fill the screen, as with Stage Manager.
+            return window.convert(frame, from: window.screen.coordinateSpace).minY
         }
     }
 
@@ -120,12 +133,13 @@
             !holdsFocus && super.canResignFirstResponder
         }
 
-        /// Keeps or takes focus through the rest of a press whose action is running. Once that
-        /// action has changed the suggestions, SwiftUI hands first responder to the editor around
-        /// the pressed row, which closes the keyboard and, on iPhone, lowers the sheet.
+        /// Keeps focus through the rest of a press whose action is running, when the field has
+        /// it. Once that action has changed the suggestions, SwiftUI hands first responder to the
+        /// editor around the pressed row, which closes the keyboard and, on iPhone, lowers the
+        /// sheet.
         func holdFocus() {
+            guard isFirstResponder else { return }
             holdsFocus = true
-            if !isFirstResponder { becomeFirstResponder() }
             holdRelease?.cancel()
             // Long enough for the press and the update it causes to end, short enough that a
             // deliberate tap elsewhere, such as on a capsule to rename it, still moves focus.

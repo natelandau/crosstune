@@ -24,6 +24,8 @@ struct NameListEditor: View {
         @State private var focusHold = NameFieldFocusHold()
         /// Where the suggestions end on screen, to tell whether the keyboard covers them.
         @State private var suggestionsBottom: CGFloat?
+        /// The open keyboard's top in the window, or nil while it is closed.
+        @State private var keyboardTop: CGFloat?
         private static let fieldID = "name-field"
     #endif
     #if os(macOS)
@@ -65,7 +67,20 @@ struct NameListEditor: View {
             ScrollViewReader { proxy in
                 editor
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
-                        revealSuggestions($0, proxy: proxy)
+                        keyboardTop = focusHold.keyboardTop($0)
+                        revealSuggestions(proxy)
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
+                        _ in keyboardTop = nil
+                    }
+                    // The editor can grow under the open keyboard, as the index loads or a pick
+                    // adds a row of capsules. Its height, unlike the list's place on screen, never
+                    // changes as it scrolls. Checked after the layout pass, which also moves the
+                    // list's bottom.
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: { _ in
+                        Task { @MainActor in revealSuggestions(proxy) }
                     }
             }
         #else
@@ -222,13 +237,13 @@ struct NameListEditor: View {
     }
 
     #if os(iOS)
-        /// As the keyboard opens over the Name field, scrolls the editor up as far as the field
-        /// allows when the keyboard covers the end of the suggestions, such as Show All under a
-        /// composer's Used Before. The field stays in view, since the person is typing in it.
-        private func revealSuggestions(_ notification: Notification, proxy: ScrollViewProxy) {
+        /// While the keyboard is open over the Name field, scrolls the editor up as far as the
+        /// field allows when the keyboard covers the end of the suggestions, such as Show All
+        /// under a composer's Used Before. The field stays in view, since the person is typing in
+        /// it.
+        private func revealSuggestions(_ proxy: ScrollViewProxy) {
             guard fieldFocused, !model.suggestions(excluding: names).isEmpty, let suggestionsBottom,
-                let keyboard = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-                suggestionsBottom > keyboard.minY
+                let keyboardTop, suggestionsBottom > keyboardTop
             else { return }
             withAnimation { proxy.scrollTo(Self.fieldID, anchor: .top) }
         }
