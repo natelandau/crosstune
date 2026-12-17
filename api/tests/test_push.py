@@ -2431,6 +2431,18 @@ async def _named_row(
             text="Ed Haley & Clark Kessinger",
         ),
         _NamePush(
+            stored=_NameFields(names=["Bruce Molsky"]),
+            pushed=_NameFields(text="Ed Haley & Clark Kessinger", names=["Rayna Gellert"]),
+            names=["Ed Haley", "Clark Kessinger"],
+            text="Ed Haley & Clark Kessinger",
+        ),
+        _NamePush(
+            stored=_NameFields(names=["Ed Haley"]),
+            pushed=_NameFields(text="Simon and Garfunkel", names=["Simon and Garfunkel"]),
+            names=["Simon and Garfunkel"],
+            text="Simon and Garfunkel",
+        ),
+        _NamePush(
             stored=_NameFields(names=["Simon and Garfunkel"]),
             pushed=_NameFields(text="Simon and Garfunkel", names=["Simon and Garfunkel"]),
             names=["Simon and Garfunkel"],
@@ -2451,6 +2463,8 @@ async def _named_row(
         "older-push-of-new-text-splits-it",
         "older-push-of-new-text-beside-an-echoed-empty-list-splits-it",
         "older-push-of-new-text-beside-the-echoed-list-splits-it",
+        "older-push-of-new-text-beside-a-stale-echoed-list-splits-it",
+        "new-names-beside-the-text-they-make-keep-the-names",
         "push-of-the-stored-text-and-list-keeps-them",
         "older-push-clearing-the-text-beside-the-echoed-list-clears-the-names",
     ],

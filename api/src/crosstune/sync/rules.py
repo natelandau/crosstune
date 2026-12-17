@@ -185,8 +185,9 @@ class RowRules:
         Released Apple builds read and write only the text, and echo the list they pulled
         unchanged beside it, so an unchanged list never outranks new text. The rules, in order:
 
-        1. A new list, or a list pushed without text, is an edit of the list: it sets the
-           text to the whole names that fit, and an empty list clears it.
+        1. A list pushed without text, or a new list beside the text it makes, is an edit of
+           the list: it sets the text to the whole names that fit, and an empty list clears it.
+           A list beside other text is an older build's stale echo, never an edit.
         2. The stored text keeps the stored list, since the text of a long list holds only
            the names that fit.
         3. Text that the pushed list makes keeps that list, so a name such as "Simon and
@@ -202,15 +203,19 @@ class RowRules:
         pushed = self.change.data or {}
         limit = LIMITS[self.change.table][text_column]
         list_pushed = list_column in pushed
-        if list_pushed and (
-            stored is None
-            or data[list_column] != getattr(stored, list_column)
-            or text_column not in pushed
-        ):
-            data[text_column] = names_text(data[list_column], limit=limit)
+        list_text = names_text(data[list_column], limit=limit)
+        list_edited = list_pushed and (
+            text_column not in pushed
+            or (
+                data[text_column] == list_text
+                and (stored is None or data[list_column] != getattr(stored, list_column))
+            )
+        )
+        if list_edited:
+            data[text_column] = list_text
         elif stored is not None and data[text_column] == getattr(stored, text_column):
             data[list_column] = list(getattr(stored, list_column))
-        elif list_pushed and data[text_column] == names_text(data[list_column], limit=limit):
+        elif list_pushed and data[text_column] == list_text:
             return
         else:
             # Text within the column limit can still hold more short names than a list may.
