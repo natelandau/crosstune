@@ -1,4 +1,4 @@
-import type { Instrument } from '../../api/vocabulary'
+import { TUNE_LIMITS, type Instrument } from '../../api/vocabulary'
 import { STATUS_LABELS } from '../../constants'
 import {
   capoLabel,
@@ -248,8 +248,10 @@ export function detailRows(view: TuneView): AttributeRow[] {
 export function addableDetails(view: TuneView, instruments: readonly Instrument[]): AddableId[] {
   const { tune } = view
   const nextPart = knownModes(view).length
+  // Stored modes this client does not know take part places too.
+  const hasRoom = tune.modes.length < TUNE_LIMITS.modes
   const isEmpty = (id: Exclude<AttributeId, TuningKey>) =>
-    isPartModeId(id) ? partModeIndex(id) === nextPart : detailText(view, id) === null
+    isPartModeId(id) ? hasRoom && partModeIndex(id) === nextPart : detailText(view, id) === null
   return [
     ...(tune.tune_type ? [] : (['tune_type'] as const)),
     ...(tune.part_structure ? [] : (['part_structure'] as const)),

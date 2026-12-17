@@ -33,6 +33,7 @@ import {
   modeRows,
   partModeChanged,
   tuningValuesOf,
+  unknownModeCount,
   valuesFromRows,
   type TuneFormValues,
 } from './tuneFormValues'
@@ -128,6 +129,7 @@ function KeyBody({ view, write }: Pick<AttributeEditorBodyProps, 'view' | 'write
     <KeyModeFields
       keyValue={key || null}
       modes={modes}
+      unknownModes={unknownModeCount(view.tune)}
       onKeyChange={(picked) => save({ key: picked ?? '' })}
       onModeChange={(index, mode) => save({ modes: partModeChanged(modes, index, mode) })}
       onAddMode={() => setModes([...modeRows(modes), ''])}

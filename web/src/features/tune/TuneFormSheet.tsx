@@ -296,5 +296,12 @@ function FormNamesRow({ field, form }: { field: NamesField; form: TuneForm }) {
  * rather than removing it; the save drops empty rows.
  */
 function FormModeRows({ form }: { form: TuneForm }) {
-  return <ModeRows modes={form.values.modes} onChange={form.setPartMode} onAdd={form.addPartMode} />
+  return (
+    <ModeRows
+      modes={form.values.modes}
+      unknownModes={form.unknownModes}
+      onChange={form.setPartMode}
+      onAdd={form.addPartMode}
+    />
+  )
 }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Mode } from '../api/vocabulary'
 import { pendingFor } from '../db/outbox'
 import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
@@ -189,6 +190,40 @@ describe('updateTunes', () => {
     await updateTunes(db, [a.userTuneId], { tune: { modes: ['dorian'] } })
     expect(await db.outbox.count()).toBe(0)
   })
+
+  it.each([
+    {
+      case: 'sets the first known mode',
+      stored: ['lydian', 'major', 'dorian'],
+      modes: ['minor'],
+      saved: ['lydian', 'minor'],
+    },
+    {
+      case: 'sets a mode ahead of the unknown ones',
+      stored: ['major', 'lydian'],
+      modes: ['dorian'],
+      saved: ['dorian', 'lydian'],
+    },
+    {
+      case: 'sets a mode first on a tune with no known mode',
+      stored: ['lydian'],
+      modes: ['dorian'],
+      saved: ['dorian', 'lydian'],
+    },
+    {
+      case: 'clears the known modes',
+      stored: ['major', 'lydian', 'minor'],
+      modes: [],
+      saved: ['lydian'],
+    },
+  ])(
+    '$case and keeps each mode this client does not know in its place',
+    async ({ stored, modes, saved }) => {
+      const a = await tune('The Kesh', { composer_names: [], title: '', modes: stored })
+      await updateTunes(db, [a.userTuneId], { tune: { modes: modes as Mode[] } })
+      expect((await db.tunes.get(a.tuneId))?.modes).toEqual(saved)
+    },
+  )
 
   it('restores every part mode on undo', async () => {
     const a = await tune('The Kesh', {

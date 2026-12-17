@@ -275,4 +275,9 @@ describe('tuneFormValues', () => {
     expect(canAddPartMode(['major', ''])).toBe(false)
     expect(canAddPartMode(['major', 'minor', 'dorian', 'modal'])).toBe(false)
   })
+
+  it('counts the stored modes this client does not know toward the part limit', () => {
+    expect(canAddPartMode(['major'], 2)).toBe(true)
+    expect(canAddPartMode(['major'], 3)).toBe(false)
+  })
 })

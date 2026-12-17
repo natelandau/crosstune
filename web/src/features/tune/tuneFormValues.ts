@@ -123,7 +123,7 @@ function modesFromValues(values: TuneFormValues, stored: readonly string[] = [])
     if (asMode(mode) === '') return [mode]
     return next < shown.length ? [shown[next++]!] : []
   })
-  // Only modes the form adds past the stored ones can pass the limit.
+  // The form offers no part past the limit, the stored unknown modes counted, so this only guards.
   return [...kept, ...shown.slice(next)].slice(0, TUNE_LIMITS.modes)
 }
 
@@ -188,10 +188,17 @@ export function inputsFromValues(
 export const modeRows = (modes: readonly (Mode | '')[]): (Mode | '')[] =>
   modes.length === 0 ? [''] : [...modes]
 
-/** Whether a row for another part's mode may be added: one is left, and the last is set. */
-export function canAddPartMode(modes: readonly (Mode | '')[]): boolean {
+/** The stored modes this client does not know, which a save keeps and the form cannot show. */
+export const unknownModeCount = (tune: LocalTune): number =>
+  tune.modes.filter((mode) => asMode(mode) === '').length
+
+/**
+ * Whether a row for another part's mode may be added: one is left, with `unknownModes` stored
+ * modes this client does not know taking places too, and the last is set.
+ */
+export function canAddPartMode(modes: readonly (Mode | '')[], unknownModes = 0): boolean {
   const rows = modeRows(modes)
-  return rows.length < TUNE_LIMITS.modes && rows.at(-1) !== ''
+  return rows.length + unknownModes < TUNE_LIMITS.modes && rows.at(-1) !== ''
 }
 
 /**

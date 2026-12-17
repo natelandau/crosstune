@@ -218,6 +218,12 @@ describe('addableDetails', () => {
       EVERY_DETAIL.user,
       ['c_part_mode'],
     ],
+    [
+      'a tune whose unknown modes fill the parts',
+      { ...EVERY_DETAIL.tune, modes: ['major', 'lydian', 'lydian', 'lydian'] },
+      EVERY_DETAIL.user,
+      [],
+    ],
   ] as const)('lists only the empty fields, in order, for %s', async (_, tune, user, ids) => {
     expect(
       addableDetails(

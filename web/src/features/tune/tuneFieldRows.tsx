@@ -22,10 +22,13 @@ import { canAddPartMode, modeRows, type TuneFormValues, type TuningValues } from
  */
 export function ModeRows({
   modes,
+  unknownModes = 0,
   onChange,
   onAdd,
 }: {
   modes: TuneFormValues['modes']
+  /** Stored modes this client does not know, which take part places too. */
+  unknownModes?: number
   onChange: (index: number, mode: string) => void
   onAdd?: () => void
 }) {
@@ -41,7 +44,7 @@ export function ModeRows({
           onChange={(value) => onChange(index, value ?? '')}
         />
       ))}
-      {onAdd && canAddPartMode(modes) && (
+      {onAdd && canAddPartMode(modes, unknownModes) && (
         <div className={TEXT_BUTTON_ROW}>
           <Button variant="text" icon={Plus} label={ADD_PART_MODE} onPress={onAdd} />
         </div>
@@ -57,12 +60,14 @@ export function ModeRows({
 export function KeyModeFields({
   keyValue,
   modes,
+  unknownModes,
   onKeyChange,
   onModeChange,
   onAddMode,
 }: {
   keyValue: string | null
   modes: TuneFormValues['modes']
+  unknownModes?: number
   onKeyChange: (key: string | null) => void
   onModeChange: (index: number, mode: string) => void
   onAddMode?: () => void
@@ -77,7 +82,12 @@ export function KeyModeFields({
         </div>
       </Group>
       <Group>
-        <ModeRows modes={modes} onChange={onModeChange} onAdd={onAddMode} />
+        <ModeRows
+          modes={modes}
+          unknownModes={unknownModes}
+          onChange={onModeChange}
+          onAdd={onAddMode}
+        />
       </Group>
     </>
   )

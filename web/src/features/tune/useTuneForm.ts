@@ -16,6 +16,7 @@ import {
   timeSignatureChanged,
   tuningValuesOf,
   typeChanged,
+  unknownModeCount,
   valuesFromRows,
   type TuneFormValues,
   type TuningValues,
@@ -61,6 +62,8 @@ export interface TuneForm {
    */
   renameName: (from: string, to: string) => void
   addPartMode: () => void
+  /** The tune's stored modes this client does not know, which take part places too. */
+  unknownModes: number
   /** Decided when the form opens, so a field never disappears mid-edit. */
   visibleFields: { tunings: readonly Instrument[] }
   suggestions: TuneFormSuggestions
@@ -220,6 +223,7 @@ export function useTuneForm(options: UseTuneFormOptions): TuneForm {
     setPartMode,
     renameName,
     addPartMode,
+    unknownModes: entry ? unknownModeCount(entry.tune) : 0,
     visibleFields: { tunings },
     suggestions,
     canSave: valid && !pending && writable && startedIn !== opens,

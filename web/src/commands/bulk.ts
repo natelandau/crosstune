@@ -1,4 +1,4 @@
-import { INSTRUMENTS, type Instrument } from '../api/vocabulary'
+import { INSTRUMENTS, MODES, TUNE_LIMITS, type Instrument } from '../api/vocabulary'
 import type { Table } from 'dexie'
 import type { CrosstuneDb } from '../db/schema'
 import type { LocalTune, LocalUserTune } from '../db/types'
@@ -19,8 +19,22 @@ import { newId, nextPosition, now, putRow, recordingTx, writeTx } from './write'
 
 export type Undo = () => Promise<void>
 
+/**
+ * A tune's modes after a batch writes `modes`, the known modes it sets: they take the place of the
+ * first known mode, or the first place when there is none, and replace every other known mode.
+ * Each stored mode this client does not know keeps its place.
+ */
+function batchModes(stored: readonly string[], modes: readonly string[]): string[] {
+  const isKnown = (mode: string) => MODES.some((known) => known === mode)
+  const unknown = stored.filter((mode) => !isKnown(mode))
+  // Every mode before the first known one is unknown, so this is also its place among them.
+  const at = Math.max(stored.findIndex(isKnown), 0)
+  return [...unknown.slice(0, at), ...modes, ...unknown.slice(at)].slice(0, TUNE_LIMITS.modes)
+}
+
 /** Fields that describe many tunes at once; per-tune text such as titles and notes is left out. */
 export interface BulkPatch {
+  /** `modes` sets each tune's known modes; its modes this client does not know stay. */
   tune?: Partial<Omit<TuneInput, 'title' | 'alternate_titles' | 'tunings' | 'composer_names'>> & {
     /** Names added to and removed from each tune's own composers. */
     composer_names?: NameListChange
@@ -127,6 +141,8 @@ export async function updateTunes(
       let rowPatch: Partial<LocalTune> = composerChange
         ? { ...tunePatch, ...composerFields(applyNameChange(tune.composer_names, composerChange)) }
         : tunePatch
+      if (tunePatch.modes)
+        rowPatch = { ...rowPatch, modes: batchModes(tune.modes, tunePatch.modes) }
       const { tunings: tuningsPatch } = patch
       if (tuningsPatch) {
         const touched = INSTRUMENTS.filter((instrument) => {
