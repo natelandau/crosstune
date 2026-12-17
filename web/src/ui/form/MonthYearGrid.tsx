@@ -65,7 +65,8 @@ function PeriodGrid({
   autoFocus: boolean
   onPick: (id: number) => void
   now: { label: string; onPress: () => void }
-  onClear: () => void
+  /** Leave out to offer no Clear Date. */
+  onClear?: () => void
   canClear: boolean
 }) {
   return (
@@ -131,7 +132,8 @@ export function MonthGrid({
   autoFocus?: boolean
   canClear?: boolean
   onPick: (year: number, month: number) => void
-  onClear: () => void
+  /** Leave out to offer no Clear Date. */
+  onClear?: () => void
 }) {
   const [year, setYear] = useShownYear(value?.year ?? null, latest.year)
   const cells = Array.from({ length: 12 }, (_, index): GridCell => {
@@ -191,7 +193,8 @@ export function YearGrid({
   autoFocus?: boolean
   canClear?: boolean
   onPick: (year: number) => void
-  onClear: () => void
+  /** Leave out to offer no Clear Date. */
+  onClear?: () => void
 }) {
   const [shown, setShown] = useShownYear(value, latest.year)
   const first = shown - (shown % YEARS_PER_PAGE)

@@ -68,7 +68,8 @@ export function DateCalendar({
   canClear?: boolean
   /** A day chosen: clicked or picked with Enter in the grid, typed and entered, or Today. */
   onPick: (day: CalendarDay) => void
-  onClear: () => void
+  /** Leave out to offer no Clear Date. */
+  onClear?: () => void
   /** The typed date as it changes: the day, while it is whole and can be picked, else null. */
   onDraft?: (day: CalendarDay | null) => void
 }) {

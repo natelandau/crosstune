@@ -15,7 +15,15 @@ import { renderApp } from '../../test/renderApp'
 import { placeRow, recordingFile, recordingRow, tuneRow, userTuneRow } from '../../test/rows'
 import { DONE } from '../../ui/confirmCopy'
 import { NOT_SET } from '../../ui/fieldCopy'
-import { CLEAR_DATE, DAY_LABEL, MONTH_LABEL, YEAR_LABEL } from '../../ui/partialDate'
+import {
+  CLEAR_DATE,
+  DAY_LABEL,
+  MONTH_LABEL,
+  THIS_MONTH,
+  THIS_YEAR,
+  TODAY,
+  YEAR_LABEL,
+} from '../../ui/partialDate'
 import { recordedTime } from '../../text/format'
 import { recordedAtNote } from '../recordings/recordingCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -634,37 +642,43 @@ it.each([
 })
 
 it.each([
-  ['Learned On on the tune page', TUNE_PATH, DETAIL_LABELS.learned_on, null],
-  ['Recorded on Day', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, DAY_LABEL],
-  ['Recorded on Month', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, MONTH_LABEL],
-  ['Recorded on Year', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, YEAR_LABEL],
-] as const)('opens %s on a phone tall enough to show Clear Date', async (_, path, label, view) => {
-  const db = openTestDb()
-  await seed(db)
-  await db.user_tunes.update('u-t1', { learned_on: '2024-03-05' })
-  await atElevenOnSep24(db)
-  await renderApp({
-    path,
-    db,
-    frame: PHONE,
-    density: 'touch',
-    playbackEngine: fakePlaybackEngine(),
-  })
-  if (path !== TUNE_PATH) await page.getByRole('tab', { name: DETAILS, exact: true }).click()
-  await page.getByRole('button', { name: new RegExp(`^${label}, `) }).click()
-  const sheet = editor(label)
-  if (view) await sheet.getByRole('radio', { name: view }).click()
-  const clear = sheet.getByRole('button', { name: CLEAR_DATE, exact: true })
-  await expect.element(clear).toBeInTheDocument()
-  // The sheet rises into place, so its rest is where it stops moving.
-  const bottom = () => clear.element().getBoundingClientRect().bottom
-  let last = Number.NaN
-  await expect
-    .poll(() => {
-      const [was, now] = [last, bottom()]
-      last = now
-      return was === now
+  ['Learned On on the tune page', TUNE_PATH, DETAIL_LABELS.learned_on, null, CLEAR_DATE],
+  ['Recorded on Day', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, DAY_LABEL, TODAY],
+  ['Recorded on Month', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, MONTH_LABEL, THIS_MONTH],
+  ['Recorded on Year', recordingPath(TUNE_PATH, 'rA'), RECORDED_HEADER, YEAR_LABEL, THIS_YEAR],
+] as const)(
+  'opens %s on a phone tall enough to show its footer, with Clear Date only for a tune',
+  async (_, path, label, view, footer) => {
+    const db = openTestDb()
+    await seed(db)
+    await db.user_tunes.update('u-t1', { learned_on: '2024-03-05' })
+    await atElevenOnSep24(db)
+    await renderApp({
+      path,
+      db,
+      frame: PHONE,
+      density: 'touch',
+      playbackEngine: fakePlaybackEngine(),
     })
-    .toBe(true)
-  expect(bottom()).toBeLessThanOrEqual(window.innerHeight)
-})
+    if (path !== TUNE_PATH) await page.getByRole('tab', { name: DETAILS, exact: true }).click()
+    await page.getByRole('button', { name: new RegExp(`^${label}, `) }).click()
+    const sheet = editor(label)
+    if (view) await sheet.getByRole('radio', { name: view }).click()
+    const clear = sheet.getByRole('button', { name: footer, exact: true })
+    await expect.element(clear).toBeInTheDocument()
+    expect(sheet.getByRole('button', { name: CLEAR_DATE, exact: true }).query() !== null).toBe(
+      footer === CLEAR_DATE,
+    )
+    // The sheet rises into place, so its rest is where it stops moving.
+    const bottom = () => clear.element().getBoundingClientRect().bottom
+    let last = Number.NaN
+    await expect
+      .poll(() => {
+        const [was, now] = [last, bottom()]
+        last = now
+        return was === now
+      })
+      .toBe(true)
+    expect(bottom()).toBeLessThanOrEqual(window.innerHeight)
+  },
+)

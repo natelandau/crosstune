@@ -53,7 +53,7 @@ export function DateGridHeader({
   )
 }
 
-/** The row under a date grid: the button that picks now, and Clear Date. */
+/** The row under a date grid: the button that picks now, and Clear Date when `onClear` is given. */
 export function DateGridFooter({
   now,
   canClear,
@@ -61,12 +61,14 @@ export function DateGridFooter({
 }: {
   now: { label: string; onPress: () => void }
   canClear: boolean
-  onClear: () => void
+  onClear?: () => void
 }) {
   return (
     <div className="border-border flex items-center justify-between border-t pt-2">
       <Button variant={DATE_ACTION} label={now.label} onPress={now.onPress} />
-      <Button variant={DATE_ACTION} label={CLEAR_DATE} isDisabled={!canClear} onPress={onClear} />
+      {onClear && (
+        <Button variant={DATE_ACTION} label={CLEAR_DATE} isDisabled={!canClear} onPress={onClear} />
+      )}
     </div>
   )
 }
