@@ -295,17 +295,22 @@ extension StoreWriter {
     }
 
     /// Takes the server's `server_seq` for a row edited again while its change was in flight,
-    /// when the server stored exactly what was sent. The newer local edit and its queued change
+    /// when the server stored exactly what was sent, at the time it was sent. The newer local edit and its queued change
     /// stay. Without this, the next push names a version older than the one the musician saw,
     /// and the server keeps a value that edit clears.
     private func advanceServerSeqIfStoredAsSent(_ entry: OutboxEntry, _ result: PushResult) throws {
         guard result.status == .applied, entry.op == .upsert, let sent = entry.data, let row = result.row,
             case .integer(let serverSeq) = row["server_seq"],
+            case .string(let storedUpdatedAt) = row["updated_at"], Timestamp(iso: storedUpdatedAt) == entry.updatedAt,
             sent.allSatisfy({ key, value in row[key].map { Self.sameStoredValue(value, $0) } ?? false })
         else { return }
+        // A pull during the push may already have brought a newer version.
         try db.execute(
-            sql: "UPDATE \(entry.tableName.rawValue) SET server_seq = ? WHERE id = ?",
-            arguments: [serverSeq, entry.rowID])
+            sql: """
+                UPDATE \(entry.tableName.rawValue) SET server_seq = ?
+                WHERE id = ? AND (server_seq IS NULL OR server_seq < ?)
+                """,
+            arguments: [serverSeq, entry.rowID, serverSeq])
     }
 
     /// Whether the server's copy of a field holds the value sent. The server writes timestamps
