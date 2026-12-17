@@ -134,12 +134,18 @@
     },
     "names": {
       "sources": [
-        "api/src/crosstune/names.py"
+        "api/src/crosstune/names.py",
+        "web/src/text/names.ts",
+        "apple/CrosstuneKit/Sources/CrosstuneVocabulary/Names.swift"
       ],
       "readers": [
-        "api/tests/test_names.py"
+        "api/tests/test_names.py",
+        "web/src/text/names.test.ts",
+        "apple/CrosstuneKit/Tests/CrosstuneVocabularyTests/NamesTests.swift"
       ],
-      "apple_suites": []
+      "apple_suites": [
+        "CrosstuneVocabularyTests/NamesTests"
+      ]
     },
     "text": {
       "sources": [
