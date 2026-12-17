@@ -230,13 +230,17 @@ struct BatchEditNamesTests {
     }
 
     @MainActor @Test func aNameTypedButNotAddedHoldsTheSheet() {
-        let form = BulkEditForm(entries: [named("one"), named("two")], instruments: [])
-        let editor = NameListEditorModel()
+        let full = (1...NameListEditorModel.maxNames).map { "Name \($0)" }
+        let form = BulkEditForm(
+            entries: [named("one", learnedFrom: full), named("two", learnedFrom: full)], instruments: [])
+        let editors = BulkNameEditors()
         var names: [String] = []
-        #expect(form.holdsWork([editor]) == false)
-        editor.setText("Ed Haley", names: &names)
+        #expect(form.holdsWork(editors) == false)
+        editors.learnedFrom.setText("Ed Haley", names: &names)
+        #expect(form.holdsWork(editors) == false, "Learned From is full, so a save drops the name")
+        editors.composer.setText("Ed Haley", names: &names)
         #expect(form.isEdited == false)
-        #expect(form.holdsWork([NameListEditorModel(), editor]))
+        #expect(form.holdsWork(editors))
     }
 
     @MainActor @Test func aNameStillTypedIsAddedOnSave() {
@@ -694,6 +698,21 @@ struct BulkActionTextTests {
         #expect(await BulkActions(store: store).save(opened, form: form))
         #expect(try await tune(store, "Tam Lin").composerNames == ["B"])
         #expect(try await tune(store, "The Butterfly").composerNames == ["B"])
+    }
+
+    @Test func aRenameEverywhereRefreshesBothNameEditors() async throws {
+        let store = try await SampleCatalog.copiedStore(root: root.url)
+        let editors = BulkNameEditors()
+        await editors.reloadIndexes(from: store)
+        #expect(editors.learnedFrom.index.contains { $0.name == "Tommy Jarrell" })
+
+        _ = try await Commands(store: store).renameName("Tommy Jarrell", to: "Thomas Jarrell")
+        await editors.reloadIndexes(from: store)
+
+        for editor in [editors.composer, editors.learnedFrom] {
+            #expect(editor.index.contains { $0.name == "Thomas Jarrell" })
+            #expect(editor.index.contains { $0.name == "Tommy Jarrell" } == false)
+        }
     }
 
     @Test func keepsTheSelectionWhenAWriteFails() async throws {

@@ -107,6 +107,19 @@ struct NameListEditorTests {
         #expect(names.last == "Last One")
     }
 
+    @Test func onlyTextASaveWouldAddIsPending() {
+        let model = NameListEditorModel()
+        var names = ["Bruce Molsky"]
+        model.setText("  ", names: &names)
+        #expect(model.addsPendingName(to: names) == false, "spaces add no name")
+        model.setText("bruce molsky", names: &names)
+        #expect(model.addsPendingName(to: names) == false, "the list holds the name")
+        model.setText("Rayna Gellert", names: &names)
+        #expect(model.addsPendingName(to: names))
+        let full = (1...NameListEditorModel.maxNames).map { "Player \($0)" }
+        #expect(model.addsPendingName(to: full) == false, "a full list takes no more")
+    }
+
     @Test func theFieldTakesNoMoreThanANamesLength() {
         let model = NameListEditorModel()
         var names: [String] = []

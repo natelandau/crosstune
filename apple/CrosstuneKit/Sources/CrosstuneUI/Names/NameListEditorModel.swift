@@ -134,8 +134,11 @@ final class NameListEditorModel {
         }
     }
 
-    /// Whether the field holds a name a save would add, which a dismissal would lose.
-    var hasPendingName: Bool { !Names.tidy([text]).isEmpty }
+    /// Whether a save would add the field's text to `names`, so a dismissal would lose it: not
+    /// for spaces alone, a name the list holds, or a list already full.
+    func addsPendingName(to names: [String]) -> Bool {
+        Self.adding(text, to: names) != names
+    }
 
     /// Return in the field: adds what was typed.
     func submit(names: inout [String]) {
@@ -283,11 +286,15 @@ final class NameListEditorModel {
     /// Adds the names in `raw`, tidied and each cut to a name's length, after the list's own,
     /// never one it already holds, and never past the list's limit.
     private func add(_ raw: String, to names: inout [String]) {
-        let added = Names.tidy([raw]).map { $0.cappedCodePoints(Self.maxNameLength) }
-        guard !added.isEmpty else { return }
-        let next = Names.tidy(names + added)
-        names = Array(next.prefix(max(names.count, Self.maxNames)))
+        guard !Names.tidy([raw]).isEmpty else { return }
+        names = Self.adding(raw, to: names)
         showsAllNames = false
         selectedName = nil
+    }
+
+    private nonisolated static func adding(_ raw: String, to names: [String]) -> [String] {
+        let added = Names.tidy([raw]).map { $0.cappedCodePoints(maxNameLength) }
+        guard !added.isEmpty else { return names }
+        return Array(Names.tidy(names + added).prefix(max(names.count, maxNames)))
     }
 }

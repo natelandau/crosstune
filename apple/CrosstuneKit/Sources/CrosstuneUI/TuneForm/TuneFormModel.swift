@@ -148,7 +148,8 @@ public final class TuneFormModel {
 
     /// Whether a dismissal would lose work: an edit, or a name typed but not yet added.
     var holdsWork: Bool {
-        isEdited || composerEditor.hasPendingName || learnedFromEditor.hasPendingName
+        isEdited || composerEditor.addsPendingName(to: values.composerNames)
+            || learnedFromEditor.addsPendingName(to: values.learnedFromNames)
     }
 
     /// Takes a Change Everywhere made in Composer or Learned From into both lists, and into the

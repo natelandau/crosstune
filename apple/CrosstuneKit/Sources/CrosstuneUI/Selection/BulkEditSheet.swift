@@ -15,8 +15,7 @@ struct BulkEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.store) private var store
     @State private var form: BulkEditForm
-    @State private var composerEditor = NameListEditorModel()
-    @State private var learnedFromEditor = NameListEditorModel()
+    @State private var nameEditors = BulkNameEditors()
 
     init(entries: [CatalogEntry], instruments: Set<String>, bulk: BulkActions, onSaved: @escaping () -> Void) {
         self.entries = entries
@@ -35,7 +34,7 @@ struct BulkEditSheet: View {
             ) {
                 macForm
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: [composerEditor, learnedFromEditor]))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: nameEditors))
             .shellSheet()
         #else
             phoneBody
@@ -134,7 +133,7 @@ struct BulkEditSheet: View {
                     }
                 }
             }
-            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: [composerEditor, learnedFromEditor]))
+            .modifier(BulkEditLifecycle(form: form, bulk: bulk, editors: nameEditors))
             .shellSheet()
         }
     #endif
@@ -151,7 +150,7 @@ struct BulkEditSheet: View {
     /// A list of names over the names every selected tune has, with no Mixed: a name added goes
     /// on every tune, a name removed comes off every tune, and a name only some hold stays.
     @ViewBuilder private func names(_ field: EditField) -> some View {
-        if let editor = editor(field), let reported = reportedField(field) {
+        if let editor = nameEditors.editor(field), let reported = reportedField(field) {
             NameListFormField(
                 label: field.label,
                 names: Binding {
@@ -162,17 +161,8 @@ struct BulkEditSheet: View {
                 editor: editor, field: reported,
                 onChangedEverywhere: { rename in
                     form.renamedEverywhere(rename)
-                    // Neither editor offers the old spelling once the library holds the new one.
-                    for editor in [composerEditor, learnedFromEditor] { await editor.loadIndex(from: store) }
+                    await nameEditors.reloadIndexes(from: store)
                 })
-        }
-    }
-
-    private func editor(_ field: EditField) -> NameListEditorModel? {
-        switch field {
-        case .composer: composerEditor
-        case .learnedFrom: learnedFromEditor
-        default: nil
         }
     }
 
@@ -235,7 +225,7 @@ struct BulkEditSheet: View {
     /// still typed in a list of names is added first.
     private func store() async {
         for field in nameFields {
-            if let editor = editor(field) { form.commitPending(editor, for: field) }
+            if let editor = nameEditors.editor(field) { form.commitPending(editor, for: field) }
         }
         let edited = form.isEdited
         guard await bulk.save(entries, form: form) else { return }
@@ -247,7 +237,7 @@ struct BulkEditSheet: View {
 private struct BulkEditLifecycle: ViewModifier {
     let form: BulkEditForm
     let bulk: BulkActions
-    let editors: [NameListEditorModel]
+    let editors: BulkNameEditors
 
     func body(content: Content) -> some View {
         content
