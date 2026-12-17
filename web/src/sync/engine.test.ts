@@ -7,7 +7,7 @@ import { recordEvent } from '../commands/events'
 import { createTune, deleteTune, setPlaySource, updateTune } from '../commands/tunes'
 import { createList, deleteList } from '../commands/lists'
 import { addLoop } from '../commands/loops'
-import { deleteRecording } from '../commands/recordings'
+import { deleteRecording, updateRecording } from '../commands/recordings'
 import { addScans } from '../commands/scans'
 import {
   getEventsCursor,
@@ -44,7 +44,7 @@ import {
   PREMIUM_REQUIRED_REASON,
 } from './errors'
 import type { Provider } from '../api/vocabulary'
-import type { Change, ChangeResult, EventRow, PullRow } from '../api/types'
+import type { Change, ChangeResult, EventRow, PullRow, RecordingRow } from '../api/types'
 import type { SyncApi, SyncEngine, SyncStatus } from './types'
 
 let db: CrosstuneDb
@@ -763,6 +763,107 @@ describe('createSyncEngine', () => {
       ['new', 0],
       ['gone', undefined],
     ])
+  })
+
+  describe('a clear made while an earlier push of its row is in flight', () => {
+    const CLEAR = { recorded_at: null, recorded_precision: null } as const
+
+    /** Answer the first push as a server that stores each change as sent at `serverSeq`, after
+     * clearing the recorded date of `id` while the push is in flight; later pushes the same. */
+    function clearInFlight(id: string, serverSeq: number) {
+      let pushes = 0
+      fake.respondToPush(async (changes) => {
+        if (pushes++ === 0) await updateRecording(db, id, CLEAR)
+        return changes.map(
+          (change) =>
+            ({
+              table: change.table,
+              id: change.id,
+              status: 'applied',
+              row: serverRecording({
+                ...(change.data as Partial<RecordingRow>),
+                id: change.id,
+                updated_at: change.updated_at,
+                server_seq: serverSeq,
+              }),
+            }) as ChangeResult,
+        )
+      })
+    }
+
+    const sentBase = (push: number, id: string) =>
+      fake.pushes[push]?.find((change) => change.id === id)?.base_server_seq
+
+    it('sends the version the first push stored, so the clear sticks', async () => {
+      await db.recordings.put(recordingRow('rec-1', { server_seq: 5 }))
+      await updateRecording(db, 'rec-1', { label: 'Reel' })
+      clearInFlight('rec-1', 6)
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+
+      await engine.sync()
+      await engine.sync()
+
+      expect([sentBase(0, 'rec-1'), sentBase(1, 'rec-1')]).toEqual([5, 6])
+      expect(await db.recordings.get('rec-1')).toMatchObject({ label: 'Reel', ...CLEAR })
+    })
+
+    it('sends the version the first push of a new recording stored', async () => {
+      const id = await captureRecording(db)
+      clearInFlight(id, 1)
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+
+      await engine.sync()
+      await engine.sync()
+
+      expect([sentBase(0, id), sentBase(1, id)]).toEqual([0, 1])
+    })
+
+    it('keeps the old version when the server stored other values than the push sent', async () => {
+      await db.recordings.put(recordingRow('rec-1', { server_seq: 5 }))
+      await updateRecording(db, 'rec-1', { label: 'Reel' })
+      let pushes = 0
+      fake.respondToPush(async (changes) => {
+        if (pushes++ === 0) await updateRecording(db, 'rec-1', CLEAR)
+        return changes.map(
+          (change) =>
+            ({
+              table: change.table,
+              id: change.id,
+              status: 'applied',
+              // A job's date the device never saw, kept by the server over the push.
+              row: serverRecording({
+                ...(change.data as Partial<RecordingRow>),
+                id: change.id,
+                updated_at: change.updated_at,
+                recorded_at: '1937-01-01T00:00:00Z',
+                recorded_precision: 'year',
+                server_seq: 6,
+              }),
+            }) as ChangeResult,
+        )
+      })
+      const engine = createSyncEngine({
+        analytics: noopAnalytics,
+        db,
+        api: fake.api,
+        isOnline: () => true,
+      })
+
+      await engine.sync()
+      await engine.sync()
+
+      expect(sentBase(1, 'rec-1')).toBe(5)
+    })
   })
 
   describe('under the plan', () => {
