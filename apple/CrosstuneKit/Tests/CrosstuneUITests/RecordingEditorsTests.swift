@@ -116,10 +116,13 @@ import Testing
         await model.setKey(RecordingKeyDraft(key: "D", mode: "major"))
         await model.setKey(RecordingKeyDraft(key: "D", mode: "dorian"))
         #expect(try await stored(in: store)?.mode == "dorian")
+        await model.setKey(RecordingKeyDraft(key: "", mode: "dorian"))
+        saved = try #require(try await stored(in: store))
+        #expect(saved.key == nil && saved.mode == "dorian")
         await model.setKey(RecordingKeyDraft(key: "", mode: ""))
         saved = try #require(try await stored(in: store))
         #expect(saved.key == nil && saved.mode == nil)
-        #expect(sink.captures == [detailsEdited(["key"]), detailsEdited(["key"]), detailsEdited(["key"])])
+        #expect(sink.captures == Array(repeating: detailsEdited(["key"]), count: 4))
     }
 
     @Test func theKeyEditorOpensOnTheKeyAndMode() {
@@ -129,15 +132,15 @@ import Testing
         #expect(RecordingEdit.key(recording()).draft == RecordingKeyDraft(key: "", mode: ""))
     }
 
-    /// A key pick keeps a mode this build does not know, and clearing the key clears the mode.
-    @Test func pickingAKeyKeepsTheModeAndClearingItClearsTheMode() {
+    /// A key pick, and clearing the key, keep the mode, even one this build does not know.
+    @Test func pickingOrClearingAKeyKeepsTheMode() {
         var draft = RecordingKeyDraft(key: "D", mode: "lydian")
         draft.pickKey("A")
         #expect(draft == RecordingKeyDraft(key: "A", mode: "lydian"))
         draft.pickMode("dorian")
         #expect(draft == RecordingKeyDraft(key: "A", mode: "dorian"))
         draft.pickKey("")
-        #expect(draft == RecordingKeyDraft(key: "", mode: ""))
+        #expect(draft == RecordingKeyDraft(key: "", mode: "dorian"))
     }
 
     @Test func aKeyPickSavesAStoredModeThisBuildDoesNotKnow() async throws {

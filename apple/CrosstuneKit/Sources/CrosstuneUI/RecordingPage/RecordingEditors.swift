@@ -49,11 +49,10 @@ struct RecordingKeyDraft: Equatable, Sendable {
         self.init(key: recording.key ?? "", mode: recording.mode ?? "")
     }
 
-    /// Sets the key and keeps the mode, even one this build does not know. Clearing the key
-    /// clears the mode with it.
+    /// Sets or clears the key and keeps the mode, even one this build does not know, as a
+    /// tune's Key editor does.
     mutating func pickKey(_ key: String) {
         self.key = key
-        if key.isEmpty { mode = "" }
     }
 
     mutating func pickMode(_ mode: String) {

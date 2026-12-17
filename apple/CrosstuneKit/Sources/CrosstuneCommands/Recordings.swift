@@ -192,7 +192,7 @@ extension StoreWriter {
     }
 
     /// Applies an edit to a recording: label, tune, trim, speed, pitch, isolate, notes, players,
-    /// source, key and its mode, or place. Clearing the key clears the mode. Moving it to a
+    /// source, key and its mode, or place. Moving it to a
     /// different, live tune repositions it past that tune's other recordings; clearing its tune
     /// keeps its position. Players are tidied, and the players
     /// text follows them. A failed upload is put back in the queue, since the edit re-pushes the
@@ -227,11 +227,8 @@ extension StoreWriter {
         if case .value(let names) = playerNames { recording.setPlayerNames(names) }
         recording.sourceName = sourceName.resolved(from: recording.sourceName)
         recording.sourceURL = sourceURL.resolved(from: recording.sourceURL)
-        let hadKey = recording.key != nil
         recording.key = key.resolved(from: recording.key)
         recording.mode = mode.resolved(from: recording.mode)
-        // The mode belongs to the key, so a key taken away takes its mode too.
-        if hadKey, recording.key == nil { recording.mode = nil }
         if case .value(let newPlace) = place {
             recording.placeName = newPlace?.name
             recording.placeLat = newPlace?.coordinate.lat

@@ -216,7 +216,7 @@ struct DefaultRecordingLabelTests {
         #expect(cleared.key == nil)
     }
 
-    @Test func setsTheModeWithTheKeyAndClearingTheKeyClearsTheMode() async throws {
+    @Test func setsTheModeWithTheKeyAndKeepsItWhenTheKeyClears() async throws {
         let root = TemporaryRoot()
         let store = try root.open()
         let commands = Commands(store: store)
@@ -233,15 +233,13 @@ struct DefaultRecordingLabelTests {
         try await commands.updateRecording("r1", key: .value("A"))
         #expect(try await stored().mode == "major")
 
-        try await commands.updateRecording("r1", key: .value(nil), mode: .value("major"))
-        #expect(try await stored().key == nil)
-        #expect(try await stored().mode == nil)
-
-        // With no key to clear, a mode alone stays, as a tune's does.
-        try await commands.updateRecording("r1", mode: .value("dorian"))
-        #expect(try await stored().mode == "dorian")
+        // A cleared key keeps its mode, as a tune's does.
         try await commands.updateRecording("r1", key: .value(nil))
-        #expect(try await stored().mode == "dorian")
+        #expect(try await stored().key == nil)
+        #expect(try await stored().mode == "major")
+
+        try await commands.updateRecording("r1", mode: .value(nil))
+        #expect(try await stored().mode == nil)
     }
 
     @Test func rejectsMovingARecordingToADeletedTuneAndLeavesTheRowUnchanged() async throws {

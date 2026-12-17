@@ -46,6 +46,21 @@ public struct KeyModeText: Hashable, Sendable {
         mode != "other" && Vocabulary.modeAbbreviations[mode] != nil
     }
 
+    /// What a Key row reads: its text, and how a screen reader says it, nil where the text reads
+    /// as it is.
+    public struct Row: Hashable, Sendable {
+        public let text: String
+        public let spoken: String?
+    }
+
+    /// A Key row's words: the key and its first mode, or a first mode stored with no key, so it
+    /// never goes out of sight. Nil when neither shows.
+    public static func row(key: String?, modes: [String]) -> Row? {
+        if let keyMode = KeyModeText(key: key, modes: modes) { return Row(text: keyMode.name, spoken: keyMode.spoken) }
+        guard let mode = modes.first, isNamed(mode) else { return nil }
+        return Row(text: mode, spoken: nil)
+    }
+
     /// The key and its abbreviated mode together: `Dm`, `E dor`, `G`.
     public var shown: String { key + suffix }
 }

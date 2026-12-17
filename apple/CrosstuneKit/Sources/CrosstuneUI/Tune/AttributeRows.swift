@@ -90,9 +90,8 @@ public enum AttributeRows {
             guard Vocabulary.capoInstruments.contains(instrument) || entry.capo != nil else { return [tuning] }
             return [tuning, row(.capo(instrument), entry.capo.map { "\($0)" })]
         }
-        let keyText = KeyModeText(key: tune.key, modes: tune.modes)
-        // A first part's mode stored with no key still shows, so it never goes out of sight.
-        var keyRow = row(.key, keyText?.name ?? tune.modes.first.flatMap { KeyModeText.isNamed($0) ? $0 : nil })
+        let keyText = KeyModeText.row(key: tune.key, modes: tune.modes)
+        var keyRow = row(.key, keyText?.text)
         keyRow.spokenText = keyText?.spoken
         let partModes = partModeRows(tune.modes).map {
             row(.partMode($0.part), $0.mode)
