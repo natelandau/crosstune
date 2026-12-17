@@ -30,6 +30,20 @@ export function tidyNames(names: readonly string[]): string[] {
 }
 
 /**
+ * The names with each later one that folds the same as an earlier one dropped. Call it to count a
+ * stored list's names once each: a stored list is already tidy, so it needs no tidying again.
+ */
+export function distinctNames(names: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return names.filter((name) => {
+    const key = foldText(name)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
  * The names in older free text, such as a players field written before name lists. Also breaks
  * at "and", "&", "+", and "/" between spaces. Never use it on text typed into a name editor.
  */
