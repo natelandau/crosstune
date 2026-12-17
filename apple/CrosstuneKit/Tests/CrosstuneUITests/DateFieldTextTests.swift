@@ -15,6 +15,15 @@ import Testing
             ])
     }
 
+    @Test(
+        arguments: [
+            (true, ["Today", "Clear Date"]),
+            (false, ["Today"]),
+        ] as [(Bool, [String])])
+    func theFooterOffersClearDateOnlyWhenAskedTo(offersClear: Bool, titles: [String]) {
+        #expect(DateFieldFooter.buttonTitles(pickTitle: DateFieldText.today, offersClear: offersClear) == titles)
+    }
+
     @Test func gridArrowWordsMatchWeb() throws {
         try expectMatchesWeb(
             "web/src/ui/partialDate.ts",

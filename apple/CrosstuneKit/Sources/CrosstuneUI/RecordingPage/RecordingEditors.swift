@@ -332,7 +332,7 @@ struct RecordingDateEditor: View {
         DateCalendar(
             selection: draft.dayDate, showing: draft.periodStart, latest: DateCalendar.latest(),
             onPick: { controls.draft.wrappedValue.pickDay($0) },
-            onClear: { controls.draft.wrappedValue.clear() },
+            onClear: nil,
             accessory: {
                 if let time = draft.keptTime {
                     Text(RecordingEditorText.recordedAtNote(time))
@@ -348,7 +348,7 @@ struct RecordingDateEditor: View {
         return MonthGrid(
             selection: selection, showing: draft.year, latest: latest,
             onPick: { controls.draft.wrappedValue.pickMonth($0, latest: latest) },
-            onClear: { controls.draft.wrappedValue.clear() })
+            onClear: nil)
     }
 
     private func yearGrid(_ draft: RecordingDateDraft) -> some View {
@@ -356,6 +356,6 @@ struct RecordingDateEditor: View {
         return YearGrid(
             selection: draft.year, latest: latest,
             onPick: { controls.draft.wrappedValue.pickYear($0, latest: latest) },
-            onClear: { controls.draft.wrappedValue.clear() })
+            onClear: nil)
     }
 }

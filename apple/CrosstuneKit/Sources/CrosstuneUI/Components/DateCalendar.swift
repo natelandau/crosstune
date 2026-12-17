@@ -22,7 +22,8 @@ struct DateCalendar<Accessory: View>: View {
     let latest: Date
     /// Runs when a day is tapped or Today is pressed, with that day.
     let onPick: (Date) -> Void
-    let onClear: () -> Void
+    /// Runs when Clear Date is pressed. Nil leaves the button out, for a date that cannot be empty.
+    let onClear: (() -> Void)?
     /// Sits between the calendar and Today and Clear Date, such as a time picker.
     let accessory: Accessory
 
@@ -37,7 +38,7 @@ struct DateCalendar<Accessory: View>: View {
 
     init(
         selection: Date?, showing: Date? = nil, latest: Date, onPick: @escaping (Date) -> Void,
-        onClear: @escaping () -> Void, @ViewBuilder accessory: () -> Accessory
+        onClear: (() -> Void)?, @ViewBuilder accessory: () -> Accessory
     ) {
         self.selection = selection
         self.showing = showing
@@ -85,7 +86,7 @@ struct DateCalendar<Accessory: View>: View {
 extension DateCalendar where Accessory == EmptyView {
     /// A calendar with nothing between it and Today and Clear Date.
     init(
-        selection: Date?, latest: Date, onPick: @escaping (Date) -> Void, onClear: @escaping () -> Void
+        selection: Date?, latest: Date, onPick: @escaping (Date) -> Void, onClear: (() -> Void)?
     ) {
         self.init(selection: selection, latest: latest, onPick: onPick, onClear: onClear) { EmptyView() }
     }
@@ -135,19 +136,27 @@ extension DateCalendar where Accessory == EmptyView {
 }
 
 /// The buttons under every date field's calendar, month grid, and year grid: one that picks the
-/// current day, month, or year, and Clear Date.
+/// current day, month, or year, and Clear Date unless the date cannot be empty.
 struct DateFieldFooter: View {
     let pickTitle: String
     let onPick: () -> Void
-    let onClear: () -> Void
+    /// Nil leaves Clear Date out.
+    let onClear: (() -> Void)?
+
+    /// The titles of the buttons the footer shows, in order.
+    nonisolated static func buttonTitles(pickTitle: String, offersClear: Bool) -> [String] {
+        offersClear ? [pickTitle, DateFieldText.clearDate] : [pickTitle]
+    }
 
     var body: some View {
         HStack {
             Button(pickTitle, action: onPick)
             Spacer()
-            // Clearing is an ordinary edit, so it keeps the accent like the pick, with no
-            // destructive role.
-            Button(DateFieldText.clearDate, action: onClear)
+            if let onClear {
+                // Clearing is an ordinary edit, so it keeps the accent like the pick, with no
+                // destructive role.
+                Button(DateFieldText.clearDate, action: onClear)
+            }
         }
         .buttonStyle(.text)
     }

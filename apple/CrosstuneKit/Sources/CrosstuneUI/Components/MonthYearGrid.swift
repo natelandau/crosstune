@@ -25,13 +25,13 @@ struct CalendarMonth: Comparable, Hashable, Sendable {
 }
 
 /// A date field's Month view: the twelve months of one year, with arrows to change the year and
-/// This Month and Clear Date under them. Months after `latest` are dimmed and cannot be picked.
-/// It closes nothing itself.
+/// This Month and, when `onClear` is set, Clear Date under them. Months after `latest` are dimmed
+/// and cannot be picked. It closes nothing itself.
 struct MonthGrid: View {
     let selection: CalendarMonth?
     let latest: CalendarMonth
     let onPick: (CalendarMonth) -> Void
-    let onClear: () -> Void
+    let onClear: (() -> Void)?
 
     @Environment(\.spacing) private var spacing
     @Environment(\.locale) private var locale
@@ -45,7 +45,7 @@ struct MonthGrid: View {
     ///   opens on `latest`.
     init(
         selection: CalendarMonth?, showing: Int?, latest: CalendarMonth,
-        onPick: @escaping (CalendarMonth) -> Void, onClear: @escaping () -> Void
+        onPick: @escaping (CalendarMonth) -> Void, onClear: (() -> Void)?
     ) {
         self.selection = selection
         self.latest = latest
@@ -114,14 +114,14 @@ private struct MonthNames {
     }
 }
 
-/// A date field's Year view: twelve years, with arrows to move by twelve and This Year and Clear
-/// Date under them. Years after `latest` are dimmed and cannot be picked. It closes nothing
+/// A date field's Year view: twelve years, with arrows to move by twelve and This Year and, when
+/// `onClear` is set, Clear Date under them. Years after `latest` are dimmed and cannot be picked. It closes nothing
 /// itself.
 struct YearGrid: View {
     let selection: Int?
     let latest: Int
     let onPick: (Int) -> Void
-    let onClear: () -> Void
+    let onClear: (() -> Void)?
 
     @Environment(\.spacing) private var spacing
     /// The first year the grid shows, which the arrows change without picking anything.
@@ -131,7 +131,7 @@ struct YearGrid: View {
     static let previousYears = "Previous 12 Years"
     static let nextYears = "Next 12 Years"
 
-    init(selection: Int?, latest: Int, onPick: @escaping (Int) -> Void, onClear: @escaping () -> Void) {
+    init(selection: Int?, latest: Int, onPick: @escaping (Int) -> Void, onClear: (() -> Void)?) {
         self.selection = selection
         self.latest = latest
         self.onPick = onPick

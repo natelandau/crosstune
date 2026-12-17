@@ -956,21 +956,6 @@ struct RecordingsScreenPartsTests {
         #expect(saved?.recordedPrecision == "season")
     }
 
-    @Test func clearsTheDateToUnknown() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let year = try #require(Timestamp(iso: "1937-01-01T00:00:00.000Z"))
-        try await putDated(store, "r1", at: year, precision: RecordingPrecision.year.rawValue)
-        let recording = try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
-        let fields = RecordingAttributeModel(store: store, recordingID: "r1", analytics: .noop)
-        var draft = RecordingDateDraft(recording: recording, timeZone: losAngeles)
-        draft.clear()
-        await fields.setRecorded(draft)
-        let saved = try await store.read { db in try Recording.fetchOne(db, key: "r1") }
-        #expect(saved?.recordedAt == nil)
-        #expect(saved?.recordedPrecision == nil)
-    }
-
     @Test func refusesAFutureDateAndWritesNothing() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

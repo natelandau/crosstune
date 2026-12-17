@@ -660,36 +660,6 @@ struct DefaultRecordingLabelTests {
         #expect(queued.data?["added_at"] == .string(noon.iso))
     }
 
-    @Test func clearsTheRecordedDateAndKeepsWhenItWasAdded() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let id = try await capturedRecording(store)
-
-        try await Commands(store: store).updateRecordingDate(id, recordedAt: nil, precision: nil)
-
-        let saved = try await row(store, id)
-        #expect(saved.addedAt == noon)
-        #expect(saved.recordedAt == nil)
-        #expect(saved.recordedPrecision == nil)
-    }
-
-    @Test func refusesADateWithoutItsPrecisionOrTheReverse() async throws {
-        let root = TemporaryRoot()
-        let store = try root.open()
-        let id = try await capturedRecording(store)
-        let before = try await row(store, id)
-        let commands = Commands(store: store)
-
-        await #expect(throws: CommandError.recordedDateMismatch) {
-            try await commands.updateRecordingDate(id, recordedAt: noon, precision: nil)
-        }
-        await #expect(throws: CommandError.recordedDateMismatch) {
-            try await commands.updateRecordingDate(id, recordedAt: nil, precision: .year)
-        }
-        #expect(try await row(store, id) == before)
-        #expect(CommandError.recordedDateMismatch.errorDescription == CommandError.recordedDateMismatchMessage)
-    }
-
     @Test(arguments: [
         ("1937-05-01T00:00:00.000Z", RecordingPrecision.year),
         ("1998-05-02T00:00:00.000Z", .month),
@@ -768,7 +738,7 @@ struct DefaultRecordingLabelTests {
         let store = try root.open()
 
         await #expect(throws: CommandError.recordingNotFound) {
-            try await Commands(store: store).updateRecordingDate("missing", recordedAt: nil, precision: nil)
+            try await Commands(store: store).updateRecordingDate("missing", recordedAt: noon, precision: .time)
         }
     }
 }

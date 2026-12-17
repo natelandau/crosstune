@@ -38,8 +38,8 @@ public struct RecordingDateDraft: Equatable, Sendable {
     public private(set) var month: Int?
     /// Nil without a month.
     public private(set) var day: Int?
-    /// Set only for a recording that opened with an exact time. Clear Date keeps it, so a day
-    /// picked after clearing gets the recording's time back.
+    /// Set only for a recording that opened with an exact time, so a day picked later gets the
+    /// recording's time back.
     private var time: TimeOfDay?
     private let opened: Saved
     /// The instant the recording opened on, written back while nothing has changed so a time
@@ -116,12 +116,6 @@ public struct RecordingDateDraft: Equatable, Sendable {
             day = nil
         }
         year = chosen
-    }
-
-    public mutating func clear() {
-        year = nil
-        month = nil
-        day = nil
     }
 
     /// The chosen day as a calendar shows it, nil without a whole day.

@@ -16,7 +16,6 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
     case placeNameRequired
     case loopLimit
     case noRoom
-    case recordedDateMismatch
     case recordedDateFuture
     case recordedDateOffPeriod
     case scanLimit
@@ -34,7 +33,6 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
     public static let placeNameRequiredMessage = "A location needs a name"
     public static let loopLimitMessage = "This recording has 100 loops."
     public static let noRoomMessage = "No room for a loop here."
-    public static let recordedDateMismatchMessage = "A recorded date and its precision are set together"
     public static let recordedDateFutureMessage = "A recorded date cannot be in the future"
     public static let recordedDateOffPeriodMessage = "A partial recorded date starts its period at UTC midnight"
     public static let scanLimitMessage = "A tune holds at most 20 scans."
@@ -55,7 +53,6 @@ public enum CommandError: LocalizedError, Equatable, Sendable {
         case .placeNameRequired: Self.placeNameRequiredMessage
         case .loopLimit: Self.loopLimitMessage
         case .noRoom: Self.noRoomMessage
-        case .recordedDateMismatch: Self.recordedDateMismatchMessage
         case .recordedDateFuture: Self.recordedDateFutureMessage
         case .recordedDateOffPeriod: Self.recordedDateOffPeriodMessage
         case .scanLimit: Self.scanLimitMessage

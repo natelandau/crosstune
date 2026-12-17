@@ -153,17 +153,6 @@ struct RecordingDateDraftTests {
         #expect(parts(date) == [1999, nil, nil])
     }
 
-    @Test func clearDateEmptiesTheDateAndKeepsTheTimeForTheNextDay() throws {
-        var timed = draft("2026-09-24T18:00:00.000Z", .time)
-        timed.clear()
-        #expect(parts(timed) == [nil, nil, nil])
-        #expect(timed.isChanged)
-        #expect(timed.keptTime == nil, "No day, so a save writes no time")
-        #expect(try timed.resolved(now: now) == (nil, nil))
-        timed.pickDay(tapped(2026, 9, 20))
-        #expect(try timed.resolved(now: now) == (at("2026-09-20T18:00:00.000Z"), .time))
-    }
-
     @Test func acceptsTodayEastOfUTCWithinTheClockLeeway() throws {
         // 12:00 UTC on Oct 4 is already Oct 5 in Auckland, so today there is after UTC's today.
         let auckland = try #require(TimeZone(identifier: "Pacific/Auckland"))
