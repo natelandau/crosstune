@@ -1,5 +1,4 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie'
-import { splitNameText } from '../text/names'
 import { DATABASE_NAME_PREFIX } from './names'
 import { META_PULL_CURSOR, META_SCAN_INVERT } from './meta'
 import type { RecordingChunk, RecordingFile } from './recordings'
@@ -150,6 +149,32 @@ const NAME_LIST_COLUMNS = [
   { table: 'tunes', text: 'composer', list: 'composer_names' },
   { table: 'user_tunes', text: 'learned_from', list: 'learned_from_names' },
 ] as const
+
+// Frozen at version 28, as the API's migration froze it: the names in a text column of names.
+// Breaks at commas, semicolons, line breaks, and "and", "&", "+", or "/" between spaces; trims,
+// single-spaces, drops blanks, and keeps the first of names that fold the same.
+function splitNamesAtV28(text: string | null): string[] {
+  if (!text) return []
+  const fold = (name: string) =>
+    name
+      .trim()
+      .normalize('NFD')
+      .replace(/\p{Mn}/gu, '')
+      .toLowerCase()
+      .replaceAll('\u03c2', '\u03c3')
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const part of text.split(/[,;\r\n]/)) {
+    for (const piece of ` ${part} `.split(/\s+(?:and|&|\+|\/)(?=\s)/i)) {
+      const name = piece.trim().replace(/\s+/g, ' ')
+      const key = fold(name)
+      if (key === '' || seen.has(key)) continue
+      seen.add(key)
+      names.push(name)
+    }
+  }
+  return names
+}
 
 const RECORDING_SOURCE_KEYS = ['source_name', 'source_url', 'key'] as const
 
@@ -550,7 +575,7 @@ export class CrosstuneDb extends Dexie {
             .table(table)
             .toCollection()
             .modify((row: Record<string, unknown>) => {
-              row[list] ??= splitNameText(typeof row[text] === 'string' ? row[text] : null)
+              row[list] ??= splitNamesAtV28(typeof row[text] === 'string' ? row[text] : null)
               if (table !== 'recordings') return
               if (
                 row.source_name === undefined &&
