@@ -152,11 +152,12 @@ public enum BatchEdit {
         return first.filter { name in lists.dropFirst().allSatisfy { holds($0, name) } }
     }
 
-    /// The names `edited` adds to and removes from `shared`, compared as names, or nil when it
-    /// adds and removes none, so an edit that ends where it began writes nothing.
+    /// The names `edited` adds to and removes from `shared`, or nil when it adds and removes none,
+    /// so an edit that ends where it began writes nothing. Compared by exact spelling, so a name
+    /// respelled in another case is removed and added again rather than lost.
     static func nameChange(from shared: [String], to edited: [String]) -> NameListChange? {
         let change = NameListChange(
-            add: edited.filter { !holds(shared, $0) }, remove: shared.filter { !holds(edited, $0) })
+            add: edited.filter { !shared.contains($0) }, remove: shared.filter { !edited.contains($0) })
         return change.add.isEmpty && change.remove.isEmpty ? nil : change
     }
 

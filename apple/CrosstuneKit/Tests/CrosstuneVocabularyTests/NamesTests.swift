@@ -116,10 +116,16 @@ struct NamesTests {
         #expect(!Names.same("Bruce", "Bruce Molsky"))
     }
 
-    @Test func appliesARemovalBeforeAnAddition() {
-        let change = NameListChange(add: ["Rayna Gellert", "bruce"], remove: ["BRUCE"])
-
-        #expect(Names.applying(change, to: ["Ed Haley", "Bruce"]) == ["Ed Haley", "Rayna Gellert", "bruce"])
+    @Test(arguments: [
+        // A removal by the same name, then the additions appended and tidied.
+        (["Ada", "Ben"], ["ADA"], ["Cy, Dee", "ben"], ["Ben", "Cy", "Dee"]),
+        // A removed name that an added one folds the same as is a respelling, in place.
+        (["tommy jarrell", "Ben"], ["tommy jarrell"], ["Tommy Jarrell", "Cy"], ["Tommy Jarrell", "Ben", "Cy"]),
+    ])
+    func appliesARemovalBeforeAnAddition(
+        _ names: [String], _ remove: [String], _ add: [String], _ expected: [String]
+    ) {
+        #expect(Names.applying(NameListChange(add: add, remove: remove), to: names) == expected)
     }
 
     @Test(arguments: [

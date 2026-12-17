@@ -62,9 +62,13 @@ public enum Names {
     }
 
     /// The list without the names in `change.remove`, then with the names in `change.add` at the
-    /// end, tidied.
+    /// end, tidied. A removed name that an added one folds the same as is a respelling, so the new
+    /// spelling takes its place.
     public static func applying(_ change: NameListChange, to names: [String]) -> [String] {
-        let kept = names.filter { name in !change.remove.contains { same($0, name) } }
+        let kept = names.compactMap { name -> String? in
+            guard change.remove.contains(where: { same($0, name) }) else { return name }
+            return change.add.first { same($0, name) }
+        }
         return tidy(kept + change.add)
     }
 

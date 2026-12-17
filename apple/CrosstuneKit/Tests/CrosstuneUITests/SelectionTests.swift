@@ -189,6 +189,28 @@ struct BatchEditNamesTests {
         #expect(form.isMixed(.composer) == false)
     }
 
+    @Test(
+        arguments: [
+            (["A", "B"], ["B", "A"], nil),
+            (["A"], ["a"], NameListChange(add: ["a"], remove: ["A"])),
+            (["A"], [], NameListChange(remove: ["A"])),
+            (["A"], ["A", "D"], NameListChange(add: ["D"])),
+        ] as [([String], [String], NameListChange?)])
+    func comparesNamesByExactSpelling(_ shared: [String], _ edited: [String], _ change: NameListChange?) {
+        #expect(BatchEdit.nameChange(from: shared, to: edited) == change)
+    }
+
+    @Test func aNameRespelledInAnotherCaseIsWrittenAndKeepsItsPlace() {
+        var form = BulkEditForm(
+            entries: [
+                named("one", composers: ["tommy jarrell", "Ben"]), named("two", composers: ["tommy jarrell"]),
+            ], instruments: [])
+        form.setNames(["Tommy Jarrell", "Cy"], for: .composer)
+        let change = NameListChange(add: ["Tommy Jarrell", "Cy"], remove: ["tommy jarrell"])
+        #expect(form.patch == BulkPatch(tune: BulkTunePatch(composerNames: change)))
+        #expect(Names.applying(change, to: ["tommy jarrell", "Ben"]) == ["Tommy Jarrell", "Ben", "Cy"])
+    }
+
     @Test func removingAndAddingANameWritesTheChangeAgainstTheCommonNames() {
         var form = BulkEditForm(
             entries: [named("one", composers: ["A", "B"]), named("two", composers: ["A", "C"])], instruments: [])
@@ -203,7 +225,7 @@ struct BatchEditNamesTests {
         var form = BulkEditForm(
             entries: [named("one", learnedFrom: ["A", "B"]), named("two", learnedFrom: ["B", "A"])], instruments: [])
         form.setNames(["B", "A", "C"], for: .learnedFrom)
-        form.setNames(["b", "a"], for: .learnedFrom)
+        form.setNames(["B", "A"], for: .learnedFrom)
         #expect(form.isEdited == false)
         #expect(form.patch == BulkPatch())
         #expect(form.patch.userTune.learnedFromNames == nil)
