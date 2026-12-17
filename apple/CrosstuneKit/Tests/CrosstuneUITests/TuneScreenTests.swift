@@ -481,6 +481,23 @@ struct TuneDetailTests {
         #expect(try await storedTune(store, "t1").timeSignature == "4/4")
     }
 
+    @Test func aKeyPickKeepsAModeThisBuildDoesNotKnow() async throws {
+        let root = TemporaryRoot()
+        let (store, model) = try await attributeModel(
+            [Tune(id: "t1", createdAt: noon, title: "Sally Ann", key: "G", modes: ["lydian", "major"])], root: root)
+        let detail = try #require(model.shown)
+        let edit = AttributeEdit.key(detail)
+        guard case .stay(let next) = KeyModes.choosing(key: "D", in: edit.session.stored) else {
+            Issue.record("A key press keeps the editor open")
+            return
+        }
+
+        model.write(edit.patch(next))
+
+        try await eventually { model.shown?.tune.key == "D" }
+        #expect(try await storedTune(store, "t1").modes == ["lydian", "major"])
+    }
+
     @Test func clearsLearnedOn() async throws {
         let root = TemporaryRoot()
         let (_, model) = try await attributeModel([Tune(id: "t1", createdAt: noon, title: "Sally Ann")], root: root)
