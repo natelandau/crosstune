@@ -119,12 +119,14 @@ final class RecordingAttributeModel {
             reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.players]) })
     }
 
-    /// Sets the key, or clears it with an empty one.
-    func setKey(_ key: String) async {
-        let value = key.nilIfBlank
+    /// Sets the key and its mode, or clears either with an empty one. A change to either reports
+    /// the key, as its row shows them together.
+    func setKey(_ draft: RecordingKeyDraft) async {
+        let key = draft.key.nilIfBlank
+        let mode = draft.mode.nilIfBlank
         await write(
-            when: { $0.key != value },
-            { writer, id, time in try writer.updateRecording(id, key: .value(value), at: time) },
+            when: { $0.key != key || $0.mode != mode },
+            { writer, id, time in try writer.updateRecording(id, key: .value(key), mode: .value(mode), at: time) },
             reported: { analytics, before in analytics.recordingDetailsEdited(before, fields: [.key]) })
     }
 

@@ -35,6 +35,40 @@ struct RecordingSourceDraft: Equatable, Sendable {
     }
 }
 
+/// A recording's key and its one mode, as the Key editor edits them. Empty means not set.
+struct RecordingKeyDraft: Equatable, Sendable {
+    var key: String
+    var mode: String
+
+    init(key: String, mode: String) {
+        self.key = key
+        self.mode = mode
+    }
+
+    init(_ recording: Recording) {
+        self.init(key: recording.key ?? "", mode: recording.mode ?? "")
+    }
+
+    /// Sets the key and keeps the mode, even one this build does not know. Clearing the key
+    /// clears the mode with it.
+    mutating func pickKey(_ key: String) {
+        self.key = key
+        if key.isEmpty { mode = "" }
+    }
+
+    mutating func pickMode(_ mode: String) {
+        self.mode = mode
+    }
+
+    /// Values for the tune form's mode rows, which read only the modes. A mode this build does
+    /// not know shows as unset, as on a tune, and stays in the draft until a mode is picked.
+    var modeRows: TuneFormValues {
+        var values = TuneFormValues()
+        values.modes = Vocabulary.modes.contains(mode) ? [mode] : []
+        return values
+    }
+}
+
 /// What each of a recording's row editors opens on, read from the recording as stored.
 enum RecordingEdit {
     /// The players as names. A name still typed in `editor`'s field when the editor closes is
@@ -48,7 +82,9 @@ enum RecordingEdit {
             })
     }
 
-    static func key(_ recording: Recording) -> AttributeEditSession<String> { .text(recording.key ?? "") }
+    static func key(_ recording: Recording) -> AttributeEditSession<RecordingKeyDraft> {
+        AttributeEditSession(stored: RecordingKeyDraft(recording))
+    }
 
     static func source(_ recording: Recording) -> AttributeEditSession<RecordingSourceDraft> {
         AttributeEditSession(
@@ -159,19 +195,29 @@ private struct PlayersEditing: ViewModifier {
     }
 }
 
-/// The key as the tune's key grid: a pick saves and closes, and pressing the key held clears it.
+/// The key and its one mode, with the tune Key editor's key grid and first mode row. Picks stay
+/// in the draft, so every way the editor closes but Escape saves them, and pressing the key held
+/// clears it.
 private struct RecordingKeyEditor: View {
-    let controls: AttributeEditorControls<String>
+    let controls: AttributeEditorControls<RecordingKeyDraft>
 
     var body: some View {
+        let draft = controls.draft
         KeyChooser(
             key: Binding {
-                controls.draft.wrappedValue
+                draft.wrappedValue.key
             } set: {
-                controls.pick($0)
+                draft.wrappedValue.pickKey($0)
             }
         )
         .openingFocus(controls.firstField)
+        ModeRows(
+            values: Binding {
+                draft.wrappedValue.modeRows
+            } set: {
+                draft.wrappedValue.pickMode($0.modeRows.first ?? "")
+            },
+            addsParts: false)
     }
 }
 

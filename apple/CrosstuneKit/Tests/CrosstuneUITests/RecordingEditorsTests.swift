@@ -105,17 +105,66 @@ import Testing
         #expect(committedSources.isEmpty)
     }
 
-    @Test func keySavesAPickAndClearsAnEmptyOne() async throws {
+    @Test func keySavesTheKeyAndModeAndReportsAModeChangeAsAKeyChange() async throws {
         let store = try root.open()
         try await put(recording(), in: store)
         let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
 
-        await model.setKey("D")
-        #expect(try await stored(in: store)?.key == "D")
-        await model.setKey("D")
-        await model.setKey("")
-        #expect(try await stored(in: store)?.key == nil)
-        #expect(sink.captures == [detailsEdited(["key"]), detailsEdited(["key"])])
+        await model.setKey(RecordingKeyDraft(key: "D", mode: "major"))
+        var saved = try #require(try await stored(in: store))
+        #expect(saved.key == "D" && saved.mode == "major")
+        await model.setKey(RecordingKeyDraft(key: "D", mode: "major"))
+        await model.setKey(RecordingKeyDraft(key: "D", mode: "dorian"))
+        #expect(try await stored(in: store)?.mode == "dorian")
+        await model.setKey(RecordingKeyDraft(key: "", mode: ""))
+        saved = try #require(try await stored(in: store))
+        #expect(saved.key == nil && saved.mode == nil)
+        #expect(sink.captures == [detailsEdited(["key"]), detailsEdited(["key"]), detailsEdited(["key"])])
+    }
+
+    @Test func theKeyEditorOpensOnTheKeyAndMode() {
+        let opened = Recording(
+            id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "D", mode: "major")
+        #expect(RecordingEdit.key(opened).draft == RecordingKeyDraft(key: "D", mode: "major"))
+        #expect(RecordingEdit.key(recording()).draft == RecordingKeyDraft(key: "", mode: ""))
+    }
+
+    /// A key pick keeps a mode this build does not know, and clearing the key clears the mode.
+    @Test func pickingAKeyKeepsTheModeAndClearingItClearsTheMode() {
+        var draft = RecordingKeyDraft(key: "D", mode: "lydian")
+        draft.pickKey("A")
+        #expect(draft == RecordingKeyDraft(key: "A", mode: "lydian"))
+        draft.pickMode("dorian")
+        #expect(draft == RecordingKeyDraft(key: "A", mode: "dorian"))
+        draft.pickKey("")
+        #expect(draft == RecordingKeyDraft(key: "", mode: ""))
+    }
+
+    @Test func aKeyPickSavesAStoredModeThisBuildDoesNotKnow() async throws {
+        let store = try root.open()
+        let opened = Recording(
+            id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "D", mode: "lydian")
+        try await put(opened, in: store)
+        let model = RecordingAttributeModel(store: store, recordingID: "r1", analytics: sink.client)
+
+        var session = RecordingEdit.key(opened)
+        session.draft.pickKey("A")
+        var committed: [RecordingKeyDraft] = []
+        session.end(.dismissed) { committed.append($0) }
+        await model.setKey(try #require(committed.first))
+
+        let saved = try #require(try await stored(in: store))
+        #expect(saved.key == "A" && saved.mode == "lydian")
+    }
+
+    @Test func escapeDiscardsAPickedKeyAndMode() {
+        let opened = Recording(id: "r1", tuneID: nil, source: "microphone", addedAt: noon, state: "ready", key: "A")
+        var session = RecordingEdit.key(opened)
+        session.draft.pickKey("D")
+        session.draft.pickMode("major")
+        var committed: [RecordingKeyDraft] = []
+        session.end(.escaped) { committed.append($0) }
+        #expect(committed.isEmpty)
     }
 
     @Test func sourceSavesItsNameAndLinkTrimmed() async throws {

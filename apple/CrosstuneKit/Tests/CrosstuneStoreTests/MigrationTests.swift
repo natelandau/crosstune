@@ -1669,3 +1669,43 @@ private let v16Schema = """
         #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == nil)
     }
 }
+
+@Test func theV32MigrationMovesAPulledRecordingModeOutOfExtraAndKeepsQueuedChanges() throws {
+    let queue = try DatabaseQueue()
+    try Schema.migrator.migrate(queue, upTo: "v31")
+    let time = "2026-12-16T12:00:00.000Z"
+    try queue.write { db in
+        // `r-2` was pulled from a server that already had the mode, so it sits in `extra`; `r-3`
+        // holds a mode this build does not know, which stays as it is.
+        try db.execute(
+            sql: """
+                INSERT INTO recordings
+                    (id, created_at, updated_at, server_seq, source, added_at, position, state, key, extra)
+                VALUES
+                    ('r-1', ?, ?, 0, 'microphone', ?, 0, 'ready', 'D', '{}'),
+                    ('r-2', ?, ?, 3, 'import', ?, 1, 'ready', 'D', '{"mode":"major","theme":"dark"}'),
+                    ('r-3', ?, ?, 4, 'import', ?, 2, 'ready', 'A', '{"mode":"lydian"}')
+                """,
+            arguments: StatementArguments(Array(repeating: time, count: 9)))
+        try db.execute(
+            sql: """
+                INSERT INTO outbox (table_name, row_id, op, updated_at, data) VALUES
+                    ('recordings', 'r-1', 'upsert', ?, '{"label":"Recording 1","key":"D"}')
+                """,
+            arguments: [time])
+        try db.execute(sql: "INSERT INTO meta (key, value) VALUES ('pull_cursor', '40')")
+    }
+    let outbox = "SELECT * FROM outbox ORDER BY seq"
+    let before = try queue.read { db in try Row.fetchAll(db, sql: outbox) }
+
+    try Schema.migrator.migrate(queue, upTo: "v32")
+
+    try queue.read { db in
+        let recordings = try Recording.order(Recording.CodingKeys.id).fetchAll(db)
+        #expect(recordings.map(\.mode) == [nil, "major", "lydian"])
+        #expect(recordings.map(\.extra) == [[:], ["theme": .string("dark")], [:]])
+        #expect(try Row.fetchAll(db, sql: outbox) == before)
+        // Every pulled row already holds its mode, so nothing needs pulling again.
+        #expect(try String.fetchOne(db, sql: "SELECT value FROM meta WHERE key = 'pull_cursor'") == "40")
+    }
+}

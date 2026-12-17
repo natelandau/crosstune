@@ -50,10 +50,10 @@ enum RecordingPageRows {
         result.append(
             AttributeColumnRow(
                 id: .players, label: RecordingAttributeID.players.label, text: nil, names: recording.playerNames))
-        if let key = KeyModeText(key: recording.key, modes: []) {
+        if let key = keyText(recording) {
             result.append(
                 AttributeColumnRow(
-                    id: .key, label: RecordingAttributeID.key.label, text: key.name, spokenText: key.spoken))
+                    id: .key, label: RecordingAttributeID.key.label, text: key.text, spokenText: key.spoken))
         }
         if let source = shownSource(recording) {
             result.append(
@@ -68,11 +68,20 @@ enum RecordingPageRows {
     nonisolated static func addable(_ recording: Recording) -> [RecordingAttributeID] {
         RecordingAttributeID.addable.filter { id in
             switch id {
-            case .key: KeyModeText(key: recording.key, modes: []) == nil
+            case .key: keyText(recording) == nil
             case .source: shownSource(recording) == nil
             default: false
             }
         }
+    }
+
+    /// What the Key row reads, as a tune's Key row does: the key and its mode, or a mode stored
+    /// with no key, so it never goes out of sight. `spoken` is nil where the text reads as it is.
+    private nonisolated static func keyText(_ recording: Recording) -> (text: String, spoken: String?)? {
+        let modes = recording.mode.map { [$0] } ?? []
+        if let key = KeyModeText(key: recording.key, modes: modes) { return (key.name, key.spoken) }
+        guard let mode = recording.mode, KeyModeText.isNamed(mode) else { return nil }
+        return (mode, nil)
     }
 
     /// What the Source row reads: the source's name, else its link, so a link set alone still

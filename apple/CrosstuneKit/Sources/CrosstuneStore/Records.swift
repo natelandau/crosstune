@@ -607,6 +607,9 @@ public struct Recording: SyncedRecord, Hashable {
     public var sourceURL: String?
     /// The recording's own key, with a tune's key values, independent of its tune's key.
     public var key: String?
+    /// The key's one mode, a ``Vocabulary/Mode`` raw value. A value newer than this build is kept
+    /// as it is.
+    public var mode: String?
     /// Where it was played. The coordinates are set together; `placeAccuracyM` only for a
     /// captured fix. See ``place``.
     public var placeName: String?
@@ -666,7 +669,7 @@ public struct Recording: SyncedRecord, Hashable {
         case playerNames = "player_names"
         case sourceName = "source_name"
         case sourceURL = "source_url"
-        case key
+        case key, mode
         case placeName = "place_name"
         case placeLat = "place_lat"
         case placeLon = "place_lon"
@@ -706,8 +709,9 @@ public struct Recording: SyncedRecord, Hashable {
         trimStartMs: Int64 = 0, trimEndMs: Int64? = nil, speedPercent: Int = 100, pitchCents: Int = 0,
         isolate: IsolateSetting = .standard, isMono: Bool? = nil,
         notes: String? = nil, players: String? = nil, playerNames: [String] = [], sourceName: String? = nil,
-        sourceURL: String? = nil, key: String? = nil, placeName: String? = nil, placeLat: Double? = nil,
-        placeLon: Double? = nil, placeAccuracyM: Int? = nil, placeID: String? = nil, placeOrigin: String? = nil,
+        sourceURL: String? = nil, key: String? = nil, mode: String? = nil, placeName: String? = nil,
+        placeLat: Double? = nil, placeLon: Double? = nil, placeAccuracyM: Int? = nil, placeID: String? = nil,
+        placeOrigin: String? = nil,
         splitFromID: String? = nil, splitID: String? = nil, splitSize: Int? = nil,
         createdBySplitID: String? = nil, splitCompletedID: String? = nil,
         extra: JSONObject = [:]
@@ -752,6 +756,7 @@ public struct Recording: SyncedRecord, Hashable {
         self.sourceName = sourceName
         self.sourceURL = sourceURL
         self.key = key
+        self.mode = mode
         self.placeName = placeName
         self.placeLat = placeLat
         self.placeLon = placeLon

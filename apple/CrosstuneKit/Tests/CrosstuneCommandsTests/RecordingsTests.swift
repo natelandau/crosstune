@@ -216,6 +216,34 @@ struct DefaultRecordingLabelTests {
         #expect(cleared.key == nil)
     }
 
+    @Test func setsTheModeWithTheKeyAndClearingTheKeyClearsTheMode() async throws {
+        let root = TemporaryRoot()
+        let store = try root.open()
+        let commands = Commands(store: store)
+        try await store.write { writer in try writer.put(Recording(id: "r1", tuneID: nil, source: "microphone")) }
+        func stored() async throws -> Recording {
+            try #require(try await store.read { db in try Recording.fetchOne(db, key: "r1") })
+        }
+
+        try await commands.updateRecording("r1", key: .value("D"), mode: .value("major"))
+        #expect(try await stored().key == "D")
+        #expect(try await stored().mode == "major")
+
+        // A new key alone keeps the mode.
+        try await commands.updateRecording("r1", key: .value("A"))
+        #expect(try await stored().mode == "major")
+
+        try await commands.updateRecording("r1", key: .value(nil), mode: .value("major"))
+        #expect(try await stored().key == nil)
+        #expect(try await stored().mode == nil)
+
+        // With no key to clear, a mode alone stays, as a tune's does.
+        try await commands.updateRecording("r1", mode: .value("dorian"))
+        #expect(try await stored().mode == "dorian")
+        try await commands.updateRecording("r1", key: .value(nil))
+        #expect(try await stored().mode == "dorian")
+    }
+
     @Test func rejectsMovingARecordingToADeletedTuneAndLeavesTheRowUnchanged() async throws {
         let root = TemporaryRoot()
         let store = try root.open()

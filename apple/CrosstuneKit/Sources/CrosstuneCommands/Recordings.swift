@@ -192,8 +192,9 @@ extension StoreWriter {
     }
 
     /// Applies an edit to a recording: label, tune, trim, speed, pitch, isolate, notes, players,
-    /// source, key, or place. Moving it to a different, live tune repositions it past that tune's
-    /// other recordings; clearing its tune keeps its position. Players are tidied, and the players
+    /// source, key and its mode, or place. Clearing the key clears the mode. Moving it to a
+    /// different, live tune repositions it past that tune's other recordings; clearing its tune
+    /// keeps its position. Players are tidied, and the players
     /// text follows them. A failed upload is put back in the queue, since the edit re-pushes the
     /// row.
     public func updateRecording(
@@ -201,7 +202,7 @@ extension StoreWriter {
         trimStartMs: Patch<Int64> = .keep, trimEndMs: Patch<Int64?> = .keep, speedPercent: Patch<Int> = .keep,
         pitchCents: Patch<Int> = .keep, isolate: Patch<IsolateSetting> = .keep, isMono: Patch<Bool?> = .keep,
         notes: Patch<String?> = .keep, playerNames: Patch<[String]> = .keep, sourceName: Patch<String?> = .keep,
-        sourceURL: Patch<String?> = .keep, key: Patch<String?> = .keep,
+        sourceURL: Patch<String?> = .keep, key: Patch<String?> = .keep, mode: Patch<String?> = .keep,
         place: Patch<RecordingPlace?> = .keep, at time: Timestamp = .now
     ) throws {
         guard var recording = try Recording.fetchOne(db, key: recordingID), recording.deletedAt == nil else {
@@ -226,7 +227,11 @@ extension StoreWriter {
         if case .value(let names) = playerNames { recording.setPlayerNames(names) }
         recording.sourceName = sourceName.resolved(from: recording.sourceName)
         recording.sourceURL = sourceURL.resolved(from: recording.sourceURL)
+        let hadKey = recording.key != nil
         recording.key = key.resolved(from: recording.key)
+        recording.mode = mode.resolved(from: recording.mode)
+        // The mode belongs to the key, so a key taken away takes its mode too.
+        if hadKey, recording.key == nil { recording.mode = nil }
         if case .value(let newPlace) = place {
             recording.placeName = newPlace?.name
             recording.placeLat = newPlace?.coordinate.lat
@@ -437,7 +442,7 @@ extension Commands {
         trimStartMs: Patch<Int64> = .keep, trimEndMs: Patch<Int64?> = .keep, speedPercent: Patch<Int> = .keep,
         pitchCents: Patch<Int> = .keep, isolate: Patch<IsolateSetting> = .keep, isMono: Patch<Bool?> = .keep,
         notes: Patch<String?> = .keep, playerNames: Patch<[String]> = .keep, sourceName: Patch<String?> = .keep,
-        sourceURL: Patch<String?> = .keep, key: Patch<String?> = .keep,
+        sourceURL: Patch<String?> = .keep, key: Patch<String?> = .keep, mode: Patch<String?> = .keep,
         place: Patch<RecordingPlace?> = .keep, at time: Timestamp = .now
     ) async throws {
         try await store.write { writer in
@@ -445,7 +450,7 @@ extension Commands {
                 recordingID, label: label, tuneID: tuneID, trimStartMs: trimStartMs, trimEndMs: trimEndMs,
                 speedPercent: speedPercent, pitchCents: pitchCents, isolate: isolate, isMono: isMono, notes: notes,
                 playerNames: playerNames, sourceName: sourceName, sourceURL: sourceURL, key: key,
-                place: place, at: time)
+                mode: mode, place: place, at: time)
         }
     }
 

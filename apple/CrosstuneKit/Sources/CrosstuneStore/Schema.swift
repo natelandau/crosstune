@@ -628,6 +628,17 @@ enum Schema {
             // gives older imports, are known only to the server.
             try repull(db)
         }
+        migrator.registerMigration("v32") { db in
+            try db.alter(table: SyncTable.recordings.rawValue) { t in t.add(column: "mode", .text) }
+            // A row pulled from a server that already had the mode kept it in `extra`. Every row
+            // pulled since v31 holds it there, so nothing is pulled again.
+            try db.execute(
+                sql: """
+                    UPDATE recordings SET mode = json_extract(extra, '$.mode')
+                    WHERE json_type(extra, '$.mode') = 'text'
+                    """)
+            try db.execute(sql: "UPDATE recordings SET extra = json_remove(extra, '$.mode')")
+        }
         return migrator
     }()
 

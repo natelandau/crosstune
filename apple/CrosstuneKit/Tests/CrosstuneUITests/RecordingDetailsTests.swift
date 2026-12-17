@@ -59,6 +59,20 @@ import Testing
         #expect(key.accessibilityLabel(emptyText: RecordingPageCopy.notSet) == "Key, B flat")
     }
 
+    /// The Key row reads as a tune's: the key and its mode, a mode alone, and never `other`.
+    @Test(
+        arguments: [
+            (detailsRecording(key: "D", mode: "major"), "D major", "Key, D major"),
+            (detailsRecording(key: "Bb", mode: "major"), "Bb major", "Key, B flat major"),
+            (detailsRecording(key: "D", mode: "other"), "D", "Key, D"),
+            (detailsRecording(mode: "dorian"), "dorian", "Key, dorian"),
+        ])
+    func theKeyRowShowsTheModeAsATuneDoes(_ recording: Recording, text: String, spoken: String) throws {
+        let key = try #require(shown(recording).first { $0.id == .key })
+        #expect(key.text == text)
+        #expect(key.accessibilityLabel(emptyText: RecordingPageCopy.notSet) == spoken)
+    }
+
     @Test func keyAndSourceRowsShowTheirValues() throws {
         let rows = shown(detailsRecording(key: "D", sourceName: "Slippery-Hill"))
         #expect(rows.first { $0.id == .key }?.text == "D")
@@ -89,6 +103,8 @@ import Testing
             (detailsRecording(key: "D"), [.source]),
             (detailsRecording(sourceName: "Slippery-Hill"), [.key]),
             (detailsRecording(key: "D", sourceURL: "slippery-hill.com/x"), []),
+            (detailsRecording(mode: "major"), [.source]),
+            (detailsRecording(mode: "other"), [.key, .source]),
         ])
     func addDetailOffersTheEmptyDetails(_ recording: Recording, addable: [RecordingAttributeID]) {
         #expect(RecordingPageRows.addable(recording) == addable)
@@ -146,9 +162,9 @@ import Testing
 
 private func detailsRecording(
     _ id: String = "r1", tuneID: String? = nil, playerNames: [String] = [], key: String? = nil,
-    sourceName: String? = nil, sourceURL: String? = nil
+    mode: String? = nil, sourceName: String? = nil, sourceURL: String? = nil
 ) -> Recording {
     Recording(
         id: id, tuneID: tuneID, source: "microphone", addedAt: noon, state: "ready", playerNames: playerNames,
-        sourceName: sourceName, sourceURL: sourceURL, key: key)
+        sourceName: sourceName, sourceURL: sourceURL, key: key, mode: mode)
 }
