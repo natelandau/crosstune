@@ -2,6 +2,7 @@ import CrosstuneAnalytics
 import CrosstuneCommands
 import CrosstuneStore
 import CrosstuneTestSupport
+import CrosstuneVocabulary
 import Foundation
 import GRDB
 import Testing
@@ -249,7 +250,9 @@ import Testing
     @Test func reportsTheFieldsABulkEditWrote() async throws {
         let store = try await SampleCatalog.copiedStore(root: root.url)
         let bulk = BulkActions(store: store, analytics: sink.client)
-        let patch = BatchEdit.patch([.key: .text("G"), .tuning("violin"): .text("AEAE"), .learnedFrom: .clear])
+        let patch = BatchEdit.patch(
+            [.key: .text("G"), .tuning("violin"): .text("AEAE")],
+            names: [.learnedFrom: NameListChange(add: ["Bruce Molsky"])])
 
         #expect(await bulk.edit([entry("The Butterfly")], patch: patch))
 
