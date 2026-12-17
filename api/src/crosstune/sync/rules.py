@@ -90,14 +90,6 @@ if TYPE_CHECKING:
     from crosstune.schemas.common import Change
 
 
-@dataclass(frozen=True)
-class _StoredNames:
-    """A stored row's names as text and as a list, read before the upsert refreshes the row."""
-
-    text: str | None
-    names: list[str]
-
-
 class RowRules:
     """Hooks a table adds around the generic upsert of one pushed row. The base adds none.
 
@@ -180,30 +172,10 @@ class RowRules:
         )
         return live or 0
 
-    def _keep_omitted(
-        self, data: dict[str, Any], stored: object | None, columns: Iterable[str]
-    ) -> None:
-        """Keep the stored value of each column the push leaves out, in place.
-
-        The schema fills an omitted field with its default, so without this a client that
-        predates a column would clear it on every edit.
-
-        Args:
-            data: The validated fields the upsert writes.
-            stored: The caller's stored row, or None when there is none.
-            columns: The columns to keep when omitted.
-        """
-        if stored is None:
-            return
-        pushed = self.change.data or {}
-        for column in columns:
-            if column not in pushed:
-                data[column] = getattr(stored, column)
-
     def _settle_names(
         self,
         data: dict[str, Any],
-        stored: _StoredNames | None,
+        stored: object | None,
         *,
         text_column: str,
         list_column: str,
@@ -223,7 +195,7 @@ class RowRules:
 
         Args:
             data: The validated fields the upsert writes.
-            stored: The caller's stored names, or None when the caller has no stored row.
+            stored: The caller's stored row, or None when it has none; read for the two columns.
             text_column: The column older clients read and write.
             list_column: The column that holds the names as a list.
         """
@@ -231,11 +203,13 @@ class RowRules:
         limit = LIMITS[self.change.table][text_column]
         list_pushed = list_column in pushed
         if list_pushed and (
-            stored is None or data[list_column] != stored.names or text_column not in pushed
+            stored is None
+            or data[list_column] != getattr(stored, list_column)
+            or text_column not in pushed
         ):
             data[text_column] = names_text(data[list_column], limit=limit)
-        elif stored is not None and data[text_column] == stored.text:
-            data[list_column] = list(stored.names)
+        elif stored is not None and data[text_column] == getattr(stored, text_column):
+            data[list_column] = list(getattr(stored, list_column))
         elif list_pushed and data[text_column] == names_text(data[list_column], limit=limit):
             return
         else:
@@ -500,10 +474,21 @@ _TRIM_COLUMNS = ("trim_start_ms", "trim_end_ms")
 _RECORDING_DETAIL_COLUMNS = ("source_name", "source_url", "key", "mode")
 
 
-def _keep_stored(data: dict[str, Any], stored: Recording, columns: tuple[str, ...]) -> None:
+def _keep_stored(data: dict[str, Any], stored: object, columns: Iterable[str]) -> None:
     """Replace the pushed values of `columns` with the stored ones, in place."""
     for column in columns:
         data[column] = getattr(stored, column)
+
+
+def _keep_omitted(
+    data: dict[str, Any], pushed: Mapping[str, Any], stored: object, columns: Iterable[str]
+) -> None:
+    """Keep the stored value of each column the push leaves out, in place.
+
+    The schema fills an omitted field with its default, so without this a client that
+    predates a column would clear it on every edit.
+    """
+    _keep_stored(data, stored, [column for column in columns if column not in pushed])
 
 
 def _keep_import_players(data: dict[str, Any], stored: Recording) -> None:
@@ -515,17 +500,6 @@ def _keep_import_players(data: dict[str, Any], stored: Recording) -> None:
     if not data["player_names"] and stored.player_names:
         data["player_names"] = list(stored.player_names)
         data["players"] = stored.players
-
-
-def _keep_recorded_date(data: dict[str, Any], stored: Recording) -> None:
-    """Keep the stored recorded date and its precision that a push would clear, in place.
-
-    The import and transcode jobs fill the date after the client created the row, so a client
-    that edits before it pulls the job's result pushes it null. A push can still replace it.
-    """
-    if data["recorded_at"] is None and stored.recorded_at is not None:
-        data["recorded_at"] = stored.recorded_at
-        data["recorded_precision"] = stored.recorded_precision
 
 
 def _changes_trim(stored: Recording, data: dict[str, Any]) -> bool:
@@ -571,19 +545,16 @@ class RecordingRules(RowRules):
                 self.stored.place_lon,
                 self.stored.place_name,
             )
-        self._keep_omitted(data, self.stored, _RECORDING_DETAIL_COLUMNS)
+        if self.stored is not None:
+            _keep_omitted(data, self.change.data or {}, self.stored, _RECORDING_DETAIL_COLUMNS)
         self._settle_names(
             data,
-            None
-            if self.stored is None
-            else _StoredNames(text=self.stored.players, names=self.stored.player_names),
+            self.stored,
             text_column="players",
             list_column="player_names",
         )
-        if self.stored is not None:
-            if self.stored.origin != RecordingOrigin.OWN:
-                _keep_import_players(data, self.stored)
-            _keep_recorded_date(data, self.stored)
+        if self.stored is not None and self.stored.origin != RecordingOrigin.OWN:
+            _keep_import_players(data, self.stored)
         # Before every check that asks whether the push brings a split, so a split that
         # loses the merge never counts as one.
         self._merge_split(data)
@@ -947,8 +918,8 @@ class RecordingRules(RowRules):
             stored.place_lon,
         )
 
-        if "place_id" not in (self.change.data or {}) and stored is not None:
-            data["place_id"] = stored.place_id
+        if stored is not None:
+            _keep_omitted(data, self.change.data or {}, stored, ("place_id",))
         _settle_repick(data, stored, same_point=same_point)
         # The server links a device or file fix without touching updated_at, so a client that has
         # not pulled that link yet pushes null for it; no client unlinks such a recording in place.
@@ -1396,9 +1367,7 @@ class TuneRules(RowRules):
         self.stored_deleted = stored is not None and stored.deleted_at is not None
         self._settle_names(
             data,
-            None
-            if stored is None
-            else _StoredNames(text=stored.composer, names=stored.composer_names),
+            stored,
             text_column="composer",
             list_column="composer_names",
         )
@@ -1452,9 +1421,7 @@ class UserTuneRules(RowRules):
         self.prior_status = stored.status if stored is not None else None
         self._settle_names(
             data,
-            None
-            if stored is None
-            else _StoredNames(text=stored.learned_from, names=stored.learned_from_names),
+            stored,
             text_column="learned_from",
             list_column="learned_from_names",
         )
@@ -1531,15 +1498,15 @@ class UserSettingsRules(RowRules):
         ).scalar_one()
         if self.change.id != settings_id(clerk_user_id):
             return "id is not this account's settings id"
-        if "tuner_a4_hz" in (self.change.data or {}):
-            return None
-        stored = await self.session.scalar(
-            select(UserSettings.tuner_a4_hz).where(
-                UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
+        stored = (
+            await self.session.execute(
+                select(UserSettings.tuner_a4_hz).where(
+                    UserSettings.id == self.change.id, UserSettings.user_id == self.user_id
+                )
             )
-        )
+        ).one_or_none()
         if stored is not None:
-            data["tuner_a4_hz"] = stored
+            _keep_omitted(data, self.change.data or {}, stored, ("tuner_a4_hz",))
         return None
 
 
