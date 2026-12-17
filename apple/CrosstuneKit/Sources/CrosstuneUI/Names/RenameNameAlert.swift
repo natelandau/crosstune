@@ -192,11 +192,13 @@ extension View {
         func body(content: Content) -> some View {
             let canChange = model.renaming?.canChange == true
             content
+                .coversShell(model.renaming != nil)
                 .alertWithDefaultButton { presenter in
                     presenter.alert(model.renaming?.title ?? "", isPresented: isPresented) {
                         TextField(NamesCopy.nameLabel, text: text)
                             .contentMask()
                             .textEntry(.name)
+                            .labelsHidden()
                         Button(NamesCopy.changeEverywhere, action: onChangeEverywhere)
                             .keyboardShortcut(.defaultAction)
                             .disabled(!canChange || !canChangeEverywhere)
